@@ -1,0 +1,4 @@
+#!/bin/sh
+plugin_dir="${XDG_DATA_HOME:-$HOME/.local/share}/prizma/qt-plugins"
+export QT_PLUGIN_PATH="$plugin_dir${QT_PLUGIN_PATH:+:$QT_PLUGIN_PATH}"
+exec /usr/bin/kate "$@"

@@ -1,0 +1,73 @@
+#pragma once
+
+#include <QNetworkAccessManager>
+#include <QObject>
+#include <QSettings>
+#include <QVariantList>
+#include <QVariantMap>
+
+class NotchOverview final : public QObject
+{
+    Q_OBJECT
+    Q_PROPERTY(QVariantMap integrationChecks READ integrationChecks NOTIFY integrationChecksChanged)
+    Q_PROPERTY(QVariantList buildResults READ buildResults NOTIFY buildResultsChanged)
+    Q_PROPERTY(QVariantList cities READ cities NOTIFY weatherChanged)
+    Q_PROPERTY(QVariantMap weather READ weather NOTIFY weatherChanged)
+    Q_PROPERTY(QString weatherStatus READ weatherStatus NOTIFY weatherChanged)
+    Q_PROPERTY(QVariantList wallpapers READ wallpapers NOTIFY wallpapersChanged)
+    Q_PROPERTY(QVariantList collectionItems READ collectionItems NOTIFY wallpapersChanged)
+    Q_PROPERTY(QString wallpaperStatus READ wallpaperStatus NOTIFY wallpapersChanged)
+
+public:
+    explicit NotchOverview(QObject *parent = nullptr);
+    QVariantMap integrationChecks() const { return m_integrationChecks; }
+    Q_INVOKABLE void refreshIntegrationChecks();
+    Q_INVOKABLE QString checkProjectTabs(const QVariantList &checkpointUrls);
+    QVariantList buildResults() const { return m_buildResults; }
+    Q_INVOKABLE void refreshBuildResult(const QString &projectPath = {});
+    Q_INVOKABLE bool openBuildLog(const QString &name) const;
+    QVariantList cities() const { return m_cities; }
+    QVariantMap weather() const { return m_weather; }
+    QString weatherStatus() const { return m_weatherStatus; }
+    QVariantList wallpapers() const { return m_wallpapers; }
+    QVariantList collectionItems() const { return m_collectionItems; }
+    QString wallpaperStatus() const { return m_wallpaperStatus; }
+
+    Q_INVOKABLE void searchCity(const QString &query);
+    Q_INVOKABLE void selectCity(int index);
+    Q_INVOKABLE void refreshWeather();
+    Q_INVOKABLE void loadWallpapers();
+    Q_INVOKABLE void browseCollection(const QString &key);
+    Q_INVOKABLE void saveCollectionImage(const QUrl &url);
+    Q_INVOKABLE void addWallpaper(const QUrl &url);
+    Q_INVOKABLE void applyWallpaper(const QUrl &url);
+
+Q_SIGNALS:
+    void integrationChecksChanged();
+    void projectTabsChecked(const QString &id, const QVariantMap &result);
+    void buildResultsChanged();
+    void weatherChanged();
+    void wallpapersChanged();
+
+private:
+    void refreshKateConnection();
+    void setIntegrationCheck(const QString &key, const QVariant &result);
+    QVariantMap m_integrationChecks;
+    bool m_kateProbePending = false;
+    QVariantList m_buildResults;
+    bool m_projectTabsInFlight = false;
+    QNetworkAccessManager m_network;
+    QSettings m_settings;
+    QVariantList m_cities;
+    QVariantMap m_weather;
+    QVariantMap m_location;
+    QVariantList m_wallpapers;
+    QVariantList m_collectionItems;
+    int m_collectionRequest = 0;
+    QString m_weatherStatus;
+    QString m_wallpaperStatus;
+    qint64 m_weatherAt = 0;
+    int m_cityRequest = 0;
+    int m_weatherRequest = 0;
+    bool m_weatherPending = false;
+};

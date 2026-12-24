@@ -1,0 +1,1382 @@
+import QtQuick
+import "Language.js" as Language
+import "WorkspaceRules.js" as WorkspaceRules
+import QtCore
+import QtQuick.Controls
+import QtQuick.Layouts
+
+Window {
+    id: shell
+    visible: false
+    title: "Prizma"
+    width: Screen.width
+    height: Math.min(620, Screen.height - 25)
+    color: "transparent"
+    flags: Qt.Tool | Qt.FramelessWindowHint
+
+    // Set on the rails of other displays: the first rail, which owns the timer and one-off decisions.
+    property var primary: null
+    readonly property bool mirror: primary !== null
+    readonly property var sharedKeys: ["language", "reducedMotion", "lowEffects", "dockOnAllOutputs", "slimWhenMaximized",
+        "softwareRendering", "rememberTab", "clearedHistoryAt", "notchMode", "notchOnAllOutputs", "coverGlow", "dockGrouping",
+        "reserveTop", "focusQuietEnabled", "completionPopups", "focusApprovals", "focusCompletions", "focusBuildFailures",
+        "focusObsStatus", "suggestOnSecondMonitor", "monitorSuggestionProfile", "adaptOnDisconnect", "dockProjectPins",
+        "activeProfile", "glassPreferences", "widgetRevision"]
+    readonly property var followedKeys: ["timerMinutes", "pausedSeconds", "timerDeadline", "timerFinishedUntil",
+        "focusProjectName", "focusSessionStarted"]
+    property var links: []
+    function follow(source, target, key) {
+        const copy = () => { if (target[key] !== source[key]) target[key] = source[key] }
+        const signal = source[key + "Changed"]
+        copy()
+        signal.connect(copy)
+        links.push(() => signal.disconnect(copy))
+    }
+    function joinPrimary() {
+        for (const key of sharedKeys) {
+            follow(primary, shell, key)
+            follow(shell, primary, key)
+        }
+        for (const key of followedKeys)
+            follow(primary, shell, key)
+    }
+    Component.onDestruction: links.forEach(unlink => { try { unlink() } catch (gone) {} })
+
+    Settings {
+        id: preferences
+        category: "notch"
+        property bool reducedMotion: false
+        property bool slimWhenMaximized: false
+        property bool reserveTop: false
+        property bool notchMode: true
+        property bool notchOnAllOutputs: true
+        property bool coverGlow: true
+        property bool dockGrouping: true
+        property bool softwareRendering: false
+        property bool lowEffects: false
+        property bool dockOnAllOutputs: false
+        property bool rememberTab: false
+        property var presentationWidgets: ["battery"]
+        property bool suggestOnSecondMonitor: false
+        property string monitorSuggestionProfile: ""
+        property bool adaptOnDisconnect: false
+        property bool focusQuietEnabled: false
+        property bool completionPopups: false
+        property bool focusApprovals: true
+        property bool focusCompletions: false
+        property bool focusBuildFailures: false
+        property bool focusObsStatus: false
+        property string language: "tr"
+        property string lastTab: "activity"
+        property double clearedHistoryAt: 0
+    }
+    Settings {
+        id: dockPreferences
+        category: "dock"
+        property var projectPins: ({})
+    }
+    property alias dockProjectPins: dockPreferences.projectPins
+    property alias language: preferences.language
+    Binding { target: Qt; property: "uiLanguage"; value: shell.language }
+    property alias reducedMotion: preferences.reducedMotion
+    readonly property bool safeMode: typeof prizmaSafeMode !== "undefined" && prizmaSafeMode
+    property alias lowEffects: preferences.lowEffects
+    property alias dockOnAllOutputs: preferences.dockOnAllOutputs
+    readonly property bool lightAppearance: safeMode || lowEffects
+    readonly property bool motionDisabled: lightAppearance || reducedMotion
+    readonly property bool blurEnabled: !lightAppearance && (glassPreferences.blurBehind ?? 1) > 0
+    onBlurEnabledChanged: Qt.callLater(refreshRegions)
+    readonly property bool presentationMode: tools?.presentationMode ?? false
+    readonly property var presentationWidgets: preferences.presentationWidgets
+    function setPresentationWidget(key, enabled) {
+        if (!(key in widgetCatalog)) return
+        const current = preferences.presentationWidgets.filter(value => value !== key)
+        preferences.presentationWidgets = enabled ? current.concat([key]) : current
+    }
+    function allowedInPresentation(page) {
+        return ["", "controls", "tools", "appearance", "widgets"].includes(page)
+    }
+    onPresentationModeChanged: {
+        if (presentationMode && !allowedInPresentation(mode))
+            mode = ""
+        if (presentationMode) {
+            popover.displayMode = allowedInPresentation(mode) ? mode : ""
+            captureUntil = 0
+            monitorSuggestedProfileId = ""
+        }
+    }
+    property alias slimWhenMaximized: preferences.slimWhenMaximized
+    property alias softwareRendering: preferences.softwareRendering
+    property alias rememberTab: preferences.rememberTab
+    property alias clearedHistoryAt: preferences.clearedHistoryAt
+    function openIdleIsland() {
+        if (mode && popover.inIsland) { mode = ""; return }
+        toggle(presentationMode ? "tools" : (rememberTab && paneSizes[preferences.lastTab] ? preferences.lastTab : "activity"), true)
+    }
+    signal openTasksRequested()
+    property int studioTab: 0
+    function openStudio(tab) { studioTab = tab; notchTabSelected = true; mode = "studio" }
+    property var transientWindowGroup: []
+    property string mode: ""
+    property var pendingAppearanceTrial: null
+    function openAppearanceTrial(values) {
+        if (safeMode || presentationMode || !values) return
+        pendingAppearanceTrial = values
+        mode = "appearance"
+    }
+    property var previewPrompt: null
+    property var previewActivities: null
+    property bool centerTokenPane: false
+    property bool notchTabSelected: false
+    property bool sessionHistory: false
+    property string metricsSource: ""
+    property string tokenScope: ""
+    property string statusText: ""
+    property int activeProfile: safeMode ? 0 : desktop.appearance()
+    property var glassPreferences: safeMode ? ({
+        cornerRoundness: 10, glassTransparency: 0, shadowStrength: 0,
+        rimThickness: 0, rimTransparency: 100, rimColor: 0
+    }) : desktop.glassPreferences()
+    property int widgetRevision: 0
+    readonly property var widgetCatalog: ({
+        resources: { name: Language.text("Sistem kaynakları"), icon: "cpu" },
+        tokens: { name: Language.text("Model kullanımı"), icon: "tokens" },
+        battery: { name: Language.text("Pil"), icon: "battery" },
+        calendar: { name: Language.text("Takvim"), icon: "calendar" }
+    })
+    readonly property var defaultWidgetLayout: ({left: ["resources"], right: ["battery", "tokens", "calendar"]})
+    readonly property var widgetLayout: widgetLayoutFor(outputName, widgetRevision)
+    readonly property int cornerRoundness: glassPreferences.cornerRoundness
+    readonly property var rimColors: [
+        {name: Language.text("Nötr"), tone: "#d6d7dc"}, {name: Language.text("Grafit"), tone: "#929497"},
+        {name: Language.text("Mavi"), tone: "#b5d6ff"}, {name: Language.text("Lavanta"), tone: "#c9b6ff"},
+        {name: Language.text("Kehribar"), tone: "#ffc899"}, {name: Language.text("Camgöbeği"), tone: "#a8ebd1"}
+    ]
+    readonly property var glassMaterial: ({
+        simple: lightAppearance,
+        transparency: glassPreferences.glassTransparency / 100,
+        shadow: lightAppearance ? 0 : glassPreferences.shadowStrength / 65,
+        glow: shell.glow,
+        glowTone: shell.glowTone,
+        rimWidth: (glassPreferences.rimThickness ?? 36) * 0.018,
+        rimOpacity: 1 - (glassPreferences.rimTransparency ?? 68) / 100,
+        rimColor: rimColors[glassPreferences.rimColor ?? 0].tone
+    })
+    property date clock: new Date()
+    property int calendarMonth: clock.getMonth()
+    property int calendarYear: clock.getFullYear()
+    property int timerMinutes: 25
+    property int pausedSeconds: 1500
+    property double timerDeadline: 0
+    property string focusProjectName: ""
+    property bool focusSessionStarted: false
+    property alias focusQuietEnabled: preferences.focusQuietEnabled
+    property alias completionPopups: preferences.completionPopups
+    property alias focusApprovals: preferences.focusApprovals
+    property alias focusCompletions: preferences.focusCompletions
+    property alias focusBuildFailures: preferences.focusBuildFailures
+    property alias focusObsStatus: preferences.focusObsStatus
+    property alias suggestOnSecondMonitor: preferences.suggestOnSecondMonitor
+    property alias monitorSuggestionProfile: preferences.monitorSuggestionProfile
+    property string monitorSuggestedProfileId: ""
+    property alias adaptOnDisconnect: preferences.adaptOnDisconnect
+    readonly property bool focusQuiet: timerRunning && focusQuietEnabled
+    property int knownMonitorCount: 0
+    onSuggestOnSecondMonitorChanged: if (!suggestOnSecondMonitor) monitorSuggestedProfileId = ""
+    onMonitorSuggestionProfileChanged: monitorSuggestedProfileId = ""
+    readonly property string monitorRuleHint: {
+        if (presentationMode || !suggestOnSecondMonitor || !monitorSuggestedProfileId) return ""
+        const found = (layouts?.profiles ?? []).find(entry => entry.id === monitorSuggestedProfileId)
+        return found ? Language.text("Yeni ekran · Önerilen düzen: %1").arg(found.name) : ""
+    }
+    Timer {
+        id: monitorAdapt
+        property string profileId: ""
+        interval: 900
+        onTriggered: {
+            if (!shell.presentationMode && shell.adaptOnDisconnect && shell.knownMonitorCount === 1
+                    && desktop.panelOutputs?.length === 1 && shell.layouts?.activeProfileId === profileId && !shell.layouts?.busy)
+                shell.layouts.applyAdaptedGeometry?.(profileId)
+        }
+    }
+
+
+    Binding {
+        target: shell.promptNotifications
+        property: "focusQuiet"
+        value: shell.focusQuiet || shell.presentationMode
+        when: !shell.mirror && !!shell.promptNotifications && shell.promptNotifications.focusQuiet !== undefined
+    }
+    Binding {
+        target: shell.promptNotifications
+        property: "completionPopups"
+        value: shell.completionPopups
+        when: !shell.mirror && !!shell.promptNotifications && shell.promptNotifications.completionPopups !== undefined
+    }
+    Binding {
+        target: shell.promptNotifications
+        property: "focusAllowApprovals"
+        value: !shell.presentationMode && shell.focusApprovals
+        when: !shell.mirror && !!shell.promptNotifications && shell.promptNotifications.focusAllowApprovals !== undefined
+    }
+    Binding {
+        target: shell.promptNotifications
+        property: "focusAllowCompletions"
+        value: !shell.presentationMode && shell.focusCompletions
+        when: !shell.mirror && !!shell.promptNotifications && shell.promptNotifications.focusAllowCompletions !== undefined
+    }
+    Component.onCompleted: {
+        knownMonitorCount = desktop.panelOutputs?.length ?? 0
+        if (mirror)
+            joinPrimary()
+    }
+    property double timerFinishedUntil: 0
+    readonly property bool timerFinished: timerFinishedUntil > 0
+    property url recentCapture: ""
+    property double captureUntil: 0
+    readonly property var tools: typeof notchTools === "undefined" ? null : notchTools
+    readonly property var overview: typeof prizmaOverview === "undefined" ? null : prizmaOverview
+    readonly property bool timerRunning: timerDeadline > 0
+    readonly property int remainingSeconds: timerRunning
+        ? Math.max(0, Math.ceil((timerDeadline - clock.getTime()) / 1000)) : pausedSeconds
+    readonly property string timerText: String(Math.floor(remainingSeconds / 60)).padStart(2, "0")
+        + ":" + String(remainingSeconds % 60).padStart(2, "0")
+    readonly property var favorites: desktop.favorites()
+    readonly property var session: typeof prizmaSession === "undefined"
+        ? ({audioReady: false, media: {}}) : prizmaSession
+    readonly property var tokens: typeof prizmaTokens === "undefined" ? null : prizmaTokens
+    readonly property var promptNotifications: typeof prizmaPromptNotifications === "undefined"
+        ? null : prizmaPromptNotifications
+    readonly property bool apiTokens: tokenScope === "api" || (!tokenScope && tokens
+        && tokens.local.length === 0 && tokens.accounts.length > 0)
+    readonly property var tokenRows: !tokens ? [] : apiTokens ? tokens.accounts : tokens.local
+    readonly property var measuredTokens: tokenRows.filter(row => !apiTokens || row.ready)
+    readonly property real tokenCount: measuredTokens.reduce((sum, row) => sum + row.input + row.output, 0)
+    readonly property var allPromptActivities: previewActivities ?? (promptNotifications
+        ? promptNotifications.activities : tokens ? tokens.activities : [])
+    readonly property var promptActivities: presentationMode ? [] : !focusQuiet ? allPromptActivities
+        : allPromptActivities.filter(item => (focusApprovals && item.phase === "approval")
+            || (focusCompletions && item.phase === "finished"))
+    readonly property var promptActivity: presentationMode ? null : (previewPrompt ?? (promptActivities.length ? promptActivities[0] : null))
+    readonly property bool hasActivePrompt: !!promptActivity?.active
+    readonly property bool awaitingPromptEvent: hasActivePrompt && clock.getTime() - promptActivity.updated > 90000
+    readonly property var usageBrand: measuredTokens.length === 1
+        ? providerBrand(measuredTokens[0].source, measuredTokens[0].name)
+        : measuredTokens.length ? providerBrand() : providerBrand(promptActivity?.source)
+    readonly property var metrics: session.metrics ?? ({})
+    readonly property int cpuPercent: metrics.cpu ?? -1
+    readonly property int memoryPercent: metrics.memory ?? -1
+    readonly property int batteryPercent: metrics.battery ?? -1
+    readonly property bool hasMetrics: cpuPercent >= 0 || memoryPercent >= 0 || batteryPercent >= 0
+    readonly property var appIcons: ({
+        "firefox.desktop": ["globe", "#ffc29e"],
+        "org.kde.dolphin.desktop": ["folder", "#b9ddff"],
+        "org.kde.konsole.desktop": ["terminal", "#bdeaca"],
+        "org.kde.kate.desktop": ["editor", "#dec9ff"]
+    })
+    readonly property var layouts: prizmaLayouts
+    readonly property string outputName: Screen.name
+    property alias notchMode: preferences.notchMode
+    property alias notchOnAllOutputs: preferences.notchOnAllOutputs
+    property alias coverGlow: preferences.coverGlow
+    property alias dockGrouping: preferences.dockGrouping
+    property alias reserveTop: preferences.reserveTop
+
+    // Over the desktop the whole rail is visible. Once a window reaches the top edge it retreats,
+    // and only the island comes back, as a notch, when the pointer touches the middle of that edge.
+    readonly property bool covered: notchMode && Array.from(layouts?.coveredOutputs ?? []).includes(outputName)
+    readonly property bool wingsShown: !covered || (popover.opened && !popover.inIsland)
+    property real wings: wingsShown ? 1 : 0
+    Behavior on wings { NumberAnimation { duration: shell.motionDisabled ? 0 : 190; easing.type: Easing.OutCubic } }
+    onWingsShownChanged: Qt.callLater(refreshRegions)
+    property bool peeking: false
+    property bool openedByPush: false
+    property bool pushArmed: true
+    property double noticeUntil: 0
+    readonly property bool notched: covered && !wingsShown
+    readonly property bool islandShown: !notched || peeking || noticeUntil > 0 || !!flashed || (popover.opened && popover.inIsland)
+    onCoveredChanged: if (!covered) { peeking = false; openedByPush = false; noticeUntil = 0 }
+
+    HoverHandler { id: tracker }
+    readonly property bool atEdge: tracker.hovered && tracker.point.position.y < 2
+        && Math.abs(tracker.point.position.x - width / 2) <= Math.max(120, activityGlass.width / 2)
+    // KWin's own view of the pointer. Hover state alone can miss the moment it leaves.
+    readonly property string pointerZone: layouts?.pointerZone ?? ""
+    readonly property bool pointerGone: pointerZone !== "" && pointerZone !== "notch:" + outputName
+        && (pointerZone !== "page:" + outputName || !popover.opened)
+    readonly property bool nearIsland: !pointerGone && (atEdge || onLip || (tracker.hovered && islandShown
+        && Math.abs(tracker.point.position.x - width / 2) <= activityGlass.width / 2 + 6
+        && tracker.point.position.y <= rail.y + activityGlass.y + activityGlass.height + 6))
+    onAtEdgeChanged: if (!atEdge) pushArmed = true
+    onNearIslandChanged: if (nearIsland) leaveTimer.stop(); else leaveTimer.restart()
+    // Focus lost with the pointer elsewhere means the user clicked something else. While the pointer
+    // is still here, it was the panel itself that opened a window, such as a file dialog.
+    readonly property bool keyboardWanted: mode !== "" && !openedByPush
+    onKeyboardWantedChanged: desktop.setKeyboardWanted?.(keyboardWanted)
+    onActiveChanged: {
+        if (active)
+            desktop.shareKeyboard?.()
+        else if (mode !== "" && (!tracker.hovered || pointerGone))
+            mode = ""
+    }
+    // A deliberate click keeps the page open until then, even after the pointer leaves.
+    PointHandler {
+        acceptedButtons: Qt.AllButtons
+        onActiveChanged: if (active) { shell.openedByPush = false; shell.pushArmed = false }
+    }
+    // What remains of the hidden island: a small lip that shows where it is.
+    Rectangle {
+        id: lip
+        objectName: "notchLip"
+        readonly property bool shown: shell.notched && !shell.islandShown
+        x: Math.round((shell.width - width) / 2)
+        y: shown ? -1 : -height - 2
+        width: 124
+        height: 7
+        radius: 5
+        topLeftRadius: 0
+        topRightRadius: 0
+        color: "#f50b0b0e"
+        border.color: Qt.tint("#5cffffff", Qt.alpha(tone, 0.55 * Math.min(1, shell.glow)))
+        readonly property color tone: activityGlass.glowColor
+        Halo {
+            tone: lip.tone
+            cornerRadius: 5
+            attached: true
+            strength: shell.glow * (0.9 + activityGlass.glowBoost * 0.6)
+            spread: 9
+        }
+        visible: y > -height - 1
+        Behavior on y { NumberAnimation { duration: shell.motionDisabled ? 0 : 170; easing.type: Easing.OutCubic } }
+    }
+    readonly property bool onLip: tracker.hovered && notched && tracker.point.position.y < lip.height
+        && Math.abs(tracker.point.position.x - width / 2) <= lip.width / 2
+    // A quick click can land here before the notch has come down.
+    MouseArea {
+        x: shell.width / 2 - 120
+        width: 240
+        height: shell.onLip ? lip.height : 2
+        z: -1
+        enabled: shell.notched && shell.mode === ""
+        onClicked: {
+            shell.peeking = true
+            activityGlass.activate()
+        }
+    }
+    Timer {
+        interval: 110
+        running: shell.notched && (shell.atEdge || shell.onLip) && !shell.peeking
+        onTriggered: shell.peeking = true
+    }
+    Timer {
+        // Still pressed against the edge: open the page the island would open on a click.
+        interval: 520
+        running: shell.notched && shell.peeking && shell.atEdge && shell.pushArmed && shell.mode === ""
+        onTriggered: {
+            shell.pushArmed = false
+            shell.openedByPush = true // First, so the page never takes the keyboard from the user's typing.
+            if (activityGlass.showsCapture || activityGlass.showsMicrophone) shell.openIdleIsland()
+            else activityGlass.activate()
+            shell.openedByPush = shell.mode !== ""
+        }
+    }
+    Timer {
+        id: leaveTimer
+        interval: 420
+        onTriggered: {
+            shell.peeking = false
+            if (shell.openedByPush) {
+                shell.openedByPush = false
+                shell.mode = ""
+            }
+        }
+    }
+    // Brief messages take over the island's header: volume, brightness, devices and finished work.
+    property var flashed: null
+    function flash(symbol, text, value, tone, duration) {
+        if (presentationMode && !(value >= 0)) return
+        flashed = { symbol, text: text ?? "", value: value ?? -1, tone: tone ?? "" }
+        flashTimer.interval = duration ?? 2600
+        flashTimer.restart()
+    }
+    Timer { id: flashTimer; onTriggered: shell.flashed = null }
+    readonly property var osd: typeof prizmaOsd === "undefined" ? null : prizmaOsd
+    readonly property var jobSource: typeof prizmaJobs === "undefined" ? null : prizmaJobs
+    readonly property var jobs: presentationMode ? [] : jobSource?.jobs ?? []
+    readonly property var limitSource: typeof prizmaLimits === "undefined" ? null : prizmaLimits
+    readonly property var limits: limitSource?.limits ?? []
+    readonly property var studio: typeof prizmaDeviceStudio === "undefined" ? null : prizmaDeviceStudio
+
+    function osdSymbol(icon) {
+        if (/mic/.test(icon)) return /mute/.test(icon) ? "mic-muted" : "microphone"
+        if (/mute/.test(icon)) return "muted"
+        for (const [pattern, symbol] of [[/audio|volume/, "volume"], [/bright|redshift/, "sun"], [/bluetooth/, "bluetooth"],
+                [/wireless|wifi|wwan/, "wifi"], [/battery|power|speedometer/, "battery"], [/keyboard/, "editor"],
+                [/desktop|activit/, "layouts"], [/touchpad|input/, "windows"]]) {
+            if (pattern.test(icon)) return symbol
+        }
+        return "spark"
+    }
+    Connections {
+        target: shell.osd
+        ignoreUnknownSignals: true
+        function onProgress(icon, value, maximum, text) {
+            if (shell.osd.replacesDesktop)
+                shell.flash(shell.osdSymbol(icon), text, maximum > 0 ? 100 * value / maximum : 0, "", 1500)
+        }
+        function onMessage(icon, text) {
+            if (shell.osd.replacesDesktop)
+                shell.flash(shell.osdSymbol(icon), text)
+        }
+    }
+    Connections {
+        target: shell.jobSource
+        ignoreUnknownSignals: true
+        function onFinished(job) {
+            shell.flash(job.success ? "check" : "close", job.title + " · "
+                + (job.success ? Language.text("bitti") : Language.text("tamamlanamadı")), -1,
+                job.success ? "#a5edc5" : "#ffad9d", 5000)
+        }
+    }
+    readonly property string outputDevice: {
+        const audio = studio?.audio ?? {}
+        return (audio.outputs ?? []).find(device => device.name === audio.output)?.label ?? ""
+    }
+    property string lastOutputDevice: ""
+    onOutputDeviceChanged: {
+        if (outputDevice && lastOutputDevice && outputDevice !== lastOutputDevice)
+            flash("volume", outputDevice, -1, "", 3200)
+        if (outputDevice) lastOutputDevice = outputDevice
+    }
+    property int batteryWarned: 101
+    readonly property bool charging: metrics.charging === true
+    onChargingChanged: if (charging) batteryWarned = 101
+    onBatteryPercentChanged: {
+        const level = batteryPercent <= 5 ? 5 : batteryPercent <= 10 ? 10 : batteryPercent <= 20 ? 20 : 101
+        if (batteryPercent >= 0 && !charging && level < batteryWarned)
+            flash("battery", Language.text("Pil azaldı"), batteryPercent, "#ffad9d", 5000)
+        batteryWarned = charging ? 101 : level
+    }
+    // Warn once at 80 and once at 95 percent of each limit window.
+    property var limitWarnings: ({})
+    onLimitsChanged: {
+        for (const row of limits) {
+            for (const window of row.windows) {
+                const key = row.source + window.minutes + "/" + window.resetsAt
+                const level = window.used >= 95 ? 2 : window.used >= 80 ? 1 : 0
+                if (level > (limitWarnings[key] ?? 0))
+                    flash("tokens", row.source + " · " + limitName(window), window.used, level > 1 ? "#ffad9d" : "#f2c583", 6000)
+                limitWarnings[key] = Math.max(level, limitWarnings[key] ?? 0)
+            }
+        }
+    }
+    function limitName(window) {
+        return window.minutes >= 1440 ? Language.text("haftalık") : window.minutes > 0
+            ? Language.text("%1 saatlik").arg(Math.round(window.minutes / 60)) : window.label
+    }
+    function limitFor(source) {
+        const windows = limits.find(row => row.source === source)?.windows ?? []
+        return windows.reduce((highest, window) => Math.max(highest, window.used), -1)
+    }
+    function resetText(at) {
+        const minutes = Math.max(0, Math.round((at - clock.getTime()) / 60000))
+        return minutes < 60 ? Language.text("%1 dk sonra").arg(minutes)
+            : minutes < 1440 ? Language.text("%1 sa %2 dk sonra").arg(Math.floor(minutes / 60)).arg(minutes % 60)
+            : Language.locale().toString(new Date(at), "ddd d MMM HH:mm")
+    }
+
+    // A hidden island still announces what needs attention.
+    readonly property string notice: timerFinished ? "timer" : promptActivity?.phase === "approval"
+        || activityGlass.recentFinish ? promptActivity.phase + promptActivity.session : ""
+    onNoticeChanged: if (notice && covered) noticeUntil = Date.now() + 5000
+    // Windows run behind the rail unless the user asks for a clear strip.
+    readonly property real reservedHeight: reserveTop && !slimWhenMaximized ? 40 : 0
+    readonly property int openWindowCount: layouts.windowMenu.windows?.length ?? 0
+    readonly property var wallpaper: typeof prizmaWallpaper === "undefined" ? ({}) : prizmaWallpaper.tones
+    readonly property bool usesWallpaper: activeProfile === -1
+    readonly property var presets: [
+        { id: 0, name: Language.text("İris"), description: Language.text("Soğuk lavanta"), tint: "#cac6ff", glass: "#22232e" },
+        { id: 1, name: Language.text("Kehribar"), description: Language.text("Sıcak altın"), tint: "#ffcc9c", glass: "#2c2421" },
+        { id: 2, name: Language.text("Camgöbeği"), description: Language.text("Derin yeşil"), tint: "#9be8cf", glass: "#1b2c2a" },
+        { id: -1, name: Language.text("Otomatik"), description: Language.text("Duvar kâğıdı"), tint: wallpaper.accent ?? "#ddd3c9",
+          glass: wallpaper.center ?? "#2b2825" }
+    ]
+    readonly property var appearance: usesWallpaper ? presets[3] : presets[activeProfile]
+    readonly property color accent: appearance.tint
+    readonly property color glass: appearance.glass
+    // Accents are pale so text stays readable; light needs a purer version of the same hue.
+    readonly property real glow: lightAppearance ? 0 : (glassPreferences.glowStrength ?? 60) / 60
+    readonly property var cover: typeof prizmaCover === "undefined" ? null : prizmaCover
+    readonly property bool coverLit: coverGlow && !presentationMode && mediaPlaying && !!cover?.ready
+    Binding {
+        target: shell.cover
+        property: "source"
+        value: shell.coverGlow && !shell.presentationMode ? (shell.session.media?.cover ?? "") : ""
+        when: !shell.mirror && !!shell.cover
+    }
+    readonly property color glowTone: coverLit ? cover.tone : accent.hslSaturation < 0.06 ? "#93aeff"
+        : Qt.hsla(accent.hslHue, Math.max(0.78, accent.hslSaturation), 0.68, 1)
+    readonly property color leftGlass: usesWallpaper ? wallpaper.left ?? glass : glass
+    readonly property color rightGlass: usesWallpaper ? wallpaper.right ?? glass : glass
+    readonly property color ink: "#f5f3f1"
+    readonly property color muted: "#c9c4c2"
+    readonly property string typeface: "Inter Variable"
+    readonly property bool narrow: width < 460
+    readonly property bool mediaPlaying: !!session.media.playing
+    readonly property string activityTitle: timerFinished ? Language.text("Süre doldu") : timerRunning ? timerText
+        : !presentationMode && mediaPlaying && session.media.title ? session.media.title : Qt.formatTime(clock, "HH:mm")
+    readonly property var paneSizes: ({
+        search: [508, 535], windows: [650, Math.min(430, 200 + Math.ceil(Math.max(1, openWindowCount) / 3) * 123)],
+        activity: [368, 384], controls: [396, 362],
+        calendar: [336, 360], appearance: [438, 545], rules: [385, 274], profiles: [374, 314],
+        sessions: [396, 370], widgets: [384, 283],
+        sites: [414, 310], chat: [422, 395], studio: [440, 405], overview: [388, 382], tools: [425, 387], wallpapers: [422, 385],
+        metrics: [360, 400],
+        tokens: [400, Math.min(520, 216 + (limits.length ? 34 + limits.reduce((rows, row) => rows + Math.max(1, row.windows.length), 0) * 27 : 0) + Math.max(0, tokenRows.length - 1) * 57 + (promptActivity ? 56 : 0))]
+    })
+
+    function toggle(next, centered) {
+        if (presentationMode && !allowedInPresentation(next)) return
+        notchTabSelected = centered === true && next !== "tokens"
+        centerTokenPane = next === "tokens" && centered === true
+        statusText = ""
+        mode = mode === next ? "" : next
+        if (mode === "calendar") {
+            calendarMonth = clock.getMonth()
+            calendarYear = clock.getFullYear()
+        }
+        if (mode === "profiles" && layouts.refresh) {
+            layouts.refresh()
+        }
+    }
+
+    function launch(appId) {
+        if (desktop.launch(appId)) {
+            mode = ""
+            statusText = ""
+        } else {
+            report(Language.text("Uygulama açılamadı."))
+        }
+    }
+
+    // One click brings a project back: its programs start and every window returns to its place.
+    function openProject(id) {
+        if (layouts.apply(id) === false)
+            report(layouts.status || Language.text("Profil uygulanamadı."))
+        else
+            mode = ""
+    }
+
+    function requestQuit() {
+        if (desktop.quitPanel)
+            desktop.quitPanel()
+        else
+            Qt.quit()
+    }
+
+    function showMetrics(source) {
+        if (mode === "metrics" && metricsSource === source) {
+            mode = ""
+        } else {
+            metricsSource = source
+            mode = "metrics"
+        }
+    }
+
+    function shortTokens(count) {
+        const locale = Language.locale()
+        if (count >= 1000000)
+            return locale.toString(count / 1000000, "f", 1) + Language.text(" Mn")
+        if (count >= 1000)
+            return locale.toString(count / 1000, "f", count >= 100000 ? 0 : 1) + Language.text(" B")
+        return String(count)
+    }
+
+    function providerBrand(source, name) {
+        if (source === "Gemini CLI" || name === "Google Gemini")
+            return { icon: "gemini", title: "Gemini", color: "#a8bcff" }
+        if (source === "Claude Code" || name === "Anthropic")
+            return { icon: "claude", title: "Claude", color: "#f0a584" }
+        if (source === "Codex" || name === "OpenAI")
+            return { icon: "codex", title: "Codex", color: "#c8baff" }
+        return { icon: "spark", title: name || Language.text("Kullanım"), color: "#ddd9e8" }
+    }
+
+    function promptStatus(activity) {
+        if (activity.phase === "approval")
+            return Language.text("Onay bekliyor")
+        if (activity.active && clock.getTime() - activity.updated > 90000)
+            return Language.text("Olay bekleniyor")
+        switch (activity.phase) {
+        case "tools": return Language.text("Araç adımı")
+        case "writing": return Language.text("Yanıt yazılıyor")
+        case "finished": return Language.text("Tamamlandı")
+        case "stopped": return Language.text("Durduruldu")
+        case "failed": return Language.text("İstek hatası")
+        default: return Language.text("İşleniyor")
+        }
+    }
+
+    function promptElapsed(activity) {
+        if (!activity.started)
+            return ""
+        const end = activity.active ? clock.getTime() : activity.updated
+        const seconds = Math.max(0, Math.floor((end - activity.started) / 1000))
+        return String(Math.floor(seconds / 60)).padStart(2, "0") + ":" + String(seconds % 60).padStart(2, "0")
+    }
+
+    function report(message) {
+        statusText = message
+        if (mode === "")
+            mode = "search"
+    }
+
+    function selectAppearance(index) {
+        if (safeMode) return
+        activeProfile = index
+        desktop.saveAppearance(index)
+    }
+
+    function setGlassPreference(name, value) {
+        if (safeMode) return
+        if (glassPreferences[name] === value)
+            return
+        const updated = Object.assign({}, glassPreferences)
+        updated[name] = value
+        glassPreferences = updated
+        desktop.saveGlassPreference(name, value)
+    }
+
+    function widgetStorageKey(output) {
+        const mode = layouts?.activeProfileMode
+        const id = layouts?.activeProfileId
+        return mode && id ? "mode/" + id + "/" + output : output
+    }
+
+    function widgetLayoutFor(output) {
+        const scoped = widgetStorageKey(output)
+        const stored = (desktop.widgetArrangement ? desktop.widgetArrangement(scoped) : {}) ?? {}
+        const defaults = scoped !== output && desktop.widgetArrangement
+            ? desktop.widgetArrangement(output) ?? {} : {}
+        const arrangement = {left: [], right: []}
+        const seen = new Set()
+        for (const side of ["left", "right"]) {
+            const entries = Array.isArray(stored[side]) ? stored[side]
+                : Array.isArray(defaults[side]) ? defaults[side] : defaultWidgetLayout[side]
+            for (const key of entries) {
+                if (Object.prototype.hasOwnProperty.call(widgetCatalog, key) && !seen.has(key)) {
+                    arrangement[side].push(key)
+                    seen.add(key)
+                }
+            }
+        }
+        for (const side of ["left", "right"]) {
+            for (const key of defaultWidgetLayout[side]) {
+                if (!seen.has(key))
+                    arrangement[side].push(key)
+            }
+        }
+        return arrangement
+    }
+
+    function placeWidget(output, key, side, index) {
+        const arrangement = widgetLayoutFor(output)
+        for (const group of ["left", "right"])
+            arrangement[group] = arrangement[group].filter(entry => entry !== key)
+        arrangement[side].splice(index, 0, key)
+        desktop.saveWidgetArrangement(widgetStorageKey(output), arrangement)
+        widgetRevision++
+    }
+
+    function resetWidgetLayout(output) {
+        desktop.saveWidgetArrangement(widgetStorageKey(output), defaultWidgetLayout)
+        widgetRevision++
+    }
+
+    function glassRadius(defaultRadius, maximum) {
+        const amount = cornerRoundness / 50
+        return amount <= 1 ? 2 + (defaultRadius - 2) * amount
+            : defaultRadius + (maximum - defaultRadius) * (amount - 1)
+    }
+
+    function changeMonth(offset) {
+        const date = new Date(calendarYear, calendarMonth + offset, 1)
+        calendarYear = date.getFullYear()
+        calendarMonth = date.getMonth()
+    }
+
+    function selectTime(minutes) {
+        if (mirror) { primary.selectTime(minutes); return }
+        timerDeadline = 0
+        focusProjectName = ""
+        focusSessionStarted = false
+        timerMinutes = minutes
+        pausedSeconds = minutes * 60
+        timerFinishedUntil = 0
+    }
+
+    function startFocusTimer(minutes) {
+        if (minutes > 0)
+            selectTime(minutes)
+        if (!timerRunning)
+            toggleTimer()
+    }
+
+    function toggleTimer() {
+        clock = new Date()
+        if (mirror) { primary.toggleTimer(); return }
+        if (timerRunning) {
+            pausedSeconds = remainingSeconds
+            timerDeadline = 0
+        } else {
+            if (pausedSeconds <= 0)
+                pausedSeconds = timerMinutes * 60
+            timerFinishedUntil = 0
+            if (!focusSessionStarted) {
+                focusProjectName = layouts?.projectContext?.name ?? ""
+                focusSessionStarted = true
+            }
+            timerDeadline = clock.getTime() + pausedSeconds * 1000
+        }
+    }
+
+    function tick() {
+        clock = new Date()
+        const now = clock.getTime()
+        if (mirror) {
+            // The first rail runs the clock.
+        } else if (timerRunning && remainingSeconds === 0) {
+            timerDeadline = 0
+            focusSessionStarted = false
+            pausedSeconds = 0
+            timerFinishedUntil = now + 4000
+            if (session.notifyTimer)
+                session.notifyTimer()
+        } else if (timerFinished && now >= timerFinishedUntil) {
+            timerFinishedUntil = 0
+            pausedSeconds = timerMinutes * 60
+        }
+        if (noticeUntil > 0 && now >= noticeUntil)
+            noticeUntil = 0
+        if (captureUntil > 0 && now >= captureUntil)
+            captureUntil = 0
+    }
+
+    function refreshRegions() {
+        const surfaces = !islandShown ? [] : wingsShown ? [appsGlass, activityGlass, systemGlass] : [activityGlass]
+        for (const widget of [resourcesGlass, batteryGlass, tokenGlass, calendarGlass]) {
+            if (wingsShown && widget.visible)
+                surfaces.push(widget)
+        }
+        if (popover.opened && !popover.inIsland)
+            surfaces.push(popover)
+        const regions = surfaces.map(surface => {
+            const point = surface.mapToItem(null, 0, 0)
+            const end = surface.mapToItem(null, surface.width, surface.height)
+            return { x: point.x, y: point.y, width: end.x - point.x,
+                     height: end.y - point.y, radius: surface.radius }
+        })
+        // The strip that summons the notch. It takes the pointer but draws nothing.
+        if (notched)
+            regions.push({ x: width / 2 - lip.width / 2, y: 0, width: lip.width, height: lip.height - 1, radius: 0, inputOnly: true })
+        if (notched)
+            regions.push({ x: width / 2 - 120, y: 0, width: 240, height: 2, radius: 0, inputOnly: true })
+        desktop.updateSurfaces(regions)
+    }
+
+    onModeChanged: {
+        if (rememberTab && ["activity","overview","sites","sessions","tools","calendar","controls","studio","chat","wallpapers"].includes(mode)) preferences.lastTab = mode
+        if (paneSizes[mode]) {
+            // A second click can reopen the same page while its exit animation is running.
+            if (popover.displayMode === mode)
+                popover.displayMode = ""
+            popover.displayMode = mode
+        }
+        Qt.callLater(refreshRegions)
+    }
+    onCornerRoundnessChanged: Qt.callLater(refreshRegions)
+    onIslandShownChanged: Qt.callLater(refreshRegions)
+    onNotchedChanged: Qt.callLater(refreshRegions)
+    onWidthChanged: Qt.callLater(refreshRegions)
+    onHeightChanged: Qt.callLater(refreshRegions)
+    onVisibleChanged: Qt.callLater(refreshRegions)
+
+    Connections {
+        target: desktop
+        ignoreUnknownSignals: true
+        function onLaunchFailed(message) { shell.report(message) }
+        function onPanelOutputsChanged() {
+            if (shell.mirror) return
+            if (!monitorSettle.running)
+                monitorSettle.activeAtChange = shell.layouts?.activeProfileId ?? ""
+            monitorAdapt.stop()
+            monitorSettle.restart()
+        }
+    }
+    Timer {
+        id: monitorSettle
+        property string activeAtChange: ""
+        interval: 500
+        onTriggered: {
+            const count = desktop.panelOutputs?.length ?? 0
+            if (count <= 0)
+                return
+            const proposal = WorkspaceRules.evaluate({
+                type: "outputs-changed", previous: shell.knownMonitorCount, next: count
+            }, {
+                suggestOnSecondMonitor: shell.suggestOnSecondMonitor,
+                presentationMode: shell.presentationMode,
+                profile: shell.layouts?.projectSuggestion,
+                chosenProfileId: shell.monitorSuggestionProfile,
+                profiles: shell.layouts?.profiles ?? [],
+                adaptOnDisconnect: shell.adaptOnDisconnect,
+                activeProfileId: activeAtChange === shell.layouts?.activeProfileId ? activeAtChange : ""
+            })
+            if (proposal?.rule === "single-monitor-adapt") {
+                monitorAdapt.profileId = proposal.profileId
+                monitorAdapt.restart()
+            }
+            if (proposal?.rule === "additional-monitor")
+                shell.monitorSuggestedProfileId = proposal.profileId
+            else if (count <= 1)
+                shell.monitorSuggestedProfileId = ""
+            shell.knownMonitorCount = count
+        }
+    }
+    Connections {
+        target: typeof prizmaSession === "undefined" ? null : prizmaSession
+        function onActionFailed(message) { shell.report(message) }
+    }
+    Connections {
+        target: shell.tools
+        ignoreUnknownSignals: true
+        function onCaptureSaved(fileUrl) {
+            if (shell.presentationMode) return
+            shell.recentCapture = fileUrl
+            shell.captureUntil = Date.now() + 6500
+        }
+    }
+
+    Shortcut { sequence: "Escape"; onActivated: shell.mode = "" }
+    Shortcut { sequence: "Ctrl+Space"; onActivated: shell.toggle("search") }
+    Shortcut { sequence: "Ctrl+Q"; onActivated: shell.requestQuit() }
+    Timer { running: true; repeat: true; interval: 500; onTriggered: shell.tick() }
+
+    Item {
+        id: popover
+        objectName: "popoverSurface"
+        readonly property bool opened: !!shell.paneSizes[shell.mode]
+        property string displayMode: ""
+        property real reveal: opened ? 1 : 0
+        readonly property bool hasNotchNavigation: ["overview", "activity", "sessions", "tools", "controls",
+            "calendar", "wallpapers", "chat", "studio", "sites"].includes(displayMode)
+        readonly property bool inIsland: hasNotchNavigation && (shell.notchTabSelected
+            || ["activity", "sessions", "overview", "tools", "wallpapers", "chat", "studio", "sites"].includes(displayMode))
+        readonly property real pageWidth: Math.min((shell.paneSizes[displayMode]?.[0] ?? 0) + 44, shell.width - 16)
+        readonly property real pageHeight: Math.min(shell.paneSizes[displayMode]?.[1] ?? 0,
+            Math.max(0, shell.height - rail.y - rail.height - 23))
+        readonly property real radius: shell.glassRadius(13, 28)
+        parent: inIsland ? activityGlass : shell.contentItem
+        z: 1
+        visible: opened || reveal > 0
+        enabled: opened
+        width: inIsland ? activityGlass.width : pageWidth
+        height: inIsland ? Math.max(0, activityGlass.height - activityGlass.compactHeight) : pageHeight
+        clip: inIsland
+        opacity: reveal
+        transformOrigin: displayMode === "search" ? Item.TopLeft : Item.Top
+        scale: inIsland ? 1 : 0.955 + 0.045 * reveal
+        Behavior on reveal {
+            NumberAnimation { duration: shell.motionDisabled ? 0 : 275; easing.type: Easing.BezierSpline; easing.bezierCurve: [0.32, 0, 0.18, 1, 1, 1] }
+        }
+        onRevealChanged: if (visible) Qt.callLater(shell.refreshRegions)
+        onVisibleChanged: if (!visible && !opened) displayMode = ""
+        y: inIsland ? activityGlass.compactHeight : rail.y + rail.height + 2 + 5 * reveal
+        x: inIsland ? 0 : Math.max(8, Math.min(shell.width - width - 8,
+            displayMode === "search" || displayMode === "windows" ? appsGlass.x
+            : displayMode === "metrics" && shell.metricsSource === "resources" ? resourcesGlass.x
+            : displayMode === "metrics" && shell.metricsSource === "battery" ? batteryGlass.x + batteryGlass.width - width
+            : shell.notchTabSelected || ["activity", "sessions", "overview", "tools", "wallpapers"].includes(displayMode)
+                || (displayMode === "tokens" && shell.centerTokenPane) ? (shell.width - width) / 2
+            : displayMode === "calendar" && calendarGlass.visible ? calendarGlass.x + calendarGlass.width - width
+            : displayMode === "tokens" && tokenGlass.visible ? tokenGlass.x + tokenGlass.width - width
+            : systemGlass.x + systemGlass.width - width))
+        GlassSurface {
+            anchors.fill: parent
+            visible: !popover.inIsland
+            tint: shell.accent
+            shade: popover.displayMode === "search" ? Qt.tint("#292320", Qt.alpha(shell.leftGlass, 0.18))
+                : popover.displayMode === "windows" ? shell.leftGlass : shell.rightGlass
+            luminous: true
+            deep: true
+            material: shell.glassMaterial
+            radius: popover.radius
+        }
+        onXChanged: if (visible) Qt.callLater(shell.refreshRegions)
+        onHeightChanged: if (visible) Qt.callLater(shell.refreshRegions)
+
+        Item {
+            id: pageFrame
+            anchors.horizontalCenter: parent.horizontalCenter
+            width: popover.pageWidth
+            height: popover.pageHeight
+        }
+        NotchNavigation {
+            id: navigation
+            parent: pageFrame
+            visible: popover.hasNotchNavigation
+            panel: shell
+            anchors.top: parent.top
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.margins: 12
+            height: visible ? 30 : 0
+        }
+
+        Loader {
+            id: pane
+            parent: pageFrame
+            anchors.fill: parent
+            anchors.margins: shell.narrow ? 12 : 15
+            anchors.leftMargin: shell.width < 420 ? 12 : 20
+            anchors.rightMargin: anchors.leftMargin
+            anchors.topMargin: popover.hasNotchNavigation ? navigation.y + navigation.height + 8 : anchors.margins
+            opacity: 1
+            transform: Translate { id: paneEntrance }
+            ParallelAnimation {
+                id: showPane
+                NumberAnimation { target: pane; property: "opacity"; from: 0; to: 1; duration: 160 }
+                NumberAnimation {
+                    target: paneEntrance; property: "y"
+                    from: -4; to: 0; duration: 160; easing.type: Easing.OutCubic
+                }
+            }
+            sourceComponent: {
+                if (shell.presentationMode && !shell.allowedInPresentation(popover.displayMode)) return null
+                switch (popover.displayMode) {
+                case "search": return launcherPane
+                case "windows": return windowsPane
+                case "activity": return activityPane
+                case "controls": return controlsPane
+                case "calendar": return calendarPane
+                case "appearance": return appearancePane
+                case "rules": return workspaceRulesPane
+                case "profiles": return profilesPane
+                case "metrics": return metricsPane
+                case "tokens": return tokensPane
+                case "sessions": return sessionsPane
+                case "studio": return studioPane
+                case "sites": return sitesPane
+                case "chat": return chatPane
+                case "overview": return overviewPane
+                case "tools": return toolsPane
+                case "wallpapers": return wallpapersPane
+                case "widgets": return widgetsPane
+                default: return null
+                }
+            }
+            onLoaded: {
+                if (!shell.motionDisabled) showPane.restart()
+                if (shell.mode === "search" || shell.mode === "windows")
+                    Qt.callLater(item.focusSearch)
+            }
+        }
+        Component { id: launcherPane; LauncherPane { panel: shell } }
+        Component { id: windowsPane; WindowsPane { panel: shell } }
+        Component { id: activityPane; ActivityPane { panel: shell } }
+        Component { id: controlsPane; ControlsPane { panel: shell } }
+        Component { id: calendarPane; CalendarPane { panel: shell } }
+        Component { id: appearancePane; AppearancePane { panel: shell } }
+        Component { id: workspaceRulesPane; WorkspaceRulesPane { panel: shell } }
+        Component { id: profilesPane; ProfilesPane { panel: shell } }
+        Component { id: metricsPane; MetricsPane { panel: shell } }
+        Component { id: tokensPane; TokensPane { panel: shell } }
+        Component { id: sessionsPane; SessionsPane { panel: shell } }
+        Component { id: studioPane; DeviceStudioPane { panel: shell } }
+        Component { id: sitesPane; SitesPane { panel: shell } }
+        Component { id: chatPane; IslandChatPane { panel: shell } }
+        Component { id: overviewPane; NotchOverviewPane { panel: shell } }
+        Component { id: toolsPane; NotchToolsPane { tools: shell.tools; panel: shell; onHideRequested: shell.mode = "" } }
+        Component { id: wallpapersPane; WallpapersPane { panel: shell } }
+        Component { id: widgetsPane; WidgetArrangementPane { panel: shell; bridge: desktop } }
+    }
+
+    Item {
+        id: rail
+        width: parent.width
+        height: Math.max(28, activityGlass.compactHeight)
+        anchors.top: parent.top
+        anchors.topMargin: 9
+        readonly property int edge: Math.max(shell.narrow ? 8 : 12, Math.floor((width - 1120) / 2))
+        readonly property int gap: Math.max(0, (shell.glassPreferences.widgetSpacing ?? 8) - (shell.width >= 900 ? 0 : 3))
+        readonly property var positions: locateWidgets()
+        onPositionsChanged: Qt.callLater(shell.refreshRegions)
+
+        function locateWidgets() {
+            const result = {}
+            const widths = {
+                resources: shell.hasMetrics && (shell.cpuPercent >= 0 || shell.memoryPercent >= 0) ? resourcesGlass.width : 0,
+                battery: shell.batteryPercent >= 0 ? batteryGlass.width : 0,
+                tokens: shell.tokens ? tokenGlass.width : 0,
+                calendar: calendarGlass.width
+            }
+            let start = appsGlass.x + appsGlass.width + gap
+            for (const key of shell.widgetLayout.left) {
+                if (shell.presentationMode && !shell.presentationWidgets.includes(key)) continue
+                const size = widths[key]
+                if (size && start + size + gap <= activityGlass.x) {
+                    result[key] = { x: start, side: "left" }
+                    start += size + gap
+                }
+            }
+            let end = systemGlass.x - gap
+            const centerEnd = activityGlass.x + activityGlass.width
+            for (const key of shell.widgetLayout.right) {
+                if (shell.presentationMode && !shell.presentationWidgets.includes(key)) continue
+                const size = widths[key]
+                if (size && end - size - gap >= centerEnd) {
+                    result[key] = { x: end - size, side: "right" }
+                    end -= size + gap
+                }
+            }
+            return result
+        }
+        readonly property int controlSize: width < 400 ? 20 : 22
+        readonly property int wingWidth: Math.min(shell.width >= 900 ? 150 : 128, Math.floor((width - activityGlass.compactWidth - 2 * edge - 12) / 2))
+
+        GlassSurface {
+            id: appsGlass
+            objectName: "appsGlass"
+            visible: shell.wings > 0
+            opacity: shell.wings
+            transform: Translate { y: -40 * (1 - shell.wings) }
+            width: rail.wingWidth + (shell.width >= 800 ? 22 : 0)
+            height: 28
+            material: shell.glassMaterial
+            radius: shell.glassRadius(8, height / 2)
+            anchors.left: parent.left
+            anchors.leftMargin: rail.edge
+            anchors.verticalCenter: parent.verticalCenter
+            tint: shell.accent
+            shade: shell.leftGlass
+            slim: true
+
+            RowLayout {
+                anchors.fill: parent
+                anchors.leftMargin: 5
+                anchors.rightMargin: 5
+                spacing: 1
+                Item { Layout.fillWidth: true }
+
+                PanelButton {
+                    objectName: "launchButton"
+                    text: Language.text("Uygulama ara")
+                    symbol: "search"
+                    accent: shell.accent
+                    iconOnly: true
+                    selected: shell.mode === "search"
+                    iconSize: 13
+                    Layout.preferredWidth: rail.controlSize
+                    Layout.preferredHeight: 24
+                    onClicked: shell.toggle("search")
+                }
+                PanelButton {
+                    objectName: "windowsButton"
+                    text: Language.text("Pencereler ve masaüstleri")
+                    symbol: "windows"
+                    accent: shell.accent
+                    iconOnly: true
+                    selected: shell.mode === "windows"
+                    iconSize: 13
+                    Layout.preferredWidth: rail.controlSize
+                    Layout.preferredHeight: 24
+                    onClicked: shell.toggle("windows")
+                }
+                Rectangle {
+                    Layout.preferredWidth: 1
+                    Layout.preferredHeight: 10
+                    Layout.leftMargin: 2
+                    Layout.rightMargin: 2
+                    color: Qt.alpha(shell.ink, 0.13)
+                }
+                Repeater {
+                    model: shell.favorites
+                    delegate: PanelButton {
+                        required property int index
+                        required property var modelData
+                        readonly property var style: shell.appIcons[modelData.id]
+                        visible: index < Math.max(1, Math.floor((appsGlass.width - 2 * rail.controlSize - 14) / (rail.controlSize + 1)))
+                        text: modelData.name
+                        glyph: modelData.icon
+                        symbol: style ? style[0] : ""
+                        iconInk: style ? style[1] : shell.ink
+                        appIcon: true
+                        iconOnly: true
+                        iconSize: 16
+                        Layout.preferredWidth: rail.controlSize
+                        Layout.preferredHeight: 24
+                        onClicked: shell.launch(modelData.id)
+                    }
+                }
+                Item { Layout.fillWidth: true }
+            }
+        }
+
+        RailWidget {
+            id: resourcesGlass
+            width: 103
+            panel: shell
+            placement: rail.positions.resources
+            railHeight: appsGlass.height
+            railRadius: appsGlass.radius
+            emphasis: resourcesButton.hovered || resourcesButton.activeFocus
+                || (shell.mode === "metrics" && shell.metricsSource === "resources") ? 1 : 0
+
+            Button {
+                id: resourcesButton
+                objectName: "resourcesButton"
+                anchors.fill: parent
+                Accessible.name: Language.text("İşlemci ve bellek")
+                padding: 4
+                hoverEnabled: true
+                background: null
+                onClicked: shell.showMetrics("resources")
+                HoverHandler { cursorShape: Qt.PointingHandCursor }
+
+                contentItem: RowLayout {
+                    spacing: 4
+                    Item { Layout.fillWidth: true }
+                    MetricReading {
+                        objectName: "cpuReading"
+                        symbol: "cpu"
+                        value: shell.cpuPercent
+                        tint: "#f3bd9f"
+                    }
+                    Rectangle { Layout.preferredWidth: 1; Layout.preferredHeight: 11; color: "#35ffffff" }
+                    MetricReading {
+                        symbol: "memory"
+                        value: shell.memoryPercent
+                        tint: "#d3c4fc"
+                    }
+                    Item { Layout.fillWidth: true }
+                }
+            }
+        }
+
+        ActivityIsland {
+            id: activityGlass
+            z: 1
+            expanded: popover.inIsland && popover.opened
+            expandedWidth: popover.pageWidth
+            expandedHeight: compactHeight + popover.pageHeight
+            panel: shell
+            // Resting in the rail, attached to the screen edge as a notch, or out of sight above it.
+            y: shell.islandShown ? (shell.notched ? -rail.y : 0) : -rail.y - compactHeight - 30
+            attached: shell.notched
+            visible: y > -rail.y - compactHeight - 29
+            Behavior on y { NumberAnimation { duration: shell.motionDisabled ? 0 : 210; easing.type: Easing.OutCubic } }
+            onYChanged: Qt.callLater(shell.refreshRegions)
+            anchors.horizontalCenter: parent.horizontalCenter
+            onWidthChanged: Qt.callLater(shell.refreshRegions)
+            onHeightChanged: Qt.callLater(shell.refreshRegions)
+            onRadiusChanged: Qt.callLater(shell.refreshRegions)
+        }
+
+        GlassSurface {
+            id: systemGlass
+            objectName: "systemGlass"
+            visible: shell.wings > 0
+            opacity: shell.wings
+            transform: Translate { y: -40 * (1 - shell.wings) }
+            readonly property int buttonSize: Math.min(rail.controlSize, Math.max(16, Math.floor((width - 14) / 5)))
+            width: rail.wingWidth
+            height: appsGlass.height
+            material: shell.glassMaterial
+            radius: appsGlass.radius
+            anchors.right: parent.right
+            anchors.rightMargin: rail.edge
+            anchors.verticalCenter: parent.verticalCenter
+            tint: shell.accent
+            shade: shell.rightGlass
+            slim: true
+
+            RowLayout {
+                anchors.fill: parent
+                anchors.leftMargin: 5
+                anchors.rightMargin: 5
+                spacing: 1
+                Item { Layout.fillWidth: true }
+
+                PanelButton {
+                    objectName: "profilesButton"
+                    text: shell.monitorRuleHint || Language.text("Masaüstü profilleri")
+                    symbol: "layouts"
+                    iconOnly: true
+                    iconSize: 13
+                    accent: shell.accent
+                    selected: shell.mode === "profiles"
+                    hasIndicator: !!shell.monitorRuleHint || !!shell.layouts.projectSuggestion?.id
+                    Layout.preferredWidth: systemGlass.buttonSize
+                    Layout.preferredHeight: 24
+                    onClicked: shell.toggle("profiles")
+                }
+                PanelButton {
+                    objectName: "appearanceButton"
+                    text: Language.text("Görünüm · ") + shell.appearance.name
+                    symbol: "appearance"
+                    iconOnly: true
+                    iconSize: 13
+                    accent: shell.accent
+                    selected: shell.mode === "appearance"
+                    Layout.preferredWidth: systemGlass.buttonSize
+                    Layout.preferredHeight: 24
+                    onClicked: shell.toggle("appearance")
+                }
+                PanelButton {
+                    objectName: "controlsButton"
+                    text: Language.text("Hızlı ayarlar")
+                    symbol: shell.session.muted ? "muted" : "volume"
+                    iconOnly: true
+                    iconSize: 13
+                    accent: shell.accent
+                    selected: shell.mode === "controls"
+                    Layout.preferredWidth: systemGlass.buttonSize
+                    Layout.preferredHeight: 24
+                    onClicked: shell.toggle("controls")
+                }
+                PanelButton {
+                    objectName: visible ? "calendarButton" : ""
+                    visible: !calendarGlass.visible
+                    text: Language.text("Takvim")
+                    symbol: "calendar"
+                    iconOnly: true
+                    iconSize: 13
+                    accent: shell.accent
+                    selected: shell.mode === "calendar"
+                    Layout.preferredWidth: systemGlass.buttonSize
+                    Layout.preferredHeight: 24
+                    onClicked: shell.toggle("calendar")
+                }
+                PanelButton {
+                    objectName: "quitPanelButton"
+                    text: Language.text("Prizma’yı kapat")
+                    symbol: "power"
+                    iconOnly: true
+                    iconSize: 13
+                    iconInk: hovered ? "#ffc3ba" : "#eeeae5"
+                    accent: "#ffc3ba"
+                    Layout.preferredWidth: systemGlass.buttonSize
+                    Layout.preferredHeight: 24
+                    onClicked: shell.requestQuit()
+                }
+                Item { Layout.fillWidth: true }
+            }
+        }
+
+        RailWidget {
+            id: calendarGlass
+            objectName: "calendarGlass"
+            width: 52
+            panel: shell
+            placement: rail.positions.calendar
+            railHeight: systemGlass.height
+            railRadius: systemGlass.radius
+            emphasis: calendarButton.hovered || calendarButton.activeFocus || shell.mode === "calendar" ? 1 : 0
+
+            Button {
+                id: calendarButton
+                objectName: calendarGlass.visible ? "calendarButton" : ""
+                anchors.fill: parent
+                Accessible.name: Language.text("Takvim")
+                hoverEnabled: true
+                padding: 0
+                onClicked: shell.toggle("calendar")
+                HoverHandler { cursorShape: Qt.PointingHandCursor }
+                background: null
+                contentItem: Text {
+                    horizontalAlignment: Text.AlignHCenter
+                    verticalAlignment: Text.AlignVCenter
+                    text: Language.locale().toString(shell.clock, "d MMM")
+                    color: shell.ink
+                    font { family: shell.typeface; pixelSize: 10; weight: Font.Medium }
+                }
+            }
+        }
+
+        RailWidget {
+            id: batteryGlass
+            width: 56
+            panel: shell
+            placement: rail.positions.battery
+            railHeight: systemGlass.height
+            railRadius: systemGlass.radius
+            emphasis: batteryButton.hovered || batteryButton.activeFocus
+                || (shell.mode === "metrics" && shell.metricsSource === "battery") ? 1 : 0
+
+            Button {
+                id: batteryButton
+                objectName: "batteryButton"
+                anchors.fill: parent
+                Accessible.name: Language.text("Pil ") + shell.batteryPercent + "%"
+                padding: 0
+                hoverEnabled: true
+                background: null
+                onClicked: shell.showMetrics("battery")
+                HoverHandler { cursorShape: Qt.PointingHandCursor }
+
+                contentItem: Item {
+                    MetricReading {
+                        anchors.centerIn: parent
+                        symbol: shell.metrics.charging ? "charging" : "battery"
+                        value: shell.batteryPercent
+                        tint: shell.batteryPercent <= 20 ? "#ffad9d" : "#b6e4c4"
+                    }
+                }
+            }
+        }
+
+        RailWidget {
+            id: tokenGlass
+            width: 64
+            panel: shell
+            placement: rail.positions.tokens
+            railHeight: systemGlass.height
+            railRadius: systemGlass.radius
+            emphasis: tokenButton.hovered || tokenButton.activeFocus || shell.mode === "tokens" ? 1 : 0
+
+            Button {
+                id: tokenButton
+                objectName: "tokenUsageButton"
+                anchors.fill: parent
+                Accessible.name: shell.usageBrand.title + Language.text(" · Bugünkü token kullanımı")
+                hoverEnabled: true
+                padding: 0
+                background: null
+                onClicked: shell.toggle("tokens")
+                HoverHandler { cursorShape: Qt.PointingHandCursor }
+
+                contentItem: Item {
+                    Row {
+                        anchors.centerIn: parent
+                        spacing: 5
+                        SymbolIcon {
+                            width: 14
+                            height: 14
+                            objectName: "usageProviderIcon"
+                            name: shell.usageBrand.icon
+                            ink: shell.usageBrand.color
+                            anchors.verticalCenter: parent.verticalCenter
+                        }
+                        Text {
+                            objectName: "tokenWidgetReading"
+                            text: shell.measuredTokens.length ? shell.shortTokens(shell.tokenCount) : shell.usageBrand.title
+                            color: shell.ink
+                            anchors.verticalCenter: parent.verticalCenter
+                            font { family: shell.typeface; pixelSize: 11; weight: Font.DemiBold }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

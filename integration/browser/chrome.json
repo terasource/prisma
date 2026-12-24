@@ -1,0 +1,10 @@
+{
+  "manifest_version": 3,
+  "name": "Prizma Live Tabs",
+  "version": "1.0.0",
+  "description": "Returns the current tabs to Prizma when you save a desktop profile.",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA6sCNorE1NEKxb4hGuRN1NLNZPCRRMQa0Vuqde0y9Dt1k6Xab7ElKuFtKH00137EfZcF59wE0uZ86Ir0rQ/gT77LZHnJEN4U0PQ4pqO4RuTpCnEexxaHf+JQnFS67Rc6D9dtDUkpP9h/86P6t+4VhUh/s7Htk/uENkrB9/o31trD5N+3C6wf+qzOvhzZ3cWR+yo3xfKHXq5DsIshquV+h7pBkkfWlgIILUNK7cCC+vdwbn/NdVEajBZ1x+W0KczN5brvuk1rGO5vMUL/46tkYFEx9d08uVsdaFgJAiV/SJ5S4o14LMen6X48mgPmgFPez4jZ2wvneAvO2ydi7VpYwowIDAQAB",
+  "permissions": ["tabs", "nativeMessaging", "alarms"],
+  "incognito": "not_allowed",
+  "background": {"service_worker": "background.js"}
+}

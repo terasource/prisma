@@ -1,0 +1,149 @@
+#include "layout_profiles.h"
+#include "layout_history_diff.h"
+
+#include <QCoreApplication>
+#include <QDateTime>
+#include <QDir>
+#include <QFile>
+#include <QJsonDocument>
+#include <QStandardPaths>
+#include <QTemporaryDir>
+
+#include <cstdlib>
+#include <iostream>
+
+namespace {
+void require(bool condition, const char *message)
+{
+    if (!condition) {
+        std::cerr << message << '\n';
+        std::exit(1);
+    }
+}
+
+QVariantList activity(const QString &cwd, qint64 updated = QDateTime::currentMSecsSinceEpoch())
+{
+    return {QVariantMap{{"cwd", cwd}, {"active", true}, {"updated", updated}}};
+}
+}
+
+int main(int argc, char **argv)
+{
+    const auto older = QJsonDocument::fromJson(R"([
+      {"id":"stable", "app":"editor", "title":"Notes", "output":{"name":"DP-1"}},
+      {"id":"removed", "app":"terminal", "title":"Shell", "output":{"name":"DP-1"}},
+      {"id":"one", "app":"browser", "title":"Earlier", "output":{"name":"DP-1"}}
+    ])").array();
+    const auto current = QJsonDocument::fromJson(R"([
+      {"id":"stable", "app":"editor", "title":"Renamed", "output":{"name":"DP-2"}},
+      {"id":"new", "app":"files", "title":"Files", "output":{"name":"DP-1"}},
+      {"id":"two", "app":"browser", "title":"Later", "output":{"name":"DP-2"}}
+    ])").array();
+    const auto changes = compareWorkspaceVersions(older, current);
+    require(changes.size() == 4, "history shows four changes without guessing browser identity");
+    require(changes.at(0).toMap().value("kind") == QStringLiteral("monitor")
+        && changes.at(0).toMap().value("from") == QStringLiteral("DP-1")
+        && changes.at(0).toMap().value("to") == QStringLiteral("DP-2"), "monitor change follows the exact window");
+    require(changes.at(1).toMap().value("kind") == QStringLiteral("removed")
+        && changes.at(2).toMap().value("kind") == QStringLiteral("added")
+        && changes.at(3).toMap().value("kind") == QStringLiteral("uncertain"), "history reports additions, removals and ambiguity");
+    const QTemporaryDir fixture;
+    require(fixture.isValid(), "temporary fixture directory");
+    qputenv("XDG_CONFIG_HOME", fixture.path().toUtf8());
+    QCoreApplication app(argc, argv);
+    app.setApplicationName(QStringLiteral("prizma-layout-project-test"));
+    const QDir config(QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation));
+    require(QDir().mkpath(config.path()), "create isolated config directory");
+    const QDir paths(fixture.path());
+    require(paths.mkpath(QStringLiteral("app/src")) && paths.mkpath(QStringLiteral("app-extra")), "create project folders");
+
+    QFile saved(config.filePath(QStringLiteral("window-profiles.json")));
+    require(saved.open(QIODevice::WriteOnly), "write existing profile fixture");
+    const QByteArray profileData = R"({"version":1,"profiles":[{"id":"work","name":"Work","windows":[]},{"id":"notes","name":"Notes","windows":[],"history":[{"time":"2026-12-01T12:00:00Z","windows":[]}]},{"id":"debug","name":"Debug workspace","mode":"Debug","windows":[{"id":"live-window","app":"org.browser","desktopId":"org.browser.desktop","title":"private-title","content":{"kind":"chrome","items":["https://private.example/","https://private.example/","https://secret@bad.example/","file:///private"]},"output":{"name":"DP-1","serial":"secret-serial"},"geometry":{"x":-4.6,"y":0.2,"width":300.4,"height":200.6},"workSize":{"width":500.2,"height":350.7}}]}]})";
+    require(saved.write(profileData) == profileData.size(), "write profile data");
+    saved.close();
+
+    const auto project = paths.filePath(QStringLiteral("app"));
+    const auto nested = paths.filePath(QStringLiteral("app/src"));
+    LayoutProfiles profiles(false);
+    require(profiles.profiles().size() == 3, "read legacy profiles without project metadata");
+    require(profiles.profiles().at(0).toMap().value("versions").toList().isEmpty(), "legacy profile has no history entries");
+    require(profiles.profiles().at(1).toMap().value("versions").toList()
+        == QVariantList{QStringLiteral("2026-12-01T12:00:00Z")}, "surface timestamps but not historical payloads");
+    profiles.setPromptActivities(activity(project));
+    require(profiles.projectContext().value("path") == project, "detect the recent active project directory");
+    require(profiles.projectSuggestion().isEmpty(), "an unbound project must never be suggested");
+    require(!profiles.bindProject(QStringLiteral("work"), paths.filePath(QStringLiteral("missing"))), "reject nonexistent folders");
+    require(profiles.bindProject(QStringLiteral("work"), project), "link an existing folder to a profile");
+    profiles.setPromptActivities(activity(nested));
+    require(profiles.projectSuggestion().value("id") == QStringLiteral("work"), "show the profile for a nested path");
+    profiles.setPromptActivities(activity(paths.filePath(QStringLiteral("app-extra"))));
+    require(profiles.projectSuggestion().isEmpty(), "a sibling path sharing the same prefix must not match");
+    profiles.setPromptActivities(activity(project, 1));
+    require(profiles.projectSuggestion().isEmpty(), "do not suggest profiles for stale activity");
+
+    LayoutProfiles reloaded(false);
+    reloaded.setPromptActivities(activity(project));
+    require(reloaded.projectSuggestion().value("id") == QStringLiteral("work"), "persist the link across instances");
+    require(reloaded.bindProject(QStringLiteral("notes"), project), "reassign the same folder explicitly");
+    require(reloaded.projectSuggestion().value("id") == QStringLiteral("notes"), "show the explicitly reassigned profile");
+    require(reloaded.bindProject(QStringLiteral("debug"), project), "bind a distinct mode to the same project");
+    require(reloaded.projectSuggestion().isEmpty(), "do not choose implicitly when project has multiple modes");
+    require(reloaded.projectContext().value("variants").toList().size() == 2, "expose both project modes");
+    require(reloaded.projectBrowserUrls().isEmpty(), "do not expose browser references for ambiguous projects");
+    require(reloaded.unbindProject(QStringLiteral("debug"), project), "remove distinct mode link");
+    require(reloaded.projectSuggestion().value("id") == QStringLiteral("notes"), "restore unambiguous suggestion");
+    require(reloaded.unbindProject(QStringLiteral("notes"), project), "remove an explicit link");
+    require(reloaded.projectSuggestion().isEmpty(), "removing the link clears the suggestion");
+    require(reloaded.bindProject(QStringLiteral("debug"), project), "bind one browser-bearing mode");
+    require(reloaded.projectBrowserUrls() == QVariantList{QStringLiteral("https://private.example/")},
+        "provide only deduplicated HTTP references of the exact unambiguous project without credentials");
+    reloaded.setPromptActivities(activity(paths.filePath(QStringLiteral("app-extra"))));
+    require(reloaded.projectBrowserUrls().isEmpty(), "do not expose references to an unrelated project");
+    const auto destination = paths.filePath(QStringLiteral("export.json"));
+    require(reloaded.exportProfile(QStringLiteral("debug"), QUrl::fromLocalFile(destination),
+        {{"preset", -1}, {"glassTransparency", 42}, {"blurBehind", 1}, {"widgetSpacing", 8}, {"rimThickness", QStringLiteral("/private/path")}, {"unexpected", 1}}),
+        "export window layout and whitelisted appearance");
+    QFile exported(destination);
+    require(exported.open(QIODevice::ReadOnly), "read export");
+    const auto exportData = exported.readAll();
+    require(exportData.contains("glassTransparency") && exportData.contains("blurBehind") && exportData.contains("widgetSpacing") && exportData.contains("org.browser"), "export expected fields");
+    require(!exportData.contains("private") && !exportData.contains("secret-serial") && !exportData.contains("unexpected")
+        && !exportData.contains("live-window"), "export strips private and unsupported fields");
+    const auto exportWindows = QJsonDocument::fromJson(exportData).object().value("profiles").toArray()
+        .first().toObject().value("windows").toArray();
+    const auto entry = exportWindows.first().toObject();
+    require(entry.value("geometry").toObject() == QJsonObject{{"x", -5}, {"y", 0}, {"width", 300}, {"height", 201}}
+        && entry.value("workSize").toObject() == QJsonObject{{"width", 500}, {"height", 351}},
+        "fractional layouts round to the nearest logical pixel for portable profiles");
+    exported.close();
+    const auto portableUrl = QUrl::fromLocalFile(destination);
+    auto staged = reloaded.previewImport(portableUrl);
+    const auto canceled = staged.value("token").toString();
+    require(!canceled.isEmpty() && staged.value("windows").toInt() == 1
+        && staged.value("appearance").toMap().value("widgetSpacing").toInt() == 8, "preview portable metadata");
+    require(reloaded.profiles().size() == 3, "preview does not persist a profile");
+    reloaded.cancelImport(canceled);
+    require(!reloaded.confirmImport(canceled), "canceled preview cannot be imported");
+    staged = reloaded.previewImport(portableUrl);
+    const auto token = staged.value("token").toString();
+    require(!token.isEmpty() && !reloaded.confirmImport(QStringLiteral("wrong-token")), "wrong token cannot be imported");
+    QFile substitution(destination);
+    require(substitution.open(QIODevice::WriteOnly | QIODevice::Truncate), "change source after preview");
+    auto invalid = exportData;
+    invalid.replace("\"name\": \"Debug workspace\"", "\"content\": {\"url\": \"https://private.example/\"}, \"name\": \"Debug workspace\"");
+    require(invalid != exportData && substitution.write(invalid) == invalid.size(), "substitute unsupported private fields");
+    substitution.close();
+    require(reloaded.confirmImport(token), "confirm consumes the validated snapshot, not changed disk data");
+    require(!reloaded.confirmImport(token) && reloaded.profiles().size() == 4, "token is single-use");
+    const auto imported = reloaded.profiles().last().toMap();
+    require(imported.value("id") != QStringLiteral("debug") && imported.value("name") == QStringLiteral("Debug workspace (2)"),
+        "import creates a new ID and resolves duplicate names without replacing anything");
+    require(imported.value("projects").toList().isEmpty() && reloaded.activeProfileId().isEmpty(),
+        "import neither links nor activates a profile");
+    const auto importedAppearance = imported.value("appearance").toMap();
+    require(importedAppearance.contains("preset") && importedAppearance.value("preset").toInt() == -1
+        && importedAppearance.value("widgetSpacing").toInt() == 8,
+        "imported appearance remains available for explicit preview, including the automatic preset");
+    require(reloaded.previewImport(portableUrl).isEmpty(), "reject extra private or unsupported keys");
+}

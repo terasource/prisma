@@ -1,0 +1,196 @@
+pragma ComponentBehavior: Bound
+import QtQuick
+import "Language.js" as Language
+import QtQuick.Controls
+import QtQuick.Layouts
+
+ColumnLayout {
+    id: editor
+    required property var panel
+    required property var bridge
+    readonly property var outputs: bridge.panelOutputs?.length ? bridge.panelOutputs : [panel.outputName]
+    property string output: panel.outputName
+    readonly property var arrangement: panel.widgetLayoutFor(output, panel.widgetRevision)
+    property string dragged: ""
+    property string targetSide: ""
+    property int targetIndex: 0
+    readonly property int rowHeight: 33
+
+    function dragTo(point) {
+        if (point.x < 0 || point.x > zones.width || point.y < 0 || point.y > zones.height) {
+            targetSide = ""
+            return
+        }
+        targetSide = point.x < zones.width / 2 ? "left" : "right"
+        targetIndex = Math.max(0, Math.min(arrangement[targetSide].length,
+                                             Math.floor((point.y - 25 + rowHeight / 2) / rowHeight)))
+    }
+
+    function commitDrag(side, index) {
+        if (targetSide) {
+            const position = side === targetSide && index < targetIndex ? targetIndex - 1 : targetIndex
+            panel.placeWidget(output, dragged, targetSide, position)
+        }
+        dragged = ""
+        targetSide = ""
+    }
+
+    spacing: 7
+    SectionHeading { panel: editor.panel; title: Language.text("Widget düzeni"); Layout.fillWidth: true }
+
+    RowLayout {
+        Layout.fillWidth: true
+        PanelComboBox {
+            id: monitor
+            objectName: "widgetOutputChoice"
+            Layout.fillWidth: true
+            Layout.preferredHeight: 29
+            model: editor.outputs.map(name => ({label: name || Language.text("Varsayılan ekran"), output: name}))
+            textRole: "label"
+            currentIndex: Math.max(0, editor.outputs.indexOf(editor.output))
+            Accessible.name: Language.text("Monitör")
+            onActivated: index => editor.output = model[index].output
+            accent: editor.panel.accent
+        }
+        PanelButton {
+            visible: editor.outputs.length > 1
+            enabled: editor.output !== editor.panel.outputName
+            Layout.preferredHeight: 31
+            text: Language.text("Paneli taşı")
+            symbol: "windows"
+            iconOnly: true
+            accent: editor.panel.accent
+            onClicked: editor.bridge.movePanel(editor.output)
+        }
+        PanelButton {
+            Layout.preferredHeight: 31
+            text: Language.text("Varsayılan düzen")
+            symbol: "refresh"
+            iconOnly: true
+            accent: editor.panel.accent
+            onClicked: editor.panel.resetWidgetLayout(editor.output)
+        }
+    }
+
+    Text {
+        Layout.fillWidth: true
+        text: Language.text("Sırayı veya tarafı değiştirmek için widget’ı sürükle.")
+        color: editor.panel.muted
+        font { family: editor.panel.typeface; pixelSize: 11 }
+        wrapMode: Text.WordWrap
+    }
+
+    Item {
+        id: zones
+        Layout.fillWidth: true
+        Layout.fillHeight: true
+        Layout.minimumHeight: 25 + editor.rowHeight * 4
+
+        Row {
+            anchors.fill: parent
+            spacing: 8
+
+            Repeater {
+                model: ["left", "right"]
+                delegate: Rectangle {
+                    id: zone
+                    required property string modelData
+                    readonly property var entries: editor.arrangement[modelData]
+                    width: (zones.width - 8) / 2
+                    height: zones.height
+                    radius: 9
+                    color: editor.targetSide === modelData ? Qt.alpha(editor.panel.accent, 0.10) : "#0cffffff"
+                    border.color: editor.targetSide === modelData ? Qt.alpha(editor.panel.accent, 0.46) : "#16ffffff"
+
+                    Text {
+                        x: 8
+                        y: 6
+                        text: zone.modelData === "left" ? Language.text("Sol taraf") : Language.text("Sağ taraf")
+                        color: editor.panel.muted
+                        font { family: editor.panel.typeface; pixelSize: 11; weight: Font.DemiBold }
+                    }
+
+                    Column {
+                        x: 5
+                        y: 25
+                        width: parent.width - 10
+                        spacing: 3
+
+                        Repeater {
+                            model: zone.entries
+                            delegate: Rectangle {
+                                id: tile
+                                required property string modelData
+                                required property int index
+                                objectName: "widgetTile-" + modelData
+                                width: parent.width
+                                height: editor.rowHeight - 3
+                                radius: 6
+                                color: "#17ffffff"
+                                opacity: editor.dragged === modelData ? 0.45 : 1
+                                border.color: activeFocus ? editor.panel.accent : "transparent"
+                                activeFocusOnTab: true
+                                Accessible.name: editor.panel.widgetCatalog[modelData].name
+                                Keys.onUpPressed: if (index > 0)
+                                    editor.panel.placeWidget(editor.output, modelData, zone.modelData, index - 1)
+                                Keys.onDownPressed: if (index + 1 < zone.entries.length)
+                                    editor.panel.placeWidget(editor.output, modelData, zone.modelData, index + 1)
+                                Keys.onLeftPressed: if (zone.modelData !== "left")
+                                    editor.panel.placeWidget(editor.output, modelData, "left", editor.arrangement.left.length)
+                                Keys.onRightPressed: if (zone.modelData !== "right")
+                                    editor.panel.placeWidget(editor.output, modelData, "right", editor.arrangement.right.length)
+
+                                RowLayout {
+                                    anchors.fill: parent
+                                    anchors.margins: 6
+                                    spacing: 5
+                                    SymbolIcon {
+                                        name: editor.panel.widgetCatalog[tile.modelData].icon
+                                        Layout.preferredWidth: 14
+                                        Layout.preferredHeight: 14
+                                        ink: editor.panel.accent
+                                    }
+                                    Text {
+                                        Layout.fillWidth: true
+                                        text: editor.panel.widgetCatalog[tile.modelData].name
+                                        color: editor.panel.ink
+                                        elide: Text.ElideRight
+                                        font { family: editor.panel.typeface; pixelSize: 11 }
+                                    }
+                                }
+                                MouseArea {
+                                    anchors.fill: parent
+                                    cursorShape: pressed ? Qt.ClosedHandCursor : Qt.OpenHandCursor
+                                    preventStealing: true
+                                    onPressed: mouse => {
+                                        tile.forceActiveFocus()
+                                        editor.dragged = tile.modelData
+                                    }
+                                    onPositionChanged: mouse => {
+                                        if (pressed)
+                                            editor.dragTo(mapToItem(zones, mouse.x, mouse.y))
+                                    }
+                                    onReleased: editor.commitDrag(zone.modelData, tile.index)
+                                    onCanceled: {
+                                        editor.dragged = ""
+                                        editor.targetSide = ""
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    Rectangle {
+                        visible: editor.targetSide === zone.modelData
+                        y: 23 + Math.min(editor.targetIndex * editor.rowHeight, zones.height - 26)
+                        x: 5
+                        width: parent.width - 10
+                        height: 2
+                        radius: 1
+                        color: editor.panel.accent
+                    }
+                }
+            }
+        }
+    }
+}

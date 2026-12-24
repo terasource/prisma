@@ -1,0 +1,95 @@
+#pragma once
+
+#include <LayerShellQt/Window>
+#include <QGuiApplication>
+#include <QHash>
+#include <QQmlComponent>
+#include <QQmlEngine>
+#include <QQuickWindow>
+#include <QScreen>
+
+class DockManager final : public QObject
+{
+    Q_OBJECT
+
+public:
+    DockManager(QQmlEngine &engine, QQuickWindow &island, bool native, qreal scale)
+        : QObject(&engine), m_island(island), m_native(native), m_scale(scale),
+          m_component(&engine, QUrl(QStringLiteral("qrc:/panel/BottomDock.qml")))
+    {
+        connect(qGuiApp, &QGuiApplication::screenAdded, this, &DockManager::rebuild);
+        connect(qGuiApp, &QGuiApplication::screenRemoved, this, &DockManager::rebuild);
+        connect(&island, &QWindow::screenChanged, this, &DockManager::rebuild);
+        connect(&island, SIGNAL(dockOnAllOutputsChanged()), this, SLOT(rebuild()));
+        rebuild();
+    }
+
+    bool valid() const { return !m_docks.isEmpty(); }
+    QQuickWindow *primaryDock() const { return m_docks.value(m_island.screen(), nullptr); }
+
+private Q_SLOTS:
+    void rebuild()
+    {
+        const bool allOutputs = m_native && m_island.property("dockOnAllOutputs").toBool();
+        const QList<QScreen *> targets = allOutputs ? QGuiApplication::screens() : QList<QScreen *>{m_island.screen()};
+        for (auto it = m_docks.begin(); it != m_docks.end();) {
+            if (targets.contains(it.key())) {
+                ++it;
+                continue;
+            }
+            it.value()->hide();
+            it.value()->deleteLater();
+            it = m_docks.erase(it);
+        }
+        for (auto *screen : targets) {
+            if (!screen || m_docks.contains(screen))
+                continue;
+            auto *object = m_component.createWithInitialProperties({
+                {QStringLiteral("island"), QVariant::fromValue(&m_island)}
+            });
+            auto *dock = qobject_cast<QQuickWindow *>(object);
+            if (!dock) {
+                delete object;
+                qWarning() << m_component.errors();
+                continue;
+            }
+            dock->QObject::setParent(this);
+            dock->setScreen(screen);
+            if (m_native) {
+                auto *surface = LayerShellQt::Window::get(dock);
+                surface->setScope(QStringLiteral("prizma-bottom-dock"));
+                surface->setScreen(screen);
+                surface->setLayer(LayerShellQt::Window::LayerTop);
+                surface->setAnchors(LayerShellQt::Window::AnchorBottom);
+                // A focusable dock counts as an inactive window, and KWin's mouse settings may then swallow the
+                // first click on it. Its menus still receive the keyboard through their own popup grab.
+                surface->setKeyboardInteractivity(LayerShellQt::Window::KeyboardInteractivityNone);
+            }
+            connect(dock, SIGNAL(fullscreenHiddenChanged()), this, SLOT(syncSender()));
+            connect(dock, &QWindow::heightChanged, this, [this, dock] { sync(dock); });
+            m_docks.insert(screen, dock);
+            sync(dock);
+        }
+    }
+
+    void syncSender()
+    {
+        if (auto *dock = qobject_cast<QQuickWindow *>(sender()))
+            sync(dock);
+    }
+
+private:
+    void sync(QQuickWindow *dock) const
+    {
+        const bool hidden = dock->property("fullscreenHidden").toBool();
+        if (m_native)
+            LayerShellQt::Window::get(dock)->setExclusiveZone(hidden ? 0 : qRound(dock->height() * m_scale));
+        dock->setVisible(!hidden);
+    }
+
+    QQuickWindow &m_island;
+    bool m_native;
+    qreal m_scale;
+    QQmlComponent m_component;
+    QHash<QScreen *, QQuickWindow *> m_docks;
+};

@@ -1,0 +1,407 @@
+import QtQuick
+import "Language.js" as Language
+import QtQuick.Controls
+import QtQuick.Layouts
+
+ColumnLayout {
+    id: pane
+    required property var panel
+    readonly property var api: panel.layouts
+    readonly property var menu: api.windowMenu
+    readonly property var desktops: menu.desktops ?? []
+    readonly property var outputs: menu.outputs ?? []
+    readonly property var groupIds: panel.transientWindowGroup ?? []
+    readonly property var liveGroup: groupIds.filter(id => (menu.windows ?? []).some(window => window.id === id))
+    property var actionWindow: null
+    readonly property var results: filterWindows(menu.windows ?? [], search.text, lookupApp)
+    spacing: 9
+
+    function normalized(value) {
+        return String(value ?? "").toLowerCase().replace(/ı/g, "i")
+            .normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+    }
+
+    function lookupApp(window) {
+        return typeof desktop.windowApp === "function"
+            ? desktop.windowApp(window.desktopId ?? "", window.app ?? "") : ({})
+    }
+
+    function filterWindows(windows, query, appForWindow) {
+        const terms = []
+        const pattern = /(?:(app|uygulama|desktop|masaustu|title|baslik|output|ekran):)?(?:"([^"]*)"|([^\s"]+))/g
+        const normalizedQuery = normalized(query)
+        let match
+        while ((match = pattern.exec(normalizedQuery)) !== null) {
+            const value = match[2] ?? match[3]
+            if (value)
+                terms.push({ field: match[1], value })
+        }
+        if (!terms.length)
+            return windows
+        return windows.filter(window => {
+            const app = appForWindow(window) ?? {}
+            const fields = {
+                app: normalized([app.name, window.app, window.desktopId].join(" ")),
+                desktop: normalized(window.desktop),
+                title: normalized(window.title),
+                output: normalized(window.output)
+            }
+            return terms.every(term => {
+                switch (term.field) {
+                case "app": case "uygulama": return fields.app.includes(term.value)
+                case "desktop": case "masaustu": return fields.desktop.includes(term.value)
+                case "title": case "baslik": return fields.title.includes(term.value)
+                case "output": case "ekran": return fields.output.includes(term.value)
+                default: return Object.values(fields).some(text => text.includes(term.value))
+                }
+            })
+        })
+    }
+
+    function caption(english, turkish) {
+        return Qt.uiLanguage === "en" ? english : turkish
+    }
+
+    function groupToggle(ids, id) {
+        return ids.includes(id) ? ids.filter(entry => entry !== id)
+            : ids.length < 8 ? ids.concat(id) : ids
+    }
+
+    function moveTargets(window, outputs, desktops) {
+        return [...outputs.filter(output => output.id !== window.output && output.name !== window.output)
+                    .map(output => ({ kind: "output", id: output.id, label: output.name })),
+                ...desktops.map(desktop => ({ kind: "desktop", id: desktop.id, label: desktop.name })),
+                { kind: "half", id: "left", label: "" },
+                { kind: "half", id: "right", label: "" }]
+    }
+
+    function openWindowActions(window) {
+        if (api.busy || !window)
+            return
+        actionWindow = window
+        windowActions.open()
+    }
+
+    function focusSearch() { search.forceActiveFocus() }
+
+    function activate(index) {
+        if (!api.busy && index >= 0 && index < results.length)
+            api.focusWindow(results[index].id, panel.outputName)
+    }
+
+    Component.onCompleted: api.refreshWindows(panel.outputName)
+    Timer {
+        interval: 1800
+        repeat: true
+        running: pane.api.available && pane.visible
+        onTriggered: pane.api.refreshWindows(pane.panel.outputName)
+    }
+    Connections {
+        target: pane.api
+        function onWindowNavigationCompleted(action, success) {
+            if (success && (action === "focus-window" || action === "focus-window-group") && pane.panel.mode === "windows")
+                pane.panel.mode = ""
+        }
+    }
+
+    SectionHeading {
+        panel: pane.panel
+        title: Language.text("Pencereler")
+        Layout.fillWidth: true
+        PanelButton {
+            Layout.preferredHeight: 28
+            visible: typeof pane.api.focusWindowGroup === "function"
+            enabled: pane.api.available && !pane.api.busy && pane.liveGroup.length >= 2
+            text: pane.caption("Raise group", "Grubu öne getir") + " (" + pane.liveGroup.length + ")"
+            onClicked: pane.api.focusWindowGroup(pane.liveGroup, pane.panel.outputName)
+        }
+        PanelButton {
+            Layout.preferredHeight: 28
+            visible: pane.groupIds.length > 0
+            text: pane.caption("Clear group", "Grubu temizle")
+            onClicked: pane.panel.transientWindowGroup = []
+        }
+    }
+
+    ListView {
+        id: desktopList
+        Layout.fillWidth: true
+        Layout.preferredHeight: 34
+        visible: count > 0
+        orientation: ListView.Horizontal
+        clip: true
+        spacing: 5
+        model: pane.desktops
+        boundsBehavior: Flickable.StopAtBounds
+        delegate: Button {
+            id: selector
+            required property var modelData
+            required property int index
+            objectName: "virtualDesktop" + index
+            height: 30
+            width: Math.min(134, caption.implicitWidth + 20)
+            text: modelData.name || String(index + 1)
+            padding: 0
+            leftPadding: 10
+            rightPadding: 10
+            hoverEnabled: true
+            enabled: pane.api.available && !pane.api.busy
+            Accessible.name: text
+            Accessible.description: modelData.current ? Language.text("Etkin masaüstü") : ""
+            onClicked: pane.api.switchDesktop(modelData.id, pane.panel.outputName)
+            HoverHandler { cursorShape: Qt.PointingHandCursor }
+            background: PanelCard { radius: 8; lit: selector.modelData.current === true; hovered: selector.hovered; focused: selector.activeFocus }
+            contentItem: Text {
+                id: caption
+                text: selector.text
+                textFormat: Text.PlainText
+                elide: Text.ElideRight
+                horizontalAlignment: Text.AlignHCenter
+                verticalAlignment: Text.AlignVCenter
+                color: selector.modelData.current ? pane.panel.ink : pane.panel.muted
+                font { family: pane.panel.typeface; pixelSize: 11; weight: Font.DemiBold }
+            }
+        }
+    }
+
+    PanelTextField {
+        id: search
+        objectName: "windowSearch"
+        Layout.fillWidth: true
+        Layout.preferredHeight: 35
+        leftPadding: 32
+        placeholderText: Language.text("Açık pencerelerde ara")
+        Accessible.name: placeholderText
+        Accessible.description: Qt.uiLanguage === "en"
+            ? 'Filters: app:kate desktop:"Work Space" output:DP-1'
+            : 'Filtreler: uygulama:kate masaüstü:"Çalışma Alanı" ekran:DP-1'
+        ToolTip.visible: hovered && !activeFocus
+        ToolTip.text: Accessible.description
+        placeholderTextColor: pane.panel.muted
+        color: pane.panel.ink
+        selectByMouse: true
+        enabled: pane.api.available
+        font { family: pane.panel.typeface; pixelSize: 12 }
+        onTextChanged: Qt.callLater(() => {
+            windows.currentIndex = windows.count > 0 ? 0 : -1
+        })
+        onAccepted: pane.activate(windows.currentIndex < 0 ? 0 : windows.currentIndex)
+        Keys.onDownPressed: event => {
+            if (windows.count > 0) {
+                if (windows.currentIndex < 0)
+                    windows.currentIndex = 0
+                windows.forceActiveFocus()
+            } else {
+                event.accepted = false
+            }
+        }
+        Keys.onEscapePressed: event => {
+            if (text)
+                clear()
+            else
+                event.accepted = false
+        }
+        SymbolIcon {
+            anchors.left: parent.left
+            anchors.leftMargin: 10
+            anchors.verticalCenter: parent.verticalCenter
+            width: 14
+            height: 14
+            name: "search"
+        }
+    }
+
+    GridView {
+        id: windows
+        objectName: "windowSearchResults"
+        Layout.fillWidth: true
+        Layout.fillHeight: true
+        model: pane.results
+        cellWidth: width / Math.max(1, Math.floor(width / 165))
+        cellHeight: 123
+        clip: true
+        keyNavigationEnabled: true
+        boundsBehavior: Flickable.StopAtBounds
+        ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+        Keys.onReturnPressed: pane.activate(currentIndex)
+        Keys.onEnterPressed: pane.activate(currentIndex)
+        Keys.onPressed: event => {
+            if (currentIndex < 0 || currentIndex >= pane.results.length)
+                return
+            if (event.key === Qt.Key_Menu || (event.key === Qt.Key_F10 && (event.modifiers & Qt.ShiftModifier))) {
+                pane.openWindowActions(pane.results[currentIndex])
+                event.accepted = true
+            }
+        }
+        Keys.onUpPressed: event => {
+            if (currentIndex === 0)
+                search.forceActiveFocus()
+            else
+                event.accepted = false
+        }
+
+        Popup {
+            id: windowActions
+            parent: windows
+            width: Math.min(340, windows.width)
+            height: Math.min(windows.height, actionList.contentHeight + topPadding + bottomPadding)
+            x: Math.max(0, (windows.width - width) / 2)
+            y: Math.max(0, (windows.height - height) / 2)
+            focus: true
+            closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
+            onOpened: {
+                actionList.positionViewAtBeginning()
+                actionList.currentIndex = actionList.count ? 0 : -1
+                actionList.forceActiveFocus()
+            }
+            onClosed: if (pane.visible && pane.panel.mode === "windows") windows.forceActiveFocus()
+            contentItem: ListView {
+                id: actionList
+                objectName: "windowActionList"
+                clip: true
+                spacing: 3
+                keyNavigationEnabled: true
+                keyNavigationWraps: true
+                Keys.onReturnPressed: currentItem?.click()
+                Keys.onEnterPressed: currentItem?.click()
+                Keys.onEscapePressed: windowActions.close()
+                model: pane.actionWindow ? [
+                    ...(typeof pane.api.focusWindowGroup === "function"
+                        ? [{ kind: "group", id: pane.actionWindow.id, label: "" }] : []),
+                    ...(typeof pane.api.moveWindow === "function"
+                        ? pane.moveTargets(pane.actionWindow, pane.outputs, pane.desktops) : [])
+                ] : []
+                ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+                delegate: ItemDelegate {
+                    required property var modelData
+                    width: actionList.width
+                    highlighted: ListView.isCurrentItem
+                    enabled: pane.api.available && !pane.api.busy
+                        && (modelData.kind !== "group" || pane.liveGroup.length < 8
+                            || pane.liveGroup.includes(modelData.id))
+                    text: {
+                        switch (modelData.kind) {
+                        case "group": return pane.liveGroup.includes(modelData.id)
+                            ? pane.caption("Remove from group", "Gruptan çıkar")
+                            : pane.caption("Add to group", "Gruba ekle")
+                        case "output": return pane.caption("Move to screen: ", "Ekrana taşı: ") + modelData.label
+                        case "desktop": return pane.caption("Move to desktop: ", "Masaüstüne taşı: ") + modelData.label
+                        default: return modelData.id === "left"
+                            ? pane.caption("Snap to left half", "Sol yarıya yerleştir")
+                            : pane.caption("Snap to right half", "Sağ yarıya yerleştir")
+                        }
+                    }
+                    onClicked: {
+                        if (modelData.kind === "group")
+                            pane.panel.transientWindowGroup = pane.groupToggle(pane.liveGroup, modelData.id)
+                        else
+                            pane.api.moveWindow(pane.actionWindow.id, modelData.kind, modelData.id)
+                        windowActions.close()
+                    }
+                }
+            }
+        }
+
+        delegate: ItemDelegate {
+            id: row
+            required property var modelData
+            required property int index
+            readonly property var appEntry: pane.lookupApp(modelData)
+            width: GridView.view.cellWidth - 5
+            height: 118
+            text: modelData.title || appEntry.name || modelData.app
+            enabled: pane.api.available && !pane.api.busy
+            hoverEnabled: true
+            highlighted: GridView.isCurrentItem
+            Accessible.name: text
+            Accessible.description: [modelData.desktop, modelData.output,
+                                     pane.caption("Shift+F10 for window actions", "Pencere işlemleri için Shift+F10"),
+                                     modelData.minimized ? Language.text("Küçültülmüş") : ""].filter(Boolean).join(" · ")
+            onClicked: pane.api.focusWindow(modelData.id, pane.panel.outputName)
+            MouseArea {
+                anchors.fill: parent
+                acceptedButtons: Qt.RightButton
+                cursorShape: Qt.PointingHandCursor
+                onClicked: pane.openWindowActions(row.modelData)
+            }
+            background: PanelCard { radius: 10; hovered: row.hovered; lit: row.highlighted; pressed: row.down }
+            contentItem: ColumnLayout {
+                spacing: 8
+                Rectangle {
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: 60
+                    radius: 6
+                    color: "#18eeeae5"
+                    readonly property bool hasPreview: thumbnail.status === Image.Ready
+                        && (thumbnail.sourceSize.width > 1 || thumbnail.sourceSize.height > 1)
+                    Image {
+                        id: thumbnail
+                        anchors.fill: parent
+                        anchors.margins: 2
+                        fillMode: Image.PreserveAspectFit
+                        cache: false
+                        visible: parent.hasPreview
+                        source: pane.visible && pane.api.available && row.modelData.id
+                            ? "image://window-previews/" + row.modelData.id : ""
+                    }
+                    Image {
+                        anchors.centerIn: parent
+                        visible: !parent.hasPreview
+                        width: 16
+                        height: 16
+                        sourceSize: Qt.size(40, 40)
+                        source: row.appEntry.icon ? "image://desktop-icons/app/" + row.appEntry.icon : ""
+                    }
+                    SymbolIcon {
+                        anchors.centerIn: parent
+                        visible: !parent.hasPreview && !row.appEntry.icon
+                        width: 15
+                        height: 15
+                        name: "windows"
+                    }
+                }
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    spacing: 1
+                    Text {
+                        Layout.fillWidth: true
+                        text: row.text
+                        textFormat: Text.PlainText
+                        elide: Text.ElideRight
+                        color: pane.panel.ink
+                        font { family: pane.panel.typeface; pixelSize: 11; weight: Font.DemiBold }
+                    }
+                    Text {
+                        Layout.fillWidth: true
+                        text: [pane.liveGroup.includes(row.modelData.id) ? pane.caption("Grouped", "Gruplu") : "",
+                               row.appEntry.name || row.modelData.app, row.modelData.desktop, row.modelData.output,
+                               row.modelData.minimized ? Language.text("Küçültülmüş") : ""].filter(Boolean).join(" · ")
+                        textFormat: Text.PlainText
+                        elide: Text.ElideRight
+                        color: pane.panel.muted
+                        font { family: pane.panel.typeface; pixelSize: 10 }
+                    }
+                }
+            }
+        }
+
+        Text {
+            anchors.centerIn: parent
+            visible: windows.count === 0 && pane.api.windowStatus === ""
+            text: !pane.api.available ? Language.text("KDE oturumu gerekli.")
+                : pane.menu.windows === undefined ? Language.text("Açık pencereler okunuyor…")
+                : search.text.trim() ? Language.text("Eşleşen pencere yok.") : Language.text("Açık pencere yok.")
+            color: pane.panel.muted
+            font { family: pane.panel.typeface; pixelSize: 12 }
+        }
+    }
+
+    Text {
+        Layout.fillWidth: true
+        visible: text !== ""
+        text: pane.api.windowStatus
+        wrapMode: Text.WordWrap
+        color: pane.panel.muted
+        font { family: pane.panel.typeface; pixelSize: 11 }
+    }
+}

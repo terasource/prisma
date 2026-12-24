@@ -1,0 +1,13 @@
+{
+    "KPackageStructure": "Plasma/Applet",
+    "KPlugin": {
+        "Id": "app.prizma.panelbridge",
+        "Name": "Prizma panel integration",
+        "Name[tr]": "Prizma panel bütünleşmesi",
+        "Version": "1.0",
+        "Category": "System Information",
+        "Icon": "preferences-system-windows"
+    },
+    "NoDisplay": true,
+    "X-Plasma-API-Minimum-Version": "6.0"
+}

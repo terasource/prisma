@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<protocol name="fake_input">
+  <!-- The leading requests of KWin's test input protocol, used only in private compositors. -->
+  <interface name="org_kde_kwin_fake_input" version="1">
+    <request name="authenticate">
+      <arg name="application" type="string"/>
+      <arg name="reason" type="string"/>
+    </request>
+    <request name="pointer_motion">
+      <arg name="delta_x" type="fixed"/>
+      <arg name="delta_y" type="fixed"/>
+    </request>
+    <request name="button">
+      <arg name="button" type="uint"/>
+      <arg name="state" type="uint"/>
+    </request>
+  </interface>
+</protocol>

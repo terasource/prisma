@@ -1,0 +1,616 @@
+#include "notch_tools.h"
+
+#include <QBuffer>
+#include <QClipboard>
+#include <QDateTime>
+#include <QCryptographicHash>
+#include <QDesktopServices>
+#include <QDir>
+#include <QFileInfo>
+#include <QGuiApplication>
+#include <QImageReader>
+#include <QMimeData>
+#include <QPixmap>
+#include <QProcess>
+#include <QSettings>
+#include <QStandardPaths>
+#include <QTimer>
+#include <QUuid>
+#include <QVariantMap>
+
+#include <algorithm>
+
+using namespace Qt::StringLiterals;
+
+namespace {
+constexpr qsizetype maxShelfEntries = 80;
+constexpr qsizetype maxClipboardEntries = 30;
+constexpr qsizetype maxTextLength = 64 * 1024;
+constexpr qsizetype maxDecodedImageBytes = 48 * 1024 * 1024;
+constexpr qsizetype maxItemImageBytes = 6 * 1024 * 1024;
+constexpr qsizetype maxClipboardImageBytes = 24 * 1024 * 1024;
+
+const auto shelfKey = u"notchTools/shelfPaths"_s;
+
+QString projectShelfKey(const QString &path)
+{
+    if (!QDir::isAbsolutePath(path)) return {};
+    const auto digest = QCryptographicHash::hash(QDir::cleanPath(path).toUtf8(), QCryptographicHash::Sha256);
+    return u"notchTools/projectShelves/"_s + QString::fromLatin1(digest.toHex());
+}
+
+QByteArray encodePng(const QImage &image)
+{
+    QByteArray data;
+    QBuffer buffer(&data);
+    if (!buffer.open(QIODevice::WriteOnly) || !image.save(&buffer, "PNG")) {
+        return {};
+    }
+    return data;
+}
+
+bool isWebLink(const QString &text)
+{
+    const QUrl url(text, QUrl::StrictMode);
+    return url.isValid() && !url.host().isEmpty()
+        && (url.scheme() == u"https" || url.scheme() == u"http");
+}
+}
+
+NotchTools::NotchTools(QObject *parent, std::function<qint64()> clipboardClock)
+    : QObject(parent)
+    , m_shelfPaths(QSettings().value(shelfKey).toStringList().mid(0, maxShelfEntries))
+    , m_snippets(QSettings().value(u"notchTools/snippets"_s).toList())
+    , m_spectacle(QStandardPaths::findExecutable(u"spectacle"_s))
+    , m_kdeConnect(QStandardPaths::findExecutable(u"kdeconnect-app"_s))
+    , m_shareHandler(QStandardPaths::findExecutable(u"kdeconnect-handler"_s))
+{
+    m_clipboardClock = std::move(clipboardClock);
+    m_elapsed.start();
+    m_retentionMinutes = qBound(1, QSettings().value(u"notchTools/clipboardRetentionMinutes"_s, 15).toInt(), 1440);
+    m_expiry.setSingleShot(true);
+    connect(&m_expiry, &QTimer::timeout, this, &NotchTools::expireClipboard);
+    connect(QGuiApplication::clipboard(), &QClipboard::dataChanged, this, &NotchTools::captureClipboard);
+}
+
+QVariantList NotchTools::shelfEntries() const
+{
+    QVariantList entries;
+    if (m_presentationMode) return entries;
+    entries.reserve(m_shelfPaths.size());
+    for (const QString &path : m_shelfPaths) {
+        const QFileInfo info(path);
+        if (!info.isAbsolute() || QDir::cleanPath(path) != path) continue;
+        entries.append(QVariantMap{
+            {u"url"_s, QUrl::fromLocalFile(path)},
+            {u"name"_s, info.fileName().isEmpty() ? path : info.fileName()},
+            {u"path"_s, QDir::toNativeSeparators(path)},
+            {u"exists"_s, info.exists()},
+            {u"directory"_s, info.isDir()},
+        });
+    }
+    return entries;
+}
+
+QVariantList NotchTools::projectShelf(const QString &projectPath) const
+{
+    const auto key = projectShelfKey(projectPath);
+    if (m_presentationMode || key.isEmpty()) return {};
+    QVariantList entries;
+    const auto raw = QSettings().value(key).toList();
+    for (const auto &entry : raw) {
+        auto row = entry.toMap();
+        const auto id = row.value(u"id"_s).toString();
+        const auto kind = row.value(u"kind"_s).toString();
+        const auto value = row.value(u"path"_s).toString();
+        if (QUuid(id).isNull() || value.trimmed().isEmpty() || value.size() > maxTextLength)
+            continue;
+        QString label = value.simplified().left(96);
+        bool exists = true, directory = false;
+        if (kind == u"file"_s) {
+            const QFileInfo file(value);
+            if (!file.isAbsolute() || QDir::cleanPath(value) != value) continue;
+            exists = file.exists() && (file.isDir() || file.isFile());
+            directory = file.isDir();
+            if (!file.fileName().isEmpty()) label = file.fileName();
+        } else if (kind == u"link"_s) {
+            if (!isWebLink(value) || !QUrl(value, QUrl::StrictMode).userInfo().isEmpty()) continue;
+        } else if (kind != u"note"_s && kind != u"command"_s) {
+            continue;
+        }
+        entries.append(QVariantMap{{u"id"_s, id}, {u"kind"_s, kind}, {u"name"_s, label},
+                                   {u"path"_s, value}, {u"exists"_s, exists},
+                                   {u"directory"_s, directory}});
+        if (entries.size() == maxShelfEntries) break;
+    }
+    return entries;
+}
+
+bool NotchTools::addProjectShelfItem(const QString &projectPath, const QString &kind, const QString &value)
+{
+    const auto key = projectShelfKey(projectPath);
+    QString payload = value.trimmed();
+    if (m_presentationMode || key.isEmpty() || payload.isEmpty() || payload.size() > maxTextLength) return false;
+    QString name = payload.simplified().left(96);
+    if (kind == u"link"_s) {
+        if (!isWebLink(payload)) return false;
+        const QUrl link(payload, QUrl::StrictMode);
+        if (!link.isValid() || link.host().isEmpty() || !link.userInfo().isEmpty()) return false;
+        payload = link.toString(QUrl::FullyEncoded);
+    } else if (kind == u"file"_s) {
+        payload = QDir::cleanPath(payload);
+        const QFileInfo file(payload);
+        if (!file.isAbsolute() || (!file.isFile() && !file.isDir())) return false;
+        if (!file.fileName().isEmpty()) name = file.fileName();
+    } else if (kind != u"note"_s && kind != u"command"_s) {
+        return false;
+    }
+    QSettings settings;
+    auto entries = settings.value(key).toList();
+    const auto existing = std::find_if(entries.begin(), entries.end(), [&](const QVariant &entry) {
+        const auto row = entry.toMap();
+        return row.value(u"kind"_s) == kind && row.value(u"path"_s) == payload;
+    });
+    if (existing != entries.end()) return true;
+    if (entries.size() >= maxShelfEntries) {
+        setStatus(tr("Proje rafı dolu."));
+        return false;
+    }
+    entries.prepend(QVariantMap{{u"id"_s, QUuid::createUuid().toString(QUuid::WithoutBraces)},
+            {u"kind"_s, kind}, {u"name"_s, name}, {u"path"_s, payload}, {u"exists"_s, true}});
+    settings.setValue(key, entries);
+    Q_EMIT shelfChanged();
+    return true;
+}
+
+int NotchTools::addProjectShelfFiles(const QString &projectPath, const QList<QUrl> &urls)
+{
+    int added = 0;
+    for (const auto &url : urls)
+        if (url.isLocalFile() && url.host().isEmpty() && addProjectShelfItem(projectPath, u"file"_s, url.toLocalFile())) ++added;
+    return added;
+}
+
+bool NotchTools::useProjectShelfItem(const QString &projectPath, const QString &id)
+{
+    for (const auto &entry : projectShelf(projectPath)) {
+        const auto row = entry.toMap();
+        if (row.value(u"id"_s) != id) continue;
+        const auto kind = row.value(u"kind"_s).toString();
+        const auto value = row.value(u"path"_s).toString();
+        if (kind == u"file"_s) return openLocalFile(QUrl::fromLocalFile(value));
+        if (kind == u"link"_s && isWebLink(value)) return QDesktopServices::openUrl(QUrl(value, QUrl::StrictMode));
+        if (kind != u"note"_s && kind != u"command"_s) return false;
+        QGuiApplication::clipboard()->setText(value);
+        setStatus(tr("Raf metni panoya kopyalandı."));
+        return true;
+    }
+    return false;
+}
+
+void NotchTools::removeProjectShelfItem(const QString &projectPath, const QString &id)
+{
+    const auto key = projectShelfKey(projectPath);
+    if (m_presentationMode || key.isEmpty()) return;
+    QSettings settings;
+    auto entries = settings.value(key).toList();
+    if (entries.removeIf([&id](const QVariant &entry) { return entry.toMap().value(u"id"_s) == id; }) > 0) {
+        if (entries.isEmpty()) settings.remove(key);
+        else settings.setValue(key, entries);
+        Q_EMIT shelfChanged();
+    }
+}
+
+int NotchTools::addShelfFiles(const QList<QUrl> &urls)
+{
+    if (m_presentationMode) return 0;
+    QStringList added;
+    for (const QUrl &url : urls) {
+        if (!url.isLocalFile() || !url.host().isEmpty()) {
+            continue;
+        }
+
+        const QString path = QDir::cleanPath(url.toLocalFile());
+        const QFileInfo file(path);
+        if (file.isAbsolute() && (file.isFile() || file.isDir()) && !added.contains(path)) {
+            added.append(path);
+            if (added.size() == maxShelfEntries) {
+                break;
+            }
+        }
+    }
+    if (added.isEmpty()) {
+        setStatus(tr("Rafa eklenebilecek yerel dosya veya klasör bulunamadı."));
+        return 0;
+    }
+
+    for (const auto &path : added) {
+        m_shelfPaths.removeAll(path);
+    }
+    m_shelfPaths = (added + m_shelfPaths).mid(0, maxShelfEntries);
+    saveShelf();
+    setStatus(tr("%1 öğe rafa yerleştirildi.").arg(added.size()));
+    return int(added.size());
+}
+
+void NotchTools::removeShelfEntry(const QUrl &url)
+{
+    if (m_presentationMode) return;
+    if (m_shelfPaths.removeAll(url.toLocalFile())) {
+        saveShelf();
+        setStatus(tr("Öğe raftan kaldırıldı."));
+    }
+}
+
+void NotchTools::saveShelf()
+{
+    QSettings settings;
+    settings.setValue(shelfKey, m_shelfPaths);
+    Q_EMIT shelfChanged();
+}
+
+bool NotchTools::openLocalFile(const QUrl &url)
+{
+    const QFileInfo file(url.toLocalFile());
+    if (m_presentationMode || !url.isLocalFile() || !url.host().isEmpty() || !file.isAbsolute()
+        || (!file.isFile() && !file.isDir())) {
+        setStatus(tr("Dosya bu konumda bulunamadı."));
+        return false;
+    }
+    if (!QDesktopServices::openUrl(url)) {
+        setStatus(tr("Dosya açılamadı."));
+        return false;
+    }
+    return true;
+}
+
+QVariantList NotchTools::clipboardEntries() const
+{
+    QVariantList entries;
+    if (m_clipboardPrivate || m_presentationMode) return entries;
+    entries.reserve(m_history.size());
+    const auto cutoff = clipboardTime() - m_retentionMinutes * 60000LL;
+    for (const auto &entry : m_history) {
+        if (entry.capturedAt <= cutoff) continue;
+        entries.append(QVariantMap{
+            {u"id"_s, entry.id},
+            {u"kind"_s, entry.kind},
+            {u"title"_s, entry.title},
+            {u"thumbnail"_s, entry.thumbnail},
+        });
+    }
+    return entries;
+}
+
+bool NotchTools::saveSnippet(const QString &text)
+{
+    if (m_presentationMode) return false;
+    if (text.trimmed().isEmpty() || text.size() > maxTextLength || m_snippets.size() >= 80) {
+        setStatus(tr("Parça kaydedilemedi. En fazla 80 parça ve parça başına 65.536 karakter desteklenir."));
+        return false;
+    }
+    m_snippets.prepend(QVariantMap{{u"id"_s, QUuid::createUuid().toString(QUuid::WithoutBraces)},
+        {u"kind"_s, u"snippet"_s}, {u"title"_s, text.simplified().left(160)}, {u"text"_s, text}});
+    QSettings().setValue(u"notchTools/snippets"_s, m_snippets);
+    Q_EMIT snippetsChanged();
+    return true;
+}
+
+bool NotchTools::copySnippet(const QString &id)
+{
+    if (m_presentationMode) return false;
+    for (const auto &value : std::as_const(m_snippets)) {
+        const auto snippet = value.toMap();
+        if (snippet.value(u"id"_s).toString() == id) {
+            QGuiApplication::clipboard()->setText(snippet.value(u"text"_s).toString());
+            setStatus(tr("Metin parçası panoya kopyalandı."));
+            return true;
+        }
+    }
+    return false;
+}
+
+void NotchTools::removeSnippet(const QString &id)
+{
+    if (m_presentationMode) return;
+    if (m_snippets.removeIf([&id](const QVariant &item) {
+        return item.toMap().value(u"id"_s).toString() == id;
+    })) {
+        QSettings().setValue(u"notchTools/snippets"_s, m_snippets);
+        Q_EMIT snippetsChanged();
+    }
+}
+
+bool NotchTools::isWayland() const
+{
+    return QGuiApplication::platformName().startsWith(u"wayland");
+}
+
+void NotchTools::setClipboardEnabled(bool enabled)
+{
+    if (m_clipboardEnabled == enabled) {
+        return;
+    }
+    m_clipboardEnabled = enabled;
+    Q_EMIT clipboardEnabledChanged();
+    if (enabled) {
+        setStatus(tr("Oturum için pano geçmişi açıldı."));
+    } else {
+        clearClipboard();
+    }
+}
+
+void NotchTools::setClipboardPrivate(bool enabled)
+{
+    if (m_clipboardPrivate == enabled) return;
+    m_clipboardPrivate = enabled;
+    if (enabled) clearClipboard();
+    Q_EMIT clipboardPrivacyChanged();
+}
+
+void NotchTools::setPresentationMode(bool enabled)
+{
+    if (m_presentationMode == enabled) return;
+    m_presentationMode = enabled;
+    if (enabled) clearClipboard();
+    Q_EMIT clipboardPrivacyChanged();
+    Q_EMIT shelfChanged();
+    Q_EMIT snippetsChanged();
+}
+
+void NotchTools::setClipboardRetentionMinutes(int minutes)
+{
+    minutes = qBound(1, minutes, 1440);
+    if (m_retentionMinutes == minutes) return;
+    m_retentionMinutes = minutes;
+    QSettings().setValue(u"notchTools/clipboardRetentionMinutes"_s, minutes);
+    expireClipboard();
+    Q_EMIT clipboardRetentionChanged();
+}
+
+qint64 NotchTools::clipboardTime() const
+{
+    return m_clipboardClock ? m_clipboardClock() : m_elapsed.elapsed();
+}
+
+void NotchTools::scheduleClipboardExpiry()
+{
+    m_expiry.stop();
+    if (!m_history.isEmpty()) {
+        const auto remaining = m_history.constLast().capturedAt + m_retentionMinutes * 60000LL - clipboardTime();
+        m_expiry.start(int(qMax(1LL, remaining)));
+    }
+}
+
+void NotchTools::expireClipboard()
+{
+    const auto cutoff = clipboardTime() - m_retentionMinutes * 60000LL;
+    if (m_history.removeIf([cutoff](const ClipboardEntry &entry) { return entry.capturedAt <= cutoff; }) > 0)
+        Q_EMIT clipboardChanged();
+    scheduleClipboardExpiry();
+}
+
+void NotchTools::collectClipboard()
+{
+    if (m_clipboardEnabled && !m_clipboardPrivate && !m_presentationMode) {
+        captureClipboard();
+        setStatus(tr("Pano kontrol edildi. Desteklenen içerikler geçmişte görünür."));
+    }
+}
+
+void NotchTools::captureClipboard()
+{
+    if (!m_clipboardEnabled || m_restoringClipboard || m_clipboardPrivate || m_presentationMode) {
+        return;
+    }
+
+    const auto *mime = QGuiApplication::clipboard()->mimeData();
+    if (!mime || mime->hasFormat(u"x-kde-passwordManagerHint"_s)
+        || mime->hasFormat(u"application/x-kde-passwordManagerHint"_s)
+        || mime->hasFormat(u"application/x-keepassxc-browser"_s)) {
+        return;
+    }
+
+    ClipboardEntry entry;
+    const auto imageData = mime->imageData();
+    auto image = qvariant_cast<QImage>(imageData);
+    if (image.isNull() && imageData.canConvert<QPixmap>()) {
+        image = qvariant_cast<QPixmap>(imageData).toImage();
+    }
+    if (!image.isNull()) {
+        if (image.sizeInBytes() > maxDecodedImageBytes) {
+            return;
+        }
+        entry.png = encodePng(image);
+        if (entry.png.isEmpty() || entry.png.size() > maxItemImageBytes) {
+            return;
+        }
+        entry.kind = u"image"_s;
+        entry.title = tr("Görsel · %1 × %2").arg(image.width()).arg(image.height());
+    } else if (mime->hasText() || mime->hasUrls()) {
+        entry.text = mime->text();
+        if (entry.text.isEmpty() && mime->hasUrls()) {
+            const auto urls = mime->urls();
+            if (urls.size() == 1) {
+                entry.text = urls.constFirst().toString(QUrl::FullyEncoded);
+            }
+        }
+        const auto trimmed = entry.text.trimmed();
+        if (trimmed.isEmpty() || entry.text.size() > maxTextLength) {
+            return;
+        }
+        entry.kind = isWebLink(trimmed) ? u"link"_s : u"text"_s;
+        entry.title = trimmed.left(160).simplified();
+    } else {
+        return;
+    }
+
+    expireClipboard();
+    auto match = std::find_if(m_history.begin(), m_history.end(), [&entry](const ClipboardEntry &previous) {
+        return previous.text == entry.text && previous.png == entry.png;
+    });
+    if (match != m_history.end()) {
+        entry = *match;
+        m_history.erase(match);
+    } else {
+        entry.id = QUuid::createUuid().toString(QUuid::WithoutBraces);
+        if (!image.isNull()) {
+            const auto thumb = image.scaled(256, 160, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+            const auto thumbData = encodePng(thumb);
+            entry.thumbnail = u"data:image/png;base64,"_s + QString::fromLatin1(thumbData.toBase64());
+        }
+    }
+    entry.capturedAt = clipboardTime();
+    m_history.prepend(std::move(entry));
+
+    qsizetype imageBytes = 0;
+    qsizetype kept = 0;
+    while (kept < m_history.size() && kept < maxClipboardEntries) {
+        imageBytes += m_history.at(kept).png.size();
+        if (imageBytes > maxClipboardImageBytes) {
+            break;
+        }
+        ++kept;
+    }
+    m_history.resize(kept);
+    scheduleClipboardExpiry();
+    Q_EMIT clipboardChanged();
+}
+
+bool NotchTools::restoreClipboard(const QString &id)
+{
+    if (m_clipboardPrivate || m_presentationMode) return false;
+    expireClipboard();
+    for (const auto &entry : m_history) {
+        if (entry.id != id) {
+            continue;
+        }
+        m_restoringClipboard = true;
+        if (entry.kind == u"image") {
+            QGuiApplication::clipboard()->setImage(QImage::fromData(entry.png, "PNG"));
+        } else {
+            QGuiApplication::clipboard()->setText(entry.text);
+        }
+        m_restoringClipboard = false;
+        setStatus(tr("Öğe panoya kopyalandı."));
+        return true;
+    }
+    return false;
+}
+
+void NotchTools::removeClipboardEntry(const QString &id)
+{
+    const auto removed = m_history.removeIf([&id](const ClipboardEntry &entry) { return entry.id == id; });
+    if (removed) {
+        Q_EMIT clipboardChanged();
+    }
+}
+
+void NotchTools::clearClipboard()
+{
+    m_history.clear();
+    m_expiry.stop();
+    Q_EMIT clipboardChanged();
+    setStatus(m_clipboardEnabled ? tr("Pano geçmişi temizlendi.") : tr("Pano geçmişi kapatıldı."));
+}
+
+void NotchTools::captureScreenshot(bool region)
+{
+    if (!captureAvailable() || m_captureBusy) {
+        return;
+    }
+    auto location = QStandardPaths::writableLocation(QStandardPaths::PicturesLocation);
+    if (location.isEmpty()) {
+        location = QDir::homePath();
+    }
+    const auto folder = QDir(location).filePath(u"Prizma"_s);
+    if (!QDir().mkpath(folder)) {
+        setStatus(tr("Prizma yakalama klasörü oluşturulamadı."));
+        return;
+    }
+
+    const auto time = QDateTime::currentDateTime().toString(u"yyyy-MM-dd_HH-mm-ss-zzz"_s);
+    const auto fileName = QDir(folder).filePath(u"Prizma_%1.png"_s.arg(time));
+    m_captureBusy = true;
+    Q_EMIT captureBusyChanged();
+    setStatus(region ? tr("Spectacle'da yakalanacak alanı seç.") : tr("Ekran görüntüsü hazırlanıyor."));
+
+    QTimer::singleShot(260, this, [this, region, fileName] {
+        auto *process = new QProcess(this);
+        process->setStandardOutputFile(QProcess::nullDevice());
+        process->setStandardErrorFile(QProcess::nullDevice());
+        connect(process, &QProcess::errorOccurred, this, [this, process, fileName](QProcess::ProcessError error) {
+            if (error == QProcess::FailedToStart) {
+                finishScreenshot(fileName, false);
+                process->deleteLater();
+            }
+        });
+        connect(process, &QProcess::finished, this, [this, process, fileName](int code, QProcess::ExitStatus exit) {
+            finishScreenshot(fileName, exit == QProcess::NormalExit && code == 0);
+            process->deleteLater();
+        });
+        QTimer::singleShot(region ? 300000 : 20000, process, [process] {
+            if (process->state() != QProcess::NotRunning) {
+                process->kill();
+            }
+        });
+        process->start(m_spectacle,
+                       {u"--new-instance"_s, u"--background"_s, u"--nonotify"_s,
+                        region ? u"--region"_s : u"--fullscreen"_s, u"--output"_s, fileName});
+    });
+}
+
+void NotchTools::finishScreenshot(const QString &fileName, bool completed)
+{
+    m_captureBusy = false;
+    Q_EMIT captureBusyChanged();
+    const QImage image = completed ? QImageReader(fileName, "png").read() : QImage();
+    if (!image.isNull()) {
+        QGuiApplication::clipboard()->setImage(image);
+        m_latestCapture = QUrl::fromLocalFile(fileName);
+        setStatus(tr("Ekran görüntüsü kaydedildi ve panoya kopyalandı."));
+        Q_EMIT captureSaved(m_latestCapture);
+    } else {
+        setStatus(tr("Ekran görüntüsü kaydedilmedi."));
+    }
+}
+
+void NotchTools::recordRegion()
+{
+    if (!captureAvailable() || !isWayland() || m_captureBusy) {
+        return;
+    }
+    QTimer::singleShot(260, this, [this] {
+        const bool started = QProcess::startDetached(m_spectacle, {u"--record"_s, u"region"_s, u"--background"_s});
+        setStatus(started ? tr("Kayıt alanını Spectacle'da seç. Kaydı sistem tepsisinden durdur.")
+                          : tr("Spectacle başlatılamadı."));
+    });
+}
+
+void NotchTools::shareShelfFile(const QUrl &url)
+{
+    if (m_presentationMode || !shareAvailable() || !url.isLocalFile() || !url.host().isEmpty()
+        || !QFileInfo(url.toLocalFile()).isFile()
+        || !m_shelfPaths.contains(url.toLocalFile())) {
+        setStatus(tr("Bu dosya paylaşılamıyor."));
+        return;
+    }
+    if (!QProcess::startDetached(m_shareHandler, {url.toString(QUrl::FullyEncoded)}))
+        setStatus(tr("Cihaz seçici açılamadı."));
+}
+
+void NotchTools::openPhone()
+{
+    if (phoneAvailable() && !QProcess::startDetached(m_kdeConnect)) {
+        setStatus(tr("KDE Connect başlatılamadı."));
+    }
+}
+
+void NotchTools::setStatus(const QString &status)
+{
+    if (m_status == status) {
+        return;
+    }
+    m_status = status;
+    Q_EMIT statusChanged();
+}

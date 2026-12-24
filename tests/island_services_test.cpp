@@ -1,0 +1,197 @@
+#include "device_studio.h"
+#include "island_chat.h"
+#include "planner.h"
+
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QTcpServer>
+#include <QTcpSocket>
+#include <QTemporaryDir>
+#include <QtTest>
+#include <QWebSocketServer>
+
+class IslandServicesTest : public QObject
+{
+    Q_OBJECT
+    QTemporaryDir settings;
+private Q_SLOTS:
+    void initTestCase()
+    {
+        QVERIFY(settings.isValid());
+        QSettings::setDefaultFormat(QSettings::IniFormat);
+        QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, settings.path());
+        QCoreApplication::setOrganizationName("PrizmaFixture");
+        QCoreApplication::setApplicationName("IslandTests");
+    }
+
+    void plannerSurvivesReopen()
+    {
+        Planner planner;
+        QVERIFY(!planner.addTask(" "));
+        QVERIFY(planner.addTask("Dosyaları incele"));
+        const auto id = planner.tasks().first().toMap().value("id").toString();
+        QVERIFY(planner.setCompleted(id, true));
+        QVERIFY(!planner.addEvent("2026-02-30", "11:15", "Toplantı"));
+        QVERIFY(planner.addEvent("2026-12-24", "11:15", "Toplantı"));
+        Planner reopened;
+        QVERIFY(reopened.tasks().first().toMap().value("completed").toBool());
+        const auto event = reopened.events().first().toMap();
+        QCOMPARE(event.value("date").toString(), "2026-12-24");
+        QCOMPARE(event.value("time").toString(), "11:15");
+        QVERIFY(reopened.removeEvent(event.value("id").toString()));
+        QVERIFY(reopened.removeTask(id));
+        QVERIFY(reopened.events().isEmpty() && reopened.tasks().isEmpty());
+    }
+
+    void localChatRoundTrip()
+    {
+        QTcpServer server;
+        QVERIFY(server.listen(QHostAddress::LocalHost));
+        qputenv("OLLAMA_HOST", "127.0.0.1:" + QByteArray::number(server.serverPort()));
+        IslandChat chat;
+        chat.configure("Ollama", "fixture-model", {});
+        QVERIFY(chat.send("Merhaba"));
+        QTRY_VERIFY(server.hasPendingConnections());
+        auto *socket = server.nextPendingConnection();
+        QTRY_VERIFY(socket->bytesAvailable() > 0);
+        const auto request = socket->readAll();
+        QVERIFY(request.startsWith("POST /api/chat "));
+        QVERIFY(request.contains("fixture-model") && request.contains("Merhaba"));
+        QVERIFY(!request.contains("Authorization:"));
+        const QByteArray body = R"({"message":{"role":"assistant","content":"Selam"}})";
+        socket->write("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: "
+            + QByteArray::number(body.size()) + "\r\nConnection: close\r\n\r\n" + body);
+        socket->disconnectFromHost();
+        QTRY_VERIFY(!chat.busy());
+        QCOMPARE(chat.messages().last().toMap().value("content").toString(), "Selam");
+        chat.configure("OpenAI", "other-model", "fixture-secret");
+        QVERIFY(chat.messages().isEmpty());
+        QVERIFY(chat.hasKey());
+        IslandChat fresh;
+        if (qEnvironmentVariableIsEmpty("OPENAI_API_KEY"))
+            QVERIFY(!fresh.hasKey());
+    }
+
+    void realObsReadOnly()
+    {
+        bool valid = false;
+        const auto port = qEnvironmentVariableIntValue("PRIZMA_OBS_TEST_PORT", &valid);
+        if (!valid || port <= 0)
+            QSKIP("Real OBS is an opt-in network-isolated smoke test.");
+        DeviceStudio studio;
+        studio.connectObs(port, qEnvironmentVariable("PRIZMA_OBS_TEST_PASSWORD"));
+        QTRY_VERIFY_WITH_TIMEOUT(studio.obsReady(), 6000);
+        QTRY_VERIFY_WITH_TIMEOUT(studio.recordKnown() && studio.streamKnown(), 6000);
+        QVERIFY(!studio.recording() && !studio.streaming());
+        studio.disconnectObs();
+        QTRY_VERIFY(!studio.obsReady());
+    }
+
+    void obsRecordAndStreamCommands()
+    {
+        QWebSocketServer server("fixture", QWebSocketServer::NonSecureMode);
+        QVERIFY(server.listen(QHostAddress::LocalHost));
+        DeviceStudio studio;
+        studio.connectObs(server.serverPort(), {});
+        QTRY_VERIFY(server.hasPendingConnections());
+        QScopedPointer<QWebSocket> peer(server.nextPendingConnection());
+        QStringList commands;
+        bool identified = false;
+        connect(peer.data(), &QWebSocket::textMessageReceived, this, [&](const QString &message) {
+            const auto packet = QJsonDocument::fromJson(message.toUtf8()).object();
+            if (packet.value("op").toInt() == 1)
+                identified = true;
+            if (packet.value("op").toInt() == 6) {
+                const auto data = packet.value("d").toObject();
+                const auto type = data.value("requestType").toString();
+                commands.append(type);
+                if (type.startsWith("Get")) {
+                    const QJsonObject reply{{"op", 7}, {"d", QJsonObject{
+                        {"requestId", data.value("requestId")}, {"requestType", type},
+                        {"requestStatus", QJsonObject{{"result", true}}}, {"responseData", QJsonObject{{"outputActive", false}}}}}};
+                    peer->sendTextMessage(QString::fromUtf8(QJsonDocument(reply).toJson(QJsonDocument::Compact)));
+                }
+            }
+        });
+        peer->sendTextMessage(R"({"op":0,"d":{"rpcVersion":1}})");
+        QTRY_VERIFY(identified);
+        peer->sendTextMessage(R"({"op":2,"d":{"negotiatedRpcVersion":1}})");
+        QTRY_VERIFY(studio.obsReady());
+        QTRY_VERIFY(studio.recordKnown() && studio.streamKnown());
+        QVERIFY(!commands.contains("StartStream") && !commands.contains("StartRecord"));
+        studio.setObsOutput(false, true);
+        studio.setObsOutput(false, true);
+        studio.setObsOutput(false, false);
+        QVERIFY(studio.recordPending());
+        studio.setObsOutput(true, true);
+        QTRY_VERIFY(commands.contains("StartStream") && commands.contains("StartRecord"));
+        QCOMPARE(commands.count("StartRecord"), 1);
+        QCOMPARE(commands.count("StopRecord"), 0);
+        peer->sendTextMessage(R"({"op":5,"d":{"eventType":"RecordStateChanged","eventData":{"outputActive":true}}})");
+        QTRY_VERIFY(studio.recording() && !studio.recordPending());
+        peer->sendTextMessage(R"({"op":5,"d":{"eventType":"StreamStateChanged","eventData":{"outputActive":true}}})");
+        QTRY_VERIFY(studio.streaming());
+        studio.setObsOutput(true, false);
+        studio.setObsOutput(false, false);
+        QTRY_VERIFY(commands.contains("StopStream") && commands.contains("StopRecord"));
+        studio.disconnectObs();
+        QTRY_VERIFY(!studio.obsReady());
+        QCOMPARE(studio.obsConnection(), QStringLiteral("disconnected"));
+        QVERIFY(!studio.streamKnown() && !studio.recordKnown() && !studio.streamPending() && !studio.recordPending());
+    }
+
+    void obsRejectsAuthenticationAndReconnects()
+    {
+        QWebSocketServer server("fixture", QWebSocketServer::NonSecureMode);
+        QVERIFY(server.listen(QHostAddress::LocalHost));
+        DeviceStudio studio;
+        studio.connectObs(server.serverPort(), QStringLiteral("fixture-password"));
+        QTRY_VERIFY(server.hasPendingConnections());
+        QScopedPointer<QWebSocket> first(server.nextPendingConnection());
+        QSignalSpy response(first.data(), &QWebSocket::textMessageReceived);
+        first->sendTextMessage(R"({"op":0,"d":{"rpcVersion":1,"authentication":{"salt":"fixture-salt","challenge":"fixture-challenge"}}})");
+        QTRY_COMPARE(response.count(), 1);
+        const auto identify = QJsonDocument::fromJson(response.first().first().toString().toUtf8()).object();
+        const auto proof = identify.value("d").toObject().value("authentication").toString();
+        QVERIFY(!proof.isEmpty() && !proof.contains("fixture-password"));
+        first->close(static_cast<QWebSocketProtocol::CloseCode>(4009), QStringLiteral("server-controlled diagnostic"));
+        QTRY_COMPARE(studio.obsConnection(), QStringLiteral("auth-failed"));
+        QVERIFY(!studio.obsState().contains("server-controlled") && !studio.obsReady());
+
+        studio.connectObs(server.serverPort(), {});
+        QTRY_VERIFY(server.hasPendingConnections());
+        QScopedPointer<QWebSocket> again(server.nextPendingConnection());
+        QSignalSpy reidentified(again.data(), &QWebSocket::textMessageReceived);
+        again->sendTextMessage(R"({"op":0,"d":{"rpcVersion":1}})");
+        QTRY_COMPARE(reidentified.count(), 1);
+        again->sendTextMessage(R"({"op":2,"d":{"negotiatedRpcVersion":1}})");
+        QTRY_VERIFY(studio.obsReady());
+        QCOMPARE(studio.obsConnection(), QStringLiteral("connected"));
+        studio.disconnectObs();
+        QTRY_COMPARE(again->state(), QAbstractSocket::UnconnectedState);
+    }
+
+    void obsRejectsIncompatibleVersionAndTimesOut()
+    {
+        QWebSocketServer server("fixture", QWebSocketServer::NonSecureMode);
+        QVERIFY(server.listen(QHostAddress::LocalHost));
+        DeviceStudio studio;
+        studio.connectObs(server.serverPort(), {});
+        QTRY_VERIFY(server.hasPendingConnections());
+        QScopedPointer<QWebSocket> legacy(server.nextPendingConnection());
+        legacy->sendTextMessage(R"({"op":0,"d":{"rpcVersion":0}})");
+        QTRY_COMPARE(studio.obsConnection(), QStringLiteral("incompatible"));
+        QVERIFY(!studio.obsReady());
+
+        studio.connectObs(server.serverPort(), {});
+        QTRY_VERIFY(server.hasPendingConnections());
+        QScopedPointer<QWebSocket> silent(server.nextPendingConnection());
+        QVERIFY(studio.obsConnecting());
+        QTRY_COMPARE_WITH_TIMEOUT(studio.obsConnection(), QStringLiteral("timeout"), 5000);
+        QVERIFY(!studio.obsReady() && !studio.obsConnecting());
+    }
+};
+
+QTEST_GUILESS_MAIN(IslandServicesTest)
+#include "island_services_test.moc"

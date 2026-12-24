@@ -1,0 +1,517 @@
+import QtQuick
+import "Language.js" as Language
+import QtQuick.Controls
+import QtQuick.Layouts
+
+PanelWidgetSurface {
+    id: island
+    objectName: "activityIsland"
+    readonly property var prompt: panel.promptActivity
+    readonly property bool recentFinish: prompt?.phase === "finished"
+        && panel.clock.getTime() - prompt.updated < 10000
+    readonly property bool showsPrompt: !!prompt?.active || recentFinish
+    readonly property bool showsCapture: !panel.presentationMode && !showsPrompt && !panel.timerRunning && !panel.timerFinished
+        && panel.captureUntil > 0
+    readonly property var microphoneApps: panel.presentationMode || typeof prizmaDeviceStudio === "undefined" ? [] : (prizmaDeviceStudio.audio.apps ?? [])
+    readonly property var flashed: panel.flashed
+    readonly property var job: panel.jobs[0] ?? null
+    readonly property bool showsJob: !!job && !showsPrompt && !showsCapture && !panel.timerRunning && !panel.timerFinished
+    // Voice applications whose microphone can be silenced on its own, such as Discord in a call.
+    readonly property var voiceStreams: panel.presentationMode ? [] : (panel.studio?.audio?.streams ?? [])
+    readonly property bool voiceMuted: voiceStreams.length > 0 && voiceStreams.every(stream => stream.muted)
+    function toggleVoice() {
+        const mute = !voiceMuted
+        for (const stream of voiceStreams)
+            panel.studio.muteStream(stream.index, mute)
+        panel.flash(mute ? "mic-muted" : "microphone", voiceStreams.map(stream => stream.name).join(", ") + " · "
+            + (mute ? Language.text("mikrofon kapalı") : Language.text("mikrofon açık")), -1, mute ? "#ffad9d" : "#a5edc5", 1800)
+    }
+    readonly property bool showsMicrophone: microphoneApps.length > 0 && !showsPrompt && !showsCapture && !showsJob
+        && !panel.timerRunning && !panel.timerFinished
+    readonly property var brand: panel.providerBrand(prompt?.source)
+    readonly property bool waiting: prompt?.phase === "approval" || panel.awaitingPromptEvent
+    readonly property int otherActive: Math.max(0, panel.promptActivities.filter(activity => activity.active).length
+        - (prompt?.active ? 1 : 0))
+    readonly property bool multipleApprovals: panel.promptActivities.filter(activity => activity.phase === "approval").length > 1
+    property color signalColor: recentFinish ? "#a5edc5" : waiting ? "#f2c583"
+        : prompt?.phase === "writing" ? "#d0c3ff" : "#b3d8fa"
+    readonly property int limitUsed: showsPrompt ? panel.limitFor(prompt?.source) : -1
+    readonly property string stateText: showsPrompt ? panel.promptStatus(prompt)
+        + (limitUsed >= 70 ? " · " + Language.text("limit %%1").arg(limitUsed) : "")
+        + (otherActive > 0 ? " · " + otherActive + (multipleApprovals ? Language.text(" oturum daha") : Language.text(" iş sürüyor")) : "") : ""
+    readonly property real preferredWidth: flashed ? (flashed.value >= 0 && !flashed.text ? 210
+            : Math.max(190, Math.min(330, flashText.implicitWidth + (flashed.value >= 0 ? 150 : 48))))
+        : contentWidth + (micButton.visible ? 27 : 0)
+    readonly property real contentWidth: showsPrompt
+        ? (panel.narrow ? 218 : panel.width < 880 ? 248 : 288) + (otherActive > 0 ? 28 : 0)
+        : (showsCapture ? 229 : showsJob ? 236 : showsMicrophone ? 180 : panel.mediaPlaying && !panel.timerRunning ? (panel.narrow ? 106 : 146)
+            : panel.timerRunning || panel.timerFinished ? 108 : 98) + (historyButton.visible ? 29 : 0)
+
+    property bool expanded: false
+    property real expandedWidth: compactWidth
+    property real expandedHeight: compactHeight
+    property real compactWidth: Math.min(preferredWidth, Math.max(90, panel.width - (panel.narrow ? 236 : 248)))
+    HoverHandler { id: revealStrip }
+    readonly property bool strip: !panel.notchMode && panel.slimWhenMaximized && panel.layouts.maximizedOutput === panel.outputName
+        && panel.outputName !== "" && !panel.mode && !revealStrip.hovered && !showsPrompt && !showsMicrophone && !showsCapture
+    property real compactHeight: strip ? 6 : showsPrompt ? 40 : 28
+    width: expanded ? expandedWidth : compactWidth
+    height: expanded ? expandedHeight : compactHeight
+    radius: panel.glassRadius((showsPrompt ? 12 : 9) + (expanded ? 6 : 0), height / 2)
+    tint: showsPrompt ? Qt.tint(panel.accent, Qt.alpha(signalColor, 0.33)) : panel.accent
+    shade: Qt.tint(panel.glass, "#b312131a")
+    luminous: true
+    polished: true
+    // The island breathes in the colour of the session it shows.
+    glowColor: flashed?.tone ? flashed.tone : showsPrompt ? signalColor : panel.timerFinished ? "#ffd39a" : panel.glowTone
+    property real breath: 0
+    readonly property bool breathing: visible && showsPrompt && !!prompt?.active && !panel.motionDisabled && panel.glow > 0
+    onBreathingChanged: if (!breathing) breath = 0
+    // Stepped on purpose: a glow this slow looks the same, and a real animation would redraw the
+    // panel at the display's full rate for as long as a session runs.
+    Timer {
+        property real phase: 0
+        interval: 66
+        repeat: true
+        running: island.breathing
+        onTriggered: {
+            phase = (phase + interval / (island.waiting ? 1500 : 3000)) % 1
+            island.breath = 0.5 - 0.5 * Math.cos(2 * Math.PI * phase)
+        }
+    }
+    glowBoost: flashed ? 0.9 : showsPrompt ? 0.35 + breath * (waiting ? 1.1 : 0.7) : recentFinish || panel.timerFinished ? 1 : 0
+    emphasis: primary.hovered || primary.activeFocus || focusButton.hovered || focusButton.activeFocus
+        || historyButton.hovered || historyButton.activeFocus
+        || panel.mode === "activity" || panel.mode === "sessions" ? 1 : 0
+
+    Behavior on width { NumberAnimation { duration: island.panel.motionDisabled ? 0 : 225; easing.type: Easing.InOutCubic } }
+    Behavior on height { NumberAnimation { duration: island.panel.motionDisabled ? 0 : 225; easing.type: Easing.InOutCubic } }
+    Behavior on radius { NumberAnimation { duration: island.panel.motionDisabled ? 0 : 225; easing.type: Easing.InOutCubic } }
+    Behavior on signalColor { ColorAnimation { duration: island.panel.motionDisabled ? 0 : 180 } }
+
+    function activate() {
+        // The header is the island's handle: while it is open, a click folds it back.
+        // A running session shown there is a destination of its own, so other pages lead to it first.
+        const onSessions = island.panel.mode === "sessions" && !island.panel.sessionHistory
+        if (island.expanded && (!island.showsPrompt || onSessions)) {
+            island.panel.mode = ""
+            return
+        }
+        if (!island.showsPrompt) {
+            if (island.showsCapture) {
+                if (Qt.openUrlExternally(island.panel.recentCapture))
+                    island.panel.captureUntil = 0
+                return
+            }
+            if (island.showsMicrophone) { island.panel.openStudio(0); return }
+            island.panel.openIdleIsland()
+            return
+        }
+        island.panel.sessionHistory = false
+        if (island.panel.mode !== "sessions")
+            island.panel.toggle("sessions")
+    }
+
+    Item {
+        id: compactHeader
+        visible: !island.strip
+        anchors.top: parent.top
+        anchors.horizontalCenter: parent.horizontalCenter
+        width: island.compactWidth
+        height: island.compactHeight
+        Button {
+            id: primary
+            objectName: "activityButton"
+            anchors.fill: parent
+            anchors.rightMargin: (focusButton.visible ? 32 : historyButton.visible ? 28 : 0) + (micButton.visible ? 27 : 0)
+            opacity: island.flashed ? 0 : 1
+            Behavior on opacity { NumberAnimation { duration: 110 } }
+            Accessible.name: island.showsPrompt ? Language.text("Oturumlar · ") + island.prompt.source + " · " + island.stateText
+                : island.showsCapture ? Language.text("Ekran görüntüsünü aç") : island.showsMicrophone ? Language.text("Mikrofon · ") + island.microphoneApps.join(", ") : Language.text("Odak ve medya")
+            padding: 0
+            hoverEnabled: true
+            background: null
+            onClicked: island.activate()
+            HoverHandler { cursorShape: Qt.PointingHandCursor }
+
+            contentItem: Item {
+                clip: true
+                RowLayout {
+                    opacity: island.showsPrompt ? 0 : 1
+                    visible: opacity > 0
+                    Behavior on opacity { NumberAnimation { duration: 120 } }
+                    anchors.fill: parent
+                    anchors.leftMargin: 9
+                    anchors.rightMargin: 9
+                    spacing: 5
+
+                    Item {
+                        Layout.preferredWidth: 16
+                        Layout.preferredHeight: 16
+                        Rectangle {
+                            anchors.centerIn: parent
+                            width: 17
+                            height: width
+                            radius: 5
+                            color: Qt.alpha(island.panel.accent, 0.07)
+                        }
+                        PrismMark {
+                            anchors.centerIn: parent
+                            width: 12
+                            height: 12
+                            tint: island.panel.accent
+                            visible: !island.showsJob && !island.showsMicrophone && !island.showsCapture && !island.panel.timerRunning && !island.panel.mediaPlaying
+                        }
+                        SymbolIcon {
+                            anchors.centerIn: parent
+                            width: 13
+                            height: 13
+                            visible: island.showsJob || island.showsMicrophone || island.showsCapture || island.panel.timerRunning
+                            name: island.showsJob ? island.job.icon : island.showsMicrophone ? "microphone" : island.showsCapture ? "picture" : island.panel.timerRunning ? "timer" : "play"
+                            ink: island.showsMicrophone ? "#eabe79" : island.showsCapture ? "#bdb3ff" : island.panel.ink
+                        }
+                    }
+
+                    WaveBars {
+                        // Sits over the icon slot while music plays and nothing else claims it.
+                        Layout.preferredWidth: 14
+                        Layout.preferredHeight: 14
+                        Layout.leftMargin: -21
+                        visible: island.panel.mediaPlaying && !island.showsJob && !island.showsMicrophone && !island.showsCapture
+                            && !island.panel.timerRunning
+                        running: visible && !island.panel.motionDisabled && !island.showsPrompt
+                        tone: island.panel.coverLit ? island.panel.glowTone : island.panel.ink
+                    }
+                    Text {
+                        Layout.fillWidth: true
+                        horizontalAlignment: Text.AlignHCenter
+                        text: island.showsJob ? island.job.title + (island.job.progress >= 0 ? " · " + island.job.progress + "%" : "")
+                            : island.showsCapture ? Language.text("Kopyalandı · ") + island.panel.recentCapture.toString().split("/").pop()
+                            : island.showsMicrophone ? island.microphoneApps.join(", ") : island.panel.activityTitle
+                        textFormat: Text.PlainText
+                        color: island.panel.ink
+                        elide: Text.ElideRight
+                        font { family: island.panel.typeface; pixelSize: 12; weight: Font.DemiBold }
+                    }
+
+                    SymbolIcon {
+                        Layout.preferredWidth: 9
+                        Layout.preferredHeight: 9
+                        name: island.showsCapture ? "check" : "down"
+                        opacity: island.showsCapture || primary.hovered || island.expanded ? 0.75 : 0
+                        rotation: island.expanded ? 180 : 0
+                        Behavior on rotation { NumberAnimation { duration: 230; easing.type: Easing.InOutCubic } }
+                    }
+                }
+
+                RowLayout {
+                    opacity: island.showsPrompt ? 1 : 0
+                    visible: opacity > 0
+                    Behavior on opacity { NumberAnimation { duration: 165 } }
+                    anchors.fill: parent
+                    anchors.leftMargin: 8
+                    anchors.rightMargin: 5
+                    spacing: 6
+
+                    Rectangle {
+                        Layout.alignment: Qt.AlignVCenter
+                        Layout.preferredWidth: 23
+                        Layout.preferredHeight: 23
+                        radius: 7
+                        color: Qt.alpha(island.brand.color, 0.11)
+                        SymbolIcon {
+                            anchors.centerIn: parent
+                            objectName: "promptProviderIcon"
+                            width: 15
+                            height: 15
+                            name: island.brand.icon
+                            ink: island.brand.color
+                        }
+                    }
+
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        spacing: 2
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 4
+                            Text {
+                                Layout.maximumWidth: Math.floor(parent.width * (project.visible ? 0.64 : 1))
+                                text: island.prompt?.source ?? ""
+                                elide: Text.ElideRight
+                                color: island.panel.ink
+                                font { family: island.panel.typeface; pixelSize: 11; weight: Font.DemiBold }
+                            }
+                            Rectangle {
+                                visible: project.visible
+                                Layout.preferredWidth: 2
+                                Layout.preferredHeight: 2
+                                radius: 1
+                                color: "#858591"
+                            }
+                            Text {
+                                id: project
+                                visible: text !== "" && island.compactWidth >= 190
+                                Layout.fillWidth: true
+                                Layout.minimumWidth: 0
+                                text: island.prompt?.project || island.prompt?.model || ""
+                                textFormat: Text.PlainText
+                                elide: Text.ElideRight
+                                color: "#bdbbc8"
+                                font { family: island.panel.typeface; pixelSize: 10 }
+                            }
+                        }
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 5
+                            Item {
+                                Layout.preferredWidth: 10
+                                Layout.preferredHeight: 10
+                                Rectangle {
+                                    anchors.centerIn: parent
+                                    visible: !island.recentFinish
+                                    width: 9
+                                    height: width
+                                    radius: width / 2
+                                    color: Qt.alpha(island.signalColor, 0.16)
+                                    Rectangle {
+                                        anchors.centerIn: parent
+                                        width: 4
+                                        height: width
+                                        radius: width / 2
+                                        color: island.signalColor
+                                    }
+                                    opacity: 1 - 0.5 * island.breath
+                                }
+                                SymbolIcon {
+                                    anchors.fill: parent
+                                    visible: island.recentFinish
+                                    name: "check"
+                                    ink: island.signalColor
+                                }
+                            }
+                            Text {
+                                objectName: "islandState"
+                                Layout.fillWidth: true
+                                text: island.stateText
+                                color: island.signalColor
+                                elide: Text.ElideRight
+                                font { family: island.panel.typeface; pixelSize: 10; weight: Font.Medium }
+                            }
+                        }
+                    }
+
+                    Rectangle {
+                        Layout.alignment: Qt.AlignVCenter
+                        Layout.preferredWidth: 47
+                        Layout.preferredHeight: 27
+                        visible: island.compactWidth >= (island.otherActive > 0 ? 270 : 175)
+                        radius: island.panel.glassRadius(7, height / 2)
+                        color: "#48060910"
+                        border.color: "#14e2e8ff"
+
+                        ColumnLayout {
+                            anchors.centerIn: parent
+                            spacing: 3
+                            Text {
+                                Layout.alignment: Qt.AlignHCenter
+                                text: island.prompt ? island.panel.promptElapsed(island.prompt) : ""
+                                color: island.panel.ink
+                                font { family: "monospace"; pixelSize: 11; weight: Font.Medium }
+                            }
+                            ProgressBar {
+                                id: progress
+                                objectName: "islandProgress"
+                                Layout.preferredWidth: 32
+                                Layout.preferredHeight: 2
+                                visible: (island.prompt?.planTotal ?? 0) > 0
+                                Accessible.name: Language.text("Tamamlanan plan adımları")
+                                value: (island.prompt?.planTotal ?? 0) > 0
+                                    ? (island.prompt.planDone ?? 0) / island.prompt.planTotal : 0
+                                padding: 0
+                                background: Rectangle { radius: 1.5; color: "#33e9eaff" }
+                                contentItem: Item {
+                                    Rectangle {
+                                        width: parent.width * progress.visualPosition
+                                        height: parent.height
+                                        radius: height / 2
+                                        color: island.signalColor
+                                        Behavior on width { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        PanelButton {
+            id: focusButton
+            objectName: "islandFocusButton"
+            anchors.right: parent.right
+            anchors.rightMargin: 6
+            anchors.verticalCenter: parent.verticalCenter
+            width: 25
+            height: 25
+            visible: island.showsPrompt && !island.flashed && island.compactWidth >= 145
+            iconOnly: true
+            iconSize: 13
+            text: Language.text("Odak ve medya")
+            symbol: island.panel.mediaPlaying && !island.panel.timerRunning ? "play" : "timer"
+            accent: island.panel.accent
+            selected: island.panel.mode === "activity"
+            onClicked: island.panel.toggle("activity")
+            background: Rectangle {
+                radius: island.panel.glassRadius(8, height / 2)
+                color: focusButton.down ? Qt.alpha(island.panel.accent, 0.26)
+                    : focusButton.hovered || focusButton.selected ? Qt.alpha(island.panel.accent, 0.13) : "#0cecedff"
+                border.color: focusButton.activeFocus ? island.panel.accent : "#20ecedff"
+                Behavior on color { ColorAnimation { duration: 150 } }
+            }
+        }
+
+        PanelButton {
+            id: micButton
+            objectName: "islandMicButton"
+            anchors.right: focusButton.visible ? focusButton.left : historyButton.visible ? historyButton.left : parent.right
+            anchors.rightMargin: 3
+            anchors.verticalCenter: parent.verticalCenter
+            width: 24
+            height: 24
+            visible: island.voiceStreams.length > 0 && !island.flashed
+            iconOnly: true
+            iconSize: 13
+            text: island.voiceStreams.map(stream => stream.name).join(", ") + " · "
+                + (island.voiceMuted ? Language.text("Mikrofonu aç") : Language.text("Mikrofonu kapat"))
+            symbol: island.voiceMuted ? "mic-muted" : "microphone"
+            iconInk: island.voiceMuted ? "#ff9d8f" : "#eabe79"
+            accent: island.panel.accent
+            onClicked: island.toggleVoice()
+        }
+
+        RowLayout {
+            id: flashRow
+            objectName: "islandFlash"
+            anchors.fill: parent
+            anchors.leftMargin: 11
+            anchors.rightMargin: 12
+            spacing: 9
+            visible: opacity > 0
+            opacity: island.flashed ? 1 : 0
+            Behavior on opacity { NumberAnimation { duration: 130 } }
+            // Keep the last message while it fades.
+            property var shown: ({ symbol: "spark", text: "", value: -1, tone: "" })
+            Connections {
+                target: island
+                function onFlashedChanged() { if (island.flashed) flashRow.shown = island.flashed }
+            }
+            SymbolIcon {
+                Layout.preferredWidth: 15
+                Layout.preferredHeight: 15
+                name: flashRow.shown.symbol
+                ink: flashRow.shown.tone || island.panel.ink
+            }
+            Text {
+                id: flashText
+                objectName: "islandFlashText"
+                Layout.fillWidth: flashRow.shown.value < 0
+                Layout.maximumWidth: flashRow.shown.value < 0 ? 300 : 170
+                visible: text !== ""
+                text: flashRow.shown.text
+                textFormat: Text.PlainText
+                elide: Text.ElideRight
+                color: island.panel.ink
+                font { family: island.panel.typeface; pixelSize: 12; weight: Font.DemiBold }
+            }
+            GlowBar {
+                Layout.fillWidth: true
+                Layout.preferredHeight: 5
+                visible: flashRow.shown.value >= 0
+                tone: flashRow.shown.tone || island.panel.accent
+                progress: Math.min(100, flashRow.shown.value) / 100
+            }
+            Text {
+                Layout.preferredWidth: 26
+                visible: flashRow.shown.value >= 0
+                horizontalAlignment: Text.AlignRight
+                text: Math.round(flashRow.shown.value)
+                color: island.panel.ink
+                font { family: island.panel.typeface; pixelSize: 12; weight: Font.DemiBold }
+            }
+        }
+
+        // Work in progress stays visible as a line even while a session has the header.
+        GlowBar {
+            objectName: "islandJobLine"
+            anchors { left: parent.left; right: parent.right; bottom: parent.bottom; leftMargin: 14; rightMargin: 14; bottomMargin: 1.5 }
+            height: 2
+            visible: (island.job?.progress ?? -1) >= 0 && !island.flashed
+            tone: island.panel.accent
+            progress: Math.max(0, island.job?.progress ?? 0) / 100
+        }
+
+        WheelHandler {
+            enabled: !island.expanded && island.panel.session.audioReady === true
+            acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+            property real carried: 0
+            onWheel: event => {
+                carried += event.angleDelta.y
+                const steps = Math.trunc(carried / 60)
+                if (!steps) return
+                carried -= steps * 60
+                const from = island.panel.flashed?.wheel ? island.panel.flashed.value : (island.panel.session.volume ?? 0)
+                const level = Math.max(0, Math.min(100, from + steps * 2))
+                island.panel.session.setVolume(level)
+                island.panel.flash(level > 0 ? "volume" : "muted", "", level, "", 1300)
+                island.panel.flashed = Object.assign({ wheel: true }, island.panel.flashed)
+            }
+        }
+        TapHandler {
+            acceptedButtons: Qt.MiddleButton
+            onTapped: if (island.panel.session.media?.available) island.panel.session.mediaCommand("PlayPause")
+        }
+
+        PanelButton {
+            id: historyButton
+            objectName: "islandHistoryButton"
+            anchors.right: parent.right
+            anchors.rightMargin: 4
+            anchors.verticalCenter: parent.verticalCenter
+            width: 23
+            height: 22
+            visible: !island.panel.presentationMode && !island.flashed && !island.showsPrompt && !island.showsCapture && !!island.panel.promptNotifications
+            iconOnly: true
+            iconSize: 12
+            text: Language.text("Bildirim geçmişi")
+            symbol: "history"
+            accent: island.panel.accent
+            selected: island.panel.mode === "sessions" && island.panel.sessionHistory
+            onClicked: {
+                if (island.panel.mode === "sessions" && !island.panel.sessionHistory)
+                    island.panel.sessionHistory = true
+                else {
+                    island.panel.sessionHistory = true
+                    island.panel.toggle("sessions")
+                }
+            }
+        }
+
+    }
+
+    DropArea {
+        anchors.fill: parent
+        enabled: !!island.panel.tools && !island.panel.presentationMode
+        onEntered: drag => { drag.accepted = drag.hasUrls }
+        onDropped: drop => {
+            if (!drop.hasUrls)
+                return
+            if (island.panel.tools.addShelfFiles(drop.urls)) {
+                drop.acceptProposedAction()
+                island.panel.mode = "tools"
+            }
+        }
+    }
+}

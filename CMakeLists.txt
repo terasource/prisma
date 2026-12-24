@@ -1,0 +1,209 @@
+cmake_minimum_required(VERSION 3.22)
+project(prizma_preview LANGUAGES C CXX)
+include(GNUInstallDirs)
+
+find_package(Qt6 6.8 REQUIRED COMPONENTS Quick QuickControls2 DBus Concurrent Network Multimedia WebSockets WaylandClient Sql)
+find_package(LayerShellQt REQUIRED)
+find_package(LibKWorkspace REQUIRED)
+find_package(KF6WindowSystem 6.19 REQUIRED)
+find_package(KF6GlobalAccel REQUIRED)
+find_package(KF6Config REQUIRED)
+find_package(KF6TextEditor REQUIRED)
+find_package(KF6CoreAddons REQUIRED)
+find_package(PkgConfig REQUIRED)
+pkg_check_modules(GIO REQUIRED IMPORTED_TARGET gio-unix-2.0)
+pkg_check_modules(WAYLAND_CLIENT REQUIRED IMPORTED_TARGET wayland-client)
+pkg_check_modules(LZ4 REQUIRED IMPORTED_TARGET liblz4)
+
+qt_standard_project_setup()
+qt_add_executable(prizma-preview
+    src/desktop_feed.cpp src/desktop_feed.h
+    src/dock_manager.h
+    src/output_order.h
+    src/device_studio.cpp src/device_studio.h
+    src/planner.cpp src/planner.h
+    src/island_chat.cpp src/island_chat.h
+    src/main.cpp src/session.cpp src/session.h
+    src/layout_profiles.cpp src/layout_profiles.h
+    src/app_launcher.cpp src/app_launcher.h
+    src/browser_sessions.cpp src/browser_sessions.h
+    src/workspace_content.cpp src/workspace_content.h
+    src/wallpaper_palette.cpp src/wallpaper_palette.h
+    src/system_readings.cpp src/system_readings.h
+    src/token_counts.cpp src/token_counts.h
+    src/token_usage.cpp src/token_usage.h
+    src/prompt_activity.cpp src/prompt_activity.h
+    src/gemini_sessions.cpp src/gemini_sessions.h
+    src/session_origin.cpp src/session_origin.h
+    src/live_jobs.cpp src/live_jobs.h
+    src/usage_limits.cpp src/usage_limits.h
+    src/osd_feed.cpp src/osd_feed.h
+    src/cover_art.cpp src/cover_art.h
+    src/prompt_notifications.cpp src/prompt_notifications.h
+    src/window_previews.cpp src/window_previews.h
+    src/notch_overview.cpp src/notch_overview.h
+    src/notch_tools.cpp src/notch_tools.h
+    src/workspace_library.cpp src/workspace_library.h
+)
+qt_generate_wayland_protocol_client_sources(prizma-preview
+    FILES ${CMAKE_CURRENT_SOURCE_DIR}/src/protocols/kde-output-order-v1.xml)
+target_compile_features(prizma-preview PRIVATE cxx_std_17)
+target_compile_definitions(prizma-preview PRIVATE QT_NO_KEYWORDS)
+target_link_libraries(prizma-preview PRIVATE
+    Qt6::WebSockets
+    Qt6::Multimedia
+    Qt6::WaylandClient
+    Qt6::Sql
+    PkgConfig::WAYLAND_CLIENT
+    Qt6::Quick
+    Qt6::QuickControls2
+    Qt6::DBus
+    Qt6::Concurrent
+    Qt6::Network
+    PW::KWorkspace
+    LayerShellQt::Interface
+    KF6::ConfigCore
+    KF6::CoreAddons
+    KF6::WindowSystem
+    KF6::GlobalAccel
+    PkgConfig::GIO
+    PkgConfig::LZ4
+)
+qt_add_resources(prizma-preview panel
+    PREFIX "/panel"
+    BASE "ui"
+    FILES
+        ui/DeviceStudioPane.qml ui/PhoneShortcuts.qml ui/SitesPane.qml ui/IslandChatPane.qml
+        ui/Language.js ui/WorkspaceRules.js ui/WorkspaceRulesPane.qml ui/Main.qml ui/PanelWidgetSurface.qml ui/RailWidget.qml ui/CompactCheckBox.qml ui/PanelComboBox.qml ui/PanelToolTip.qml ui/Halo.qml ui/PanelCard.qml ui/GlowBar.qml ui/PanelSlider.qml ui/PanelTextField.qml ui/PanelSwitch.qml ui/PanelMenu.qml ui/PanelMenuItem.qml ui/IconBadge.qml ui/EmptyState.qml ui/WaveBars.qml ui/BottomDock.qml ui/GlassSurface.qml ui/GlassShadow.qml ui/GlassTrialSwatch.qml
+        ui/assets/glass-sample.png ui/assets/glass-sample-blur.png ui/PanelButton.qml ui/PrismMark.qml ui/SectionHeading.qml
+        ui/LauncherPane.qml ui/ActivityPane.qml ui/ActivityIsland.qml ui/ControlsPane.qml ui/CalendarPane.qml ui/AppearancePane.qml
+        ui/ProfilesPane.qml ui/WindowsPane.qml ui/SessionsPane.qml ui/WidgetArrangementPane.qml
+        ui/NotchNavigation.qml ui/NotchOverviewPane.qml ui/NotchToolsPane.qml ui/WallpapersPane.qml
+        ui/SymbolIcon.qml ui/MetricReading.qml ui/MetricsPane.qml ui/TokensPane.qml
+)
+qt_add_resources(prizma-preview kwin_layout
+    PREFIX "/kwin"
+    BASE "src/kwin"
+    FILES src/kwin/window_layout.js
+)
+
+qt_add_resources(prizma-preview integration PREFIX "/integration" BASE "integration/blender"
+    FILES integration/blender/prizma_render.py)
+
+configure_file(integration/prizma-preview.desktop.in prizma-preview.desktop @ONLY)
+install(DIRECTORY integration/plasma-panel/ DESTINATION ${CMAKE_INSTALL_DATADIR}/plasma/plasmoids/app.prizma.panelbridge)
+install(TARGETS prizma-preview RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+install(FILES ${CMAKE_CURRENT_BINARY_DIR}/prizma-preview.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
+add_library(prizma_kate MODULE integration/kate/prizma_kate.cpp)
+set_target_properties(prizma_kate PROPERTIES PREFIX "")
+target_link_libraries(prizma_kate PRIVATE KF6::TextEditor KF6::CoreAddons Qt6::DBus)
+install(TARGETS prizma_kate LIBRARY DESTINATION share/prizma/qt-plugins/kf6/ktexteditor)
+install(PROGRAMS integration/browser_host.py DESTINATION bin RENAME prizma-browser-host)
+install(PROGRAMS integration/prompt_hook.py DESTINATION bin RENAME prizma-prompt-hook)
+install(PROGRAMS integration/prizma_build_status.py DESTINATION bin RENAME prizma-build-status)
+install(PROGRAMS integration/kate/prizma-kate DESTINATION bin)
+install(FILES integration/blender/prizma_render.py DESTINATION share/prizma/blender)
+foreach(browser IN ITEMS chrome firefox)
+    install(FILES integration/browser/background.js DESTINATION share/prizma/browser/${browser})
+    install(FILES integration/browser/${browser}.json DESTINATION share/prizma/browser/${browser} RENAME manifest.json)
+endforeach()
+
+include(CTest)
+if(BUILD_TESTING)
+    find_package(Qt6 REQUIRED COMPONENTS Test Widgets)
+    add_executable(prompt-focus-policy-test tests/prompt_focus_policy_test.cpp)
+    target_include_directories(prompt-focus-policy-test PRIVATE src)
+    add_test(NAME prompt-focus-policy COMMAND prompt-focus-policy-test)
+
+    add_executable(notch-privacy-shelf-test tests/notch_privacy_shelf_test.cpp src/notch_tools.cpp)
+    target_include_directories(notch-privacy-shelf-test PRIVATE src)
+    target_compile_definitions(notch-privacy-shelf-test PRIVATE QT_NO_KEYWORDS)
+    target_link_libraries(notch-privacy-shelf-test PRIVATE Qt6::Core Qt6::Gui Qt6::Test)
+    add_test(NAME notch-privacy-shelf COMMAND notch-privacy-shelf-test)
+    set_tests_properties(notch-privacy-shelf PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+    find_program(DBUS_RUN_SESSION dbus-run-session)
+    if(DBUS_RUN_SESSION)
+        add_executable(desktop-feed-test tests/desktop_feed_test.cpp src/desktop_feed.cpp)
+        target_include_directories(desktop-feed-test PRIVATE src)
+        target_link_libraries(desktop-feed-test PRIVATE Qt6::Test Qt6::DBus Qt6::Gui)
+        add_test(NAME desktop-feed COMMAND ${DBUS_RUN_SESSION} -- $<TARGET_FILE:desktop-feed-test>)
+        add_executable(workspace-integrations-test tests/workspace_integrations_test.cpp
+            src/notch_overview.cpp src/workspace_content.cpp src/browser_sessions.cpp src/app_launcher.cpp)
+        target_include_directories(workspace-integrations-test PRIVATE src)
+        target_compile_definitions(workspace-integrations-test PRIVATE QT_NO_KEYWORDS)
+        target_link_libraries(workspace-integrations-test PRIVATE Qt6::Test Qt6::Gui Qt6::DBus Qt6::Concurrent
+            Qt6::Network KF6::ConfigCore PkgConfig::GIO PkgConfig::LZ4)
+        add_test(NAME workspace-integrations COMMAND ${DBUS_RUN_SESSION} -- $<TARGET_FILE:workspace-integrations-test>)
+        set_tests_properties(workspace-integrations PROPERTIES TIMEOUT 20)
+    endif()
+    add_executable(island-services-test tests/island_services_test.cpp
+        src/device_studio.cpp src/island_chat.cpp src/planner.cpp)
+    target_include_directories(island-services-test PRIVATE src)
+    target_link_libraries(island-services-test PRIVATE Qt6::Test Qt6::DBus Qt6::WebSockets Qt6::Gui Qt6::Concurrent)
+    add_test(NAME island-services COMMAND island-services-test)
+    add_executable(project-tab-health-test tests/project_tab_health_test.cpp
+        src/workspace_content.cpp src/browser_sessions.cpp src/app_launcher.cpp)
+    target_include_directories(project-tab-health-test PRIVATE src)
+    target_compile_definitions(project-tab-health-test PRIVATE QT_NO_KEYWORDS)
+    target_link_libraries(project-tab-health-test PRIVATE Qt6::Test Qt6::DBus Qt6::Concurrent
+        Qt6::Network KF6::ConfigCore PkgConfig::GIO PkgConfig::LZ4)
+    add_test(NAME project-tab-health COMMAND project-tab-health-test)
+    set_tests_properties(project-tab-health PROPERTIES TIMEOUT 20)
+
+    add_executable(profile-content-test tests/profile_content_test.cpp src/browser_sessions.cpp)
+    target_include_directories(profile-content-test PRIVATE src)
+    target_link_libraries(profile-content-test PRIVATE Qt6::Core PkgConfig::LZ4)
+    add_test(NAME profile-content COMMAND profile-content-test)
+    add_executable(system-readings-test tests/system_readings_test.cpp src/system_readings.cpp)
+    target_include_directories(system-readings-test PRIVATE src)
+    target_link_libraries(system-readings-test PRIVATE Qt6::Core)
+    add_test(NAME system-readings COMMAND system-readings-test)
+    add_executable(session-origin-test tests/session_origin_test.cpp src/session_origin.cpp)
+    target_include_directories(session-origin-test PRIVATE src)
+    target_link_libraries(session-origin-test PRIVATE Qt6::Core Qt6::Sql)
+    add_test(NAME session-origin COMMAND session-origin-test)
+    add_executable(live-sources-test tests/live_sources_test.cpp
+        src/live_jobs.cpp src/usage_limits.cpp src/cover_art.cpp)
+    target_include_directories(live-sources-test PRIVATE src)
+    target_link_libraries(live-sources-test PRIVATE Qt6::Gui Qt6::Network)
+    add_test(NAME live-sources COMMAND live-sources-test)
+    add_executable(token-counts-test tests/token_counts_test.cpp src/token_counts.cpp)
+    target_include_directories(token-counts-test PRIVATE src)
+    target_link_libraries(token-counts-test PRIVATE Qt6::Core)
+    add_test(NAME token-counts COMMAND token-counts-test)
+    add_executable(prompt-activity-test tests/prompt_activity_test.cpp
+        src/prompt_activity.cpp src/gemini_sessions.cpp src/token_counts.cpp)
+    target_include_directories(prompt-activity-test PRIVATE src)
+    target_link_libraries(prompt-activity-test PRIVATE Qt6::Core)
+    add_test(NAME prompt-activity COMMAND prompt-activity-test)
+    add_executable(layout-projects-test tests/layout_projects_test.cpp
+        src/layout_profiles.cpp src/workspace_content.cpp src/browser_sessions.cpp src/app_launcher.cpp)
+    target_include_directories(layout-projects-test PRIVATE src)
+    target_compile_definitions(layout-projects-test PRIVATE QT_NO_KEYWORDS)
+    target_link_libraries(layout-projects-test PRIVATE Qt6::DBus Qt6::Concurrent Qt6::Network
+        KF6::ConfigCore PkgConfig::GIO PkgConfig::LZ4)
+    add_test(NAME layout-projects COMMAND layout-projects-test)
+
+    add_executable(kwin-layout-probe tests/kwin_layout_probe.cpp src/layout_profiles.cpp
+        src/workspace_content.cpp src/browser_sessions.cpp src/app_launcher.cpp)
+    target_include_directories(kwin-layout-probe PRIVATE src)
+    target_compile_definitions(kwin-layout-probe PRIVATE QT_NO_KEYWORDS)
+    target_link_libraries(kwin-layout-probe PRIVATE Qt6::Widgets Qt6::DBus Qt6::Concurrent Qt6::Network
+        KF6::ConfigCore PkgConfig::GIO PkgConfig::LZ4)
+    qt_add_resources(kwin-layout-probe kwin_layout_probe PREFIX "/kwin"
+        BASE "${CMAKE_CURRENT_SOURCE_DIR}/src/kwin" FILES src/kwin/window_layout.js)
+
+    add_executable(session-route-probe tests/session_route_probe.cpp src/prompt_notifications.cpp src/session_origin.cpp
+        src/layout_profiles.cpp src/workspace_content.cpp src/browser_sessions.cpp src/app_launcher.cpp
+        src/token_usage.cpp src/token_counts.cpp src/prompt_activity.cpp src/gemini_sessions.cpp)
+    target_include_directories(session-route-probe PRIVATE src)
+    target_compile_definitions(session-route-probe PRIVATE QT_NO_KEYWORDS)
+    target_link_libraries(session-route-probe PRIVATE Qt6::Gui Qt6::DBus Qt6::Concurrent Qt6::Network Qt6::Sql
+        Qt6::WaylandClient PkgConfig::WAYLAND_CLIENT LayerShellQt::Interface KF6::ConfigCore KF6::WindowSystem PkgConfig::GIO PkgConfig::LZ4)
+    qt_generate_wayland_protocol_client_sources(session-route-probe
+        FILES ${CMAKE_CURRENT_SOURCE_DIR}/tests/fake-input.xml)
+    qt_add_resources(session-route-probe session_route_probe PREFIX "/kwin"
+        BASE "${CMAKE_CURRENT_SOURCE_DIR}/src/kwin" FILES src/kwin/window_layout.js)
+
+endif()

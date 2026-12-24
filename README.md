@@ -1,0 +1,61 @@
+# Prizma
+
+KDE/Wayland için uygulama dock’u, hızlı panel ve proje çalışma alanı. 30 maddenin kapsamı, değişiklikleri ve son test durumu [FEATURES.md](FEATURES.md) dosyasında.
+
+## Kurmadan önizle
+
+Komutları proje klasöründe çalıştır. Derleme için Qt 6.8+, KDE geliştirme kütüphaneleri, CMake, Ninja ve bir C++ derleyicisi gerekir. Kütüphanelerin tam listesi [CMakeLists.txt](CMakeLists.txt) dosyasında.
+
+```bash
+build=$(mktemp -d)
+cmake -S . -B "$build" -G Ninja
+cmake --build "$build" --parallel 6
+png=$(bash scripts/preview-local.sh "$build/prizma-preview" overview)
+printf '%s\n' "$png"
+```
+
+Son satır açabileceğin PNG'nin yolunu verir. `overview` yerine `dock`, `appearance`, `windows`, `profiles`, `studio`, `tools` veya `safe` seçebilirsin. Önizleme geçici ev/ayar klasörleri ve ayrı D-Bus kullanır; çalışan panele ya da otomatik başlatma ayarına dokunmaz. Kapatılacak yeni bir masaüstü penceresi açılmaz.
+
+## Testleri çalıştır
+
+```bash
+PRIZMA_VERIFY_KWIN=1 PRIZMA_VERIFY_PERF=1 bash scripts/verify-local.sh "$build"
+```
+
+Başka bir terminaldeysen son argümanı derleme klasörünle değiştir veya temiz bir derleme için çıkar. Testler için ayrıca Node.js, Python 3, PySide6, `dbus-run-session`, `kwin_wayland` ve `kscreen-doctor` gerekli. KWin bayrağını kaldırırsan sanal ekran, dock, monitör önerisi ve güvenli açılış testleri atlanır. Performans bayrağını kaldırırsan normal/hafif görünüm karşılaştırması atlanır. Betik çıktıda geçici dizini verir: ekran görüntüleri, loglar, isteğe bağlı `performance.json` ve kurulum dosyaları yalnızca orada bulunur.
+
+## Yerel kartlar ve sekme önizlemesi
+
+Projede `prizma-build-status build -- …` veya `prizma-build-status test -- …` çalıştırıldığında Bugün görünümü son derlemeyi ve son testi ayrı tutar. İlgili satır kendi günlüğünü açar.
+
+Profilin proje bağlantıları menüsündeki **Tarayıcı sekmelerini önizle** ile sadece açmak istediklerini işaretle. Açık olduğu görülen adresler atlanır ve açmadan hemen önce tekrar kontrol edilir. Bağlantısı veya profili doğrulanamayan satır açıkça belirtilir. Bu seçenek kayıtlı pencere geometrisini uygulamaz.
+
+## Yalıtılmış Wayland performans karşılaştırması
+
+```bash
+python3 scripts/compare-panel-performance.py "$build/prizma-preview" --backend wayland
+```
+
+Sanal KWin çıkışı, yazılımsal Qt çizimi ve aynı imleç yolu kullanılır. İşlem CPU kullanımı ve Qt kare aralığı ölçülür; bunlar fiziksel ekran sunumu veya GPU yürütme süresi değildir. Tam test koşusunda bu ölçümü eklemek için `PRIZMA_VERIFY_WAYLAND_PERF=1` kullan.
+
+## Gerçek uygulamalar ve kalan fiziksel kontroller
+
+Chrome, Firefox, Kate, OBS ve Konsole, gerçek uygulama ikilileriyle fakat geçici profiller ve yalnızca loopback ağı kullanılarak sınanabilir. Test bir tarayıcı hesabına giriş yapmaz, OBS yayını/kaydı başlatmaz. `stage`, doğrulama betiğinin çıktıda yazdığı dizinin altındaki geçici paket yoludur:
+
+```bash
+for provider in chrome firefox kate konsole; do
+  unshare -Urn sh -c 'ip link set lo up && PYTHONDONTWRITEBYTECODE=1 python3 tests/live_provider_smoke.py "$@"' sh "$provider" "$stage"
+done
+unshare -Urn sh -c 'ip link set lo up && PYTHONDONTWRITEBYTECODE=1 python3 tests/live_provider_smoke.py "$@"' sh obs "$stage" --obs-probe "$build/island-services-test"
+```
+
+Bu isteğe bağlı kontroller için ilgili uygulamalar, Node.js, `ip`, `unshare` ve Kate/Konsole sorguları için `qdbus6` gerekir. Tarayıcı otomasyonunda [Firefox’un geçici uzantı yüklemesi](https://github.com/mozilla/extension-workshop/blob/master/src/content/documentation/develop/temporary-installation-in-firefox.md), [Chromium’un yerel DevTools uzantı yüklemesi](https://chromium.googlesource.com/chromium/src.git/%2B/225b2eaa7f23c33b7c4e30c1bfc58f1bd99cbe1c) kullanılır. Bu komutlar kurulu paneli veya kişisel profilleri değiştirmez.
+
+| Ayrı kalan doğrulama | Denenecek iş |
+| --- | --- |
+| Fiziksel monitörler | USB-C → DisplayPort üzerinde dock’un tak-çıkar ve tam ekran davranışı gerçek ekranda doğrulandı. Profil önerisi ve pencere uyarlaması gerçek Prizma ile yalıtılmış Wayland çıkışlarında sınandı; fiziksel oturumda düzen taşınmadı. |
+| Ayrı Chromium ikilisi | Chrome ve Firefox geçti; ayrı Chromium kurulumu sınanmadı. |
+| AI sağlayıcıları | Gerçek Konsole sekmesi kimliğiyle seçildi; imzalı sağlayıcı hesabı veya gerçek AI sohbetini yeniden açma sınanmadı. Kişisel olmayan bir deneme oturumuyla doğrula. |
+| Gerçek KDE performansı | Aynı ekran ve yenileme hızında `--perf-log` ile normal/hafif görünümü boşta ve sabit imleç hareketinde karşılaştır. Kare aralığı GPU çizim süresi değildir. |
+
+Herhangi bir üretim oturumuna kurmadan önce ayrı önizleme ve test komutlarını kullan.

@@ -1,0 +1,1799 @@
+#include "layout_profiles.h"
+#include "layout_history_diff.h"
+
+#include "app_launcher.h"
+#include "workspace_content.h"
+
+#include <QDBusConnection>
+#include <QDBusConnectionInterface>
+#include <QDBusPendingCallWatcher>
+#include <QDBusPendingReply>
+#include <QDBusServiceWatcher>
+#include <QDateTime>
+#include <QCryptographicHash>
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
+#include <QFutureWatcher>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QLockFile>
+#include <QRegularExpression>
+#include <QSaveFile>
+#include <QSet>
+#include <QStandardPaths>
+#include <QUrl>
+#include <QUuid>
+#include <QtConcurrentRun>
+
+#include <algorithm>
+#include <cmath>
+#include <utility>
+
+namespace {
+const auto kwinService = QStringLiteral("org.kde.KWin");
+const auto scriptPath = QStringLiteral("/Scripting");
+const auto scriptInterface = QStringLiteral("org.kde.kwin.Scripting");
+const auto callbackPath = QStringLiteral("/Prizma/Layouts");
+constexpr auto promptFreshness = 120000;
+
+// Keep foreground observation separate from the short-lived restore and navigation scripts.
+constexpr auto projectObserver = R"JS(
+    let watched = null;
+    function publish() {
+        if (!watched)
+            return;
+        const app = String(watched.desktopFileName || watched.resourceClass || "").split("/").pop().replace(/\.desktop$/i, "").toLowerCase();
+        callDBus(request.service, "/Prizma/Layouts", "app.prizma.Layouts", "activeProjectWindow", request.token,
+                 JSON.stringify({ maxOutput: (watched.fullScreen || watched.maximizeMode === 3 || (watched.frameGeometry.width >= watched.output.geometry.width && watched.frameGeometry.height >= watched.output.geometry.height - 80)) ? watched.output.name : "", app, id: String(watched.internalId || ""), title: String(watched.caption || ""), pid: Number(watched.pid) || 0 }));
+    }
+    function activate(window) {
+        if (window && (!window.normalWindow || window.skipTaskbar || window.lockScreen))
+            return;
+        // Focus passes through "no window" on its way to a panel; the project has not changed.
+        if (!window && watched && !watched.deleted && workspace.windowList().includes(watched))
+            return;
+        if (watched && watched.captionChanged)
+            watched.captionChanged.disconnect(publish);
+        if (watched && watched.frameGeometryChanged)
+            watched.frameGeometryChanged.disconnect(publish);
+        watched = window;
+        if (watched && watched.frameGeometryChanged)
+            watched.frameGeometryChanged.connect(publish);
+        if (watched && watched.captionChanged)
+            watched.captionChanged.connect(publish);
+        if (watched)
+            publish();
+        else
+            callDBus(request.service, "/Prizma/Layouts", "app.prizma.Layouts", "activeProjectWindow", request.token, "{}");
+    }
+    workspace.windowActivated.connect(activate);
+    activate(workspace.activeWindow);
+
+    // Outputs whose top edge, where the rail sits, is behind an ordinary window.
+    const railHeight = 56;
+    let covered = null;
+    function survey() {
+        const names = new Set();
+        const activity = workspace.currentActivity;
+        for (const window of workspace.showingDesktop ? [] : workspace.windowList()) {
+            if (window.deleted || !window.managed || window.minimized || window.hidden || !window.output
+                || !(window.normalWindow || window.dialog) || window.skipTaskbar || String(window.resourceClass) === "prizma-preview")
+                continue;
+            if (activity && window.activities.length && !window.activities.includes(activity))
+                continue;
+            const frame = window.frameGeometry;
+            for (const output of workspace.screens) {
+                const desktop = typeof workspace.currentDesktopForScreen === "function"
+                    ? workspace.currentDesktopForScreen(output) : workspace.currentDesktop;
+                if (window.desktops.length && !window.desktops.some(entry => entry.id === desktop.id))
+                    continue;
+                const area = output.geometry;
+                if (frame.x < area.x + area.width && frame.x + frame.width > area.x
+                    && frame.y < area.y + railHeight && frame.y + frame.height > area.y)
+                    names.add(String(output.name));
+            }
+        }
+        const next = JSON.stringify([...names].sort());
+        if (next !== covered) {
+            covered = next;
+            callDBus(request.service, "/Prizma/Layouts", "app.prizma.Layouts", "windowsUnderRail", request.token, next);
+        }
+    }
+    function follow(window) {
+        for (const name of ["frameGeometryChanged", "minimizedChanged", "hiddenChanged", "desktopsChanged",
+                            "activitiesChanged", "outputChanged"]) {
+            if (window[name] && window[name].connect)
+                window[name].connect(survey);
+        }
+    }
+    workspace.windowList().forEach(follow);
+    workspace.windowAdded.connect(window => { follow(window); survey(); });
+    for (const name of ["windowRemoved", "currentDesktopChanged", "currentActivityChanged", "showingDesktopChanged",
+                        "screensChanged"]) {
+        if (workspace[name] && workspace[name].connect)
+            workspace[name].connect(survey);
+    }
+    survey();
+
+    // Which part of an output's top centre the pointer is in: its notch, an open page, or neither.
+    // Sent only when that changes, so the panel can tell when the pointer is really gone.
+    let zone = "";
+    function locate() {
+        const pointer = workspace.cursorPos;
+        let next = "away";
+        for (const output of workspace.screens) {
+            const area = output.geometry;
+            const x = Math.abs(pointer.x - area.x - area.width / 2);
+            const y = pointer.y - area.y;
+            if (y < 0 || y > 960 || x > Math.min(410, area.width / 2) || pointer.x < area.x)
+                continue;
+            next = (y <= 84 && x <= 300 ? "notch:" : "page:") + output.name;
+            break;
+        }
+        if (next !== zone) {
+            zone = next;
+            callDBus(request.service, "/Prizma/Layouts", "app.prizma.Layouts", "pointerMoved", request.token, next);
+        }
+    }
+    if (workspace.cursorPosChanged && workspace.cursorPosChanged.connect) {
+        workspace.cursorPosChanged.connect(locate);
+        locate();
+    }
+)JS";
+
+bool windowOperation(const QString &action)
+{
+    if (action == u"move-window" || action == u"focus-window-group") {
+        return true;
+    }
+    return action == u"list-windows" || action == u"focus-window" || action == u"switch-desktop"
+        || action == u"focus-konsole" || action == u"focus-application" || action == u"close-window";
+}
+
+QString identifier()
+{
+    return QUuid::createUuid().toString(QUuid::WithoutBraces);
+}
+
+QString readProfiles(const QString &path, QJsonArray &profiles)
+{
+    QFile file(path);
+    if (!file.exists()) {
+        profiles = {};
+        return {};
+    }
+    if (!file.open(QIODevice::ReadOnly)) {
+        return LayoutProfiles::tr("Kayıtlı profiller okunamadı.");
+    }
+    const auto document = QJsonDocument::fromJson(file.readAll());
+    const auto root = document.object();
+    if (root.value("version").toInt() != 1 || !root.value("profiles").isArray()) {
+        return LayoutProfiles::tr("Profil dosyası geçersiz.");
+    }
+    profiles = root.value("profiles").toArray();
+    return {};
+}
+
+bool writeProfiles(const QString &path, const QJsonArray &profiles)
+{
+    QSaveFile file(path);
+    const auto bytes = QJsonDocument(QJsonObject{{"version", 1}, {"profiles", profiles}}).toJson();
+    return file.open(QIODevice::WriteOnly) && file.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner)
+        && file.write(bytes) == bytes.size() && file.commit();
+}
+
+QString projectDirectory(const QString &input, bool allowFile = false)
+{
+    const auto path = input.startsWith(u"file:") ? QUrl(input).toLocalFile() : input;
+    const QFileInfo info(path);
+    if (!info.isAbsolute() || (!info.isDir() && !(allowFile && info.isFile()))) {
+        return {};
+    }
+    const auto directory = info.isFile() ? info.dir().canonicalPath() : info.canonicalFilePath();
+    return directory == QDir::rootPath() || directory == QDir::homePath() ? QString() : directory;
+}
+
+QString repositoryRoot(const QString &directory)
+{
+    if (directory.isEmpty()) {
+        return {};
+    }
+    QDir location(directory);
+    while (!location.isRoot() && location.path() != QDir::homePath()) {
+        const QFileInfo git(location.filePath(QStringLiteral(".git")));
+        QFile gitLink(git.filePath());
+        const bool gitWorktree = git.isFile() && gitLink.open(QIODevice::ReadOnly)
+            && gitLink.read(7) == "gitdir:";
+        if (gitWorktree || location.exists(QStringLiteral(".git/HEAD"))
+            || QFileInfo(location.filePath(QStringLiteral(".hg"))).isDir()
+            || QFileInfo(location.filePath(QStringLiteral(".project"))).isFile()) {
+            return location.path();
+        }
+        if (!location.cdUp()) {
+            break;
+        }
+    }
+    return {};
+}
+
+bool projectApp(const QString &app)
+{
+    static const QRegularExpression editors(QStringLiteral(
+        R"(^(?:org\.kde\.)?(?:kate|konsole|dolphin)$|^(?:com\.visualstudio\.)?code(?:-oss|-insiders)?$|^(?:com\.(?:vscodium|cursor|zed)\.)?(?:vscodium|codium|cursor|zed)$|^jetbrains-|^dev\.zed\.zed$|^app\.openai\.codex$|^codex$)"));
+    return editors.match(app).hasMatch();
+}
+
+bool titleNamesProject(const QString &title, const QString &name)
+{
+    if (name.isEmpty()) {
+        return false;
+    }
+    const QRegularExpression nameToken(QStringLiteral(R"((?:^|[\s\[\]()—–:/])%1(?:$|[\s\[\]()—–:/]))")
+        .arg(QRegularExpression::escape(name)));
+    return nameToken.match(title).hasMatch();
+}
+
+QString resolveWindowDirectory(const QJsonObject &window)
+{
+    const auto title = window.value("title").toString();
+    const auto direct = projectDirectory(title, true);
+    if (!direct.isEmpty()) {
+        return direct;
+    }
+
+    const auto app = window.value("app").toString();
+    const bool editor = app == u"kate" || app == u"org.kde.kate";
+    const bool terminal = app == u"konsole" || app == u"org.kde.konsole";
+    if (editor || terminal) {
+        const auto entries = captureWorkspaceContent(QJsonArray{window});
+        const auto items = entries.at(0).toObject().value("content").toObject().value("items").toArray();
+        QSet<QString> directories;
+        for (const auto &item : items) {
+            const auto file = item.toString();
+            if (editor && !titleNamesProject(title, QFileInfo(file).fileName())) {
+                continue;
+            }
+            const auto directory = projectDirectory(file, editor);
+            if (!directory.isEmpty()) {
+                directories.insert(directory);
+            }
+        }
+        if (directories.size() == 1) {
+            return *directories.cbegin();
+        }
+    }
+
+    const auto pid = window.value("pid").toInt();
+    const auto processDirectory = projectDirectory(QFileInfo(QStringLiteral("/proc/%1/cwd").arg(pid)).symLinkTarget());
+    if (!processDirectory.isEmpty() && !repositoryRoot(processDirectory).isEmpty()) {
+        return processDirectory;
+    }
+    return {};
+}
+
+int profileIndex(const QJsonArray &profiles, const QString &id)
+{
+    for (int i = 0; i < profiles.size(); ++i) {
+        if (profiles.at(i).toObject().value("id").toString() == id) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+QString revisionKey(const QJsonObject &revision)
+{
+    const auto data = QJsonDocument(revision).toJson(QJsonDocument::Compact);
+    return QString::fromLatin1(QCryptographicHash::hash(data, QCryptographicHash::Sha256).toHex());
+}
+
+QJsonArray revisionWindows(const QJsonObject &profile, const QString &version)
+{
+    if (version.isEmpty())
+        return profile.value("windows").toArray();
+    const auto history = profile.value("history").toArray();
+    const auto found = std::find_if(history.cbegin(), history.cend(), [&version](const auto &entry) {
+        return revisionKey(entry.toObject()) == version;
+    });
+    return found != history.cend() ? (*found).toObject().value("windows").toArray() : QJsonArray{};
+}
+
+qsizetype outputCount(const QJsonArray &windows)
+{
+    QSet<QString> outputs;
+    for (const auto &window : windows) {
+        const auto output = window.toObject().value("output").toObject().value("name").toString();
+        if (!output.isEmpty())
+            outputs.insert(output);
+    }
+    return outputs.size();
+}
+
+bool validSnapshot(const QJsonArray &windows)
+{
+    return std::all_of(windows.cbegin(), windows.cend(), [](const QJsonValue &value) {
+        const auto window = value.toObject();
+        const auto frame = window.value("geometry").toObject();
+        const auto workSize = window.value("workSize").toObject();
+        const auto output = window.value("output").toObject();
+        return !output.value("name").toString().isEmpty() && frame.value("x").isDouble() && frame.value("y").isDouble()
+            && frame.value("width").toDouble() > 0 && frame.value("height").toDouble() > 0
+            && workSize.value("width").toDouble() > 0 && workSize.value("height").toDouble() > 0;
+    });
+}
+
+bool hasOnlyKeys(const QJsonObject &object, std::initializer_list<const char *> allowed)
+{
+    for (auto it = object.constBegin(); it != object.constEnd(); ++it) {
+        if (std::none_of(allowed.begin(), allowed.end(), [&it](const char *key) { return it.key() == QLatin1String(key); })) {
+            return false;
+        }
+    }
+    return true;
+}
+
+bool boundedInteger(const QJsonValue &value, int lower, int upper)
+{
+    return value.isDouble() && value.toDouble() == value.toInt() && value.toInt() >= lower && value.toInt() <= upper;
+}
+
+QJsonValue roundPortableRectangle(const QJsonValue &value)
+{
+    if (!value.isObject()) {
+        return value;
+    }
+    auto rectangle = value.toObject();
+    for (const auto *key : {"x", "y", "width", "height"}) {
+        if (const auto coordinate = rectangle.value(key); coordinate.isDouble()) {
+            rectangle.insert(key, std::round(coordinate.toDouble()));
+        }
+    }
+    return rectangle;
+}
+
+bool portableAppearanceValue(QLatin1String key, const QJsonValue &value)
+{
+    if (key == u"preset") return boundedInteger(value, -1, 2);
+    if (key == u"glassTransparency") return boundedInteger(value, 0, 65);
+    if (key == u"rimColor") return boundedInteger(value, 0, 5);
+    if (key == u"blurBehind") return boundedInteger(value, 0, 1);
+    if (key == u"widgetSpacing") return boundedInteger(value, 0, 20);
+    if (key == u"cornerRoundness" || key == u"shadowStrength" || key == u"glowStrength"
+        || key == u"rimThickness" || key == u"rimTransparency")
+        return boundedInteger(value, 0, 100);
+    return false;
+}
+
+bool portableLayout(const QJsonObject &profile)
+{
+    const auto name = profile.value("name").toString();
+    const auto id = profile.value("id").toString();
+    const QRegularExpression uuid(QStringLiteral("^[a-fA-F0-9]{8}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{12}$"));
+    const QRegularExpression appId(QStringLiteral("^[A-Za-z0-9][A-Za-z0-9_+.@-]{0,159}$"));
+    const QRegularExpression outputName(QStringLiteral("^[A-Za-z0-9][A-Za-z0-9_.:-]{0,79}$"));
+    const QRegularExpression unsafeName(QStringLiteral("[/\\\\:\\x00-\\x1f\\x7f]"));
+    if (!hasOnlyKeys(profile, {"id", "name", "windows", "appearance"}) || !uuid.match(id).hasMatch()
+        || name.isEmpty() || name.size() > 48 || name.trimmed() != name || unsafeName.match(name).hasMatch()
+        || !profile.value("windows").isArray()) {
+        return false;
+    }
+    const auto windows = profile.value("windows").toArray();
+    if (windows.isEmpty() || windows.size() > 128 || !validSnapshot(windows)) {
+        return false;
+    }
+    for (const auto &value : windows) {
+        const auto window = value.toObject();
+        if (!value.isObject() || !hasOnlyKeys(window, {"app", "desktopId", "absolute", "workSize", "geometry",
+                                                      "maximize", "fullscreen", "output"})) {
+            return false;
+        }
+        for (const auto *key : {"app", "desktopId"}) {
+            const auto identifier = window.value(key);
+            if (window.contains(key) && (!identifier.isString()
+                || (!identifier.toString().isEmpty() && !appId.match(identifier.toString()).hasMatch()))) {
+                return false;
+            }
+        }
+        const auto output = window.value("output").toObject();
+        if (!hasOnlyKeys(output, {"name"}) || !outputName.match(output.value("name").toString()).hasMatch()) {
+            return false;
+        }
+        for (const auto *key : {"workSize", "geometry", "absolute"}) {
+            if (!window.contains(key) && QLatin1String(key) == u"absolute") {
+                continue;
+            }
+            const auto rectangle = window.value(key).toObject();
+            if (!boundedInteger(rectangle.value("width"), 1, 32768)
+                || !boundedInteger(rectangle.value("height"), 1, 32768)) {
+                return false;
+            }
+            if (QLatin1String(key) == u"workSize") {
+                if (!hasOnlyKeys(rectangle, {"width", "height"})) {
+                    return false;
+                }
+            } else if (!hasOnlyKeys(rectangle, {"x", "y", "width", "height"})
+                || !boundedInteger(rectangle.value("x"), -131072, 131072)
+                || !boundedInteger(rectangle.value("y"), -131072, 131072)) {
+                return false;
+            }
+        }
+        if ((window.contains("maximize") && !boundedInteger(window.value("maximize"), 0, 3))
+            || (window.contains("fullscreen") && !window.value("fullscreen").isBool())) {
+            return false;
+        }
+    }
+    if (profile.contains("appearance")) {
+        const auto value = profile.value("appearance");
+        const auto appearance = value.toObject();
+        if (!value.isObject() || !hasOnlyKeys(appearance, {"preset", "cornerRoundness", "glassTransparency", "shadowStrength", "glowStrength",
+                     "rimThickness", "rimTransparency", "rimColor", "blurBehind", "widgetSpacing"})) {
+            return false;
+        }
+        for (auto it = appearance.constBegin(); it != appearance.constEnd(); ++it) {
+            if (!portableAppearanceValue(QLatin1String(it.key().toLatin1()), it.value()))
+                return false;
+        }
+    }
+    return true;
+}
+}
+
+LayoutProfiles::LayoutProfiles(bool connectToKwin)
+    : m_path(QDir(QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation))
+                 .filePath(QStringLiteral("window-profiles.json")))
+{
+    m_timeout.setSingleShot(true);
+    connect(&m_timeout, &QTimer::timeout, this, [this] {
+        finish(tr("KWin zamanında yanıt vermedi."));
+    });
+    m_promptExpiry.setSingleShot(true);
+    connect(&m_promptExpiry, &QTimer::timeout, this, [this] {
+        m_promptProject.clear();
+        updateProject();
+    });
+    loadProfiles();
+    if (!connectToKwin) {
+        return;
+    }
+    auto bus = QDBusConnection::sessionBus();
+    if (!bus.isConnected()) {
+        return;
+    }
+    m_exported = bus.registerObject(callbackPath, this, QDBusConnection::ExportScriptableSlots);
+    m_kwinOwner = bus.interface()->serviceOwner(kwinService).value();
+    startProjectObserver();
+    auto *ownerWatcher = new QDBusServiceWatcher(kwinService, bus, QDBusServiceWatcher::WatchForOwnerChange, this);
+    connect(ownerWatcher, &QDBusServiceWatcher::serviceOwnerChanged, this,
+            [this](const QString &, const QString &, const QString &owner) {
+        stopProjectObserver();
+        m_kwinOwner = owner;
+        m_preparedPreview = {};
+        m_preparedMappingProfile.clear();
+        m_preparedMappingWindows = {};
+        m_preparedMappingPlan = {};
+        m_preparedMapping = {};
+        if (!m_restoreReport.isEmpty()) {
+            m_reportSource = {};
+            replaceReport({});
+        }
+        if (canUndo()) {
+            m_undoWindows = {};
+            Q_EMIT canUndoChanged();
+        }
+        startProjectObserver();
+        if (!m_windowMenu.isEmpty()) {
+            m_windowMenu.clear();
+            Q_EMIT windowMenuChanged();
+        }
+        Q_EMIT availableChanged();
+        if (busy() && owner != m_activeOwner) {
+            finish(tr("KWin bağlantısı kesildi."));
+        }
+    });
+}
+
+LayoutProfiles::~LayoutProfiles()
+{
+    stopProjectObserver();
+    unloadScript();
+    if (m_exported) {
+        QDBusConnection::sessionBus().unregisterObject(callbackPath);
+    }
+}
+
+QVariantList LayoutProfiles::profiles() const
+{
+    QVariantList result;
+    for (const auto &value : m_profiles) {
+        const auto profile = value.toObject();
+        const auto windows = profile.value("windows").toArray();
+        QVariantList versions;
+        QVariantList versionDetails;
+        for (const auto &value : profile.value("history").toArray()) {
+            const auto version = value.toObject();
+            const auto time = version.value("time").toString();
+            versions.append(time);
+            const auto saved = version.value("windows").toArray();
+            if (!saved.isEmpty() && validSnapshot(saved)) {
+                versionDetails.append(QVariantMap{{"key", revisionKey(version)}, {"time", time},
+                    {"windows", saved.size()}, {"monitors", outputCount(saved)}});
+            }
+        }
+        result.append(QVariantMap{
+            {QStringLiteral("versions"), versions},
+            {QStringLiteral("versionDetails"), versionDetails},
+            {QStringLiteral("id"), profile.value("id").toString()},
+            {QStringLiteral("name"), profile.value("name").toString()},
+            {QStringLiteral("mode"), profile.value("mode").toString()},
+            {QStringLiteral("windows"), windows.size()},
+            {QStringLiteral("monitors"), outputCount(windows)},
+            {QStringLiteral("content"), workspaceContentSummary(windows)},
+            {QStringLiteral("projects"), profile.value("projects").toArray().toVariantList()},
+            {QStringLiteral("appearance"), profile.value("appearance").toObject().toVariantMap()},
+        });
+    }
+    return result;
+}
+
+bool LayoutProfiles::loadProfiles()
+{
+    QJsonArray latest;
+    const auto error = readProfiles(m_path, latest);
+    if (!error.isEmpty()) {
+        setStatus(error);
+        return false;
+    }
+    replaceProfiles(latest);
+    return true;
+}
+
+void LayoutProfiles::replaceProfiles(const QJsonArray &profiles)
+{
+    if (profiles != m_profiles) {
+        m_profiles = profiles;
+        updateProject();
+        Q_EMIT profilesChanged();
+    }
+}
+
+void LayoutProfiles::refresh()
+{
+    if (!busy()) {
+        loadProfiles();
+    }
+}
+
+bool LayoutProfiles::save(const QString &name)
+{
+    return saveMode(name, {});
+}
+
+bool LayoutProfiles::saveMode(const QString &name, const QString &mode)
+{
+    if (busy() || !available() || !loadProfiles()) {
+        return false;
+    }
+    const auto clean = name.trimmed();
+    if (clean.isEmpty() || clean.size() > 48) {
+        setStatus(tr("1–48 karakterlik bir profil adı gir."));
+        return false;
+    }
+    for (const auto &entry : m_profiles) {
+        if (entry.toObject().value("name").toString().compare(clean, Qt::CaseInsensitive) == 0) {
+            setStatus(tr("Bu ad kullanılıyor. Başka bir ad gir veya mevcut profili güncelle."));
+            return false;
+        }
+    }
+    if (mode.size() > 32) {
+        setStatus(tr("Mod adı en fazla 32 karakter olabilir."));
+        return false;
+    }
+    return start(QStringLiteral("capture"), QString(), clean, {}, {{"profileMode", mode.trimmed()}});
+}
+
+void LayoutProfiles::update(const QString &id)
+{
+    if (busy() || !available() || !loadProfiles()) {
+        return;
+    }
+    if (profileIndex(m_profiles, id) < 0) {
+        setStatus(tr("Profil bulunamadı."));
+        return;
+    }
+    start(QStringLiteral("capture"), id, QString(), {});
+}
+
+bool LayoutProfiles::apply(const QString &id)
+{
+    return applyProfile(id, QStringLiteral("restore"));
+}
+
+bool LayoutProfiles::preview(const QString &id)
+{
+    return applyProfile(id, QStringLiteral("preview"));
+}
+
+QVariantMap LayoutProfiles::previewImport(const QUrl &source)
+{
+    m_stagedImport = {};
+    m_importToken.clear();
+    QFile file(source.toLocalFile());
+    constexpr int maxBytes = 256 * 1024;
+    QJsonParseError error;
+    if (busy() || !source.isLocalFile() || !QFileInfo(file.fileName()).isFile()
+        || !file.open(QIODevice::ReadOnly) || file.size() > maxBytes) {
+        setStatus(tr("İçe aktarma için geçerli, en fazla 256 KB bir JSON dosyası seç."));
+        return {};
+    }
+    const auto bytes = file.read(maxBytes + 1);
+    const auto doc = QJsonDocument::fromJson(bytes, &error);
+    const auto root = doc.object();
+    const auto profiles = root.value("profiles").toArray();
+    if (bytes.size() > maxBytes || error.error != QJsonParseError::NoError
+        || !hasOnlyKeys(root, {"version", "profiles"}) || !boundedInteger(root.value("version"), 1, 1)
+        || profiles.size() != 1 || !portableLayout(profiles.first().toObject())) {
+        setStatus(tr("Bu dosya geçerli bir taşınabilir Prizma profili değil."));
+        return {};
+    }
+    m_stagedImport = profiles.first().toObject();
+    m_importToken = identifier();
+    const auto windows = m_stagedImport.value("windows").toArray();
+    QSet<QString> outputs;
+    for (const auto &window : windows) {
+        outputs.insert(window.toObject().value("output").toObject().value("name").toString());
+    }
+    return {{"token", m_importToken}, {"name", m_stagedImport.value("name").toString()},
+            {"windows", windows.size()}, {"monitors", outputs.size()},
+            {"appearance", m_stagedImport.value("appearance").toObject().toVariantMap()}};
+}
+
+void LayoutProfiles::cancelImport(const QString &token)
+{
+    if (!token.isEmpty() && token == m_importToken) {
+        m_importToken.clear();
+        m_stagedImport = {};
+    }
+}
+
+bool LayoutProfiles::confirmImport(const QString &token)
+{
+    if (busy() || token.isEmpty() || token != m_importToken || m_stagedImport.isEmpty()) {
+        return false;
+    }
+    if (!QDir().mkpath(QFileInfo(m_path).absolutePath())) {
+        setStatus(tr("Profil klasörü oluşturulamadı."));
+        return false;
+    }
+    QLockFile lock(m_path + QStringLiteral(".lock"));
+    if (!lock.tryLock()) {
+        setStatus(tr("Profil dosyası kullanımda. Tekrar dene."));
+        return false;
+    }
+    QJsonArray latest;
+    const auto error = readProfiles(m_path, latest);
+    if (!error.isEmpty()) {
+        setStatus(error);
+        return false;
+    }
+    QString id;
+    do {
+        id = identifier();
+    } while (profileIndex(latest, id) >= 0);
+    const auto name = m_stagedImport.value("name").toString();
+    auto candidate = name;
+    QSet<QString> taken;
+    for (const auto &existing : latest) {
+        taken.insert(existing.toObject().value("name").toString().toCaseFolded());
+    }
+    for (int i = 2; taken.contains(candidate.toCaseFolded()); ++i) {
+        const auto suffix = QStringLiteral(" (%1)").arg(i);
+        candidate = name.left(48 - suffix.size()) + suffix;
+    }
+    auto profile = m_stagedImport;
+    profile.insert("id", id);
+    profile.insert("name", candidate);
+    latest.append(profile);
+    if (!writeProfiles(m_path, latest)) {
+        setStatus(tr("Profil diske yazılamadı."));
+        return false;
+    }
+    cancelImport(token);
+    replaceProfiles(latest);
+    setStatus(tr("%1 içe aktarıldı; uygulanmadı.").arg(candidate));
+    return true;
+}
+
+bool LayoutProfiles::exportProfile(const QString &id, const QUrl &destination, const QVariantMap &appearance)
+{
+    if (!destination.isLocalFile() || !loadProfiles()) {
+        return false;
+    }
+    const int index = profileIndex(m_profiles, id);
+    const auto path = destination.toLocalFile();
+    if (index < 0 || QFileInfo(path).absoluteFilePath() == QFileInfo(m_path).absoluteFilePath()) {
+        setStatus(tr("Profil için başka bir dışa aktarma dosyası seç."));
+        return false;
+    }
+    const auto source = m_profiles.at(index).toObject();
+    QJsonArray windows;
+    for (const auto &value : source.value("windows").toArray()) {
+        QJsonObject clean;
+        const auto original = value.toObject();
+        for (const auto *key : {"app", "desktopId", "maximize", "fullscreen"}) {
+            if (original.contains(key)) {
+                clean.insert(key, original.value(key));
+            }
+        }
+        for (const auto *key : {"absolute", "workSize", "geometry"}) {
+            if (original.contains(key)) {
+                clean.insert(key, roundPortableRectangle(original.value(key)));
+            }
+        }
+        clean.insert("output", QJsonObject{{"name", original.value("output").toObject().value("name")}});
+        windows.append(clean);
+    }
+    QJsonObject appearanceExport;
+    const auto values = QJsonObject::fromVariantMap(appearance);
+    for (const auto *key : {"preset", "cornerRoundness", "glassTransparency", "shadowStrength", "glowStrength",
+                            "rimThickness", "rimTransparency", "rimColor", "blurBehind", "widgetSpacing"}) {
+        const auto value = values.value(key);
+        if (portableAppearanceValue(QLatin1String(key), value))
+            appearanceExport.insert(key, value);
+    }
+    QJsonObject profile{{"id", identifier()}, {"name", source.value("name")}, {"windows", windows}};
+    if (!appearanceExport.isEmpty()) {
+        profile.insert("appearance", appearanceExport);
+    }
+    const bool ok = portableLayout(profile) && writeProfiles(path, QJsonArray{profile});
+    setStatus(ok ? tr("Pencere düzeni dışa aktarıldı.") : tr("Profil dışa aktarılamadı."));
+    return ok;
+}
+
+QString LayoutProfiles::previewBrowser(const QString &id)
+{
+    if (busy() || m_browserProbeRunning || !loadProfiles())
+        return {};
+    const int index = profileIndex(m_profiles, id);
+    if (index < 0)
+        return {};
+    const auto windows = m_profiles.at(index).toObject().value("windows").toArray();
+    if (!validSnapshot(windows))
+        return {};
+    const auto token = identifier();
+    m_browserPreview = {token, id, windows, {}, QDeadlineTimer(0)};
+    m_browserProbeRunning = true;
+    auto *watcher = new QFutureWatcher<BrowserRestorePlan>(this);
+    connect(watcher, &QFutureWatcher<BrowserRestorePlan>::finished, this, [this, watcher, token] {
+        m_browserProbeRunning = false;
+        const auto result = watcher->result();
+        watcher->deleteLater();
+        if (m_browserPreview.token != token)
+            return;
+        m_browserPreview.plan = result;
+        m_browserPreview.deadline = QDeadlineTimer(45000);
+        Q_EMIT browserPreviewReady(token, result.rows);
+    });
+    watcher->setFuture(QtConcurrent::run(probeBrowserRestorePlan, windows));
+    return token;
+}
+
+void LayoutProfiles::cancelBrowserPreview(const QString &token)
+{
+    if (m_browserPreview.token == token)
+        m_browserPreview = {};
+}
+
+bool LayoutProfiles::applyBrowserSelection(const QString &token, const QVariantList &selection)
+{
+    if (token.isEmpty() || token != m_browserPreview.token || m_browserProbeRunning || busy())
+        return false;
+    if (m_browserPreview.deadline.hasExpired() || !loadProfiles()) {
+        setStatus(tr("Sekme önizlemesi güncel değil; yeniden aç."));
+        return false;
+    }
+    if (selectedBrowserRestoreWindows(m_browserPreview.plan, selection).isEmpty())
+        return false;
+    m_browserProbeRunning = true;
+    auto *watcher = new QFutureWatcher<BrowserRestorePlan>(this);
+    connect(watcher, &QFutureWatcher<BrowserRestorePlan>::finished, this, [this, watcher, token, selection] {
+        m_browserProbeRunning = false;
+        const auto refreshed = watcher->result();
+        watcher->deleteLater();
+        if (m_browserPreview.token != token)
+            return;
+        const auto preview = std::exchange(m_browserPreview, {});
+        const int index = loadProfiles() ? profileIndex(m_profiles, preview.profile) : -1;
+        if (index < 0 || m_profiles.at(index).toObject().value("windows").toArray() != preview.windows) {
+            setStatus(tr("Profil değişti; sekme önizlemesini yeniden aç."));
+            Q_EMIT browserPreviewApplied(token, false);
+            return;
+        }
+        const auto windows = selectedBrowserRestoreWindows(preview.plan, selection, &refreshed);
+        if (windows.isEmpty()) {
+            setStatus(tr("Sekme açılmadı: seçilenler zaten açık veya artık doğrulanamıyor."));
+            Q_EMIT browserPreviewApplied(token, false);
+            return;
+        }
+        int started = 0;
+        for (const auto &window : windows)
+            started += launchWorkspaceWindow(window.toObject()).value("started").toBool();
+        setStatus(started == windows.size() ? tr("Seçili ve uygun sekmeler tarayıcıya gönderildi.")
+            : started ? tr("Bazı seçili sekmeler tarayıcıya gönderilemedi.") : tr("Seçili sekmeler açılamadı."));
+        Q_EMIT browserPreviewApplied(token, started > 0);
+    });
+    watcher->setFuture(QtConcurrent::run(probeBrowserRestorePlan, m_browserPreview.windows));
+    return true;
+}
+
+QVariantList LayoutProfiles::projectBrowserUrls() const
+{
+    QVariantList urls;
+    const auto project = m_projectContext.value("path").toString();
+    const auto linkedProject = m_projectSuggestion.value("path").toString();
+    if (project.isEmpty() || linkedProject != project || m_projectContext.value("variants").toList().size() != 1) {
+        return urls;
+    }
+    const int index = profileIndex(m_profiles, m_projectSuggestion.value("id").toString());
+    if (index < 0) {
+        return urls;
+    }
+    QSet<QString> seen;
+    for (const auto &window : m_profiles.at(index).toObject().value("windows").toArray()) {
+        const auto content = window.toObject().value("content").toObject();
+        const auto kind = content.value("kind").toString();
+        if (kind != u"chrome" && kind != u"chromium" && kind != u"firefox") {
+            continue;
+        }
+        for (const auto &item : content.value("items").toArray()) {
+            const auto raw = item.toString();
+            const QUrl url(raw, QUrl::StrictMode);
+            if (!url.isValid() || url.host().isEmpty() || !url.userInfo().isEmpty()
+                || (url.scheme() != u"http" && url.scheme() != u"https") || seen.contains(raw)) {
+                continue;
+            }
+            urls.append(raw);
+            seen.insert(raw);
+            if (urls.size() >= 512) {
+                return urls;
+            }
+        }
+    }
+    return urls;
+}
+
+QStringList LayoutProfiles::savedOutputs(const QString &id) const
+{
+    QStringList outputs;
+    const int index = profileIndex(m_profiles, id);
+    if (index < 0) {
+        return outputs;
+    }
+    for (const auto &window : m_profiles.at(index).toObject().value("windows").toArray()) {
+        const auto output = window.toObject().value("output").toObject().value("name").toString();
+        if (!output.isEmpty() && !outputs.contains(output)) {
+            outputs.append(output);
+        }
+    }
+    return outputs;
+}
+
+bool LayoutProfiles::previewMappedGeometry(const QString &id, const QVariantMap &mapping)
+{
+    if (busy() || !available() || !loadProfiles()) {
+        return false;
+    }
+    m_preparedMappingProfile.clear();
+    m_preparedMappingWindows = {};
+    m_preparedMappingPlan = {};
+    m_preparedMapping = {};
+    const auto outputs = savedOutputs(id);
+    if (outputs.isEmpty() || outputs.size() > 16 || outputs.size() != mapping.size()) {
+        setStatus(tr("Her kayıtlı monitör için bir bağlı monitör seç."));
+        return false;
+    }
+    const auto mapped = QJsonObject::fromVariantMap(mapping);
+    for (const auto &source : outputs) {
+        const auto target = mapped.value(source).toString();
+        if (target.isEmpty() || target.size() > 80) {
+            setStatus(tr("Her kayıtlı monitör için bir bağlı monitör seç."));
+            return false;
+        }
+    }
+    const int index = profileIndex(m_profiles, id);
+    const auto windows = m_profiles.at(index).toObject().value("windows").toArray();
+    if (windows.isEmpty() || windows.size() > 128 || !validSnapshot(windows)) {
+        return false;
+    }
+    return start(QStringLiteral("preview-mapping"), id, tr("Monitör eşleştirme önizlemesi"), windows, {{"mapping", mapped}});
+}
+
+bool LayoutProfiles::applyMappedGeometry(const QString &id)
+{
+    if (busy() || !available() || id.isEmpty() || id != m_preparedMappingProfile || m_preparedMappingWindows.isEmpty()) {
+        return false;
+    }
+    if (!start(QStringLiteral("apply-mapping"), id, tr("Eşlenen pencere düzeni"), m_preparedMappingWindows,
+               {{"mapping", m_preparedMapping}, {"mappedPlan", m_preparedMappingPlan}})) {
+        return false;
+    }
+    m_preparedMappingProfile.clear();
+    m_preparedMappingWindows = {};
+    m_preparedMappingPlan = {};
+    m_preparedMapping = {};
+    return true;
+}
+
+bool LayoutProfiles::applyAdaptedGeometry(const QString &id)
+{
+    return applyProfile(id, QStringLiteral("geometry-only"), {}, true);
+}
+
+bool LayoutProfiles::applyAdapted(const QString &id)
+{
+    return applyProfile(id, QStringLiteral("restore"), {}, true);
+}
+
+bool LayoutProfiles::applyGeometry(const QString &id)
+{
+    return applyProfile(id, QStringLiteral("geometry-only"));
+}
+
+bool LayoutProfiles::previewReport()
+{
+    if (busy() || !available() || m_reportSource.isEmpty() || !validSnapshot(m_reportSource)) {
+        return false;
+    }
+    return start(QStringLiteral("preview"), {}, tr("Rapor önizlemesi"), m_reportSource);
+}
+
+bool LayoutProfiles::retryWindow(int row)
+{
+    if (busy() || !available() || row < 0 || row >= m_reportRetry.size()) {
+        return false;
+    }
+    const auto target = m_reportRetry.at(row).toObject();
+    const QJsonArray windows{target};
+    if (target.value("id").toString().isEmpty() || !validSnapshot(windows)) {
+        return false;
+    }
+    return start(QStringLiteral("retry"), {}, tr("Pencereyi yeniden dene"), windows, {{"retryRow", row}});
+}
+
+bool LayoutProfiles::undo()
+{
+    if (busy() || !available() || !canUndo()) {
+        return false;
+    }
+    return start(QStringLiteral("undo"), {}, tr("Geri al"), m_undoWindows);
+}
+
+QVariantList LayoutProfiles::compareVersion(const QString &id, const QString &version) const
+{
+    const int index = profileIndex(m_profiles, id);
+    if (index < 0 || version.isEmpty())
+        return {};
+    const auto profile = m_profiles.at(index).toObject();
+    const auto earlier = revisionWindows(profile, version);
+    if (earlier.isEmpty())
+        return {};
+    return compareWorkspaceVersions(earlier, profile.value("windows").toArray());
+}
+
+bool LayoutProfiles::previewVersion(const QString &id, const QString &version)
+{
+    return !version.isEmpty() && applyProfile(id, QStringLiteral("preview"), version);
+}
+
+bool LayoutProfiles::applyPreviewedProfile(const QString &id, const QString &version)
+{
+    if (id.isEmpty() || id != m_preparedPreview.id || version != m_preparedPreview.version || m_preparedPreview.plan.isEmpty()) {
+        setStatus(tr("Önizleme artık geçerli değil. Yeniden önizle."));
+        return false;
+    }
+    return applyProfile(id, QStringLiteral("restore"), version, false, true);
+}
+
+bool LayoutProfiles::applyProfile(const QString &id, const QString &action, const QString &version, bool adapt, bool guarded)
+{
+    if (busy() || !available() || !loadProfiles()) {
+        return false;
+    }
+    const int index = profileIndex(m_profiles, id);
+    if (index < 0) {
+        setStatus(tr("Profil bulunamadı."));
+        return false;
+    }
+    const auto profile = m_profiles.at(index).toObject();
+    auto windows = revisionWindows(profile, version);
+    if (!version.isEmpty() && windows.isEmpty()) {
+        setStatus(tr("Bu profil sürümü artık yok. Geçmişi yeniden aç."));
+        return false;
+    }
+    if (windows.isEmpty() || !validSnapshot(windows)) {
+        setStatus(tr("Bu profilin pencere kayıtları geçersiz."));
+        return false;
+    }
+    if (action == u"browser-only") {
+        QJsonArray browserWindows;
+        for (const auto &window : windows) {
+            const auto content = window.toObject().value("content").toObject();
+            const auto kind = content.value("kind").toString();
+            if ((kind == u"chrome" || kind == u"chromium" || kind == u"firefox")
+                && !content.value("items").toArray().isEmpty()) {
+                browserWindows.append(window);
+            }
+        }
+        if (browserWindows.isEmpty()) {
+            setStatus(tr("Profilde kaydedilmiş tarayıcı oturumu yok."));
+            return false;
+        }
+        windows = browserWindows;
+    }
+    QJsonObject options{{"adapt", adapt}};
+    if (guarded) {
+        if (windows != m_preparedPreview.windows) {
+            m_preparedPreview = {};
+            setStatus(tr("Profil değişti. Pencereler değiştirilmedi; yeniden önizle."));
+            return false;
+        }
+        options.insert("previewPlan", m_preparedPreview.plan);
+    } else if (action == u"preview") {
+        m_preparedPreview = {};
+        options.insert("previewVersion", version);
+    }
+    const bool started = start(action, id, profile.value("name").toString(), windows, options);
+    if (started && guarded)
+        m_preparedPreview = {};
+    return started;
+}
+
+bool LayoutProfiles::bindProject(const QString &id, const QString &path)
+{
+    return changeProjectLink(id, path, true);
+}
+
+bool LayoutProfiles::unbindProject(const QString &id, const QString &path)
+{
+    return changeProjectLink(id, path, false);
+}
+
+bool LayoutProfiles::changeProjectLink(const QString &id, const QString &path, bool bind)
+{
+    if (busy() || !loadProfiles()) {
+        return false;
+    }
+    const auto directory = bind ? projectDirectory(path) : path;
+    if (directory.isEmpty()) {
+        setStatus(tr("Mevcut bir proje klasörü seç."));
+        return false;
+    }
+    if (profileIndex(m_profiles, id) < 0) {
+        setStatus(tr("Profil bulunamadı."));
+        return false;
+    }
+    QLockFile lock(m_path + QStringLiteral(".lock"));
+    if (!lock.tryLock()) {
+        setStatus(tr("Profil dosyası kullanımda. Tekrar dene."));
+        return false;
+    }
+    QJsonArray latest;
+    const auto error = readProfiles(m_path, latest);
+    if (!error.isEmpty()) {
+        setStatus(error);
+        return false;
+    }
+    if (profileIndex(latest, id) < 0) {
+        setStatus(tr("Profil bulunamadı."));
+        return false;
+    }
+
+    const auto selectedMode = latest.at(profileIndex(latest, id)).toObject().value("mode").toString();
+    for (int i = 0; i < latest.size(); ++i) {
+        auto profile = latest.at(i).toObject();
+        const bool selected = profile.value("id").toString() == id;
+        if (!selected && (!bind || profile.value("mode").toString().compare(selectedMode, Qt::CaseInsensitive) != 0)) {
+            continue;
+        }
+        const auto previous = profile.value("projects").toArray();
+        QJsonArray projects;
+        for (const auto &entry : previous) {
+            if (entry.toString() != directory) {
+                projects.append(entry);
+            }
+        }
+        if (bind && selected) {
+            projects.append(directory);
+        }
+        if (projects != previous) {
+            profile.insert("projects", projects);
+            latest.replace(i, profile);
+        }
+    }
+    if (!writeProfiles(m_path, latest)) {
+        setStatus(tr("Profil diske yazılamadı."));
+        return false;
+    }
+    replaceProfiles(latest);
+    setStatus(bind ? tr("%1 profili projeye bağlandı.").arg(latest.at(profileIndex(latest, id)).toObject().value("name").toString())
+                   : tr("Proje bağlantısı kaldırıldı."));
+    return true;
+}
+
+void LayoutProfiles::setPromptActivities(const QVariantList &activities)
+{
+    const auto now = QDateTime::currentMSecsSinceEpoch();
+    qint64 newest = now - promptFreshness;
+    QString project;
+    for (const auto &entry : activities) {
+        const auto activity = entry.toMap();
+        const auto updated = activity.value("updated").toLongLong();
+        if (!activity.value("active").toBool() || updated <= newest || updated > now) {
+            continue;
+        }
+        const auto path = projectDirectory(activity.value("cwd").toString());
+        if (!path.isEmpty()) {
+            project = path;
+            newest = updated;
+        }
+    }
+    m_promptProject = project;
+    if (project.isEmpty()) {
+        m_promptExpiry.stop();
+    } else {
+        m_promptExpiry.start(int(newest + promptFreshness - now));
+    }
+    updateProject();
+}
+
+void LayoutProfiles::startProjectObserver()
+{
+    if (!available()) {
+        return;
+    }
+    const auto runtime = QStandardPaths::writableLocation(QStandardPaths::RuntimeLocation);
+    const auto path = QDir(runtime.isEmpty() ? QDir::tempPath() : runtime).filePath(QStringLiteral("prizma-projects-XXXXXX.js"));
+    auto script = std::make_unique<QTemporaryFile>(path);
+    const auto bus = QDBusConnection::sessionBus();
+    const auto token = identifier();
+    const QJsonDocument request(QJsonObject{{"token", token}, {"service", bus.baseService()}});
+    const auto bytes = QByteArray("const request = ") + request.toJson(QJsonDocument::Compact) + ";\n" + projectObserver;
+    if (!script->open() || script->write(bytes) != bytes.size() || !script->flush()) {
+        return;
+    }
+    script->close();
+    m_projectScript = std::move(script);
+    m_projectToken = token;
+    auto load = QDBusMessage::createMethodCall(m_kwinOwner, scriptPath, scriptInterface, QStringLiteral("loadScript"));
+    load << m_projectScript->fileName() << (QStringLiteral("prizma-projects-") + token);
+    auto *pending = new QDBusPendingCallWatcher(bus.asyncCall(load, 2000), this);
+    connect(pending, &QDBusPendingCallWatcher::finished, this, [this, bus, token](QDBusPendingCallWatcher *call) {
+        const QDBusPendingReply<int> reply = *call;
+        call->deleteLater();
+        if (m_projectToken != token) {
+            return;
+        }
+        if (reply.isError() || reply.value() < 0) {
+            stopProjectObserver();
+            return;
+        }
+        const auto path = QStringLiteral("/Scripting/Script") + QString::number(reply.value());
+        auto run = QDBusMessage::createMethodCall(m_kwinOwner, path, QStringLiteral("org.kde.kwin.Script"), QStringLiteral("run"));
+        auto *starting = new QDBusPendingCallWatcher(bus.asyncCall(run, 2400), this);
+        connect(starting, &QDBusPendingCallWatcher::finished, this, [this, token](QDBusPendingCallWatcher *call) {
+            const QDBusPendingReply<> reply = *call;
+            call->deleteLater();
+            if (m_projectToken == token && reply.isError()) {
+                stopProjectObserver();
+            }
+        });
+    });
+}
+
+void LayoutProfiles::stopProjectObserver()
+{
+    if (!m_projectToken.isEmpty()) {
+        auto unload = QDBusMessage::createMethodCall(m_kwinOwner, scriptPath, scriptInterface, QStringLiteral("unloadScript"));
+        unload << (QStringLiteral("prizma-projects-") + m_projectToken);
+        QDBusConnection::sessionBus().asyncCall(unload, 1500);
+        m_projectToken.clear();
+        m_projectScript.reset();
+    }
+    setCoveredOutputs({});
+    setPointerZone({});
+    if (!m_projectWindow.isEmpty() || !m_foregroundProject.isEmpty()) {
+        m_projectWindow = {};
+        m_foregroundProject.clear();
+        updateProject();
+    }
+}
+
+void LayoutProfiles::setCoveredOutputs(const QStringList &outputs)
+{
+    if (outputs != m_coveredOutputs) {
+        m_coveredOutputs = outputs;
+        Q_EMIT coveredOutputsChanged();
+    }
+}
+
+void LayoutProfiles::setPointerZone(const QString &zone)
+{
+    if (zone != m_pointerZone) {
+        m_pointerZone = zone;
+        Q_EMIT pointerZoneChanged();
+    }
+}
+
+void LayoutProfiles::pointerMoved(const QString &token, const QString &zone)
+{
+    if (!m_projectToken.isEmpty() && token == m_projectToken && calledFromDBus() && message().service() == m_kwinOwner)
+        setPointerZone(zone);
+}
+
+void LayoutProfiles::windowsUnderRail(const QString &token, const QString &json)
+{
+    if (m_projectToken.isEmpty() || token != m_projectToken || !calledFromDBus() || message().service() != m_kwinOwner)
+        return;
+    setCoveredOutputs(QJsonDocument::fromJson(json.toUtf8()).toVariant().toStringList());
+}
+
+void LayoutProfiles::activeProjectWindow(const QString &token, const QString &json)
+{
+    if (m_projectToken.isEmpty() || token != m_projectToken || !calledFromDBus() || message().service() != m_kwinOwner) {
+        return;
+    }
+    const auto window = QJsonDocument::fromJson(json.toUtf8()).object();
+    auto details = window;
+    const auto output = details.take("maxOutput").toString();
+    if (output != m_maximizedOutput) { m_maximizedOutput = output; Q_EMIT maximizedOutputChanged(); }
+    if (details == m_projectWindow || window.value("app").toString() == u"prizma-preview") {
+        return;
+    }
+    m_projectWindow = details;
+    m_foregroundProject.clear();
+    updateProject();
+    resolveProjectWindow();
+}
+
+void LayoutProfiles::resolveProjectWindow()
+{
+    if (m_resolvingProject || !projectApp(m_projectWindow.value("app").toString())) {
+        return;
+    }
+    m_resolvingProject = true;
+    const auto window = m_projectWindow;
+    auto *watcher = new QFutureWatcher<QString>(this);
+    connect(watcher, &QFutureWatcher<QString>::finished, this, [this, watcher, window] {
+        m_resolvingProject = false;
+        if (m_projectWindow == window) {
+            m_foregroundProject = watcher->result();
+            updateProject();
+        } else {
+            resolveProjectWindow();
+        }
+        watcher->deleteLater();
+    });
+    watcher->setFuture(QtConcurrent::run(resolveWindowDirectory, window));
+}
+
+void LayoutProfiles::updateProject()
+{
+    QString current = m_foregroundProject;
+    if (current.isEmpty() && projectApp(m_projectWindow.value("app").toString())) {
+        const auto title = m_projectWindow.value("title").toString();
+        QSet<QString> candidates;
+        for (const auto &entry : m_profiles) {
+            const auto links = entry.toObject().value("projects").toArray();
+            for (const auto &link : links) {
+                const auto path = link.toString();
+                if (titleNamesProject(title, QFileInfo(path).fileName()) && QFileInfo(path).isDir()) {
+                    candidates.insert(path);
+                }
+            }
+        }
+        if (candidates.size() == 1) {
+            current = *candidates.cbegin();
+        }
+    }
+    if (current.isEmpty()) {
+        current = m_promptProject;
+    }
+
+    QVariantMap context;
+    QVariantMap suggestion;
+    if (!current.isEmpty()) {
+        QString matched;
+        QVariantList variants;
+        for (const auto &entry : m_profiles) {
+            const auto profile = entry.toObject();
+            const auto links = profile.value("projects").toArray();
+            for (const auto &link : links) {
+                const auto path = link.toString();
+                if (path.size() < matched.size() || !(current == path || current.startsWith(path + u'/'))) {
+                    continue;
+                }
+                if (path.size() > matched.size()) {
+                    matched = path;
+                    variants.clear();
+                }
+                variants.append(QVariantMap{{"path", path}, {"project", QFileInfo(path).fileName()},
+                    {"id", profile.value("id").toString()}, {"name", profile.value("name").toString()},
+                    {"mode", profile.value("mode").toString()}});
+            }
+        }
+        const auto root = matched.isEmpty() ? repositoryRoot(current) : matched;
+        const auto directory = root.isEmpty() ? current : root;
+        context = {{"path", directory}, {"name", QFileInfo(directory).fileName()}, {"variants", variants}};
+        if (variants.size() == 1) {
+            suggestion = variants.first().toMap();
+        }
+    }
+    if (context != m_projectContext || suggestion != m_projectSuggestion) {
+        m_projectContext = context;
+        m_projectSuggestion = suggestion;
+        Q_EMIT projectChanged();
+    }
+}
+
+void LayoutProfiles::refreshWindows(const QString &output)
+{
+    if (!busy() && available()) {
+        start(QStringLiteral("list-windows"), {}, {}, {}, {{QStringLiteral("output"), output}});
+    }
+}
+
+void LayoutProfiles::focusWindow(const QString &id, const QString &output)
+{
+    if (!id.isEmpty()) {
+        whenIdle([this, id, output] {
+            start(QStringLiteral("focus-window"), {}, {}, {},
+                  {{QStringLiteral("target"), id}, {QStringLiteral("output"), output}});
+        });
+    }
+}
+
+void LayoutProfiles::closeWindow(const QString &id, const QString &output)
+{
+    closeWindows({id}, output);
+}
+
+void LayoutProfiles::closeWindows(const QStringList &ids, const QString &output)
+{
+    whenIdle([this, ids, output] {
+        start(QStringLiteral("close-window"), {}, {}, {}, {{"group", QJsonArray::fromStringList(ids)}, {"output", output}});
+    });
+}
+
+bool LayoutProfiles::canFocusApplication(const QStringList &names) const
+{
+    const auto windows = m_windowMenu.value("windows").toList();
+    return std::any_of(windows.cbegin(), windows.cend(), [&names](const QVariant &window) {
+        return names.contains(window.toMap().value("app").toString(), Qt::CaseInsensitive);
+    });
+}
+
+void LayoutProfiles::focusApplication(const QStringList &names)
+{
+    whenIdle([this, names] {
+        start(QStringLiteral("focus-application"), {}, {}, {}, {{"names", QJsonArray::fromStringList(names)}});
+    });
+}
+
+// The dock's periodic window query must not swallow a click that lands while it runs.
+void LayoutProfiles::whenIdle(std::function<void()> action)
+{
+    if (!available())
+        return;
+    if (!busy())
+        action();
+    else if (windowOperation(m_action))
+        m_queued = std::move(action);
+}
+
+void LayoutProfiles::moveWindow(const QString &id, const QString &kind, const QString &destination)
+{
+    if (!id.isEmpty() && !destination.isEmpty() && !busy() && available()
+        && (kind == u"output" || kind == u"desktop" || kind == u"half")) {
+        start(QStringLiteral("move-window"), {}, {}, {}, {{"target", id}, {"kind", kind}, {"destination", destination}});
+    }
+}
+
+void LayoutProfiles::focusWindowGroup(const QStringList &ids, const QString &output)
+{
+    if (ids.size() >= 2 && ids.size() <= 20 && !busy() && available()) {
+        start(QStringLiteral("focus-window-group"), {}, {}, {}, {{"group", QJsonArray::fromStringList(ids)}, {"output", output}});
+    }
+}
+
+void LayoutProfiles::switchDesktop(const QString &id, const QString &output)
+{
+    if (!id.isEmpty() && !busy() && available()) {
+        start(QStringLiteral("switch-desktop"), {}, {}, {},
+              {{QStringLiteral("target"), id}, {QStringLiteral("output"), output}});
+    }
+}
+
+bool LayoutProfiles::focusKonsole(uint pid, const QString &title)
+{
+    return pid && !busy() && available() && start(QStringLiteral("focus-konsole"), {}, {}, {},
+        {{"pid", qint64(pid)}, {"title", title}});
+}
+
+bool LayoutProfiles::start(const QString &action, const QString &profileId, const QString &name,
+                           const QJsonArray &windows, const QJsonObject &options)
+{
+    QFile source(QStringLiteral(":/kwin/window_layout.js"));
+    const auto runtime = QStandardPaths::writableLocation(QStandardPaths::RuntimeLocation);
+    const auto pattern = QDir(runtime.isEmpty() ? QDir::tempPath() : runtime).filePath(QStringLiteral("prizma-layout-XXXXXX.js"));
+    auto script = std::make_unique<QTemporaryFile>(pattern);
+    if (!source.open(QIODevice::ReadOnly) || !script->open()) {
+        const auto error = tr("KWin betiği hazırlanamadı.");
+        windowOperation(action) ? setWindowStatus(error) : setStatus(error);
+        return false;
+    }
+
+    const auto bus = QDBusConnection::sessionBus();
+    const auto token = identifier();
+    auto data = options;
+    data.insert(QStringLiteral("token"), token);
+    data.insert(QStringLiteral("service"), bus.baseService());
+    data.insert(QStringLiteral("action"), action);
+    data.insert(QStringLiteral("windows"), windows);
+    const QJsonDocument request(data);
+    const auto contents = source.readAll() + "\nrunLayout(" + request.toJson(QJsonDocument::Compact) + ");\n";
+    if (script->write(contents) != contents.size() || !script->flush()) {
+        const auto error = tr("KWin betiği yazılamadı.");
+        windowOperation(action) ? setWindowStatus(error) : setStatus(error);
+        return false;
+    }
+    script->close();
+    m_script = std::move(script);
+    m_token = token;
+    m_activeOwner = m_kwinOwner;
+    m_action = action;
+    m_profileId = profileId;
+    m_pendingMapping = options.value("mapping").toObject();
+    m_pendingPreviewVersion = options.value("previewVersion").toString();
+    m_retryRow = options.value("retryRow").toInt(-1);
+    m_captureMode = options.value("profileMode").toString();
+    m_name = name;
+    m_restoreWindows = windows;
+    if (windowOperation(action)) {
+        m_timeout.start(4500);
+    } else {
+        const bool capturing = action == u"capture";
+        setStatus(capturing ? tr("Açık pencereler okunuyor…") : tr("Uygulamalar hazırlanıyor ve pencereler yerleştiriliyor…"));
+        m_timeout.start(capturing ? 28000 : 40000);
+    }
+    Q_EMIT busyChanged();
+
+    auto load = QDBusMessage::createMethodCall(m_activeOwner, scriptPath, scriptInterface, QStringLiteral("loadScript"));
+    load << m_script->fileName() << (QStringLiteral("prizma-layout-") + token);
+    auto *watchLoad = new QDBusPendingCallWatcher(bus.asyncCall(load, 2000), this);
+    connect(watchLoad, &QDBusPendingCallWatcher::finished, this, [this, bus, token](QDBusPendingCallWatcher *call) {
+        const QDBusPendingReply<int> reply = *call;
+        call->deleteLater();
+        if (m_token != token) {
+            return;
+        }
+        if (reply.isError() || reply.value() < 0) {
+            finish(tr("KWin pencere betiği yüklenemedi."));
+            return;
+        }
+        const auto path = QStringLiteral("/Scripting/Script") + QString::number(reply.value());
+        auto run = QDBusMessage::createMethodCall(m_activeOwner, path, QStringLiteral("org.kde.kwin.Script"), QStringLiteral("run"));
+        auto *watchRun = new QDBusPendingCallWatcher(bus.asyncCall(run, 2400), this);
+        connect(watchRun, &QDBusPendingCallWatcher::finished, this, [this, token](QDBusPendingCallWatcher *result) {
+            const QDBusPendingReply<> reply = *result;
+            result->deleteLater();
+            if (m_token == token && reply.isError()) {
+                finish(tr("KWin pencere betiği çalıştırılamadı."));
+            }
+        });
+    });
+    return true;
+}
+
+QString LayoutProfiles::storeProfile(const QJsonArray &windows)
+{
+    if (windows.isEmpty()) {
+        return tr("Kaydedilecek açık uygulama penceresi bulunamadı.");
+    }
+    if (!validSnapshot(windows)) {
+        return tr("KWin geçerli pencere ölçüleri döndürmedi.");
+    }
+    if (!QDir().mkpath(QFileInfo(m_path).absolutePath())) {
+        return tr("Profil klasörü oluşturulamadı.");
+    }
+    QLockFile lock(m_path + QStringLiteral(".lock"));
+    if (!lock.tryLock()) {
+        return tr("Profil dosyası kullanımda. Tekrar dene.");
+    }
+    QJsonArray latest;
+    const auto error = readProfiles(m_path, latest);
+    if (!error.isEmpty()) {
+        return error;
+    }
+
+    QString name = m_name;
+    if (m_profileId.isEmpty()) {
+        for (const auto &entry : latest) {
+            if (entry.toObject().value("name").toString().compare(name, Qt::CaseInsensitive) == 0) {
+                return tr("Bu ad kullanılıyor. Başka bir ad gir veya mevcut profili güncelle.");
+            }
+        }
+        QJsonObject profile{{"id", identifier()}, {"name", name}, {"windows", windows}};
+        if (!m_captureMode.isEmpty()) {
+            profile.insert("mode", m_captureMode);
+        }
+        latest.append(profile);
+    } else {
+        const int index = profileIndex(latest, m_profileId);
+        if (index < 0) {
+            return tr("Güncellenecek profil bulunamadı.");
+        }
+        auto profile = latest.at(index).toObject();
+        name = profile.value("name").toString();
+        const auto previous = profile.value("windows").toArray();
+        if (previous != windows && !previous.isEmpty() && validSnapshot(previous)) {
+            auto history = profile.value("history").toArray();
+            history.prepend(QJsonObject{{"time", QDateTime::currentDateTime().toString(Qt::ISODate)}, {"windows", previous}});
+            while (history.size() > 8) {
+                history.removeLast();
+            }
+            profile.insert("history", history);
+        }
+        profile.insert("windows", windows);
+        latest.replace(index, profile);
+    }
+
+    if (!writeProfiles(m_path, latest)) {
+        return tr("Profil diske yazılamadı.");
+    }
+    replaceProfiles(latest);
+    const auto content = workspaceContentSummary(windows);
+    const auto status = tr("%1 kaydedildi · %2 pencere").arg(name).arg(windows.size());
+    return content.isEmpty() ? status : status + QStringLiteral(" · ") + content;
+}
+
+bool LayoutProfiles::fromActiveScript(const QString &token) const
+{
+    return busy() && token == m_token && calledFromDBus() && message().service() == m_activeOwner;
+}
+
+QString LayoutProfiles::requestLaunch(const QString &token, int index, bool anotherWindow)
+{
+    if (!fromActiveScript(token) || (m_action != u"restore" && m_action != u"browser-only")
+        || index < 0 || index >= m_restoreWindows.size()) {
+        return QStringLiteral("{\"started\":false}");
+    }
+    const auto window = m_restoreWindows.at(index).toObject();
+    auto result = launchWorkspaceWindow(window);
+    if (!result.value("started").toBool() && m_action != u"browser-only") {
+        const auto missingContent = result.value("missingContent").toInt();
+        result = launchProfileApplication(window.value("desktopId").toString(), window.value("app").toString(), anotherWindow);
+        if (missingContent) {
+            result.insert("missingContent", missingContent);
+        }
+    }
+    return QString::fromUtf8(QJsonDocument(result).toJson(QJsonDocument::Compact));
+}
+
+QString LayoutProfiles::inspectContent(const QString &token, const QString &json)
+{
+    if (!fromActiveScript(token) || (m_action != u"restore" && m_action != u"preview" && m_action != u"browser-only")) {
+        return QStringLiteral("[]");
+    }
+    const auto call = message();
+    const auto bus = connection();
+    setDelayedReply(true);
+    const auto windows = QJsonDocument::fromJson(json.toUtf8()).array();
+    auto *watcher = new QFutureWatcher<QJsonArray>(this);
+    connect(watcher, &QFutureWatcher<QJsonArray>::finished, this, [watcher, bus, call] {
+        const auto bytes = QJsonDocument(watcher->result()).toJson(QJsonDocument::Compact);
+        bus.send(call.createReply(QString::fromUtf8(bytes)));
+        watcher->deleteLater();
+    });
+    watcher->setFuture(QtConcurrent::run(captureWorkspaceContent, windows));
+    return {};
+}
+
+void LayoutProfiles::replaceReport(const QJsonArray &rows, int replaceAt)
+{
+    if (replaceAt < 0) {
+        m_restoreReport.clear();
+        m_reportRetry = {};
+    } else if (rows.size() != 1 || replaceAt >= m_restoreReport.size()) {
+        return;
+    }
+    for (const auto &value : rows) {
+        auto row = value.toObject();
+        const auto target = row.take("retry").toObject();
+        row.insert("retryable", !target.value("id").toString().isEmpty());
+        if (replaceAt < 0) {
+            m_reportRetry.append(target);
+            m_restoreReport.append(row.toVariantMap());
+        } else {
+            m_reportRetry.replace(replaceAt, target);
+            m_restoreReport[replaceAt] = row.toVariantMap();
+        }
+    }
+    Q_EMIT restoreReportChanged();
+}
+
+void LayoutProfiles::complete(const QString &token, const QString &json)
+{
+    if (!fromActiveScript(token)) {
+        return;
+    }
+    const auto result = QJsonDocument::fromJson(json.toUtf8()).object();
+    if (windowOperation(m_action)) {
+        const auto menu = result.value("menu").toObject().toVariantMap();
+        if (!menu.isEmpty() && menu != m_windowMenu) {
+            m_windowMenu = menu;
+            Q_EMIT windowMenuChanged();
+        }
+        const bool success = result.value("success").toBool();
+        finish(success ? QString() : m_action == u"move-window" ? tr("Pencere taşınamadı.")
+                       : m_action == u"focus-window-group" ? tr("Grup pencereleri açık ve görünür masaüstlerinde olmalı.")
+                       : (m_action == u"focus-window" || m_action == u"focus-konsole" || m_action == u"focus-application") ? tr("Pencere öne getirilemedi.")
+                       : m_action == u"close-window" ? tr("Pencere kapatılamadı.")
+                       : m_action == u"switch-desktop" ? tr("Masaüstü değiştirilemedi.") : tr("Açık pencereler okunamadı."),
+               success);
+        return;
+    }
+    if (result.isEmpty() || result.value("failed").toBool()) {
+        finish(tr("KWin pencere düzenini işleyemedi."));
+    } else if (result.value("noAdaptation").toBool()) {
+        finish(tr("Tek ekran uyarlaması için yeterli sanal masaüstü bulunamadı."));
+    } else if (result.value("stalePreview").toBool()) {
+        m_reportSource = {};
+        replaceReport({});
+        finish(tr("Pencereler veya ekran düzeni değişti. Hiçbir pencere değiştirilmedi; yeniden önizle."));
+        Q_EMIT previewInvalidated();
+    } else if (result.value("invalidMapping").toBool()) {
+        if (m_action == u"apply-mapping") {
+            m_reportSource = {};
+            replaceReport({});
+        }
+        finish(tr("Monitör düzeni değişti veya eşleştirme geçersiz. Pencereler değiştirilmedi; yeniden önizle."));
+    } else if (m_action == u"preview-mapping") {
+        m_preparedMappingProfile = m_profileId;
+        m_preparedMappingWindows = m_restoreWindows;
+        m_preparedMappingPlan = result.value("mappedPlan").toObject();
+        m_preparedMapping = m_pendingMapping;
+        m_reportSource = {};
+        replaceReport(result.value("report").toArray());
+        finish(tr("Eşleştirme önizlendi; pencere düzeni değiştirilmedi."));
+        Q_EMIT mappedPreviewReady();
+    } else if (m_action == u"preview") {
+        m_preparedPreview = {m_profileId, m_pendingPreviewVersion, m_restoreWindows, result.value("plan").toObject()};
+        m_reportSource = m_restoreWindows;
+        replaceReport(result.value("report").toArray());
+        finish(tr("Önizleme hazır; pencere düzeni değiştirilmedi."));
+        Q_EMIT previewReady();
+    } else if (m_action == QStringLiteral("capture")) {
+        setStatus(tr("Açık sekmeler ve dosyalar alınıyor…"));
+        auto *watcher = new QFutureWatcher<WorkspaceCapture>(this);
+        connect(watcher, &QFutureWatcher<WorkspaceCapture>::finished, this, [this, watcher, token] {
+            const auto capture = watcher->result();
+            watcher->deleteLater();
+            if (m_token == token) {
+                auto status = storeProfile(capture.windows);
+                if (!capture.checkpointSources.isEmpty()) {
+                    status += tr(" · Oturum kaydından: %1").arg(capture.checkpointSources.join(QStringLiteral(", ")));
+                }
+                finish(status);
+            }
+        });
+        watcher->setFuture(QtConcurrent::run(captureWorkspaceAtSave, result.value("windows").toArray()));
+    } else {
+        if (m_action == u"restore" || m_action == u"geometry-only" || m_action == u"undo" || m_action == u"apply-mapping") {
+            const auto oldActiveId = m_activeProfileId;
+            const auto oldActiveMode = m_activeProfileMode;
+            if (result.value("restored").toInt() > 0) {
+                if (m_action == u"undo") {
+                    m_activeProfileId = m_undoProfileId;
+                    m_activeProfileMode = m_undoProfileMode;
+                } else {
+                    const int index = profileIndex(m_profiles, m_profileId);
+                    if (index >= 0) {
+                        m_activeProfileId = m_profileId;
+                        m_activeProfileMode = m_profiles.at(index).toObject().value("mode").toString();
+                    }
+                }
+            }
+            if (m_action != u"undo") {
+                m_undoProfileId = oldActiveId;
+                m_undoProfileMode = oldActiveMode;
+            }
+            if (oldActiveId != m_activeProfileId || oldActiveMode != m_activeProfileMode) {
+                Q_EMIT activeProfileChanged();
+            }
+            const auto before = result.value("before").toArray();
+            const auto nextUndo = m_action != u"undo" && !before.isEmpty() && validSnapshot(before)
+                ? before : QJsonArray{};
+            const bool couldUndo = canUndo();
+            m_undoWindows = nextUndo;
+            if (couldUndo != canUndo()) {
+                Q_EMIT canUndoChanged();
+            }
+            m_reportSource = m_action == u"apply-mapping" ? QJsonArray{} : m_restoreWindows;
+            replaceReport(result.value("report").toArray());
+        }
+        if (m_action == u"browser-only") {
+            m_reportSource = {};
+            replaceReport(result.value("report").toArray());
+        }
+        if (m_action == u"retry") {
+            replaceReport(result.value("report").toArray(), m_retryRow);
+        }
+        QStringList outcome{m_action == u"browser-only"
+            ? tr("%1: %2 tarayıcı penceresi hazır").arg(m_name).arg(result.value("ready").toInt())
+            : tr("%1: %2 pencere yerleştirildi").arg(m_name).arg(result.value("restored").toInt())};
+        if (const int count = result.value("unmatched").toInt()) {
+            outcome.append(tr("%1 pencere eşleşmedi").arg(count));
+        }
+        if (const int count = result.value("missingOutput").toInt()) {
+            outcome.append(tr("%1 pencerenin monitörü bağlı değil").arg(count));
+        }
+        if (const int count = result.value("constrained").toInt()) {
+            outcome.append(tr("%1 pencere tam yerleştirilemedi").arg(count));
+        }
+        if (const int count = result.value("notOpened").toInt()) {
+            outcome.append(tr("%1 pencere açılamadı").arg(count));
+        }
+        if (const int count = result.value("missingContent").toInt()) {
+            outcome.append(tr("%1 içerik öğesi açılamadı").arg(count));
+        }
+        finish(outcome.join(QStringLiteral(" · ")));
+    }
+}
+
+void LayoutProfiles::unloadScript()
+{
+    if (busy()) {
+        auto unload = QDBusMessage::createMethodCall(m_activeOwner, scriptPath, scriptInterface, QStringLiteral("unloadScript"));
+        unload << (QStringLiteral("prizma-layout-") + m_token);
+        QDBusConnection::sessionBus().asyncCall(unload, 1500);
+    }
+}
+
+void LayoutProfiles::finish(const QString &status, bool success)
+{
+    const auto action = m_action;
+    unloadScript();
+    m_timeout.stop();
+    m_script.reset();
+    m_token.clear();
+    m_action.clear();
+    m_activeOwner.clear();
+    m_restoreWindows = {};
+    if (windowOperation(action)) {
+        setWindowStatus(status);
+    } else {
+        setStatus(status);
+    }
+    Q_EMIT busyChanged();
+    if (action == u"focus-window" || action == u"switch-desktop" || action == u"move-window" || action == u"focus-window-group") {
+        Q_EMIT windowNavigationCompleted(action, success);
+    }
+    if (m_queued && !busy())
+        std::exchange(m_queued, {})();
+}
+
+void LayoutProfiles::setStatus(const QString &status)
+{
+    if (m_status != status) {
+        m_status = status;
+        Q_EMIT statusChanged();
+    }
+}
+
+void LayoutProfiles::setWindowStatus(const QString &status)
+{
+    if (m_windowStatus != status) {
+        m_windowStatus = status;
+        Q_EMIT windowStatusChanged();
+    }
+}

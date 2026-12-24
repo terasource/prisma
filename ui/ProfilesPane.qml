@@ -1,0 +1,926 @@
+import QtQuick
+import "Language.js" as Language
+import QtQuick.Controls
+import QtQuick.Layouts
+import QtQuick.Dialogs
+
+ColumnLayout {
+    id: layouts
+    required property var panel
+    readonly property var api: panel.layouts
+    readonly property var suggestion: api.projectSuggestion ?? ({})
+    readonly property var project: api.projectContext ?? ({})
+    property string bindingProfile: ""
+    property string previewProfileId: ""
+    property var previewVersionInfo: null
+    property var versionChanges: []
+    property string historyProfileId: ""
+    readonly property var historyProfile: (api.profiles ?? []).find(row => row.id === historyProfileId)
+    property string exportProfileId: ""
+    property bool showingPreview: false
+    property bool stalePreview: false
+    property string mappingProfileId: ""
+    property bool showingMappedPreview: false
+    property var mappingSelections: ({})
+    property var importSummary: ({})
+    readonly property var reportRows: Array.from(api.restoreReport ?? [], (entry, row) => ({entry, row}))
+    readonly property var issueRows: reportRows.filter(item =>
+        ["unmatched", "missingOutput", "constrained", "notOpened"].includes(item.entry.status))
+
+    function previewProfile(id, version = null) {
+        const started = version ? api.previewVersion(id, version.key) : api.preview(id)
+        if (started) {
+            showingMappedPreview = false
+            previewProfileId = id
+            previewVersionInfo = version
+        }
+        return started
+    }
+
+    function previewBrowser(id) {
+        if (panel.presentationMode) return
+        browserRestore.token = api.previewBrowser(id)
+        browserRestore.rows = []
+        browserRestore.selection = ({})
+        browserRestore.checking = !!browserRestore.token
+        browserRestore.applying = false
+        browserRestore.open()
+    }
+
+    Dialog {
+        id: browserRestore
+        anchors.centerIn: Overlay.overlay
+        width: Math.min(420, layouts.width)
+        height: Math.min(335, layouts.height)
+        modal: true
+        title: Language.text("Tarayıcı sekmelerini önizle")
+        property string token: ""
+        property bool checking: false
+        property bool applying: false
+        property var rows: []
+        property var selection: ({})
+        onClosed: {
+            if (token) layouts.api.cancelBrowserPreview(token)
+            token = ""
+            rows = []
+            selection = ({})
+        }
+        contentItem: ColumnLayout {
+            Label {
+                Layout.fillWidth: true
+                textFormat: Text.PlainText
+                wrapMode: Text.WordWrap
+                text: browserRestore.checking || browserRestore.applying ? Language.text("Kontrol ediliyor…")
+                    : browserRestore.rows.length ? Language.text("Açılacak sekmeleri seç. Açık görünenler atlanır; pencere düzeni uygulanmaz.")
+                    : Language.text("Önizlenecek sekme yok veya kontrol başlatılamadı.")
+            }
+            ListView {
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                clip: true
+                enabled: !browserRestore.applying
+                model: browserRestore.rows
+                ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+                delegate: RowLayout {
+                    id: tabRow
+                    required property var modelData
+                    required property int index
+                    width: ListView.view.width - 8
+                    CheckBox {
+                        id: tabChoice
+                        objectName: "browserRestoreTab" + tabRow.index
+                        Layout.fillWidth: true
+                        text: tabRow.modelData.label
+                        Accessible.name: text + " · " + tabRow.modelData.browser + " · " + stateLabel.text
+                        checked: tabRow.modelData.state === "open" ? false : !!browserRestore.selection[tabRow.index]
+                        enabled: tabRow.modelData.state !== "open"
+                        contentItem: Text {
+                            leftPadding: tabChoice.indicator.width + tabChoice.spacing
+                            text: tabChoice.text
+                            color: layouts.panel.ink
+                            font.pixelSize: 11
+                            verticalAlignment: Text.AlignVCenter
+                            textFormat: Text.PlainText
+                            elide: Text.ElideMiddle
+                        }
+                        onToggled: {
+                            const next = Object.assign({}, browserRestore.selection)
+                            if (checked) next[tabRow.index] = true
+                            else delete next[tabRow.index]
+                            browserRestore.selection = next
+                        }
+                    }
+                    Label {
+                        id: stateLabel
+                        textFormat: Text.PlainText
+                        text: tabRow.modelData.browser + " · " + (tabRow.modelData.state === "open" ? Language.text("Açık")
+                            : tabRow.modelData.state === "unknown" ? Language.text("Kontrol edilemedi") : Language.text("Açık görünmüyor"))
+                        font.pixelSize: 10
+                    }
+                }
+            }
+            RowLayout {
+                Layout.alignment: Qt.AlignRight
+                PanelButton { text: Language.text("Kapat"); onClicked: browserRestore.close() }
+                PanelButton {
+                    objectName: "browserRestoreApply"
+                    text: Language.text("Seçilenleri aç")
+                    enabled: !browserRestore.applying && !layouts.panel.presentationMode && Object.keys(browserRestore.selection).length > 0
+                    onClicked: {
+                        browserRestore.applying = layouts.api.applyBrowserSelection(browserRestore.token,
+                            Object.keys(browserRestore.selection).map(key => Number(key)))
+                        if (!browserRestore.applying) browserRestore.close()
+                    }
+                }
+            }
+        }
+    }
+
+    Connections {
+        target: layouts.panel
+        function onPresentationModeChanged() {
+            if (layouts.panel.presentationMode) browserRestore.close()
+        }
+    }
+
+    function openHistory(id) {
+        historyProfileId = id
+        historyDialog.open()
+    }
+
+    function revisionLabel(row) {
+        return Language.text("%1 pencere · %2 monitör").arg(row.windows).arg(row.monitors)
+    }
+
+    Dialog {
+        id: historyDialog
+        anchors.centerIn: Overlay.overlay
+        width: Math.min(410, layouts.width)
+        height: Math.min(315, layouts.height)
+        modal: true
+        title: Language.text("Profil geçmişi")
+        standardButtons: Dialog.Close
+        contentItem: ColumnLayout {
+            Label {
+                Layout.fillWidth: true
+                textFormat: Text.PlainText
+                wrapMode: Text.WordWrap
+                text: layouts.historyProfile ? Language.text("Güncel kayıt: %1").arg(layouts.revisionLabel(layouts.historyProfile)) : ""
+            }
+            ListView {
+                objectName: "profileHistoryVersions"
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                model: layouts.historyProfile?.versionDetails ?? []
+                clip: true
+                ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+                delegate: ItemDelegate {
+                    required property var modelData
+                    required property int index
+                    objectName: "profileHistoryVersion" + index
+                    width: ListView.view.width - 8
+                    text: Qt.locale().toString(new Date(modelData.time), Locale.ShortFormat)
+                        + " · " + layouts.revisionLabel(modelData)
+                    Accessible.description: Language.text("Uygulamadan önce önizle")
+                    enabled: layouts.api.available && !layouts.api.busy
+                    onClicked: {
+                        if (layouts.previewProfile(layouts.historyProfileId, modelData))
+                            historyDialog.close()
+                    }
+                }
+            }
+            Label {
+                Layout.fillWidth: true
+                visible: !!layouts.api.status
+                textFormat: Text.PlainText
+                wrapMode: Text.WordWrap
+                text: layouts.api.status
+            }
+        }
+    }
+
+    Connections {
+        target: layouts.api
+        ignoreUnknownSignals: true
+        function onBrowserPreviewApplied(token, success) {
+            if (token === browserRestore.token) browserRestore.close()
+        }
+        function onBrowserPreviewReady(token, rows) {
+            if (token !== browserRestore.token || !browserRestore.visible || layouts.panel.presentationMode) return
+            browserRestore.rows = rows
+            browserRestore.checking = false
+        }
+        function onPreviewReady() {
+            layouts.versionChanges = layouts.previewVersionInfo
+                ? layouts.api.compareVersion(layouts.previewProfileId, layouts.previewVersionInfo.key) : []
+            layouts.stalePreview = false
+            layouts.showingPreview = true
+            layouts.showingMappedPreview = false
+            restoreDetails.open()
+        }
+        function onPreviewInvalidated() {
+            layouts.stalePreview = true
+            layouts.showingPreview = true
+            restoreDetails.open()
+        }
+        function onMappedPreviewReady() {
+            layouts.stalePreview = false
+            layouts.showingPreview = true
+            layouts.showingMappedPreview = true
+            outputMapper.close()
+            restoreDetails.open()
+        }
+    }
+
+    Dialog {
+        id: outputMapper
+        anchors.centerIn: Overlay.overlay
+        width: Math.min(420, layouts.width)
+        height: Math.min(320, layouts.height)
+        modal: true
+        title: Language.text("Kayıtlı monitörleri eşleştir")
+        standardButtons: Dialog.Apply | Dialog.Close
+        readonly property var sources: layouts.mappingProfileId ? layouts.api.savedOutputs(layouts.mappingProfileId) : []
+        readonly property var targets: [({ id: "", name: Language.text("Monitör seç") })].concat(layouts.api.windowMenu?.outputs ?? [])
+        onApplied: {
+            const selected = Object.assign({}, layouts.mappingSelections)
+            for (const source of sources) {
+                if (!(source in selected) && targets.some(target => target.id === source))
+                    selected[source] = source
+            }
+            layouts.api.previewMappedGeometry(layouts.mappingProfileId, selected)
+        }
+        contentItem: ColumnLayout {
+            Label {
+                Layout.fillWidth: true
+                wrapMode: Text.WordWrap
+                text: Language.text("Sadece önizlemede eşleşen açık pencereler taşınır. Uygulama veya tarayıcı açılmaz.")
+            }
+            Label {
+                Layout.fillWidth: true
+                visible: layouts.api.status !== ""
+                wrapMode: Text.WordWrap
+                textFormat: Text.PlainText
+                text: layouts.api.status
+            }
+            ListView {
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                clip: true
+                model: outputMapper.sources
+                spacing: 6
+                delegate: RowLayout {
+                    required property string modelData
+                    width: ListView.view.width
+                    Label { Layout.fillWidth: true; textFormat: Text.PlainText; text: modelData }
+                    PanelComboBox {
+                        Layout.preferredWidth: 150
+                        model: outputMapper.targets
+                        textRole: "name"
+                        valueRole: "id"
+                        currentIndex: Math.max(0, outputMapper.targets.findIndex(target =>
+                            target.id === (layouts.mappingSelections[modelData] ?? modelData)))
+                        onActivated: {
+                            const selection = Object.assign({}, layouts.mappingSelections)
+                            selection[modelData] = currentValue
+                            layouts.mappingSelections = selection
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    FileDialog {
+        id: importDialog
+        title: Language.text("Taşınabilir Prizma profilini seç")
+        fileMode: FileDialog.OpenFile
+        nameFilters: ["JSON (*.json)"]
+        onAccepted: {
+            layouts.importSummary = layouts.api.previewImport(selectedFile)
+            if (layouts.importSummary.token)
+                importDetails.open()
+        }
+    }
+
+    Dialog {
+        id: importDetails
+        anchors.centerIn: Overlay.overlay
+        width: Math.min(400, layouts.width)
+        modal: true
+        title: Language.text("İçe aktarma önizlemesi")
+        standardButtons: Dialog.Apply | Dialog.Cancel
+        onApplied: {
+            if (layouts.api.confirmImport(layouts.importSummary.token)) {
+                layouts.importSummary = ({})
+                close()
+            }
+        }
+        onClosed: {
+            if (layouts.importSummary.token)
+                layouts.api.cancelImport(layouts.importSummary.token)
+            layouts.importSummary = ({})
+        }
+        contentItem: Label {
+            textFormat: Text.PlainText
+            wrapMode: Text.Wrap
+            text: (layouts.importSummary.name || "") + "\n"
+                  + Language.text("%1 pencere · %2 monitör").arg(layouts.importSummary.windows || 0).arg(layouts.importSummary.monitors || 0)
+                  + (Object.keys(layouts.importSummary.appearance || {}).length > 0
+                     ? "\n" + Language.text("Sayısal görünüm ayarları profil bilgisi olarak kaydedilir.") : "")
+                  + "\n" + Language.text("Profil kaydedilir; pencere düzeni uygulanmaz ve uygulama açılmaz.")
+        }
+    }
+
+    FileDialog {
+        id: exportDialog
+        title: Language.text("Profil düzenini ve mevcut görünümü dışa aktar")
+        fileMode: FileDialog.SaveFile
+        defaultSuffix: "json"
+        nameFilters: ["JSON (*.json)"]
+        onAccepted: layouts.api.exportProfile(layouts.exportProfileId, selectedFile,
+            Object.assign({ preset: layouts.panel.activeProfile }, layouts.panel.glassPreferences ?? {}))
+    }
+    spacing: 11
+
+    function saveLayout() {
+        if (nameField.text.trim() !== "" && (modeField.text.trim() === ""
+                ? api.save(nameField.text) : api.saveMode(nameField.text, modeField.text))) {
+            nameField.clear()
+            modeField.clear()
+        }
+    }
+
+    SectionHeading {
+        Layout.fillWidth: true
+        panel: layouts.panel
+        title: Language.text("Masaüstü profilleri")
+    }
+
+    PanelButton {
+        readonly property string suggestedId: layouts.panel.monitorSuggestedProfileId ?? ""
+        readonly property var suggestedProfile: (layouts.api.profiles ?? []).find(profile => profile.id === suggestedId)
+        objectName: "monitorSuggestedProfile"
+        visible: !!suggestedProfile
+        enabled: !layouts.api.busy && layouts.api.available
+        Layout.fillWidth: true
+        Layout.preferredHeight: 32
+        text: Language.text("Monitör düzeni") + " · " + (suggestedProfile?.name ?? "")
+        symbol: "layouts"
+        accent: layouts.panel.accent
+        onClicked: {
+            layouts.previewProfile(suggestedId)
+            layouts.panel.monitorSuggestedProfileId = ""
+        }
+    }
+
+    PanelButton {
+        objectName: "suggestedProjectProfile"
+        visible: !!layouts.suggestion.id
+        enabled: !layouts.api.busy
+        Layout.fillWidth: true
+        Layout.preferredHeight: 32
+        selected: true
+        text: layouts.suggestion.project + " · " + layouts.suggestion.name
+        symbol: "layouts"
+        accent: layouts.panel.accent
+        onClicked: {
+            if (layouts.api.apply(layouts.suggestion.id))
+                layouts.showingPreview = false
+        }
+    }
+
+    PanelButton {
+        Layout.fillWidth: true
+        Layout.preferredHeight: 32
+        visible: (layouts.project.variants ?? []).length > 1
+        enabled: !layouts.api.busy
+        text: layouts.project.name + " · " + Language.text("Proje modları")
+        symbol: "layouts"
+        accent: layouts.panel.accent
+        onClicked: variantsMenu.open()
+        PanelMenu {
+            id: variantsMenu
+            Instantiator {
+                model: layouts.project.variants ?? []
+                delegate: PanelMenuItem {
+                    required property var modelData
+                    text: modelData.mode ? modelData.mode + " · " + modelData.name : modelData.name
+                    onTriggered: layouts.api.apply(modelData.id)
+                }
+                onObjectAdded: (index, object) => variantsMenu.insertItem(index, object)
+                onObjectRemoved: (index, object) => variantsMenu.removeItem(object)
+            }
+        }
+    }
+
+    FolderDialog {
+        id: projectFolder
+        title: Language.text("Projeyi profile bağla")
+        onAccepted: layouts.api.bindProject(layouts.bindingProfile, selectedFolder.toString())
+    }
+
+    RowLayout {
+        Layout.fillWidth: true
+        spacing: 8
+        PanelTextField {
+            id: nameField
+            objectName: "profileName"
+            Layout.fillWidth: true
+            Layout.preferredWidth: 180
+            Layout.preferredHeight: 38
+            enabled: layouts.api.available && !layouts.api.busy
+            placeholderText: Language.text("Profil adı")
+            Accessible.name: placeholderText
+            placeholderTextColor: layouts.panel.muted
+            color: layouts.panel.ink
+            maximumLength: 48
+            selectByMouse: true
+            leftPadding: 12
+            font { family: layouts.panel.typeface; pixelSize: 13 }
+            onAccepted: layouts.saveLayout()
+        }
+        PanelButton {
+            objectName: "saveProfile"
+            Layout.preferredHeight: 38
+            enabled: layouts.api.available && !layouts.api.busy && nameField.text.trim() !== ""
+            text: Language.text("Kaydet")
+            glyph: "document-save"
+            selected: enabled
+            accent: layouts.panel.accent
+            onClicked: layouts.saveLayout()
+        }
+    }
+
+    PanelButton {
+        Layout.fillWidth: true
+        Layout.preferredHeight: 32
+        enabled: !layouts.api.busy
+        text: Language.text("Profili JSON’dan içe aktar…")
+        glyph: "document-import"
+        accent: layouts.panel.accent
+        onClicked: importDialog.open()
+    }
+
+    PanelTextField {
+        id: modeField
+        Layout.fillWidth: true
+        Layout.preferredHeight: 32
+        enabled: layouts.api.available && !layouts.api.busy
+        placeholderText: Language.text("Mod etiketi (isteğe bağlı)")
+        Accessible.name: placeholderText
+        maximumLength: 32
+        onAccepted: layouts.saveLayout()
+    }
+
+    RowLayout {
+        Layout.fillWidth: true
+        visible: layouts.api.canUndo || (layouts.api.restoreReport ?? []).length > 0
+        PanelButton {
+            Layout.fillWidth: true
+            Layout.preferredHeight: 32
+            enabled: layouts.api.canUndo && layouts.api.available && !layouts.api.busy
+            text: Language.text("Düzeni geri al")
+            glyph: "edit-undo"
+            accent: layouts.panel.accent
+            onClicked: {
+                layouts.showingPreview = false
+                layouts.api.undo()
+            }
+            ToolTip.visible: hovered
+            ToolTip.text: Language.text("Önceden açık pencereleri geri taşır; yeni açılanları kapatmaz.")
+        }
+        PanelButton {
+            Layout.fillWidth: true
+            Layout.preferredHeight: 32
+            enabled: (layouts.api.restoreReport ?? []).length > 0
+            objectName: "restoreReportButton"
+            text: layouts.showingPreview ? Language.text("Son önizleme") : Language.text("Pencere raporu")
+            glyph: "view-list-details"
+            accent: layouts.panel.accent
+            onClicked: restoreDetails.open()
+        }
+    }
+
+    Dialog {
+        id: restoreDetails
+        anchors.centerIn: Overlay.overlay
+        width: Math.min(420, layouts.width)
+        height: Math.min(330, layouts.height)
+        modal: true
+        palette.window: "#1d202b"
+        palette.windowText: layouts.panel.ink
+        palette.base: "#1d202b"
+        palette.text: layouts.panel.ink
+        palette.button: "#323644"
+        palette.buttonText: layouts.panel.ink
+        background: Rectangle {
+            radius: 12
+            color: "#1d202b"
+            border.color: Qt.alpha(layouts.panel.accent, 0.32)
+        }
+        title: layouts.showingMappedPreview && layouts.showingPreview ? Language.text("Monitör eşleştirme planı")
+               : layouts.showingPreview ? Language.text("Tahmini pencere planı") : Language.text("Pencere raporu")
+        standardButtons: layouts.showingPreview && !layouts.stalePreview
+            && (layouts.previewProfileId || layouts.showingMappedPreview) ? Dialog.Apply | Dialog.Close : Dialog.Close
+        onStandardButtonsChanged: {
+            const applyButton = standardButton(Dialog.Apply)
+            if (applyButton)
+                applyButton.objectName = "restorePreviewApply"
+        }
+        onApplied: {
+            if (layouts.api.busy)
+                return
+            const started = layouts.showingMappedPreview ? layouts.api.applyMappedGeometry(layouts.mappingProfileId)
+                : layouts.api.applyPreviewedProfile(layouts.previewProfileId, layouts.previewVersionInfo?.key ?? "")
+            if (started) {
+                layouts.showingPreview = false
+                close()
+            } else if (!layouts.showingMappedPreview) {
+                layouts.stalePreview = true
+            }
+        }
+        property bool issuesOnly: false
+        property bool showChanges: false
+        onOpened: {
+            issuesOnly = false
+            showChanges = false
+        }
+        contentItem: ColumnLayout {
+            spacing: 6
+
+            Label {
+                objectName: "restoreVersionComparison"
+                Layout.fillWidth: true
+                visible: layouts.showingPreview && !layouts.showingMappedPreview && !!layouts.previewVersionInfo
+                wrapMode: Text.WordWrap
+                textFormat: Text.PlainText
+                color: layouts.panel.ink
+                text: !visible || !layouts.historyProfile ? "" :
+                    Language.text("Güncel kayıt: %1").arg(layouts.revisionLabel(layouts.historyProfile)) + "\n"
+                    + Language.text("Seçili sürüm: %1").arg(layouts.revisionLabel(layouts.previewVersionInfo))
+            }
+            Label {
+                Layout.fillWidth: true
+                visible: layouts.showingPreview && (layouts.stalePreview || !!layouts.previewVersionInfo) && !!layouts.api.status
+                wrapMode: Text.WordWrap
+                textFormat: Text.PlainText
+                color: layouts.panel.muted
+                text: layouts.api.status
+            }
+            PanelButton {
+                visible: layouts.stalePreview && !!layouts.previewProfileId
+                Layout.fillWidth: true
+                enabled: !layouts.api.busy
+                text: Language.text("Yeniden önizle")
+                accent: layouts.panel.accent
+                onClicked: layouts.previewProfile(layouts.previewProfileId, layouts.previewVersionInfo)
+            }
+            RowLayout {
+                visible: !layouts.showingPreview
+                Layout.fillWidth: true
+                PanelButton {
+                    objectName: "restoreAllFilter"
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                    Layout.preferredHeight: 32
+                    accent: layouts.panel.accent
+                    selected: !restoreDetails.issuesOnly
+                    text: Language.text("Tümü") + " (" + layouts.reportRows.length + ")"
+                    onClicked: restoreDetails.issuesOnly = false
+                }
+                PanelButton {
+                    objectName: "restoreIssuesFilter"
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                    Layout.preferredHeight: 32
+                    accent: layouts.panel.accent
+                    selected: restoreDetails.issuesOnly
+                    text: Language.text("Sorunlar") + " (" + layouts.issueRows.length + ")"
+                    onClicked: restoreDetails.issuesOnly = true
+                }
+            }
+            RowLayout {
+                visible: layouts.showingPreview && !layouts.stalePreview && !!layouts.previewVersionInfo
+                Layout.fillWidth: true
+                PanelButton {
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                    Layout.preferredHeight: 29
+                    text: Language.text("Uygulama planı")
+                    accent: layouts.panel.accent
+                    selected: !restoreDetails.showChanges
+                    onClicked: restoreDetails.showChanges = false
+                }
+                PanelButton {
+                    objectName: "restoreVersionDiff"
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                    Layout.preferredHeight: 29
+                    text: Language.text("Kayıt farkları")
+                    accent: layouts.panel.accent
+                    selected: restoreDetails.showChanges
+                    onClicked: restoreDetails.showChanges = true
+                }
+            }
+            ListView {
+                id: changes
+                objectName: "restoreVersionChanges"
+                visible: restoreDetails.showChanges && !layouts.stalePreview
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                model: layouts.versionChanges
+                clip: true
+                spacing: 6
+                ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+                header: Label {
+                    width: changes.width - 12
+                    wrapMode: Text.WordWrap
+                    color: layouts.panel.muted
+                    text: changes.count > 0 ? Language.text("Seçili eski kayıt → güncel kayıt")
+                        : Language.text("Kayıtlar arasında gösterilecek pencere farkı yok.")
+                }
+                delegate: Label {
+                    required property var modelData
+                    width: changes.width - 12
+                    textFormat: Text.PlainText
+                    wrapMode: Text.Wrap
+                    color: layouts.panel.ink
+                    text: modelData.title + " · " + summary()
+                    function summary() {
+                        switch (modelData.kind) {
+                        case "added": return Language.text("Eklendi: %1").arg(modelData.to)
+                        case "removed": return Language.text("Çıkarıldı: %1").arg(modelData.from)
+                        case "monitor": return modelData.from + " → " + modelData.to
+                        case "geometry": return Language.text("Yerleşimi değişti: %1").arg(modelData.to)
+                        default: return Language.text("Kesin eşleşmedi (%1 → %2)").arg(modelData.older).arg(modelData.current)
+                        }
+                    }
+                }
+            }
+            Label {
+                objectName: "restoreReportEmpty"
+                visible: (!restoreDetails.showChanges || layouts.stalePreview) && rows.count === 0
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                wrapMode: Text.WordWrap
+                color: layouts.panel.muted
+                text: restoreDetails.issuesOnly && layouts.reportRows.length > 0
+                    ? Language.text("Pencere yerleşiminde sorun kalmadı.")
+                    : Language.text("Gösterilecek pencere yok.")
+            }
+            ListView {
+                id: rows
+                objectName: "restoreReportRows"
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                visible: (!restoreDetails.showChanges || layouts.stalePreview) && count > 0
+                model: layouts.stalePreview ? [] : !layouts.showingPreview && restoreDetails.issuesOnly ? layouts.issueRows : layouts.reportRows
+                clip: true
+                spacing: 6
+                ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+                delegate: RowLayout {
+                    id: reportRow
+                    required property var modelData
+                    readonly property var entry: modelData.entry
+                    width: rows.width - 12
+                    Label {
+                        Layout.fillWidth: true
+                        textFormat: Text.PlainText
+                        color: layouts.panel.ink
+                        wrapMode: Text.Wrap
+                        text: [reportRow.entry.title || reportRow.entry.app, reportRow.entry.output].filter(Boolean).join(" · ") + "\n"
+                              + Language.text(({ restored: "Yerleştirildi", unmatched: "Eşleşmedi",
+                                  missingOutput: "Monitör bağlı değil", constrained: "Tam yerleştirilemedi",
+                                  notOpened: "Açılamadı", move: "Yerleştirilecek", launch: "Açılması denenecek",
+                                  ignored: "Dokunulmayacak", ready: "Tarayıcı penceresi hazır" })[reportRow.entry.status] || reportRow.entry.status)
+                    }
+                    PanelButton {
+                        visible: !layouts.showingPreview && !layouts.showingMappedPreview
+                            && ["unmatched", "missingOutput"].includes(reportRow.entry.status)
+                        enabled: layouts.api.available && !layouts.api.busy
+                        text: Language.text("Yeniden önizle")
+                        onClicked: {
+                            layouts.previewProfileId = ""
+                            layouts.previewVersionInfo = null
+                            layouts.api.previewReport()
+                        }
+                    }
+                    PanelButton {
+                        objectName: "restoreRetry" + reportRow.modelData.row
+                        visible: !layouts.showingPreview && reportRow.entry.retryable === true
+                        enabled: layouts.api.available && !layouts.api.busy
+                        text: Language.text("Yeniden dene")
+                        Accessible.description: reportRow.entry.title || reportRow.entry.app || ""
+                        onClicked: layouts.api.retryWindow(reportRow.modelData.row)
+                    }
+                }
+            }
+        }
+    }
+
+    ListView {
+        id: savedProfiles
+        Layout.fillWidth: true
+        Layout.fillHeight: true
+        model: layouts.api.profiles
+        clip: true
+        spacing: 6
+        ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+        delegate: RowLayout {
+            id: row
+            required property var modelData
+            required property int index
+            width: ListView.view.width - 6
+            height: 51
+            spacing: 5
+
+            ItemDelegate {
+                id: applyLayout
+                objectName: "applyProfile" + row.index
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                enabled: layouts.api.available && !layouts.api.busy
+                text: row.modelData.name
+                Accessible.name: text + Language.text(" düzenini uygula")
+                hoverEnabled: true
+                onClicked: {
+                    if (layouts.api.apply(row.modelData.id))
+                        layouts.showingPreview = false
+                }
+                background: PanelCard { hovered: applyLayout.hovered; pressed: applyLayout.down; focused: applyLayout.activeFocus }
+                contentItem: RowLayout {
+                    spacing: 9
+                    Image {
+                        Layout.preferredWidth: 20
+                        Layout.preferredHeight: 20
+                        sourceSize: Qt.size(48, 48)
+                        source: "image://desktop-icons/symbol/view-grid"
+                    }
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        spacing: 3
+                        Text {
+                            Layout.fillWidth: true
+                            text: applyLayout.text + (row.modelData.mode ? " · " + row.modelData.mode : "")
+                            elide: Text.ElideRight
+                            color: layouts.panel.ink
+                            font { family: layouts.panel.typeface; pixelSize: 13; weight: Font.DemiBold }
+                        }
+                        Text {
+                            Layout.fillWidth: true
+                            text: Language.text("%1 pencere · %2 monitör").arg(row.modelData.windows).arg(row.modelData.monitors)
+                                + (row.modelData.content ? " · " + row.modelData.content : "")
+                            elide: Text.ElideRight
+                            color: layouts.panel.muted
+                            font { family: layouts.panel.typeface; pixelSize: 11 }
+                        }
+                    }
+                    Image {
+                        Layout.preferredWidth: 15
+                        Layout.preferredHeight: 15
+                        sourceSize: Qt.size(48, 48)
+                        source: "image://desktop-icons/symbol/go-next"
+                    }
+                }
+            }
+
+            PanelButton {
+                objectName: "projectLinksButton" + row.index
+                Layout.preferredWidth: 32
+                Layout.preferredHeight: 40
+                enabled: !layouts.api.busy
+                text: Language.text("Proje bağlantıları")
+                symbol: "folder"
+                iconOnly: true
+                accent: layouts.panel.accent
+                onClicked: links.open()
+                PanelMenu {
+                    id: links
+                    PanelMenuItem {
+                        text: Language.text("Proje klasörünü seç…")
+                        onTriggered: {
+                            layouts.bindingProfile = row.modelData.id
+                            projectFolder.open()
+                        }
+                    }
+                    PanelMenuItem {
+                        visible: !!layouts.project.path
+                        height: visible ? implicitHeight : 0
+                        text: Language.text("Bu projeyi bağla")
+                        onTriggered: layouts.api.bindProject(row.modelData.id, layouts.project.path)
+                    }
+                    PanelMenuItem {
+                        text: Language.text("Uygulamadan önce önizle")
+                        enabled: layouts.api.available && !layouts.api.busy
+                        onTriggered: layouts.previewProfile(row.modelData.id)
+                    }
+                    PanelMenuItem {
+                        text: Language.text("Yalnızca açık pencereleri yerleştir")
+                        enabled: layouts.api.available && !layouts.api.busy
+                        onTriggered: {
+                            layouts.showingPreview = false
+                            layouts.api.applyGeometry(row.modelData.id)
+                        }
+                    }
+                    PanelMenuItem {
+                        objectName: "browserRestoreMenu" + row.index
+                        text: Language.text("Tarayıcı sekmelerini önizle")
+                        enabled: !layouts.api.busy && !layouts.panel.presentationMode
+                        onTriggered: layouts.previewBrowser(row.modelData.id)
+                    }
+                    PanelMenuItem {
+                        text: Language.text("Tek ekrana uyarla")
+                        enabled: layouts.api.available && !layouts.api.busy
+                        onTriggered: {
+                            layouts.showingPreview = false
+                            layouts.api.applyAdapted(row.modelData.id)
+                        }
+                    }
+                    PanelMenuItem {
+                        visible: Object.keys(row.modelData.appearance ?? {}).length > 0
+                        height: visible ? implicitHeight : 0
+                        text: Language.text("İçe aktarılan görünümü dene")
+                        onTriggered: layouts.panel.openAppearanceTrial(row.modelData.appearance)
+                    }
+                    PanelMenuItem {
+                        text: Language.text("Kayıtlı monitörleri eşleştir…")
+                        enabled: layouts.api.available && !layouts.api.busy
+                        onTriggered: {
+                            layouts.mappingProfileId = row.modelData.id
+                            layouts.mappingSelections = ({})
+                            layouts.api.refreshWindows("")
+                            outputMapper.open()
+                        }
+                    }
+                    PanelMenuItem {
+                        text: Language.text("Düzeni JSON olarak dışa aktar…")
+                        onTriggered: {
+                            layouts.exportProfileId = row.modelData.id
+                            exportDialog.open()
+                        }
+                    }
+                    PanelMenuItem {
+                        objectName: "profileHistory" + row.index
+                        text: Language.text("Profil geçmişi")
+                        enabled: (row.modelData.versionDetails ?? []).length > 0
+                        onTriggered: layouts.openHistory(row.modelData.id)
+                    }
+                    Instantiator {
+                        model: row.modelData.projects ?? []
+                        delegate: PanelMenuItem {
+                            required property var modelData
+                            text: Language.text("Bağlantıyı kaldır · ") + modelData.split("/").pop()
+                            onTriggered: layouts.api.unbindProject(row.modelData.id, modelData)
+                        }
+                        onObjectAdded: (index, object) => links.insertItem(index + 9, object)
+                        onObjectRemoved: (index, object) => links.removeItem(object)
+                    }
+                }
+            }
+
+            PanelButton {
+                objectName: "profileHistoryButton" + row.index
+                Layout.preferredWidth: 32
+                Layout.preferredHeight: 40
+                visible: (row.modelData.versionDetails ?? []).length > 0
+                enabled: !layouts.api.busy
+                text: Language.text("Profil geçmişi")
+                iconOnly: true
+                symbol: "history"
+                accent: layouts.panel.accent
+                onClicked: layouts.openHistory(row.modelData.id)
+            }
+            PanelButton {
+                Layout.preferredWidth: 34
+                Layout.preferredHeight: 40
+                enabled: layouts.api.available && !layouts.api.busy
+                text: row.modelData.name + Language.text(" düzenini güncelle")
+                glyph: "view-refresh"
+                iconOnly: true
+                accent: layouts.panel.accent
+                onClicked: layouts.api.update(row.modelData.id)
+            }
+        }
+        Text {
+            anchors.fill: parent
+            anchors.margins: 12
+            visible: savedProfiles.count === 0
+            verticalAlignment: Text.AlignVCenter
+            horizontalAlignment: Text.AlignHCenter
+            wrapMode: Text.WordWrap
+            text: layouts.api.available ? Language.text("Pencerelerini yerleştirip ilk profilini kaydet.") : Language.text("Pencere profilleri için KDE Plasma oturumu gerekli.")
+            color: layouts.panel.muted
+            font { family: layouts.panel.typeface; pixelSize: 12 }
+        }
+    }
+
+    Text {
+        Layout.fillWidth: true
+        visible: layouts.api.status !== ""
+        text: layouts.api.status
+        wrapMode: Text.WordWrap
+        color: layouts.api.busy ? layouts.panel.accent : layouts.panel.ink
+        font { family: layouts.panel.typeface; pixelSize: 12 }
+    }
+}

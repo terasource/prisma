@@ -1,0 +1,783 @@
+pragma ComponentBehavior: Bound
+import QtQuick
+import "Language.js" as Language
+import QtQuick.Controls
+import QtQuick.Layouts
+
+ColumnLayout {
+    id: launcher
+    required property var panel
+    readonly property var library: typeof prizmaWorkspaceLibrary === "undefined" ? null : prizmaWorkspaceLibrary
+    readonly property var pinnedApps: desktop.launcherPins ?? desktop.favorites()
+    readonly property var sessionActions: desktop.sessionActions
+    readonly property var deviceStudio: typeof prizmaDeviceStudio === "undefined" ? null : prizmaDeviceStudio
+    readonly property bool presentation: panel.presentationMode ?? false
+    readonly property string searchKind: /^(?:pencere(?:ler)?|windows?)(?:\s|$)/.test(normalized(query.text)) ? "windows"
+        : /^(?:ses cikisi|audio output|output)(?:\s|$)/.test(normalized(query.text)) ? "audio" : ""
+    onSearchKindChanged: {
+        if (presentation) return
+        if (searchKind === "windows")
+            panel.layouts?.refreshWindows?.(panel.outputName)
+        if (searchKind === "audio")
+            deviceStudio?.refreshAudio()
+    }
+    property bool confirmingSleep: false
+    readonly property var recentFiles: library?.recentFiles ?? []
+    readonly property var savedSites: library?.sites ?? []
+    readonly property var results: buildResults(query.text)
+    readonly property bool searching: query.text.trim() !== ""
+    readonly property var displayedResults: searching ? results
+        : page === "apps" ? (typeof desktop.allApps === "function" ? desktop.allApps() : desktop.search(""))
+        : page === "files" ? fileResults()
+        : page === "sites" ? siteResults()
+        : []
+    property string page: "home"
+    property int editingSite: -1
+    spacing: 9
+
+    Component.onCompleted: library?.refreshRecentFiles()
+
+    Component.onDestruction: library?.cancelVoiceSearch?.()
+    Connections {
+        target: launcher.library
+        ignoreUnknownSignals: true
+        function onVoiceResult(text) { query.text = text; query.forceActiveFocus() }
+        function onVoiceError(message) { launcher.panel.report(Language.text(message)) }
+    }
+
+    function focusSearch() { query.forceActiveFocus() }
+
+    function navigate(next) {
+        page = next
+        query.clear()
+        appList.currentIndex = 0
+    }
+
+    function fileResults() {
+        return presentation ? [] : Array.from(recentFiles, file => ({
+            action: "file", path: file.path, name: file.name, detail: file.detail, fileIcon: file.icon
+        }))
+    }
+
+    function siteResults() {
+        return presentation ? [] : Array.from(savedSites, (site, index) => ({
+            action: "site", siteIndex: index, name: site.name, detail: site.detail, icon: "globe"
+        }))
+    }
+
+    function editSite(index) {
+        navigate("editor")
+        editingSite = index
+        const site = savedSites[index]
+        siteName.text = site?.name ?? ""
+        siteAddress.text = site?.url ?? ""
+        siteAddress.forceActiveFocus()
+    }
+
+    function saveSite() {
+        if (library?.saveSite(editingSite, siteName.text, siteAddress.text)) {
+            panel.statusText = ""
+            navigate("sites")
+        } else {
+            panel.report(Language.text("Geçerli bir web adresi girin."))
+        }
+    }
+
+    function normalized(value) {
+        return String(value ?? "").trim().toLowerCase().replace(/ı/g, "i")
+            .normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+    }
+
+    function buildResults(input) {
+        if (!panel)
+            return []
+        const queryText = normalized(input)
+        const actions = []
+        if (presentation)
+            return desktop.search(input)
+        const suggestion = panel.layouts?.projectSuggestion
+        const pages = [
+            { mode: "profiles", name: Language.text("Profil seç"), icon: "layouts",
+              aliases: ["profiller", "profil sec", "profil degistir", "profiles", "switch profile"] },
+            { mode: "windows", name: Language.text("Pencerelerde ara"), icon: "windows",
+              aliases: ["pencere", "pencereler", "window", "windows"] },
+            { mode: "controls", name: Language.text("Ses denetimleri"), icon: "volume",
+              aliases: ["ses", "ses denetimleri", "audio", "volume"] }
+        ]
+        for (const command of pages) {
+            if (command.aliases.includes(queryText))
+                actions.push({ action: "panel", mode: command.mode, name: command.name, icon: command.icon })
+        }
+        const windowFilter = /^(?:pencere(?:ler)?|windows?)\s+(.+)$/.exec(queryText)?.[1]
+        if (windowFilter) {
+            for (const window of panel.layouts?.windowMenu?.windows ?? []) {
+                const details = [window.app, window.desktop, window.output].filter(Boolean).join(" · ")
+                if (window.id && normalized((window.title || "") + " " + details).includes(windowFilter))
+                    actions.push({ action: "window", id: window.id, name: window.title || window.app, detail: details, icon: "windows" })
+            }
+            if (!actions.length)
+                actions.push({ action: "panel", mode: "windows", name: Language.text("Pencerelerde ara"), icon: "windows" })
+        }
+        const output = /^(?:ses cikisi|audio output|output)(?:\s+(.+))?$/.exec(queryText)
+        if (output) {
+            const filter = output[1] || ""
+            for (const device of deviceStudio?.audio?.outputs ?? []) {
+                const label = device.label || device.name
+                if (device.name && normalized(label).includes(filter))
+                    actions.push({ action: "audio-output", id: device.name, name: label,
+                        detail: deviceStudio.audio.output === device.name ? Language.text("Etkin ses çıkışı") : Language.text("Ses çıkışı olarak seç"),
+                        icon: "volume" })
+            }
+            if (!actions.length)
+                actions.push({ action: "audio-panel", name: Language.text("Ses çıkışlarını aç"), icon: "volume" })
+        }
+        if (queryText === "sesi kapat" || queryText === "sesi ac" || queryText === "mute" || queryText === "unmute") {
+            const muted = queryText === "sesi kapat" || queryText === "mute"
+            if (panel.session.audioReady && panel.session.muted !== muted)
+                actions.push({ action: "mute", muted, name: muted ? Language.text("Sesi kapat") : Language.text("Sesi aç"), icon: "volume" })
+        }
+        if (!queryText && suggestion?.id)
+            actions.push({action: "profile", id: suggestion.id, icon: "layouts",
+                          name: suggestion.project + " · " + suggestion.name})
+        const focus = /^(?:odak|timer|sayac)(?:\s+(\d+)(?:\s+(?:dk|dakika|min))?)?$|^(\d+)\s*(?:dk|dakika|min)(?:\s+odak)?$/.exec(queryText)
+        if (focus) {
+            const minutes = Number(focus[1] || focus[2] || 25)
+            if (minutes > 0 && minutes <= 720)
+                actions.push({action: "focus", minutes, icon: "timer", name: minutes + Language.text(" dk odaklan")})
+        } else if (!queryText) {
+            actions.push({action: "focus", minutes: 25, icon: "timer", name: Language.text("25 dk odaklan")})
+        }
+
+        if (queryText) {
+            const wantedProfile = queryText.replace(/\b(?:profilini|profili|profil|adini|duzeni|ac|uygula|proje)\b/g, " ").trim()
+            const suggested = !wantedProfile && queryText.includes("profil") ? suggestion?.id : null
+            if (suggested)
+                actions.push({action: "profile", id: suggested, icon: "layouts",
+                              name: suggestion.project + " · " + suggestion.name})
+            for (const profile of panel.layouts?.profiles ?? []) {
+                if (profile.id !== suggested && (wantedProfile && normalized(profile.name).includes(wantedProfile)
+                    || !wantedProfile && queryText.includes("profil"))) {
+                    actions.push({action: "profile", id: profile.id, icon: "layouts", name: profile.name + Language.text(" profilini uygula")})
+                }
+            }
+            const wantedSession = queryText.replace(/\b(?:oturumuna|oturumunu|oturumu|oturum|git|ac)\b/g, " ").trim()
+            for (const session of panel.promptActivities ?? []) {
+                if (!session.session || !(wantedSession
+                    ? normalized(session.source + " " + (session.project ?? "")).includes(wantedSession)
+                    : queryText.includes("oturum")))
+                    continue
+                const brand = panel.providerBrand(session.source)
+                actions.push({action: "session", session, icon: brand.icon,
+                              name: session.source + (session.project ? " · " + session.project : "")})
+            }
+            if (queryText === "oturumlar" || queryText === "bildirim gecmisi")
+                actions.push({action: "sessions", history: queryText !== "oturumlar", icon: "terminal",
+                              name: queryText === "oturumlar" ? Language.text("Oturumlar") : Language.text("Bildirim geçmişi")})
+        }
+        const apps = desktop.search(input)
+        if (!queryText)
+            return apps.concat(actions)
+        const related = fileResults().concat(siteResults()).filter(entry =>
+            normalized(entry.name + " " + entry.detail).includes(queryText))
+        return actions.concat(apps, related)
+    }
+
+    function activate(selection) {
+        if (!selection || (presentation && selection.action))
+            return
+        switch (selection.action) {
+        case "panel":
+            panel.toggle(selection.mode, true)
+            break
+        case "window":
+            panel.layouts.focusWindow(selection.id, panel.outputName)
+            panel.mode = ""
+            break
+        case "audio-output":
+            deviceStudio?.selectAudio(false, selection.id)
+            panel.mode = ""
+            break
+        case "audio-panel":
+            panel.openStudio(0)
+            break
+        case "mute":
+            if (panel.session.audioReady && panel.session.muted !== selection.muted)
+                panel.session.toggleMute()
+            panel.mode = ""
+            break
+        case "focus":
+            panel.startFocusTimer(selection.minutes)
+            panel.mode = ""
+            break
+        case "profile":
+            if (panel.layouts.apply(selection.id) !== false)
+                panel.mode = "profiles"
+            else
+                panel.report(panel.layouts.status || Language.text("Profil uygulanamadı."))
+            break
+        case "session": {
+            const entry = selection.session
+            if (panel.promptNotifications?.openSession(entry.source, entry.session, entry.cwd ?? ""))
+                panel.mode = ""
+            else
+                panel.report(Language.text("Oturum açılamadı."))
+            break
+        }
+        case "sessions":
+            panel.sessionHistory = selection.history
+            panel.mode = "sessions"
+            break
+        case "file":
+            if (library?.openRecentFile(selection.path))
+                panel.mode = ""
+            else
+                panel.report(Language.text("Dosya açılamadı."))
+            break
+        case "site":
+            if (library?.openSite(selection.siteIndex))
+                panel.mode = ""
+            else
+                panel.report(Language.text("Site açılamadı."))
+            break
+        default:
+            panel.launch(selection.id)
+        }
+    }
+
+    component ShelfLabel: Text {
+        color: launcher.panel.ink
+        font { family: launcher.panel.typeface; pixelSize: 13; weight: Font.DemiBold }
+        elide: Text.ElideRight
+    }
+
+    component ShelfHint: Text {
+        color: launcher.panel.muted
+        font { family: launcher.panel.typeface; pixelSize: 12 }
+        wrapMode: Text.WordWrap
+    }
+
+    component SiteField: PanelTextField {
+        implicitHeight: 40
+        Accessible.name: placeholderText
+        font.pixelSize: 13
+    }
+
+
+
+    PanelTextField {
+        id: query
+        objectName: "commandQuery"
+        visible: launcher.page !== "editor"
+        Layout.fillWidth: true
+        Layout.preferredHeight: 45
+        leftPadding: 38
+        rightPadding: 72
+        placeholderText: Language.text("Uygulama, profil, pencere, ses çıkışı veya 25 dk odak…")
+        Accessible.name: Language.text("Uygulama veya komut ara")
+        placeholderTextColor: launcher.panel.muted
+        color: launcher.panel.ink
+        selectByMouse: true
+        font { family: launcher.panel.typeface; pixelSize: 14 }
+        SymbolIcon {
+            anchors.left: parent.left
+            anchors.leftMargin: 13
+            anchors.verticalCenter: parent.verticalCenter
+            name: "search"
+            ink: launcher.panel.muted
+            width: 16; height: 16
+        }
+        PanelButton {
+            objectName: "launcherVoiceSearch"
+            anchors.right: parent.right
+            anchors.rightMargin: 40
+            anchors.verticalCenter: parent.verticalCenter
+            width: 30; height: 30
+            text: selected ? "Sesli aramayı iptal et" : "Sesli ara"
+            selected: !!launcher.library?.voiceStatus
+            enabled: typeof launcher.library?.startVoiceSearch === "function"
+            glyph: "audio-input-microphone"
+            iconOnly: true
+            onClicked: {
+                launcher.panel.statusText = ""
+                if (selected) launcher.library.cancelVoiceSearch()
+                else launcher.library.startVoiceSearch()
+            }
+        }
+        PanelButton {
+            anchors.right: parent.right
+            anchors.rightMargin: 6
+            anchors.verticalCenter: parent.verticalCenter
+            width: 30; height: 30
+            text: query.text !== "" ? "Aramayı temizle" : "Menüyü kapat"
+            symbol: "close"
+            iconOnly: true
+            onClicked: { if (!query.text) launcher.panel.mode = ""; else { query.clear(); query.forceActiveFocus() } }
+        }
+        Keys.onDownPressed: {
+            if (appList.visible && appList.count)
+                appList.forceActiveFocus()
+            else if (pinnedTiles.count)
+                pinnedTiles.itemAt(0)?.forceActiveFocus()
+        }
+        onAccepted: launcher.activate((launcher.page === "home" ? launcher.results : launcher.displayedResults)[0])
+        onTextChanged: appList.currentIndex = 0
+    }
+
+    ShelfHint {
+        Layout.fillWidth: true
+        visible: text.length > 0
+        text: Language.text(launcher.library?.voiceStatus ?? "")
+    }
+
+    ScrollView {
+        id: home
+        visible: launcher.page === "home" && !launcher.searching
+        Layout.fillHeight: true
+        Layout.fillWidth: true
+        clip: true
+        contentWidth: availableWidth
+        ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+
+        ColumnLayout {
+            width: home.availableWidth
+            spacing: 13
+
+            RowLayout {
+                Layout.fillWidth: true
+                ShelfLabel { text: Language.text("Sabitlenen uygulamalar"); Layout.fillWidth: true }
+                PanelButton {
+                    objectName: "launcherAllApps"
+                    text: Language.text("Tüm uygulamalar")
+                    symbol: "grid"
+                    accent: launcher.panel.accent
+                    Layout.preferredHeight: 33
+                    onClicked: launcher.navigate("apps")
+                }
+            }
+
+            GridLayout {
+                id: pinnedGrid
+                Layout.fillWidth: true
+                columns: Math.max(2, Math.min(6, Math.floor((home.availableWidth + 4) / 73)))
+                uniformCellWidths: true
+                columnSpacing: 4
+                rowSpacing: 2
+
+                Repeater {
+                    id: pinnedTiles
+                    model: launcher.pinnedApps
+                    delegate: Button {
+                        id: pin
+                        required property var modelData
+                        objectName: "launcherPinnedApp"
+                        Layout.fillWidth: true
+                        Layout.preferredWidth: 0
+                        Layout.preferredHeight: 62
+                        text: modelData.name
+                        Accessible.name: text
+                        hoverEnabled: true
+                        onClicked: launcher.activate(modelData)
+                        ToolTip.visible: hovered
+                        ToolTip.delay: 600
+                        ToolTip.text: text
+                        background: PanelCard {
+                            radius: 12
+                            opacity: pin.hovered || pin.activeFocus ? 1 : 0
+                            hovered: pin.hovered
+                            focused: pin.activeFocus
+                            Behavior on opacity { NumberAnimation { duration: 130 } }
+                        }
+                        contentItem: ColumnLayout {
+                            spacing: 2
+                            Image {
+                                Layout.alignment: Qt.AlignHCenter
+                                Layout.preferredWidth: 34
+                                Layout.preferredHeight: 34
+                                sourceSize: Qt.size(64, 64)
+                                source: "image://desktop-icons/app/" + pin.modelData.icon
+                            }
+                            Text {
+                                Layout.fillWidth: true
+                                horizontalAlignment: Text.AlignHCenter
+                                elide: Text.ElideRight
+                                text: pin.text
+                                color: launcher.panel.ink
+                                font { family: launcher.panel.typeface; pixelSize: 11 }
+                            }
+                        }
+                    }
+                }
+            }
+
+            Repeater {
+                model: [
+                    {page: "files", name: Language.text("Son dosyalar"), glyph: "folder", entries: launcher.fileResults().slice(0, 6)},
+                    {page: "sites", name: Language.text("Sabitlenen siteler"), glyph: "globe", entries: launcher.siteResults().slice(0, 4)}
+                ]
+                delegate: ColumnLayout {
+                    id: section
+                    required property var modelData
+                    Layout.fillWidth: true
+                    spacing: 4
+
+                    PanelButton {
+                        objectName: section.modelData.page === "sites" ? "launcherSites" : "launcherFiles"
+                        text: section.modelData.name
+                        symbol: section.modelData.glyph
+                        accent: launcher.panel.accent
+                        Layout.preferredHeight: 29
+                        onClicked: launcher.navigate(section.modelData.page)
+                    }
+
+                    GridLayout {
+                        Layout.fillWidth: true
+                        columns: home.availableWidth < 350 ? 1 : 2
+                        uniformCellWidths: true
+                        columnSpacing: 12
+                        rowSpacing: 3
+                        Repeater {
+                            model: section.modelData.entries
+                            delegate: ItemDelegate {
+                                id: shortcut
+                                required property var modelData
+                                objectName: modelData.action === "site" ? "launcherPinnedSite" : "launcherRecentFile"
+                                Layout.fillWidth: true
+                                Layout.preferredWidth: 0
+                                Layout.preferredHeight: 41
+                                leftPadding: 8
+                                rightPadding: 8
+                                text: modelData.name
+                                Accessible.name: text
+                                onClicked: launcher.activate(modelData)
+                                background: Rectangle {
+                                    radius: 8
+                                    color: shortcut.hovered || shortcut.activeFocus ? Qt.alpha(launcher.panel.accent, 0.13) : "#08f4e8de"
+                                }
+                                contentItem: RowLayout {
+                                    spacing: 9
+                                    Image {
+                                        visible: !!shortcut.modelData.fileIcon
+                                        Layout.preferredWidth: 23
+                                        Layout.preferredHeight: 23
+                                        sourceSize: Qt.size(48, 48)
+                                        source: visible ? "image://desktop-icons/app/" + shortcut.modelData.fileIcon : ""
+                                    }
+                                    SymbolIcon {
+                                        visible: !shortcut.modelData.fileIcon
+                                        Layout.preferredWidth: 17
+                                        Layout.preferredHeight: 17
+                                        name: shortcut.modelData.action === "site" ? "globe" : "editor"
+                                        ink: launcher.panel.muted
+                                    }
+                                    ColumnLayout {
+                                        Layout.fillWidth: true
+                                        spacing: 1
+                                        ShelfLabel { Layout.fillWidth: true; Layout.minimumWidth: 0; text: shortcut.text; font.pixelSize: 12 }
+                                        Text {
+                                            Layout.fillWidth: true
+                                            Layout.minimumWidth: 0
+                                            text: shortcut.modelData.detail ?? ""
+                                            color: launcher.panel.muted
+                                            elide: shortcut.modelData.action === "file" ? Text.ElideLeft : Text.ElideRight
+                                            font { family: launcher.panel.typeface; pixelSize: 10 }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    RowLayout {
+        visible: launcher.page !== "home" && !launcher.searching
+        Layout.fillWidth: true
+        spacing: 8
+        PanelButton {
+            text: launcher.page === "editor" ? Language.text("Sitelere dön") : Language.text("Başlata dön")
+            symbol: "back"
+            iconOnly: true
+            accent: launcher.panel.accent
+            Layout.preferredWidth: 33
+            Layout.preferredHeight: 32
+            onClicked: launcher.navigate(launcher.page === "editor" ? "sites" : "home")
+        }
+        ShelfLabel {
+            Layout.fillWidth: true
+            text: launcher.page === "apps" ? Language.text("Tüm uygulamalar")
+                : launcher.page === "files" ? Language.text("Son dosyalar")
+                : launcher.page === "sites" ? Language.text("Sabitlenen siteler")
+                : launcher.editingSite < 0 ? Language.text("Site ekle") : Language.text("Siteyi düzenle")
+        }
+        PanelButton {
+            objectName: "launcherAddSite"
+            visible: launcher.page === "sites"
+            enabled: !!launcher.library
+            text: Language.text("Site ekle")
+            symbol: "plus"
+            accent: launcher.panel.accent
+            Layout.preferredHeight: 32
+            onClicked: launcher.editSite(-1)
+        }
+    }
+
+    ScrollView {
+        id: editor
+        visible: launcher.page === "editor"
+        Layout.fillWidth: true
+        Layout.fillHeight: true
+        clip: true
+        contentWidth: availableWidth
+        ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+        ColumnLayout {
+            width: editor.availableWidth
+            spacing: 8
+            SiteField {
+                id: siteName
+                objectName: "launcherSiteName"
+                Layout.fillWidth: true
+                placeholderText: Language.text("Site adı (isteğe bağlı)")
+                maximumLength: 100
+                onAccepted: siteAddress.forceActiveFocus()
+            }
+            SiteField {
+                id: siteAddress
+                objectName: "launcherSiteAddress"
+                Layout.fillWidth: true
+                placeholderText: "https://örnek.com"
+                Accessible.name: Language.text("Site adresi")
+                maximumLength: 2048
+                onAccepted: launcher.saveSite()
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                PanelButton {
+                    visible: launcher.editingSite >= 0
+                    text: Language.text("Kaldır")
+                    symbol: "trash"
+                    accent: launcher.panel.accent
+                    onClicked: {
+                        if (launcher.library?.removeSite(launcher.editingSite))
+                            launcher.navigate("sites")
+                    }
+                }
+                Item { Layout.fillWidth: true }
+                PanelButton {
+                    objectName: "launcherSaveSite"
+                    text: Language.text("Kaydet")
+                    symbol: "check"
+                    accent: launcher.panel.accent
+                    selected: true
+                    enabled: siteAddress.text.trim() !== ""
+                    onClicked: launcher.saveSite()
+                }
+            }
+        }
+    }
+
+    ListView {
+        id: appList
+        objectName: "launcherResults"
+        visible: launcher.searching || (launcher.page !== "home" && launcher.page !== "editor")
+        model: visible ? launcher.displayedResults : []
+        Layout.fillHeight: true
+        Layout.fillWidth: true
+        clip: true
+        spacing: 3
+        keyNavigationEnabled: true
+        ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+        Keys.onReturnPressed: launcher.activate(launcher.displayedResults[currentIndex])
+        Keys.onEnterPressed: launcher.activate(launcher.displayedResults[currentIndex])
+        Keys.onEscapePressed: launcher.panel.mode = ""
+
+        delegate: ItemDelegate {
+            id: result
+            required property var modelData
+            width: ListView.view.width - 10
+            height: modelData.detail ? 47 : 40
+            text: modelData.name
+            hoverEnabled: true
+            highlighted: ListView.isCurrentItem
+            onClicked: launcher.activate(modelData)
+            background: Rectangle {
+                radius: 10
+                color: result.hovered || result.highlighted ? Qt.alpha(launcher.panel.accent, 0.13) : "transparent"
+                border.color: result.highlighted ? Qt.alpha(launcher.panel.accent, 0.23) : "transparent"
+            }
+            contentItem: RowLayout {
+                spacing: 10
+                Image {
+                    visible: !result.modelData.action || !!result.modelData.fileIcon
+                    Layout.preferredWidth: 23
+                    Layout.preferredHeight: 23
+                    sourceSize: Qt.size(48, 48)
+                    source: visible ? "image://desktop-icons/app/" + (result.modelData.fileIcon || result.modelData.icon) : ""
+                }
+                SymbolIcon {
+                    visible: !!result.modelData.action && !result.modelData.fileIcon
+                    Layout.preferredWidth: 20
+                    Layout.preferredHeight: 20
+                    name: visible ? result.modelData.icon : ""
+                    ink: launcher.panel.accent
+                }
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    spacing: 1
+                    ShelfLabel {
+                        Layout.fillWidth: true
+                        text: result.text
+                        font.weight: Font.Medium
+                    }
+                    Text {
+                        Layout.fillWidth: true
+                        visible: text !== ""
+                        elide: Text.ElideRight
+                        text: result.modelData.detail ?? ""
+                        color: launcher.panel.muted
+                        font { family: launcher.panel.typeface; pixelSize: 11 }
+                    }
+                }
+                PanelButton {
+                    readonly property bool pinned: launcher.pinnedApps.some(app => app.id === result.modelData.id)
+                    objectName: "launcherTogglePin"
+                    visible: !result.modelData.action && typeof desktop.setLauncherPinned === "function"
+                    text: pinned ? Language.text("Sabitlemeyi kaldır") : Language.text("Başlata sabitle")
+                    glyph: "pin"
+                    iconOnly: true
+                    selected: pinned
+                    accent: launcher.panel.accent
+                    Layout.preferredWidth: 30
+                    Layout.preferredHeight: 30
+                    onClicked: desktop.setLauncherPinned(result.modelData.id, !pinned)
+                }
+                PanelButton {
+                    objectName: "launcherEditSite"
+                    visible: result.modelData.action === "site"
+                    text: Language.text("Siteyi düzenle")
+                    symbol: "editor"
+                    iconOnly: true
+                    accent: launcher.panel.accent
+                    Layout.preferredWidth: 30
+                    Layout.preferredHeight: 30
+                    onClicked: launcher.editSite(result.modelData.siteIndex)
+                }
+                Text {
+                    visible: result.highlighted
+                    Layout.rightMargin: 7
+                    text: "↵"
+                    color: launcher.panel.accent
+                    font.pixelSize: 15
+                }
+            }
+        }
+        EmptyState {
+            anchors.centerIn: parent
+            visible: appList.count === 0
+            symbol: launcher.page === "files" ? "folder" : launcher.page === "sites" ? "globe" : "search"
+            title: launcher.searching ? Language.text("Eşleşen sonuç yok.")
+                : launcher.page === "files" ? Language.text("Son açılan dosya yok.")
+                : launcher.page === "sites" ? Language.text("Henüz bir site eklenmedi.")
+                : Language.text("Uygulama bulunamadı.")
+        }
+    }
+    Text {
+        visible: launcher.panel.statusText !== ""
+        Layout.fillWidth: true
+        wrapMode: Text.WordWrap
+        text: launcher.panel.statusText
+        color: "#ffd0bc"
+        font { family: launcher.panel.typeface; pixelSize: 12 }
+    }
+    Rectangle {
+        Layout.fillWidth: true
+        Layout.preferredHeight: 40
+        visible: !launcher.searching && launcher.page === "home"
+        radius: 11
+        color: Qt.alpha(launcher.panel.accent, 0.09)
+        RowLayout {
+            anchors.fill: parent
+            anchors.margins: 4
+            spacing: 2
+            PanelButton {
+                text: Language.text("Görünüm")
+                symbol: "appearance"
+                iconOnly: true
+                Layout.preferredWidth: 32
+                Layout.preferredHeight: 32
+                onClicked: launcher.panel.toggle("appearance")
+            }
+            ShelfLabel {
+                Layout.fillWidth: true
+                Layout.minimumWidth: 0
+                text: launcher.confirmingSleep ? Language.text("Uykuya alınsın mı?") : (desktop.accountName ?? "")
+            }
+            PanelButton {
+                visible: !launcher.confirmingSleep
+                text: Language.text("Ekranı kilitle")
+                glyph: "system-lock-screen"
+                enabled: launcher.sessionActions?.canLock ?? false
+                iconOnly: true
+                Layout.preferredWidth: 32
+                Layout.preferredHeight: 32
+                onClicked: { launcher.panel.mode = ""; launcher.sessionActions.lock() }
+            }
+            PanelButton {
+                visible: !launcher.confirmingSleep
+                text: Language.text("Uykuya al")
+                glyph: "system-suspend"
+                enabled: launcher.sessionActions?.canSuspend ?? false
+                iconOnly: true
+                Layout.preferredWidth: 32
+                Layout.preferredHeight: 32
+                onClicked: launcher.confirmingSleep = true
+            }
+            PanelButton {
+                visible: launcher.confirmingSleep
+                text: Language.text("Vazgeç")
+                symbol: "close"
+                Layout.preferredHeight: 32
+                onClicked: launcher.confirmingSleep = false
+            }
+            PanelButton {
+                visible: launcher.confirmingSleep
+                text: Language.text("Uykuya al")
+                symbol: "check"
+                Layout.preferredHeight: 32
+                onClicked: { launcher.confirmingSleep = false; launcher.panel.mode = ""; launcher.sessionActions.suspend() }
+            }
+            PanelButton {
+                objectName: "restartComputer"
+                visible: !launcher.confirmingSleep
+                enabled: launcher.sessionActions?.canReboot ?? true
+                text: Language.text("Bilgisayarı yeniden başlat")
+                symbol: "refresh"
+                iconOnly: true
+                Layout.preferredWidth: 32
+                Layout.preferredHeight: 32
+                onClicked: desktop.restartComputer()
+            }
+            PanelButton {
+                visible: !launcher.confirmingSleep
+                enabled: launcher.sessionActions?.canShutdown ?? false
+                text: Language.text("Bilgisayarı kapat")
+                symbol: "power"
+                iconOnly: true
+                Layout.preferredWidth: 32
+                Layout.preferredHeight: 32
+                onClicked: desktop.shutdownComputer()
+            }
+            PanelButton {
+                objectName: "launcherQuit"
+                visible: !launcher.confirmingSleep
+                text: Language.text("Prizma'dan çık")
+                glyph: "application-exit"
+                iconOnly: true
+                Layout.preferredWidth: 32
+                Layout.preferredHeight: 32
+                onClicked: launcher.panel.requestQuit()
+            }
+        }
+    }
+}

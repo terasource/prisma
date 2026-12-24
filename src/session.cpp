@@ -1,0 +1,570 @@
+#include "session.h"
+#include <QtConcurrentRun>
+#include <QFutureWatcher>
+
+#include <QDBusConnection>
+#include <QDBusMessage>
+#include <QDBusPendingCallWatcher>
+#include <QDBusPendingReply>
+#include <QDateTime>
+#include <QFileInfo>
+#include <QMap>
+#include <QProcessEnvironment>
+#include <QRegularExpression>
+#include <QStandardPaths>
+#include <QTimer>
+#include <QUrl>
+
+#include <memory>
+
+namespace {
+const auto sink = QStringLiteral("@DEFAULT_AUDIO_SINK@");
+const auto source = QStringLiteral("@DEFAULT_AUDIO_SOURCE@");
+const auto playerInterface = QStringLiteral("org.mpris.MediaPlayer2.Player");
+const auto playerPath = QStringLiteral("/org/mpris/MediaPlayer2");
+const auto getVolume = QStringList{QStringLiteral("get-volume"), sink};
+const auto volumePattern = QRegularExpression(QStringLiteral(R"(Volume:\s+([\d.]+)(\s+\[MUTED\])?)"));
+const auto brightnessService = QStringLiteral("org.kde.ScreenBrightness");
+const auto brightnessRoot = QStringLiteral("/org/kde/ScreenBrightness");
+const auto brightnessInterface = QStringLiteral("org.kde.ScreenBrightness.Display");
+const auto propertiesInterface = QStringLiteral("org.freedesktop.DBus.Properties");
+
+QString executable(bool live, const QString &name)
+{
+    return live ? QStandardPaths::findExecutable(name) : QString();
+}
+}
+
+PanelSession::PanelSession(bool live)
+    : m_wpctl(executable(live, QStringLiteral("wpctl")))
+    , m_nmcli(executable(live, QStringLiteral("nmcli")))
+    , m_bluetoothctl(executable(live, QStringLiteral("bluetoothctl")))
+    , m_brightnessctl(executable(live, QStringLiteral("brightnessctl")))
+    , m_powerprofilesctl(executable(live, QStringLiteral("powerprofilesctl")))
+    , m_kdeConnect(executable(live, QStringLiteral("kdeconnect-app")))
+    , m_live(live)
+{
+    m_devices.insert(QStringLiteral("phoneReady"), !m_kdeConnect.isEmpty());
+    auto audioEnvironment = QProcessEnvironment::systemEnvironment();
+    audioEnvironment.insert(QStringLiteral("LC_ALL"), QStringLiteral("C"));
+    m_audio.setProcessEnvironment(audioEnvironment);
+    connect(&m_audio, &QProcess::finished, this, [this](int code, QProcess::ExitStatus status) {
+        const bool success = status == QProcess::NormalExit && code == 0;
+        if (m_audioUpdate) {
+            m_audioUpdate = false;
+            if (!success) {
+                Q_EMIT actionFailed(tr("Ses ayarı değiştirilemedi."));
+            }
+            if (m_pendingAudio.isEmpty()) {
+                startAudio(getVolume);
+            } else {
+                startAudio(m_pendingAudio.dequeue(), true);
+            }
+            return;
+        }
+
+        const auto match = volumePattern.match(QString::fromUtf8(m_audio.readAllStandardOutput()));
+        const bool ready = success && match.hasMatch();
+        const int volume = ready ? qRound(match.captured(1).toDouble() * 100) : 0;
+        const bool muted = ready && !match.captured(2).isEmpty();
+        if (ready != m_audioReady || volume != m_volume || muted != m_muted) {
+            m_audioReady = ready;
+            m_volume = volume;
+            m_muted = muted;
+            Q_EMIT audioChanged();
+        }
+        if (!m_pendingAudio.isEmpty()) {
+            startAudio(m_pendingAudio.dequeue(), true);
+        }
+    });
+    connect(&m_audio, &QProcess::errorOccurred, this, [this](QProcess::ProcessError error) {
+        if (error != QProcess::FailedToStart) {
+            return;
+        }
+        if (m_audioUpdate) {
+            Q_EMIT actionFailed(tr("Ses denetimi başlatılamadı."));
+        }
+        m_audioUpdate = false;
+        m_audioReady = false;
+        Q_EMIT audioChanged();
+    });
+
+    refreshMetrics();
+    if (m_live) {
+        auto *refresh = new QTimer(this);
+        connect(refresh, &QTimer::timeout, this, [this] {
+            startAudio(getVolume);
+            refreshMedia();
+            refreshMetrics();
+        });
+        refresh->start(2000);
+        QTimer::singleShot(0, this, [this] {
+            startAudio(getVolume);
+            refreshMedia();
+        });
+    } else {
+        QTimer::singleShot(200, this, &PanelSession::refreshMetrics);
+    }
+}
+
+void PanelSession::refreshMetrics()
+{
+    const auto metrics = m_system.read();
+    if (metrics != m_metrics) {
+        m_metrics = metrics;
+        Q_EMIT metricsChanged();
+    }
+}
+
+void PanelSession::startAudio(const QStringList &arguments, bool updating)
+{
+    if (m_wpctl.isEmpty()) {
+        return;
+    }
+    if (m_audio.state() != QProcess::NotRunning) {
+        if (updating) {
+            if (!m_pendingAudio.isEmpty() && arguments.first() == QStringLiteral("set-volume")
+                && m_pendingAudio.back().first() == arguments.first()) {
+                m_pendingAudio.back() = arguments;
+            } else {
+                m_pendingAudio.enqueue(arguments);
+            }
+        }
+        return;
+    }
+    m_audioUpdate = updating;
+    m_audio.start(m_wpctl, arguments);
+}
+
+void PanelSession::setVolume(int volume)
+{
+    startAudio({QStringLiteral("set-volume"), sink, QString::number(qBound(0, volume, 100)) + u'%'}, true);
+}
+
+void PanelSession::toggleMute()
+{
+    startAudio({QStringLiteral("set-mute"), sink, QStringLiteral("toggle")}, true);
+}
+
+void PanelSession::updateDevices(const QVariantMap &changes)
+{
+    bool changed = false;
+    for (auto item = changes.cbegin(); item != changes.cend(); ++item) {
+        if (m_devices.value(item.key()) != item.value()) {
+            m_devices.insert(item.key(), item.value());
+            changed = true;
+        }
+    }
+    if (changed) {
+        Q_EMIT devicesChanged();
+    }
+}
+
+void PanelSession::runDeviceCommand(const QString &program, const QStringList &arguments, ProcessResult finished)
+{
+    if (program.isEmpty()) {
+        finished(false, {});
+        return;
+    }
+    auto *process = new QProcess(this);
+    auto environment = QProcessEnvironment::systemEnvironment();
+    environment.insert(QStringLiteral("LC_ALL"), QStringLiteral("C"));
+    process->setProcessEnvironment(environment);
+    connect(process, &QProcess::finished, this, [process, finished](int code, QProcess::ExitStatus status) {
+        const auto output = QString::fromUtf8(process->readAllStandardOutput()).trimmed();
+        process->deleteLater();
+        finished(code == 0 && status == QProcess::NormalExit, output);
+    });
+    connect(process, &QProcess::errorOccurred, this, [process, finished](QProcess::ProcessError error) {
+        if (error == QProcess::FailedToStart) {
+            process->deleteLater();
+            finished(false, {});
+        }
+    });
+    QTimer::singleShot(2500, process, [process] {
+        if (process->state() != QProcess::NotRunning) {
+            process->kill();
+        }
+    });
+    process->start(program, arguments);
+}
+
+void PanelSession::probeDevice(const QString &device, const QString &program, const QStringList &arguments,
+                               ProcessResult finished)
+{
+    if (m_deviceProbes.contains(device) || m_deviceChanges.contains(device)) {
+        return;
+    }
+    m_deviceProbes.insert(device);
+    runDeviceCommand(program, arguments, [this, device, finished](bool success, const QString &output) {
+        m_deviceProbes.remove(device);
+        if (!m_deviceChanges.contains(device)) {
+            finished(success, output);
+        }
+    });
+}
+
+void PanelSession::changeDevice(const QString &device, const QString &program, const QStringList &arguments)
+{
+    if (!m_live || m_deviceChanges.contains(device)) {
+        return;
+    }
+    m_deviceChanges.insert(device);
+    runDeviceCommand(program, arguments, [this, device](bool success, const QString &) {
+        m_deviceChanges.remove(device);
+        if (!success) {
+            Q_EMIT actionFailed(tr("Aygıt ayarı değiştirilemedi."));
+        }
+        if (device == u"brightness" && m_queuedBrightness >= 0) {
+            const int percent = m_queuedBrightness;
+            m_queuedBrightness = -1;
+            setBrightness(percent);
+        } else {
+            refreshDevices();
+        }
+    });
+}
+
+void PanelSession::refreshDevices()
+{
+    if (!m_live) {
+        return;
+    }
+    probeDevice(QStringLiteral("wifi"), m_nmcli,
+                {QStringLiteral("-t"), QStringLiteral("-f"), QStringLiteral("WIFI-HW,WIFI"),
+                 QStringLiteral("general"), QStringLiteral("status")},
+                [this](bool success, const QString &output) {
+        const auto fields = output.split(u':');
+        const bool ready = success && fields.size() == 2 && fields[0] == u"enabled"
+            && (fields[1] == u"enabled" || fields[1] == u"disabled");
+        updateDevices({{QStringLiteral("wifiReady"), ready},
+                       {QStringLiteral("wifiOn"), ready && fields[1] == u"enabled"}});
+    });
+    probeDevice(QStringLiteral("bluetooth"), m_bluetoothctl,
+                {QStringLiteral("--timeout"), QStringLiteral("2"), QStringLiteral("show")},
+                [this](bool success, const QString &output) {
+        static const auto powered = QRegularExpression(QStringLiteral(R"((?:^|\n)\s*Powered:\s*(yes|no)\b)"));
+        const auto match = powered.match(output);
+        updateDevices({{QStringLiteral("bluetoothReady"), success && match.hasMatch()},
+                       {QStringLiteral("bluetoothOn"), success && match.captured(1) == u"yes"}});
+    });
+    probeDevice(QStringLiteral("microphone"), m_wpctl, {QStringLiteral("get-volume"), source},
+                [this](bool success, const QString &output) {
+        const auto match = volumePattern.match(output);
+        updateDevices({{QStringLiteral("micReady"), success && match.hasMatch()},
+                       {QStringLiteral("micMuted"), success && !match.captured(2).isEmpty()}});
+    });
+    probeDevice(QStringLiteral("power"), m_powerprofilesctl, {QStringLiteral("list")},
+                [this](bool success, const QString &output) {
+        static const auto pattern = QRegularExpression(
+            QStringLiteral(R"(^\s*(\*)?\s*(power-saver|balanced|performance):\s*$)"),
+            QRegularExpression::MultilineOption);
+        QStringList available;
+        QString current;
+        if (success) {
+            auto matches = pattern.globalMatch(output);
+            while (matches.hasNext()) {
+                const auto match = matches.next();
+                available.append(match.captured(2));
+                if (match.hasCaptured(1)) {
+                    current = match.captured(2);
+                }
+            }
+        }
+        updateDevices({{QStringLiteral("powerProfile"), current}, {QStringLiteral("powerProfiles"), available}});
+    });
+    refreshBrightness();
+}
+
+void PanelSession::refreshBrightness()
+{
+    const auto key = QStringLiteral("brightness");
+    if (m_deviceProbes.contains(key) || m_deviceChanges.contains(key)) {
+        return;
+    }
+    const auto fallback = [this, key] {
+        m_deviceProbes.remove(key);
+        probeDevice(key, m_brightnessctl,
+                    {QStringLiteral("--class=backlight"), QStringLiteral("--machine-readable"), QStringLiteral("info")},
+                    [this](bool success, const QString &output) {
+            const auto fields = output.section(u'\n', 0, 0).split(u',');
+            bool parsed = false;
+            const int percent = fields.value(3).chopped(1).toInt(&parsed);
+            const bool available = success && parsed && percent >= 0 && percent <= 100;
+            publishBrightness({}, {}, percent, available ? 100 : 0);
+        });
+    };
+    m_deviceProbes.insert(key);
+    const auto bus = QDBusConnection::sessionBus();
+    auto message = QDBusMessage::createMethodCall(brightnessService, brightnessRoot, propertiesInterface,
+                                                  QStringLiteral("Get"));
+    message << brightnessService << QStringLiteral("DisplaysDBusNames");
+    auto *watcher = new QDBusPendingCallWatcher(bus.asyncCall(message, 1200), this);
+    connect(watcher, &QDBusPendingCallWatcher::finished, this, [this, bus, key, fallback](QDBusPendingCallWatcher *call) {
+        const QDBusPendingReply<QDBusVariant> reply = *call;
+        call->deleteLater();
+        const auto displays = reply.isError() ? QStringList() : reply.value().variant().toStringList();
+        if (displays.isEmpty()) {
+            fallback();
+            return;
+        }
+        // Keep the same display when another display is plugged in.
+        const auto active = m_brightnessPath.section(u'/', -1);
+        const auto display = displays.contains(active) ? active : displays.first();
+        const auto path = brightnessRoot + u'/' + display;
+        auto displayMessage = QDBusMessage::createMethodCall(brightnessService, path, propertiesInterface,
+                                                            QStringLiteral("GetAll"));
+        displayMessage << brightnessInterface;
+        auto *displayWatcher = new QDBusPendingCallWatcher(bus.asyncCall(displayMessage, 1200), this);
+        connect(displayWatcher, &QDBusPendingCallWatcher::finished, this,
+                [this, key, path, fallback](QDBusPendingCallWatcher *displayCall) {
+            const QDBusPendingReply<QVariantMap> data = *displayCall;
+            displayCall->deleteLater();
+            const auto properties = data.isError() ? QVariantMap() : data.value();
+            const int maximum = properties.value(QStringLiteral("MaxBrightness")).toInt();
+            if (maximum <= 0 || !properties.contains(QStringLiteral("Brightness"))) {
+                fallback();
+                return;
+            }
+            m_deviceProbes.remove(key);
+            if (!m_deviceChanges.contains(key)) {
+                publishBrightness(path, properties.value(QStringLiteral("Label")).toString(),
+                                  properties.value(QStringLiteral("Brightness")).toInt(), maximum);
+            }
+        });
+    });
+}
+
+void PanelSession::publishBrightness(const QString &path, const QString &label, int current, int maximum)
+{
+    m_brightnessPath = path;
+    m_brightnessMaximum = maximum;
+    updateDevices({{QStringLiteral("brightness"), maximum > 0 ? qBound(0, qRound(current * 100.0 / maximum), 100) : -1},
+                   {QStringLiteral("brightnessLabel"), label}});
+}
+
+void PanelSession::setBrightness(int percent)
+{
+    if (!m_live || m_brightnessMaximum <= 0) {
+        return;
+    }
+    const auto key = QStringLiteral("brightness");
+    percent = qBound(1, percent, 100);
+    if (m_deviceChanges.contains(key)) {
+        m_queuedBrightness = percent;
+        return;
+    }
+    if (m_brightnessPath.isEmpty()) {
+        changeDevice(key, m_brightnessctl, {QStringLiteral("--class=backlight"), QStringLiteral("set"),
+                                            QString::number(percent) + u'%'});
+        return;
+    }
+    m_deviceChanges.insert(key);
+    auto message = QDBusMessage::createMethodCall(brightnessService, m_brightnessPath, brightnessInterface,
+                                                  QStringLiteral("SetBrightness"));
+    message << qMax(1, qRound(percent * m_brightnessMaximum / 100.0)) << uint(1);
+    auto *watcher = new QDBusPendingCallWatcher(QDBusConnection::sessionBus().asyncCall(message, 1200), this);
+    connect(watcher, &QDBusPendingCallWatcher::finished, this, [this, key](QDBusPendingCallWatcher *call) {
+        const QDBusPendingReply<> reply = *call;
+        call->deleteLater();
+        m_deviceChanges.remove(key);
+        if (reply.isError()) {
+            Q_EMIT actionFailed(tr("Ekran parlaklığı değiştirilemedi."));
+        }
+        if (m_queuedBrightness >= 0) {
+            const int queued = m_queuedBrightness;
+            m_queuedBrightness = -1;
+            setBrightness(queued);
+        } else {
+            refreshBrightness();
+        }
+    });
+}
+
+void PanelSession::setPowerProfile(const QString &profile)
+{
+    if (m_devices.value(QStringLiteral("powerProfiles")).toStringList().contains(profile)) {
+        changeDevice(QStringLiteral("power"), m_powerprofilesctl, {QStringLiteral("set"), profile});
+    }
+}
+
+void PanelSession::toggleDevice(const QString &device)
+{
+    if (device == u"wifi" && m_devices.value(QStringLiteral("wifiReady")).toBool()) {
+        changeDevice(device, m_nmcli, {QStringLiteral("radio"), QStringLiteral("wifi"),
+                     m_devices.value(QStringLiteral("wifiOn")).toBool() ? QStringLiteral("off") : QStringLiteral("on")});
+    } else if (device == u"bluetooth" && m_devices.value(QStringLiteral("bluetoothReady")).toBool()) {
+        changeDevice(device, m_bluetoothctl, {QStringLiteral("--timeout"), QStringLiteral("2"), QStringLiteral("power"),
+                     m_devices.value(QStringLiteral("bluetoothOn")).toBool() ? QStringLiteral("off") : QStringLiteral("on")});
+    } else if (device == u"microphone" && m_devices.value(QStringLiteral("micReady")).toBool()) {
+        changeDevice(device, m_wpctl, {QStringLiteral("set-mute"), source, QStringLiteral("toggle")});
+    }
+}
+
+void PanelSession::openPhone()
+{
+    if (m_live && (m_kdeConnect.isEmpty() || !QProcess::startDetached(m_kdeConnect, {}))) {
+        Q_EMIT actionFailed(tr("KDE Connect açılamadı."));
+    }
+}
+
+void PanelSession::refreshMedia()
+{
+    const auto bus = QDBusConnection::sessionBus();
+    if (!bus.isConnected() || m_mediaRefreshing) {
+        return;
+    }
+    m_mediaRefreshing = true;
+    const auto message = QDBusMessage::createMethodCall(QStringLiteral("org.freedesktop.DBus"),
+        QStringLiteral("/org/freedesktop/DBus"), QStringLiteral("org.freedesktop.DBus"),
+        QStringLiteral("ListNames"));
+    auto *listWatcher = new QDBusPendingCallWatcher(bus.asyncCall(message, 1200), this);
+    connect(listWatcher, &QDBusPendingCallWatcher::finished, this, [this, bus](QDBusPendingCallWatcher *call) {
+        const QDBusPendingReply<QStringList> list = *call;
+        call->deleteLater();
+        static const auto prefix = QStringLiteral("org.mpris.MediaPlayer2.");
+        QStringList services;
+        if (!list.isError()) {
+            for (const auto &name : list.value()) {
+                if (name.startsWith(prefix)) {
+                    services.append(name);
+                }
+            }
+        }
+        if (services.isEmpty()) {
+            m_mediaRefreshing = false;
+            m_player.clear();
+            if (!m_media.isEmpty()) {
+                m_media.clear();
+                Q_EMIT mediaChanged();
+            }
+            return;
+        }
+
+        // Discover playing players even while the previous player remains connected but paused.
+        struct MediaRefresh {
+            QMap<QString, QVariantMap> players;
+            qsizetype pending = 0;
+        };
+        const auto batch = std::make_shared<MediaRefresh>();
+        batch->pending = services.size();
+        for (const auto &service : services) {
+            auto message = QDBusMessage::createMethodCall(service, playerPath, propertiesInterface, QStringLiteral("GetAll"));
+            message << playerInterface;
+            auto *watcher = new QDBusPendingCallWatcher(bus.asyncCall(message, 1200), this);
+            connect(watcher, &QDBusPendingCallWatcher::finished, this,
+                    [this, batch, service](QDBusPendingCallWatcher *playerCall) {
+                const QDBusPendingReply<QVariantMap> reply = *playerCall;
+                playerCall->deleteLater();
+                if (!reply.isError()) {
+                    const auto properties = reply.value();
+                    const auto metadata = qdbus_cast<QVariantMap>(properties.value(QStringLiteral("Metadata")));
+                    const auto art = QUrl(metadata.value(QStringLiteral("mpris:artUrl")).toString());
+                    const auto position = properties.value(QStringLiteral("Position"));
+                    batch->players.insert(service, {
+                        {QStringLiteral("available"), true},
+                        {QStringLiteral("player"), service.section(u'.', 3, 3)},
+                        {QStringLiteral("title"), metadata.value(QStringLiteral("xesam:title")).toString()},
+                        {QStringLiteral("artist"), metadata.value(QStringLiteral("xesam:artist")).toStringList().join(QStringLiteral(", "))},
+                        {QStringLiteral("album"), metadata.value(QStringLiteral("xesam:album")).toString()},
+                        {QStringLiteral("artwork"), art.isLocalFile() && QFileInfo(art.toLocalFile()).isFile() ? art : QUrl()},
+                        {"cover", art.isLocalFile() || art.scheme() == u"https" ? art : QUrl()},
+                        {QStringLiteral("duration"), metadata.value(QStringLiteral("mpris:length")).toLongLong() / 1000},
+                        {"canSeek", properties.value("CanSeek").toBool()},
+                        {"trackPath", metadata.value("mpris:trackid").value<QDBusObjectPath>().path()},
+                        {QStringLiteral("position"), position.isValid() ? position.toLongLong() / 1000 : -1},
+                        {QStringLiteral("sampledAt"), position.isValid() ? QDateTime::currentMSecsSinceEpoch() : 0},
+                        {QStringLiteral("rate"), properties.value(QStringLiteral("Rate"), 1.0)},
+                        {QStringLiteral("playing"), properties.value(QStringLiteral("PlaybackStatus")).toString() == u"Playing"},
+                        {QStringLiteral("playable"), properties.value(QStringLiteral("CanPlay")).toBool()},
+                        {QStringLiteral("pausable"), properties.value(QStringLiteral("CanPause")).toBool()},
+                        {QStringLiteral("previous"), properties.value(QStringLiteral("CanGoPrevious")).toBool()},
+                        {QStringLiteral("next"), properties.value(QStringLiteral("CanGoNext")).toBool()},
+                    });
+                }
+                if (--batch->pending > 0) {
+                    return;
+                }
+                m_mediaRefreshing = false;
+                auto chosen = batch->players.constFind(m_player);
+                if (chosen == batch->players.cend() || !chosen.value().value(QStringLiteral("playing")).toBool()) {
+                    for (auto player = batch->players.cbegin(); player != batch->players.cend(); ++player) {
+                        if (chosen == batch->players.cend() || player.value().value(QStringLiteral("playing")).toBool()) {
+                            chosen = player;
+                        }
+                        if (chosen.value().value(QStringLiteral("playing")).toBool()) {
+                            break;
+                        }
+                    }
+                }
+                m_player = chosen == batch->players.cend() ? QString() : chosen.key();
+                const auto state = chosen == batch->players.cend() ? QVariantMap() : chosen.value();
+                if (state != m_media) {
+                    m_media = state;
+                    Q_EMIT mediaChanged();
+                }
+            });
+        }
+    });
+}
+
+void PanelSession::seekMedia(qint64 milliseconds)
+{
+    const QString path = m_media.value("trackPath").toString();
+    if (!m_media.value("canSeek").toBool() || path.isEmpty() || m_player.isEmpty())
+        return;
+    auto message = QDBusMessage::createMethodCall(m_player, playerPath, playerInterface, "SetPosition");
+    message << QVariant::fromValue(QDBusObjectPath(path))
+            << qBound<qint64>(0, milliseconds, m_media.value("duration").toLongLong()) * 1000;
+    auto *watch = new QDBusPendingCallWatcher(QDBusConnection::sessionBus().asyncCall(message, 1200), this);
+    connect(watch, &QDBusPendingCallWatcher::finished, this, [this, watch] {
+        if (watch->isError()) Q_EMIT actionFailed(tr("Oynatma konumu değiştirilemedi."));
+        watch->deleteLater();
+        refreshMedia();
+    });
+}
+
+void PanelSession::mediaCommand(const QString &command)
+{
+    if (m_player.isEmpty() || (command != u"Previous" && command != u"PlayPause" && command != u"Next")) {
+        return;
+    }
+    const auto message = QDBusMessage::createMethodCall(m_player, playerPath, playerInterface, command);
+    auto *watcher = new QDBusPendingCallWatcher(QDBusConnection::sessionBus().asyncCall(message, 1200), this);
+    connect(watcher, &QDBusPendingCallWatcher::finished, this, [this](QDBusPendingCallWatcher *call) {
+        const QDBusPendingReply<> reply = *call;
+        call->deleteLater();
+        if (reply.isError()) {
+            Q_EMIT actionFailed(tr("Medya oynatıcısı yanıt vermedi."));
+        }
+        refreshMedia();
+    });
+}
+
+void PanelSession::notifyTimer()
+{
+    if (!m_live) {
+        return;
+    }
+    auto message = QDBusMessage::createMethodCall(QStringLiteral("org.freedesktop.Notifications"),
+        QStringLiteral("/org/freedesktop/Notifications"), QStringLiteral("org.freedesktop.Notifications"),
+        QStringLiteral("Notify"));
+    message << QStringLiteral("Prizma") << uint(0) << QStringLiteral("chronometer")
+            << tr("Odak süresi doldu") << QString() << QStringList() << QVariantMap() << 5000;
+    QDBusConnection::sessionBus().asyncCall(message, 1200);
+}
+
+void PanelSession::refreshMemoryApps()
+{
+    if (m_memoryScanning)
+        return;
+    m_memoryScanning = true;
+    auto *watcher = new QFutureWatcher<QVariantList>(this);
+    connect(watcher, &QFutureWatcher<QVariantList>::finished, this, [this, watcher] {
+        m_memoryApps = watcher->result();
+        m_memoryScanning = false;
+        watcher->deleteLater();
+        Q_EMIT memoryAppsChanged();
+    });
+    watcher->setFuture(QtConcurrent::run([] { return SystemReadings().applicationMemory(); }));
+}

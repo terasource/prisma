@@ -1,0 +1,237 @@
+# Prizma geliştirme kaydı
+
+Kurulumsuz önizleme ve test komutları için [başlangıç kılavuzu](README.md).
+
+Bu tablo 30 maddelik kapsamı takip eder. **Kodda**: uygulandı, fakat gerçek KDE/Wayland oturumu doğrulaması ayrıca gerekir. **Kısmi**: çalışan bir parça var, kalan kapsam yazılı. **Açık**: henüz tamamlanmadı.
+
+| # | Özellik | Durum | Kapsam / kalan |
+|---|---|---|---|
+| 1 | Devam et | Kodda | Son dosya, son açık görev ve isteğe bağlı canlı sekme kontrolü. Yalnızca tek ve açıkça bağlı profilin URL’leri eşleşir; ilgisiz, gizli ve belirsiz sekmeler gösterilmez. |
+| 2 | Profil değişimini geri al | Kodda | Oturum içinde önceki canlı pencerelerin geometrisini geri getirir; yeni açılan pencereleri kapatmaz. |
+| 3 | Açmadan önce önizle | Kodda | Profil menüsünde ayrı, değişiklik yapmayan KWin önizlemesi. |
+| 4 | Seçerek geri yükle | Kodda | Tarayıcı önizlemesinden yalnız işaretlenen sekmeler açılır; pencere düzeni uygulanmaz. |
+| 5 | Proje modları | Kodda | Bir projeye birden fazla adlandırılmış mod, profil ve ekran başına widget yerleşimi. |
+| 6 | Tek ekrana uyarla | Kodda | İsteğe bağlı otomatik kural yalnızca açık ve kesin eşleşen pencereleri mevcut sanal masaüstlerine yerleştirir; yeterli masaüstü yoksa dokunmaz. |
+| 7 | Proje rafı | Kodda | Proje yollarına göre ayrılan dosyalar, linkler, kısa notlar, yalnızca kopyalanabilen komutlar. |
+| 8 | Profil geçmişi | Kodda | Son sekiz değişiklik, tarih ve yeniden uygulama. |
+| 9 | Pencere arama | Kodda | Birden çok terim, alan filtreleri, tırnaklar ve klavye seçimi. |
+| 10 | Bağlamsal sabitlemeler | Kodda | Sağ tıkla projeye özel ek sabitleme, genel sabitlemeler korunur. |
+| 11 | Dock taşması | Kodda | Aktif pencere ve sabitlenenler öncelikli; geri kalanlar taşma menüsünde. |
+| 12 | Hızlı taşıma | Kodda | Sağ tık / Shift+F10 ile monitör, sanal masaüstü ve ekran yarısı. |
+| 13 | Tam ekranda gizle | Kodda | İsteğe bağlı her ekranda ayrı dock; yalnızca tam ekran pencerenin bulunduğu ekranın dock’u ve rezerve alanı gizlenir. Canlı Wayland doğrulaması gerekli. |
+| 14 | Geçici pencere grubu | Kodda | Görünür masaüstlerindeki seçilmiş en fazla sekiz pencereyi topluca öne alır. |
+| 15 | Görünüm deneme alanı | Kodda | Yan yana köşe, şeffaflık, gölge ve kenar denemesi; cam bulanıklığı ve widget boşluğu da ayrı ayar. Bulanıklık örneği KWin çıktısının canlı önizlemesi değildir. |
+| 16 | Dikkat isteyen işler | Kodda | AI, yerel derleme/test ve OBS durumlarını Bugün kartında toplar. Tamamlanan AI işleri varsayılan olarak masaüstü bildirimi çıkarmaz. |
+| 17 | Kaynağa dön | Kodda | AI durumundan mevcut oturum yönlendirmesi kullanılır; gerçek sağlayıcıyla duman testi gerekli. |
+| 18 | Proje bazlı token özeti | Kodda | Yerel Codex/Claude kullanımı çalışma dizini ve oturuma göre; eşleşmeyenler ayrı. |
+| 19 | Derleme/test kartı | Kodda | Son derleme ve son test ayrı kartlar, süreler ve günlüklerle gösterilir. |
+| 20 | Sessiz odak | Kodda | Sayaç başlatıldığı projeyi gösterir; seçilen AI olayları dışında AI bildirimleri bastırılabilir. |
+| 21 | Pano özel modu | Kodda | Geçmiş toplamayı durdurur, Prizma geçmişini temizler, süre sınırı sunar. Sistem panosunu silmez. |
+| 22 | Sunum modu | Kodda | Prizma’da hassas görünümleri kapatır ve seçili isteğe bağlı panel widget’larını bırakır. Prizma dışındaki uygulamaları gizlemez. |
+| 23 | Komut paleti | Kodda | Pencere, profil, odak ve ses komutları. |
+| 24 | Entegrasyon teşhisi | Kodda | KWin ve OBS bağlantı durumu, tarayıcı manifesti ve yerel dinleyici, Kate D-Bus eklenti kontrolü. Yerel dinleyicinin varlığı tarayıcının yanıt verdiğini kanıtlamaz. |
+| 25 | Geri yükleme raporu | Kodda | Pencere bazlı sonuçlar; yerleştirilemeyen ve kimliği kesin olan canlı pencereyi tek başına tekrar dener. |
+| 26 | Hafif mod ve ölçüm | Kodda | Hafif görünüm ve isteğe bağlı işlemci/kare aralığı günlüğü; gerçek KDE karşılaştırma sonuçları kaydedilmedi. |
+| 27 | Güvenli açılış | Kodda | Tamamlanmamış başlangıçtan sonra sade moda geçer; `--normal-mode` normal görünümü yeniden dener. |
+| 28 | Kurallar | Kodda | Ayrı kural modülü; ikinci ekran takıldığında bağlı profili önerir, tek ekrana dönüldüğünde isteğe bağlı uyarlama yapar. Genel kural düzenleyicisi yok. |
+| 29 | Modüler widget arayüzü | Kodda | Sayaç, AI adası ve kenar widget’ları ortak yüzeyi; kenar widget’ları ortak yerleşim sözleşmesini kullanır. Harici eklenti yüklenmez. |
+| 30 | Profil dışa aktarma | Kodda | Geometri, uygulama kimliği ve izin verilen sayısal görünüm ayarları aktarılır; başlık, dosya yolu, site yok. |
+
+## Deneme
+
+Dock penceresi dışına açılan taşma ve sağ tık menüleri için Qt 6.8+ gerekir.
+
+- Güncel değişiklikleri ayrı bir dizinde derle: `cmake -S . -B /tmp/prizma-build -G Ninja` ve `cmake --build /tmp/prizma-build`.
+- Otomatik testler: `ctest --test-dir /tmp/prizma-build --output-on-failure` ve `node --test tests/*.test.js`.
+- Test sonucunu karta düşürmek için: `python3 integration/prizma_build_status.py test -- ctest --test-dir /tmp/prizma-build`.
+- Kurtarma: normal Prizma sürecini kapattıktan sonra `prizma-preview --safe-mode` ile başlat. Başlangıç ilk 15 saniye içinde tamamlanamazsa sonraki yerel açılışta sade mod kullanılır; `--normal-mode` ile normal açılış yeniden denenir. Bu geçici bayrak kayıtlı görünüm tercihlerini değiştirmez.
+- Performans: `prizma-preview --perf-log` beş saniyede bir işlem CPU yüzdesini ve panel kare aralığını yazar. Normal ve hafif görünümü aynı ekran/yenileme hızında, önce 30 saniye boşta, sonra 30 saniye aynı hover dizisiyle kıyasla. Kare aralığı GPU çizim süresi değildir ve panel boşta kare üretmeyebilir.
+
+
+## Canlı KDE/Wayland doğrulaması
+
+Otomatik testler gerçek oturumda monitör takıp çıkarmaz veya tarayıcı sekmesi açmaz. Paket kurmadan önce sırayla kontrol et:
+
+1. Aynı projeye iki mod bağla; pencereleri düzenle, profil değiştir ve geri al. Sonra her modun widget yerleşiminin ayrı kaldığını kontrol et.
+2. İki monitörde bir düzen kaydet; elde yeterli sanal masaüstü varken uyarlamayı açıp dış ekranı çıkar. Yeni uygulama açılmamalı. Sonra dış ekranı yeniden tak; öneri çıkmalı, düzen kendiliğinden uygulanmamalı.
+3. Bir ekranda tam ekran pencere aç/kapat; dock ve rezerve edilen ekran boşluğu birlikte kaybolup dönmeli. Taşıma ve gruplamayı gerçek pencerelerde dene.
+4. Tarayıcılı projeyi profile bağla ve Bugün kartında sekmeleri isteğe bağlı kontrol et. Sonra Sunum moduna gir; kartın, pencere başlıklarının ve pano önizlemelerinin kaybolduğunu doğrula.
+5. Odak sırasında onay ve tamamlanma tercihlerini ayrı ayrı değiştir; bildirim geçmişinin tutulduğunu kontrol et.
+
+## Bu sürümde doğrulananlar
+
+- Derleme başarılı. 8 CTest, 22 JavaScript, 32 QML arayüz ve 5 tarayıcı köprüsü / prompt kancası testi geçti.
+- Sekiz normal panel ve bir güvenli mod ekran görüntüsü üretildi; performans örneği terminale yazıldı.
+- Ayrı KWin/Wayland oturumunda iki sanal çıkışta iki dock açıldı. Bir çıkıştaki tam ekran deneme penceresi yalnızca o çıkışın dock’unu ve ayrılan alanını gizledi; pencere kapanınca aynı çıkışın dock’u geri geldi.
+- Prizma kullanıcının çalışan oturumuna kurulmadı ve mevcut oturumu yeniden başlatılmadı. Fiziksel monitör çıkarma ve gerçek tarayıcı/Kate/OBS ile uçtan uca doğrulama bu kontrollerin dışında.
+
+## İkinci tur: sertleştirme ve tekrar edilebilir testler
+
+- **#1 / #24:** İsteğe bağlı sekme kontrolü her tarayıcının yanıtını ayrı gösterir, sonucu 60 saniye sonra geçersiz sayar ve eksik sonuçtan Tanı ekranına geçiş verir. Açık adres ve pencere başlığı kullanıcı arayüzüne yazılmaz. Canlı tarayıcıya dokunmadan sahte yerel soketle test edilir.
+- **#7 / #21 / #22:** Proje rafı veri biçimi doğrulanır; tıklanabilen linkler kimlik bilgisi içermeyen HTTP(S) ile sınırlıdır, komutlar yalnızca kopyalanır. Süresi dolmuş pano girdileri zamanlayıcı gecikse bile gizlenir. Sunum sırasında raf ve pano arayüzüyle birlikte hassas işlemler de engellenir.
+- **#11 / #13:** Taşma menüsü klavyeyle açılır ve erişilebilir adlar taşır. `tests/kwin_dock_smoke.py` ayrı iki çıkışlı KWin’de yalnızca hedef dock’un ayrılan alanını bırakıp kapanış sonrası geri aldığını sınar.
+- **#16 / #18 / #20:** Bildirim politikası geçmişi önce kaydeder; sessiz odak ve kartta toplama olayları silmez. Aşırı uzun AI günlük satırları parçalanarak yanlış kayıt olarak işlenmez.
+- **#25:** Rapor, bulunamayan veya ekranı eksik pencere için yazma yapmadan yeniden önizleme sunar. Tek pencere denemesinde kesin kimlik koşulu korunur.
+- **#27:** `tests/kwin_recovery_smoke.py` kesilmiş başlangıç, otomatik güvenli mod ve sağlıklı normal yeniden başlatmanın işaretçiyi silmesini ayrı KWin oturumunda sınar.
+- **#28:** Görünüm altında **Ekran kuralları** sayfası var. Yeni ekran için belirli bir profil seçilebilir; seçili profil silinirse rastgele profile düşmez. Öneriye tıklamak önizlemeyi açar, düzeni uygulamaz.
+- **#30:** JSON içe aktarımı şema doğrulaması, salt okunur önizleme ve ayrı kaydetme adımı kullanır. Kayıt mevcut profili değiştirmez ve uygulama başlatmaz. İçe aktarılan görünüm sadece önce **Dene**, ardından **Uygula** ile kalıcı olur.
+- **Arayüz:** Yeni proje, pano, odak, tanı ve profil ekranlarındaki İngilizce metinler tamamlandı; yeni etiketler için regresyon testi var.
+- **Doğrulama:** `bash scripts/verify-local.sh [build-directory]` derleme, test, görüntü ve geçici paket hazırlığını çalıştırır. `PRIZMA_VERIFY_KWIN=1` eklenince yalıtılmış dock, başlangıç kurtarma ve native profil testleri de çalışır. Native profil testi iki sanal ekranda taşıma, salt okunur önizleme, uygulama ve geri alma adımlarını doğrular.
+
+## Üçüncü tur: farklı ekranlar ve proje sınırları
+
+- **#6 / #30:** Taşınabilir bir profildeki kayıtlı monitörleri canlı çıkışlarla elle eşleştirme eklendi. Önce önizlenir; onaydan sonra yalnızca önizlemede eşleşmiş, hâlâ açık pencereler taşınır. Uygulama başlatılmaz ve tarayıcı oturumu açılmaz. Hedef monitör değişmişse önceki plan geçersizdir.
+- **#5:** Aynı ekrandaki Kodla ve Debug modlarının widget yerleşimlerini ayrı tuttuğu klavye üzerinden test edildi.
+- **#19:** Derleme ve test sonuçları proje dizinine göre ayrılır; aynı isimde iki ayrı projenin sonuçları karışmaz. Proje açıkken başka bir projenin genel sonucuna düşülmez. Git projesinde kök otomatik bulunur; Git olmayan projede alt dizinden çalıştırırken `prizma-build-status --project-root /proje/dizini test -- …` kullan.
+- **#16 / #24:** OBS paneli kimlik doğrulama hatasını, desteklenmeyen sürümü, zaman aşımını ve bağlantının kapanmasını ayırır. Çıkış durumu bilinmeden ve istek beklerken kayıt/yayın düğmeleri tekrar komut göndermez. Testler sahte yerel sunucu kullanır; gerçek OBS’ye bağlanmaz.
+- **Paket:** Doğrulama betiği uygulama, tarayıcı köprüsü, prompt kancası ve panel eklentisini yalnızca geçici bir dizine kurup dosyalarını kontrol eder.
+
+### Sonraki çalışma sırası
+
+1. İçe aktarılan farklı ekran düzeninde ölçek/konum farkları ve uyarlamanın sürmesi için ek sınır durumları. Yerel sanal KWin smoke komutunu kullan; bekleyen bir test işi varsa yeniden başlatmadan önce sonucunu kontrol et.
+2. Farklı gerçek tarayıcı sürümleri, özgün OBS kurulumu ve fiziksel monitör tak/çıkar hâlâ gerçek kullanıcı oturumunda doğrulanmadı. Gece boyunca sahte yerel sağlayıcıları ve sanal KWin’i kullan; gerçek oturumu, kişisel tarayıcı verisini veya yayın ayarlarını değiştirme.
+3. İstenirse bir sonraki bağımsız kullanılabilirlik dilimi: sekme ve build durumu için klavye/erişilebilir ad testleri ya da ekran bazında geniş–dar düzen davranışı. Özellik sayısını artırmak yerine mevcut 30 akışın hatalarını ve eksik doğrulamalarını kapat.
+
+### Son doğrulama (15 Aralık, 01:22 Türkiye saati)
+
+`PRIZMA_VERIFY_KWIN=1 bash scripts/verify-local.sh` paketi tamamlandı: 11 CTest, 25 JavaScript, 35 arayüz ve 6 Python testi geçti; geçici paket dosyaları kontrol edildi. Üç yalıtılmış KWin senaryosu geçti: ekran başına dock, yarıda kesilen açılışın kurtarılması ve native pencere düzeni. Native düzen testi, iki sanal ekrandan biri gerçekten kapatıldıktan sonra aynı iki pencerenin yeni pencere açılmadan kalan ekranda ayrı sanal masaüstlerine yerleştiğini de doğruladı. Gerçek kullanıcı oturumu ve fiziksel monitörler değiştirilmedi.
+
+## Dördüncü tur: kesirli ölçek ve kapatılan ekran
+
+- **#3 / #30:** Monitör eşleştirme önizlemesi artık hedef ekranın kimliğini, konumunu, boyutunu, ölçeğini ve eşleşen pencerenin kullanılabilir alanını doğrular. Bunlar onaydan önce değişirse eski plan uygulanmaz, yanıltıcı rapor temizlenir ve yeniden önizleme istenir.
+- **#6 / #25:** Farklı ölçekli iki sanal ekranla yapılan test, ikinci masaüstüne alınan pencerenin yeni boyutu alamadığını ortaya çıkardı. Önce yeni boyut gönderilir, sonra pencere masaüstüne taşınır. Kalan ekran %125 ölçeğe ayarlıyken iki pencerenin kimliği, boyutu ve farklı masaüstleri doğrulandı.
+- **#30:** Kesirli Wayland koordinatları yüzünden JSON dışa aktarımı artık reddedilmez; geometriler taşınabilir dosyada en yakın mantıksal piksele yuvarlanır. Yerel profil ve içe aktarmadaki katı doğrulama değişmez.
+- **Sıradaki dilim:** Bugün kartında sekme kontrolü ve derleme/test sonucunun dar panelde, klavye ve erişilebilir adlarla kullanımı. Gerçek tarayıcı ve fiziksel monitör testi hâlâ yapılmadı.
+- **Doğrulama (15 Aralık, 02:08 Türkiye saati):** `PRIZMA_VERIFY_KWIN=1 bash scripts/verify-local.sh` başarıyla tamamlandı. 11 CTest, 26 JavaScript, 35 arayüz ve 6 Python testi ile üç yalıtılmış KWin senaryosu geçti. Yalnızca geçici paket dizinine kurulum yapıldı.
+
+## Beşinci tur: Bugün kartı, dar panel ve klavye
+
+- **#1 / #24:** Sekme kontrolü klavye odağını kaybetmez; kontrol sürerken ikinci istek gönderilmez. Kısmi sonuçta Tab ile Tarayıcı tanısına, Enter ile Tanı ekranına geçilir. Dar panelde düğmeler alt alta gelir ve odaklanan eylem görünür alana kayar. Ekran okuyucusu kontrol durumunu ve sonucu düğme açıklamasından okuyabilir.
+- **#16 / #19:** Test ve derleme kartı sonuçla birlikte çıkış kodunu erişilebilir açıklamasında bildirir ve Enter ile logu açar. Log açılamazsa Bugün içinde görünür uyarı verir; başarılı denemede uyarı kalkar.
+- **Doğrulama (15 Aralık, 02:58 Türkiye saati):** 312 piksel genişliğinde ekran görüntüsü incelendi. Üç yeni arayüz testi dar yerleşimi, gerçek klavye olaylarını, erişilebilir metni, log hatasını ve eski proje sonucunun temizlenmesini sınar. Tam pakette 11 CTest, 26 JavaScript, 38 arayüz, 6 Python ve üç yalıtılmış KWin senaryosu geçti.
+- **Sıradaki dilim:** Tarayıcı uzantısının yerel köprü üzerinden eski/eksik/yanıt vermeyen sağlayıcılarla davranışını tamamen sahte verilerle uçtan uca sınamak. Canlı tarayıcı, gerçek OBS ve fiziksel ekranları değiştirme.
+
+## Altıncı tur: tarayıcı uzantısı ve yerel köprü
+
+- **#1 / #24:** Uzantı, geçerli HTTP(S) sekmelerini yerel köprüye göndermeden önce ayırır. Gizli pencereler, yerel dosyalar, tarayıcı ayarları ve kimlik bilgisi içeren URL’ler aktarılmaz. Yeni adres yüklenirken eski sayfanın başlığı yeni adrese eklenmez.
+- **Doğrulama:** İki entegrasyon testi gerçek uzantı kodunu ve gerçek yerel köprü sürecini, sentetik Chrome/Firefox API’leriyle birlikte çalıştırır. Açıkça istek gelmeden sekme okunmadığını, yanıt gelmezse işlemin sınırlandırıldığını, geç yanıtın bir sonraki isteğe karışmadığını ve hata sonrasında yeni sonucun alınabildiğini doğrular.
+- **Doğrulama (15 Aralık, 04:15 Türkiye saati):** 11 CTest, 28 JavaScript, 38 arayüz, 6 Python ve üç yalıtılmış KWin senaryosu geçti. Geçici paketteki iki uzantı kopyası güncel kaynakla aynı. Gerçek tarayıcı profili ve kurulu uzantı değiştirilmedi.
+- **Sıradaki dilim:** Normal ve hafif görünüm için aynı yalıtılmış senaryoda tekrar edilebilir performans ölçümünü iyileştir. Boşta ve standart gezdirme koşullarını ayır; kare yoksa bunu gecikme ölçümü gibi sunma.
+
+## Yedinci tur: tekrar edilebilir performans ölçümü
+
+- **#26:** `python3 scripts/compare-panel-performance.py /ayrı/derleme/prizma-preview` normal ve hafif görünümü aynı yazılımsal Qt ortamında ölçer. Her çalışmada 1,25 saniye ısınmadan sonra 5 saniye boşta ve 5 saniye sabit imleç hareketi uygulanır. Sadece test penceresindeki gerçek QML düğmesine olay gönderilir; masaüstü imleci hareket etmez.
+- **#26:** `--perf-log` kareler arası örnek sayısını da bildirir. Hiç kare yoksa ya da art arda iki kare ölçülmediyse aralık için `n/a` yazılır; karşılaştırmanın JSON çıktısında değer `null` olur. Süre GPU çizim süresi veya masaüstü gecikmesi değildir.
+- **Örnek (15 Aralık, 05:07 Türkiye saati):** Boşta iki görünüm de kare üretmedi. Standart imleç hareketinde ikisi de 313 kare üretti; p95 aralık 16,71 ms / 16,67 ms ve işlem CPU’su %3,97 / %3,20 (normal / hafif). Bu tek yalıtılmış ölçümden gerçek KDE’de bir hızlanma sonucu çıkarılmaz.
+- **Doğrulama:** `PRIZMA_VERIFY_PERF=1 PRIZMA_VERIFY_KWIN=1 bash scripts/verify-local.sh` başarıyla tamamlandı: 11 CTest, 28 JavaScript, 38 arayüz ve 6 Python testi, üç yalıtılmış KWin senaryosu ve iki görünümlü performans ölçümü. Ölçüm sonucu geçici doğrulama dizininde `performance.json` olarak saklanır.
+- **Sıradaki dilim:** Dock taşma ve sağ tık menülerinde klavyeyle açma, Escape sonrası odak ve dar panelde pencere arama regresyonlarını tamamla.
+
+## Sekizinci tur: dock ve pencere menülerinde klavye odağı
+
+- **#9 / #12 / #14:** Dar pencere aramasında Shift+F10 eylemleri açar; oklar seçim yapar, Enter işlemi tetikler. Escape arama filtresini temizlemeden sonucu ve odağı geri getirir. Sayısal Enter da pencere seçimini çalıştırır.
+- **#10 / #11 / #13:** Dock, Wayland’de odak isteği olmadan klavyeyi almaz. Odaklandığında taşma düğmesi Enter ile açılır, oklarla geçilir; Shift+F10 veya Menü tuşu projeye sabitleme menüsünü açar. Escape taşma düğmesine döner. Tam ekran dock’u gizlerken açık menüler de kapanır.
+- **Doğrulama (15 Aralık, 06:01 Türkiye saati):** İki yeni Qt klavye testi dar pencere araması (312 px), taşma menüsü (230 px), seçim, açma ve geri odağı sınadı. Yalıtılmış KWin ayrıca dock’un isteğe bağlı klavye odağı bildirdiğini ve iki ekranda tam ekran davranışının korunduğunu doğruladı. Toplam 11 CTest, 28 JavaScript, 40 arayüz, 6 Python, üç KWin senaryosu ve performans karşılaştırması geçti. Gerçek masaüstü değişmedi.
+- **Sıradaki dilim:** Görünüm deneme alanında bulanıklığın neyi değiştirdiğini örnek bir arka plan üstünde, canlı paneli veya kişisel duvar kâğıdını değiştirmeden görünür kıl.
+
+## Dokuzuncu tur: görünüm deneme alanı
+
+- **#15:** Mevcut ve deneme görünümü aynı sentetik desenin üzerinde yan yana. Bulanık/keskin örnek yazılımsal çizimde de görünür; kişisel duvar kâğıdı okunmaz, KWin’in gerçek bulanıklığı simüle edilir.
+- **#15:** Deneme açıkken renk profili ve bulanıklık yalnızca deneme kartını değiştirir. **Vazgeç** kaydetmez, **Uygula** kalıcı yapar. Sade ayar seçilmiş deneme renk profilini bozmaz.
+- **Doğrulama (15 Aralık, 07:07 Türkiye saati):** 400 piksel genişlikte örnek görüntü incelendi. Yeni testler blur seçiminin canlı panelden ayrı kaldığını ve profilin açık onayla saklandığını sınar. Tam pakette 11 CTest, 28 JavaScript, 42 arayüz, 6 Python, üç yalıtılmış KWin senaryosu ve iki görünümlü performans ölçümü geçti.
+- **Sıradaki dilim:** AI tamamlanma kartından doğru oturuma dönüşü, aynı adlı iki iş ve kapanmış oturum gibi senaryolarla sahte sağlayıcı üzerinden doğrula; canlı AI oturumlarına dokunma. Son planlı çalışmada çalıştırma ve kalan gerçek donanım/doğrulama adımlarını toparla.
+
+## Onuncu tur: tamamlanan AI işinden oturuma dönüş
+
+- **#16 / #17:** Bugün’deki AI kartı proje adını ve oturum kimliğinin son sekiz hanesini gösterir. Aynı adlı iki iş ayırt edilir; tıklama/Enter tam oturum kimliğini kullanır. Hedef açılamazsa Bugün açık kalır ve hata gösterilir.
+- **#17:** Doğru canlı Konsole sekmesi seçildiyse, KWin ön plana alma isteğini kabul etmese bile ikinci bir terminalde yeniden başlatılmaz. Başlığı aynı olan iki Konsole penceresi güvenle ayırt edilemiyorsa pencere değiştirilmez.
+- **Doğrulama (15 Aralık, 07:58 Türkiye saati):** Sahte sağlayıcıyla aynı adlı iki iş ve açılamayan oturum; KWin betiğiyle aynı başlıklı pencereler sınandı. Tam pakette 11 CTest, 28 JavaScript, 43 arayüz, 6 Python testi, üç yalıtılmış KWin ve performans karşılaştırması geçti. Gerçek AI oturumları açılmadı.
+- **Son planlı dilim:** Kurulum yapmadan önizleme ve regresyon koşullarını tek bir başlangıç kılavuzunda toparla. Fiziksel ekran, gerçek Chrome/Chromium/Firefox, Kate/OBS ve AI sağlayıcısı kontrollerini ayrı göster.
+
+## Son teslim: 15 Aralık sabahı
+
+30 maddenin ilk sürümü proje kaynaklarında. [README.md](README.md), ayrı derleme, kurulumsuz ekran görüntüsü, testler ve henüz gerçek ortamda doğrulanmayan entegrasyonlar için başlangıç noktası. `scripts/preview-local.sh` yeni bir ev/ayar dizini ve oturum veri yolu kullanır; çalışan paneli değiştirmez.
+
+Temiz derlemede 11 CTest, 28 JavaScript, 43 Qt arayüz ve 6 Python testi (88 toplam), üç yalıtılmış KWin senaryosu ve iki görünümlü performans ölçümü geçti. Temiz derlemeden hem Bugün hem güvenli görünüm PNG’si üretildi. Çalışan Prizma, tarayıcı uzantısı, otomatik başlatma ayarı veya gerçek masaüstü değiştirilmedi. Fiziksel monitör ile canlı tarayıcı, Kate, OBS ve AI oturumu doğrulamaları ayrı kaldı.
+
+## İkinci geliştirme turu: 15 Aralık, 10:04 sonrası
+
+- **#7 Proje rafı:** İsim ve içerik/yol araması aktif projenin rafıyla sınırlı. Proje veya raf değiştiğinde sorgu temizlenir; sunum modunda arama gizlenir ve raf okunmaz.
+- **#15 Görünüm denemesi:** Mevcut ve deneme kartında örnek widget’lar ayrı ayrı gerçek boşluk farkını gösterir. Deneme sürgüsü örneğin yanında durur; yalnızca Uygula ayarı kaydeder.
+- **#25 Pencere raporu:** Tümü ve Sorunlar sayaçlı görünümlerle ayrılır. Filtre açıkken yeniden deneme özgün rapor satırını kullanır; yanlış pencereye uygulanmaz. Sorun kalmadığında ayrı durum gösterilir. Dar ekran görünümü kontrol edildi.
+- **#28 Ekran kuralları:** Ekran değişikliklerinin durulması beklenir. Geçici sıfır ekran ve tak-çıkar dalgalanması düzeni değiştirmez. Bağlantı kesilirken aktif profil değişirse yeni profile uyarlama uygulanmaz. Silinmiş seçili profil için rastgele geri dönüş yapılmaz.
+- **Sıradaki dilim:** Profil geçmişinde sürümleri salt okunur karşılaştırma (#8) ya da proje ve oturum odaklı kullanım görünümünü derinleştirme (#18).
+- **Doğrulama:** 11 CTest, 29 JavaScript, 47 Qt arayüz, 6 Python testi; üç yalıtılmış KWin senaryosu, geçici paket ve performans karşılaştırması geçti. 360 piksel genişliğinde rapor görsel olarak da incelendi. Çalışan panel, fiziksel ekranlar ve gerçek tarayıcı oturumu değiştirilmedi.
+
+## Devam çalışması: profil geçmişi ve kullanım
+
+- **#8 Profil geçmişi:** Profil satırından doğrudan geçmişe açılabiliyor. Sürümlerin tarih, pencere ve monitör sayısı listeleniyor; önizleme güncel kayıtla seçili sürümü karşılaştırıyor. Önizleme pencereleri taşımıyor.
+- **#8 Profil geçmişi:** Uygulama artık liste sırasıyla değil, seçilen kaydın içeriğinden üretilen sabit kimlikle yapılıyor. Araya yeni sürüm girse de seçilen eski kayıt uygulanıyor; silinmiş sürümün yerine başka sürüm açılmıyor.
+- **#18 Yerel kullanım:** Proje adı veya oturum sağlayıcısı/kısa kimliğiyle arama yapılabiliyor. Eşleşen oturumlar açılıyor, gösterilen proje toplamı filtre yüzünden değişmiyor. API görünümüne geçince yerel arama metni temizleniyor.
+- **Doğrulama:** 11 CTest, 29 JavaScript, 49 Qt arayüz ve 6 Python testi geçti. Üç yalıtılmış KWin senaryosu geçti; geçmiş testinde araya daha yeni sürüm eklendiğinde doğru pencere düzeni geri geldi, seçili kayıt silinince işlem reddedildi. Performans karşılaştırması ve geçici paket doğrulandı; çalışan Prizma'ya dokunulmadı.
+
+## Sıralı geliştirme: önizleme güvenliği, geçmiş farkı, gerçek uygulamalar
+
+1. **#3 / #8:** Normal profil ve geçmiş sürümü önizlemesi, uygulanmadan hemen önce yeniden karşılaştırılır. Eşleşen pencere kapanmış, aynı adlı başka pencere gelmiş, hedef ekran/ölçek veya çalışma alanı değişmişse eski plan hiçbir pencereyi açmadan ya da taşımadan reddedilir. Yeni önizleme ayrı bir kullanıcı adımıdır. Profil kaydı değişirse eski önizleme kullanılamaz.
+2. **#8:** Kayıt farkları sekmesi, seçili eski kayıttan güncel kayda ekleme, çıkarma, monitör değişimi ve yerleşim değişimini listeler. Önce pencere kimliği, sonra tekil uygulama/başlık eşleşmesi kullanılır; belirsiz kalanlar ayrı gösterilir.
+3. **#17 / #24:** Gerçek Chrome ve Firefox uzantıları yerel test sekmesini köprüye döndürdü. Kate eklentisi yalnızca deneme dosyasını listeledi. Prizma gerçek OBS’ye kimlik doğrulayıp kayıt/yayın kapalı durumunu okudu; çıktı başlatılmadı. Gerçek Konsole iki deneme sekmesi arasından doğru kimliktekini seçti. Bunlar geçici profiller ve dış bağlantısı olmayan ağda yapıldı; kurulu panel ve kişisel oturumlar değişmedi.
+4. **Ayrı kalan:** Gerçek sağlayıcı hesabında AI oturumuna dönmek ve ayrı Chromium ikilisi henüz sınanmadı. Otomatik testlerin ve gerçek uygulama denemelerinin tekrarı için README güncellendi.
+- **Son doğrulama:** 96 otomatik test ve 3 yalıtılmış KWin senaryosu geçti; normal/hafif performans koşusu da tamamlandı. Beş gerçek uygulama ayrı profillerde doğrulandı: Chrome, Firefox, Kate, OBS ve Konsole.
+
+## Fiziksel monitör doğrulaması: 16 Aralık
+
+- **#6 / #28 — donanım ve KDE:** İkincil DisplayPort çıkarılıp takıldı. Linux iki bağlantı olayını da gördü; KDE, HDMI’ı ana ekran olarak etkin tuttu ve DisplayPort’u geri geldiğinde ikinci ekran olarak yeniden etkinleştirdi. Dizüstü paneli başlangıçta devre dışıydı ve öyle kaldı. Kontrol salt okunurdu. Bu sonuç, çalışan Prizma’da otomatik düzen geri yükleme veya laptopa pencere dağıtma doğrulaması değildir; bunlar yalıtılmış KWin senaryolarıyla ayrı tutulur.
+
+- **#17 — canlı Codex denemesi:** İlk deneme isteği Codex kullanım sınırına takıldı; tamamlanmış bir test yanıtı oluşmadığından Prizma kartından gerçek oturuma dönüş doğrulanmadı. İkinci istek gönderilmedi. Önceki Konsole sekme kimliği testi bu kontrolün yerine geçmez.
+
+
+## Odak ve dikkat kartı: 16 Aralık
+
+- **#20 Sessiz odak:** Derleme/test hataları ve OBS durumu, sayaç çalışırken Dikkat isteyenler kartında ayrı ayrı açılıp kapatılabilir. Varsayılan olarak ikisi de gizlenir; kayıtlı derleme/test sonucu ayrıca okunabilir. Odak durunca olağan görünüm geri gelir.
+- **#16 Dikkat isteyenler:** AI olaylarında onaylar, sonra hatalar, sonra tamamlanan işler gelir. Aynı grupta en yeni olay önde; iki AI satırının sıralaması tamamlanma olaylarının onay ve hataları itmesini önler.
+- **Doğrulama:** 98 otomatik test, üç yalıtılmış KWin test betiği ve geçici paket kurulumu geçti. Çalışan masaüstü ayarları değiştirilmedi.
+
+
+## Ayrı çalışma sonuçları ve tarayıcı önizlemesi: 16 Aralık
+
+- **#19 Derleme/test:** Her türün son sonucu ayrı tutulur; eski tek kayıt, kendi türü için okunmaya devam eder. Kayıtlar proje köküne göre ayrılır. Bir kart, diğer türün veya eski projenin günlüğünü açmaz.
+- **#3 / #4 Tarayıcı önizlemesi:** Kullanıcı yalnız açmak istediği satırları seçer. Açık olduğu görülen adresler seçilemez; sorgu ve parça bilgisi görünümde gizli, adres karşılaştırmasında korunur. Uygulama öncesinde yeniden kontrol edilir; arada açılanlar ve doğrulanabilirken tarayıcı bağlantısı kaybolanlar atlanır. Belirsiz profil veya tarayıcı durumu belirsiz olarak gösterilir. Bu işlem pencere düzenini, sanal masaüstlerini veya kayıtlı diğer uygulamaları uygulamaz.
+- **#13 Fiziksel tam ekran:** Geçici ve kurulumsuz panelin iki dock’u izlendi. DisplayPort’taki beş saniyelik deneme penceresi yalnız o ekranın dock’unu ve ayırdığı alanı kaldırdı. Tam ekran kapanınca aynı çıkışın dock’u geri geldi; HDMI’daki dock değişmedi.
+- **#26 Wayland ölçümü:** Özel KWin oturumunda tek sanal 1100×750 çıkış ve Qt yazılım çizicisiyle, aynı beş saniyelik hareket her modda tekrarlandı. Boşta kare üretilmedi (CPU normal %0,04, hafif %0,05). İmleç hareketinde 301’er kare; medyan Qt kare aralığı normal 16,68 ms, hafif 16,67 ms. CPU normal %5,17, hafif %4,35. Bu tek koşu fiziksel ekran/GPU ölçümü veya genel hızlanma kanıtı değildir.
+- **Doğrulama:** 99 otomatik test (11 CTest, 30 Node, 49 panel, 9 diğer Python testi) ve üç ayrı KWin test betiği geçti. Wayland ölçümü geçici süreç temizliği düzeltildikten sonra ayrı koşuda geçti.
+- **Fiziksel tak-çıkar sınırı:** Geçici panel izlenirken yeni bir DisplayPort kablo olayı gözlenmedi ve deneme paneli kapatıldı. Fiziksel düzende Prizma önerisi (#28) ile otomatik tek ekran uyarlaması (#6) doğrulanmış sayılmaz. Önceki KDE donanım denemesi ve yalıtılmış KWin uyarlama testi ayrı kanıtlardır.
+- **#13 Fiziksel ikinci tur:** USB-C → DisplayPort çıkarılınca DP-1 dock yüzeyi kaldırıldı; kablo takılınca yeni DP-1 yüzeyi açıldı ve kendi alanını yeniden ayırdı. HDMI-A-1 dock yüzeyi ikisinde de değişmedi. Deneme paneli kapatıldı; ekran ayarları değiştirilmedi.
+- **#28 Wayland öneri kuralı:** Yeni `tests/kwin_rules_smoke.py` ayrı KWin ve D-Bus oturumunda gerçek Prizma’yı çalıştırıyor. İkinci çıkışı kapatıp açınca bağlı profil önerildi; çıkış yeniden kapanınca öneri silindi. Test standart KWin doğrulamasına eklendi. Fiziksel tak-çıkar turu dock’u doğruladı; öneri ve #6 otomatik yerleşim kanıtı yalıtılmış Wayland’dan geliyor.
+
+## Panel ekranı ve hizalama: 25 Aralık
+
+- **Ekran seçimi:** Panel, KDE'nin ana ekranında açılır (`kde_output_order_v1`). Görünüm → **Ekran** ile başka bir ekran seçilebilir; seçilen ekran çıkarılırsa panel ana ekrana geçer, takılınca geri döner.
+- **Bulanıklık:** KWin'e verilen alan arayüz ölçeğiyle çarpılır; panelin solunda kalan hayalet lekeler giderildi.
+- **Ayrılan alan:** Pencereler varsayılan olarak üst çubuğun arkasına uzanır. Görünüm → **Pencereler üst çubuğun altından başlasın** açılırsa çubuk kendine yer ayırır; **İnce ada** açıkken ayırmaz.
+- **Doğrulama:** `tests/kwin_panel_output_smoke.py` ekran seçimini, tak-çıkarı, ayrılan alanı ve bulanıklık hizasını yalıtılmış KWin'de sınar.
+- **Dock:** Öğeler sürüklenerek sıralanır (sabitlenenler kalıcı, pencereler oturum boyunca). Sağ tık menüsü sabitler, kaldırır veya pencereyi kapatır; taşma listesinde de çalışır.
+- **Ada:** Açıkken başlığa tıklamak her sayfada kapatır. Gölge ve kenar artık `Canvas` yerine geometriye bağlı öğelerle çizilir; kapanınca iz kalmaz.
+- **#17 Oturumu aç:** Oturum kaydındaki kaynak okunur. T3 Code oturumları `t3code://threads/…` ile kendi konuşmasına, Claude masaüstü oturumları uygulamaya, VS Code oturumları eklentiye gider; terminal yalnızca kalan durumlarda açılır.
+- **Dock tıklamaları:** Dock klavye odağı istemez; böylece KWin'in “etkin olmayan pencereye tıklama” ayarı ilk tıklamayı yutamaz. Menüler ve taşma listesi klavyeyi kendi açılır pencereleriyle alır. `tests/kwin_dock_click_smoke.py` sağ tık, ipucu, kaydırılan tık ve odaktaki başka pencere durumlarını gerçek işaretçiyle sınar.
+
+## Çentik: 25 Aralık
+
+- Üst çubuk masaüstünde tam görünür. Bir pencere ekranın üst kenarına ulaşınca çekilir; geriye üst kenarın ortasında ince bir dudak kalır ve ada, işaretçi oraya değince çentik olarak iner. Tıklama veya kenarda beklemek sayfayı açar; bekleyerek açılan sayfa işaretçi uzaklaşınca kapanır, tıklanarak açılan, başka bir yere tıklanınca kapanır.
+- Gizliyken onay bekleyen ya da biten iş ve dolan sayaç adayı beş saniye gösterir. Görünüm → **Pencere üstteyken çentiğe dönüş** ile kapatılır.
+- `tests/kwin_notch_smoke.py` bu durumları gerçek işaretçi ve pencereyle sınar.
+
+## Işık: 25 Aralık
+
+- `Halo`, `PanelCard`, `GlowBar` ve `PanelSlider` bütün sayfaların ortak yüzeyleridir; renkleri pencerenin `accent`, `glowTone` ve `glow` değerlerinden gelir. Ada, gösterdiği oturumun renginde nefes alır.
+- Görünüm → **Parlama** ışığın gücünü ayarlar; sıfır, hafif görünüm ve güvenli mod ışığı tümüyle kapatır. **Hareketi azalt** nefes almayı durdurur.
+- Ortak denetimler `Panel*` bileşenleridir (düğme, metin kutusu, anahtar, menü, liste, kaydırıcı); boş listeler `EmptyState`, simge kutuları `IconBadge` kullanır. Yazı tipi uygulama genelinde Inter’dir.
+
+## On yeni özellik: 25 Aralık
+
+- **Dock:** Aynı uygulamanın pencereleri tek simgede toplanır; üzerine gelince canlı görüntüler, tekerlek ve tıklamayla sıradaki pencere. Kayıtlı profil varsa dock’ta proje düğmesi çıkar.
+- **Ada göstergeleri:** Plasma’nın `osdService` sinyalleri adada gösterilir. Seçenek açıkken `plasmarc [OSD] Enabled=false` yazılır, Prizma kapanırken geri alınır. Ses çıkışı değişimi ve düşük pil de bildirilir.
+- **İşler:** `busctl monitor` yalnız `JobView` ve `LauncherEntry` iletilerini izler. Komut satırındaki Blender, Godot ve ffmpeg işleri `/proc` üzerinden bulunur; Blender arayüzündeki render’lar isteğe bağlı başlangıç betiğiyle bildirilir. Godot düzenleyicisinin içinden yapılan dışa aktarma görülemez.
+- **Plan limitleri:** T3 Code’un yerel önbelleğinden okunur (`~/.t3/caches`), hesap anahtarı kullanılmaz. Süresi geçmiş kayıt gösterilmez; %80 ve %95’te uyarılır.
+- **Ses:** Mikrofonu kullanan uygulama yalnız kendi akışında susturulur. Adada tekerlek sesi, orta tık medyayı yönetir. Dalga animasyonu süstür, ölçüm değildir.
+- **Kapak rengi:** Çalan şarkının kapağı yerel dosyadan ya da oynatıcının verdiği HTTPS adresinden okunur; seçenek kapalıyken indirilmez.
+- **Diğer ekranlar:** Her ekranda aynı ayarları ve sayacı paylaşan bir üst çubuk açılır.
+- Açılır pencerelerin yeri `PopupPlacement` ile ölçeklenir; Qt bunu `QT_SCALE_FACTOR` altında yapmaz.

@@ -1,0 +1,116 @@
+"""Check that the rail retreats behind windows and returns as a notch, in private Wayland.
+
+Usage: python tests/kwin_notch_smoke.py /path/to/prizma-preview /path/to/session-route-probe
+"""
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import time
+
+from kwin_dock_smoke import run_in_isolated_session, tail, terminate, virtual_kwin, wait_for
+from kwin_panel_output_smoke import region_bounds
+
+
+def isolated_run(root, binary, probe):
+    os.environ["KWIN_WAYLAND_NO_PERMISSION_CHECKS"] = "1"
+    log = root / "panel.log"
+    applications = root / "data/applications"
+    applications.mkdir(parents=True)
+    for name in "abc":  # A known number of pins fixes where the dock's search button is.
+        (applications / f"pin{name}.desktop").write_text(
+            f"[Desktop Entry]\nType=Application\nName=Pin {name}\nExec=true\nIcon=kate\n")
+    (root / "config/Prizma/Prizma.conf").write_text("[launcher]\npinnedApps=pina.desktop, pinb.desktop, pinc.desktop\n[notch]\nnotchOnAllOutputs=false\n")
+    children = []
+    try:
+        with virtual_kwin(root, root / "kwin.log", socket="prizma-notch-smoke") as client:
+            env = dict(os.environ, **client, QT_QUICK_BACKEND="software", PRIZMA_KWIN_LAYOUT_SMOKE="private")
+
+            def spawn(command, path, **extra):
+                with path.open("wb") as out:
+                    children.append(subprocess.Popen(command, env=dict(env, **extra), stdout=out, stderr=out))
+                return children[-1]
+
+            panel = spawn([str(binary), "--live-probe", "--normal-mode"], log, WAYLAND_DEBUG="client")
+
+            def expect(label, condition):
+                """The rail accepts the pointer exactly where it is visible."""
+                def region():
+                    return region_bounds(log.read_text(errors="replace"))[0]
+                try:
+                    wait_for("", lambda: (found := region()) and condition(*found), timeout=7, process=panel)
+                    time.sleep(0.4)
+                except TimeoutError:
+                    raise AssertionError(f"{label}: {region()}") from None
+                if not condition(*region()):
+                    raise AssertionError(f"{label} did not last: {region()}")
+
+            def pointer(*steps):
+                """Move in the background: the seat loses its pointer when the probe exits."""
+                return spawn([str(probe), "--pointer", *steps], root / "pointer.log")
+
+            def rail(left, top, right, bottom):
+                return left < 40 and right > 1060 and bottom < 90
+
+            def hidden(left, top, right, bottom):
+                return left > 300 and right < 800 and top <= 0 and bottom <= 10
+
+            def page(left, top, right, bottom):
+                return left > 150 and right < 950 and top <= 0 and bottom > 300
+
+            expect("the rail shows on the desktop", rail)
+            spawn([str(probe), "--window", "floating"], root / "floating.log")
+            time.sleep(1.5)
+            expect("a window away from the edge leaves the rail alone", rail)
+            window = spawn([str(probe), "--window", "maximized"], root / "maximized.log")
+            expect("a maximized window hides the rail", hidden)
+            away = ("hover", "550", "700")
+            moves = pointer("hover", "550", "0", "hover", "550", "0", *away * 3, "hover", "150", "0", "hover", "150", "0")
+            expect("resting on the edge opens the island", page)
+            expect("leaving folds it away", hidden)
+            moves.wait(timeout=15)
+            expect("the rest of the edge belongs to the window", hidden)
+            moves = pointer("hover", "550", "7", *away * 2)
+            expect("the visible lip brings the notch down", lambda left, top, right, bottom: 30 < bottom < 90 and right < 800)
+            expect("leaving the lip hides it again", hidden)
+            moves.wait(timeout=15)
+            moves = pointer("left", "550", "0", *away * 3)
+            expect("a click opens the island", page)
+            moves.wait(timeout=15)
+            expect("a clicked page stays open", page)
+            pointer("tap", "120", "400").wait(timeout=15)
+            expect("a click in another window closes the page", hidden)
+            moves = pointer("tap", "407", "715", "glide", "407", "690", *away, "tap", "950", "640")
+            expect("the dock opens the search with its rail", lambda left, top, right, bottom: right > 1060 and bottom > 300)
+            moves.wait(timeout=15)
+            expect("a click elsewhere closes a page opened from the dock", hidden)
+            terminate(window)
+            expect("the rail returns with the desktop", rail)
+        print("PASS: the rail yields to windows and returns as a notch")
+        return 0
+    except (AssertionError, OSError, RuntimeError, subprocess.SubprocessError) as exc:
+        print(f"FAIL: {exc}\n{tail(log)[-1500:]}", file=sys.stderr)
+        return 1
+    finally:
+        for child in reversed(children):
+            terminate(child)
+
+
+def main():
+    if len(sys.argv) == 5 and sys.argv[1] == "--isolated":
+        return isolated_run(*map(Path, sys.argv[2:]))
+    if len(sys.argv) != 3:
+        print(__doc__, file=sys.stderr)
+        return 2
+    missing = [tool for tool in ("kwin_wayland", "dbus-run-session") if shutil.which(tool) is None]
+    if missing:
+        print("SKIP: missing " + ", ".join(missing))
+        return int(os.environ.get("PRIZMA_SMOKE_REQUIRE_DEPS") == "1")
+    binaries = [str(Path(path).resolve(strict=True)) for path in sys.argv[1:]]
+    return run_in_isolated_session(lambda root: [sys.executable, str(Path(__file__).resolve()),
+                                                 "--isolated", str(root), *binaries])
+
+
+if __name__ == "__main__":
+    sys.exit(main())

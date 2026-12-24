@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Prizma
+Exec="@CMAKE_INSTALL_FULL_BINDIR@/prizma-preview"
+Icon=preferences-system-windows
+NoDisplay=true
+X-KDE-DBUS-Restricted-Interfaces=org.kde.KWin.ScreenShot2

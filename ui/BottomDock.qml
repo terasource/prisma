@@ -1,0 +1,865 @@
+pragma ComponentBehavior: Bound
+import QtQuick
+import "Language.js" as Language
+import QtQuick.Controls
+import QtQuick.Window
+
+Window {
+    id: dock
+    required property var island
+    title: "Prizma Dock"
+    color: "transparent"
+    flags: Qt.FramelessWindowHint | Qt.Tool | Qt.WindowStaysOnTopHint
+    // Read by the shared controls through their window.
+    readonly property color accent: island.accent
+    readonly property color glowTone: island.glowTone
+    readonly property real glow: island.glow
+    readonly property var allWindows: prizmaLayouts.windowMenu.windows ?? []
+    readonly property var localWindows: island.dockOnAllOutputs
+        ? allWindows.filter(window => window.output === screen.name) : allWindows
+    // Windows keep their place when focus changes; dragging edits this list.
+    property var windowOrder: []
+    readonly property var openWindows: arrangeWindows(localWindows, windowOrder)
+    readonly property bool grouping: island.dockGrouping !== false
+    // One icon per program: windows of pinned programs live under their pin, the rest form their own groups.
+    readonly property var windowGroups: {
+        const groups = {}
+        for (const win of openWindows) {
+            const key = windowKey(win)
+            if (!groups[key]) groups[key] = []
+            groups[key].push(win)
+        }
+        return groups
+    }
+    readonly property var windows: grouping ? groupLeaders(openWindows, windowGroups, pins.map(pin => pin.id)) : openWindows
+    onLocalWindowsChanged: {
+        const ids = arrangeWindows(localWindows, windowOrder).map(window => window.id)
+        if (ids.join() !== windowOrder.join())
+            windowOrder = ids
+    }
+    readonly property bool fullscreenHidden: openWindows.some(win =>
+        win.fullscreen === true && win.output === screen.name && win.isCurrent && !win.minimized)
+    readonly property bool inPresentation: island.presentationMode
+    readonly property string projectPath: prizmaLayouts.projectContext?.path ?? ""
+    readonly property var projectPinIds: island.dockProjectPins[projectPath] ?? []
+    readonly property var pins: mergePins(desktop.launcherPins ?? desktop.favorites(), projectPinIds,
+                                          id => desktop.windowApp(id, ""))
+    readonly property int buttonWidth: 34
+    readonly property int buttonStride: buttonWidth + 2
+    readonly property int availableWidth: Math.max(12, Math.min(screen.width - 16, 760))
+    readonly property int preferredWidth: 12 + buttonWidth + leadWidth + groupGap + (pins.length + windows.length) * buttonStride
+    readonly property int entrySlots: Math.max(0, Math.floor((width - 12 - buttonWidth - leadWidth - groupGap) / buttonStride))
+    // Popup.Window was added in Qt 6.8. Older Qt keeps the dock usable by scrolling.
+    readonly property bool floatingMenus: typeof overflow.popupType !== "undefined"
+    readonly property bool overflowing: floatingMenus && pins.length + windows.length > entrySlots
+    readonly property var livePacked: packEntries(floatingMenus ? Math.max(0, entrySlots - (overflowing ? 1 : 0)) : pins.length + windows.length)
+    // Hold the row still while an item is being dragged or its menu is open.
+    property var packed: ({shown: [], hidden: []})
+    Binding on packed {
+        value: dock.livePacked
+        when: dock.dragFrom < 0 && !dock.pressing && !projectMenu.visible
+        restoreMode: Binding.RestoreNone
+    }
+    // Room for the line between pinned applications and open windows.
+    readonly property var projects: inPresentation ? [] : prizmaLayouts.profiles ?? []
+    readonly property int leadWidth: projects.length > 0 ? buttonStride : 0
+    readonly property int groupGap: pins.length > 0 && windows.length > 0 ? 11 : 0
+    readonly property int splitIndex: packed.shown.findIndex(entry => entry.kind === "window")
+    readonly property int splitOffset: splitIndex > 0 ? groupGap : 0
+    property bool pressing: false
+    property bool tipsBlocked: false
+    property double menuClosedAt: 0
+    // The press that closes a menu must not also activate the icon beneath it.
+    function dismissingMenu() {
+        return projectMenu.visible || overflow.visible || Date.now() - menuClosedAt < 100
+    }
+    property int dragFrom: -1
+    property int dragTo: -1
+    width: Math.min(availableWidth, preferredWidth)
+    height: 46
+    x: screen.virtualX + (screen.width - width) / 2
+    y: screen.virtualY + screen.desktopAvailableHeight - height
+
+    function mergePins(globalPins, projectIds, findApp) {
+        const pins = Array.from(globalPins)
+        const seen = new Set(pins.map(app => app.id))
+        for (const id of projectIds) {
+            if (seen.has(id))
+                continue
+            const app = findApp(id)
+            if (app?.id) {
+                pins.push(app)
+                seen.add(app.id)
+            }
+        }
+        return pins
+    }
+
+    function windowKey(win) {
+        return desktop.windowApp(win.desktopId ?? "", win.app ?? "").id || win.app || win.id
+    }
+
+    function groupLeaders(all, groups, pinned) {
+        const leaders = []
+        for (const key of Object.keys(groups)) {
+            if (pinned.includes(key)) continue
+            const group = groups[key]
+            const current = group.find(win => win.active) ?? group[0]
+            leaders.push(Object.assign({}, group[0], { active: !!current.active, title: current.title }))
+        }
+        return leaders.sort((a, b) => all.findIndex(win => win.id === a.id) - all.findIndex(win => win.id === b.id))
+    }
+
+    function entryWindows(entry) {
+        if (!grouping) return entry.kind === "window" ? [entry.item] : []
+        return windowGroups[entry.kind === "pin" ? entry.item.id : windowKey(entry.item)] ?? []
+    }
+
+    // Step through a program's windows, starting from the one in front.
+    function cycle(entry, step) {
+        const group = entryWindows(entry)
+        if (!group.length) return
+        const current = group.findIndex(win => win.active)
+        const next = current < 0 ? 0 : (current + step + group.length) % group.length
+        prizmaLayouts.focusWindow(group[next].id, screen.name)
+    }
+
+    function closeEntry(ids) {
+        if (ids.length > 1) prizmaLayouts.closeWindows(ids, screen.name)
+        else if (ids.length) prizmaLayouts.closeWindow(ids[0], screen.name)
+    }
+
+    function arrangeWindows(windows, order) {
+        const known = order.map(id => windows.find(window => window.id === id)).filter(Boolean)
+        return known.concat(Array.from(windows).filter(window => !order.includes(window.id)))
+    }
+
+    function moveId(ids, id, neighbor, after) {
+        if (id === neighbor || !ids.includes(id) || !ids.includes(neighbor))
+            return ids
+        const moved = ids.filter(entry => entry !== id)
+        moved.splice(moved.indexOf(neighbor) + (after ? 1 : 0), 0, id)
+        return moved
+    }
+
+    // Pinned items and running windows are separate groups within the row.
+    function dropIndex(from, offset) {
+        const shown = packed.shown
+        const kind = shown[from].kind
+        const first = shown.findIndex(entry => entry.kind === kind)
+        const last = first + shown.filter(entry => entry.kind === kind).length - 1
+        return Math.max(first, Math.min(last, from + Math.round(offset / buttonStride)))
+    }
+
+    function finishDrag() {
+        const from = dragFrom
+        const to = dragTo
+        const shown = packed.shown
+        dragFrom = -1
+        dragTo = -1
+        if (from < 0 || to < 0 || from === to)
+            return
+        const id = shown[from].item.id
+        const neighbor = shown[to].item.id
+        if (shown[from].kind === "window") {
+            windowOrder = moveId(windowOrder, id, neighbor, to > from)
+            return
+        }
+        const globalPins = Array.from(desktop.launcherPins ?? []).map(app => app.id)
+        if (globalPins.includes(id)) {
+            // Project pins follow the global ones, so dropping among them means last.
+            const target = globalPins.includes(neighbor) ? neighbor : globalPins[globalPins.length - 1]
+            desktop.setLauncherPinOrder(moveId(globalPins, id, target, to > from))
+        } else if (projectPinIds.includes(neighbor)) {
+            const updated = Object.assign({}, island.dockProjectPins)
+            updated[projectPath] = moveId(Array.from(projectPinIds), id, neighbor, to > from)
+            island.dockProjectPins = updated
+        }
+    }
+
+    function entryApp(entry) {
+        return entry.kind === "pin" ? entry.item : desktop.windowApp(entry.item.desktopId ?? "", entry.item.app ?? "")
+    }
+
+    function entryName(entry) {
+        if (entry.kind !== "window")
+            return entry.item.name
+        const item = entry.item
+        const app = desktop.windowApp(item.desktopId ?? "", item.app ?? "")
+        const safeName = app.name || item.app || (Qt.uiLanguage === "en" ? "Window" : "Pencere")
+        return inPresentation ? safeName : (item.title || safeName)
+    }
+
+    function contextKey(event) {
+        return event.key === Qt.Key_Menu || (event.key === Qt.Key_F10 && (event.modifiers & Qt.ShiftModifier))
+    }
+
+    // After a mouse click elsewhere, a focused icon would only look as if it had been clicked.
+    function restoreFocus(anchor, keyboardDismissal = false) {
+        if (!keyboardDismissal)
+            return
+        Qt.callLater(() => {
+            if (!visible || fullscreenHidden)
+                return
+            requestActivate()
+            const target = anchor?.visible ? anchor : launcherButton
+            target.forceActiveFocus()
+        })
+    }
+
+    function openEntryMenu(entry, anchor, fromOverflow = false, keyboard = false) {
+        if (!floatingMenus)
+            return false
+        const app = entryApp(entry).id ?? ""
+        const windowIds = entryWindows(entry).map(win => win.id)
+        const projectAllowed = !!projectPath && !!app && !inPresentation
+        if (!app && !windowIds.length)
+            return false
+        projectMenu.appId = app
+        projectMenu.windowIds = windowIds
+        preview.dismiss()
+        projectMenu.path = projectAllowed ? projectPath : ""
+        projectMenu.anchor = anchor
+        projectMenu.keyboardOpening = keyboard
+        projectMenu.keyboardDismissal = false
+        if (fromOverflow) {
+            overflow.returnFocus = false
+            overflow.close()
+            Qt.callLater(() => {
+                if (!dock.fullscreenHidden)
+                    projectMenu.popup(anchor, 0, -projectMenu.implicitHeight - 8)
+            })
+        } else {
+            projectMenu.popup(anchor, 0, -projectMenu.implicitHeight - 8)
+        }
+        return true
+    }
+
+    function activateOverflow(entry) {
+        overflow.returnFocus = false
+        overflow.close()
+        activate(entry)
+    }
+
+    function toggleProjectPin(path, id) {
+        if (!path || !id || island.presentationMode)
+            return
+        const updated = Object.assign({}, island.dockProjectPins)
+        const current = updated[path] ?? []
+        const ids = current.includes(id) ? current.filter(pin => pin !== id) : current.concat(id)
+        if (ids.length) updated[path] = ids
+        else delete updated[path]
+        island.dockProjectPins = updated
+    }
+
+    function packEntries(slots) {
+        const pinned = Array.from(pins, pin => ({ kind: "pin", item: pin }))
+        const running = Array.from(windows, win => ({ kind: "window", item: win }))
+        const active = running.find(entry => entry.item.active)
+        const preferred = active
+            ? [active].concat(pinned, running.filter(entry => entry !== active))
+            : pinned.concat(running)
+        const chosen = new Set(preferred.slice(0, slots))
+        const originalOrder = pinned.concat(running)
+        return { shown: originalOrder.filter(entry => chosen.has(entry)),
+                 hidden: originalOrder.filter(entry => !chosen.has(entry)) }
+    }
+
+    function activate(entry) {
+        if (entryWindows(entry).length) {
+            cycle(entry, 1)
+            return
+        }
+        const running = openWindows.find(win =>
+            desktop.windowApp(win.desktopId ?? "", win.app ?? "").id === entry.item.id)
+        if (running)
+            prizmaLayouts.focusWindow(running.id, screen.name)
+        else
+            island.launch(entry.item.id)
+    }
+
+    Rectangle {
+        anchors.fill: parent
+        anchors.margins: 2
+        id: tray
+        radius: 14
+        gradient: Gradient {
+            GradientStop { position: 0; color: Qt.tint("#fa20212b", Qt.alpha(dock.glowTone, 0.10 * Math.min(1.4, dock.glow))) }
+            GradientStop { position: 0.55; color: "#fa14141a" }
+            GradientStop { position: 1; color: "#fa0d0d11" }
+        }
+        border.color: Qt.tint("#36ffffff", Qt.alpha(dock.glowTone, 0.3 * Math.min(1.4, dock.glow)))
+        Rectangle {
+            x: tray.radius
+            y: 0.5
+            width: tray.width - 2 * x
+            height: 1
+            gradient: Gradient {
+                orientation: Gradient.Horizontal
+                GradientStop { position: 0; color: "transparent" }
+                GradientStop { position: 0.32; color: Qt.alpha(Qt.lighter(dock.glowTone, 1.25), Math.min(0.9, 0.65 * dock.glow)) }
+                GradientStop { position: 0.7; color: Qt.alpha(dock.glowTone, Math.min(0.5, 0.3 * dock.glow)) }
+                GradientStop { position: 1; color: "transparent" }
+            }
+        }
+        Flickable {
+            id: stripViewport
+            anchors.fill: parent
+            anchors.margins: 4
+            clip: !dock.floatingMenus
+            contentWidth: strip.implicitWidth + dock.splitOffset
+            interactive: !dock.floatingMenus && contentWidth > width
+            boundsBehavior: Flickable.StopAtBounds
+            Rectangle {
+                objectName: "dockSeparator"
+                visible: dock.splitOffset > 0
+                x: strip.x + dock.leadWidth + (dock.splitIndex + 1) * dock.buttonStride - 1 + (dock.groupGap - width) / 2
+                y: (stripViewport.height - height) / 2
+                width: 1
+                height: 22
+                color: "#4dffffff"
+            }
+            Row {
+                id: strip
+                x: Math.max(0, (stripViewport.width - implicitWidth - dock.splitOffset) / 2)
+                y: (stripViewport.height - implicitHeight) / 2
+                spacing: 2
+                PanelButton {
+                    id: launcherButton
+                    text: qsTr(Language.text("Başlat"))
+                    iconOnly: true
+                    symbol: "search"
+                    width: dock.buttonWidth; height: 34
+                    floatingTip: dock.floatingMenus
+                    onClicked: dock.island.toggle("search")
+                }
+                PanelButton {
+                    id: projectButton
+                    objectName: "dockProjects"
+                    visible: dock.projects.length > 0
+                    text: dock.projects.length === 1 ? Language.text("Projeyi aç · ") + dock.projects[0].name : Language.text("Projeler")
+                    iconOnly: true
+                    symbol: "layouts"
+                    width: dock.buttonWidth; height: 34
+                    enabled: !prizmaLayouts.busy || projectChoices.visible
+                    opacity: 1
+                    floatingTip: dock.floatingMenus
+                    onClicked: dock.projects.length === 1 ? dock.island.openProject(dock.projects[0].id)
+                        : projectChoices.popup(projectButton, 0, -projectChoices.implicitHeight - 8)
+                }
+                Repeater {
+                    model: dock.packed.shown
+                    PanelButton {
+                        id: dockEntry
+                        required property var modelData
+                        readonly property bool windowEntry: modelData.kind === "window"
+                        readonly property var entryGroup: dock.entryWindows(modelData)
+                        readonly property var item: modelData.item
+                        required property int index
+                        readonly property bool dragged: dock.dragFrom === index
+                        objectName: "dockEntry-" + item.id
+                        width: dock.buttonWidth; height: 34
+                        z: dragged ? 1 : 0
+                        text: dock.entryName(modelData)
+                        glyph: dock.entryApp(modelData).icon ?? ""
+                        // Neighbours step aside to show where the item will land.
+                        transform: Translate {
+                            readonly property int base: dockEntry.windowEntry ? dock.splitOffset : 0
+                            x: base + (dockEntry.dragged ? dragger.activeTranslation.x
+                                : dock.dragFrom < 0 ? 0
+                                : dockEntry.index > dock.dragFrom && dockEntry.index <= dock.dragTo ? -dock.buttonStride
+                                : dockEntry.index < dock.dragFrom && dockEntry.index >= dock.dragTo ? dock.buttonStride : 0)
+                            Behavior on x {
+                                enabled: dock.dragFrom >= 0 && !dockEntry.dragged && !dock.island.motionDisabled
+                                NumberAnimation { duration: 130; easing.type: Easing.OutCubic }
+                            }
+                        }
+                        DragHandler {
+                            id: dragger
+                            target: null
+                            yAxis.enabled: false
+                            cursorShape: active ? Qt.ClosedHandCursor : Qt.PointingHandCursor
+                            grabPermissions: PointerHandler.CanTakeOverFromAnything
+                            onActiveChanged: {
+                                if (active) {
+                                    dock.dragTo = dockEntry.index
+                                    dock.dragFrom = dockEntry.index
+                                } else if (dockEntry.dragged) {
+                                    dock.finishDrag()
+                                }
+                            }
+                            onActiveTranslationChanged: if (active) dock.dragTo = dock.dropIndex(dockEntry.index, activeTranslation.x)
+                        }
+                        symbol: windowEntry ? "windows" : ""
+                        appIcon: true; iconOnly: true
+                        iconSize: windowEntry ? 21 : 23
+                        accent: dock.accent
+                        floatingTip: dock.floatingMenus
+                        tipEnabled: !entryGroup.length && !dock.tipsBlocked && dock.dragFrom < 0 && !projectMenu.visible && !overflow.visible
+                        focusPolicy: Qt.TabFocus
+                        property bool dismissal: false
+                        onHoveredChanged: {
+                            if (!hovered) dock.tipsBlocked = false
+                            if (hovered && entryGroup.length && !dock.tipsBlocked) preview.offer(modelData, dockEntry)
+                            else preview.leave()
+                        }
+                        WheelHandler {
+                            property real carried: 0
+                            onWheel: event => {
+                                carried += event.angleDelta.y
+                                if (Math.abs(carried) < 120) return
+                                dock.cycle(dockEntry.modelData, carried < 0 ? 1 : -1)
+                                carried = 0
+                            }
+                        }
+                        onPressed: {
+                            preview.dismiss()
+                            dismissal = dock.dismissingMenu()
+                            dock.pressing = true
+                            dock.tipsBlocked = true
+                        }
+                        onReleased: dock.pressing = false
+                        onCanceled: dock.pressing = false
+                        Component.onDestruction: if (pressed) dock.pressing = false
+                        onClicked: {
+                            const ignored = dismissal
+                            dismissal = false
+                            if (!ignored) dock.activate(modelData)
+                        }
+                        Keys.onPressed: event => {
+                            if (dock.contextKey(event))
+                                event.accepted = dock.openEntryMenu(dockEntry.modelData, dockEntry, false, true)
+                        }
+                        // Opens on press like other docks, so a hand that moves slightly still gets the menu.
+                        MouseArea {
+                            anchors.fill: parent
+                            acceptedButtons: Qt.RightButton
+                            preventStealing: true
+                            cursorShape: Qt.PointingHandCursor
+                            onPressed: {
+                                dock.tipsBlocked = true
+                                // Let the label's popup close before the menu's opens.
+                                Qt.callLater(dock.openEntryMenu, dockEntry.modelData, dockEntry)
+                            }
+                        }
+                        Row {
+                            anchors.bottom: parent.bottom
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            spacing: 2
+                            readonly property bool current: dockEntry.entryGroup.some(win => win.active)
+                            Repeater {
+                                model: Math.min(3, dockEntry.entryGroup.length)
+                                Rectangle {
+                                    required property int index
+                                    readonly property bool leading: index === 0 && !!parent?.current
+                                    width: leading ? 13 : 4; height: 2.5; radius: 1.25
+                                    color: leading ? Qt.lighter(dock.glowTone, 1.15) : Qt.alpha(dock.accent, 0.62)
+                                    Behavior on width { NumberAnimation { duration: dock.island.motionDisabled ? 0 : 160; easing.type: Easing.OutCubic } }
+                                    Halo { tone: dock.glowTone; cornerRadius: 1.25; strength: parent.leading ? 1.5 * dock.glow : 0; spread: 7 }
+                                }
+                            }
+                        }
+                    }
+                }
+                PanelButton {
+                    id: overflowButton
+                    objectName: "dockOverflowButton"
+                    visible: dock.overflowing
+                    transform: Translate { x: dock.splitOffset }
+                    text: "…"
+                    quiet: true
+                    width: dock.buttonWidth; height: 34
+                    Accessible.name: Qt.uiLanguage === "en" ? qsTr("More dock items") : "Diğer dock öğeleri"
+                    floatingTip: dock.floatingMenus
+                    tipEnabled: !dock.tipsBlocked && !overflow.visible && !projectMenu.visible
+                    tipText: Accessible.name + " (" + dock.packed.hidden.length + ")"
+                    property bool dismissal: false
+                    onHoveredChanged: if (!hovered) dock.tipsBlocked = false
+                    onPressed: {
+                        dismissal = dock.dismissingMenu()
+                        dock.tipsBlocked = true
+                    }
+                    onClicked: {
+                        const ignored = dismissal
+                        dismissal = false
+                        if (overflow.visible) overflow.close()
+                        else if (!ignored) overflow.open()
+                    }
+                    Keys.onReturnPressed: overflowButton.click()
+                    Keys.onEnterPressed: overflowButton.click()
+                }
+            }
+        }
+    }
+
+    Popup {
+        id: overflow
+        objectName: "dockOverflowPopup"
+        parent: overflowButton
+        Component.onCompleted: {
+            if (dock.floatingMenus) overflow.popupType = Popup.Window
+        }
+        focus: true
+        property bool returnFocus: true
+        property bool keyboardDismissal: false
+        x: overflowButton.width - width
+        y: -height - 8
+        width: Math.min(300, dock.availableWidth)
+        height: Math.min(320, entries.contentHeight + topPadding + bottomPadding)
+        padding: 6
+        closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
+        onOpened: {
+            returnFocus = true
+            keyboardDismissal = false
+            entries.positionViewAtBeginning()
+            entries.currentIndex = entries.count > 0 ? 0 : -1
+            entries.forceActiveFocus()
+        }
+        onClosed: { dock.menuClosedAt = Date.now(); if (returnFocus) dock.restoreFocus(overflowButton, keyboardDismissal) }
+        background: Rectangle {
+            function popupPlace() { return overflow.parent.mapToItem(null, overflow.parent.width - overflow.width, -overflow.height - 8) }
+           
+            color: "#fa1b1c21"
+            radius: 13
+            border.color: "#40ffffff"
+        }
+        contentItem: ListView {
+            id: entries
+            objectName: "dockOverflowItems"
+            clip: true
+            spacing: 2
+            boundsBehavior: Flickable.StopAtBounds
+            model: dock.packed.hidden
+            keyNavigationEnabled: true
+            keyNavigationWraps: true
+            KeyNavigation.tab: entries
+            function selectedEntry() { return dock.packed.hidden[currentIndex] }
+            Keys.onReturnPressed: if (selectedEntry()) dock.activateOverflow(selectedEntry())
+            Keys.onEnterPressed: if (selectedEntry()) dock.activateOverflow(selectedEntry())
+            Keys.onEscapePressed: {
+                overflow.keyboardDismissal = true
+                overflow.close()
+            }
+            Keys.onPressed: event => {
+                if (dock.contextKey(event) && selectedEntry())
+                    event.accepted = dock.openEntryMenu(selectedEntry(), overflowButton, true, true)
+            }
+            ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+            delegate: ItemDelegate {
+                id: overflowEntry
+                required property var modelData
+                required property int index
+                readonly property var entry: modelData
+                width: entries.width
+                height: 36
+                highlighted: ListView.isCurrentItem
+                Accessible.name: text
+                Accessible.description: entry.kind === "window"
+                    ? (Qt.uiLanguage === "en" ? "Running window" : "Açık pencere")
+                    : (Qt.uiLanguage === "en" ? "Pinned application" : "Sabitlenen uygulama")
+                HoverHandler { onHoveredChanged: if (hovered) entries.currentIndex = overflowEntry.index }
+                text: dock.entryName(entry)
+                onClicked: dock.activateOverflow(entry)
+                MouseArea {
+                    anchors.fill: parent
+                    acceptedButtons: Qt.RightButton
+                    onClicked: dock.openEntryMenu(overflowEntry.entry, overflowButton, true)
+                }
+                padding: 0
+                leftPadding: 9
+                rightPadding: 5
+                background: Rectangle {
+                    radius: 8
+                    color: overflowEntry.down ? "#38c9d4ff" : overflowEntry.highlighted ? "#24c9d4ff" : "transparent"
+                }
+                contentItem: Row {
+                    spacing: 9
+                    Item {
+                        width: 20; height: parent.height
+                        Image {
+                            id: overflowIcon
+                            anchors.centerIn: parent
+                            width: 20; height: 20
+                            sourceSize: Qt.size(48, 48)
+                            readonly property string icon: dock.entryApp(overflowEntry.entry).icon ?? ""
+                            source: icon ? "image://desktop-icons/app/" + icon : ""
+                        }
+                        SymbolIcon {
+                            anchors.centerIn: parent
+                            width: 16; height: 16
+                            visible: overflowIcon.status !== Image.Ready
+                            name: "windows"
+                        }
+                    }
+                    Text {
+                        width: parent.width - 20 - parent.spacing - (closeEntry.visible ? closeEntry.width + parent.spacing : 0)
+                        height: parent.height
+                        text: overflowEntry.text
+                        textFormat: Text.PlainText
+                        color: "#f2f0ee"
+                        elide: Text.ElideRight
+                        verticalAlignment: Text.AlignVCenter
+                        font { family: "Inter Variable"; pixelSize: 12 }
+                    }
+                    PanelButton {
+                        id: closeEntry
+                        anchors.verticalCenter: parent.verticalCenter
+                        visible: overflowEntry.highlighted && overflowEntry.entry.kind === "window"
+                        width: 24; height: 24
+                        focusPolicy: Qt.NoFocus
+                        iconOnly: true
+                        iconSize: 11
+                        symbol: "close"
+                        text: Language.text("Pencereyi kapat")
+                        onClicked: dock.closeEntry(dock.entryWindows(overflowEntry.entry).map(win => win.id))
+                    }
+                }
+            }
+        }
+    }
+    Menu {
+        id: projectChoices
+        padding: 5
+        Component.onCompleted: if (dock.floatingMenus) projectChoices.popupType = Popup.Window
+        background: Rectangle {
+            function popupPlace() { return projectChoices.parent.mapToItem(null, 0, -projectChoices.implicitHeight - 8) }
+            implicitWidth: 206; color: "#fa1b1c21"; radius: 11; border.color: "#40ffffff" }
+        onClosed: dock.menuClosedAt = Date.now()
+        Instantiator {
+            model: dock.projects
+            delegate: EntryAction {
+                required property var modelData
+                text: modelData.name
+                onTriggered: dock.island.openProject(modelData.id)
+            }
+            onObjectAdded: (index, object) => projectChoices.insertItem(index, object)
+            onObjectRemoved: (index, object) => projectChoices.removeItem(object)
+        }
+    }
+
+    // Pictures of a program's windows. A tool tip window, because it must never take the pointer or keyboard away.
+    ToolTip {
+        id: preview
+        objectName: "dockPreview"
+        property var entry: null
+        property Item anchorItem: null
+        property int stamp: 0
+        readonly property var shownWindows: entry ? dock.entryWindows(entry).slice(0, Math.max(1, Math.floor((dock.screen.width - 40) / 170))) : []
+        parent: anchorItem ?? stripViewport
+        // Known before the pictures exist: a popup window cannot be moved once it is on screen.
+        readonly property int boxWidth: shownWindows.length * 166 - 6 + 2 * padding
+        width: boxWidth
+        height: 126 + 2 * padding
+        x: Math.round(((parent?.width ?? 0) - boxWidth) / 2)
+        y: -height - 10
+        padding: 8
+        margins: -1
+        delay: 0
+        timeout: -1
+        enter: null
+        exit: null
+        closePolicy: Popup.NoAutoClose
+        Component.onCompleted: if (dock.floatingMenus) preview.popupType = Popup.Window
+        function offer(entry, item) {
+            leaving.stop()
+            if (visible && anchorItem === item) return
+            pending.entry = entry
+            pending.item = item
+            pending.interval = visible ? 90 : 380
+            pending.restart()
+        }
+        function leave() { pending.stop(); leaving.restart() }
+        function dismiss() { pending.stop(); leaving.stop(); visible = false }
+        onShownWindowsChanged: if (visible && !shownWindows.length) dismiss()
+        Timer {
+            id: pending
+            property var entry: null
+            property Item item: null
+            onTriggered: {
+                if (!item || projectMenu.visible || overflow.visible || dock.dragFrom >= 0) return
+                preview.visible = false
+                preview.stamp++
+                preview.entry = entry
+                preview.anchorItem = item
+                preview.visible = preview.shownWindows.length > 0
+            }
+        }
+        Timer { id: leaving; interval: 260; onTriggered: if (!previewHover.hovered && !frameHover.hovered) preview.visible = false }
+        background: Rectangle {
+            function popupPlace() { return preview.parent.mapToItem(null, (preview.parent.width - preview.boxWidth) / 2, -preview.height - 10) }
+           
+            radius: 13
+            color: "#fa191a20"
+            border.color: Qt.tint("#36ffffff", Qt.alpha(dock.glowTone, 0.25 * Math.min(1.4, dock.glow)))
+            HoverHandler {
+                id: frameHover
+                onHoveredChanged: if (hovered) leaving.stop(); else leaving.restart()
+            }
+        }
+        contentItem: Item {
+            implicitWidth: cards.implicitWidth
+            implicitHeight: cards.implicitHeight
+            HoverHandler {
+                id: previewHover
+                onHoveredChanged: if (hovered) leaving.stop(); else leaving.restart()
+            }
+            Row {
+                id: cards
+                spacing: 6
+                Repeater {
+                    model: preview.shownWindows
+                    delegate: Button {
+                        id: card
+                        required property var modelData
+                        objectName: "dockPreview-" + modelData.id
+                        width: 160
+                        height: 126
+                        padding: 6
+                        hoverEnabled: true
+                        focusPolicy: Qt.NoFocus
+                        Accessible.name: title.text
+                        onClicked: {
+                            preview.dismiss()
+                            prizmaLayouts.focusWindow(modelData.id, dock.screen.name)
+                        }
+                        background: PanelCard { radius: 9; accent: dock.glowTone; lit: card.modelData.active === true; hovered: card.hovered }
+                        contentItem: Item {
+                            Text {
+                                id: title
+                                width: parent.width - 20
+                                height: 18
+                                elide: Text.ElideRight
+                                verticalAlignment: Text.AlignVCenter
+                                textFormat: Text.PlainText
+                                text: dock.entryName({ kind: "window", item: card.modelData })
+                                color: "#f2f0ee"
+                                font { family: "Inter Variable"; pixelSize: 11; weight: Font.Medium }
+                            }
+                            PanelButton {
+                                anchors.right: parent.right
+                                width: 18; height: 18
+                                iconOnly: true
+                                iconSize: 9
+                                symbol: "close"
+                                text: Language.text("Pencereyi kapat")
+                                tipEnabled: false
+                                focusPolicy: Qt.NoFocus
+                                onClicked: dock.closeEntry([card.modelData.id])
+                            }
+                            Rectangle {
+                                anchors { left: parent.left; right: parent.right; top: title.bottom; bottom: parent.bottom; topMargin: 4 }
+                                radius: 6
+                                color: "#26000000"
+                                Image {
+                                    id: picture
+                                    anchors.fill: parent
+                                    anchors.margins: 2
+                                    cache: false
+                                    asynchronous: true
+                                    fillMode: Image.PreserveAspectFit
+                                    sourceSize: Qt.size(256, 160)
+                                    source: dock.inPresentation ? "" : "image://window-previews/" + card.modelData.id + "?" + preview.stamp
+                                    visible: status === Image.Ready && implicitWidth > 1
+                                }
+                                Image {
+                                    anchors.centerIn: parent
+                                    width: 32; height: 32
+                                    sourceSize: Qt.size(48, 48)
+                                    visible: !picture.visible
+                                    source: "image://desktop-icons/app/" + (dock.entryApp({ kind: "window", item: card.modelData }).icon ?? "application-x-executable")
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    component EntryAction: MenuItem {
+        id: action
+        implicitWidth: 196
+        implicitHeight: visible ? 32 : 0
+        leftPadding: 11
+        Keys.onEscapePressed: {
+            projectMenu.keyboardDismissal = true
+            projectMenu.close()
+        }
+        contentItem: Text {
+            text: action.text
+            color: "#f2f0ee"
+            elide: Text.ElideRight
+            verticalAlignment: Text.AlignVCenter
+            font { family: "Inter Variable"; pixelSize: 12 }
+        }
+        background: Rectangle {
+            radius: 7
+            color: action.down ? "#38c9d4ff" : action.highlighted || action.activeFocus ? "#24c9d4ff" : "transparent"
+        }
+    }
+    Menu {
+        id: projectMenu
+        objectName: "dockProjectPinMenu"
+        Component.onCompleted: {
+            if (dock.floatingMenus) projectMenu.popupType = Popup.Window
+        }
+        property string appId
+        property var windowIds: []
+        readonly property bool pinned: Array.from(desktop.launcherPins ?? []).some(app => app.id === appId)
+        padding: 5
+        background: Rectangle {
+            function popupPlace() { return projectMenu.parent.mapToItem(null, 0, -projectMenu.implicitHeight - 8) }
+           
+            implicitWidth: 206
+            color: "#fa1b1c21"
+            radius: 11
+            border.color: "#40ffffff"
+        }
+        property string path
+        property Item anchor
+        property bool keyboardOpening: false
+        property bool keyboardDismissal: false
+        onOpened: if (keyboardOpening) [pinAction, globalPinAction, closeAction].find(item => item.visible)?.forceActiveFocus()
+        onClosed: { dock.menuClosedAt = Date.now(); dock.restoreFocus(anchor, keyboardDismissal) }
+        EntryAction {
+            id: pinAction
+            visible: projectMenu.path !== ""
+            text: (dock.island.dockProjectPins[projectMenu.path] ?? []).includes(projectMenu.appId)
+                ? Language.text("Bu projeden kaldır") : Language.text("Bu projeye sabitle")
+            onTriggered: dock.toggleProjectPin(projectMenu.path, projectMenu.appId)
+        }
+        EntryAction {
+            visible: projectMenu.appId !== "" && projectMenu.windowIds.length > 0
+            text: Language.text("Yeni pencere aç")
+            onTriggered: dock.island.launch(projectMenu.appId)
+        }
+        EntryAction {
+            id: globalPinAction
+            objectName: "dockPinAction"
+            visible: projectMenu.appId !== ""
+            text: projectMenu.pinned ? Language.text("Dock’tan kaldır") : Language.text("Dock’a sabitle")
+            onTriggered: desktop.setLauncherPinned(projectMenu.appId, !projectMenu.pinned)
+        }
+        EntryAction {
+            id: closeAction
+            objectName: "dockCloseAction"
+            visible: projectMenu.windowIds.length > 0
+            text: projectMenu.windowIds.length > 1 ? Language.text("%1 pencereyi kapat").arg(projectMenu.windowIds.length)
+                : Language.text("Pencereyi kapat")
+            onTriggered: dock.closeEntry(projectMenu.windowIds)
+        }
+    }
+    onInPresentationChanged: if (inPresentation) projectMenu.close()
+    onOverflowingChanged: if (!overflowing) overflow.close()
+    onFullscreenHiddenChanged: if (fullscreenHidden) {
+        overflow.close()
+        projectMenu.close()
+    }
+    Timer {
+        interval: 3200; repeat: true
+        running: dock.screen.name === dock.island.screen.name && prizmaLayouts.available
+            && (dock.fullscreenHidden || dock.island.mode === "" || dock.island.dockOnAllOutputs)
+        triggeredOnStart: true
+        onTriggered: if (!prizmaLayouts.busy) prizmaLayouts.refreshWindows(dock.screen.name)
+    }
+}

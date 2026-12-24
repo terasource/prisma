@@ -1,0 +1,8 @@
+{
+  "KPlugin": {
+    "Name": "Prizma Workspace",
+    "Description": "Supplies the list of open local documents when a Prizma profile is saved.",
+    "Icon": "document-open",
+    "EnabledByDefault": true
+  }
+}

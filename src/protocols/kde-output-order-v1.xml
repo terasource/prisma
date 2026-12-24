@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<protocol name="kde_output_order_v1">
+  <!-- Wire description of KWin's output order protocol (version 1). -->
+  <interface name="kde_output_order_v1" version="1">
+    <description summary="announce the order of outputs">
+      Sends output names in the user's configured order; the first is primary.
+      The list is sent on bind and again whenever it changes.
+    </description>
+    <event name="output">
+      <arg name="output_name" type="string" summary="the name of the output"/>
+    </event>
+    <event name="done"/>
+    <request name="destroy" type="destructor"/>
+  </interface>
+</protocol>

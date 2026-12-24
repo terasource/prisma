@@ -1,0 +1,1653 @@
+"""Exercise the panel's controls through the same pointer and key events users send."""
+
+import os
+from pathlib import Path
+import unittest
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+os.environ.setdefault("QT_QUICK_BACKEND", "software")
+
+from PySide6.QtCore import QDateTime, QObject, QPoint, QPointF, Property, Qt, QTimer, QUrl, Signal, Slot
+from PySide6.QtGui import QAccessible, QColor, QGuiApplication, QPixmap
+from PySide6.QtQml import QJSEngine, QQmlApplicationEngine, QQmlComponent
+from PySide6.QtQuick import QQuickImageProvider
+from PySide6.QtTest import QTest
+
+
+class Icons(QQuickImageProvider):
+    def __init__(self):
+        super().__init__(QQuickImageProvider.Pixmap)
+
+    def requestPixmap(self, image_id, size, requested):
+        pixmap = QPixmap(24, 24)
+        pixmap.fill(QColor("#aabcdf"))
+        return pixmap
+
+
+class DesktopBoundary(QObject):
+    panelOutputsChanged = Signal()
+
+    def __init__(self):
+        super().__init__()
+        self.launched = []
+        self.saved_profile = -1
+        self.surfaces = []
+        self.widget_arrangements = {}
+        self.quit_count = 0
+        self.restart_requests = 0
+        self.outputs = ["", "DP-2"]
+        self.glass_preferences = {"cornerRoundness": 50, "glassTransparency": 7, "shadowStrength": 65,
+                                  "rimThickness": 36, "rimTransparency": 68, "rimColor": 0}
+
+    @Slot(str, result="QVariantList")
+    def search(self, query):
+        return [app for app in self.favorites() if query.lower() in app["name"].lower()]
+
+    @Slot(result="QVariantList")
+    def favorites(self):
+        return [
+            {"id": "browser.desktop", "name": "Firefox", "icon": "firefox"},
+            {"id": "terminal.desktop", "name": "Konsole", "icon": "terminal"},
+        ]
+
+    @Slot(str, str, result="QVariantMap")
+    def windowApp(self, desktop_id, app):
+        return {"id": desktop_id or app + ".desktop", "name": app or desktop_id, "icon": "system-run"}
+
+    @Slot(str, result=bool)
+    def launch(self, app_id):
+        self.launched.append(app_id)
+        return True
+
+    @Slot("QVariantList")
+    def updateSurfaces(self, surfaces):
+        self.surfaces = surfaces
+
+    @Slot(result=int)
+    def appearance(self):
+        return self.saved_profile
+
+    @Slot(int)
+    def saveAppearance(self, profile):
+        self.saved_profile = profile
+
+    @Slot(result="QVariantMap")
+    def glassPreferences(self):
+        return self.glass_preferences
+
+    @Slot(str, int)
+    def saveGlassPreference(self, name, value):
+        self.glass_preferences[name] = value
+
+    panelOutputs = Property("QStringList", lambda self: self.outputs, notify=panelOutputsChanged)
+
+    def set_outputs(self, outputs):
+        self.outputs = outputs
+        self.panelOutputsChanged.emit()
+
+    launcherPinsChanged = Signal()
+    launcherPins = Property("QVariantList", lambda self: [
+        {"id": pin, "name": pin, "icon": "system-run"} for pin in getattr(self, "pins", ["browser.desktop", "terminal.desktop"])
+    ], notify=launcherPinsChanged)
+
+    @Slot("QStringList")
+    def setLauncherPinOrder(self, order):
+        self.pins = list(order)
+        self.launcherPinsChanged.emit()
+
+    @Slot(str, bool)
+    def setLauncherPinned(self, app, pinned):
+        pins = [pin["id"] for pin in self.launcherPins if pin["id"] != app]
+        self.setLauncherPinOrder(pins + [app] if pinned else pins)
+
+    panelOutputChoiceChanged = Signal()
+    panelOutputChoice = Property(str, lambda self: getattr(self, "output_choice", ""),
+                                 notify=panelOutputChoiceChanged)
+
+    @Slot(str, result=str)
+    def outputLabel(self, output):
+        return output + " · Monitor"
+
+    @Slot(str, result=bool)
+    def movePanel(self, output):
+        self.output_choice = output
+        self.panelOutputChoiceChanged.emit()
+        return True
+
+    @Slot(str, result="QVariantMap")
+    def widgetArrangement(self, output):
+        return self.widget_arrangements.get(output, {})
+
+    @Slot(str, "QVariantMap")
+    def saveWidgetArrangement(self, output, arrangement):
+        self.widget_arrangements[output] = arrangement
+
+    @Slot()
+    def restartComputer(self):
+        self.restart_requests += 1
+
+    @Slot()
+    def quitPanel(self):
+        self.quit_count += 1
+
+
+class SessionBoundary(QObject):
+    metricsChanged = Signal()
+
+    def __init__(self):
+        super().__init__()
+        self.mute_requests = 0
+        self.media_requests = []
+        self.readings = {"cpu": 24, "memory": 51, "battery": 76, "charging": True}
+
+    audioReady = Property(bool, lambda self: True, constant=True)
+    muted = Property(bool, lambda self: False, constant=True)
+    volume = Property(int, lambda self: 63, constant=True)
+    media = Property("QVariantMap", lambda self: {
+        "available": True, "playing": True, "pausable": True,
+        "title": "Audio fixture", "artist": "Local test",
+    }, constant=True)
+    metrics = Property("QVariantMap", lambda self: self.readings, notify=metricsChanged)
+
+    @Slot()
+    def toggleMute(self):
+        self.mute_requests += 1
+
+    @Slot(str)
+    def mediaCommand(self, command):
+        self.media_requests.append(command)
+
+
+class WallpaperBoundary(QObject):
+    changed = Signal()
+
+    def __init__(self):
+        super().__init__()
+        self.colors = {"left": "#433025", "center": "#302a27", "right": "#252d3d", "accent": "#dfa785"}
+
+    tones = Property("QVariantMap", lambda self: self.colors, notify=changed)
+
+
+class TokenBoundary(QObject):
+    activityChanged = Signal()
+
+    def __init__(self):
+        super().__init__()
+        self.current = []
+        self.local_rows = [{"name": "OpenAI", "source": "Codex", "input": 100, "output": 27}]
+
+    local = Property("QVariantList", lambda self: self.local_rows, notify=activityChanged)
+    accounts = Property("QVariantList", lambda self: [
+        {"name": "OpenAI", "source": "API", "input": 900, "output": 150, "ready": True},
+    ], constant=True)
+    refreshing = Property(bool, lambda self: False, constant=True)
+    activities = Property("QVariantList", lambda self: self.current, notify=activityChanged)
+
+    @Slot(bool)
+    def refresh(self, _force):
+        pass
+
+
+class LayoutBoundary(QObject):
+    windowMenuChanged = Signal()
+    coveredOutputsChanged = Signal()
+    coveredOutputs = Property("QStringList", lambda self: getattr(self, "covered", []), notify=coveredOutputsChanged)
+    activeProfileChanged = Signal()
+    windowNavigationCompleted = Signal(str, bool)
+    projectChanged = Signal()
+    restoreReportChanged = Signal()
+    previewReady = Signal()
+    browserPreviewReady = Signal(str, "QVariantList")
+    browserPreviewApplied = Signal(str, bool)
+
+    def __init__(self):
+        super().__init__()
+        self.saved = []
+        self.restored = []
+        self.window_requests = []
+        self.navigation = []
+        self.suggestion = {}
+        self.active_id = ""
+        self.active_mode = ""
+        self.project = {}
+        self.urls = []
+        self.extra_windows = []
+        self.report_rows = []
+        self.retry_rows = []
+        self.version_details = []
+        self.history_actions = []
+        self.browser_actions = []
+
+    @Slot(str, result=str)
+    def previewBrowser(self, profile):
+        token = "browser-token"
+        self.browser_actions.append(("preview", profile))
+        QTimer.singleShot(0, lambda: self.browserPreviewReady.emit(token, [
+            {"label": "https://first.example", "browser": "chrome", "state": "open"},
+            {"label": "https://second.example", "browser": "firefox", "state": "new"},
+            {"label": "https://third.example", "browser": "firefox", "state": "unknown"},
+        ]))
+        return token
+
+    @Slot(str, "QVariantList", result=bool)
+    def applyBrowserSelection(self, token, rows):
+        self.browser_actions.append(("apply", token, rows))
+        QTimer.singleShot(0, lambda: self.browserPreviewApplied.emit(token, True))
+        return True
+
+    @Slot(str)
+    def cancelBrowserPreview(self, token):
+        pass
+
+    @Slot(str, str, result=bool)
+    def previewVersion(self, profile, key):
+        self.history_actions.append(("preview", profile, key))
+        QTimer.singleShot(0, self.previewReady.emit)
+        return True
+
+    @Slot(str, str, result="QVariantList")
+    def compareVersion(self, profile, key):
+        return [{"kind": "monitor", "title": "Editor", "from": "DP-1", "to": "DP-2"}]
+
+    @Slot(str, str, result=bool)
+    def applyPreviewedProfile(self, profile, key):
+        self.history_actions.append(("apply", profile, key))
+        return True
+
+    restoreReport = Property("QVariantList", lambda self: self.report_rows, notify=restoreReportChanged)
+    canUndo = Property(bool, lambda self: False, constant=True)
+
+    @Slot(int, result=bool)
+    def retryWindow(self, row):
+        self.retry_rows.append(row)
+        self.report_rows[row] = {**self.report_rows[row], "status": "restored", "retryable": False}
+        self.restoreReportChanged.emit()
+        return True
+
+    activeProfileId = Property(str, lambda self: self.active_id, notify=activeProfileChanged)
+    activeProfileMode = Property(str, lambda self: self.active_mode, notify=activeProfileChanged)
+
+    def set_mode(self, profile_id, mode):
+        self.active_id, self.active_mode = profile_id, mode
+        self.activeProfileChanged.emit()
+
+    available = Property(bool, lambda self: True, constant=True)
+    busy = Property(bool, lambda self: False, constant=True)
+    status = Property(str, lambda self: "", constant=True)
+    projectSuggestion = Property("QVariantMap", lambda self: self.suggestion, notify=windowMenuChanged)
+    projectContext = Property("QVariantMap", lambda self: self.project, notify=projectChanged)
+
+    @Slot(result="QVariantList")
+    def projectBrowserUrls(self):
+        return self.urls
+    windowStatus = Property(str, lambda self: "", notify=windowMenuChanged)
+    windowMenu = Property("QVariantMap", lambda self: {
+        "windows": [
+            {"id": "editor", "app": "kate", "title": "Notlar", "output": "DP-1", "desktop": "İş"},
+            {"id": "terminal", "app": "konsole", "title": "Terminal", "output": "DP-2", "desktop": "Atölye"},
+        ] + self.extra_windows,
+        "desktops": [
+            {"id": "first", "name": "İş", "current": True},
+            {"id": "second", "name": "Atölye", "current": False},
+        ],
+    }, notify=windowMenuChanged)
+    profiles = Property("QVariantList", lambda self: [
+        {"id": "saved-work", "name": "Yazılım", "windows": 3, "monitors": 2, "versionDetails": self.version_details},
+    ], constant=True)
+
+    @Slot(str, result=bool)
+    def save(self, name):
+        self.saved.append(name)
+        return True
+
+    @Slot(str)
+    def apply(self, profile_id):
+        self.restored.append(profile_id)
+
+    @Slot(str, result=bool)
+    def applyAdaptedGeometry(self, profile_id):
+        self.restored.append(profile_id)
+        return True
+
+    @Slot(str)
+    def refreshWindows(self, output):
+        self.window_requests.append(output)
+
+    @Slot(str, str)
+    def focusWindow(self, window_id, _output):
+        self.navigation.append(("window", window_id))
+        self.windowNavigationCompleted.emit("focus-window", True)
+
+    @Slot(str, str)
+    def closeWindow(self, window_id, _output):
+        self.navigation.append(("close", window_id))
+
+    @Slot("QStringList", str)
+    def closeWindows(self, window_ids, _output):
+        self.navigation.append(("close-all", tuple(window_ids)))
+
+    @Slot(str, str, str)
+    def moveWindow(self, window_id, kind, target):
+        self.navigation.append(("move", window_id, kind, target))
+
+    @Slot(str, str)
+    def switchDesktop(self, desktop_id, _output):
+        self.navigation.append(("desktop", desktop_id))
+        self.windowNavigationCompleted.emit("switch-desktop", True)
+
+
+class OverviewBoundary(QObject):
+    projectTabsChecked = Signal(str, "QVariantMap")
+    buildResultsChanged = Signal()
+
+    def __init__(self):
+        super().__init__()
+        self.requested = []
+        self.logs_opened = 0
+        self.log_names = []
+        self.can_open_log = True
+        self.build = []
+
+    buildResults = Property("QVariantList", lambda self: self.build, notify=buildResultsChanged)
+
+    @Slot()
+    def refreshWeather(self):
+        pass
+
+    @Slot(str)
+    def refreshBuildResult(self, _project):
+        pass
+
+    @Slot("QVariantList", result=str)
+    def checkProjectTabs(self, urls):
+        self.requested.append(urls)
+        return f"test-request-{len(self.requested)}"
+
+    @Slot(str, result=bool)
+    def openBuildLog(self, log):
+        self.logs_opened += 1
+        self.log_names.append(log)
+        return self.can_open_log
+
+
+class RecordingBoundary(QObject):
+    recording = Property(bool, lambda self: True, constant=True)
+    streaming = Property(bool, lambda self: False, constant=True)
+
+
+class NotificationsBoundary(QObject):
+    def __init__(self, activities, history):
+        super().__init__()
+        self.current = activities
+        self.past = history
+        self.opened = []
+        self.unavailable = set()
+
+    activities = Property("QVariantList", lambda self: self.current, constant=True)
+    history = Property("QVariantList", lambda self: self.past, constant=True)
+
+    @Slot(str, str, str, result=bool)
+    def openSession(self, source, session, cwd):
+        self.opened.append((source, session, cwd))
+        return session not in self.unavailable
+
+    @Slot(str, result=bool)
+    def openHistory(self, identifier):
+        self.opened.append(identifier)
+        return True
+
+
+class JobsBoundary(QObject):
+    jobsChanged = Signal()
+    finished = Signal("QVariantMap")
+    rows = []
+    jobs = Property("QVariantList", lambda self: self.rows, notify=jobsChanged)
+
+
+class OsdBoundary(QObject):
+    progress = Signal(str, int, int, str)
+    message = Signal(str, str)
+    replacesDesktopChanged = Signal()
+    replacesDesktop = Property(bool, lambda self: True, constant=True)
+
+
+class LimitsBoundary(QObject):
+    limitsChanged = Signal()
+    rows = []
+    limits = Property("QVariantList", lambda self: self.rows, notify=limitsChanged)
+
+
+class StudioBoundary(QObject):
+    audioChanged = Signal()
+
+    def __init__(self):
+        super().__init__()
+        self.state = {"apps": [], "streams": []}
+        self.muted = []
+
+    audio = Property("QVariantMap", lambda self: self.state, notify=audioChanged)
+
+    @Slot(int, bool)
+    def muteStream(self, index, muted):
+        self.muted.append((index, muted))
+
+
+class PanelTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.app = QGuiApplication.instance() or QGuiApplication([])
+        cls.app.setQuitOnLastWindowClosed(False)
+
+    def setUp(self):
+        self.desktop = DesktopBoundary()
+        self.session = SessionBoundary()
+        self.layouts = LayoutBoundary()
+        self.overview = OverviewBoundary()
+        self.wallpaper = WallpaperBoundary()
+        self.tokens = TokenBoundary()
+        self.engine = QQmlApplicationEngine()
+        self.engine.rootContext().setContextProperty("desktop", self.desktop)
+        self.engine.rootContext().setContextProperty("prizmaSession", self.session)
+        self.engine.rootContext().setContextProperty("prizmaLayouts", self.layouts)
+        self.engine.rootContext().setContextProperty("prizmaOverview", self.overview)
+        self.engine.rootContext().setContextProperty("prizmaWallpaper", self.wallpaper)
+        self.engine.rootContext().setContextProperty("prizmaTokens", self.tokens)
+        self.engine.addImageProvider("desktop-icons", Icons())
+        self.engine.load(QUrl.fromLocalFile(str(Path(__file__).resolve().parents[1] / "ui/Main.qml")))
+        self.assertTrue(self.engine.rootObjects(), "Main.qml must load")
+        self.window = self.engine.rootObjects()[0]
+        self.window.show()
+        self.window.requestActivate()
+        QTest.qWait(90)
+
+    def tearDown(self):
+        self.window.close()
+        self.engine.deleteLater()
+        QTest.qWait(10)
+
+    def find_item(self, name, old_text=None):
+        def descendants(item):
+            for child in item.childItems():
+                yield child
+                yield from descendants(child)
+
+        items = list(descendants(self.window.contentItem()))
+        item = next((child for child in items if child.objectName() == name), None)
+        if item is None and old_text:
+            item = next((child for child in items
+                         if child.property("text") == old_text and child.isVisible()
+                         and child.property("down") is not None), None)
+        self.assertIsNotNone(item, name)
+        return item
+
+    def click(self, name, old_text=None):
+        item = self.find_item(name, old_text)
+        self.assertTrue(item.isVisible() and item.isEnabled(), name)
+        pos = item.mapToScene(QPointF(item.width() / 2, item.height() / 2))
+        QTest.mouseClick(self.window, Qt.LeftButton, Qt.NoModifier, QPoint(round(pos.x()), round(pos.y())))
+        QTest.qWait(120)
+
+    def test_attention_prioritizes_approval_and_failure_over_new_completions(self):
+        now = QDateTime.currentMSecsSinceEpoch()
+        jobs = NotificationsBoundary([
+            {"source": "Codex", "project": "Recent 1", "session": "recent-1", "phase": "finished", "updated": now},
+            {"source": "Codex", "project": "Recent 2", "session": "recent-2", "phase": "finished", "updated": now - 10},
+            {"source": "Claude", "project": "Failed", "session": "failed", "phase": "failed", "updated": now - 30},
+            {"source": "Gemini", "project": "Approval", "session": "approval", "phase": "approval", "updated": now - 50},
+        ], [])
+        self.engine.rootContext().setContextProperty("prizmaPromptNotifications", jobs)
+        self.window.setProperty("mode", "overview")
+        QTest.qWait(350)
+        first = self.find_item("overviewAttention0")
+        second = self.find_item("overviewAttention1")
+        self.assertIn("Approval", QAccessible.queryAccessibleInterface(first).text(QAccessible.Text.Name))
+        self.assertIn("Failed", QAccessible.queryAccessibleInterface(second).text(QAccessible.Text.Name))
+
+    def test_overview_routes_same_named_ai_jobs_by_session_id(self):
+        now = QDateTime.currentMSecsSinceEpoch()
+        closed = "10000000-0000-0000-0000-000000000001"
+        ready = "20000000-0000-0000-0000-000000000002"
+        jobs = NotificationsBoundary([
+            {"source": "Codex", "project": "Demo", "session": closed, "cwd": "/old/Demo",
+             "active": False, "phase": "finished", "updated": now},
+            {"source": "Codex", "project": "Demo", "session": ready, "cwd": "/new/Demo",
+             "active": False, "phase": "finished", "updated": now},
+        ], [])
+        jobs.unavailable.add(closed)
+        self.engine.rootContext().setContextProperty("prizmaPromptNotifications", jobs)
+        self.window.setWidth(312)
+        self.window.setProperty("mode", "overview")
+        QTest.qWait(350)
+        first = self.find_item("overviewAttention0")
+        second = self.find_item("overviewAttention1")
+        for button, suffix in [(first, "00000001"), (second, "00000002")]:
+            accessible = QAccessible.queryAccessibleInterface(button)
+            label = accessible.text(QAccessible.Text.Name)
+            self.assertIn("Demo", label)
+            self.assertIn(suffix, label)
+            self.assertNotIn("/old/", label)
+            self.assertNotIn("/new/", label)
+        first.forceActiveFocus()
+        QTest.keyClick(self.window, Qt.Key_Return)
+        QTest.qWait(60)
+        self.assertTrue(self.find_item("overviewSessionError").isVisible())
+        self.assertEqual(self.window.property("mode"), "overview")
+        second.forceActiveFocus()
+        QTest.keyClick(self.window, Qt.Key_Return)
+        self.assertEqual(jobs.opened, [("Codex", closed, "/old/Demo"), ("Codex", ready, "/new/Demo")])
+        self.assertEqual(self.window.property("mode"), "")
+
+    def test_overview_tab_check_keeps_keyboard_focus_and_fits_narrow_panel(self):
+        self.window.setWidth(312)
+        self.layouts.project = {"path": "/fixture/project", "name": "Fixture"}
+        self.layouts.urls = ["https://public.example/fixture"]
+        self.layouts.projectChanged.emit()
+        self.window.setProperty("mode", "overview")
+        QTest.qWait(350)
+        check = self.find_item("projectTabCheck", "Proje sekmelerini kontrol et")
+        check.forceActiveFocus()
+        QTest.keyClick(self.window, Qt.Key_Space)
+        QTest.qWait(40)
+        self.assertEqual(self.overview.requested, [self.layouts.urls])
+        self.assertTrue(check.hasActiveFocus(), "async check must not drop keyboard focus")
+        QTest.keyClick(self.window, Qt.Key_Space)
+        self.assertEqual(len(self.overview.requested), 1, "pending requests must not be duplicated")
+
+        self.overview.projectTabsChecked.emit("test-request-1", {
+            "state": "partial", "count": 1, "hosts": ["public.example"],
+            "browsers": {"chrome": "replied", "chromium": "no-endpoint", "firefox": "no-reply"},
+        })
+        QTest.qWait(120)
+        diagnostics = self.find_item("projectTabDiagnostics", "Tarayıcı tanısı")
+        self.assertTrue(check.hasActiveFocus())
+        check_accessible = QAccessible.queryAccessibleInterface(check)
+        self.assertEqual(check_accessible.text(QAccessible.Text.Name), "Proje sekmelerini kontrol et")
+        self.assertIn("Kısmi sonuç", check_accessible.text(QAccessible.Text.Description))
+        self.assertGreaterEqual(diagnostics.y(), check.y() + check.height(),
+                                "actions stack rather than overflow at this width")
+        for button in [check, diagnostics]:
+            self.assertLessEqual(button.x() + button.width(), button.parentItem().width() + 1)
+        QTest.keyClick(self.window, Qt.Key_Tab)
+        QTest.qWait(60)
+        self.assertTrue(diagnostics.hasActiveFocus())
+        scroll = self.find_item("overviewScroll")
+        position = diagnostics.mapToItem(scroll, QPointF(0, 0))
+        self.assertGreaterEqual(position.y(), -1)
+        self.assertLessEqual(position.y() + diagnostics.height(), scroll.height() + 1)
+        QTest.keyClick(self.window, Qt.Key_Return)
+        self.assertEqual(self.window.property("mode"), "studio")
+
+    def test_quiet_focus_filters_build_and_obs_attention_independently(self):
+        studio = RecordingBoundary()
+        self.engine.rootContext().setContextProperty("prizmaDeviceStudio", studio)
+        self.overview.build = [{"kind": "test", "project": "Fixture", "exitCode": 1, "durationMs": 1200, "log": "test.log"}]
+        self.overview.buildResultsChanged.emit()
+        self.window.setWidth(312)
+        self.window.setProperty("mode", "overview")
+        QTest.qWait(350)
+
+        def visible_attention():
+            def descendants(item):
+                for child in item.childItems():
+                    yield child
+                    yield from descendants(child)
+            return sorted(row.property("title") for row in descendants(self.window.contentItem())
+                          if row.objectName().startswith("overviewAttention") and row.isVisible())
+
+        self.assertEqual(visible_attention(), ["OBS kaydı sürüyor", "Son test başarısız"])
+        self.window.setProperty("focusQuietEnabled", True)
+        self.window.setProperty("timerDeadline", QDateTime.currentMSecsSinceEpoch() + 60000)
+        QTest.qWait(100)
+        self.assertEqual(visible_attention(), [])
+        self.assertTrue(self.find_item("overviewTestResult").isVisible(), "the stored result still opens manually")
+
+        self.window.setProperty("focusBuildFailures", True)
+        QTest.qWait(60)
+        self.assertEqual(visible_attention(), ["Son test başarısız"])
+        self.window.setProperty("focusBuildFailures", False)
+        self.window.setProperty("focusObsStatus", True)
+        QTest.qWait(60)
+        self.assertEqual(visible_attention(), ["OBS kaydı sürüyor"])
+
+        self.window.setProperty("timerDeadline", 0)
+        QTest.qWait(100)
+        self.assertEqual(visible_attention(), ["OBS kaydı sürüyor", "Son test başarısız"])
+
+    def test_overview_build_card_announces_result_and_reports_missing_log(self):
+        self.window.setWidth(312)
+        self.overview.build = [{"kind": "build", "project": "Fixture", "exitCode": 0, "durationMs": 1100, "log": "build.log"},
+                               {"kind": "test", "project": "Fixture", "exitCode": 1, "durationMs": 2900, "log": "test.log"}]
+        self.overview.buildResultsChanged.emit()
+        self.overview.can_open_log = False
+        self.window.setProperty("mode", "overview")
+        QTest.qWait(350)
+        build = self.find_item("overviewTestResult")
+        accessible = QAccessible.queryAccessibleInterface(build)
+        self.assertIn("Test · Başarısız", accessible.text(QAccessible.Text.Name))
+        self.assertIn("Çıkış kodu: 1", accessible.text(QAccessible.Text.Description))
+        build.forceActiveFocus()
+        QTest.keyClick(self.window, Qt.Key_Return)
+        QTest.qWait(100)
+        self.assertEqual(self.overview.logs_opened, 1)
+        self.assertEqual(self.overview.log_names, ["test.log"])
+        self.assertTrue(self.find_item("overviewBuildResult").isVisible())
+        error = self.find_item("overviewBuildError")
+        self.assertTrue(error.isVisible())
+        self.assertIn("günlüğü açılamadı", error.property("text"))
+        self.overview.can_open_log = True
+        QTest.keyClick(self.window, Qt.Key_Return)
+        self.assertEqual(self.overview.logs_opened, 2)
+        self.assertFalse(error.isVisible())
+
+    def test_overview_drops_tab_checks_from_the_previous_project(self):
+        self.layouts.project = {"path": "/fixture/old", "name": "Old"}
+        self.layouts.urls = ["https://old.example/checkpoint"]
+        self.layouts.projectChanged.emit()
+        self.window.setProperty("mode", "overview")
+        QTest.qWait(350)
+        check = self.find_item("projectTabCheck")
+        check.forceActiveFocus()
+        QTest.keyClick(self.window, Qt.Key_Return)
+        self.assertEqual(self.overview.requested, [["https://old.example/checkpoint"]])
+        self.layouts.project = {"path": "/fixture/new", "name": "New"}
+        self.layouts.urls = ["https://new.example/checkpoint"]
+        self.layouts.projectChanged.emit()
+        self.overview.projectTabsChecked.emit("test-request-1", {"state": "ready", "count": 1, "hosts": ["old.example"]})
+        accessible = QAccessible.queryAccessibleInterface(check)
+        self.assertNotIn("old.example", accessible.text(QAccessible.Text.Description))
+        QTest.keyClick(self.window, Qt.Key_Return)
+        self.assertEqual(self.overview.requested[-1], ["https://new.example/checkpoint"])
+        self.overview.projectTabsChecked.emit("test-request-2", {"state": "ready", "count": 1, "hosts": ["new.example"]})
+        self.assertIn("new.example", accessible.text(QAccessible.Text.Description))
+
+    def test_island_panel_finishes_closing_and_can_reverse_mid_transition(self):
+        surface = self.find_item("popoverSurface")
+        island = self.find_item("activityIsland")
+        compact = (island.width(), island.height())
+        origin = island.mapToScene(QPointF(island.width() / 2, 0))
+        self.window.setProperty("mode", "activity")
+        QTest.qWait(320)
+        self.assertEqual(surface.parentItem(), island)
+        self.assertGreater(island.width(), compact[0])
+        self.assertGreater(island.height(), compact[1])
+        self.assertEqual(island.mapToScene(QPointF(island.width() / 2, 0)), origin)
+        self.window.setProperty("mode", "")
+        QTest.qWait(65)
+        self.assertTrue(surface.isVisible())
+        self.assertFalse(surface.isEnabled())
+        self.assertGreater(surface.opacity(), 0)
+        self.assertLess(surface.opacity(), 1)
+        self.window.setProperty("mode", "activity")
+        QTest.qWait(320)
+        self.assertEqual(surface.opacity(), 1)
+        self.assertTrue(surface.isEnabled())
+        self.window.setProperty("mode", "")
+        QTest.qWait(340)
+        self.assertFalse(surface.isVisible())
+        self.assertEqual((island.width(), island.height()), compact)
+
+    def test_launch_search_accepts_typed_text_from_the_keyboard(self):
+        self.click("launchButton", "Başlat")
+        self.assertEqual(self.window.property("mode"), "search")
+        QTest.keyClick(self.window, Qt.Key_K)
+        QTest.keyClick(self.window, Qt.Key_Return)
+        self.assertEqual(self.desktop.launched, ["terminal.desktop"])
+        self.assertEqual(self.window.property("mode"), "")
+
+    def test_command_palette_runs_timer_profile_and_session(self):
+        now = QDateTime.currentMSecsSinceEpoch()
+        notifications = NotificationsBoundary(
+            [{"source": "Gemini CLI", "session": "gemini-id", "project": "fixture", "cwd": "/tmp/fixture",
+              "active": True, "phase": "working", "started": now, "updated": now}], [])
+        self.engine.rootContext().setContextProperty("prizmaPromptNotifications", notifications)
+
+        def run_command(command):
+            self.window.setProperty("mode", "")
+            self.click("launchButton")
+            self.find_item("commandQuery").setProperty("text", command)
+            QTest.keyClick(self.window, Qt.Key_Return)
+            QTest.qWait(90)
+
+        run_command("25 dk odak")
+        self.assertTrue(self.window.property("timerRunning"))
+        self.assertEqual(self.window.property("timerMinutes"), 25)
+        run_command("Yazılım profilini aç")
+        self.assertEqual(self.layouts.restored, ["saved-work"])
+        run_command("Gemini oturumuna git")
+        self.assertEqual(notifications.opened, [("Gemini CLI", "gemini-id", "/tmp/fixture")])
+
+    def test_island_opens_approval_and_notification_history(self):
+        now = QDateTime.currentMSecsSinceEpoch()
+        notifications = NotificationsBoundary([
+            {"source": "Claude Code", "session": "approval-id", "cwd": "/tmp/work",
+             "active": True, "phase": "approval", "started": now, "updated": now},
+            {"source": "Gemini CLI", "session": "work-id", "cwd": "/tmp/other",
+             "active": True, "phase": "working", "started": now, "updated": now},
+        ], [{"id": "notice-id", "source": "Codex", "session": "ended-id", "at": now, "approval": False}])
+        self.engine.rootContext().setContextProperty("prizmaPromptNotifications", notifications)
+        QTest.qWait(260)
+        self.assertEqual(self.find_item("islandState").property("text"), "Onay bekliyor · 1 iş sürüyor")
+        self.click("activityButton")
+        self.click("promptSessionRow")
+        self.assertEqual(notifications.opened[0], ("Claude Code", "approval-id", "/tmp/work"))
+        self.click("activityButton")
+        self.click("notificationHistoryTab")
+        self.click("notificationHistoryRow")
+        self.assertEqual(notifications.opened[1], "notice-id")
+
+    def test_history_merges_desktop_notifications_with_ai_and_invokes_default_action(self):
+        class DesktopFeedBoundary(QObject):
+            history = Property("QVariantList", lambda self: [
+                {"desktop": True, "id": 17, "source": "Takvim", "summary": "Toplantı", "body": "Saat 10",
+                 "at": 200, "actionable": True}], constant=True)
+
+            @Slot(int, result=bool)
+            def open(self, identifier):
+                self.opened = identifier
+                return True
+
+        feed = DesktopFeedBoundary()
+        feed.opened = None
+        notifications = NotificationsBoundary([], [{"id": "ai-id", "source": "Codex", "at": 100}])
+        self.engine.rootContext().setContextProperty("prizmaDesktopFeed", feed)
+        self.engine.rootContext().setContextProperty("prizmaPromptNotifications", notifications)
+        self.window.setProperty("mode", "sessions")
+        QTest.qWait(320)
+        self.click("notificationHistoryTab")
+        self.assertEqual(self.find_item("notificationHistoryList").property("count"), 2)
+        self.click("notificationHistoryRow")
+        self.assertEqual(feed.opened, 17)
+        self.assertEqual(notifications.opened, [])
+
+    def test_window_search_activates_the_matching_window_by_keyboard(self):
+        self.click("windowsButton")
+        self.assertEqual(self.window.property("mode"), "windows")
+        self.assertEqual(len(self.layouts.window_requests), 1)
+        for key in (Qt.Key_T, Qt.Key_E, Qt.Key_R, Qt.Key_M):
+            QTest.keyClick(self.window, key)
+        QTest.keyClick(self.window, Qt.Key_Return)
+        self.assertEqual(self.layouts.navigation, [("window", "terminal")])
+        self.assertEqual(self.window.property("mode"), "")
+
+    def test_monitor_rule_waits_for_stable_outputs_before_adapting(self):
+        self.layouts.set_mode("saved-work", "Code")
+        self.window.setProperty("adaptOnDisconnect", True)
+        self.window.setProperty("suggestOnSecondMonitor", True)
+        self.window.setProperty("monitorSuggestionProfile", "saved-work")
+        self.desktop.set_outputs([])
+        QTest.qWait(560)
+        self.assertEqual(self.window.property("knownMonitorCount"), 2)
+        self.desktop.set_outputs([""])
+        QTest.qWait(120)
+        self.desktop.set_outputs(["", "DP-2"])
+        QTest.qWait(1000)
+        self.assertEqual(self.layouts.restored, [])
+        self.assertEqual(self.window.property("monitorSuggestedProfileId"), "")
+
+        self.desktop.set_outputs([""])
+        QTest.qWait(460)
+        self.assertEqual(self.layouts.restored, [])
+        QTest.qWait(1050)
+        self.assertEqual(self.layouts.restored, ["saved-work"])
+        self.assertEqual(self.window.property("knownMonitorCount"), 1)
+
+        self.desktop.set_outputs(["", "DP-2"])
+        QTest.qWait(650)
+        self.assertEqual(self.window.property("monitorSuggestedProfileId"), "saved-work")
+        self.window.setProperty("suggestOnSecondMonitor", False)
+        self.assertEqual(self.window.property("monitorSuggestedProfileId"), "")
+        self.desktop.set_outputs([""])
+        QTest.qWait(120)
+        self.layouts.set_mode("different-project", "Debug")
+        QTest.qWait(1450)
+        self.assertEqual(self.layouts.restored, ["saved-work"], "must not adapt an unrelated profile")
+
+    def test_browser_restore_preview_skips_open_tabs_and_requires_selection(self):
+        self.window.setWidth(360)
+        self.window.setProperty("mode", "profiles")
+        QTest.qWait(350)
+        self.click("projectLinksButton0")
+        self.click("browserRestoreMenu0")
+        self.assertEqual(self.layouts.browser_actions, [("preview", "saved-work")])
+        self.assertFalse(self.find_item("browserRestoreTab0").isEnabled())
+        self.assertFalse(self.find_item("browserRestoreApply").isEnabled())
+        self.click("browserRestoreTab1")
+        self.click("browserRestoreApply")
+        self.assertEqual(self.layouts.browser_actions[-1], ("apply", "browser-token", [1]))
+        self.assertEqual(self.layouts.restored, [], "opening selected tabs must not apply the layout")
+
+    def test_profile_history_compares_before_applying_the_selected_version(self):
+        self.layouts.version_details = [
+            {"time": "2026-12-14T20:00:00Z", "key": "key-older", "windows": 2, "monitors": 1},
+        ]
+        self.window.setWidth(360)
+        self.window.setProperty("mode", "profiles")
+        QTest.qWait(350)
+        self.click("profileHistoryButton0")
+        self.click("profileHistoryVersion0")
+        comparison = self.find_item("restoreVersionComparison")
+        self.assertIn("3 pencere", comparison.property("text"))
+        self.assertIn("2 pencere", comparison.property("text"))
+        self.assertEqual(self.layouts.history_actions, [("preview", "saved-work", "key-older")])
+        self.click("restoreVersionDiff")
+        changes = self.find_item("restoreVersionChanges")
+        self.assertTrue(changes.isVisible())
+        self.assertEqual(changes.property("count"), 1)
+        self.click("restorePreviewApply")
+        self.assertEqual(self.layouts.history_actions[-1], ("apply", "saved-work", "key-older"))
+
+    def test_restore_report_filter_keeps_the_original_retry_row(self):
+        self.layouts.report_rows = [
+            {"title": "Editor", "output": "DP-1", "status": "restored"},
+            {"title": "Notes", "output": "DP-1", "status": "ignored"},
+            {"title": "Terminal", "output": "DP-2", "status": "constrained", "retryable": True},
+        ]
+        self.window.setProperty("mode", "profiles")
+        QTest.qWait(350)
+        self.click("restoreReportButton", "Pencere raporu")
+        self.click("restoreIssuesFilter")
+        report = self.find_item("restoreReportRows")
+        self.assertEqual(report.property("count"), 1)
+        self.click("restoreRetry2")
+        self.assertEqual(self.layouts.retry_rows, [2])
+        self.assertEqual(report.property("count"), 0)
+        self.assertTrue(self.find_item("restoreReportEmpty").isVisible())
+        self.click("restoreAllFilter")
+        self.assertEqual(report.property("count"), 3)
+
+    def test_narrow_window_actions_restore_selection_and_accept_keyboard(self):
+        self.window.setWidth(312)
+        self.window.setProperty("mode", "windows")
+        QTest.qWait(350)
+        search = self.find_item("windowSearch")
+        search.setProperty("text", "ekran:DP-2")
+        QTest.qWait(40)
+        QTest.keyClick(self.window, Qt.Key_Down)
+        QTest.keyClick(self.window, Qt.Key_F10, Qt.ShiftModifier)
+        QTest.qWait(230)
+        actions = self.find_item("windowActionList")
+        self.assertTrue(actions.hasActiveFocus())
+        self.assertEqual(actions.property("currentIndex"), 0)
+        QTest.keyClick(self.window, Qt.Key_Escape)
+        QTest.qWait(200)
+        grid = self.find_item("windowSearchResults")
+        self.assertTrue(grid.hasActiveFocus())
+        self.assertEqual(grid.property("count"), 1)
+        self.assertEqual(grid.property("currentIndex"), 0)
+        self.assertEqual(self.layouts.navigation, [])
+
+        QTest.keyClick(self.window, Qt.Key_F10, Qt.ShiftModifier)
+        QTest.qWait(230)
+        QTest.keyClick(self.window, Qt.Key_Down)
+        QTest.keyClick(self.window, Qt.Key_Enter)
+        QTest.qWait(140)
+        self.assertEqual(self.layouts.navigation, [("move", "terminal", "desktop", "second")])
+        self.assertTrue(grid.hasActiveFocus())
+        self.assertEqual(self.window.property("mode"), "windows")
+
+    def test_dock_overflow_keyboard_cancel_and_project_context(self):
+        self.layouts.extra_windows = [
+            {"id": f"fixture-{i}", "app": f"fixture-{i}", "title": f"Window {i}", "output": "DP-1"}
+            for i in range(12)
+        ]
+        self.layouts.project = {"path": "/fixture/project", "name": "Fixture"}
+        self.layouts.projectChanged.emit()
+        component = QQmlComponent(self.engine, QUrl.fromLocalFile(
+            str(Path(__file__).resolve().parents[1] / "ui/BottomDock.qml")))
+        dock = component.createWithInitialProperties({"island": self.window})
+        self.assertIsNotNone(dock, component.errorString())
+        try:
+            dock.setWidth(277)
+            dock.show()
+            dock.requestActivate()
+            QTest.qWait(160)
+            button = dock.findChild(QObject, "dockOverflowButton")
+            popup = dock.findChild(QObject, "dockOverflowPopup")
+            menu = dock.findChild(QObject, "dockProjectPinMenu")
+            button.forceActiveFocus()
+            QTest.keyClick(dock, Qt.Key_Return)
+            QTest.qWait(180)
+            self.assertTrue(popup.property("visible"), "Enter must open the overflow")
+            items = dock.findChild(QObject, "dockOverflowItems")
+            popup_window = items.window()
+            self.assertTrue(items.hasActiveFocus())
+            self.assertEqual(items.property("currentIndex"), 0)
+            QTest.keyClick(popup_window, Qt.Key_Down)
+            self.assertEqual(items.property("currentIndex"), 1)
+            QTest.keyClick(popup_window, Qt.Key_Escape)
+            QTest.qWait(180)
+            self.assertFalse(popup.property("visible"))
+            self.assertTrue(button.hasActiveFocus(), "Escape must restore focus to the overflow button")
+            self.assertEqual(self.layouts.navigation, [])
+
+            QTest.keyClick(dock, Qt.Key_Return)
+            QTest.qWait(180)
+            QTest.keyClick(items.window(), Qt.Key_F10, Qt.ShiftModifier)
+            QTest.qWait(180)
+            self.assertFalse(popup.property("visible"))
+            self.assertTrue(menu.property("visible"), "Shift+F10 must open project pin actions")
+            QTest.keyClick(menu.property("contentItem").window(), Qt.Key_Escape)
+            QTest.qWait(180)
+            self.assertFalse(menu.property("visible"))
+            self.assertTrue(button.hasActiveFocus())
+
+            QTest.keyClick(dock, Qt.Key_Return)
+            QTest.qWait(180)
+            QTest.keyClick(items.window(), Qt.Key_Down)
+            QTest.keyClick(items.window(), Qt.Key_Return)
+            QTest.qWait(180)
+            self.assertFalse(popup.property("visible"))
+            self.assertEqual(self.layouts.navigation, [("window", "fixture-1")])
+        finally:
+            dock.close()
+            dock.deleteLater()
+
+    def test_opening_the_active_session_from_usage_folds_the_page(self):
+        now = QDateTime.currentMSecsSinceEpoch()
+        notifications = NotificationsBoundary([
+            {"source": "Claude Code", "session": "work-id", "project": "work", "cwd": "/tmp/work",
+             "active": True, "phase": "tools", "started": now, "updated": now}], [])
+        notifications.unavailable.add("work-id")
+        self.engine.rootContext().setContextProperty("prizmaPromptNotifications", notifications)
+        self.window.setProperty("mode", "tokens")
+        QTest.qWait(330)
+        self.click("openActivePromptSource")
+        self.assertEqual(self.window.property("mode"), "tokens", "a failure stays visible")
+        notifications.unavailable.clear()
+        self.click("openActivePromptSource")
+        self.assertEqual(notifications.opened[-1], ("Claude Code", "work-id", "/tmp/work"))
+        self.assertEqual(self.window.property("mode"), "")
+
+    def test_rail_leaves_only_a_small_lip_behind_a_window(self):
+        lip = self.find_item("notchLip")
+        self.assertFalse(lip.isVisible())
+        self.layouts.covered = [self.window.property("outputName")]
+        self.layouts.coveredOutputsChanged.emit()
+        QTest.qWait(450)
+        self.assertTrue(lip.isVisible())
+        self.assertFalse(self.find_item("activityIsland").isVisible())
+        self.assertFalse(self.find_item("appsGlass").isVisible())
+        self.assertTrue(all(region.get("inputOnly") for region in self.desktop.surfaces))
+        if folder := os.environ.get("PRIZMA_UI_CAPTURES"):
+            self.window.grabWindow().save(f"{folder}/lip.png")
+        self.layouts.covered = []
+        self.layouts.coveredOutputsChanged.emit()
+        QTest.qWait(450)
+        self.assertFalse(lip.isVisible())
+        self.assertTrue(self.find_item("activityIsland").isVisible())
+        self.assertTrue(self.find_item("appsGlass").isVisible())
+
+    def dock_window(self):
+        component = QQmlComponent(self.engine, QUrl.fromLocalFile(
+            str(Path(__file__).resolve().parents[1] / "ui/BottomDock.qml")))
+        dock = component.createWithInitialProperties({"island": self.window})
+        self.assertIsNotNone(dock, component.errorString())
+        self.addCleanup(dock.deleteLater)
+        self.addCleanup(dock.close)
+        self.component = component
+        return dock
+
+    def test_dock_groups_windows_under_one_icon_and_steps_through_them(self):
+        self.layouts.extra_windows = [
+            {"id": "tab-1", "app": "browser", "title": "Bir", "output": "DP-1", "active": True},
+            {"id": "tab-2", "app": "browser", "title": "İki", "output": "DP-1"},
+            {"id": "note-2", "app": "kate", "title": "Üç", "output": "DP-1"},
+        ]
+        dock = self.dock_window()
+        dock.show()
+        QTest.qWait(160)
+        names = []
+
+        def walk(item):
+            for child in item.childItems():
+                if child.objectName().startswith("dockEntry-"):
+                    names.append(child)
+                walk(child)
+        walk(dock.contentItem())
+        found = {item.objectName().removeprefix("dockEntry-"): item for item in names}
+        self.assertEqual(list(found), ["browser.desktop", "terminal.desktop", "editor", "terminal"])
+
+        def click(name, button=Qt.LeftButton):
+            item = found[name]
+            point = item.mapToScene(QPointF(item.width() / 2, item.height() / 2)).toPoint()
+            QTest.mouseClick(dock, button, Qt.NoModifier, point)
+            QTest.qWait(220)
+        click("browser.desktop")
+        self.assertEqual(self.layouts.navigation, [("window", "tab-2")], "a click moves on to the program's next window")
+        self.assertEqual(self.desktop.launched, [])
+        click("browser.desktop", Qt.RightButton)
+        action = dock.findChild(QObject, "dockCloseAction")
+        self.assertEqual(action.property("text"), "2 pencereyi kapat")
+        point = action.mapToScene(QPointF(action.width() / 2, action.height() / 2)).toPoint()
+        QTest.mouseClick(action.window(), Qt.LeftButton, Qt.NoModifier, point)
+        QTest.qWait(150)
+        self.assertEqual(self.layouts.navigation[-1], ("close-all", ("tab-1", "tab-2")))
+
+    def test_dock_project_button_restores_the_saved_layout(self):
+        dock = self.dock_window()
+        dock.show()
+        QTest.qWait(160)
+        button = dock.findChild(QObject, "dockProjects")
+        self.assertTrue(button.isVisible())
+        point = button.mapToScene(QPointF(button.width() / 2, button.height() / 2)).toPoint()
+        QTest.mouseClick(dock, Qt.LeftButton, Qt.NoModifier, point)
+        QTest.qWait(80)
+        self.assertEqual(self.layouts.restored, ["saved-work"])
+
+    def test_island_shows_volume_jobs_limits_and_a_voice_mute_button(self):
+        osd, jobs, limits, studio = OsdBoundary(), JobsBoundary(), LimitsBoundary(), StudioBoundary()
+        context = self.engine.rootContext()
+        for name, value in (("prizmaOsd", osd), ("prizmaJobs", jobs), ("prizmaLimits", limits), ("prizmaDeviceStudio", studio)):
+            context.setContextProperty(name, value)
+        QTest.qWait(80)
+        flash = self.find_item("islandFlash")
+        text = self.find_item("islandFlashText")
+        osd.progress.emit("audio-volume-high", 40, 100, "")
+        QTest.qWait(250)
+        self.assertEqual(flash.opacity(), 1)
+        self.assertEqual(self.window.property("flashed").toVariant()["value"], 40)
+        QTest.qWait(1600)
+        self.assertEqual(flash.opacity(), 0)
+
+        jobs.rows = [{"id": "copy", "title": "Kopyalanıyor", "detail": "film.mkv", "icon": "folder", "progress": 42, "started": 1}]
+        jobs.jobsChanged.emit()
+        QTest.qWait(80)
+        line = self.find_item("islandJobLine")
+        self.assertTrue(line.isVisible())
+        self.assertAlmostEqual(line.property("progress"), 0.42)
+        jobs.rows = []
+        jobs.jobsChanged.emit()
+        jobs.finished.emit({"id": "copy", "title": "Kopyalanıyor", "success": True})
+        QTest.qWait(200)
+        self.assertEqual(text.property("text"), "Kopyalanıyor · bitti")
+
+        limits.rows = [{"source": "Codex", "unavailable": False, "windows": [
+            {"used": 96, "minutes": 300, "resetsAt": QDateTime.currentMSecsSinceEpoch() + 3600000, "label": "Session"}]},
+            {"source": "Claude Code", "unavailable": True, "windows": []}]
+        limits.limitsChanged.emit()
+        QTest.qWait(200)
+        self.assertEqual(text.property("text"), "Codex · 5 saatlik")
+        self.window.setProperty("mode", "tokens")
+        QTest.qWait(350)
+        self.assertTrue(self.find_item("usageLimits").isVisible())
+        self.assertTrue(self.find_item("usageLimitRow").isVisible())
+        self.window.setProperty("mode", "")
+        self.window.setProperty("flashed", None)
+        QTest.qWait(400)
+
+        studio.state = {"apps": ["Discord"], "streams": [{"index": 7, "name": "Discord", "muted": False}]}
+        studio.audioChanged.emit()
+        QTest.qWait(250)
+        self.click("islandMicButton")
+        self.assertEqual(studio.muted, [(7, True)])
+        self.assertEqual(self.window.property("mode"), "")
+
+    def test_second_display_shares_settings_and_the_timer(self):
+        component = QQmlComponent(self.engine, QUrl.fromLocalFile(
+            str(Path(__file__).resolve().parents[1] / "ui/Main.qml")))
+        mirror = component.createWithInitialProperties({"primary": self.window})
+        self.assertIsNotNone(mirror, component.errorString())
+        mirror.show()
+        QTest.qWait(80)
+        try:
+            self.window.setProperty("reducedMotion", True)
+            self.assertTrue(mirror.property("reducedMotion"))
+            mirror.setProperty("coverGlow", False)
+            self.assertFalse(self.window.property("coverGlow"))
+            mirror.toggleTimer()
+            self.assertTrue(self.window.property("timerRunning"))
+            self.assertTrue(mirror.property("timerRunning"))
+            self.window.toggleTimer()
+            self.assertFalse(mirror.property("timerRunning"))
+        finally:
+            mirror.close()
+            mirror.deleteLater()
+            QTest.qWait(60)
+        self.window.setProperty("reducedMotion", False)
+
+    def test_island_header_and_close_button_fold_every_page(self):
+        for page in ("studio", "overview", "sites", "sessions", "tools", "wallpapers", "activity"):
+            closes = ("islandCloseButton",) if page in ("studio", "sessions", "tools") else ()
+            for button in ("activityButton", *closes):
+                self.window.setProperty("notchTabSelected", True)
+                self.window.setProperty("mode", page)
+                QTest.qWait(330)
+                self.click(button)
+                self.assertEqual(self.window.property("mode"), "", page + " " + button)
+                QTest.qWait(300)
+        island = self.find_item("activityIsland")
+        self.assertEqual(island.height(), 28)
+
+    def test_dock_items_can_be_dragged_unpinned_and_closed(self):
+        self.window.setProperty("reducedMotion", True)
+        component = QQmlComponent(self.engine, QUrl.fromLocalFile(
+            str(Path(__file__).resolve().parents[1] / "ui/BottomDock.qml")))
+        dock = component.createWithInitialProperties({"island": self.window})
+        self.assertIsNotNone(dock, component.errorString())
+
+        def items():
+            found = []
+
+            def walk(item):
+                for child in item.childItems():
+                    if child.objectName().startswith("dockEntry-"):
+                        found.append(child)
+                    walk(child)
+            walk(dock.contentItem())
+            return sorted(found, key=lambda item: item.mapToScene(QPointF(0, 0)).x())
+
+        def ids():
+            return [item.objectName().removeprefix("dockEntry-") for item in items()]
+
+        def center(name):
+            item = next(item for item in items() if item.objectName() == "dockEntry-" + name)
+            return item.mapToScene(QPointF(item.width() / 2, item.height() / 2)).toPoint()
+
+        def drag(name, distance):
+            start = center(name)
+            QTest.mousePress(dock, Qt.LeftButton, Qt.NoModifier, start)
+            for step in range(1, 9):
+                QTest.mouseMove(dock, start + QPoint(round(distance * step / 8), 0), 12)
+            QTest.mouseRelease(dock, Qt.LeftButton, Qt.NoModifier, start + QPoint(distance, 0))
+            QTest.qWait(80)
+
+        def act(name, action):
+            QTest.mouseClick(dock, Qt.RightButton, Qt.NoModifier, center(name))
+            QTest.qWait(200)
+            menu = dock.findChild(QObject, "dockProjectPinMenu")
+            self.assertTrue(menu.property("visible"))
+            item = dock.findChild(QObject, action)
+            self.assertTrue(item.isVisible(), action)
+            if folder := os.environ.get("PRIZMA_UI_CAPTURES"):
+                item.window().grabWindow().save(f"{folder}/menu-{name}.png")
+            point = item.mapToScene(QPointF(item.width() / 2, item.height() / 2)).toPoint()
+            QTest.mouseClick(item.window(), Qt.LeftButton, Qt.NoModifier, point)
+            QTest.qWait(200)
+
+        try:
+            dock.show()
+            QTest.qWait(160)
+            self.assertEqual(ids(), ["browser.desktop", "terminal.desktop", "editor", "terminal"])
+            separator = dock.findChild(QObject, "dockSeparator")
+            self.assertTrue(separator.isVisible())
+            line = separator.mapToScene(QPointF(0, 0)).x()
+            self.assertGreater(line, center("terminal.desktop").x() + 17)
+            self.assertLess(line, center("editor").x() - 17)
+            if folder := os.environ.get("PRIZMA_UI_CAPTURES"):
+                dock.grabWindow().save(f"{folder}/separator.png")
+            drag("terminal", -36)
+            self.assertEqual(ids(), ["browser.desktop", "terminal.desktop", "terminal", "editor"])
+            drag("terminal", -200)
+            self.assertEqual(ids()[2:], ["terminal", "editor"], "windows stay after the pins")
+            drag("browser.desktop", 36)
+            self.assertEqual(self.desktop.pins, ["terminal.desktop", "browser.desktop"])
+            self.assertEqual(ids()[:2], ["terminal.desktop", "browser.desktop"])
+            self.assertEqual(self.layouts.navigation, [], "a drag is not a click")
+            self.assertEqual(self.desktop.launched, [])
+
+            self.layouts.windowMenuChanged.emit()
+            QTest.qWait(40)
+            self.assertEqual(ids()[2:], ["terminal", "editor"], "a refresh keeps the chosen order")
+
+            act("browser.desktop", "dockPinAction")
+            self.assertEqual(self.desktop.pins, ["terminal.desktop"])
+            act("editor", "dockCloseAction")
+            self.assertEqual(self.layouts.navigation, [("close", "editor")])
+            QTest.mouseClick(dock, Qt.LeftButton, Qt.NoModifier, center("editor"))
+            QTest.qWait(40)
+            self.assertEqual(self.layouts.navigation[-1], ("window", "editor"))
+        finally:
+            dock.close()
+            dock.deleteLater()
+
+    @unittest.skipUnless(os.environ.get("PRIZMA_UI_CAPTURES"), "set PRIZMA_UI_CAPTURES to a folder")
+    def test_capture_every_page(self):
+        folder = os.environ["PRIZMA_UI_CAPTURES"]
+        self.desktop.set_outputs(["HDMI-A-1", "DP-1"])
+        for page in ("activity", "controls", "calendar", "appearance", "rules", "profiles", "sessions", "widgets", "sites",
+                     "chat", "studio", "overview", "tools", "wallpapers", "metrics", "tokens", "search", "windows"):
+            self.window.setProperty("mode", page)
+            QTest.qWait(420)
+            self.window.grabWindow().save(f"{folder}/{page}.png")
+        self.window.setProperty("mode", "appearance")
+        QTest.qWait(400)
+        self.click("panelOutputChoice")
+        QTest.qWait(200)
+        self.window.grabWindow().save(f"{folder}/combo.png")
+        self.layouts.extra_windows = [{"id": f"w{i}", "app": f"app{i}", "title": f"Pencere başlığı {i}", "output": "DP-1"}
+                                      for i in range(25)]
+        component = QQmlComponent(self.engine, QUrl.fromLocalFile(
+            str(Path(__file__).resolve().parents[1] / "ui/BottomDock.qml")))
+        dock = component.createWithInitialProperties({"island": self.window})
+        dock.show()
+        QTest.qWait(200)
+        dock.grabWindow().save(f"{folder}/dock.png")
+        dock.findChild(QObject, "dockOverflowPopup").open()
+        QTest.qWait(300)
+        dock.findChild(QObject, "dockOverflowItems").window().grabWindow().save(f"{folder}/overflow.png")
+        dock.close()
+        dock.deleteLater()
+
+    def test_virtual_desktop_buttons_switch_without_closing_the_list(self):
+        self.click("windowsButton")
+        self.click("virtualDesktop1")
+        self.assertEqual(self.layouts.navigation, [("desktop", "second")])
+        self.assertEqual(self.window.property("mode"), "windows")
+
+    def test_glass_groups_leave_click_through_gaps(self):
+        self.window.setWidth(952)
+        QTest.qWait(90)
+        left, activity, right, resources, battery, tokens, calendar = self.desktop.surfaces
+        self.assertLessEqual(max(group["height"] for group in (left, activity, right)), 34)
+        for group in (left, activity, right, resources, battery, tokens):
+            self.assertGreater(group["radius"], 0)
+            self.assertLessEqual(group["radius"], group["height"] / 3)
+        self.assertLessEqual(sum(group["width"] for group in (left, activity, right, resources, battery, tokens)), 765)
+        self.assertLess(left["x"] + left["width"], resources["x"])
+        self.assertLess(resources["x"] + resources["width"], activity["x"])
+        self.assertLess(activity["x"] + activity["width"], battery["x"])
+        self.assertLess(activity["x"] + activity["width"], tokens["x"])
+        self.assertLess(tokens["x"] + tokens["width"], battery["x"])
+        self.assertLess(battery["x"] + battery["width"], right["x"])
+        self.assertLess(calendar["x"] + calendar["width"], tokens["x"])
+        self.assertLessEqual(left["x"], 32)
+        self.assertGreaterEqual(right["x"] + right["width"], self.window.width() - 32)
+
+        self.window.setWidth(460)
+        QTest.qWait(90)
+        left, activity, right = self.desktop.surfaces
+        self.assertLess(left["x"] + left["width"], activity["x"])
+        self.assertLess(activity["x"] + activity["width"], right["x"])
+        self.assertAlmostEqual(activity["x"] + activity["width"] / 2, self.window.width() / 2)
+
+        self.click("controlsButton")
+        self.assertEqual(self.window.property("mode"), "controls")
+        self.assertEqual(len(self.desktop.surfaces), 4)
+        popup = self.desktop.surfaces[-1]
+        self.assertGreater(popup["radius"], right["radius"])
+        self.assertLessEqual(popup["radius"], 14)
+        self.assertGreaterEqual(popup["y"], right["y"] + right["height"])
+        self.assertGreaterEqual(popup["x"], 0)
+        self.assertLessEqual(popup["x"] + popup["width"], self.window.width())
+
+    def test_glass_shadow_fades_outside_the_clickable_surface(self):
+        surface = self.desktop.surfaces[0]
+        frame = self.window.grabWindow()
+        self.assertFalse(frame.isNull())
+        scale = frame.width() / self.window.width()
+        x = round((surface["x"] + surface["width"] / 2) * scale)
+        base = surface["y"] + surface["height"]
+        near = frame.pixelColor(x, round((base + 2) * scale)).alpha()
+        farther = frame.pixelColor(x, round((base + 9) * scale)).alpha()
+        self.assertGreater(near, farther)
+        self.assertGreater(farther, 0)
+        self.assertEqual(frame.pixelColor(x, round((base + 27) * scale)).alpha(), 0)
+
+    def test_quick_controls_opens_a_panel_instead_of_launching_settings_immediately(self):
+        self.click("controlsButton", "Sistem Ayarları")
+        self.assertEqual(self.window.property("mode"), "controls")
+        self.assertEqual(self.desktop.launched, [])
+
+    def test_token_widget_keeps_local_and_api_counts_separate_and_has_a_narrow_fallback(self):
+        self.window.setWidth(952)
+        QTest.qWait(90)
+        self.click("tokenUsageButton")
+        self.assertEqual(self.window.property("mode"), "tokens")
+        self.assertEqual(self.window.property("tokenCount"), 127)
+        self.click("accountTokenScope")
+        self.assertEqual(self.window.property("tokenCount"), 1050)
+        self.click("localTokenScope")
+        self.assertEqual(self.window.property("tokenCount"), 127)
+        self.window.setWidth(460)
+        QTest.qWait(90)
+        self.click("controlsButton")
+        self.click("tokensFromControls")
+        self.assertEqual(self.window.property("mode"), "tokens")
+
+    def test_activity_island_expands_and_opens_the_relevant_panel(self):
+        import time
+        now = int(time.time() * 1000)
+        self.window.setWidth(952)
+        island = self.find_item("activityIsland")
+        idle_width = island.width()
+        self.tokens.current = [{"source": "Codex", "project": "fixture", "phase": "tools", "tools": 2,
+                                "active": True, "started": now - 20000, "updated": now, "planTotal": 4, "planDone": 2}]
+        self.tokens.activityChanged.emit()
+        QTest.qWait(250)
+        self.assertGreater(island.width(), idle_width + 100)
+        self.assertEqual(self.find_item("islandState").property("text"), "Araç adımı")
+        self.assertEqual(self.find_item("islandProgress").property("value"), 0.5)
+        self.assertEqual(self.find_item("tokenWidgetReading").property("text"), "127")
+        self.click("islandFocusButton")
+        self.assertEqual(self.window.property("mode"), "activity")
+        self.click("activityButton")
+        self.assertEqual(self.window.property("mode"), "sessions", "the session replaces the timer page")
+        QTest.qWait(260)
+        self.click("activityButton")
+        self.assertEqual(self.window.property("mode"), "", "a second click folds it")
+        QTest.qWait(260)
+        self.window.setProperty("sessionHistory", True)
+        self.window.setProperty("mode", "sessions")
+        QTest.qWait(260)
+        self.click("activityButton")
+        self.assertEqual(self.window.property("mode"), "sessions")
+        self.assertFalse(self.window.property("sessionHistory"))
+        QTest.qWait(220)  # The button moves until the island has unfolded.
+        self.click("sessionsUsageButton")
+        self.assertEqual(self.window.property("mode"), "tokens")
+        self.assertIn("2/4 plan adımı", self.find_item("promptStatusLabel").property("text"))
+        self.tokens.current = [dict(self.tokens.current[0], phase="finished", active=False)]
+        self.tokens.activityChanged.emit()
+        self.assertEqual(self.find_item("islandState").property("text"), "Tamamlandı")
+        self.assertIn("Tamamlandı", self.find_item("promptStatusLabel").property("text"))
+        self.tokens.current = [dict(self.tokens.current[0], updated=now - 15000)]
+        self.tokens.activityChanged.emit()
+        QTest.qWait(250)
+        self.assertEqual(island.width(), idle_width)
+
+    def test_claude_icon_follows_usage_and_active_prompt(self):
+        import time
+        self.window.setWidth(952)
+        self.tokens.local_rows = [{"name": "Anthropic", "source": "Claude Code", "input": 40, "output": 9}]
+        self.tokens.activityChanged.emit()
+        QTest.qWait(100)
+        self.assertEqual(self.find_item("usageProviderIcon").property("name"), "claude")
+        self.assertEqual(self.find_item("tokenWidgetReading").property("text"), "49")
+        now = int(time.time() * 1000)
+        self.tokens.current = [{"source": "Claude Code", "active": True, "phase": "writing",
+                                "started": now - 10000, "updated": now}]
+        self.tokens.activityChanged.emit()
+        QTest.qWait(260)
+        self.assertEqual(self.find_item("promptProviderIcon").property("name"), "claude")
+        self.assertEqual(self.find_item("islandState").property("text"), "Yanıt yazılıyor")
+
+    def test_expanded_island_keeps_narrow_panel_regions_disjoint(self):
+        import time
+        now = int(time.time() * 1000)
+        self.window.setWidth(460)
+        self.tokens.current = [{"source": "Claude Code", "phase": "writing",
+                                "active": True, "started": now - 5000, "updated": now}]
+        self.tokens.activityChanged.emit()
+        QTest.qWait(250)
+        left, island, right = self.desktop.surfaces[:3]
+        self.assertLess(left["x"] + left["width"], island["x"])
+        self.assertLess(island["x"] + island["width"], right["x"])
+
+    def test_gemini_provider_and_model_are_visible(self):
+        import time
+        self.window.setWidth(952)
+        now = int(time.time() * 1000)
+        self.tokens.local_rows = [{"name": "Google Gemini", "source": "Gemini CLI", "input": 100, "output": 25}]
+        self.tokens.current = [{"source": "Gemini CLI", "model": "gemini-test", "active": True,
+                                "phase": "tools", "started": now - 14000, "updated": now}]
+        self.tokens.activityChanged.emit()
+        QTest.qWait(260)
+        self.assertEqual(self.find_item("usageProviderIcon").property("name"), "gemini")
+        self.assertEqual(self.find_item("tokenWidgetReading").property("text"), "125")
+        self.assertEqual(self.find_item("promptProviderIcon").property("name"), "gemini")
+        self.assertEqual(self.find_item("islandState").property("text"), "Araç adımı")
+        self.click("activityButton")
+        self.assertEqual(self.window.property("mode"), "sessions")
+        # The visible button still changes position during the popover transition.
+        QTest.qWait(220)
+        self.click("sessionsUsageButton")
+        self.assertEqual(self.window.property("mode"), "tokens")
+        self.assertEqual(self.find_item("promptSourceLabel").property("text"), "Gemini CLI · gemini-test")
+
+    def test_sound_button_sends_mute_to_session(self):
+        self.click("controlsButton")
+        self.click("muteButton")
+        self.assertEqual(self.session.mute_requests, 1)
+
+    def test_metrics_update_and_open_details_without_taking_space_on_narrow_screens(self):
+        self.window.setWidth(952)
+        QTest.qWait(90)
+        self.assertEqual(self.find_item("cpuReading").property("value"), 24)
+        self.session.readings = dict(self.session.readings, cpu=39)
+        self.session.metricsChanged.emit()
+        self.assertEqual(self.find_item("cpuReading").property("value"), 39)
+        self.click("batteryButton")
+        self.assertEqual(self.window.property("mode"), "metrics")
+        self.assertEqual(self.find_item("batteryDetail").property("value"), 76)
+
+        self.window.setWidth(460)
+        QTest.qWait(90)
+        self.assertFalse(self.find_item("batteryButton").isVisible())
+        self.assertFalse(self.find_item("resourcesButton").isVisible())
+        self.click("controlsButton")
+        self.click("metricsFromControls")
+        self.assertEqual(self.window.property("mode"), "metrics")
+
+    def test_media_play_pause_sends_command_to_active_player(self):
+        self.click("activityButton")
+        QTest.qWait(180)
+        self.click("mediaToggle")
+        self.assertEqual(self.session.media_requests, ["PlayPause"])
+
+    def test_timer_starts_and_cancel_stops_it(self):
+        self.click("activityButton")
+        QTest.qWait(180)  # The lower controls are clipped until the island unfolds.
+        self.click("timerToggle")
+        self.assertTrue(self.window.property("timerRunning"))
+        self.click("timerReset")
+        self.assertFalse(self.window.property("timerRunning"))
+
+    def test_focus_completion_returns_the_island_to_its_idle_state(self):
+        self.window.setProperty("timerDeadline", QDateTime.currentMSecsSinceEpoch() - 100)
+        QTest.qWait(600)
+        self.assertEqual(self.window.property("activityTitle"), "Süre doldu")
+        self.assertFalse(self.window.property("timerRunning"))
+        self.window.setProperty("timerFinishedUntil", QDateTime.currentMSecsSinceEpoch() - 100)
+        QTest.qWait(600)
+        self.assertNotEqual(self.window.property("activityTitle"), "Süre doldu")
+        self.assertEqual(self.window.property("timerText"), "25:00")
+
+    def test_launcher_restart_requests_the_system_dialog(self):
+        self.click("launchButton")
+        self.click("restartComputer")
+        self.assertEqual(self.desktop.restart_requests, 1)
+        self.assertEqual(self.desktop.quit_count, 0)
+
+    def test_panel_can_be_closed_from_the_rail(self):
+        self.click("quitPanelButton")
+        self.assertEqual(self.desktop.quit_count, 1)
+
+    def test_calendar_can_advance_to_the_next_month(self):
+        self.click("calendarButton")
+        original = self.window.property("calendarMonth")
+        self.click("nextMonth")
+        self.assertEqual(self.window.property("calendarMonth"), (original + 1) % 12)
+
+    def test_appearance_choice_is_saved(self):
+        self.click("appearanceButton")
+        self.click("appearanceChoice1")
+        self.assertEqual(self.desktop.saved_profile, 1)
+        self.assertEqual(self.window.property("activeProfile"), 1)
+
+    def test_widget_can_be_dragged_to_the_other_side_and_saved_by_monitor(self):
+        self.window.setWidth(952)
+        self.click("appearanceButton")
+        self.click("widgetArrangementButton")
+        tile = self.find_item("widgetTile-battery")
+        target = self.find_item("widgetTile-resources")
+        start = tile.mapToScene(QPointF(tile.width() / 2, tile.height() / 2)).toPoint()
+        end = target.mapToScene(QPointF(target.width() / 2, 2)).toPoint()
+        QTest.mousePress(self.window, Qt.LeftButton, Qt.NoModifier, start)
+        QTest.mouseMove(self.window, end, 90)
+        QTest.mouseRelease(self.window, Qt.LeftButton, Qt.NoModifier, end)
+        QTest.qWait(100)
+        self.assertEqual(self.desktop.widget_arrangements[""]["left"], ["battery", "resources"])
+        screen = self.find_item("widgetOutputChoice")
+        screen.forceActiveFocus()
+        QTest.keyClick(self.window, Qt.Key_Down)
+        QTest.qWait(120)
+        self.assertEqual(screen.property("currentText"), "DP-2")
+        other_tile = self.find_item("widgetTile-calendar")
+        other_tile.forceActiveFocus()
+        QTest.keyClick(self.window, Qt.Key_Left)
+        self.assertEqual(self.desktop.widget_arrangements["DP-2"]["left"], ["resources", "calendar"])
+        self.assertEqual(self.desktop.widget_arrangements[""]["left"], ["battery", "resources"])
+
+    def test_widget_arrangement_is_independent_for_each_active_profile_mode(self):
+        self.window.setWidth(952)
+        self.layouts.set_mode("dev", "Kodla")
+        self.window.setProperty("mode", "widgets")
+        QTest.qWait(180)
+        self.find_item("widgetTile-battery").forceActiveFocus()
+        QTest.keyClick(self.window, Qt.Key_Left)
+        self.assertEqual(self.desktop.widget_arrangements["mode/dev/"]["left"], ["resources", "battery"])
+        self.layouts.set_mode("debug", "Debug")
+        QTest.qWait(150)
+        self.find_item("widgetTile-calendar").forceActiveFocus()
+        QTest.keyClick(self.window, Qt.Key_Left)
+        self.assertEqual(self.desktop.widget_arrangements["mode/debug/"]["left"], ["resources", "calendar"])
+        self.assertEqual(self.desktop.widget_arrangements["mode/dev/"]["left"], ["resources", "battery"])
+        self.assertNotIn("", self.desktop.widget_arrangements)
+
+    def test_appearance_sliders_apply_live_and_save_independent_values(self):
+        self.click("appearanceButton")
+        before = self.desktop.surfaces[0]["radius"]
+        for name, value in (("cornerRoundness", 51), ("glassTransparency", 8), ("shadowStrength", 66)):
+            slider = self.find_item(name + "Slider")
+            slider.forceActiveFocus()
+            QTest.keyClick(self.window, Qt.Key_Right)
+            QTest.qWait(40)
+            self.assertEqual(self.desktop.glass_preferences[name], value)
+        self.assertGreater(self.desktop.surfaces[0]["radius"], before)
+        self.click("appearanceChoice1")
+        self.assertEqual(self.desktop.glass_preferences, {
+            "cornerRoundness": 51, "glassTransparency": 8, "shadowStrength": 66,
+            "rimThickness": 36, "rimTransparency": 68, "rimColor": 0,
+        })
+
+    def test_workspace_rules_profile_is_explicit_and_never_applies_from_the_picker(self):
+        self.window.setProperty("mode", "rules")
+        QTest.qWait(160)
+        toggle = self.find_item("monitorSuggestionToggle")
+        if not toggle.property("checked"):
+            self.click("monitorSuggestionToggle")
+        picker = self.find_item("monitorSuggestionProfile")
+        self.assertTrue(picker.isEnabled())
+        self.assertEqual(picker.property("count"), 2)
+        picker.forceActiveFocus()
+        QTest.keyClick(self.window, Qt.Key_Down)
+        QTest.keyClick(self.window, Qt.Key_Return)
+        self.assertEqual(self.window.property("monitorSuggestionProfile"), "saved-work")
+        self.assertEqual(self.layouts.restored, [])
+        self.window.setProperty("monitorSuggestionProfile", "")
+
+    def test_imported_appearance_trial_never_saves_until_applied(self):
+        self.window.setProperty("pendingAppearanceTrial", {"preset": 1, "shadowStrength": 22})
+        self.window.setProperty("mode", "appearance")
+        QTest.qWait(160)
+        self.assertEqual(self.desktop.glass_preferences["shadowStrength"], 65)
+        self.assertEqual(self.desktop.saved_profile, -1)
+        self.click("appearanceTrialApply")
+        self.assertEqual(self.desktop.glass_preferences["shadowStrength"], 22)
+        self.assertEqual(self.desktop.saved_profile, 1)
+
+    def test_appearance_trial_does_not_save_until_explicit_apply(self):
+        self.click("appearanceButton")
+        self.click("appearancePreviewButton")
+        self.click("appearanceTrialPlain")
+        self.assertEqual(self.desktop.glass_preferences["shadowStrength"], 65)
+        self.click("appearanceTrialCancel")
+        self.assertEqual(self.desktop.glass_preferences["shadowStrength"], 65)
+        self.click("appearancePreviewButton")
+        self.click("appearanceTrialPlain")
+        self.click("appearanceTrialApply")
+        self.assertEqual(self.desktop.glass_preferences["shadowStrength"], 0)
+
+    def test_appearance_blur_preview_changes_only_the_trial_backdrop(self):
+        self.click("appearanceButton")
+        self.click("appearancePreviewButton")
+        current = self.find_item("appearanceBackdrop0")
+        trial = self.find_item("appearanceBackdrop1")
+        self.assertEqual(current.property("source"), trial.property("source"))
+        blur = self.find_item("appearanceTrialBlur")
+        blur.forceActiveFocus()
+        QTest.keyClick(self.window, Qt.Key_Space)
+        QTest.qWait(80)
+        self.assertNotEqual(current.property("source"), trial.property("source"))
+        self.assertTrue(self.window.property("blurEnabled"))
+        self.assertNotIn("blurBehind", self.desktop.glass_preferences)
+        self.click("appearanceTrialApply")
+        self.assertFalse(self.window.property("blurEnabled"))
+        self.assertEqual(self.desktop.glass_preferences["blurBehind"], 0)
+
+    def test_appearance_preset_is_staged_and_can_be_discarded(self):
+        self.click("appearanceButton")
+        self.click("appearancePreviewButton")
+        self.click("appearanceChoice1")
+        self.assertEqual(self.desktop.saved_profile, -1)
+        self.click("appearanceTrialCancel")
+        self.assertEqual(self.desktop.saved_profile, -1)
+        self.click("appearancePreviewButton")
+        self.click("appearanceChoice1")
+        self.click("appearanceTrialApply")
+        self.assertEqual(self.desktop.saved_profile, 1)
+
+    def test_panel_display_can_be_chosen_and_returned_to_automatic(self):
+        self.desktop.set_outputs(["HDMI-A-1", "DP-1"])
+        self.click("appearanceButton")
+        choice = self.find_item("panelOutputChoice")
+        self.assertTrue(choice.isVisible())
+        self.assertEqual(choice.property("displayText"), "Ana ekran (otomatik)")
+        if path := os.environ.get("PRIZMA_UI_CAPTURE"):
+            QTest.qWait(400)
+            self.window.grabWindow().save(path)
+        choice.forceActiveFocus()
+        for key, output in ((Qt.Key_Down, "HDMI-A-1"), (Qt.Key_Down, "DP-1"), (Qt.Key_Up, "HDMI-A-1"), (Qt.Key_Up, "")):
+            QTest.keyClick(self.window, key)
+            self.assertEqual(self.desktop.panelOutputChoice, output)
+        self.desktop.set_outputs(["HDMI-A-1"])
+        self.assertFalse(choice.isVisible())
+
+    def test_glass_rim_preferences_update_the_panel_and_persist(self):
+        island = self.find_item("activityIsland")
+        self.click("appearanceButton")
+        for name, value in (("rimThickness", 37), ("rimTransparency", 69)):
+            slider = self.find_item(name + "Slider")
+            slider.forceActiveFocus()
+            QTest.keyClick(self.window, Qt.Key_Right)
+            self.assertEqual(self.desktop.glass_preferences[name], value)
+        self.click("rimColorChoice2")
+        self.assertEqual(self.desktop.glass_preferences["rimColor"], 2)
+        self.assertEqual(island.property("rimColor"), QColor("#b5d6ff"))
+        self.assertAlmostEqual(island.property("rimOpacity"), 0.31)
+        self.assertAlmostEqual(island.property("rimWidth"), 0.666)
+
+    def test_automatic_glass_uses_wallpaper_tones_without_overriding_a_preset(self):
+        left = self.find_item("appsGlass")
+        right = self.find_item("systemGlass")
+        self.assertEqual(left.property("shade"), QColor("#433025"))
+        self.assertEqual(right.property("shade"), QColor("#252d3d"))
+        self.wallpaper.colors = dict(self.wallpaper.colors, left="#283c29")
+        self.wallpaper.changed.emit()
+        self.assertEqual(left.property("shade"), QColor("#283c29"))
+        self.click("appearanceButton")
+        self.click("appearanceChoice1")
+        self.assertEqual(left.property("shade"), QColor("#2c2421"))
+
+    def test_profile_save_uses_the_entered_name(self):
+        self.click("profilesButton")
+        self.click("profileName")
+        for key in (Qt.Key_T, Qt.Key_E, Qt.Key_S, Qt.Key_T):
+            QTest.keyClick(self.window, key)
+        self.click("saveProfile")
+        self.assertEqual(self.layouts.saved, ["test"])
+
+    def test_profile_row_restores_the_saved_layout_in_one_click(self):
+        self.click("profilesButton")
+        self.click("applyProfile0")
+        self.assertEqual(self.layouts.restored, ["saved-work"])
+
+    def test_layout_script_is_accepted_by_qt_javascript(self):
+        filename = Path(__file__).resolve().parents[1] / "src/kwin/window_layout.js"
+        engine = QJSEngine()
+        result = engine.evaluate(filename.read_text(), str(filename))
+        self.assertFalse(result.isError(), result.toString())
+
+
+if __name__ == "__main__":
+    unittest.main()

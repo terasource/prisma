@@ -1,0 +1,1099 @@
+#include <QQmlComponent>
+#include <gio/gdesktopappinfo.h>
+
+#include "app_launcher.h"
+#include "layout_profiles.h"
+#include "notch_overview.h"
+#include "notch_tools.h"
+#include "session.h"
+#include "token_usage.h"
+#include "prompt_notifications.h"
+#include "wallpaper_palette.h"
+#include "window_previews.h"
+#include "workspace_library.h"
+#include "island_chat.h"
+#include "device_studio.h"
+#include "planner.h"
+#include "panel_performance_scenario.h"
+#include "desktop_feed.h"
+#include "dock_manager.h"
+#include "output_order.h"
+#include "live_jobs.h"
+#include "usage_limits.h"
+#include "osd_feed.h"
+#include "cover_art.h"
+
+#include <sessionmanagement.h>
+#include <QDBusConnection>
+#include <QDBusMessage>
+#include <QDBusPendingCallWatcher>
+#include <QDBusPendingReply>
+#include <QDBusServiceWatcher>
+#include <QPalette>
+#include <QQuickStyle>
+#include <KGlobalAccel>
+#include <KWaylandExtras>
+#include <KSignalHandler>
+#include <KWindowEffects>
+#include <csignal>
+#include <LayerShellQt/Window>
+#include <QAction>
+#include <QCommandLineParser>
+#include <QGuiApplication>
+#include <QFont>
+#include <QIcon>
+#include <QPainter>
+#include <QPainterPath>
+#include <QQmlApplicationEngine>
+#include <QQmlContext>
+#include <QQuickImageProvider>
+#include <QQuickItem>
+#include <QQuickWindow>
+#include <QScreen>
+#include <QSettings>
+#include <QDir>
+#include <QSaveFile>
+#include <QStandardPaths>
+#include <QTimer>
+
+#include <algorithm>
+#include <cstdio>
+#include <functional>
+#include <memory>
+#include <utility>
+
+namespace {
+struct GlassPreference {
+    const char *name;
+    int defaultValue;
+    int maximum;
+};
+
+constexpr GlassPreference glassOptions[] = {
+    {"cornerRoundness", 50, 100},
+    {"glassTransparency", 7, 65},
+    {"shadowStrength", 65, 100},
+    {"glowStrength", 60, 100},
+    {"rimThickness", 36, 100},
+    {"rimTransparency", 68, 100},
+    {"rimColor", 0, 5},
+    {"blurBehind", 1, 1},
+    {"widgetSpacing", 8, 20},
+};
+
+void attachPanelBridges()
+{
+    auto request = QDBusMessage::createMethodCall("org.kde.plasmashell", "/PlasmaShell",
+        "org.kde.PlasmaShell", "evaluateScript");
+    request << QStringLiteral(R"JS(
+        var bridgeId = "app.prizma.panelbridge";
+        for (const panel of panels()) {
+            if (!panel.widgetIds.some(id => panel.widgetById(id).type === bridgeId))
+                panel.addWidget(bridgeId);
+        }
+    )JS");
+    request.setAutoStartService(false);
+    auto *reply = new QDBusPendingCallWatcher(QDBusConnection::sessionBus().asyncCall(request), qApp);
+    QObject::connect(reply, &QDBusPendingCallWatcher::finished, reply, [reply] {
+        QDBusPendingReply<QString> result = *reply;
+        if (result.isError()) qWarning() << "Prizma panel integration:" << result.error().message();
+        reply->deleteLater();
+    });
+}
+
+void usePrizmaTheme(QGuiApplication &app)
+{
+    QQuickStyle::setStyle("Basic");
+    QPalette palette;
+    palette.setColor(QPalette::Window, QColor("#18181c"));
+    palette.setColor(QPalette::Base, QColor("#202024"));
+    palette.setColor(QPalette::AlternateBase, QColor("#29292f"));
+    palette.setColor(QPalette::Button, QColor("#303037"));
+    palette.setColor(QPalette::Light, QColor("#3d3e49"));
+    palette.setColor(QPalette::Midlight, QColor("#474957"));
+    palette.setColor(QPalette::Mid, QColor("#565766"));
+    palette.setColor(QPalette::Dark, QColor("#5d6076"));
+    palette.setColor(QPalette::Shadow, Qt::black);
+    palette.setColor(QPalette::BrightText, Qt::white);
+    palette.setColor(QPalette::PlaceholderText, QColor("#99959f"));
+    palette.setColor(QPalette::Highlight, QColor("#515976"));
+    palette.setColor(QPalette::HighlightedText, Qt::white);
+    palette.setColor(QPalette::ToolTipBase, QColor("#222228"));
+    for (auto role : {QPalette::Text, QPalette::WindowText, QPalette::ButtonText, QPalette::ToolTipText}) {
+        palette.setColor(role, QColor("#f2eeea"));
+        palette.setColor(QPalette::Disabled, role, QColor("#949198"));
+    }
+    app.setPalette(palette);
+    auto font = app.font();
+    font.setFamilies({QStringLiteral("Inter Variable"), QStringLiteral("Inter"), font.family()});
+    app.setFont(font);
+}
+}
+
+class DesktopIcons final : public QQuickImageProvider
+{
+public:
+    DesktopIcons() : QQuickImageProvider(QQuickImageProvider::Pixmap) {}
+
+    QPixmap requestPixmap(const QString &id, QSize *size, const QSize &requested) override
+    {
+        const bool monochrome = id.startsWith(QStringLiteral("symbol/"));
+        const QString name = id.mid(id.indexOf(QLatin1Char('/')) + 1);
+        QIcon icon = name.startsWith(QLatin1Char('/')) ? QIcon(name) : QIcon::fromTheme(name);
+        if (icon.isNull()) {
+            icon = QIcon::fromTheme(QStringLiteral("application-x-executable"));
+        }
+        QPixmap pixmap = icon.pixmap(requested.isValid() ? requested : QSize(48, 48));
+        if (monochrome && !pixmap.isNull()) {
+            QPainter painter(&pixmap);
+            painter.setCompositionMode(QPainter::CompositionMode_SourceIn);
+            painter.fillRect(pixmap.rect(), QColor(QStringLiteral("#e9efff")));
+        }
+        if (size) {
+            *size = pixmap.size();
+        }
+        return pixmap;
+    }
+};
+
+class PropertyObserver final : public QObject
+{
+    Q_OBJECT
+
+public:
+    PropertyObserver(std::function<void()> action, QObject *parent) : QObject(parent), m_action(std::move(action)) {}
+
+public Q_SLOTS:
+    void notify() { m_action(); }
+
+private:
+    std::function<void()> m_action;
+};
+
+class Desktop final : public QObject
+{
+    Q_OBJECT
+    Q_PROPERTY(QVariantList launcherPins READ launcherPins NOTIFY launcherPinsChanged)
+    Q_PROPERTY(QString accountName READ accountName CONSTANT)
+    Q_PROPERTY(QObject *sessionActions READ sessionActions CONSTANT)
+    Q_PROPERTY(QStringList panelOutputs READ panelOutputs NOTIFY panelOutputsChanged)
+    Q_PROPERTY(QString panelOutputChoice READ panelOutputChoice NOTIFY panelOutputChoiceChanged)
+
+public:
+    Desktop(bool native, qreal scale) : m_native(native), m_scale(scale)
+    {
+        connect(qGuiApp, &QGuiApplication::screenAdded, this, &Desktop::panelOutputsChanged);
+        connect(qGuiApp, &QGuiApplication::screenRemoved, this, &Desktop::panelOutputsChanged);
+        GList *applications = g_app_info_get_all();
+        for (GList *item = applications; item; item = item->next) {
+            auto *app = G_APP_INFO(item->data);
+            const char *id = g_app_info_get_id(app);
+            if (!id)
+                continue;
+            const QVariantMap entry{
+                {QStringLiteral("id"), QString::fromUtf8(id)},
+                {QStringLiteral("name"), QString::fromUtf8(g_app_info_get_display_name(app))},
+                {QStringLiteral("icon"), iconName(g_app_info_get_icon(app))},
+            };
+            const bool shown = g_app_info_should_show(app);
+            (shown ? m_apps : m_hiddenApps).append(entry);
+            const auto windowClass = G_IS_DESKTOP_APP_INFO(app)
+                ? QString::fromUtf8(g_desktop_app_info_get_startup_wm_class(G_DESKTOP_APP_INFO(app))).toCaseFolded() : QString();
+            if (!windowClass.isEmpty() && (shown || !m_windowClasses.contains(windowClass)))
+                m_windowClasses.insert(windowClass, entry);
+        }
+        g_list_free_full(applications, g_object_unref);
+        std::sort(m_apps.begin(), m_apps.end(), [](const QVariantMap &first, const QVariantMap &second) {
+            return first.value(QStringLiteral("name")).toString().localeAwareCompare(
+                       second.value(QStringLiteral("name")).toString()) < 0;
+        });
+    }
+
+    void attach(QQuickWindow *window)
+    {
+        m_window = window;
+        if (!m_native)
+            return;
+        m_outputOrder = std::make_unique<OutputOrder>();
+        if (auto *screen = preferredScreen())
+            m_window->setScreen(screen);
+        // Outputs come and go in bursts; follow the settled arrangement.
+        m_outputSettle.setSingleShot(true);
+        m_outputSettle.setInterval(400);
+        connect(&m_outputSettle, &QTimer::timeout, this, [this] { placePanel(preferredScreen()); });
+        const auto settle = [this] { m_outputSettle.start(); };
+        connect(m_outputOrder.get(), &OutputOrder::changed, this, settle);
+        connect(qGuiApp, &QGuiApplication::screenAdded, this, settle);
+        connect(qGuiApp, &QGuiApplication::screenRemoved, this, settle);
+    }
+
+    // A second rail on another display. Choices made there are the same choices, so they go to the first.
+    void mirror(QQuickWindow *window, Desktop *owner)
+    {
+        m_window = window;
+        m_owner = owner;
+        connect(owner, &Desktop::launcherPinsChanged, this, &Desktop::launcherPinsChanged);
+        connect(owner, &Desktop::panelOutputChoiceChanged, this, &Desktop::panelOutputChoiceChanged);
+    }
+
+    QStringList panelOutputs() const
+    {
+        QStringList names;
+        for (const auto *screen : QGuiApplication::screens())
+            names.append(screen->name());
+        return names;
+    }
+
+    // Empty while the panel follows KDE's primary display.
+    QString panelOutputChoice() const { return m_settings.value(QStringLiteral("panel/output")).toString(); }
+
+    Q_INVOKABLE QString outputLabel(const QString &output) const
+    {
+        const auto *screen = screenNamed(output);
+        return screen && !screen->model().isEmpty() ? output + QStringLiteral(" · ") + screen->model() : output;
+    }
+
+    Q_INVOKABLE bool movePanel(const QString &output)
+    {
+        if (m_owner)
+            return m_owner->movePanel(output);
+        if (!m_window || (!output.isEmpty() && !screenNamed(output)))
+            return false;
+        if (output.isEmpty())
+            m_settings.remove(QStringLiteral("panel/output"));
+        else
+            m_settings.setValue(QStringLiteral("panel/output"), output);
+        Q_EMIT panelOutputChoiceChanged();
+        placePanel(preferredScreen());
+        return true;
+    }
+
+    // An open page owns the keyboard and a closed rail never does. KWin only hands focus over when a
+    // surface starts accepting it, so the two states have to be this far apart.
+    Q_INVOKABLE void setKeyboardWanted(bool wanted)
+    {
+        if (!m_native || !m_window)
+            return;
+        LayerShellQt::Window::get(m_window)->setKeyboardInteractivity(wanted
+            ? LayerShellQt::Window::KeyboardInteractivityExclusive : LayerShellQt::Window::KeyboardInteractivityNone);
+        m_window->requestUpdate(); // The change takes effect with the next committed frame.
+    }
+
+    // Once focused, let a click elsewhere take the keyboard away again.
+    Q_INVOKABLE void shareKeyboard()
+    {
+        if (m_native && m_window) {
+            LayerShellQt::Window::get(m_window)->setKeyboardInteractivity(
+                LayerShellQt::Window::KeyboardInteractivityOnDemand);
+            m_window->requestUpdate();
+        }
+    }
+
+    void openPaletteShortcut()
+    {
+        if (!m_native || !m_window)
+            return;
+        const bool closing = m_window->property("mode").toString() == u"search";
+        m_window->setProperty("mode", closing ? QString() : QStringLiteral("search"));
+        m_window->setProperty("statusText", QString());
+    }
+
+    Q_INVOKABLE QVariantMap widgetArrangement(const QString &output) const
+    {
+        return m_settings.value(widgetSettingsKey(output)).toMap();
+    }
+
+    Q_INVOKABLE void saveWidgetArrangement(const QString &output, const QVariantMap &arrangement)
+    {
+        m_settings.setValue(widgetSettingsKey(output), arrangement);
+    }
+
+    Q_INVOKABLE QVariantList search(const QString &input) const
+    {
+        const QString query = input.simplified();
+        QVariantList matches;
+        QVariantList partialMatches;
+        for (const auto &app : m_apps) {
+            const auto name = app.value(QStringLiteral("name")).toString();
+            const auto id = app.value(QStringLiteral("id")).toString();
+            if (name.startsWith(query, Qt::CaseInsensitive)) {
+                matches.append(app);
+                if (matches.size() == 60) {
+                    break;
+                }
+            } else if (name.contains(query, Qt::CaseInsensitive) || id.contains(query, Qt::CaseInsensitive)) {
+                partialMatches.append(app);
+            }
+        }
+        return (matches + partialMatches).mid(0, 60);
+    }
+
+    Q_INVOKABLE QVariantList favorites() const
+    {
+        const QStringList preferred = {
+            QStringLiteral("firefox.desktop"), QStringLiteral("org.kde.dolphin.desktop"),
+            QStringLiteral("org.kde.konsole.desktop"), QStringLiteral("org.kde.kate.desktop"),
+        };
+        QVariantList result;
+        for (const auto &id : preferred) {
+            const auto match = std::find_if(m_apps.cbegin(), m_apps.cend(), [&id](const QVariantMap &app) {
+                return app.value(QStringLiteral("id")).toString() == id;
+            });
+            if (match != m_apps.cend()) {
+                result.append(*match);
+            }
+        }
+        return result.isEmpty() ? search(QString()).mid(0, 4) : result;
+    }
+
+    QVariantList launcherPins() const
+    {
+        QVariantList pins;
+        for (const auto &id : launcherPinIds()) {
+            const auto app = windowApp(id, {});
+            if (!app.isEmpty())
+                pins.append(app);
+        }
+        return pins;
+    }
+
+    Q_INVOKABLE void setLauncherPinned(const QString &id, bool pinned)
+    {
+        if (m_owner) {
+            m_owner->setLauncherPinned(id, pinned);
+            return;
+        }
+        if (windowApp(id, {}).isEmpty())
+            return;
+        auto ids = launcherPinIds();
+        if (ids.contains(id) == pinned)
+            return;
+        if (pinned)
+            ids.append(id);
+        else
+            ids.removeAll(id);
+        m_settings.setValue(QStringLiteral("launcher/pinnedApps"), ids);
+        Q_EMIT launcherPinsChanged();
+    }
+
+    Q_INVOKABLE void setLauncherPinOrder(const QStringList &order)
+    {
+        const auto current = launcherPinIds();
+        QStringList ids;
+        for (const auto &id : order + current) {
+            if (current.contains(id) && !ids.contains(id))
+                ids.append(id);
+        }
+        if (ids == current)
+            return;
+        m_settings.setValue(QStringLiteral("launcher/pinnedApps"), ids);
+        Q_EMIT launcherPinsChanged();
+    }
+
+    QString accountName() const
+    {
+        const auto name = QString::fromUtf8(g_get_real_name()).trimmed();
+        return name.isEmpty() || name == u"Unknown" ? QString::fromUtf8(g_get_user_name()) : name;
+    }
+
+    QObject *sessionActions() { return &m_sessionManagement; }
+
+    Q_INVOKABLE void shutdownComputer()
+    {
+        if (m_sessionManagement.canShutdown())
+            m_sessionManagement.requestShutdown(SessionManagement::ConfirmationMode::ForcePrompt);
+    }
+
+    Q_INVOKABLE QVariantList allApps() const
+    {
+        QVariantList result;
+        result.reserve(m_apps.size());
+        for (const auto &app : m_apps)
+            result.append(app);
+        return result;
+    }
+
+    Q_INVOKABLE bool startsAtLogin() const
+    {
+        return QFileInfo::exists(QStandardPaths::writableLocation(QStandardPaths::ConfigLocation)
+                                 + "/autostart/prizma-preview.desktop");
+    }
+
+    Q_INVOKABLE bool setStartsAtLogin(bool enabled)
+    {
+        QDir dir(QStandardPaths::writableLocation(QStandardPaths::ConfigLocation) + "/autostart");
+        const auto path = dir.filePath("prizma-preview.desktop");
+        if (!enabled)
+            return !QFileInfo::exists(path) || QFile::remove(path);
+        const auto installed = QStandardPaths::locate(QStandardPaths::ApplicationsLocation, "prizma-preview.desktop");
+        QFile entry(installed);
+        if (!entry.open(QIODevice::ReadOnly) || !dir.mkpath("."))
+            return false;
+        const auto data = entry.readAll();
+        QSaveFile destination(path);
+        return destination.open(QIODevice::WriteOnly) && destination.write(data) == data.size() && destination.commit();
+    }
+
+    // Blender loads scripts from this folder at startup; ours only reports render progress.
+    Q_INVOKABLE bool blenderInstalled() const { return !blenderFolders().isEmpty(); }
+    Q_INVOKABLE bool blenderWatched() const
+    {
+        const auto folders = blenderFolders();
+        return std::any_of(folders.cbegin(), folders.cend(),
+            [](const QString &folder) { return QFileInfo::exists(folder + QStringLiteral("/scripts/startup/prizma_render.py")); });
+    }
+    Q_INVOKABLE bool setBlenderWatched(bool watched)
+    {
+        QFile script(QStringLiteral(":/integration/prizma_render.py"));
+        if (watched && !script.open(QIODevice::ReadOnly))
+            return false;
+        const auto contents = watched ? script.readAll() : QByteArray();
+        bool done = true;
+        for (const auto &folder : blenderFolders()) {
+            const auto path = folder + QStringLiteral("/scripts/startup/prizma_render.py");
+            if (!watched) {
+                done &= !QFileInfo::exists(path) || QFile::remove(path);
+                continue;
+            }
+            QSaveFile target(path);
+            done &= QDir().mkpath(folder + QStringLiteral("/scripts/startup")) && target.open(QIODevice::WriteOnly)
+                && target.write(contents) == contents.size() && target.commit();
+        }
+        return done;
+    }
+
+    Q_INVOKABLE void restartComputer()
+    {
+        if (m_sessionManagement.canReboot())
+            m_sessionManagement.requestReboot(SessionManagement::ConfirmationMode::ForcePrompt);
+        else
+            Q_EMIT launchFailed(tr("Bu oturumda yeniden başlatma kullanılamıyor."));
+    }
+
+    Q_INVOKABLE void quitPanel()
+    {
+        QCoreApplication::quit();
+    }
+
+    Q_INVOKABLE QVariantMap windowApp(const QString &desktopId, const QString &app) const
+    {
+        const auto id = desktopId.isEmpty() ? app + QStringLiteral(".desktop") : desktopId;
+        const auto match = std::find_if(m_apps.cbegin(), m_apps.cend(), [&id](const QVariantMap &entry) {
+            return entry.value(QStringLiteral("id")).toString().compare(id, Qt::CaseInsensitive) == 0;
+        });
+        if (match != m_apps.cend())
+            return *match;
+        // Windows often report their class instead of the launcher's file name.
+        for (auto name : {desktopId, app}) {
+            if (name.endsWith(u".desktop", Qt::CaseInsensitive))
+                name.chop(8);
+            const auto entry = m_windowClasses.constFind(name.toCaseFolded());
+            if (!name.isEmpty() && entry != m_windowClasses.cend())
+                return *entry;
+        }
+        const auto hidden = std::find_if(m_hiddenApps.cbegin(), m_hiddenApps.cend(), [&id](const QVariantMap &entry) {
+            return entry.value(QStringLiteral("id")).toString().compare(id, Qt::CaseInsensitive) == 0;
+        });
+        return hidden == m_hiddenApps.cend() ? QVariantMap() : *hidden;
+    }
+
+    Q_INVOKABLE int appearance() const
+    {
+        return qBound(-1, m_settings.value(QStringLiteral("panel/appearance"), -1).toInt(), 2);
+    }
+
+    Q_INVOKABLE void saveAppearance(int index)
+    {
+        if (index >= -1 && index < 3) {
+            m_settings.setValue(QStringLiteral("panel/appearance"), index);
+        }
+    }
+
+    Q_INVOKABLE QVariantMap glassPreferences() const
+    {
+        QVariantMap values;
+        for (const auto &preference : glassOptions) {
+            const auto name = QString::fromLatin1(preference.name);
+            const auto stored = m_settings.value(QStringLiteral("panel/glass/") + name, preference.defaultValue);
+            bool valid = false;
+            const auto value = stored.toInt(&valid);
+            values.insert(name, valid ? qBound(0, value, preference.maximum) : preference.defaultValue);
+        }
+        return values;
+    }
+
+    Q_INVOKABLE void saveGlassPreference(const QString &name, int value)
+    {
+        for (const auto &preference : glassOptions) {
+            if (name == QLatin1String(preference.name)) {
+                m_settings.setValue(QStringLiteral("panel/glass/") + name, qBound(0, value, preference.maximum));
+                return;
+            }
+        }
+    }
+
+    Q_INVOKABLE bool launch(const QString &id)
+    {
+        const auto encoded = id.toUtf8();
+        GDesktopAppInfo *application = g_desktop_app_info_new(encoded.constData());
+        if (!application) {
+            return false;
+        }
+        const std::shared_ptr<GDesktopAppInfo> entry(application, g_object_unref);
+        if (m_native && m_window) {
+            KWaylandExtras::xdgActivationToken(m_window, QStringLiteral("prizma-preview")).then(
+                this, [this, entry](const QString &token) { launchEntry(entry.get(), token); });
+            return true;
+        }
+        return launchEntry(entry.get(), QString());
+    }
+
+    Q_INVOKABLE void updateSurfaces(const QVariantList &surfaces)
+    {
+        if (!m_native || !m_window) {
+            return;
+        }
+        QRegion region;
+        QRegion blurRegion;
+        for (const auto &surface : surfaces) {
+            const auto geometry = surface.toMap();
+            const qreal radius = geometry.value(QStringLiteral("radius")).toReal();
+            const QRectF rectangle(geometry.value(QStringLiteral("x")).toReal(),
+                                   geometry.value(QStringLiteral("y")).toReal(),
+                                   geometry.value(QStringLiteral("width")).toReal(),
+                                   geometry.value(QStringLiteral("height")).toReal());
+            QPainterPath path;
+            path.addRoundedRect(rectangle, radius, radius);
+            region += QRegion(path.toFillPolygon().toPolygon());
+            if (!geometry.value(QStringLiteral("inputOnly")).toBool())
+                blurRegion += QRegion(path.toFillPolygon(QTransform::fromScale(m_scale, m_scale)).toPolygon());
+        }
+        if (!region.isEmpty()) {
+            // Qt scales the mask itself; KWindowEffects expects surface coordinates.
+            m_window->setMask(region);
+            KWindowEffects::enableBlurBehind(m_window, !blurRegion.isEmpty() && m_window->property("blurEnabled").toBool(), blurRegion);
+        }
+    }
+
+Q_SIGNALS:
+    void launchFailed(const QString &message);
+    void panelOutputsChanged();
+    void panelOutputChoiceChanged();
+    void launcherPinsChanged();
+
+private:
+    static QStringList blenderFolders()
+    {
+        const QDir root(QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation) + QStringLiteral("/blender"));
+        QStringList folders;
+        for (const auto &entry : root.entryList({QStringLiteral("[0-9]*.[0-9]*")}, QDir::Dirs | QDir::NoDotAndDotDot))
+            folders.append(root.filePath(entry));
+        return folders;
+    }
+
+    static QScreen *screenNamed(const QString &name)
+    {
+        for (auto *screen : QGuiApplication::screens()) {
+            if (screen->name() == name)
+                return screen;
+        }
+        return nullptr;
+    }
+
+    QScreen *preferredScreen() const
+    {
+        if (auto *chosen = screenNamed(panelOutputChoice()))
+            return chosen;
+        if (m_outputOrder) {
+            for (const auto &name : m_outputOrder->names()) {
+                if (auto *screen = screenNamed(name))
+                    return screen;
+            }
+        }
+        return QGuiApplication::primaryScreen();
+    }
+
+    void placePanel(QScreen *screen)
+    {
+        // Losing its output also dismisses a layer surface, so it may need mapping again.
+        if (!screen || (screen == m_window->screen() && m_window->isVisible()))
+            return;
+        m_window->hide();
+        m_window->setScreen(screen);
+        if (m_native)
+            LayerShellQt::Window::get(m_window)->setScreen(screen);
+        m_window->show();
+    }
+
+    QStringList launcherPinIds() const
+    {
+        const auto stored = m_settings.value(QStringLiteral("launcher/pinnedApps"));
+        if (stored.isValid())
+            return stored.toStringList();
+        const QStringList candidates = {
+            QStringLiteral("org.kde.dolphin.desktop"), QStringLiteral("firefox.desktop"),
+            QStringLiteral("com.microsoft.VSCode.desktop"), QStringLiteral("org.kde.konsole.desktop"),
+            QStringLiteral("org.kde.kate.desktop"), QStringLiteral("org.kde.okular.desktop"),
+            QStringLiteral("blender.desktop"), QStringLiteral("org.kde.gwenview.desktop"),
+            QStringLiteral("org.kde.ark.desktop"), QStringLiteral("org.kde.kcalc.desktop"),
+            QStringLiteral("com.obsproject.Studio.desktop"), QStringLiteral("systemsettings.desktop"),
+            QStringLiteral("org.kde.krita.desktop"), QStringLiteral("discord.desktop"),
+            QStringLiteral("org.videolan.VLC.desktop"), QStringLiteral("libreoffice-writer.desktop"),
+            QStringLiteral("org.kde.kolourpaint.desktop"), QStringLiteral("org.kde.spectacle.desktop"),
+        };
+        QStringList ids;
+        for (const auto &id : candidates) {
+            if (!windowApp(id, {}).isEmpty())
+                ids.append(id);
+        }
+        if (ids.isEmpty()) {
+            for (const auto &app : favorites())
+                ids.append(app.toMap().value(QStringLiteral("id")).toString());
+        }
+        return ids;
+    }
+
+    static QString widgetSettingsKey(const QString &output)
+    {
+        const auto key = output.isEmpty() ? QStringLiteral("default") : QString::fromLatin1(output.toUtf8().toHex());
+        return QStringLiteral("panel/widgets/") + key;
+    }
+
+    bool launchEntry(GDesktopAppInfo *entry, const QString &token)
+    {
+        const bool launched = launchDesktopApplication(entry, token);
+        if (!launched && m_native) {
+            Q_EMIT launchFailed(tr("%1 açılamadı.").arg(QString::fromUtf8(g_app_info_get_display_name(G_APP_INFO(entry)))));
+        }
+        return launched;
+    }
+
+    static QString iconName(GIcon *icon)
+    {
+        if (G_IS_THEMED_ICON(icon)) {
+            const auto names = g_themed_icon_get_names(G_THEMED_ICON(icon));
+            for (auto name = names; *name; ++name) {
+                const auto candidate = QString::fromUtf8(*name);
+                if (QIcon::hasThemeIcon(candidate)) {
+                    return candidate;
+                }
+            }
+        }
+        if (G_IS_FILE_ICON(icon)) {
+            char *path = g_file_get_path(g_file_icon_get_file(G_FILE_ICON(icon)));
+            const auto result = QString::fromUtf8(path);
+            g_free(path);
+            if (!result.isEmpty()) {
+                return result;
+            }
+        }
+        return QStringLiteral("application-x-executable");
+    }
+
+    bool m_native;
+    qreal m_scale;
+    std::unique_ptr<OutputOrder> m_outputOrder;
+    QTimer m_outputSettle;
+    QQuickWindow *m_window = nullptr;
+    Desktop *m_owner = nullptr;
+    QList<QVariantMap> m_apps;
+    QList<QVariantMap> m_hiddenApps;
+    QHash<QString, QVariantMap> m_windowClasses;
+    QSettings m_settings;
+    SessionManagement m_sessionManagement;
+};
+
+// Qt hands the compositor a popup's anchor without applying QT_SCALE_FACTOR, which pushes menus and labels
+// away from their icon. Give the shell integration the intended place in surface coordinates instead.
+class PopupPlacement final : public QObject
+{
+    Q_OBJECT
+
+public:
+    PopupPlacement(qreal scale, QObject *parent) : QObject(parent), m_scale(scale) { qGuiApp->installEventFilter(this); }
+
+    bool eventFilter(QObject *object, QEvent *event) override
+    {
+        if (event->type() != QEvent::Show || !object->inherits("QQuickPopupWindow"))
+            return false;
+        auto *popup = static_cast<QQuickWindow *>(object);
+        const auto place = placeOf(popup->contentItem());
+        if (place.isValid()) {
+            constexpr uint slide = 1 | 2;
+            popup->setProperty("_q_waylandPopupAnchorRect", QRect((place.toPointF() * m_scale).toPoint(), QSize(1, 1)));
+            popup->setProperty("_q_waylandPopupAnchor", QVariant::fromValue(Qt::Edges(Qt::TopEdge | Qt::LeftEdge)));
+            popup->setProperty("_q_waylandPopupGravity", QVariant::fromValue(Qt::Edges(Qt::BottomEdge | Qt::RightEdge)));
+            popup->setProperty("_q_waylandPopupConstraintAdjustment", slide);
+        }
+        return false;
+    }
+
+private:
+    // The popup's background says where in the parent window it belongs.
+    static QVariant placeOf(QQuickItem *item)
+    {
+        if (!item)
+            return {};
+        if (item->metaObject()->indexOfMethod("popupPlace()") >= 0) {
+            QVariant place;
+            QMetaObject::invokeMethod(item, "popupPlace", Q_RETURN_ARG(QVariant, place));
+            return place;
+        }
+        for (auto *child : item->childItems()) {
+            const auto place = placeOf(child);
+            if (place.isValid())
+                return place;
+        }
+        return {};
+    }
+
+    const qreal m_scale;
+};
+
+void placeRail(QQuickWindow *window, const QString &scope, qreal scale)
+{
+    auto *layer = LayerShellQt::Window::get(window);
+    layer->setScope(scope);
+    layer->setLayer(LayerShellQt::Window::LayerTop);
+    layer->setAnchors(LayerShellQt::Window::AnchorTop);
+    layer->setScreen(window->screen());
+    const auto reserveSpace = [window, layer, scale] {
+        layer->setExclusiveZone(qRound(window->property("reservedHeight").toReal() * scale));
+    };
+    auto *reservation = new PropertyObserver(reserveSpace, window);
+    QObject::connect(window, SIGNAL(reservedHeightChanged()), reservation, SLOT(notify()));
+    reserveSpace();
+    layer->setKeyboardInteractivity(LayerShellQt::Window::KeyboardInteractivityNone);
+}
+
+// The same rail on every other display, sharing all services and settings with the first.
+class PanelMirrors final : public QObject
+{
+    Q_OBJECT
+
+public:
+    PanelMirrors(QQmlEngine &engine, QQuickWindow &primary, Desktop &desktop, qreal scale)
+        : QObject(&engine), m_engine(engine), m_primary(primary), m_desktop(desktop), m_scale(scale),
+          m_component(&engine, QUrl(QStringLiteral("qrc:/panel/Main.qml")))
+    {
+        m_settle.setSingleShot(true);
+        m_settle.setInterval(700);
+        connect(&m_settle, &QTimer::timeout, this, &PanelMirrors::rebuild);
+        connect(qGuiApp, &QGuiApplication::screenAdded, this, &PanelMirrors::later);
+        connect(qGuiApp, &QGuiApplication::screenRemoved, this, [this](QScreen *screen) {
+            drop(screen);
+            later();
+        });
+        connect(&primary, &QWindow::screenChanged, this, &PanelMirrors::later);
+        connect(&primary, SIGNAL(notchOnAllOutputsChanged()), this, SLOT(later()));
+        later();
+    }
+
+    ~PanelMirrors() override
+    {
+        for (auto *screen : m_mirrors.keys())
+            drop(screen);
+    }
+
+private Q_SLOTS:
+    void later() { m_settle.start(); }
+
+private:
+    struct Mirror {
+        QQuickWindow *window;
+        QObject *owner;
+    };
+
+    void drop(QScreen *screen)
+    {
+        if (!m_mirrors.contains(screen))
+            return;
+        const auto mirror = m_mirrors.take(screen);
+        mirror.window->hide();
+        mirror.window->deleteLater();
+        mirror.owner->deleteLater();
+    }
+
+    void rebuild()
+    {
+        const bool wanted = m_primary.property("notchOnAllOutputs").toBool();
+        const auto screens = QGuiApplication::screens();
+        for (auto *screen : m_mirrors.keys()) {
+            if (!wanted || !screens.contains(screen) || screen == m_primary.screen())
+                drop(screen);
+        }
+        if (!wanted)
+            return;
+        for (auto *screen : screens) {
+            if (screen == m_primary.screen() || m_mirrors.contains(screen) || screen->name().isEmpty())
+                continue;
+            auto *owner = new QObject(this);
+            auto *desktop = new Desktop(true, m_scale);
+            desktop->setParent(owner);
+            auto *context = new QQmlContext(m_engine.rootContext(), owner);
+            context->setContextProperty(QStringLiteral("desktop"), desktop);
+            auto *object = m_component.createWithInitialProperties(
+                {{QStringLiteral("primary"), QVariant::fromValue(&m_primary)}}, context);
+            auto *window = qobject_cast<QQuickWindow *>(object);
+            if (!window) {
+                qWarning() << m_component.errors();
+                delete object;
+                delete owner;
+                return;
+            }
+            desktop->mirror(window, &m_desktop);
+            window->setScreen(screen);
+            placeRail(window, QStringLiteral("prizma-mirror"), m_scale);
+            m_mirrors.insert(screen, {window, owner});
+            window->show();
+        }
+    }
+
+    QQmlEngine &m_engine;
+    QQuickWindow &m_primary;
+    Desktop &m_desktop;
+    qreal m_scale;
+    QQmlComponent m_component;
+    QHash<QScreen *, Mirror> m_mirrors;
+    QTimer m_settle;
+};
+
+int main(int argc, char *argv[])
+{
+    // Qt applies this factor on top of each output's system scale. Set it before
+    // platform initialization so layout, rendering and hit testing stay in sync.
+    const QByteArray inheritedScale = qgetenv("QT_SCALE_FACTOR");
+    bool validScale = false;
+    const double scale = inheritedScale.toDouble(&validScale);
+    const double interfaceScale = 1.5 * (validScale && scale > 0 ? scale : 1.0);
+    qputenv("QT_SCALE_FACTOR", QByteArray::number(interfaceScale));
+    QGuiApplication app(argc, argv);
+    // Applications launched from the dock should inherit the desktop's own scale.
+    if (inheritedScale.isNull())
+        qunsetenv("QT_SCALE_FACTOR");
+    else
+        qputenv("QT_SCALE_FACTOR", inheritedScale);
+    usePrizmaTheme(app);
+    app.setApplicationName(QStringLiteral("Prizma"));
+    app.setOrganizationName(QStringLiteral("Prizma"));
+    app.setDesktopFileName(QStringLiteral("prizma-preview"));
+    QStringList iconPaths = QIcon::themeSearchPaths();
+    for (const QString &directory : QStandardPaths::standardLocations(QStandardPaths::GenericDataLocation)) {
+        iconPaths.append(directory + QStringLiteral("/icons"));
+    }
+    iconPaths.removeDuplicates();
+    QIcon::setThemeSearchPaths(iconPaths);
+    QIcon::setThemeName(QStringLiteral("breeze"));
+
+    QCommandLineParser parser;
+    parser.addHelpOption();
+    const QCommandLineOption snapshot(
+        QStringLiteral("snapshot"), QStringLiteral("Render Prizma to a PNG and exit."),
+        QStringLiteral("path"));
+    const QCommandLineOption searchSnapshot(
+        QStringLiteral("search-snapshot"), QStringLiteral("Render the application search to a PNG and exit."),
+        QStringLiteral("path"));
+    const QCommandLineOption snapshotMode(QStringLiteral("snapshot-mode"),
+        QStringLiteral("Panel to render: dock, activity, island, island-claude, island-gemini, sessions, widgets, overview, studio, chat, tools, wallpapers, search, windows, controls, calendar, appearance, profiles, metrics or tokens."), QStringLiteral("mode"));
+    const QCommandLineOption safeAppearance(QStringLiteral("safe-mode"),
+        QStringLiteral("Use a plain, low-motion panel without changing saved appearance settings."));
+    const QCommandLineOption normalAppearance(QStringLiteral("normal-mode"),
+        QStringLiteral("Retry normal appearance after startup recovery."));
+    const QCommandLineOption performanceLog(QStringLiteral("perf-log"),
+        QStringLiteral("Log process CPU usage and panel frame cadence every five seconds."));
+    const QCommandLineOption performanceScenario(QStringLiteral("perf-scenario"),
+        QStringLiteral("Run the fixed idle and hover benchmark on offscreen Qt or Wayland."));
+    const QCommandLineOption liveProbeOption(QStringLiteral("live-probe"),
+        QStringLiteral("Run temporary native display checks without registering the desktop shortcut or Plasma panel bridge."));
+    parser.addOptions({snapshot, searchSnapshot, snapshotMode, safeAppearance, normalAppearance,
+                       performanceLog, performanceScenario, liveProbeOption});
+    parser.process(app);
+    const bool benchmarking = parser.isSet(performanceScenario);
+    const bool liveProbe = parser.isSet(liveProbeOption);
+    if (benchmarking && QGuiApplication::platformName() != u"offscreen"
+        && !QGuiApplication::platformName().startsWith(u"wayland")) {
+        std::fputs("Prizma: --perf-scenario requires offscreen Qt or Wayland.\n", stderr);
+        return 2;
+    }
+    const bool snapshotting = parser.isSet(snapshot) || parser.isSet(searchSnapshot);
+    const bool rendering = snapshotting || benchmarking;
+    const bool desktopSession = !rendering && QGuiApplication::platformName() != "offscreen"
+        && QDBusConnection::sessionBus().isConnected();
+    if (desktopSession && !QDBusConnection::sessionBus().registerService("app.prizma.DesktopInstance"))
+        return 0;
+    constexpr auto recoveryKey = "runtime/startupInProgress";
+    const bool recovering = desktopSession && QSettings().value(recoveryKey, false).toBool()
+        && !parser.isSet(normalAppearance);
+    const bool safeMode = parser.isSet(safeAppearance) || recovering;
+    const bool trackedStartup = desktopSession && !safeMode && !liveProbe;
+    const auto clearStartupMarker = [recoveryKey] {
+        QSettings settings;
+        settings.remove(recoveryKey);
+        settings.sync();
+    };
+    if (trackedStartup) {
+        QSettings settings;
+        settings.setValue(recoveryKey, true);
+        settings.sync();
+    }
+    if (recovering)
+        std::fputs("Prizma: startup did not finish last time; using safe mode. Run --normal-mode to retry.\n", stderr);
+    if (safeMode || QSettings().value("notch/softwareRendering", false).toBool())
+        QQuickWindow::setGraphicsApi(QSGRendererInterface::Software);
+    const bool wayland = QGuiApplication::platformName().contains(QStringLiteral("wayland"));
+    const bool native = !rendering && wayland;
+    const auto mode = parser.isSet(searchSnapshot) ? QStringLiteral("search")
+        : parser.value(snapshotMode).isEmpty() ? QStringLiteral("activity") : parser.value(snapshotMode);
+
+    Desktop desktop(native, interfaceScale);
+    WorkspaceLibrary library;
+    IslandChat chat;
+    DeviceStudio studio;
+    QTimer microphoneMonitor;
+    if (!rendering) {
+        QObject::connect(&microphoneMonitor, &QTimer::timeout, &studio, &DeviceStudio::refreshAudio);
+        microphoneMonitor.start(6000);
+        QTimer::singleShot(0, &studio, &DeviceStudio::refreshAudio);
+        studio.followAudio();
+    }
+    LiveJobs jobs(!rendering);
+    UsageLimits limits(!rendering);
+    OsdFeed osd(desktopSession && !liveProbe);
+    CoverArt cover;
+    DesktopFeed feed(!rendering);
+    Planner planner;
+    NotchOverview overview;
+    NotchTools tools;
+    WallpaperPalette wallpaper;
+    PanelSession session(!rendering);
+    TokenUsage tokens(!rendering || mode == u"tokens", !rendering);
+    LayoutProfiles profiles(!rendering || (wayland && mode == u"windows"));
+    PromptNotifications promptNotifications(tokens, profiles, !rendering);
+    QObject::connect(&tokens, &TokenUsage::activityChanged, &profiles, [&] {
+        profiles.setPromptActivities(tokens.activities());
+    });
+    QQmlApplicationEngine engine;
+    engine.rootContext()->setContextProperty(QStringLiteral("prizmaSafeMode"), safeMode);
+    engine.rootContext()->setContextProperty("prizmaDeviceStudio", &studio);
+    engine.rootContext()->setContextProperty("prizmaDesktopFeed", &feed);
+    engine.rootContext()->setContextProperty("prizmaPlanner", &planner);
+    engine.rootContext()->setContextProperty("prizmaJobs", &jobs);
+    engine.rootContext()->setContextProperty("prizmaLimits", &limits);
+    engine.rootContext()->setContextProperty("prizmaOsd", &osd);
+    engine.rootContext()->setContextProperty("prizmaCover", &cover);
+    engine.rootContext()->setContextProperty(QStringLiteral("prizmaChat"), &chat);
+    engine.rootContext()->setContextProperty(QStringLiteral("desktop"), &desktop);
+    engine.rootContext()->setContextProperty(QStringLiteral("prizmaWorkspaceLibrary"), &library);
+    engine.rootContext()->setContextProperty(QStringLiteral("prizmaOverview"), &overview);
+    engine.rootContext()->setContextProperty(QStringLiteral("notchTools"), &tools);
+    engine.rootContext()->setContextProperty(QStringLiteral("prizmaWallpaper"), &wallpaper);
+    engine.rootContext()->setContextProperty(QStringLiteral("prizmaSession"), &session);
+    engine.rootContext()->setContextProperty(QStringLiteral("prizmaTokens"), &tokens);
+    engine.rootContext()->setContextProperty(QStringLiteral("prizmaLayouts"), &profiles);
+    engine.rootContext()->setContextProperty(QStringLiteral("prizmaPromptNotifications"), &promptNotifications);
+    engine.addImageProvider(QStringLiteral("desktop-icons"), new DesktopIcons);
+    engine.addImageProvider(QStringLiteral("window-previews"), new WindowPreviews(native));
+    engine.load(QUrl(QStringLiteral("qrc:/panel/Main.qml")));
+    if (engine.rootObjects().isEmpty()) {
+        return 1;
+    }
+
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    if (!window) {
+        return 1;
+    }
+    desktop.attach(window);
+    if (liveProbe) {
+        QObject::connect(window, &QWindow::screenChanged, window, [](QScreen *screen) {
+            if (screen) std::fprintf(stderr, "Prizma live probe active output: %s\n", qPrintable(screen->name()));
+        });
+        QObject::connect(&app, &QGuiApplication::screenAdded, window, [](QScreen *screen) {
+            std::fprintf(stderr, "Prizma live probe output added: %s\n", qPrintable(screen->name()));
+        });
+        QObject::connect(&app, &QGuiApplication::screenRemoved, window, [](QScreen *screen) {
+            std::fprintf(stderr, "Prizma live probe output removed: %s\n", qPrintable(screen->name()));
+        });
+        auto *probeTimer = new QTimer(window);
+        auto previous = std::make_shared<QString>();
+        QObject::connect(probeTimer, &QTimer::timeout, window, [window, previous] {
+            const auto value = window->property("monitorSuggestedProfileId").toString();
+            if (std::exchange(*previous, value) != value)
+                std::fprintf(stderr, "Prizma live probe suggestion active: %s\n", value.isEmpty() ? "false" : "true");
+        });
+        probeTimer->start(200);
+    }
+    if (benchmarking)
+        new PanelPerformanceScenario(*window);
+    else if (parser.isSet(performanceLog))
+        new PanelPerformance(*window, true, window);
+    auto *captureWindow = window;
+    if (!rendering || (snapshotting && mode == u"dock")) {
+        const auto *docks = new DockManager(engine, *window, native, interfaceScale);
+        if (!docks->valid())
+            return 1;
+        if (rendering && docks->primaryDock())
+            captureWindow = docks->primaryDock();
+    }
+    wallpaper.setScreen(window->screen());
+    QObject::connect(window, &QWindow::screenChanged, &wallpaper, &WallpaperPalette::setScreen);
+    if (native) {
+        // Unplugging a display closes its surfaces; that must not end the panel.
+        app.setQuitOnLastWindowClosed(false);
+        placeRail(window, QStringLiteral("prizma-preview"), interfaceScale);
+        new PopupPlacement(interfaceScale, &app);
+        new PanelMirrors(engine, *window, desktop, interfaceScale);
+        // Leave in order when the session or a new version asks us to, so borrowed settings are given back.
+        KSignalHandler::self()->watchSignal(SIGTERM);
+        KSignalHandler::self()->watchSignal(SIGINT);
+        QObject::connect(KSignalHandler::self(), &KSignalHandler::signalReceived, &app, [] { QCoreApplication::quit(); });
+        auto *palette = new QAction(QCoreApplication::translate("Prizma", "Prizma komut paleti"), &desktop);
+        palette->setObjectName(QStringLiteral("prizma-command-palette"));
+        if (!liveProbe && KGlobalAccel::setGlobalShortcut(palette, QKeySequence(Qt::CTRL | Qt::Key_Space)))
+            QObject::connect(palette, &QAction::triggered, &desktop, &Desktop::openPaletteShortcut);
+    }
+    if (snapshotting && !benchmarking) {
+        if (mode == u"island" || mode == u"island-claude" || mode == u"island-gemini") {
+            const auto now = QDateTime::currentMSecsSinceEpoch();
+            const bool claude = mode == u"island-claude";
+            const bool gemini = mode == u"island-gemini";
+            window->setProperty("previewPrompt", QVariantMap{{"source", gemini ? "Gemini CLI" : claude ? "Claude Code" : "Codex"},
+                {"project", "Prizma"}, {"phase", claude ? "writing" : "tools"}, {"active", true},
+                {"started", now - 83000}, {"updated", now}, {"planDone", gemini ? 0 : 3}, {"planTotal", gemini ? 0 : 5}});
+        } else if (mode == u"sessions") {
+            const auto now = QDateTime::currentMSecsSinceEpoch();
+            window->setProperty("previewActivities", QVariantList{
+                QVariantMap{{"source", "Claude Code"}, {"project", "Prizma"}, {"phase", "approval"},
+                            {"active", true}, {"started", now - 60000}, {"updated", now}},
+                QVariantMap{{"source", "Codex"}, {"project", "Masaüstü"}, {"phase", "tools"},
+                            {"active", true}, {"started", now - 23000}, {"updated", now}},
+                QVariantMap{{"source", "Gemini CLI"}, {"project", "Tasarım"}, {"phase", "writing"},
+                            {"active", true}, {"started", now - 15000}, {"updated", now}},
+            });
+            window->setProperty("mode", mode);
+        } else {
+            window->setProperty("mode", mode);
+        }
+        const QString path = parser.isSet(searchSnapshot) ? parser.value(searchSnapshot) : parser.value(snapshot);
+        const int delay = parser.isSet(performanceLog) ? 5700 : 450;
+        QTimer::singleShot(delay, captureWindow, [captureWindow, path, &app] {
+            const QImage image = captureWindow->grabWindow();
+            app.exit(!image.isNull() && image.save(path) ? 0 : 1);
+        });
+    }
+    if (captureWindow == window)
+        window->show();
+    // The session bus releases the name even after a crash or SIGKILL.
+    if (desktopSession && !liveProbe && QDBusConnection::sessionBus().registerService("app.prizma.DesktopPanels")) {
+        auto *watcher = new QDBusServiceWatcher("org.kde.plasmashell", QDBusConnection::sessionBus(),
+            QDBusServiceWatcher::WatchForRegistration, &app);
+        QObject::connect(watcher, &QDBusServiceWatcher::serviceRegistered, &app, attachPanelBridges);
+        attachPanelBridges();
+    }
+    if (trackedStartup) {
+        QObject::connect(&app, &QCoreApplication::aboutToQuit, &app, clearStartupMarker);
+        QTimer::singleShot(15000, &app, clearStartupMarker);
+    }
+    return app.exec();
+}
+
+#include "main.moc"

@@ -1,0 +1,48 @@
+#pragma once
+
+#include <QHash>
+#include <QObject>
+#include <QProcess>
+#include <QTimer>
+#include <QVariantList>
+
+// Long-running work from other programs: file copies and downloads that report to the desktop, renders and
+// exports found among the user's processes, and Blender renders announced by the bundled add-on.
+class LiveJobs final : public QObject
+{
+    Q_OBJECT
+    Q_PROPERTY(QVariantList jobs READ jobs NOTIFY jobsChanged)
+
+public:
+    explicit LiveJobs(bool live, QObject *parent = nullptr);
+    ~LiveJobs() override;
+    QVariantList jobs() const;
+
+    // One line of `busctl monitor --json=short`.
+    void readMessage(const QByteArray &line);
+    // A title when the command line is a render, export or conversion worth following.
+    static QString describeCommand(const QStringList &arguments);
+    void readBlenderState(const QString &directory);
+
+Q_SIGNALS:
+    void jobsChanged();
+    void finished(const QVariantMap &job);
+
+private:
+    struct Job {
+        QString title, detail, icon;
+        int progress = -1;
+        qint64 started = 0;
+        bool shown = true;
+    };
+    Job &touch(const QString &id, const QString &icon);
+    void end(const QString &id, bool success);
+    void scanProcesses();
+    void startMonitor();
+
+    QHash<QString, Job> m_jobs;
+    QProcess m_monitor;
+    QTimer m_scan, m_blender;
+    QByteArray m_partial;
+    bool m_stopping = false;
+};
