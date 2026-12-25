@@ -49,16 +49,25 @@ Window {
     // The tray floats inside a larger window that leaves room for its glow and for growing icons.
     readonly property int trayHeight: 46
     readonly property int bottomGap: 5
-    readonly property int headroom: 20
-    readonly property int sideRoom: 18
+    readonly property int headroom: 22
+    readonly property int sideRoom: 22
     readonly property int reservedHeight: trayHeight + bottomGap
     readonly property rect inputArea: Qt.rect(sideRoom, headroom, Math.max(1, width - 2 * sideRoom), reservedHeight)
     readonly property bool magnifies: island.dockMagnify !== false && !island.motionDisabled
     readonly property bool showsStatus: island.dockStatus !== false
     readonly property int tailWidth: showsStatus ? Math.ceil(statusRow.implicitWidth) + 14 : 0
     readonly property int buttonStride: buttonWidth + 2
-    readonly property int availableWidth: Math.max(12, Math.min(screen.width - 24, 1120))
+    property int availableWidth: Math.max(12, screen.width - 24)
     readonly property int preferredWidth: 14 + 2 * sideRoom + tailWidth + buttonWidth + leadWidth + groupGap + (pins.length + windows.length) * buttonStride
+    // Extra readings appear while the icons leave room for them, the most useful first.
+    readonly property int spare: availableWidth - (14 + 2 * sideRoom + buttonWidth + leadWidth + groupGap
+        + (pins.length + windows.length) * buttonStride) - 150
+    readonly property var limitRows: inPresentation ? [] : Array.from(island.limits ?? []).filter(row => row.windows?.length > 0).slice(0, 2)
+    readonly property var weather: island.overview?.weather ?? ({})
+    readonly property bool showsSystem: spare >= 110
+    readonly property bool showsLimits: limitRows.length > 0 && spare >= 110 + 118 * limitRows.length
+    readonly property bool showsWeather: weather.temperature !== undefined && spare >= 110 + (showsLimits ? 118 * limitRows.length : 0) + 125
+    readonly property bool showsSong: spare >= 110 + (showsLimits ? 118 * limitRows.length : 0) + (showsWeather ? 125 : 0) + 140
     readonly property int entrySlots: Math.max(0, Math.floor((width - 14 - 2 * sideRoom - tailWidth - buttonWidth - leadWidth - groupGap) / buttonStride))
     // Popup.Window was added in Qt 6.8. Older Qt keeps the dock usable by scrolling.
     readonly property bool floatingMenus: typeof overflow.popupType !== "undefined"
@@ -131,9 +140,15 @@ Window {
     function cycle(entry, step) {
         const group = entryWindows(entry)
         if (!group.length) return
-        const current = group.findIndex(win => win.active)
+        const current = group.findIndex(isActive)
         const next = current < 0 ? 0 : (current + step + group.length) % group.length
         prizmaLayouts.focusWindow(group[next].id, screen.name)
+    }
+
+    // KWin reports focus at once; the window list only follows on its next refresh.
+    function isActive(win) {
+        const current = prizmaLayouts.activeWindowId
+        return current ? win.id === current : win.active === true
     }
 
     function closeEntry(ids) {
@@ -290,6 +305,41 @@ Window {
             island.launch(entry.item.id)
     }
 
+    // A press or keyboard focus shows; focus left behind by a mouse click does not.
+    component Plate: Rectangle {
+        required property var button
+        property bool lit: false
+        radius: 11
+        color: button.down ? "#2effffff" : lit ? "#21ffffff" : button.hovered ? "#12ffffff" : "transparent"
+        border.color: button.visualFocus ? dock.accent : lit ? "#14ffffff" : "transparent"
+        Behavior on color { ColorAnimation { duration: 140 } }
+    }
+    component Reading: Button {
+        id: reading
+        property string tip: ""
+        anchors.verticalCenter: parent?.verticalCenter
+        padding: 0
+        leftPadding: 7
+        rightPadding: 7
+        height: 36
+        hoverEnabled: true
+        focusPolicy: Qt.TabFocus
+        Accessible.name: tip
+        HoverHandler { cursorShape: Qt.PointingHandCursor }
+        background: Plate { button: reading; radius: 10 }
+        PanelToolTip {
+            parent: reading
+            floating: dock.floatingMenus
+            text: reading.tip
+            visible: reading.hovered && !reading.down && text !== ""
+        }
+    }
+    component ReadingText: Text {
+        color: "#f5f3f1"
+        textFormat: Text.PlainText
+        elide: Text.ElideRight
+        font { family: "Inter Variable"; pixelSize: 11; weight: Font.DemiBold; features: ({ "tnum": 1 }) }
+    }
     component Divider: Rectangle {
         width: 1
         height: 24
@@ -308,10 +358,19 @@ Window {
         width: dock.width - 2 * dock.sideRoom
         height: dock.trayHeight
         radius: 16
-        color: "#000000"
-        border.color: Qt.tint("#26ffffff", Qt.alpha(dock.glowTone, 0.16 * Math.min(1.4, dock.glow)))
-        GlassShadow { cornerRadius: tray.radius; floating: true }
-        Halo { tone: dock.glowTone; cornerRadius: tray.radius; strength: 0.34 * dock.glow; spread: 16; layers: 9 }
+        // The rim: lit from above, gone at the bottom.
+        gradient: Gradient {
+            GradientStop { position: 0; color: Qt.tint("#4a4a4e", Qt.alpha(dock.glowTone, 0.22 * Math.min(1.4, dock.glow))) }
+            GradientStop { position: 0.5; color: "#26262a" }
+            GradientStop { position: 1; color: "#161618" }
+        }
+        GlassShadow { cornerRadius: tray.radius; floating: true; strength: 0.85 }
+        Rectangle {
+            anchors.fill: parent
+            anchors.margins: 1
+            radius: tray.radius - 1
+            color: "#000000"
+        }
         HoverHandler { id: trayHover }
         // Where the pointer is along the row, for icons to grow around it.
         readonly property bool waving: dock.magnifies && trayHover.hovered && dock.dragFrom < 0
@@ -349,6 +408,7 @@ Window {
                     text: qsTr(Language.text("Başlat"))
                     iconOnly: true
                     width: dock.buttonWidth; height: dock.buttonHeight
+                    background: Plate { button: launcherButton }
                     PrismMark {
                         anchors.centerIn: parent
                         width: 23; height: 23
@@ -370,6 +430,7 @@ Window {
                     iconSize: 20
                     width: dock.buttonWidth; height: dock.buttonHeight
                     magnify: tray.growth(projectButton)
+                    background: Plate { button: projectButton }
                     Behavior on magnify { enabled: dock.magnifies; NumberAnimation { duration: 110; easing.type: Easing.OutCubic } }
                     enabled: !prizmaLayouts.busy || projectChoices.visible
                     opacity: 1
@@ -397,13 +458,8 @@ Window {
                         magnify: tray.growth(dockEntry)
                         Behavior on magnify { enabled: dock.magnifies; NumberAnimation { duration: 110; easing.type: Easing.OutCubic } }
                         // The icon stands free; only the program in front rests on a faint plate.
-                        readonly property bool inFront: entryGroup.some(win => win.active)
-                        background: Rectangle {
-                            radius: 11
-                            color: dockEntry.inFront ? "#1cffffff" : dockEntry.hovered && !dock.magnifies ? "#14ffffff" : "transparent"
-                            border.color: dockEntry.activeFocus ? dock.accent : "transparent"
-                            Behavior on color { ColorAnimation { duration: 150 } }
-                        }
+                        readonly property bool inFront: entryGroup.some(dock.isActive)
+                        background: Plate { button: dockEntry; lit: dockEntry.inFront }
                         property real hop: 0
                         SequentialAnimation {
                             id: hopping
@@ -442,9 +498,10 @@ Window {
                             }
                             onActiveTranslationChanged: if (active) dock.dragTo = dock.dropIndex(dockEntry.index, activeTranslation.x)
                         }
-                        symbol: windowEntry ? "windows" : ""
+                        initial: (dock.entryApp(modelData).name || modelData.item.app || dock.entryName(modelData) || "?").trim().charAt(0).toLocaleUpperCase()
+                        iconShelf: "dock/"
                         appIcon: true; iconOnly: true
-                        iconSize: 28
+                        iconSize: 30
                         accent: dock.accent
                         floatingTip: dock.floatingMenus
                         tipEnabled: !entryGroup.length && !dock.tipsBlocked && dock.dragFrom < 0 && !projectMenu.visible && !overflow.visible
@@ -524,6 +581,7 @@ Window {
                     transform: Translate { x: dock.splitOffset }
                     text: "…"
                     quiet: true
+                    background: Plate { button: overflowButton }
                     width: dock.buttonWidth; height: dock.buttonHeight
                     Accessible.name: Qt.uiLanguage === "en" ? qsTr("More dock items") : "Diğer dock öğeleri"
                     floatingTip: dock.floatingMenus
@@ -556,8 +614,69 @@ Window {
         x: tray.x + tray.width - implicitWidth - 11
         y: tray.y
         height: tray.height
-        spacing: 9
-        Divider { anchors.verticalCenter: parent.verticalCenter }
+        spacing: 3
+        Item { width: 5; height: parent.height; Divider { anchors.verticalCenter: parent.verticalCenter } }
+        Repeater {
+            model: dock.showsLimits ? dock.limitRows : []
+            Reading {
+                id: limits
+                objectName: "dockLimits"
+                required property var modelData
+                readonly property var brand: dock.island.providerBrand(modelData.source)
+                tip: modelData.source + " · " + modelData.windows.slice(0, 2).map(window =>
+                    dock.island.limitName(window) + " " + window.used + "%, " + dock.island.resetText(window.resetsAt)).join(" · ")
+                onClicked: dock.island.toggle("tokens", true)
+                contentItem: Row {
+                    spacing: 8
+                    SymbolIcon { anchors.verticalCenter: parent.verticalCenter; width: 16; height: 16; name: limits.brand.icon; ink: limits.brand.color }
+                    Column {
+                        anchors.verticalCenter: parent.verticalCenter
+                        spacing: 2
+                        Repeater {
+                            model: limits.modelData.windows.slice(0, 2)
+                            Row {
+                                id: limitLine
+                                required property var modelData
+                                spacing: 5
+                                ReadingText {
+                                    width: 15
+                                    color: "#a8a5ad"
+                                    font.pixelSize: 9
+                                    text: limitLine.modelData.minutes >= 1440 ? Math.round(limitLine.modelData.minutes / 1440) + (Qt.uiLanguage === "en" ? "d" : "g")
+                                        : Math.round(limitLine.modelData.minutes / 60) + (Qt.uiLanguage === "en" ? "h" : "s")
+                                }
+                                GlowBar {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    width: 30
+                                    height: 3
+                                    tone: limitLine.modelData.used >= 95 ? "#ff8a7a" : limitLine.modelData.used >= 80 ? "#f2c583" : limits.brand.color
+                                    progress: limitLine.modelData.used / 100
+                                }
+                                ReadingText { font.pixelSize: 9; width: 25; horizontalAlignment: Text.AlignRight; text: limitLine.modelData.used + "%" }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        Reading {
+            objectName: "dockWeather"
+            visible: dock.showsWeather
+            tip: [dock.weather.city, dock.weather.condition].filter(Boolean).join(" · ")
+            onClicked: dock.island.toggle("overview", true)
+            contentItem: Row {
+                spacing: 7
+                SymbolIcon { anchors.verticalCenter: parent.verticalCenter; width: 17; height: 17; name: "weather"; ink: "#ffd39a" }
+                ReadingText { anchors.verticalCenter: parent.verticalCenter; font.pixelSize: 14; text: Math.round(dock.weather.temperature ?? 0) + "°" }
+                ReadingText {
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: Math.min(62, implicitWidth)
+                    color: "#a8a5ad"
+                    font.pixelSize: 10
+                    text: dock.weather.city ?? ""
+                }
+            }
+        }
         Button {
             id: music
             objectName: "dockMusic"
@@ -599,24 +718,61 @@ Window {
                 visible: music.hovered && !music.down
             }
         }
-        Button {
+        Item {
+            visible: songText.visible
+            anchors.verticalCenter: parent.verticalCenter
+            width: 118; height: 30
+            Column {
+                id: songText
+                objectName: "dockSong"
+                visible: dock.showsSong && music.visible
+                anchors.verticalCenter: parent.verticalCenter
+                x: 6
+                spacing: 1
+                ReadingText { width: 108; text: music.media.title ?? "" }
+                ReadingText { width: 108; color: "#a8a5ad"; font { pixelSize: 10; weight: Font.Normal } text: music.media.artist || dock.island.mediaSource }
+            }
+        }
+        Reading {
+            id: system
+            objectName: "dockSystem"
+            readonly property var session: dock.island.session
+            visible: dock.showsSystem && (session.audioReady === true || dock.island.batteryPercent >= 0)
+            tip: [session.audioReady ? Language.text("Ses") + " " + session.volume + "%" : "",
+                  dock.island.batteryPercent >= 0 ? Language.text("Pil") + " " + dock.island.batteryPercent + "%" : ""].filter(Boolean).join(" · ")
+            onClicked: dock.island.toggle("controls")
+            WheelHandler {
+                enabled: system.session.audioReady === true
+                onWheel: event => system.session.setVolume(Math.max(0, Math.min(100, system.session.volume + (event.angleDelta.y > 0 ? 4 : -4))))
+            }
+            contentItem: Row {
+                spacing: 9
+                SymbolIcon {
+                    anchors.verticalCenter: parent.verticalCenter
+                    visible: system.session.audioReady === true
+                    width: 16; height: 16
+                    name: system.session.muted ? "muted" : "volume"
+                    ink: system.session.muted ? "#ff9d8f" : "#e9e7ec"
+                }
+                Row {
+                    anchors.verticalCenter: parent.verticalCenter
+                    visible: dock.island.batteryPercent >= 0
+                    spacing: 5
+                    SymbolIcon {
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: 17; height: 17
+                        name: dock.island.charging ? "charging" : "battery"
+                        ink: dock.island.charging ? "#a5edc5" : dock.island.batteryPercent <= 20 ? "#ff9d8f" : "#e9e7ec"
+                    }
+                    ReadingText { anchors.verticalCenter: parent.verticalCenter; text: dock.island.batteryPercent + "%" }
+                }
+            }
+        }
+        Reading {
             id: clockButton
             objectName: "dockClock"
-            anchors.verticalCenter: parent.verticalCenter
-            padding: 0
-            leftPadding: 5
-            rightPadding: 5
-            height: 36
-            hoverEnabled: true
-            focusPolicy: Qt.TabFocus
             Accessible.name: timeText.text + ", " + dateText.text
-            HoverHandler { cursorShape: Qt.PointingHandCursor }
             onClicked: dock.island.toggle("calendar")
-            background: Rectangle {
-                radius: 9
-                color: clockButton.down ? "#26ffffff" : clockButton.hovered ? "#14ffffff" : "transparent"
-                border.color: clockButton.activeFocus ? dock.accent : "transparent"
-            }
             contentItem: Item {
                 implicitWidth: Math.max(timeText.implicitWidth, dateText.implicitWidth)
                 Column {
@@ -1003,6 +1159,13 @@ Window {
     onFullscreenHiddenChanged: if (fullscreenHidden) {
         overflow.close()
         projectMenu.close()
+    }
+    Timer {
+        // The source itself asks at most every fifteen minutes, and only once a city was chosen.
+        interval: 16 * 60000; repeat: true
+        running: dock.showsStatus && !!dock.weather.city
+        triggeredOnStart: true
+        onTriggered: dock.island.overview.refreshWeather()
     }
     Timer {
         interval: 3200; repeat: true

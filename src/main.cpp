@@ -27,6 +27,7 @@
 #include "file_search.h"
 #include "exchange_rates.h"
 #include "game_mode.h"
+#include "icon_shape.h"
 #include "day_log.h"
 
 #include <sessionmanagement.h>
@@ -146,6 +147,13 @@ public:
     {
         const bool monochrome = id.startsWith(QStringLiteral("symbol/"));
         const QString name = id.mid(id.indexOf(QLatin1Char('/')) + 1);
+        if (id.startsWith(QStringLiteral("dock/"))) {
+            const int side = qBound(16, requested.isValid() ? requested.width() : 96, 256);
+            const auto pixmap = QPixmap::fromImage(evenIcon(dockSource(name), side));
+            if (size)
+                *size = pixmap.size();
+            return pixmap; // Empty for unknown programs; the dock then draws their initial.
+        }
         QIcon icon = name.startsWith(QLatin1Char('/')) ? QIcon(name) : QIcon::fromTheme(name);
         if (icon.isNull()) {
             icon = QIcon::fromTheme(QStringLiteral("application-x-executable"));
@@ -161,7 +169,28 @@ public:
         }
         return pixmap;
     }
+
+private:
+    static QImage dockSource(const QString &name);
 };
+
+QImage DesktopIcons::dockSource(const QString &name)
+{
+    if (name.startsWith(QLatin1Char('/')))
+        return QIcon(name).pixmap(256, 256).toImage();
+    static const QStringList placeholders{QStringLiteral("application-x-executable"), QStringLiteral("application-default-icon"),
+                                          QStringLiteral("wayland"), QStringLiteral("xorg"), QStringLiteral("unknown")};
+    if (name.isEmpty() || placeholders.contains(name) || name.contains(QStringLiteral("..")))
+        return {};
+    // A program's own large picture is safer than its SVG, whose clips and masks Qt cannot draw.
+    for (const auto *size : {"256x256", "512x512", "128x128"}) {
+        const auto file = QStandardPaths::locate(QStandardPaths::GenericDataLocation,
+            QStringLiteral("icons/hicolor/%1/apps/%2.png").arg(QLatin1String(size), name));
+        if (!file.isEmpty())
+            return QImage(file);
+    }
+    return QIcon::hasThemeIcon(name) ? QIcon::fromTheme(name).pixmap(256, 256).toImage() : QImage();
+}
 
 class PropertyObserver final : public QObject
 {

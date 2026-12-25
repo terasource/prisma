@@ -34,6 +34,7 @@ class LayoutProfiles final : public QObject, protected QDBusContext
     Q_PROPERTY(QVariantList profiles READ profiles NOTIFY profilesChanged)
     Q_PROPERTY(QVariantMap windowMenu READ windowMenu NOTIFY windowMenuChanged)
     Q_PROPERTY(QString windowStatus READ windowStatus NOTIFY windowStatusChanged)
+    Q_PROPERTY(QString activeWindowId READ activeWindowId NOTIFY foregroundChanged)
     Q_PROPERTY(QVariantMap projectContext READ projectContext NOTIFY projectChanged)
     Q_PROPERTY(QVariantMap projectSuggestion READ projectSuggestion NOTIFY projectChanged)
 
@@ -45,6 +46,7 @@ public:
     QString activeProfileMode() const { return m_activeProfileMode; }
     QStringList fullscreenOutputs() const { return m_fullscreenOutputs; }
     QString fullscreenApp() const { return m_fullscreenApp; }
+    QString activeWindowId() const { return m_projectWindow.value("id").toString(); }
     QString foregroundApp() const { return m_projectWindow.value("app").toString(); }
     QString pointerZone() const { return m_pointerZone; }
     QStringList coveredOutputs() const { return m_coveredOutputs; }

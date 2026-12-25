@@ -10,6 +10,9 @@ Button {
     property bool iconOnly: false
     // Set by the dock, where icons grow under the pointer. Zero leaves the size to the button.
     property real magnify: 0
+    // Drawn on a tile when the program has no icon of its own.
+    property string initial: ""
+    property string iconShelf: "app/"
     property int iconSize: appIcon ? 27 : 18
     property color accent: Window.window?.accent ?? "#a2b7ff"
     readonly property color tone: Window.window?.glowTone ?? accent
@@ -73,9 +76,27 @@ Button {
                 anchors.verticalCenter: parent.verticalCenter
                 SymbolIcon {
                     anchors.fill: parent
-                    visible: button.symbol !== "" && graphic.status !== Image.Ready
+                    visible: button.symbol !== "" && button.initial === "" && graphic.status !== Image.Ready
                     name: button.symbol
                     ink: button.iconInk
+                }
+                Rectangle {
+                    id: initialTile
+                    anchors.fill: parent
+                    anchors.margins: parent.width * 0.06
+                    visible: button.initial !== "" && graphic.status !== Image.Ready
+                    radius: width * 0.23
+                    readonly property real hue: Array.from(button.initial).reduce((sum, letter) => sum + letter.charCodeAt(0) * 47, 0) % 360 / 360
+                    gradient: Gradient {
+                        GradientStop { position: 0; color: Qt.hsla(initialTile.hue, 0.42, 0.5, 1) }
+                        GradientStop { position: 1; color: Qt.hsla(initialTile.hue, 0.48, 0.32, 1) }
+                    }
+                    Text {
+                        anchors.centerIn: parent
+                        text: button.initial
+                        color: "#ffffff"
+                        font { family: button.family; pixelSize: parent.width * 0.54; weight: Font.DemiBold }
+                    }
                 }
                 Image {
                     id: graphic
@@ -84,7 +105,7 @@ Button {
                     sourceSize: button.appIcon ? Qt.size(96, 96) : Qt.size(48, 48)
                     mipmap: button.appIcon
                     source: button.glyph && (button.appIcon || button.symbol === "")
-                        ? "image://desktop-icons/" + (button.appIcon ? "app/" : "symbol/") + button.glyph : ""
+                        ? "image://desktop-icons/" + (button.appIcon ? button.iconShelf : "symbol/") + button.glyph : ""
                 }
             }
             Text {

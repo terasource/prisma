@@ -7,6 +7,7 @@
 #include "live_jobs.h"
 #include "usage_limits.h"
 
+#include "icon_shape.h"
 #include <QCoreApplication>
 #include <QDir>
 #include <QFile>
@@ -36,6 +37,25 @@ void write(const QString &path, const QByteArray &data)
 
 int main(int argc, char *argv[])
 {
+    {
+        // The dock's icons: margins go, sharp squares are rounded, circles are left alone.
+        QImage padded(100, 100, QImage::Format_ARGB32);
+        padded.fill(Qt::transparent);
+        for (int y = 30; y < 70; ++y)
+            for (int x = 30; x < 70; ++x)
+                padded.setPixelColor(x, y, Qt::red);
+        const auto square = evenIcon(padded, 96);
+        check(square.size() == QSize(96, 96) && qAlpha(square.pixel(48, 9)) > 200, "a small square fills its place");
+        check(qAlpha(square.pixel(8, 8)) < 40, "a sharp square gets round corners");
+        QImage wide(80, 20, QImage::Format_ARGB32);
+        wide.fill(Qt::blue);
+        const auto bar = evenIcon(wide, 96);
+        check(qAlpha(bar.pixel(4, 48)) > 200 && qAlpha(bar.pixel(48, 20)) == 0, "proportions are kept");
+        QImage nothing(10, 10, QImage::Format_ARGB32);
+        nothing.fill(Qt::transparent);
+        check(evenIcon(nothing, 96).isNull(), "an empty picture is no icon");
+    }
+
     QCoreApplication app(argc, argv);
     LiveJobs jobs(false);
     QVariantList ended;

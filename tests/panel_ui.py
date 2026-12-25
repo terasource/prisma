@@ -1048,7 +1048,7 @@ class PanelTest(unittest.TestCase):
         dock = component.createWithInitialProperties({"island": self.window})
         self.assertIsNotNone(dock, component.errorString())
         try:
-            dock.setWidth(378 + dock.property("tailWidth"))  # Room for five entries.
+            dock.setWidth(386 + dock.property("tailWidth"))  # Room for five entries.
             dock.show()
             dock.requestActivate()
             QTest.qWait(160)
@@ -1461,6 +1461,8 @@ class PanelTest(unittest.TestCase):
         self.assertEqual(self.find_item("activityIsland").height(), idle_height)
 
     def test_dock_icons_grow_under_the_pointer_and_status_can_be_hidden(self):
+        limits = LimitsBoundary()
+        self.engine.rootContext().setContextProperty("prizmaLimits", limits)
         self.window.setProperty("dockMagnify", True)
         self.window.setProperty("dockStatus", True)
         component = QQmlComponent(self.engine, QUrl.fromLocalFile(
@@ -1496,13 +1498,31 @@ class PanelTest(unittest.TestCase):
             self.assertEqual(self.session.media_requests, ["PlayPause"])
             QTest.mouseClick(dock, Qt.LeftButton, Qt.NoModifier, center(item("dockClock")))
             self.assertEqual(self.window.property("mode"), "calendar")
+            self.window.setProperty("mode", "")
+            dock.setProperty("availableWidth", 1500)
+            limits.rows = [{"source": "Codex", "unavailable": False, "windows": [
+                {"minutes": 300, "used": 42, "resetsAt": 0, "label": ""}, {"minutes": 10080, "used": 96, "resetsAt": 0, "label": ""}]}]
+            limits.limitsChanged.emit()
+            QTest.qWait(200)
+            for name in ("dockLimits", "dockSystem", "dockSong", "dockClock"):
+                self.assertTrue(item(name).isVisible(), name)
+            tray = item("dockTray")
+            edge = item("dockClock")
+            self.assertLess(edge.mapToScene(QPointF(edge.width(), 0)).x(), tray.x() + tray.width())
+            QTest.mouseClick(dock, Qt.LeftButton, Qt.NoModifier, center(item("dockSystem")))
+            self.assertEqual(self.window.property("mode"), "controls")
+            dock.setProperty("availableWidth", 420)
+            QTest.qWait(100)
+            self.assertFalse(item("dockSystem").isVisible(), "icons come before readings")
+            dock.setProperty("availableWidth", 1500)
+            QTest.qWait(100)
             wide = dock.width()
             self.window.setProperty("dockStatus", False)
             self.window.setProperty("dockMagnify", False)
             QTest.qWait(200)
             self.assertLess(dock.width(), wide)
             self.assertFalse(item("dockStatus").isVisible())
-            self.assertEqual(first.property("magnify"), 1)
+            self.assertEqual(item("dockEntry-browser.desktop").property("magnify"), 1)
         finally:
             self.window.setProperty("dockStatus", True)
             self.window.setProperty("dockMagnify", True)

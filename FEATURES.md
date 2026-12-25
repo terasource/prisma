@@ -267,3 +267,4 @@ Temiz derlemede 11 CTest, 28 JavaScript, 43 Qt arayüz ve 6 Python testi (88 top
 - İşaretçinin altındaki ikon ve komşuları büyür; tıklama alanları yerinden oynamaz. Açılan uygulamanın ikonu iki kez zıplar. **Hareketi azalt** ve oyun modu ikisini de durdurur.
 - Sağda müzik kapağı (tıklayınca duraklatır), saat ve tarih (takvimi açar) vardır. Büyüme ve sağ bölüm Ayarlar → Dock’tan ayrı ayrı kapatılır.
 - Pencere, ışıma ve büyüme payı için tepsiden büyüktür; tıklamalar `inputArea` ile yalnız tepside tutulur, pencerelere ayrılan alan `reservedHeight` kadardır.
+- **Dock ayrıntıları:** İkonlar `evenIcon` ile aynı boya getirilir (boş kenar kırpılır, keskin kareler yuvarlanır); ikonu olmayan uygulama baş harfiyle gösterilir. Sağda yer kaldıkça sırayla ses ve pil, AI plan limitleri (varsa), hava (şehir seçiliyse) ve şarkı adı çıkar. Öndeki pencere KWin’den anında alınır.
