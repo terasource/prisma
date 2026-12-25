@@ -826,10 +826,10 @@ private:
     const qreal m_scale;
 };
 
-void placeRail(QQuickWindow *window, const QString &scope, qreal scale)
+void placeRail(QQuickWindow *window, qreal scale)
 {
     auto *layer = LayerShellQt::Window::get(window);
-    layer->setScope(scope);
+    layer->setScope(QStringLiteral("dock")); // KWin treats only this name as a panel.
     layer->setLayer(LayerShellQt::Window::LayerTop);
     layer->setAnchors(LayerShellQt::Window::AnchorTop);
     layer->setScreen(window->screen());
@@ -919,7 +919,7 @@ private:
             }
             desktop->mirror(window, &m_desktop);
             window->setScreen(screen);
-            placeRail(window, QStringLiteral("prizma-mirror"), m_scale);
+            placeRail(window, m_scale);
             m_mirrors.insert(screen, {window, owner});
             window->show();
         }
@@ -1149,7 +1149,7 @@ int main(int argc, char *argv[])
     if (native) {
         // Unplugging a display closes its surfaces; that must not end the panel.
         app.setQuitOnLastWindowClosed(false);
-        placeRail(window, QStringLiteral("prizma-preview"), interfaceScale);
+        placeRail(window, interfaceScale);
         new PopupPlacement(interfaceScale, &app);
         new PanelMirrors(engine, *window, desktop, interfaceScale);
         // Leave in order when the session or a new version asks us to, so borrowed settings are given back.

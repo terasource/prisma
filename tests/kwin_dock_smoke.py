@@ -54,6 +54,19 @@ sys.exit(app.exec())
 """
 
 
+def named(log):
+    """All panels share KWin's name for them; tell the dock from the rail by the edge it holds on to."""
+    edges = {}
+    lines = log.splitlines()
+    for number, line in enumerate(lines):
+        if match := re.search(r'zwlr_layer_surface_v1#(\d+), .*"dock"\)', line):
+            edges[match[1]] = number
+        elif (match := re.search(r'zwlr_layer_surface_v1#(\d+)\.set_anchor\((\d+)\)', line)) and match[1] in edges:
+            place = edges.pop(match[1])
+            lines[place] = lines[place].replace('"dock"', '"prizma-bottom-dock"' if match[2] == "2" else '"prizma-preview"')
+    return "\n".join(lines)
+
+
 def events(log):
     return [(i, *match.groups()) for i, line in enumerate(log.splitlines())
             if (match := LAYER.search(line))]
@@ -141,7 +154,7 @@ def virtual_kwin(root, log, socket=SOCKET):
 
 def isolated_run(root, binary):
     def read(path):
-        return path.read_text(errors="replace")
+        return named(path.read_text(errors="replace"))
 
     def spawn(cmd, log, extra=None):
         with log.open("wb") as out:

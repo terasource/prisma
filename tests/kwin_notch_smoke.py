@@ -9,7 +9,7 @@ import subprocess
 import sys
 import time
 
-from kwin_dock_smoke import run_in_isolated_session, tail, terminate, virtual_kwin, wait_for
+from kwin_dock_smoke import named, run_in_isolated_session, tail, terminate, virtual_kwin, wait_for
 from kwin_panel_output_smoke import region_bounds
 
 
@@ -37,7 +37,7 @@ def isolated_run(root, binary, probe):
             def expect(label, condition):
                 """The rail accepts the pointer exactly where it is visible."""
                 def region():
-                    return region_bounds(log.read_text(errors="replace"))[0]
+                    return region_bounds(named(log.read_text(errors="replace")))[0]
                 try:
                     wait_for("", lambda: (found := region()) and condition(*found), timeout=7, process=panel)
                     time.sleep(0.4)

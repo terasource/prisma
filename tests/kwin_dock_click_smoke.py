@@ -9,7 +9,7 @@ import subprocess
 import sys
 import time
 
-from kwin_dock_smoke import run_in_isolated_session, tail, terminate, virtual_kwin, wait_for
+from kwin_dock_smoke import named, run_in_isolated_session, tail, terminate, virtual_kwin, wait_for
 
 # Three pins and no windows on the 1100 x 750 output, at the panel's 1.5 scale.
 # The clock is off: its width follows the font.
@@ -43,7 +43,7 @@ def isolated_run(root, binary, probe):
             env = dict(os.environ, **client, QT_QUICK_BACKEND="software", WAYLAND_DEBUG="client")
             with log.open("wb") as out:
                 panel = subprocess.Popen([str(binary), "--live-probe", "--normal-mode"], env=env, stdout=out, stderr=out)
-            wait_for("the dock did not open", lambda: "prizma-bottom-dock" in log.read_text(errors="replace"),
+            wait_for("the dock did not open", lambda: "prizma-bottom-dock" in named(log.read_text(errors="replace")),
                      timeout=10, process=panel)
 
             def pointer(*steps):

@@ -7,7 +7,7 @@ import subprocess
 import sys
 import time
 
-from kwin_dock_smoke import run_in_isolated_session, terminate, virtual_kwin, wait_for
+from kwin_dock_smoke import named, run_in_isolated_session, terminate, virtual_kwin, wait_for
 
 
 def isolated_run(root, binary):
@@ -32,7 +32,7 @@ def isolated_run(root, binary):
                 panel = subprocess.Popen([str(binary), "--live-probe"], env=env, stdout=stream, stderr=stream)
             try:
                 def content():
-                    return log.read_text(errors="replace")
+                    return named(log.read_text(errors="replace"))
 
                 def output(command):
                     subprocess.run(["kscreen-doctor", f"output.Virtual-1.{command}"], env=env,
@@ -70,7 +70,7 @@ def isolated_run(root, binary):
         print(f"FAIL: {exc}", file=sys.stderr)
         for path in (log, root / "kwin.log"):
             if path.exists():
-                lines = path.read_text(errors="replace").splitlines()
+                lines = named(path.read_text(errors="replace")).splitlines()
                 relevant = [line for line in lines if "Prizma live probe" in line or "wl_output" in line]
                 print("\n".join((relevant or lines)[-35:]), file=sys.stderr)
         return 1

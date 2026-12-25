@@ -57,7 +57,9 @@ private Q_SLOTS:
             dock->setScreen(screen);
             if (m_native) {
                 auto *surface = LayerShellQt::Window::get(dock);
-                surface->setScope(QStringLiteral("prizma-bottom-dock"));
+                // This name is how KWin recognises a panel. Anything else counts as an ordinary window, which "show
+                // desktop" hides, and whose return ends the showing of the desktop.
+                surface->setScope(QStringLiteral("dock"));
                 surface->setScreen(screen);
                 surface->setLayer(LayerShellQt::Window::LayerTop);
                 surface->setAnchors(LayerShellQt::Window::AnchorBottom);

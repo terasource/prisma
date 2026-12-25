@@ -44,12 +44,12 @@ public:
 
     QString activeProfileId() const { return m_activeProfileId; }
     QString activeProfileMode() const { return m_activeProfileMode; }
-    QStringList fullscreenOutputs() const { return m_fullscreenOutputs; }
-    QString fullscreenApp() const { return m_fullscreenApp; }
+    QStringList fullscreenOutputs() const { return m_showingDesktop ? QStringList() : m_fullscreenOutputs; }
+    QString fullscreenApp() const { return m_showingDesktop ? QString() : m_fullscreenApp; }
     QString activeWindowId() const { return m_projectWindow.value("id").toString(); }
     QString foregroundApp() const { return m_projectWindow.value("app").toString(); }
     QString pointerZone() const { return m_pointerZone; }
-    QStringList coveredOutputs() const { return m_coveredOutputs; }
+    QStringList coveredOutputs() const { return m_showingDesktop ? QStringList() : m_coveredOutputs; }
     QString maximizedOutput() const { return m_maximizedOutput; }
     bool available() const { return m_exported && !m_kwinOwner.isEmpty(); }
     bool busy() const { return !m_token.isEmpty(); }
@@ -133,6 +133,8 @@ public Q_SLOTS:
     Q_SCRIPTABLE void complete(const QString &token, const QString &json);
     Q_SCRIPTABLE QString requestLaunch(const QString &token, int index, bool anotherWindow);
     Q_SCRIPTABLE QString inspectContent(const QString &token, const QString &json);
+    // From KWin itself; its scripts are not told.
+    void setShowingDesktop(bool showing);
     Q_SCRIPTABLE void fullscreenWindows(const QString &token, const QString &json);
     Q_SCRIPTABLE void pointerMoved(const QString &token, const QString &zone);
     Q_SCRIPTABLE void windowsUnderRail(const QString &token, const QString &json);
@@ -161,6 +163,7 @@ private:
 
     QString m_maximizedOutput;
     QStringList m_coveredOutputs;
+    bool m_showingDesktop = false;
     QString m_pointerZone;
     QStringList m_fullscreenOutputs;
     QString m_fullscreenApp;

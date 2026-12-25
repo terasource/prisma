@@ -74,10 +74,19 @@ constexpr auto projectObserver = R"JS(
     const railHeight = 56;
     let covered = null;
     let fullscreen = null;
+    // Focus is announced before the stacking order follows, so every look is repeated once things have settled.
+    const settled = new QTimer();
+    settled.singleShot = true;
+    settled.interval = 120;
+    settled.timeout.connect(() => look());
     function survey() {
+        look();
+        settled.start();
+    }
+    function look() {
         const names = new Set();
         const activity = workspace.currentActivity;
-        for (const window of workspace.showingDesktop ? [] : workspace.windowList()) {
+        for (const window of workspace.windowList()) {
             if (window.deleted || !window.managed || window.minimized || window.hidden || !window.output
                 || !(window.normalWindow || window.dialog) || window.skipTaskbar || String(window.resourceClass) === "prizma-preview")
                 continue;
@@ -95,15 +104,21 @@ constexpr auto projectObserver = R"JS(
                     names.add(String(output.name));
             }
         }
-        // A game left with Alt+Tab usually stays full screen underneath. It counts only while nothing covers it.
-        const present = window => window.managed && !window.minimized && !window.hidden && !window.deleted && window.output
-            && (window.normalWindow || window.dialog) && (!window.desktops.length
+        // A game left with Alt+Tab usually stays full screen underneath, so it counts only while it has the focus.
+        // A video is watched while working elsewhere: it counts until something covers it.
+        const present = window => window.managed && !window.minimized && !window.hidden
+            && !window.deleted && window.output && (window.normalWindow || window.dialog) && (!window.desktops.length
                 || window.desktops.some(entry => entry.id === workspace.currentDesktop.id));
-        const away = workspace.showingDesktop || Boolean(workspace.activeWindow && workspace.activeWindow.desktopWindow);
+        const ours = window => String(window.resourceClass) === "prizma-preview";
+        const focus = workspace.activeWindow && !ours(workspace.activeWindow) ? workspace.activeWindow : null;
+        const video = window => /chrom|firefox|librewolf|brave|vivaldi|opera|edge|zen|mpv|vlc|haruna|dragon|smplayer|celluloid|totem|kodi|jellyfin|stremio|plex|gwenview|okular/i
+            .test(String(window.resourceClass) + " " + String(window.desktopFileName));
         const stacked = Array.from(workspace.stackingOrder || workspace.windowList());
-        const filled = away ? [] : stacked.filter((window, index) => window.fullScreen && present(window)
-            && !stacked.slice(index + 1).some(other => present(other) && !other.fullScreen && !other.skipTaskbar && other.output === window.output
-                && String(other.resourceClass) !== "prizma-preview" && String(other.pid) !== String(window.pid)));
+        const filled = stacked.filter((window, index) => window.fullScreen && present(window)
+            && (!focus || focus === window || focus.pid === window.pid || video(window)
+                && !(focus.output === window.output && present(focus)) && !(focus.desktopWindow && focus.output === window.output)
+                && !stacked.slice(index + 1).some(other => present(other) && !other.skipTaskbar && !ours(other)
+                    && other.output === window.output && other.pid !== window.pid)));
         const front = filled.find(window => window === workspace.activeWindow);
         const screens = JSON.stringify({ outputs: filled.map(window => String(window.output.name)).sort(),
             app: front ? String(front.desktopFileName || front.resourceClass || "").split("/").pop().replace(/\.desktop$/i, "") : "" });
@@ -126,7 +141,7 @@ constexpr auto projectObserver = R"JS(
     }
     workspace.windowList().forEach(follow);
     workspace.windowAdded.connect(window => { follow(window); survey(); });
-    for (const name of ["windowRemoved", "windowActivated", "currentDesktopChanged", "currentActivityChanged", "showingDesktopChanged",
+    for (const name of ["windowRemoved", "windowActivated", "currentDesktopChanged", "currentActivityChanged",
                         "screensChanged"]) {
         if (workspace[name] && workspace[name].connect)
             workspace[name].connect(survey);
@@ -481,6 +496,8 @@ LayoutProfiles::LayoutProfiles(bool connectToKwin)
     m_exported = bus.registerObject(callbackPath, this, QDBusConnection::ExportScriptableSlots);
     m_kwinOwner = bus.interface()->serviceOwner(kwinService).value();
     startProjectObserver();
+    bus.connect(kwinService, QStringLiteral("/KWin"), QStringLiteral("org.kde.KWin"), QStringLiteral("showingDesktopChanged"),
+                this, SLOT(setShowingDesktop(bool)));
     auto *ownerWatcher = new QDBusServiceWatcher(kwinService, bus, QDBusServiceWatcher::WatchForOwnerChange, this);
     connect(ownerWatcher, &QDBusServiceWatcher::serviceOwnerChanged, this,
             [this](const QString &, const QString &, const QString &owner) {
@@ -1225,6 +1242,15 @@ void LayoutProfiles::stopProjectObserver()
         m_foregroundProject.clear();
         updateProject();
     }
+}
+
+void LayoutProfiles::setShowingDesktop(bool showing)
+{
+    if (showing == m_showingDesktop)
+        return;
+    m_showingDesktop = showing;
+    Q_EMIT coveredOutputsChanged();
+    Q_EMIT fullscreenChanged();
 }
 
 void LayoutProfiles::setCoveredOutputs(const QStringList &outputs)

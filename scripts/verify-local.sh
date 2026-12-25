@@ -53,6 +53,7 @@ test -f "$state/stage/share/plasma/plasmoids/app.prizma.panelbridge/metadata.jso
 if [[ ${PRIZMA_VERIFY_KWIN:-0} == 1 ]]; then
     export PRIZMA_SMOKE_REQUIRE_DEPS=1
     python3 tests/kwin_dock_smoke.py "$build/prizma-preview"
+    PYTHONDONTWRITEBYTECODE=1 python3 tests/kwin_fullscreen_smoke.py "$build/prizma-preview"
     PYTHONDONTWRITEBYTECODE=1 python3 tests/kwin_rules_smoke.py "$build/prizma-preview"
     PYTHONDONTWRITEBYTECODE=1 python3 tests/kwin_panel_output_smoke.py "$build/prizma-preview"
     PYTHONDONTWRITEBYTECODE=1 python3 tests/kwin_session_route_smoke.py "$build/session-route-probe"

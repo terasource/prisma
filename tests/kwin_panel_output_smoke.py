@@ -10,7 +10,7 @@ import subprocess
 import sys
 import time
 
-from kwin_dock_smoke import OUTPUT_NAME, run_in_isolated_session, terminate, virtual_kwin, wait_for
+from kwin_dock_smoke import OUTPUT_NAME, named, run_in_isolated_session, terminate, virtual_kwin, wait_for
 
 PANEL = re.compile(r'zwlr_layer_surface_v1#(\d+), wl_surface#(\d+), (wl_output#\d+), 2, "prizma-preview"\)')
 ADD = re.compile(r"wl_region#(\d+)\.add\((-?\d+), (-?\d+), (\d+), (\d+)\)")
@@ -57,7 +57,7 @@ def isolated_run(root, binary):
     log = root / "panel.log"
 
     def content():
-        return log.read_text(errors="replace")
+        return named(log.read_text(errors="replace"))
 
     def expect(output, count, panel):
         wait_for(f"panel surface {count} did not open on {output}",
