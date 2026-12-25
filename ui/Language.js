@@ -689,6 +689,14 @@ const english = {
     "Kayıt yapılamadı": "Recording failed",
     "Hatırlat: ": "Remind: ",
     "Kayıt artık yerinde değil": "The recording is no longer there",
+    "Klasör": "Folder",
+    "İndirilenler": "Downloads",
+    "Klasörü aç": "Open folder",
+    "Çöpe at": "Move to trash",
+    "Dosya çöpe atılamadı.": "The file could not be moved to the trash.",
+    "İndirilen dosya yok.": "No downloads.",
+    "Dosyayı sürükleyip bir pencereye ya da dock ikonuna bırakabilirsin.": "Drag a file onto a window or a dock icon.",
+    "Pencere üstüne gelince dock gizlensin": "Hide the dock when a window reaches it",
     "Dil": "Language"
 }
 

@@ -200,6 +200,8 @@ class LayoutBoundary(QObject):
     windowMenuChanged = Signal()
     coveredOutputsChanged = Signal()
     coveredOutputs = Property("QStringList", lambda self: getattr(self, "covered", []), notify=coveredOutputsChanged)
+    dockOutputsChanged = Signal()
+    dockOutputs = Property("QStringList", lambda self: getattr(self, "over_dock", []), notify=dockOutputsChanged)
     activeProfileChanged = Signal()
     windowNavigationCompleted = Signal(str, bool)
     projectChanged = Signal()
@@ -1624,6 +1626,76 @@ class PanelTest(unittest.TestCase):
             self.window.setProperty("dockBadges", True)
             dock.close()
             dock.deleteLater()
+
+    def test_dock_makes_way_and_returns_at_the_edge(self):
+        component = QQmlComponent(self.engine, QUrl.fromLocalFile(
+            str(Path(__file__).resolve().parents[1] / "ui/BottomDock.qml")))
+        dock = component.createWithInitialProperties({"island": self.window})
+        self.assertIsNotNone(dock, component.errorString())
+        try:
+            dock.show()
+            QTest.mouseMove(dock, QPoint(2, 2))
+            QTest.qWait(200)
+            self.assertGreater(dock.property("heldHeight"), 0)
+            self.window.setProperty("dockAutoHide", True)
+            self.layouts.over_dock = [dock.screen().name()]
+            self.layouts.dockOutputsChanged.emit()
+            QTest.qWait(700)
+            self.assertTrue(dock.property("tucked"))
+            self.assertEqual(dock.property("heldHeight"), 0, "windows may use the whole display")
+            self.assertEqual(dock.property("inputArea").height(), 3)
+            QTest.mouseMove(dock, QPoint(dock.width() // 2, dock.height() - 1))
+            QTest.qWait(420)
+            self.assertFalse(dock.property("tucked"))
+            self.assertEqual(dock.property("slide"), 0)
+            self.layouts.over_dock = []
+            self.layouts.dockOutputsChanged.emit()
+            self.assertFalse(dock.property("tucked"))
+        finally:
+            self.window.setProperty("dockAutoHide", False)
+            dock.close()
+            dock.deleteLater()
+
+    def test_downloads_open_and_go_to_the_trash(self):
+        class Downloads(QObject):
+            entriesChanged = Signal()
+            calls, seen = [], False
+            rows = [{"name": f"dosya {i}.zip", "path": f"/d/{i}", "url": f"file:///d/{i}", "folder": False, "size": 1048576 * (i + 1),
+                     "at": 1798160000000, "icon": "application-zip", "picture": False} for i in range(7)]
+            entries = Property("QVariantList", lambda self: self.rows, notify=entriesChanged)
+            watching = Property(bool, lambda self: self.seen, lambda self, value: setattr(self, "seen", value))
+
+            @Slot(str, result=bool)
+            def open(self, path):
+                self.calls.append(("open", path))
+                return True
+
+            @Slot(result=bool)
+            def openFolder(self):
+                return True
+
+            @Slot(str, result=bool)
+            def trash(self, path):
+                self.calls.append(("trash", path))
+                return True
+        downloads = Downloads()
+        self.engine.rootContext().setContextProperty("prizmaDownloads", downloads)
+        self.window.setProperty("mode", "downloads")
+        QTest.qWait(450)
+        self.assertTrue(downloads.seen)
+        cell = self.find_item("download1")
+        middle = cell.mapToScene(QPointF(cell.width() / 2, cell.height() / 2)).toPoint()
+        QTest.mouseMove(self.window, middle - QPoint(2, 0))
+        QTest.mouseMove(self.window, middle)
+        QTest.qWait(60)
+        if folder := os.environ.get("PRIZMA_UI_CAPTURES"):
+            self.window.grabWindow().save(f"{folder}/downloads.png")
+        self.click("downloadTrash1")
+        self.click("download0")
+        self.assertEqual(downloads.calls, [("trash", "/d/1"), ("open", "/d/0")])
+        self.assertEqual(self.window.property("mode"), "")
+        QTest.qWait(400)
+        self.assertFalse(downloads.seen)
 
     def test_dock_size_follows_the_dragged_line(self):
         component = QQmlComponent(self.engine, QUrl.fromLocalFile(

@@ -135,6 +135,8 @@ ColumnLayout {
                 detail: Language.text("Hatırlat: ") + panel.momentText(reminder.at), icon: "timer" })
         if (["kayit", "kaydet", "ekran kaydi", "record", "screen recording"].includes(queryText))
             actions.push({ action: "panel", mode: "record", name: Language.text("Ekran kaydı"), detail: "Meta+Shift+R", icon: "record" })
+        if (["indirilenler", "indirme", "indirmeler", "downloads"].includes(queryText))
+            actions.push({ action: "panel", mode: "downloads", name: Language.text("İndirilenler"), icon: "download" })
         if (["renk", "renk sec", "renk secici", "color", "pick color"].includes(queryText))
             actions.push({ action: "screen", what: "color", name: Language.text("Renk seç"), detail: "Meta+Shift+C", icon: "dropper" })
         if (["yazi", "yazi kopyala", "ocr", "metin", "copy text"].includes(queryText))

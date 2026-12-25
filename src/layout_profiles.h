@@ -24,6 +24,7 @@ class LayoutProfiles final : public QObject, protected QDBusContext
     Q_PROPERTY(QString activeProfileMode READ activeProfileMode NOTIFY activeProfileChanged)
     Q_PROPERTY(QStringList fullscreenOutputs READ fullscreenOutputs NOTIFY fullscreenChanged)
     Q_PROPERTY(QString pointerZone READ pointerZone NOTIFY pointerZoneChanged)
+    Q_PROPERTY(QStringList dockOutputs READ dockOutputs NOTIFY dockOutputsChanged)
     Q_PROPERTY(QStringList coveredOutputs READ coveredOutputs NOTIFY coveredOutputsChanged)
     Q_PROPERTY(QString maximizedOutput READ maximizedOutput NOTIFY maximizedOutputChanged)
     Q_PROPERTY(bool available READ available NOTIFY availableChanged)
@@ -49,6 +50,8 @@ public:
     QString activeWindowId() const { return m_projectWindow.value("id").toString(); }
     QString foregroundApp() const { return m_projectWindow.value("app").toString(); }
     QString pointerZone() const { return m_pointerZone; }
+    // Displays where a window reaches the place of the dock.
+    QStringList dockOutputs() const { return m_showingDesktop ? QStringList() : m_dockOutputs; }
     QStringList coveredOutputs() const { return m_showingDesktop ? QStringList() : m_coveredOutputs; }
     QString maximizedOutput() const { return m_maximizedOutput; }
     bool available() const { return m_exported && !m_kwinOwner.isEmpty(); }
@@ -112,6 +115,7 @@ Q_SIGNALS:
     void activeProfileChanged();
     void maximizedOutputChanged();
     void coveredOutputsChanged();
+    void dockOutputsChanged();
     void pointerZoneChanged();
     void fullscreenChanged();
     void availableChanged();
@@ -138,6 +142,7 @@ public Q_SLOTS:
     void setShowingDesktop(bool showing);
     Q_SCRIPTABLE void fullscreenWindows(const QString &token, const QString &json);
     Q_SCRIPTABLE void pointerMoved(const QString &token, const QString &zone);
+    Q_SCRIPTABLE void windowsOverDock(const QString &token, const QString &json);
     Q_SCRIPTABLE void windowsUnderRail(const QString &token, const QString &json);
     Q_SCRIPTABLE void activeProjectWindow(const QString &token, const QString &json);
 
@@ -163,7 +168,7 @@ private:
     void setWindowStatus(const QString &status);
 
     QString m_maximizedOutput;
-    QStringList m_coveredOutputs;
+    QStringList m_coveredOutputs, m_dockOutputs;
     bool m_showingDesktop = false;
     QString m_pointerZone;
     QStringList m_fullscreenOutputs;

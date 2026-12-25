@@ -1,4 +1,5 @@
 #include "notes.h"
+#include "recent_folder.h"
 #include "screen_recorder.h"
 #include "screen_tools.h"
 #include "clip_images.h"
@@ -9,6 +10,7 @@
 #include <QTemporaryDir>
 #include <QDir>
 #include <QDBusObjectPath>
+#include <QThread>
 #include "approvals.h"
 #include "cover_art.h"
 #include "exchange_rates.h"
@@ -176,6 +178,20 @@ int main(int argc, char *argv[])
         Notes empty(file);
         check(empty.entries().isEmpty() && QDir(folder.filePath("sub")).entryList({"notes.json.broken-*"}).size() == 1, "unreadable notes are set aside");
 
+        QDir(folder.path()).mkpath("down/klasor");
+        const auto write = [&folder](const char *name) {
+            QFile data(folder.filePath(QStringLiteral("down/") + QString::fromUtf8(name)));
+            check(data.open(QIODevice::WriteOnly) && data.write("x") == 1, "fixture");
+        };
+        write("eski.png");
+        QThread::msleep(30);
+        write("yeni & güzel.zip");
+        write("yarım.crdownload");
+        const auto recent = RecentFolder::read(folder.filePath("down"), 2);
+        check(recent.size() == 2 && recent.first().toMap().value("name") == QStringLiteral("yeni & güzel.zip")
+              && recent.last().toMap().value("picture").toBool(), "newest downloads first, unfinished ones left out");
+        RecentFolder downloads(folder.filePath("down"));
+        check(!downloads.trash(folder.filePath("down/eski.png")) && QFile::exists(folder.filePath("down/eski.png")), "only listed files can be trashed");
         check(ScreenRecorder::arguments("DP-1", true, true, "/v/a.mp4") == QStringList({"-w", "DP-1", "-f", "60", "-a", "default_output|default_input", "-o", "/v/a.mp4"})
               && !ScreenRecorder::arguments("DP-1", false, false, "/v/a.mp4").contains("-a"), "recording sources");
         QDir(folder.path()).mkpath("a");

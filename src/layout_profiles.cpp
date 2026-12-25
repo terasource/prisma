@@ -73,6 +73,7 @@ constexpr auto projectObserver = R"JS(
     // Outputs whose top edge, where the rail sits, is behind an ordinary window.
     const railHeight = 56;
     let covered = null;
+    let coveredDock = null;
     let fullscreen = null;
     // Focus is announced before the stacking order follows, so every look is repeated once things have settled.
     const settled = new QTimer();
@@ -85,6 +86,7 @@ constexpr auto projectObserver = R"JS(
     }
     function look() {
         const names = new Set();
+        const below = new Set();
         const activity = workspace.currentActivity;
         for (const window of workspace.windowList()) {
             if (window.deleted || !window.managed || window.minimized || window.hidden || !window.output
@@ -102,6 +104,12 @@ constexpr auto projectObserver = R"JS(
                 if (frame.x < area.x + area.width && frame.x + frame.width > area.x
                     && frame.y < area.y + railHeight && frame.y + frame.height > area.y)
                     names.add(String(output.name));
+                // The dock stands in the middle of the lower edge.
+                const centre = area.x + area.width / 2;
+                const reach = Math.min(620, area.width * 0.4);
+                if (frame.x < centre + reach && frame.x + frame.width > centre - reach
+                    && frame.y < area.y + area.height && frame.y + frame.height > area.y + area.height - 60)
+                    below.add(String(output.name));
             }
         }
         // A game left with Alt+Tab usually stays full screen underneath, so it counts only while it has the focus.
@@ -130,6 +138,11 @@ constexpr auto projectObserver = R"JS(
         if (next !== covered) {
             covered = next;
             callDBus(request.service, "/Prizma/Layouts", "app.prizma.Layouts", "windowsUnderRail", request.token, next);
+        }
+        const lower = JSON.stringify([...below].sort());
+        if (lower !== coveredDock) {
+            coveredDock = lower;
+            callDBus(request.service, "/Prizma/Layouts", "app.prizma.Layouts", "windowsOverDock", request.token, lower);
         }
     }
     function follow(window) {
@@ -1235,6 +1248,8 @@ void LayoutProfiles::stopProjectObserver()
         m_projectScript.reset();
     }
     setCoveredOutputs({});
+    m_dockOutputs.clear();
+    Q_EMIT dockOutputsChanged();
     setPointerZone({});
     setFullscreen({}, {});
     if (!m_projectWindow.isEmpty() || !m_foregroundProject.isEmpty()) {
@@ -1250,6 +1265,7 @@ void LayoutProfiles::setShowingDesktop(bool showing)
         return;
     m_showingDesktop = showing;
     Q_EMIT coveredOutputsChanged();
+    Q_EMIT dockOutputsChanged();
     Q_EMIT fullscreenChanged();
 }
 
@@ -1297,6 +1313,14 @@ void LayoutProfiles::windowsUnderRail(const QString &token, const QString &json)
     if (m_projectToken.isEmpty() || token != m_projectToken || !calledFromDBus() || message().service() != m_kwinOwner)
         return;
     setCoveredOutputs(QJsonDocument::fromJson(json.toUtf8()).toVariant().toStringList());
+}
+
+void LayoutProfiles::windowsOverDock(const QString &token, const QString &json)
+{
+    if (m_projectToken.isEmpty() || token != m_projectToken || !calledFromDBus() || message().service() != m_kwinOwner)
+        return;
+    m_dockOutputs = QJsonDocument::fromJson(json.toUtf8()).toVariant().toStringList();
+    Q_EMIT dockOutputsChanged();
 }
 
 void LayoutProfiles::activeProjectWindow(const QString &token, const QString &json)

@@ -117,6 +117,25 @@ bool launchDesktopApplication(GDesktopAppInfo *application, const QString &activ
     return launched;
 }
 
+bool openWithDesktopApplication(GDesktopAppInfo *application, const QString &activationToken, const QList<QUrl> &files)
+{
+    const auto context = launchContext(activationToken);
+    QList<QByteArray> addresses;
+    for (const auto &file : files)
+        addresses.append(file.toEncoded());
+    GList *list = nullptr;
+    for (const auto &address : std::as_const(addresses))
+        list = g_list_append(list, const_cast<char *>(address.constData()));
+    GError *error = nullptr;
+    const bool launched = list && g_app_info_launch_uris(G_APP_INFO(application), list, context.get(), &error);
+    g_list_free(list);
+    if (error) {
+        qWarning("Opening files failed: %s", error->message);
+        g_error_free(error);
+    }
+    return launched;
+}
+
 QJsonObject launchProfileApplication(const QString &desktopId, const QString &app, bool anotherWindow)
 {
     const auto application = resolveApplication(desktopId, app);

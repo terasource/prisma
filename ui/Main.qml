@@ -18,7 +18,7 @@ Window {
     property var primary: null
     readonly property bool mirror: primary !== null
     readonly property var sharedKeys: ["language", "reducedMotion", "lowEffects", "dockOnAllOutputs", "slimWhenMaximized",
-        "softwareRendering", "rememberTab", "clearedHistoryAt", "notchMode", "notchOnAllOutputs", "coverGlow", "dockGrouping", "dockMagnify", "dockStatus", "dockSize", "dockHiddenParts", "dockLimitSource", "dockBadges", "dockMinimize", "recordSound", "recordMicrophone", "recordOutput",
+        "softwareRendering", "rememberTab", "clearedHistoryAt", "notchMode", "notchOnAllOutputs", "coverGlow", "dockGrouping", "dockMagnify", "dockStatus", "dockSize", "dockHiddenParts", "dockLimitSource", "dockBadges", "dockAutoHide", "dockMinimize", "recordSound", "recordMicrophone", "recordOutput",
         "reserveTop", "focusQuietEnabled", "completionPopups", "focusApprovals", "focusCompletions", "focusBuildFailures",
         "focusObsStatus", "suggestOnSecondMonitor", "monitorSuggestionProfile", "adaptOnDisconnect", "dockProjectPins",
         "activeProfile", "glassPreferences", "widgetRevision", "savedThemes", "lookBefore"]
@@ -58,6 +58,7 @@ Window {
         property string dockHiddenParts: ""
         property string dockLimitSource: ""
         property bool dockBadges: true
+        property bool dockAutoHide: false
         property bool recordSound: true
         property bool recordMicrophone: false
         property string recordOutput: ""
@@ -302,6 +303,8 @@ Window {
     property alias dockHiddenParts: preferences.dockHiddenParts
     property alias dockLimitSource: preferences.dockLimitSource
     property alias dockBadges: preferences.dockBadges
+    property alias dockAutoHide: preferences.dockAutoHide
+    readonly property var downloads: typeof prizmaDownloads === "undefined" ? null : prizmaDownloads
     property alias recordSound: preferences.recordSound
     property alias recordMicrophone: preferences.recordMicrophone
     property alias recordOutput: preferences.recordOutput
@@ -759,7 +762,7 @@ Window {
         activity: [368, mediaProgress >= 0 ? 412 : 384], approval: [420, 268], clipboard: [420, 430], controls: [396, 468],
         calendar: [336, 360], appearance: [438, 545], rules: [385, 274], profiles: [374, 314],
         sessions: [396, 370], widgets: [384, 283],
-        sites: [414, 310], chat: [422, 395], studio: [440, 405], overview: [388, 382], day: [388, 440], mixer: [388, 420], battery: [388, 392], notes: [400, 440], record: [388, 330], tools: [425, 387], wallpapers: [422, 385],
+        sites: [414, 310], chat: [422, 395], studio: [440, 405], overview: [388, 382], day: [388, 440], mixer: [388, 420], battery: [388, 392], notes: [400, 440], record: [388, 330], downloads: [420, 452], tools: [425, 387], wallpapers: [422, 385],
         metrics: [360, 400],
         // The list keeps room for at least four rows whatever stands above it.
         tokens: [400, 118 + (promptActivity ? 58 : 0)
@@ -1155,9 +1158,9 @@ Window {
         property string displayMode: ""
         property real reveal: opened ? 1 : 0
         readonly property bool hasNotchNavigation: ["overview", "activity", "sessions", "tools", "controls",
-            "calendar", "wallpapers", "chat", "studio", "sites", "day", "mixer", "battery", "notes", "record"].includes(displayMode)
+            "calendar", "wallpapers", "chat", "studio", "sites", "day", "mixer", "battery", "notes", "record", "downloads"].includes(displayMode)
         readonly property bool inIsland: ["approval", "clipboard"].includes(displayMode) || hasNotchNavigation && (shell.notchTabSelected
-            || ["activity", "sessions", "overview", "tools", "wallpapers", "chat", "studio", "sites", "day", "mixer", "battery", "notes", "record"].includes(displayMode))
+            || ["activity", "sessions", "overview", "tools", "wallpapers", "chat", "studio", "sites", "day", "mixer", "battery", "notes", "record", "downloads"].includes(displayMode))
         readonly property real pageWidth: Math.min((shell.paneSizes[displayMode]?.[0] ?? 0) + 44, shell.width - 16)
         readonly property real pageHeight: Math.min(shell.paneSizes[displayMode]?.[1] ?? 0,
             Math.max(0, shell.height - rail.y - rail.height - 23))
@@ -1262,6 +1265,7 @@ Window {
                 case "battery": return batteryPane
                 case "notes": return notesPane
                 case "record": return recordPane
+                case "downloads": return downloadsPane
                 case "tools": return toolsPane
                 case "wallpapers": return wallpapersPane
                 case "widgets": return widgetsPane
@@ -1290,6 +1294,7 @@ Window {
         Component { id: studioPane; DeviceStudioPane { panel: shell } }
         Component { id: sitesPane; SitesPane { panel: shell } }
         Component { id: chatPane; IslandChatPane { panel: shell } }
+        Component { id: downloadsPane; DownloadsPane { panel: shell } }
         Component { id: recordPane; RecordPane { panel: shell } }
         Component { id: notesPane; NotesPane { panel: shell } }
         Component { id: batteryPane; BatteryPane { panel: shell } }

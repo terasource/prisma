@@ -66,8 +66,23 @@ Window {
     readonly property int reservedHeight: trayHeight + bottomGap
     // Other windows are fitted around the dock once, when the line is let go.
     property int heldHeight: reservedHeight
-    Binding on heldHeight { when: !dock.resizing; value: dock.reservedHeight; restoreMode: Binding.RestoreNone }
-    readonly property rect inputArea: Qt.rect(sideRoom, headroom, Math.max(1, width - 2 * sideRoom), reservedHeight)
+    Binding on heldHeight { when: !dock.resizing; value: dock.hides ? 0 : dock.reservedHeight; restoreMode: Binding.RestoreNone }
+    // When asked to, the dock makes way for windows and returns while the pointer rests on the lower edge.
+    readonly property bool hides: island.dockAutoHide === true
+    readonly property bool inTheWay: hides && Array.from(prizmaLayouts.dockOutputs ?? []).includes(screen.name)
+    property bool summoned: false
+    readonly property bool occupied: resizing || pressing || dragFrom >= 0 || projectMenu.visible || projectChoices.visible
+        || overflow.visible || preview.visible
+    readonly property bool tucked: inTheWay && !summoned && !occupied
+    readonly property bool pointed: edge.hovered || fileOver.containsDrag
+    onPointedChanged: { summoning.stop(); retreating.stop(); if (pointed) summoning.start(); else retreating.start() }
+    Timer { id: summoning; interval: 110; onTriggered: dock.summoned = true }
+    Timer { id: retreating; interval: 520; onTriggered: dock.summoned = false }
+    property real slide: tucked ? 1 : 0
+    Behavior on slide { NumberAnimation { duration: dock.island.motionDisabled ? 0 : 210; easing.type: Easing.OutCubic } }
+    // Tucked away it leaves a thin strip that notices the pointer.
+    readonly property rect inputArea: tucked ? Qt.rect(sideRoom, height - 3, Math.max(1, width - 2 * sideRoom), 3)
+        : Qt.rect(sideRoom, headroom, Math.max(1, width - 2 * sideRoom), reservedHeight)
     readonly property bool magnifies: island.dockMagnify !== false && !island.motionDisabled
     readonly property bool showsStatus: island.dockStatus !== false
     readonly property int tailWidth: showsStatus ? Math.ceil(statusRow.implicitWidth) + px(11) + 3 : 0
@@ -76,7 +91,7 @@ Window {
     readonly property int preferredWidth: 14 + 2 * sideRoom + tailWidth + buttonWidth + leadWidth + groupGap + (pins.length + windows.length) * buttonStride
     // Extra readings appear while the icons leave room for them, the most useful first.
     readonly property real spare: (availableWidth - (14 + 2 * sideRoom + buttonWidth + leadWidth + groupGap
-        + (pins.length + windows.length) * buttonStride)) / unit - 180
+        + (pins.length + windows.length) * buttonStride)) / unit - 210
     // What is left of each assistant's plan. The tightest window decides, because that one stops the work.
     // One assistant only: the chosen one, or else the one with the most left.
     readonly property var limitRows: {
@@ -451,11 +466,21 @@ Window {
         }
     }
 
+    // Files dragged over the dock keep it up as the pointer does.
+    DropArea {
+        id: fileOver
+        x: dock.inputArea.x; y: dock.inputArea.y
+        width: dock.inputArea.width; height: dock.inputArea.height
+        z: -2
+        onEntered: drag => { drag.accepted = drag.hasUrls }
+        onDropped: drop => { drop.accepted = false }
+        HoverHandler { id: edge }
+    }
     Rectangle {
         id: tray
         objectName: "dockTray"
         x: dock.sideRoom
-        y: dock.headroom
+        y: dock.headroom + Math.round(dock.slide * (dock.reservedHeight + 24))
         width: dock.width - 2 * dock.sideRoom
         height: dock.trayHeight
         radius: dock.px(16)
@@ -556,11 +581,25 @@ Window {
                         objectName: "dockEntry-" + item.id
                         width: dock.buttonWidth; height: dock.buttonHeight
                         z: dragged ? 1 : 0
-                        magnify: tray.growth(dockEntry)
+                        magnify: fileTarget.containsDrag ? 1.3 : tray.growth(dockEntry)
                         Behavior on magnify { enabled: dock.magnifies; NumberAnimation { duration: 110; easing.type: Easing.OutCubic } }
                         // The icon stands free; only the program in front rests on a faint plate.
                         readonly property bool inFront: entryGroup.some(dock.isActive)
                         background: Plate { button: dockEntry; lit: dockEntry.inFront }
+                        // Files dropped on an icon open in that program.
+                        DropArea {
+                            id: fileTarget
+                            objectName: "dockDrop"
+                            anchors.fill: parent
+                            onEntered: drag => { drag.accepted = drag.hasUrls && !!dock.entryApp(dockEntry.modelData).id }
+                            onDropped: drop => {
+                                const id = dock.entryApp(dockEntry.modelData).id
+                                if (drop.hasUrls && id && desktop.openWith(id, drop.urls)) {
+                                    drop.accept(Qt.CopyAction)
+                                    if (!dock.island.motionDisabled) hopping.restart()
+                                }
+                            }
+                        }
                         property real hop: 0
                         readonly property int unread: dock.unread(modelData)
                         readonly property real working: dock.working(modelData)
@@ -866,6 +905,16 @@ Window {
                 spacing: dock.px(1)
                 ReadingText { width: dock.px(108); text: music.media.title ?? "" }
                 ReadingText { width: dock.px(108); color: "#a8a5ad"; font { pixelSize: dock.type(10); weight: Font.Normal } text: music.media.artist || dock.island.mediaSource }
+            }
+        }
+        Reading {
+            objectName: "dockDownloads"
+            visible: !dock.hiddenParts.includes("downloads") && !dock.inPresentation && !!dock.island.downloads
+            tip: Language.text("İndirilenler")
+            onClicked: dock.island.toggle("downloads", true)
+            contentItem: Item {
+                implicitWidth: dock.px(16)
+                SymbolIcon { anchors.centerIn: parent; width: dock.px(17); height: width; name: "download"; ink: "#e9e7ec" }
             }
         }
         Reading {

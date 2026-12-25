@@ -301,3 +301,9 @@ Temiz derlemede 11 CTest, 28 JavaScript, 43 Qt arayüz ve 6 Python testi (88 top
 - **Hatırlatıcı:** Aramaya `20 dk sonra …`, `yarın 9:30 …`, `cuma 18:00 …` yazılır (`Reminders.js`). Vakti gelince ada gösterir, ayrıca kapatılana dek duran bir bildirim gelir; bilgisayar kapalıyken kaçan, açılınca gösterilir.
 - **Paket:** `scripts/make-package.sh` son kayıttan Arch/CachyOS paketi üretir (`packaging/arch/PKGBUILD`); işlemciye özel derleme bayrağını genel olanla değiştirir.
 - **Bulanıklık** yalnız Cam şeffaflığı %15 ve üstündeyken istenir; siyah paneller zaten opaktır. Birkaç piksellik yüzeyler için hiç istenmez (KWin “offscreen framebuffer” hatası verirdi).
+
+## Gizlenen dock, indirilenler, ikona bırakma: 25 Aralık
+
+- **Gizlenme** (Ayarlar → Dock, varsayılan kapalı): Bir pencere dock’un yerine ulaşınca dock çekilir; işaretçi ya da sürüklenen dosya alt kenara gelince döner. Açıkken pencerelere bütün ekran kalır.
+- **İndirilenler:** En yeni otuz dosya, geliş sırasıyla; yarım indirmeler gösterilmez. Klasör yalnız sayfa açıkken okunur. Çöpe atılan dosya masaüstünün çöpünden geri alınabilir.
+- **İkona bırakma:** Dosyalar dock’taki uygulamanın ikonuna bırakılınca onunla açılır (en çok elli).

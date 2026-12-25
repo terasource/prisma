@@ -33,6 +33,7 @@
 #include "notes.h"
 #include "screen_tools.h"
 #include "screen_recorder.h"
+#include "recent_folder.h"
 
 #include <sessionmanagement.h>
 #include <QDBusConnection>
@@ -628,6 +629,29 @@ public:
         return launchEntry(entry.get(), QString());
     }
 
+    // Files dropped on a program's icon.
+    Q_INVOKABLE bool openWith(const QString &id, const QList<QUrl> &urls)
+    {
+        QList<QUrl> files;
+        for (const auto &url : urls) {
+            if (url.isLocalFile() && QFileInfo::exists(url.toLocalFile()) && files.size() < 50)
+                files.append(url);
+        }
+        GDesktopAppInfo *application = files.isEmpty() ? nullptr : g_desktop_app_info_new(id.toUtf8().constData());
+        if (!application)
+            return false;
+        const std::shared_ptr<GDesktopAppInfo> entry(application, g_object_unref);
+        const auto start = [this, entry, files](const QString &token) {
+            if (!openWithDesktopApplication(entry.get(), token, files))
+                Q_EMIT launchFailed(tr("%1 açılamadı.").arg(QString::fromUtf8(g_app_info_get_display_name(G_APP_INFO(entry.get())))));
+        };
+        if (m_native && m_window)
+            KWaylandExtras::xdgActivationToken(m_window, QStringLiteral("prizma-preview")).then(this, start);
+        else
+            start({});
+        return true;
+    }
+
     Q_INVOKABLE void updateSurfaces(const QVariantList &surfaces)
     {
         if (!m_native || !m_window) {
@@ -1063,6 +1087,7 @@ int main(int argc, char *argv[])
     BatteryInfo battery(desktopSession && !liveProbe);
     ScreenTools screenTools(desktopSession && !liveProbe);
     ScreenRecorder recorder(desktopSession && !liveProbe);
+    RecentFolder downloads(desktopSession && !liveProbe ? QStandardPaths::writableLocation(QStandardPaths::DownloadLocation) : QString());
     Notes notes(desktopSession && !liveProbe
         ? QDir(QStandardPaths::writableLocation(QStandardPaths::AppDataLocation)).filePath(QStringLiteral("notes.json")) : QString());
     QObject::connect(&profiles, &LayoutProfiles::fullscreenChanged, &game, [&] { game.setFullscreenApp(profiles.fullscreenApp()); });
@@ -1105,6 +1130,7 @@ int main(int argc, char *argv[])
     engine.rootContext()->setContextProperty("prizmaScreenTools", &screenTools);
     engine.rootContext()->setContextProperty("prizmaNotes", &notes);
     engine.rootContext()->setContextProperty("prizmaRecorder", &recorder);
+    engine.rootContext()->setContextProperty("prizmaDownloads", &downloads);
     engine.rootContext()->setContextProperty("prizmaApprovals", &approvals);
     engine.rootContext()->setContextProperty(QStringLiteral("prizmaChat"), &chat);
     engine.rootContext()->setContextProperty(QStringLiteral("desktop"), &desktop);

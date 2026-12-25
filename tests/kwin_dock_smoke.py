@@ -48,7 +48,7 @@ if len(sys.argv) > 1:
     import subprocess
     QTimer.singleShot(4000, lambda: subprocess.Popen([sys.executable, "-c",
         "from PySide6.QtWidgets import QApplication, QLabel; from PySide6.QtCore import QTimer; app = QApplication([]);"
-        "label = QLabel('Other'); label.resize(300, 200); label.show(); QTimer.singleShot(9000, app.quit); app.exec()"]))
+        "label = QLabel('Other'); label.resize(300, 200); label.show(); QTimer.singleShot(14000, app.quit); app.exec()"]))
 QTimer.singleShot(13000 if len(sys.argv) > 1 else 8000, app.quit)
 sys.exit(app.exec())
 """

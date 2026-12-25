@@ -570,6 +570,12 @@ ColumnLayout {
                     onToggled: appearance.panel.dockMagnify = checked
                 }
                 CompactCheckBox {
+                    objectName: "dockAutoHide"
+                    text: Language.text("Pencere üstüne gelince dock gizlensin")
+                    checked: appearance.panel.dockAutoHide
+                    onToggled: appearance.panel.dockAutoHide = checked
+                }
+                CompactCheckBox {
                     text: Language.text("Öndeki uygulamanın ikonuna tıklayınca küçült")
                     checked: appearance.panel.dockMinimize
                     onToggled: appearance.panel.dockMinimize = checked
@@ -590,7 +596,7 @@ ColumnLayout {
                     visible: appearance.panel.dockStatus
                     spacing: 6
                     Repeater {
-                        model: [["clock", Language.text("Saat")], ["music", Language.text("Müzik")], ["system", Language.text("Ses ve pil")], ["notes", Language.text("Notlar")],
+                        model: [["clock", Language.text("Saat")], ["music", Language.text("Müzik")], ["system", Language.text("Ses ve pil")], ["downloads", Language.text("İndirilenler")], ["notes", Language.text("Notlar")],
                             ["limits", Language.text("AI limitleri")], ["weather", Language.text("Hava durumu")]]
                         PanelButton {
                             required property var modelData
