@@ -111,10 +111,10 @@ ColumnLayout {
                     Layout.preferredHeight: 18
                     visible: activity.duration > 0
                     enabled: !!activity.media.canSeek
-                    from: 0; to: Math.max(1, activity.duration); value: Math.max(0, activity.position)
+                    from: 0; to: Math.max(1, activity.duration); follows: Math.max(0, activity.position)
                     live: false
                     Accessible.name: Language.text("Oynatma konumu")
-                    onMoved: activity.panel.session.seekMedia(value)
+                    onChosen: target => activity.panel.session.seekMedia(target)
                 }
                 Item { Layout.fillWidth: true; visible: activity.duration <= 0 }
                 Text {

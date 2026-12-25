@@ -147,6 +147,10 @@ class SessionBoundary(QObject):
     volume = Property(int, lambda self: 63, constant=True)
     media = Property("QVariantMap", lambda self: self.playing, notify=metricsChanged)
 
+    @Slot("qlonglong")
+    def seekMedia(self, position):
+        self.media_requests.append(position)
+
     def play(self, **changes):
         self.playing = {**self.playing, **changes}
         self.metricsChanged.emit()
@@ -1341,7 +1345,11 @@ class PanelTest(unittest.TestCase):
         for button, command in (("islandPrevious", "Previous"), ("islandPlayPause", "PlayPause"), ("islandNext", "Next")):
             self.click(button)
             self.assertEqual(self.session.media_requests[-1], command)
-        self.session.play(playing=False)
+        self.session.play(duration=200000, position=50000, canSeek=True, playing=False)
+        QTest.qWait(350)
+        self.assertEqual(self.find_item("islandElapsed").property("text"), "0:50")
+        self.click("islandSeek")
+        self.assertAlmostEqual(self.session.media_requests[-1], 100000, delta=3000)
         self.assertTrue(island.property("showsTrackCard"), "the card outlives a pause so it can be resumed")
         self.assertEqual(self.find_item("islandPlayPause").property("symbol"), "play")
         self.window.setProperty("flashed", None)

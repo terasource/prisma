@@ -5,6 +5,20 @@ Slider {
     id: slider
     property color accent: Window.window?.accent ?? "#c9c5ff"
     property color ink: "#f5f3f1"
+    // A position that cannot be changed is still worth seeing.
+    property bool showsWhenDisabled: false
+    // For a position that moves by itself: it holds still while dragged, and only the final place is reported.
+    // Without live updates `moved` arrives before the value does, so it cannot be used for this.
+    property real follows: -1
+    signal chosen(real target)
+    property real picked: -1
+    Binding on value { when: slider.follows >= 0 && !slider.pressed; value: slider.follows; restoreMode: Binding.RestoreNone }
+    onValueChanged: if (pressed) picked = value
+    onMoved: if (!pressed) chosen(value)
+    onPressedChanged: {
+        if (!pressed && picked >= 0) chosen(picked)
+        picked = -1
+    }
     leftPadding: 2
     rightPadding: 2
     hoverEnabled: true
@@ -15,7 +29,7 @@ Slider {
         width: slider.availableWidth
         height: 4
         tone: slider.accent
-        lit: slider.enabled
+        lit: slider.enabled || slider.showsWhenDisabled
         animated: false
         progress: slider.visualPosition
     }

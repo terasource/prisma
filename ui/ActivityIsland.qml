@@ -16,6 +16,7 @@ PanelWidgetSurface {
     readonly property var flashed: panel.flashed
     // A new track: its cover and the player's buttons, for a few seconds.
     readonly property bool showsTrackCard: flashed?.target === "music" && panel.mode === ""
+    readonly property bool showsTrackTime: showsTrackCard && panel.mediaProgress >= 0
     readonly property var job: panel.jobs[0] ?? null
     readonly property bool showsJob: !!job && !showsPrompt && !showsCapture && !panel.timerRunning && !panel.timerFinished
     // Voice applications whose microphone can be silenced on its own, such as Discord in a call.
@@ -58,10 +59,10 @@ PanelWidgetSurface {
     HoverHandler { id: revealStrip }
     readonly property bool strip: !panel.notchMode && panel.slimWhenMaximized && panel.layouts.maximizedOutput === panel.outputName
         && panel.outputName !== "" && !panel.mode && !revealStrip.hovered && !showsPrompt && !showsMicrophone && !showsCapture
-    property real compactHeight: strip ? 6 : showsTrackCard ? 56 : showsPrompt ? 40 : showsMusic ? 34 : 28
+    property real compactHeight: strip ? 6 : showsTrackCard ? (showsTrackTime ? 78 : 56) : showsPrompt ? 40 : showsMusic ? 34 : 28
     width: expanded ? expandedWidth : compactWidth
     height: expanded ? expandedHeight : compactHeight
-    radius: panel.glassRadius((showsPrompt ? 12 : 9) + (expanded ? 6 : 0), expanded ? 22 : height / 2) // An open page keeps its corners clear of the text.
+    radius: panel.glassRadius((showsPrompt ? 12 : 9) + (expanded ? 6 : 0), expanded || showsTrackCard ? 22 : height / 2) // An open page keeps its corners clear of the text.
     tint: showsPrompt ? Qt.tint(panel.accent, Qt.alpha(signalColor, 0.33)) : panel.accent
     shade: Qt.tint(panel.glass, "#b312131a")
     luminous: true
@@ -564,8 +565,9 @@ PanelWidgetSurface {
             objectName: "islandTrackCard"
             readonly property var media: island.panel.session.media ?? ({})
             anchors.fill: parent
-            anchors.leftMargin: 8
-            anchors.rightMargin: 9
+            anchors.leftMargin: 10
+            anchors.rightMargin: 10
+            anchors.bottomMargin: island.showsTrackTime ? 22 : 0
             spacing: 10
             visible: opacity > 0
             enabled: island.showsTrackCard
@@ -649,6 +651,40 @@ PanelWidgetSurface {
             }
         }
 
+        RowLayout {
+            id: trackTime
+            anchors { left: parent.left; right: parent.right; bottom: parent.bottom; leftMargin: 12; rightMargin: 12; bottomMargin: 7 }
+            height: 16
+            spacing: 8
+            visible: opacity > 0
+            enabled: island.showsTrackTime
+            opacity: island.showsTrackTime ? 1 : 0
+            Behavior on opacity { NumberAnimation { duration: 150 } }
+            readonly property real duration: island.panel.session.media?.duration ?? 0
+            component TimeText: Text {
+                property real at
+                readonly property int seconds: Math.floor(Math.max(0, at) / 1000)
+                text: Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0")
+                color: island.panel.muted
+                font { family: island.panel.typeface; pixelSize: 10; features: ({ "tnum": 1 }) }
+            }
+            TimeText { objectName: "islandElapsed"; at: Math.max(0, island.panel.mediaProgress) * trackTime.duration }
+            PanelSlider {
+                objectName: "islandSeek"
+                showsWhenDisabled: true
+                Layout.fillWidth: true
+                Layout.preferredHeight: 16
+                accent: island.panel.glowTone
+                enabled: island.panel.session.media?.canSeek === true
+                from: 0; to: Math.max(1, trackTime.duration)
+                follows: Math.max(0, island.panel.mediaProgress) * trackTime.duration
+                live: false
+                Accessible.name: Language.text("Oynatma konumu")
+                onChosen: target => island.panel.session.seekMedia(target)
+            }
+            TimeText { at: trackTime.duration }
+        }
+
         // Work in progress stays visible as a line even while a session has the header.
         GlowBar {
             id: jobLine
@@ -662,7 +698,7 @@ PanelWidgetSurface {
 
         GlowBar {
             anchors.fill: jobLine
-            visible: (island.showsTrackCard || island.showsMusic && !island.flashed) && island.panel.mediaProgress >= 0
+            visible: island.showsMusic && !island.flashed && island.panel.mediaProgress >= 0
             tone: island.panel.glowTone
             progress: Math.max(0, island.panel.mediaProgress)
         }

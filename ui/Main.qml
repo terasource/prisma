@@ -316,7 +316,7 @@ Window {
     // KWin's own view of the pointer. Hover state alone can miss the moment it leaves.
     readonly property string pointerZone: layouts?.pointerZone ?? ""
     readonly property bool pointerGone: pointerZone !== "" && pointerZone !== "notch:" + outputName
-        && (pointerZone !== "page:" + outputName || !popover.opened)
+        && (pointerZone !== "page:" + outputName || !popover.opened && !activityGlass.showsTrackCard)
     readonly property bool nearIsland: !pointerGone && (atEdge || onLip || (tracker.hovered && islandShown
         && Math.abs(tracker.point.position.x - width / 2) <= activityGlass.width / 2 + 6
         && tracker.point.position.y <= rail.y + activityGlass.y + activityGlass.height + 6))
