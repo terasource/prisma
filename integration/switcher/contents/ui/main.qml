@@ -140,24 +140,20 @@ KWin.TabBoxSwitcher {
                             id: picture
                             anchors { left: card.left; right: card.right; top: card.top; margins: 7 }
                             height: grid.pictureHeight
-                            Rectangle { anchors.fill: parent; radius: 14; color: cell.chosen ? "#d9d7cf" : "#0c0c0e" }
+                            clip: true
+                            Rectangle { anchors.fill: parent; color: cell.chosen ? "#d9d7cf" : "#0c0c0e" }
+                            // As large as it takes to leave no bars; what is too much falls off below and at the sides.
                             KWin.WindowThumbnail {
                                 id: live
-                                anchors.fill: parent
+                                readonly property real aspect: client && client.height > 0 ? client.width / client.height : parent.width / parent.height
+                                readonly property bool wide: aspect > parent.width / parent.height
+                                width: wide ? parent.height * aspect : parent.width
+                                height: wide ? parent.height : parent.width / aspect
+                                x: (parent.width - width) / 2
                                 wId: cell.model.windowId
                             }
                             // The frame has the card's colour and gives the picture its round corners.
-                            Rectangle {
-                                readonly property real aspect: live.client ? live.client.width / Math.max(1, live.client.height) : parent.width / parent.height
-                                readonly property bool wide: aspect > parent.width / parent.height
-                                anchors.centerIn: parent
-                                width: (wide ? parent.width : parent.height * aspect) + 12
-                                height: (wide ? parent.width / aspect : parent.height) + 12
-                                visible: live.client && Math.abs(aspect - parent.width / parent.height) < 0.12
-                                color: "transparent"
-                                radius: 20
-                                border { width: 7; color: cell.ground }
-                            }
+                            Rectangle { anchors { fill: parent; margins: -6 } color: "transparent"; radius: 20; border { width: 7; color: cell.ground } }
                         }
                         Kirigami.Icon {
                             id: badge

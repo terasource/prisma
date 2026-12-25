@@ -16,10 +16,10 @@ Item {
         { symbol: "editor", title: Language.text("Kısayollar"), text: Language.text("Hepsi Meta+Shift ile başlar."),
           keys: [["V", Language.text("Pano geçmişi")], ["D", Language.text("Seçili metni çevir")], ["C", Language.text("Renk seç")],
               ["T", Language.text("Ekrandan yazı kopyala")], ["N", Language.text("Notlar")], ["R", Language.text("Ekran kaydı")]] },
-        { symbol: "windows", title: Language.text("Dock senin"),
+        { symbol: "windows", title: Language.text("Alt bar senin"),
           text: Language.text("Sağ tık pencereyi yerleştirir, sürüklemek sıralar, dosya bırakmak o uygulamayla açar. Soldaki ince çizgiyi çekince boyu değişir.") },
         { symbol: "folder", title: Language.text("Proje sayfası"),
-          text: Language.text("Bir projenin düzeni, süresi, görevleri, notları ve AI oturumları bir arada. Aramaya “proje” yaz ya da dock’taki proje düğmesine sağ tıkla.") },
+          text: Language.text("Bir projenin düzeni, süresi, görevleri, notları ve AI oturumları bir arada. Aramaya “proje” yaz ya da alt bardaki proje düğmesine sağ tıkla.") },
         { symbol: "bell", title: Language.text("Ada sana haber verir"),
           text: Language.text("AI oturumları, izin istekleri, render ve dışa aktarma, toplantılar ve şarkılar çentikte görünür. Neyin görüneceğini Ayarlar’dan seçersin.") }
     ]

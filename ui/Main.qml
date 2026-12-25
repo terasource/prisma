@@ -154,7 +154,7 @@ Window {
         { spot: "sound", name: Language.text("Ses"), symbol: "volume" }, { spot: "battery", name: Language.text("Pil"), symbol: "battery" },
         { spot: "weather", name: Language.text("Hava durumu"), symbol: "weather" }, { spot: "search", name: Language.text("Başlat"), symbol: "search" },
         { spot: "projects", name: Language.text("Projeler"), symbol: "layouts" },
-        { spot: "memory", name: Language.text("Bellek"), symbol: "memory" }, { spot: "quick", name: Language.text("Hızlı panel"), symbol: "sliders" }]
+        { spot: "memory", name: Language.text("Bellek"), symbol: "memory" }, { spot: "apps", name: Language.text("Uygulamalar"), symbol: "apps" }]
     readonly property var tabIcons: [
         { spot: "tab-activity", name: Language.text("Müzik"), symbol: "music" }, { spot: "tab-sites", name: Language.text("Siteler"), symbol: "globe" },
         { spot: "tab-sessions", name: Language.text("Oturumlar ve bildirimler"), symbol: "bell" }, { spot: "tab-tools", name: Language.text("Dosya rafı"), symbol: "folder" },
@@ -930,7 +930,7 @@ Window {
     readonly property var paneSizes: ({
         search: [508, 535], windows: [650, Math.min(430, 200 + Math.ceil(Math.max(1, openWindowCount) / 3) * 123)],
         activity: [436, 188], focus: [400, 250], phone: [436, 330], call: [436, 214], approval: [420, 268], clipboard: [470, 250], controls: [436, 280],
-        calendar: [360, 350], appearance: [596, 530], rules: [385, 274], profiles: [374, 314],
+        calendar: [360, 350], appearance: [532, 408], rules: [385, 274], profiles: [374, 314],
         sessions: [436, 330], widgets: [384, 283],
         sites: [436, 250], chat: [422, 395], studio: [440, 405], overview: [436, 430], day: [388, 440], mixer: [388, 420], battery: [388, 392], notes: [400, 440], record: [436, 268], downloads: [420, 452], tools: [436, 360], wallpapers: [470, 500],
         metrics: [392, 430], project: [436, 440], icons: [450, 510], translate: [436, 330], tour: [436, 330],

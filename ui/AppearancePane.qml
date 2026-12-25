@@ -11,6 +11,9 @@ ColumnLayout {
     spacing: 8
     property var trial: null
     property int section: 0
+    property bool naming: false
+    // The many sliders stay folded until they are wanted.
+    property bool fine: false
     onSectionChanged: scroller.contentItem.contentY = 0
     Component.onCompleted: {
         if (!panel.pendingAppearanceTrial || panel.safeMode) return
@@ -70,12 +73,12 @@ ColumnLayout {
             id: side
             readonly property bool tight: appearance.width < 520
             Layout.fillWidth: false
-            Layout.preferredWidth: tight ? 34 : 142
+            Layout.preferredWidth: tight ? 34 : 132
             Layout.maximumWidth: Layout.preferredWidth
             Layout.fillHeight: true
             spacing: 2
             Repeater {
-                model: [[Language.text("Işık ve renk"), "appearance", ""], [Language.text("Ada"), "spark", ""], [Language.text("Dock"), "windows", ""], [Language.text("Genel"), "cpu", ""],
+                model: [[Language.text("Işık ve renk"), "appearance", ""], [Language.text("Ada"), "spark", ""], [Language.text("Alt bar"), "windows", ""], [Language.text("Genel"), "cpu", ""],
                     [], [Language.text("İkonlar"), "picture", "icons"], [Language.text("Duvar kâğıtları"), "sun", "wallpapers"], [Language.text("Widget düzeni"), "grid", "widgets"],
                     [Language.text("Profiller"), "layouts", "profiles"], [Language.text("Ekran kuralları"), "windows", "rules"], [Language.text("Tanıtım"), "note", "tour"]]
                 Button {
@@ -87,7 +90,7 @@ ColumnLayout {
                     objectName: gap ? "" : modelData[2] ? "settingsPage-" + modelData[2] : "settingsSection" + index
                     enabled: !gap
                     Layout.fillWidth: true
-                    Layout.preferredHeight: gap ? 13 : 33
+                    Layout.preferredHeight: gap ? 9 : 28
                     padding: 0
                     hoverEnabled: true
                     Accessible.name: gap ? "" : modelData[0]
@@ -146,23 +149,28 @@ ColumnLayout {
                     spacing: 8
                     RowLayout {
                         Layout.fillWidth: true
-                        Layout.preferredHeight: 80
-                        spacing: 7
+                        spacing: 9
+                        Text {
+                            text: Language.text("Renk")
+                            color: "#8e8e93"
+                            font { family: appearance.panel.typeface; pixelSize: 11; weight: Font.DemiBold }
+                        }
                         Repeater {
+                            id: presetDots
                             model: appearance.panel.presets
                             delegate: Button {
                                 id: card
                                 required property var modelData
                                 required property int index
+                                readonly property bool automatic: modelData.id < 0
                                 readonly property bool selected: (appearance.trial?.preset ?? appearance.panel.activeProfile) === modelData.id
                                 objectName: "appearanceChoice" + index
-                                Layout.fillHeight: true
-                                Layout.fillWidth: true
-                                Layout.preferredWidth: 90
-                                Layout.minimumWidth: 43
-                                Accessible.name: modelData.name
+                                Layout.preferredWidth: 28
+                                Layout.preferredHeight: 28
+                                Accessible.name: modelData.name + ", " + modelData.description
                                 hoverEnabled: true
-                                padding: 7
+                                padding: 0
+                                HoverHandler { cursorShape: Qt.PointingHandCursor }
                                 onClicked: {
                                     if (appearance.trial)
                                         appearance.updateGlass("preset", modelData.id)
@@ -170,50 +178,33 @@ ColumnLayout {
                                         appearance.panel.selectAppearance(modelData.id)
                                 }
                                 background: Rectangle {
-                                    radius: 12
-                                    border.color: card.selected || card.activeFocus ? card.modelData.tint : "#32ffffff"
-                                    gradient: Gradient {
-                                        GradientStop { position: 0; color: Qt.alpha(card.modelData.tint, card.hovered ? 0.32 : 0.22) }
-                                        GradientStop { position: 1; color: "#000000" }
-                                    }
+                                    radius: 14
+                                    color: "transparent"
+                                    border { width: card.selected ? 2 : card.visualFocus ? 1.5 : 0; color: "#f0efea" }
                                 }
-                                contentItem: ColumnLayout {
-                                    spacing: 4
-                                    GlassSurface {
-                                        Layout.fillHeight: true
-                                        Layout.fillWidth: true
-                                        Layout.minimumHeight: 31
-                                        radius: appearance.panel.glassRadius(10, 16)
-                                        material: appearance.panel.glassMaterial
-                                        luminous: true
-                                        slim: true
-                                        tint: card.modelData.tint
-                                        shade: card.modelData.glass
-                                        Rectangle {
-                                            anchors.centerIn: parent
-                                            width: 18; height: 18
-                                            rotation: 45
-                                            radius: 4
-                                            color: Qt.alpha(card.modelData.tint, 0.62)
-                                            border.color: Qt.alpha("#ffffff", 0.5)
+                                contentItem: Item {
+                                    Rectangle {
+                                        anchors.centerIn: parent
+                                        width: card.selected ? 18 : card.hovered ? 23 : 21; height: width; radius: width / 2
+                                        Behavior on width { NumberAnimation { duration: 110 } }
+                                        // The automatic choice takes its colours from the wallpaper.
+                                        gradient: Gradient {
+                                            orientation: card.automatic ? Gradient.Horizontal : Gradient.Vertical
+                                            GradientStop { position: 0; color: card.automatic ? "#ff9f0a" : Qt.lighter(card.modelData.tint, 1.08) }
+                                            GradientStop { position: 0.5; color: card.automatic ? "#ff2d92" : card.modelData.tint }
+                                            GradientStop { position: 1; color: card.automatic ? "#0a84ff" : Qt.darker(card.modelData.tint, 1.2) }
                                         }
-                                    }
-                                    Text {
-                                        Layout.fillWidth: true
-                                        elide: Text.ElideRight
-                                        text: card.modelData.name
-                                        color: appearance.panel.ink
-                                        font { family: appearance.panel.typeface; pixelSize: 11; weight: Font.DemiBold }
-                                    }
-                                    Text {
-                                        Layout.fillWidth: true
-                                        elide: Text.ElideRight
-                                        text: card.modelData.description
-                                        color: appearance.panel.muted
-                                        font { family: appearance.panel.typeface; pixelSize: 10 }
                                     }
                                 }
                             }
+                        }
+                        Text {
+                            Layout.fillWidth: true
+                            horizontalAlignment: Text.AlignRight
+                            elide: Text.ElideRight
+                            text: appearance.panel.presets.find(entry => entry.id === (appearance.trial?.preset ?? appearance.panel.activeProfile))?.name ?? ""
+                            color: appearance.panel.ink
+                            font { family: appearance.panel.typeface; pixelSize: 12; weight: Font.DemiBold }
                         }
                     }
                     ColumnLayout {
@@ -251,10 +242,11 @@ ColumnLayout {
                                     spacing: 1
                                     PanelButton {
                                         objectName: "themeChoice" + themeChip.index
-                                        height: 28
+                                        height: 26
+                                        fontSize: 11
                                         text: themeChip.modelData.name
-                                        symbol: "appearance"
-                                        iconSize: 13
+                                        symbol: "dot"
+                                        iconSize: 11
                                         iconInk: appearance.panel.presets.find(entry => entry.id === themeChip.modelData.preset)?.tint ?? appearance.panel.ink
                                         accent: appearance.panel.accent
                                         selected: appearance.panel.wearsTheme(themeChip.modelData)
@@ -263,7 +255,7 @@ ColumnLayout {
                                     PanelButton {
                                         objectName: "themeRemove" + themeChip.index
                                         visible: themeChip.own
-                                        width: 24; height: 28
+                                        width: 22; height: 26
                                         text: Language.text("Temayı sil")
                                         symbol: "close"
                                         iconSize: 11
@@ -273,8 +265,19 @@ ColumnLayout {
                                     }
                                 }
                             }
+                            PanelButton {
+                                objectName: "themeAdd"
+                                width: 30; height: 26
+                                iconOnly: true
+                                quiet: false
+                                iconSize: 12
+                                symbol: appearance.naming ? "close" : "plus"
+                                text: Language.text("Şimdiki görünümü kaydet")
+                                onClicked: { appearance.naming = !appearance.naming; if (appearance.naming) themeName.forceActiveFocus() }
+                            }
                         }
                         RowLayout {
+                            visible: appearance.naming
                             Layout.fillWidth: true
                             PanelTextField {
                                 id: themeName
@@ -295,7 +298,7 @@ ColumnLayout {
                                 iconSize: 13
                                 enabled: themeName.text.trim() !== ""
                                 accent: appearance.panel.accent
-                                onClicked: { appearance.panel.saveTheme(themeName.text); themeName.clear() }
+                                onClicked: { appearance.panel.saveTheme(themeName.text); themeName.clear(); appearance.naming = false }
                             }
                         }
                     }
@@ -396,7 +399,20 @@ ColumnLayout {
                         unit: " px"
                         fallback: 8
                     }
+                    PanelButton {
+                        objectName: "appearanceFine"
+                        visible: !appearance.trial
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: 30
+                        fontSize: 11
+                        symbol: "sliders"
+                        iconSize: 14
+                        iconInk: Tones.of("sliders")
+                        text: appearance.fine ? Language.text("İnce ayarları gizle") : Language.text("Köşe, cam, gölge ve kenar ayarları")
+                        onClicked: appearance.fine = !appearance.fine
+                    }
                     Rectangle {
+                        visible: appearance.fine || !!appearance.trial
                         Layout.fillWidth: true
                         Layout.preferredHeight: sliders.implicitHeight + 12
                         radius: 11
@@ -494,13 +510,13 @@ ColumnLayout {
                     ColumnLayout {
                         id: normalSpacingSlot
                         Layout.fillWidth: true
-                        visible: !appearance.trial
+                        visible: !appearance.trial && appearance.fine
                     }
                 }
                 ColumnLayout {
                     visible: appearance.section === 1
                     Layout.fillWidth: true
-                    spacing: 8
+                    spacing: 3
                     PanelButton {
                         objectName: "showTour"
                         text: Language.text("Tanıtımı göster")
@@ -591,12 +607,12 @@ ColumnLayout {
                 ColumnLayout {
                     visible: appearance.section === 2
                     Layout.fillWidth: true
-                    spacing: 8
+                    spacing: 3
                     RowLayout {
                         Layout.fillWidth: true
                         spacing: 8
                         Text {
-                            text: Language.text("Dock boyutu")
+                            text: Language.text("Alt bar boyutu")
                             color: appearance.panel.ink
                             font { family: appearance.panel.typeface; pixelSize: 12; weight: Font.Medium }
                         }
@@ -607,7 +623,7 @@ ColumnLayout {
                             from: 60; to: 130; stepSize: 1
                             accent: appearance.panel.accent
                             value: appearance.panel.dockSize
-                            Accessible.name: Language.text("Dock boyutu")
+                            Accessible.name: Language.text("Alt bar boyutu")
                             onMoved: appearance.panel.dockSize = value
                         }
                         Text {
@@ -620,13 +636,13 @@ ColumnLayout {
                     }
                     Text {
                         Layout.fillWidth: true
-                        text: Language.text("Dock’taki ince çizgiyi basılı tutup yukarı aşağı çekerek de ayarlayabilirsin.")
+                        text: Language.text("Alt bardaki ince çizgiyi basılı tutup yukarı aşağı çekerek de ayarlayabilirsin.")
                         wrapMode: Text.WordWrap
                         color: appearance.panel.muted
                         font { family: appearance.panel.typeface; pixelSize: 10 }
                     }
                     CompactCheckBox {
-                        text: Language.text("Dock’ta aynı uygulamanın pencerelerini birleştir")
+                        text: Language.text("Alt barda aynı uygulamanın pencerelerini birleştir")
                         checked: appearance.panel.dockGrouping
                         onToggled: appearance.panel.dockGrouping = checked
                     }
@@ -645,7 +661,7 @@ ColumnLayout {
                     }
                     CompactCheckBox {
                         objectName: "dockAutoHide"
-                        text: Language.text("Pencere üstüne gelince dock gizlensin")
+                        text: Language.text("Pencere üstüne gelince alt bar gizlensin")
                         checked: appearance.panel.dockAutoHide
                         onToggled: appearance.panel.dockAutoHide = checked
                     }
@@ -660,17 +676,16 @@ ColumnLayout {
                         onToggled: appearance.panel.dockBadges = checked
                     }
                     CompactCheckBox {
-                        text: Language.text("Dock’ın sağında bilgiler")
+                        text: Language.text("Alt barın sağında bilgiler")
                         checked: appearance.panel.dockStatus
                         onToggled: appearance.panel.dockStatus = checked
                     }
                     Flow {
                         Layout.fillWidth: true
-                        Layout.leftMargin: 22
                         visible: appearance.panel.dockStatus
                         spacing: 6
                         Repeater {
-                            model: [["clock", Language.text("Saat")], ["music", Language.text("Müzik")], ["system", Language.text("Ses ve pil")], ["downloads", Language.text("İndirilenler")], ["notes", Language.text("Notlar")], ["memory", Language.text("Bellek")], ["quick", Language.text("Hızlı panel")],
+                            model: [["clock", Language.text("Saat")], ["music", Language.text("Müzik")], ["system", Language.text("Ses ve pil")], ["downloads", Language.text("İndirilenler")], ["notes", Language.text("Notlar")], ["memory", Language.text("Bellek")],
                                 ["limits", Language.text("AI limitleri")], ["weather", Language.text("Hava durumu")]]
                             PanelButton {
                                 required property var modelData
@@ -689,7 +704,6 @@ ColumnLayout {
                     }
                     Flow {
                         Layout.fillWidth: true
-                        Layout.leftMargin: 22
                         readonly property var sources: Array.from(appearance.panel.limits).filter(row => row.windows?.length > 0).map(row => row.source)
                         visible: appearance.panel.dockStatus && sources.length > 1 && !appearance.panel.dockHiddenParts.split(",").includes("limits")
                         spacing: 6
@@ -714,7 +728,7 @@ ColumnLayout {
                         }
                     }
                     CompactCheckBox {
-                        text: Language.text("Her ekranda ayrı dock")
+                        text: Language.text("Her ekranda ayrı alt bar")
                         checked: appearance.panel.dockOnAllOutputs
                         onToggled: appearance.panel.dockOnAllOutputs = checked
                     }
@@ -722,7 +736,7 @@ ColumnLayout {
                 ColumnLayout {
                     visible: appearance.section === 3
                     Layout.fillWidth: true
-                    spacing: 8
+                    spacing: 3
                     RowLayout {
                         Layout.fillWidth: true
                         Text {
@@ -872,7 +886,7 @@ ColumnLayout {
                 accent: setting.panel.accent
                 objectName: setting.preference + "Slider"
                 Layout.fillWidth: true
-                Layout.preferredHeight: 26
+                Layout.preferredHeight: 23
                 Accessible.name: setting.label
                 from: 0
                 to: setting.maximum

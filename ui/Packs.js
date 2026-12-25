@@ -38,6 +38,7 @@ const names = {
     bell: ["preferences-desktop-notification", "preferences-desktop-notification-bell", "notifications"],
     folder: ["system-file-manager", "folder", "folder-documents"],
     clipboard: ["klipper", "gpaste", "clipboard", "edit-paste"],
+    apps: ["applications-all", "launchpad", "preferences-desktop-apps", "applications-other"],
     grid: ["preferences-desktop-apps", "applications-all", "applications-other", "launchpad"],
     sliders: ["preferences-desktop", "preferences-other", "multimedia-volume-control"],
     dots: ["spectacle", "applets-screenshooter", "org.kde.spectacle", "accessories-screenshot", "camera-photo"],

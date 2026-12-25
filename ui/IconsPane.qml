@@ -64,7 +64,7 @@ ColumnLayout {
         Layout.fillWidth: true
         spacing: 6
         Repeater {
-            model: [["dock", Language.text("Dock bilgileri")], ["tab", Language.text("Sekmeler")], ["app", Language.text("Uygulamalar")]]
+            model: [["dock", Language.text("Alt bar bilgileri")], ["tab", Language.text("Sekmeler")], ["app", Language.text("Uygulamalar")]]
             PanelButton {
                 required property var modelData
                 objectName: "iconTarget-" + modelData[0]

@@ -138,7 +138,7 @@ ColumnLayout {
     Text {
         Layout.fillWidth: true
         elide: Text.ElideRight
-        text: page.panel.statusText || Language.text("Dosyayı sürükleyip bir pencereye ya da dock ikonuna bırakabilirsin.")
+        text: page.panel.statusText || Language.text("Dosyayı sürükleyip bir pencereye ya da alt bar ikonuna bırakabilirsin.")
         color: page.panel.statusText ? "#ffd0bc" : page.panel.muted
         font { family: page.panel.typeface; pixelSize: 10 }
     }

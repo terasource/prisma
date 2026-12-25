@@ -3,7 +3,7 @@
 // A colour of its own for every symbol, the same wherever it appears.
 const named = {
     music: "#ff375f", disc: "#ff375f", globe: "#0a84ff", bell: "#ff453a", "bell-off": "#bf5af2", folder: "#32ade6",
-    clipboard: "#30d158", grid: "#ff9f0a", sliders: "#5e5ce6", dots: "#bf5af2", phone: "#30d158", headphones: "#ff2d92",
+    clipboard: "#30d158", apps: "#0a84ff", grid: "#ff9f0a", sliders: "#5e5ce6", dots: "#bf5af2", phone: "#30d158", headphones: "#ff2d92",
     gear: "#8e8e93", settings: "#8e8e93", download: "#0a84ff", note: "#ffcc00", volume: "#ff2d92", muted: "#ff453a",
     battery: "#30d158", charging: "#30d158", weather: "#ffb340", search: "#5e5ce6", layouts: "#5e5ce6", windows: "#0a84ff",
     timer: "#ff9f0a", calendar: "#ff453a", tokens: "#bf5af2", cpu: "#0a84ff", memory: "#ff9f0a", picture: "#30d158",
@@ -16,7 +16,7 @@ const named = {
 function of(symbol, fallback) { return named[symbol] ?? fallback ?? "#8e8e93" }
 
 const choices = ["#ff453a", "#ff9f0a", "#ffcc00", "#30d158", "#32ade6", "#0a84ff", "#5e5ce6", "#bf5af2", "#ff2d92", "#8e8e93", "#f5f5f7"]
-const symbols = ["music", "globe", "bell", "folder", "clipboard", "grid", "sliders", "dots", "phone", "headphones", "gear", "download", "note",
+const symbols = ["apps", "music", "globe", "bell", "folder", "clipboard", "grid", "sliders", "dots", "phone", "headphones", "gear", "download", "note",
     "volume", "battery", "weather", "timer", "calendar", "picture", "camera", "spark", "sun", "night", "gamepad", "terminal", "editor",
     "windows", "layouts", "search", "disc", "microphone", "link", "text", "tokens", "cpu", "memory", "play", "power", "lock", "pin"]
 

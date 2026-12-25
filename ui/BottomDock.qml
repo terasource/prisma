@@ -125,7 +125,7 @@ Window {
     }
     // Room for the line between pinned applications and open windows.
     readonly property var projects: inPresentation ? [] : prizmaLayouts.profiles ?? []
-    readonly property int leadWidth: (projects.length > 0 ? buttonStride : 0) + leadGap
+    readonly property int leadWidth: buttonStride + (projects.length > 0 ? buttonStride : 0) + leadGap
     readonly property int leadGap: px(11)
     readonly property int groupGap: pins.length > 0 && windows.length > 0 ? px(11) : 0
     readonly property int splitIndex: packed.shown.findIndex(entry => entry.kind === "window")
@@ -547,6 +547,7 @@ Window {
                 spacing: 2
                 PanelButton {
                     id: launcherButton
+                    objectName: "dockStart"
                     text: qsTr(Language.text("Başlat"))
                     iconOnly: true
                     width: dock.buttonWidth; height: dock.buttonHeight
@@ -570,6 +571,29 @@ Window {
                         scale: tray.growth(launcherButton) * (launcherButton.down ? 0.92 : 1)
                         Behavior on scale { enabled: dock.magnifies; NumberAnimation { duration: 110; easing.type: Easing.OutCubic } }
                     }
+                    floatingTip: dock.floatingMenus
+                    tipEnabled: !quick.visible && !dock.tipsBlocked
+                    property bool dismissal: false
+                    onPressed: dismissal = dock.dismissingMenu()
+                    onClicked: {
+                        const ignored = dismissal
+                        dismissal = false
+                        if (dock.inPresentation) dock.island.toggle("search")
+                        else if (quick.visible) quick.close()
+                        else if (!ignored) quick.open()
+                    }
+                }
+                PanelButton {
+                    id: appsButton
+                    objectName: "dockApps"
+                    text: Language.text("Uygulamalar")
+                    iconOnly: true
+                    iconSize: dock.px(20)
+                    width: dock.buttonWidth; height: dock.buttonHeight
+                    magnify: tray.growth(appsButton)
+                    Behavior on magnify { enabled: dock.magnifies; NumberAnimation { duration: 110; easing.type: Easing.OutCubic } }
+                    background: Plate { button: appsButton }
+                    ReadingIcon { anchors.centerIn: parent; width: dock.px(20); scale: appsButton.magnify > 0 ? appsButton.magnify : 1; spot: "apps"; name: "apps" }
                     floatingTip: dock.floatingMenus
                     onClicked: dock.island.toggle("search")
                 }
@@ -1031,25 +1055,6 @@ Window {
             }
         }
         Reading {
-            id: quickButton
-            objectName: "dockQuick"
-            spot: "quick"
-            visible: !dock.hiddenParts.includes("quick") && !dock.inPresentation
-            tip: quick.visible ? "" : Language.text("Hızlı panel ve arka plandaki uygulamalar")
-            property bool dismissal: false
-            onPressed: dismissal = dock.dismissingMenu()
-            onClicked: {
-                const ignored = dismissal
-                dismissal = false
-                if (quick.visible) quick.close()
-                else if (!ignored) quick.open()
-            }
-            contentItem: Item {
-                implicitWidth: dock.px(20)
-                ReadingIcon { anchors.centerIn: parent; spot: "quick"; name: "sliders" }
-            }
-        }
-        Reading {
             id: clockButton
             objectName: "dockClock"
             visible: !dock.hiddenParts.includes("clock")
@@ -1082,9 +1087,9 @@ Window {
     Popup {
         id: quick
         objectName: "dockQuickPopup"
-        parent: quickButton
+        parent: launcherButton
         Component.onCompleted: if (dock.floatingMenus) quick.popupType = Popup.Window
-        x: (quickButton.width - width) / 2
+        x: 0
         y: -height - 10
         width: 306
         height: quickCard.implicitHeight
@@ -1093,7 +1098,7 @@ Window {
         closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
         onAboutToShow: { quickCard.tray?.refresh(); dock.island.session.refreshDevices?.() }
         onClosed: dock.menuClosedAt = Date.now()
-        background: Item { function popupPlace() { return quick.parent.mapToItem(null, (quick.parent.width - quick.width) / 2, -quick.height - 10) } }
+        background: Item { function popupPlace() { return quick.parent.mapToItem(null, 0, -quick.height - 14) } }
         contentItem: QuickCard { id: quickCard; panel: dock.island; onFinished: quick.close() }
     }
 
@@ -1480,7 +1485,7 @@ Window {
             id: globalPinAction
             objectName: "dockPinAction"
             visible: projectMenu.appId !== ""
-            text: projectMenu.pinned ? Language.text("Dock’tan kaldır") : Language.text("Dock’a sabitle")
+            text: projectMenu.pinned ? Language.text("Alt bardan kaldır") : Language.text("Alt bara sabitle")
             onTriggered: desktop.setLauncherPinned(projectMenu.appId, !projectMenu.pinned)
         }
         EntryAction {

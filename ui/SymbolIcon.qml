@@ -175,6 +175,14 @@ Canvas {
                 line(12 + Math.cos(a) * 7, 12 + Math.sin(a) * 7, 12 + Math.cos(a) * 9, 12 + Math.sin(a) * 9)
             }
             break
+        case "apps":
+            ctx.fillStyle = ink
+            for (const x of [3.6, 9.9, 16.2]) for (const y of [3.6, 9.9, 16.2]) {
+                ctx.beginPath()
+                ctx.roundedRect(x, y, 4.2, 4.2, 1.3, 1.3)
+                ctx.fill()
+            }
+            break
         case "grid":
             for (const x of [4, 13]) for (const y of [4, 13]) box(x, y, 6, 6, 1.5)
             break

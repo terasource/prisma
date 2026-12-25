@@ -206,7 +206,7 @@ Rectangle {
                 ColumnLayout {
                     spacing: 0
                     Words { text: card.panel.batteryPercent + "%"; font.pixelSize: 16; font.weight: Font.Bold }
-                    Words { text: card.panel.charging ? Language.text("Şarj oluyor") : card.panel.metrics.full ? Language.text("Dolu") : Language.text("Pilde"); font.pixelSize: 11; color: card.panel.charging || card.panel.metrics.full ? "#30d158" : "#b8a797" }
+                    Words { text: card.panel.charging ? Language.text("Şarj oluyor") : card.panel.metrics.full ? Language.text("Dolu") : card.panel.metrics.plugged ? Language.text("Fişe takılı") : Language.text("Pilde"); font.pixelSize: 11; color: card.panel.charging || card.panel.metrics.full || card.panel.metrics.plugged ? "#30d158" : "#b8a797" }
                 }
                 Rectangle {
                     Layout.fillWidth: true
@@ -276,7 +276,8 @@ Rectangle {
                                 width: 24; height: 24
                                 sourceSize: Qt.size(72, 72)
                                 fillMode: Image.PreserveAspectFit
-                                source: program.known ? "image://desktop-icons/app/" + program.known : program.modelData.picture || (program.modelData.icon ? "image://desktop-icons/app/" + program.modelData.icon : "")
+                                source: program.known ? "image://desktop-icons/app/" + program.known : program.modelData.picture
+                                    || (program.modelData.icon ? "image://desktop-icons/" + (/^(?:microphone|audio|network|battery|camera|bluetooth|input|notifications)-|-(?:symbolic|panel|tray)$/.test(program.modelData.icon) ? "symbol/" : "app/") + program.modelData.icon : "")
                             }
                             Words { anchors.centerIn: parent; visible: picture.status !== Image.Ready; text: program.modelData.name.charAt(0).toLocaleUpperCase(); font.pixelSize: 14 }
                         }

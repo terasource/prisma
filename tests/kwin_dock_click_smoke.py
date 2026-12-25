@@ -14,9 +14,9 @@ from kwin_dock_smoke import named, run_in_isolated_session, tail, terminate, vir
 
 # Three pins and no windows on the 1100 x 750 output, at the panel's 1.5 scale.
 # The clock is off: its width follows the font.
-A, B, C = (("525", "708"), ("591", "708"), ("657", "708"))
+A, B, C = (("558", "708"), ("624", "708"), ("690", "708"))
 OTHER = ("550", "400")  # Inside the fixture window.
-MENU = ("600", "588")  # The first menu entry above pin A.
+MENU = ("633", "588")  # The first menu entry above pin A.
 
 
 def isolated_run(root, binary, probe):
@@ -65,7 +65,7 @@ def isolated_run(root, binary, probe):
             def dock_size():
                 match = re.search(r"^dockSize=(\d+)$", config.read_text(), re.M)
                 return int(match[1]) if match else -1
-            for label, start, end, wanted in (("down", ("484", "708"), ("484", "729"), 70), ("back up", ("503", "718"), ("503", "697"), 100)):
+            for label, start, end, wanted in (("down", ("517", "708"), ("517", "729"), 70), ("back up", ("527", "718"), ("527", "697"), 100)):
                 pointer(("hover", start), ("drag", end))
                 try:
                     wait_for("", lambda: abs(dock_size() - wanted) <= 4, timeout=4, process=panel)
@@ -96,7 +96,7 @@ def isolated_run(root, binary, probe):
                 other = subprocess.Popen([str(probe), "--window", "other"], stdout=out, stderr=out, cwd=project,
                                          env=dict(env, PRIZMA_KWIN_LAYOUT_SMOKE="private", WAYLAND_DEBUG="0"))
             time.sleep(4.5)  # The dock notices the window on its next poll and makes room for it.
-            for name, spot, entry in (("b", ("517", "708"), ("590", "588")), ("c", ("550", "708"), ("617", "588"))):
+            for name, spot, entry in (("b", ("550", "708"), ("623", "588")), ("c", ("583", "708"), ("650", "588"))):
                 expect("focusing another window", pointer(("left", OTHER), ("right", spot), ("left", entry))[1], set())
                 try:
                     wait_for("", lambda: f"pin{name}.desktop" not in config.read_text(), timeout=3, process=panel)

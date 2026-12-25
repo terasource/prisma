@@ -81,7 +81,7 @@ def isolated_run(root, binary, probe):
             expect("a clicked page stays open", page)
             pointer("tap", "120", "400").wait(timeout=15)
             expect("a click in another window closes the page", hidden)
-            moves = pointer("tap", "368", "708", "glide", "368", "690", *away, "tap", "1050", "600")
+            moves = pointer("tap", "401", "708", "glide", "401", "690", *away, "tap", "1050", "600")
             expect("the dock opens the search in the island", lambda left, top, right, bottom: 60 < left < right < 1040 and bottom > 300)
             moves.wait(timeout=15)
             expect("a click elsewhere closes a page opened from the dock", hidden)

@@ -102,7 +102,7 @@ QVariantMap SystemReadings::read()
     qreal sum = 0;
     qreal energy = 0;
     qreal energyFull = 0;
-    bool charging = false;
+    bool charging = false, plugged = false;
     bool full = true;
     bool hasEnergy = true;
     for (const auto &name : power.entryList(QDir::Dirs | QDir::NoDotAndDotDot)) {
@@ -132,6 +132,8 @@ QVariantMap SystemReadings::read()
         const auto state = fileValue(supply.filePath(QStringLiteral("status")));
         charging = charging || state == "Charging";
         full = full && state == "Full";
+        // Held at its limit: on the mains, neither filling nor emptying.
+        plugged = plugged || state == "Not charging";
     }
     const int battery = count ? qRound(hasEnergy ? 100 * energy / energyFull : sum / count) : -1;
     auto values = memoryReadings(QDir(m_proc).filePath("meminfo"));
@@ -181,6 +183,7 @@ QVariantMap SystemReadings::read()
         {QStringLiteral("cpu"), cpu},
         {QStringLiteral("battery"), battery},
         {QStringLiteral("charging"), charging},
+        {QStringLiteral("plugged"), plugged},
         {QStringLiteral("full"), count > 0 && full},
     });
     return values;

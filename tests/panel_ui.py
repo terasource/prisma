@@ -1097,7 +1097,7 @@ class PanelTest(unittest.TestCase):
         dock = component.createWithInitialProperties({"island": self.window})
         self.assertIsNotNone(dock, component.errorString())
         try:
-            dock.setWidth(386 + dock.property("tailWidth"))  # Room for five entries.
+            dock.setWidth(386 + dock.property("buttonStride") + dock.property("tailWidth"))  # Room for five entries.
             dock.show()
             dock.requestActivate()
             QTest.qWait(160)
@@ -1959,6 +1959,7 @@ class PanelTest(unittest.TestCase):
         self.assertEqual(self.window.property("activeProfile"), 2)
         self.assertEqual(self.window.property("glassPreferences").toVariant()["glowStrength"], 100)
         self.assertTrue(self.find_item("themeChoice2").property("selected"))
+        self.click("themeAdd")
         self.find_item("themeName").setProperty("text", " Benim ")
         self.click("themeSave")
         self.click("themeUndo")
@@ -2395,7 +2396,7 @@ class PanelTest(unittest.TestCase):
         dock = component.createWithInitialProperties({"island": self.window})
         dock.show()
         QTest.qWait(150)
-        button = dock.findChild(QObject, "dockQuick")
+        button = dock.findChild(QObject, "dockStart")
         self.assertTrue(button.isVisible())
         QMetaObject.invokeMethod(button, "click")
         QTest.qWait(300)
@@ -2811,6 +2812,7 @@ class PanelTest(unittest.TestCase):
 
     def test_appearance_sliders_apply_live_and_save_independent_values(self):
         self.click("appearanceButton")
+        self.click("appearanceFine")
         before = self.desktop.surfaces[0]["radius"]
         for name, value in (("cornerRoundness", 51), ("glassTransparency", 8), ("shadowStrength", 66)):
             slider = self.find_item(name + "Slider")
@@ -2914,6 +2916,7 @@ class PanelTest(unittest.TestCase):
     def test_glass_rim_preferences_update_the_panel_and_persist(self):
         island = self.find_item("activityIsland")
         self.click("appearanceButton")
+        self.click("appearanceFine")
         for name, value in (("rimThickness", 37), ("rimTransparency", 69)):
             slider = self.find_item(name + "Slider")
             slider.forceActiveFocus()
