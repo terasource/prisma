@@ -1,5 +1,6 @@
 #include "system_readings.h"
 
+#include <QStorageInfo>
 #include <QDir>
 #include <QFile>
 #include <QRegularExpression>
@@ -135,6 +136,10 @@ QVariantMap SystemReadings::read()
     const int battery = count ? qRound(hasEnergy ? 100 * energy / energyFull : sum / count) : -1;
     auto values = memoryReadings(QDir(m_proc).filePath("meminfo"));
     values.insert(thermalReadings());
+    if (const QStorageInfo home(QDir::homePath()); home.isValid() && home.bytesTotal() > 0) {
+        values.insert(QStringLiteral("diskTotal"), home.bytesTotal());
+        values.insert(QStringLiteral("diskFree"), home.bytesAvailable());
+    }
     qint64 rxSpeed = -1, txSpeed = -1;
     // Read the primary routed interface, avoiding double counting bridge or tunnel traffic.
     QFile routes(QDir(m_proc).filePath("net/route"));

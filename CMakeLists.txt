@@ -48,6 +48,7 @@ qt_add_executable(prizma-preview
     src/notes.cpp src/notes.h
     src/screen_recorder.cpp src/screen_recorder.h
     src/recent_folder.cpp src/recent_folder.h
+    src/backup.cpp src/backup.h
     src/file_search.cpp src/file_search.h
     src/exchange_rates.cpp src/exchange_rates.h
     src/game_mode.cpp src/game_mode.h
@@ -157,7 +158,7 @@ if(BUILD_TESTING)
         set_tests_properties(workspace-integrations PROPERTIES TIMEOUT 20)
     endif()
     add_executable(island-services-test tests/island_services_test.cpp
-        src/device_studio.cpp src/island_chat.cpp src/planner.cpp src/day_log.cpp)
+        src/device_studio.cpp src/island_chat.cpp src/planner.cpp src/day_log.cpp src/backup.cpp)
     target_include_directories(island-services-test PRIVATE src)
     target_link_libraries(island-services-test PRIVATE Qt6::Test Qt6::DBus Qt6::WebSockets Qt6::Gui Qt6::Concurrent)
     add_test(NAME island-services COMMAND island-services-test)

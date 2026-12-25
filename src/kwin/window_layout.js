@@ -104,6 +104,16 @@ function navigateWorkspace(space, action, id, output, terminal) {
                 space.sendClientToScreen(window, destination);
             return result(String(window.output.name) === terminal.destination);
         }
+        if (terminal.kind === "full") {
+            if (!window.maximizable || window.fullScreen)
+                return result(false);
+            if (window.tile)
+                window.tile = null;
+            window.minimized = false;
+            window.setMaximize(true, true);
+            space.activeWindow = window;
+            return result(true);
+        }
         if (terminal.kind !== "half" || !["left", "right"].includes(terminal.destination)
             || !window.moveable || !window.resizeable || window.fullScreen)
             return result(false);
@@ -116,6 +126,8 @@ function navigateWorkspace(space, action, id, output, terminal) {
         const right = terminal.destination === "right";
         window.frameGeometry = { x: area.x + (right ? width : 0), y: area.y,
             width: right ? area.width - width : width, height: area.height };
+        window.minimized = false;
+        space.activeWindow = window;
         return result(true);
     }
     if (action === "focus-window-group") {

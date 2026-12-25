@@ -34,6 +34,7 @@
 #include "screen_tools.h"
 #include "screen_recorder.h"
 #include "recent_folder.h"
+#include "backup.h"
 
 #include <sessionmanagement.h>
 #include <QDBusConnection>
@@ -1073,6 +1074,8 @@ int main(int argc, char *argv[])
                      [](bool enabled) { QSettings().setValue("panel/answerApprovals", enabled); });
     DesktopFeed feed(!rendering);
     Planner planner;
+    Backup backup(QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation),
+                  QStandardPaths::writableLocation(QStandardPaths::AppDataLocation), QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation));
     NotchOverview overview;
     NotchTools tools;
     WallpaperPalette wallpaper;
@@ -1131,6 +1134,7 @@ int main(int argc, char *argv[])
     engine.rootContext()->setContextProperty("prizmaNotes", &notes);
     engine.rootContext()->setContextProperty("prizmaRecorder", &recorder);
     engine.rootContext()->setContextProperty("prizmaDownloads", &downloads);
+    engine.rootContext()->setContextProperty("prizmaBackup", desktopSession && !liveProbe ? &backup : nullptr);
     engine.rootContext()->setContextProperty("prizmaApprovals", &approvals);
     engine.rootContext()->setContextProperty(QStringLiteral("prizmaChat"), &chat);
     engine.rootContext()->setContextProperty(QStringLiteral("desktop"), &desktop);

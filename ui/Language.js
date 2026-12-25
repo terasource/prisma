@@ -697,6 +697,23 @@ const english = {
     "İndirilen dosya yok.": "No downloads.",
     "Dosyayı sürükleyip bir pencereye ya da dock ikonuna bırakabilirsin.": "Drag a file onto a window or a dock icon.",
     "Pencere üstüne gelince dock gizlensin": "Hide the dock when a window reaches it",
+    "Şuraya taşı: %1": "Move to: %1",
+    "Sola yasla": "Snap left",
+    "Sağa yasla": "Snap right",
+    "Büyüt": "Maximize",
+    "Disk doluyor · %1 kaldı": "Disk almost full \u00b7 %1 left",
+    "Bellek dolmak üzere": "Memory almost full",
+    "İşlemci çok sıcak · %1°": "Processor very hot \u00b7 %1\u00b0",
+    "Disk, bellek ve sıcaklık uyarıları": "Disk, memory and heat warnings",
+    "Yedek al": "Back up",
+    "Kaydedildi: Belgeler/%1": "Saved: Documents/%1",
+    "Yedek alınamadı.": "The backup failed.",
+    "Yedekten yükle…": "Restore\u2026",
+    "Yükle ve yeniden başlat": "Restore and restart",
+    "Yedek yüklenemedi. Hiçbir ayar değişmedi.": "The backup could not be restored. No setting was changed.",
+    "Prizma yedeğini seç": "Choose a Prizma backup",
+    "%1 tarihli yedek: %2 not, %3 profil. Şimdiki ayarların önce ayrıca yedeklenir.": "Backup from %1: %2 notes, %3 profiles. Your current settings are backed up first.",
+    "Bu dosya bir Prizma yedeği değil.": "This file is not a Prizma backup.",
     "Dil": "Language"
 }
 

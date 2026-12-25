@@ -1307,6 +1307,11 @@ Window {
         }
         property string appId
         property var windowIds: []
+        // Of several windows, the one in front or else the first.
+        readonly property var targetWindow: dock.openWindows.find(win => windowIds.includes(win.id) && dock.isActive(win))
+            ?? dock.openWindows.find(win => windowIds.includes(win.id)) ?? null
+        readonly property string windowId: targetWindow?.id ?? ""
+        readonly property string windowOutput: targetWindow?.output ?? ""
         readonly property bool pinned: Array.from(desktop.launcherPins ?? []).some(app => app.id === appId)
         padding: 5
         background: Rectangle {
@@ -1323,6 +1328,38 @@ Window {
         property bool keyboardDismissal: false
         onOpened: if (keyboardOpening) [pinAction, globalPinAction, closeAction].find(item => item.visible)?.forceActiveFocus()
         onClosed: { dock.menuClosedAt = Date.now(); dock.restoreFocus(anchor, keyboardDismissal) }
+        // Where the window goes, as three small pictures.
+        Item {
+            implicitWidth: 196
+            implicitHeight: visible ? 40 : 0
+            visible: projectMenu.windowIds.length > 0
+            Row {
+                anchors.centerIn: parent
+                spacing: 6
+                Repeater {
+                    model: [["half", "left", "snap-left", Language.text("Sola yasla")], ["full", "full", "maximize", Language.text("Büyüt")],
+                        ["half", "right", "snap-right", Language.text("Sağa yasla")]]
+                    PanelButton {
+                        required property var modelData
+                        objectName: "dockPlace-" + modelData[2]
+                        width: 58; height: 32
+                        quiet: false
+                        iconOnly: true
+                        iconSize: 18
+                        tipEnabled: false
+                        focusPolicy: Qt.NoFocus
+                        symbol: modelData[2]
+                        text: modelData[3]
+                        accent: dock.accent
+                        onClicked: {
+                            const id = projectMenu.windowId
+                            projectMenu.close()
+                            prizmaLayouts.moveWindow(id, modelData[0], modelData[1])
+                        }
+                    }
+                }
+            }
+        }
         EntryAction {
             id: pinAction
             visible: projectMenu.path !== ""
@@ -1341,6 +1378,17 @@ Window {
             visible: projectMenu.appId !== ""
             text: projectMenu.pinned ? Language.text("Dock’tan kaldır") : Language.text("Dock’a sabitle")
             onTriggered: desktop.setLauncherPinned(projectMenu.appId, !projectMenu.pinned)
+        }
+        Instantiator {
+            model: projectMenu.windowIds.length > 0 ? Array.from(desktop.panelOutputs ?? []).filter(name => name !== projectMenu.windowOutput) : []
+            delegate: EntryAction {
+                required property string modelData
+                objectName: "dockMove-" + modelData
+                text: Language.text("Şuraya taşı: %1").arg(desktop.outputLabel?.(modelData) ?? modelData)
+                onTriggered: prizmaLayouts.moveWindow(projectMenu.windowId, "output", modelData)
+            }
+            onObjectAdded: (index, object) => projectMenu.insertItem(projectMenu.count - 1, object)
+            onObjectRemoved: (index, object) => projectMenu.removeItem(object)
         }
         EntryAction {
             id: closeAction

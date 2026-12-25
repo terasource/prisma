@@ -315,6 +315,15 @@ Canvas {
             line(7.5, 10.5, 12, 15, 16.5, 10.5)
             line(4.5, 16, 4.5, 20, 19.5, 20, 19.5, 16)
             break
+        case "snap-left":
+        case "snap-right":
+        case "maximize":
+            box(3.5, 5, 17, 14, 2.5)
+            ctx.fillStyle = ctx.strokeStyle
+            ctx.beginPath()
+            ctx.roundedRect(name === "snap-right" ? 12.5 : 6, 7.5, name === "maximize" ? 12 : 5.5, 9, 1, 1)
+            ctx.fill()
+            break
         case "dropper":
             line(4, 20, 5, 16, 13.5, 7.5, 16.5, 10.5, 8, 19, 4, 20)
             line(12, 6, 18, 12)

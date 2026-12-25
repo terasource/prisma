@@ -1,6 +1,7 @@
 import QtQuick
 import "Language.js" as Language
 import QtQuick.Controls
+import QtQuick.Dialogs
 import QtQuick.Layouts
 
 ColumnLayout {
@@ -14,6 +15,13 @@ ColumnLayout {
         if (!panel.pendingAppearanceTrial || panel.safeMode) return
         trial = Object.assign({}, panel.glassPreferences, panel.pendingAppearanceTrial)
         panel.pendingAppearanceTrial = null
+    }
+    function considerBackup(file) {
+        const found = panel.backup.inspect(file)
+        backups.chosen = found.valid ? file : ""
+        backups.message = found.valid ? Language.text("%1 tarihli yedek: %2 not, %3 profil. Şimdiki ayarların önce ayrıca yedeklenir.")
+            .arg(Language.locale().toString(new Date(found.created), "d MMMM yyyy HH:mm")).arg(found.notes).arg(found.profiles)
+            : Language.text("Bu dosya bir Prizma yedeği değil.")
     }
     function trialPreset(values) {
         return panel.presets.find(entry => entry.id === values.preset) ?? panel.appearance
@@ -696,6 +704,11 @@ ColumnLayout {
                     checked: appearance.panel.game?.automatic ?? false
                     onToggled: appearance.panel.game.automatic = checked
                 }
+                CompactCheckBox {
+                    text: Language.text("Disk, bellek ve sıcaklık uyarıları")
+                    checked: appearance.panel.systemWarnings
+                    onToggled: appearance.panel.systemWarnings = checked
+                }
                 CompactCheckBox { text: Language.text("Hareketi azalt"); checked: appearance.panel.reducedMotion; onToggled: appearance.panel.reducedMotion = checked }
                 CompactCheckBox {
                     text: Language.text("Hafif görünüm")
@@ -704,6 +717,62 @@ ColumnLayout {
                     onToggled: appearance.panel.lowEffects = checked
                 }
                 CompactCheckBox { text: Language.text("Yazılımsal çizim (sonraki açılışta)"); checked: appearance.panel.softwareRendering; onToggled: appearance.panel.softwareRendering = checked }
+                RowLayout {
+                    id: backups
+                    visible: !!appearance.panel.backup
+                    Layout.fillWidth: true
+                    spacing: 6
+                    property url chosen: ""
+                    property string message: ""
+                    PanelButton {
+                        objectName: "backupCreate"
+                        text: Language.text("Yedek al")
+                        symbol: "download"
+                        iconSize: 14
+                        accent: appearance.panel.accent
+                        onClicked: {
+                            backups.chosen = ""
+                            const file = String(appearance.panel.backup.create())
+                            backups.message = file ? Language.text("Kaydedildi: Belgeler/%1").arg(decodeURIComponent(file).split("/").pop())
+                                : Language.text("Yedek alınamadı.")
+                        }
+                    }
+                    PanelButton {
+                        objectName: "backupChoose"
+                        text: Language.text("Yedekten yükle…")
+                        symbol: "folder"
+                        iconSize: 14
+                        accent: appearance.panel.accent
+                        onClicked: backupDialog.open()
+                    }
+                    PanelButton {
+                        objectName: "backupRestore"
+                        visible: String(backups.chosen) !== ""
+                        text: Language.text("Yükle ve yeniden başlat")
+                        selected: true
+                        accent: appearance.panel.accent
+                        onClicked: {
+                            if (appearance.panel.backup.restore(backups.chosen)) appearance.panel.backup.restart()
+                            else { backups.chosen = ""; backups.message = Language.text("Yedek yüklenemedi. Hiçbir ayar değişmedi.") }
+                        }
+                    }
+                }
+                Text {
+                    visible: text !== ""
+                    Layout.fillWidth: true
+                    text: backups.message
+                    textFormat: Text.PlainText
+                    wrapMode: Text.WordWrap
+                    color: appearance.panel.muted
+                    font { family: appearance.panel.typeface; pixelSize: 10 }
+                }
+                FileDialog {
+                    id: backupDialog
+                    title: Language.text("Prizma yedeğini seç")
+                    fileMode: FileDialog.OpenFile
+                    nameFilters: ["JSON (*.json)"]
+                    onAccepted: appearance.considerBackup(selectedFile)
+                }
                 PanelButton {
                     objectName: "workspaceRulesButton"
                     text: Language.text("Ekran kuralları")

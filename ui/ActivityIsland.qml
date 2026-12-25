@@ -101,6 +101,11 @@ PanelWidgetSurface {
             panel.flashed = null
             return
         }
+        if (panel.flashed?.target === "metrics") {
+            panel.flashed = null
+            panel.showMetrics("resources")
+            return
+        }
         if (panel.flashed?.target === "file") {
             const file = panel.flashed.file
             panel.flashed = null

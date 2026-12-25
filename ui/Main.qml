@@ -18,7 +18,7 @@ Window {
     property var primary: null
     readonly property bool mirror: primary !== null
     readonly property var sharedKeys: ["language", "reducedMotion", "lowEffects", "dockOnAllOutputs", "slimWhenMaximized",
-        "softwareRendering", "rememberTab", "clearedHistoryAt", "notchMode", "notchOnAllOutputs", "coverGlow", "dockGrouping", "dockMagnify", "dockStatus", "dockSize", "dockHiddenParts", "dockLimitSource", "dockBadges", "dockAutoHide", "dockMinimize", "recordSound", "recordMicrophone", "recordOutput",
+        "softwareRendering", "rememberTab", "clearedHistoryAt", "notchMode", "notchOnAllOutputs", "coverGlow", "dockGrouping", "dockMagnify", "dockStatus", "dockSize", "dockHiddenParts", "dockLimitSource", "dockBadges", "systemWarnings", "dockAutoHide", "dockMinimize", "recordSound", "recordMicrophone", "recordOutput",
         "reserveTop", "focusQuietEnabled", "completionPopups", "focusApprovals", "focusCompletions", "focusBuildFailures",
         "focusObsStatus", "suggestOnSecondMonitor", "monitorSuggestionProfile", "adaptOnDisconnect", "dockProjectPins",
         "activeProfile", "glassPreferences", "widgetRevision", "savedThemes", "lookBefore"]
@@ -58,6 +58,7 @@ Window {
         property string dockHiddenParts: ""
         property string dockLimitSource: ""
         property bool dockBadges: true
+        property bool systemWarnings: true
         property bool dockAutoHide: false
         property bool recordSound: true
         property bool recordMicrophone: false
@@ -303,6 +304,7 @@ Window {
     property alias dockHiddenParts: preferences.dockHiddenParts
     property alias dockLimitSource: preferences.dockLimitSource
     property alias dockBadges: preferences.dockBadges
+    property alias systemWarnings: preferences.systemWarnings
     property alias dockAutoHide: preferences.dockAutoHide
     readonly property var downloads: typeof prizmaDownloads === "undefined" ? null : prizmaDownloads
     property alias recordSound: preferences.recordSound
@@ -630,6 +632,41 @@ Window {
         return days === 0 ? time : days === 1 ? Language.text("Yarın %1").arg(time) : Language.locale().toString(new Date(at), "d MMM ddd HH:mm")
     }
 
+    // Each trouble is announced once and again only after it has clearly passed.
+    property var troubles: ({})
+    onMetricsChanged: if (systemWarnings) checkSystem(metrics, Date.now())
+    function trouble(name, bad, good, patience, now, announce) {
+        const known = troubles[name] ?? { since: 0, told: false }
+        if (good) troubles[name] = { since: 0, told: false }
+        else if (!bad) troubles[name] = { since: 0, told: known.told }
+        else {
+            const since = known.since || now
+            const tell = !known.told && now - since >= patience && !presentationMode && !flashed
+            troubles[name] = { since, told: known.told || tell }
+            if (tell) announce()
+        }
+    }
+    function checkSystem(m, now) {
+        const gib = 1024 * 1024 * 1024
+        if (m.diskTotal > 0) {
+            const share = m.diskFree / m.diskTotal
+            trouble("disk", share < 0.05 && m.diskFree < 25 * gib || m.diskFree < 2 * gib, share > 0.07 || m.diskFree > 30 * gib, 0, now, () =>
+                flash("folder", Language.text("Disk doluyor · %1 kaldı").arg(Language.locale().formattedDataSize(m.diskFree, 1)), -1, "#ffad9d", 9000, { target: "metrics" }))
+        }
+        if (m.totalKiB > 0 && m.availableKiB >= 0) {
+            const free = m.availableKiB / m.totalKiB
+            if (free < 0.1 && free >= 0) session.refreshMemoryApps?.()
+            trouble("memory", free < 0.07, free > 0.15, 6000, now, () => {
+                const most = session.memoryApps?.[0]
+                flash("memory", Language.text("Bellek dolmak üzere") + (most ? " · " + most.name + " " + Language.locale().formattedDataSize(most.kib * 1024, 1) : ""),
+                    -1, "#ffad9d", 9000, { target: "metrics" })
+            })
+        }
+        trouble("heat", m.cpuTemp >= 96, m.cpuTemp < 86, 30000, now, () =>
+            flash("cpu", Language.text("İşlemci çok sıcak · %1°").arg(Math.round(m.cpuTemp)), -1, "#ffad9d", 9000, { target: "metrics" }))
+    }
+
+    readonly property var backup: typeof prizmaBackup === "undefined" ? null : prizmaBackup
     readonly property var recorder: typeof prizmaRecorder === "undefined" ? null : prizmaRecorder
     readonly property bool recording: recorder?.recording ?? false
     readonly property string recordTarget: Array.from(desktop.panelOutputs ?? []).includes(recordOutput) ? recordOutput : outputName

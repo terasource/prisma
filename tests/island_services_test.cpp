@@ -1,6 +1,7 @@
 #include "device_studio.h"
 #include "island_chat.h"
 #include "planner.h"
+#include "backup.h"
 #include "day_log.h"
 
 #include <QJsonArray>
@@ -43,6 +44,48 @@ private Q_SLOTS:
         QVERIFY(reopened.removeEvent(event.value("id").toString()));
         QVERIFY(reopened.removeTask(id));
         QVERIFY(reopened.events().isEmpty() && reopened.tasks().isEmpty());
+    }
+
+    void backupsReturnEverythingAndRefuseOtherFiles()
+    {
+        QTemporaryDir place;
+        const auto config = place.filePath("config"), data = place.filePath("data"), target = place.filePath("Belgeler");
+        const auto write = [](const QString &path, const QByteArray &bytes) {
+            QDir().mkpath(QFileInfo(path).path());
+            QFile file(path);
+            QVERIFY(file.open(QIODevice::WriteOnly) && file.write(bytes) == bytes.size());
+        };
+        write(config + "/window-profiles.json", R"([{"id":"a","x":1.5}])");
+        write(data + "/notes.json", R"([{"id":"n","text":"süt"}])");
+        QSettings settings;
+        settings.setValue("notch/dockSize", 85);
+        settings.setValue("notch/widgets", QVariantList{"battery", QVariantMap{{"a", 1}}});
+        settings.setValue("runtime/hidOsd", true);
+        Backup backup(config, data, target);
+        const auto file = backup.create();
+        QVERIFY(file.isLocalFile());
+        QVERIFY(!(QFile::permissions(file.toLocalFile()) & QFile::ReadOther));
+        QCOMPARE(backup.inspect(file).value("notes").toInt(), 1);
+        QCOMPARE(backup.inspect(file).value("profiles").toInt(), 1);
+        settings.setValue("notch/dockSize", 60);
+        settings.setValue("notch/later", "x");
+        settings.setValue("runtime/hidOsd", false);
+        settings.sync();
+        write(data + "/notes.json", "[]");
+        QVERIFY(backup.restore(file));
+        settings.sync();
+        QCOMPARE(settings.value("notch/dockSize").toInt(), 85);
+        QCOMPARE(settings.value("notch/widgets").toList().at(1).toMap().value("a").toInt(), 1);
+        QVERIFY(!settings.contains("notch/later"));
+        QCOMPARE(settings.value("runtime/hidOsd").toBool(), false);
+        QFile notes(data + "/notes.json");
+        QVERIFY(notes.open(QIODevice::ReadOnly) && notes.readAll().contains("süt"));
+        QCOMPARE(QDir(target).entryList({"Prizma-geri-yuklemeden-once-*.json"}).size(), 1);
+        write(place.filePath("other.json"), R"({"format":"else"})");
+        QVERIFY(!backup.restore(QUrl::fromLocalFile(place.filePath("other.json"))));
+        QVERIFY(!backup.inspect(QUrl("https://example.org/x.json")).value("valid").toBool());
+        QCOMPARE(settings.value("notch/dockSize").toInt(), 85);
+        settings.clear();
     }
 
     void remindersKeepTheirMoment()

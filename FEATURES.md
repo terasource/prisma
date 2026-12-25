@@ -308,3 +308,9 @@ Temiz derlemede 11 CTest, 28 JavaScript, 43 Qt arayüz ve 6 Python testi (88 top
 - **İndirilenler:** En yeni otuz dosya, geliş sırasıyla; yarım indirmeler gösterilmez. Klasör yalnız sayfa açıkken okunur. Çöpe atılan dosya masaüstünün çöpünden geri alınabilir.
 - **İkona bırakma:** Dosyalar dock’taki uygulamanın ikonuna bırakılınca onunla açılır (en çok elli).
 - **Sayfalar:** Bütün sayfalar ekranın ortasında, adanın içinden açılır; hangi düğmeyle açıldığı yerini değiştirmez. Sık kullanılan tema ikonları panelin kendi çizgisiyle çizilir (`PanelButton.drawn`).
+
+## Pencere yerleştirme, uyarılar, yedek: 25 Aralık
+
+- **Dock sağ tık menüsü:** Pencereyi sola/sağa yaslar, büyütür ya da başka ekrana taşır. Birden çok pencerede öndeki seçilir.
+- **Uyarılar** (Ayarlar → Genel): Ev klasörünün diski, bellek ve işlemci sıcaklığı izlenir. Bellek uyarısı en çok kullanan programı söyler; her sorun bir kez, geçtikten sonra yinelenirse yeniden bildirilir.
+- **Yedek:** Ayarlar, temalar, notlar, takvim ve pencere profilleri tek JSON dosyasıdır (Belgeler, yalnız kullanıcı okuyabilir). Süre kayıtları, AI geçmişi ve bu bilgisayara özel ekran seçimleri girmez. Yüklemeden önce şimdiki durum ayrıca yedeklenir.

@@ -373,6 +373,12 @@ test("quick window actions place a window on a half, output, or virtual desktop"
         { kind: "half", destination: "right" }).success, true);
     assert.equal(win.frameGeometry.x, 960);
     assert.equal(win.frameGeometry.width, 960);
+    const sizes = [];
+    Object.assign(win, { maximizable: true, minimized: true, setMaximize: (vertical, horizontal) => sizes.push([vertical, horizontal]) });
+    assert.equal(api.navigateWorkspace(space, "move-window", "move", right,
+        { kind: "full", destination: "full" }).success, true);
+    assert.deepEqual(sizes, [[true, true]]);
+    assert.equal(win.minimized, false);
     assert.equal(api.navigateWorkspace(space, "move-window", "move", right,
         { kind: "output", destination: left.name }).success, true);
     assert.equal(win.output, left);

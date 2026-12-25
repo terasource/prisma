@@ -1702,6 +1702,59 @@ class PanelTest(unittest.TestCase):
         QTest.qWait(400)
         self.assertFalse(downloads.seen)
 
+    def test_system_troubles_are_told_once(self):
+        def tell(now, **changes):
+            values = {"diskTotal": 500e9, "diskFree": 200e9, "totalKiB": 32e6, "availableKiB": 16e6, "cpuTemp": 60, **changes}
+            self.window.setProperty("flashed", None)
+            self.window.checkSystem(values, now)
+            shown = self.window.property("flashed")
+            return shown.toVariant()["text"] if shown is not None else None
+        self.assertIsNone(tell(1000))
+        self.assertIn("Disk doluyor", tell(2000, diskFree=9e9))
+        self.assertIsNone(tell(3000, diskFree=9e9), "told once")
+        self.assertIsNone(tell(4000))
+        self.assertIn("Disk doluyor", tell(5000, diskFree=9e9), "and again after it had passed")
+        self.assertIsNone(tell(6000, availableKiB=1e6))
+        self.assertIn("Bellek", tell(13000, availableKiB=1e6))
+        self.assertIsNone(tell(20000, cpuTemp=98))
+        self.assertIsNone(tell(30000, cpuTemp=90), "a short peak is normal")
+        self.assertIsNone(tell(40000, cpuTemp=98))
+        self.assertIn("98", tell(71000, cpuTemp=98))
+        self.window.setProperty("flashed", None)
+
+    def test_dock_menu_places_the_window(self):
+        component = QQmlComponent(self.engine, QUrl.fromLocalFile(
+            str(Path(__file__).resolve().parents[1] / "ui/BottomDock.qml")))
+        dock = component.createWithInitialProperties({"island": self.window})
+        self.assertIsNotNone(dock, component.errorString())
+        try:
+            dock.show()
+            QTest.qWait(200)
+
+            def item(root, name):
+                for child in root.childItems():
+                    if child.objectName() == name:
+                        return child
+                    if (found := item(child, name)) is not None:
+                        return found
+            target = item(dock.contentItem(), "dockEntry-editor")
+            spot = target.mapToScene(QPointF(target.width() / 2, target.height() / 2)).toPoint()
+            QTest.mouseClick(dock, Qt.RightButton, Qt.NoModifier, spot)
+            QTest.qWait(250)
+            menu = dock.findChild(QObject, "dockProjectPinMenu")
+            window = menu.property("contentItem").window()
+            if folder := os.environ.get("PRIZMA_UI_CAPTURES"):
+                window.grabWindow().save(f"{folder}/dockmenu.png")
+            button = item(window.contentItem(), "dockPlace-snap-left")
+            QTest.mouseClick(window, Qt.LeftButton, Qt.NoModifier,
+                             button.mapToScene(QPointF(button.width() / 2, button.height() / 2)).toPoint())
+            QTest.qWait(150)
+            self.assertEqual(self.layouts.navigation[-1][-2:], ("half", "left"))
+            self.assertFalse(menu.property("visible"))
+        finally:
+            dock.close()
+            dock.deleteLater()
+
     def test_dock_size_follows_the_dragged_line(self):
         component = QQmlComponent(self.engine, QUrl.fromLocalFile(
             str(Path(__file__).resolve().parents[1] / "ui/BottomDock.qml")))
