@@ -307,3 +307,4 @@ Temiz derlemede 11 CTest, 28 JavaScript, 43 Qt arayüz ve 6 Python testi (88 top
 - **Gizlenme** (Ayarlar → Dock, varsayılan kapalı): Bir pencere dock’un yerine ulaşınca dock çekilir; işaretçi ya da sürüklenen dosya alt kenara gelince döner. Açıkken pencerelere bütün ekran kalır.
 - **İndirilenler:** En yeni otuz dosya, geliş sırasıyla; yarım indirmeler gösterilmez. Klasör yalnız sayfa açıkken okunur. Çöpe atılan dosya masaüstünün çöpünden geri alınabilir.
 - **İkona bırakma:** Dosyalar dock’taki uygulamanın ikonuna bırakılınca onunla açılır (en çok elli).
+- **Sayfalar:** Bütün sayfalar ekranın ortasında, adanın içinden açılır; hangi düğmeyle açıldığı yerini değiştirmez. Sık kullanılan tema ikonları panelin kendi çizgisiyle çizilir (`PanelButton.drawn`).

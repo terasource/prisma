@@ -126,7 +126,7 @@ Window {
     property alias rememberTab: preferences.rememberTab
     property alias clearedHistoryAt: preferences.clearedHistoryAt
     function openIdleIsland() {
-        if (mode && popover.inIsland) { mode = ""; return }
+        if (mode) { mode = ""; return }
         toggle(presentationMode ? "tools" : (rememberTab && paneSizes[preferences.lastTab] ? preferences.lastTab : "activity"), true)
     }
     signal openTasksRequested()
@@ -314,7 +314,7 @@ Window {
     // Over the desktop the whole rail is visible. Once a window reaches the top edge it retreats,
     // and only the island comes back, as a notch, when the pointer touches the middle of that edge.
     readonly property bool covered: overlaid || notchMode && Array.from(layouts?.coveredOutputs ?? []).includes(outputName)
-    readonly property bool wingsShown: !covered || (popover.opened && !popover.inIsland)
+    readonly property bool wingsShown: !covered
     property real wings: wingsShown ? 1 : 0
     Behavior on wings { NumberAnimation { duration: shell.motionDisabled ? 0 : 190; easing.type: Easing.OutCubic } }
     onWingsShownChanged: Qt.callLater(refreshRegions)
@@ -323,7 +323,7 @@ Window {
     property bool pushArmed: true
     property double noticeUntil: 0
     readonly property bool notched: covered && !wingsShown
-    readonly property bool islandShown: !notched || peeking || noticeUntil > 0 || !!flashed || approvalId !== "" || (popover.opened && popover.inIsland)
+    readonly property bool islandShown: !notched || peeking || noticeUntil > 0 || !!flashed || approvalId !== "" || popover.opened
     onCoveredChanged: if (!covered) { peeking = false; openedByPush = false; noticeUntil = 0 }
 
     HoverHandler { id: tracker }
@@ -1057,8 +1057,6 @@ Window {
             if (wingsShown && widget.visible)
                 surfaces.push(widget)
         }
-        if (popover.opened && !popover.inIsland)
-            surfaces.push(popover)
         const regions = surfaces.map(surface => {
             const point = surface.mapToItem(null, 0, 0)
             const end = surface.mapToItem(null, surface.width, surface.height)
@@ -1159,48 +1157,25 @@ Window {
         property real reveal: opened ? 1 : 0
         readonly property bool hasNotchNavigation: ["overview", "activity", "sessions", "tools", "controls",
             "calendar", "wallpapers", "chat", "studio", "sites", "day", "mixer", "battery", "notes", "record", "downloads"].includes(displayMode)
-        readonly property bool inIsland: ["approval", "clipboard"].includes(displayMode) || hasNotchNavigation && (shell.notchTabSelected
-            || ["activity", "sessions", "overview", "tools", "wallpapers", "chat", "studio", "sites", "day", "mixer", "battery", "notes", "record", "downloads"].includes(displayMode))
         readonly property real pageWidth: Math.min((shell.paneSizes[displayMode]?.[0] ?? 0) + 44, shell.width - 16)
         readonly property real pageHeight: Math.min(shell.paneSizes[displayMode]?.[1] ?? 0,
             Math.max(0, shell.height - rail.y - rail.height - 23))
         readonly property real radius: shell.glassRadius(13, 20)
-        parent: inIsland ? activityGlass : shell.contentItem
+        // Every page unfolds from the island, in the middle of the display.
+        parent: activityGlass
         z: 1
         visible: opened || reveal > 0
         enabled: opened
-        width: inIsland ? activityGlass.width : pageWidth
-        height: inIsland ? Math.max(0, activityGlass.height - activityGlass.compactHeight) : pageHeight
-        clip: inIsland
+        width: activityGlass.width
+        height: Math.max(0, activityGlass.height - activityGlass.compactHeight)
+        clip: true
         opacity: reveal
-        transformOrigin: displayMode === "search" ? Item.TopLeft : Item.Top
-        scale: inIsland ? 1 : 0.955 + 0.045 * reveal
         Behavior on reveal {
             NumberAnimation { duration: shell.motionDisabled ? 0 : 275; easing.type: Easing.BezierSpline; easing.bezierCurve: [0.32, 0, 0.18, 1, 1, 1] }
         }
         onRevealChanged: if (visible) Qt.callLater(shell.refreshRegions)
         onVisibleChanged: if (!visible && !opened) displayMode = ""
-        y: inIsland ? activityGlass.compactHeight : rail.y + rail.height + 2 + 5 * reveal
-        x: inIsland ? 0 : Math.max(8, Math.min(shell.width - width - 8,
-            displayMode === "search" || displayMode === "windows" ? appsGlass.x
-            : displayMode === "metrics" && shell.metricsSource === "resources" ? resourcesGlass.x
-            : displayMode === "metrics" && shell.metricsSource === "battery" ? batteryGlass.x + batteryGlass.width - width
-            : shell.notchTabSelected || ["activity", "sessions", "overview", "tools", "wallpapers"].includes(displayMode)
-                || (displayMode === "tokens" && shell.centerTokenPane) ? (shell.width - width) / 2
-            : displayMode === "calendar" && calendarGlass.visible ? calendarGlass.x + calendarGlass.width - width
-            : displayMode === "tokens" && tokenGlass.visible ? tokenGlass.x + tokenGlass.width - width
-            : systemGlass.x + systemGlass.width - width))
-        GlassSurface {
-            anchors.fill: parent
-            visible: !popover.inIsland
-            tint: shell.accent
-            shade: popover.displayMode === "search" ? Qt.tint("#292320", Qt.alpha(shell.leftGlass, 0.18))
-                : popover.displayMode === "windows" ? shell.leftGlass : shell.rightGlass
-            luminous: true
-            deep: true
-            material: shell.glassMaterial
-            radius: popover.radius
-        }
+        y: activityGlass.compactHeight
         onXChanged: if (visible) Qt.callLater(shell.refreshRegions)
         onHeightChanged: if (visible) Qt.callLater(shell.refreshRegions)
 
@@ -1472,7 +1447,7 @@ Window {
         ActivityIsland {
             id: activityGlass
             z: 1
-            expanded: popover.inIsland && popover.opened
+            expanded: popover.opened
             expandedWidth: popover.pageWidth
             expandedHeight: compactHeight + popover.pageHeight
             panel: shell

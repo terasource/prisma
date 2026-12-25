@@ -509,6 +509,8 @@ ColumnLayout {
                                 Layout.fillWidth: true
                                 Layout.preferredWidth: 0
                                 Layout.preferredHeight: 41
+                                // The style's own padding is taller than the row.
+                                padding: 0
                                 leftPadding: 8
                                 rightPadding: 8
                                 text: modelData.name
@@ -516,7 +518,7 @@ ColumnLayout {
                                 onClicked: launcher.activate(modelData)
                                 background: Rectangle {
                                     radius: 8
-                                    color: shortcut.hovered || shortcut.activeFocus ? Qt.alpha(launcher.panel.accent, 0.13) : "#08f4e8de"
+                                    color: shortcut.hovered || shortcut.visualFocus ? "#1cffffff" : "#0dffffff"
                                 }
                                 contentItem: RowLayout {
                                     spacing: 9

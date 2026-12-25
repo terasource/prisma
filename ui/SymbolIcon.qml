@@ -86,6 +86,31 @@ Canvas {
         case "grid":
             for (const x of [4, 13]) for (const y of [4, 13]) box(x, y, 6, 6, 1.5)
             break
+        case "forward":
+            line(9.5, 5, 16.5, 12, 9.5, 19)
+            break
+        case "lock":
+            box(5.5, 10.5, 13, 10, 2.4)
+            ctx.beginPath()
+            ctx.arc(12, 9.5, 4, Math.PI, 0)
+            ctx.stroke()
+            line(8, 9.5, 8, 10.5)
+            line(16, 9.5, 16, 10.5)
+            line(12, 14.5, 12, 16.5)
+            break
+        case "pin":
+            line(9, 3.5, 15, 3.5)
+            line(10, 3.5, 10, 9.5, 7, 13.5, 17, 13.5, 14, 9.5, 14, 3.5)
+            line(12, 13.5, 12, 20.5)
+            break
+        case "settings":
+            line(4, 7.5, 13, 7.5)
+            line(18.5, 7.5, 20, 7.5)
+            circle(15.8, 7.5, 2.5)
+            line(4, 16.5, 5.5, 16.5)
+            line(11, 16.5, 20, 16.5)
+            circle(8.2, 16.5, 2.5)
+            break
         case "back":
             line(14.5, 5, 7.5, 12, 14.5, 19)
             break

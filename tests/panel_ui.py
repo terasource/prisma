@@ -679,6 +679,11 @@ class PanelTest(unittest.TestCase):
         item = self.find_item(name, old_text)
         self.assertTrue(item.isVisible() and item.isEnabled(), name)
         pos = item.mapToScene(QPointF(item.width() / 2, item.height() / 2))
+        for _ in range(20):  # Pages unfold from the island; nobody clicks a button that is still on its way.
+            QTest.qWait(30)
+            before, pos = pos, item.mapToScene(QPointF(item.width() / 2, item.height() / 2))
+            if before == pos:
+                break
         QTest.mouseClick(self.window, Qt.LeftButton, Qt.NoModifier, QPoint(round(pos.x()), round(pos.y())))
         QTest.qWait(120)
 
@@ -2172,13 +2177,20 @@ class PanelTest(unittest.TestCase):
 
         self.click("controlsButton")
         self.assertEqual(self.window.property("mode"), "controls")
-        self.assertEqual(len(self.desktop.surfaces), 4)
-        popup = self.desktop.surfaces[-1]
-        self.assertGreater(popup["radius"], right["radius"])
-        self.assertLessEqual(popup["radius"], 14)
-        self.assertGreaterEqual(popup["y"], right["y"] + right["height"])
-        self.assertGreaterEqual(popup["x"], 0)
-        self.assertLessEqual(popup["x"] + popup["width"], self.window.width())
+        QTest.qWait(300)
+        page = self.find_item("activityIsland")
+        self.assertGreater(page.height(), 300, "the page unfolds from the island")
+        self.assertAlmostEqual(page.mapToScene(QPointF(page.width() / 2, 0)).x(), self.window.width() / 2, delta=1)
+        self.assertLessEqual(page.width(), self.window.width())
+
+    def test_every_page_opens_in_the_middle(self):
+        self.window.setWidth(1280)
+        for page in ("search", "windows", "calendar", "controls", "appearance", "profiles", "rules", "widgets", "metrics", "tokens"):
+            self.window.setProperty("mode", page)
+            QTest.qWait(330)
+            island = self.find_item("activityIsland")
+            self.assertGreater(island.height(), 200, page)
+            self.assertAlmostEqual(island.mapToScene(QPointF(island.width() / 2, 0)).x(), 640, delta=1, msg=page)
 
     def test_glass_shadow_fades_outside_the_clickable_surface(self):
         surface = self.desktop.surfaces[0]
@@ -2252,7 +2264,8 @@ class PanelTest(unittest.TestCase):
         self.assertIn("Tamamlandı", self.find_item("promptStatusLabel").property("text"))
         self.tokens.current = [dict(self.tokens.current[0], updated=now - 15000)]
         self.tokens.activityChanged.emit()
-        QTest.qWait(250)
+        self.window.setProperty("mode", "")
+        QTest.qWait(400)
         self.assertEqual(island.width(), idle_width)
 
     def test_claude_icon_follows_usage_and_active_prompt(self):
