@@ -1,0 +1,51 @@
+#pragma once
+
+#include <QObject>
+#include <QStringList>
+#include <QUrl>
+#include <QVariantMap>
+
+#include <functional>
+
+// Puts Prizma's moving wallpaper on Plasma's desktops and lock screen, and takes it off again.
+class LiveWallpaper final : public QObject
+{
+    Q_OBJECT
+    // "aurora", "waves", "stars", "silk", "video" or nothing.
+    Q_PROPERTY(QString scene READ scene NOTIFY changed)
+    Q_PROPERTY(QUrl video READ video NOTIFY changed)
+    Q_PROPERTY(bool lockFace READ lockFace WRITE setLockFace NOTIFY changed)
+
+public:
+    explicit LiveWallpaper(bool live, QObject *parent = nullptr);
+    QString scene() const { return m_scene; }
+    QUrl video() const { return m_video; }
+    bool lockFace() const { return m_lockFace; }
+    Q_INVOKABLE void apply(const QString &scene, const QUrl &video = {});
+    // Brings back what was there before.
+    Q_INVOKABLE void remove();
+    // An ordinary picture has taken the place.
+    Q_INVOKABLE void forget();
+    void setLockFace(bool wanted);
+    Q_INVOKABLE void setWeather(const QString &text, bool english);
+    // Displays, by the corner "x,y" of their place, on which nobody can see the wallpaper.
+    void pause(const QStringList &corners, bool everywhere);
+    static bool install(const QString &folder);
+    static QString pauseScript(const QStringList &corners, bool everywhere);
+    static QString applyScript(const QString &scene, const QString &file);
+    static QString removeScript(const QVariantMap &before);
+
+Q_SIGNALS:
+    void changed();
+    void failed();
+
+private:
+    void run(const QString &script, std::function<void(bool, const QString &)> done = {});
+    void writeLock();
+    static QString shelf();
+    bool m_live, m_lockFace = false, m_paused = false;
+    QString m_scene, m_weather;
+    QUrl m_video;
+    QStringList m_pausedCorners;
+    bool m_english = false;
+};

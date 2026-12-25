@@ -573,6 +573,13 @@ ColumnLayout {
                         onToggled: appearance.panel.coverGlow = checked
                     }
                     CompactCheckBox {
+                        objectName: "lyricsIslandChoice"
+                        visible: !!appearance.panel.lyrics
+                        text: Language.text("Söylenen satır adada görünsün")
+                        checked: appearance.panel.lyricsInIsland
+                        onToggled: appearance.panel.lyricsInIsland = checked
+                    }
+                    CompactCheckBox {
                         objectName: "answerApprovalsChoice"
                         visible: !!appearance.panel.approvalSource
                         text: Language.text("Claude’un izin isteklerini adada cevapla")
@@ -686,8 +693,7 @@ ColumnLayout {
                         visible: appearance.panel.dockStatus
                         spacing: 6
                         Repeater {
-                            model: [["clock", Language.text("Saat")], ["music", Language.text("Müzik")], ["sound", Language.text("Ses")], ["battery", Language.text("Pil")], ["downloads", Language.text("İndirilenler")], ["notes", Language.text("Notlar")], ["memory", Language.text("Bellek")],
-                                ["limits", Language.text("AI limitleri")], ["weather", Language.text("Hava durumu")]]
+                            model: appearance.panel.dockCatalog
                             PanelButton {
                                 required property var modelData
                                 readonly property var hidden: appearance.panel.dockHidden

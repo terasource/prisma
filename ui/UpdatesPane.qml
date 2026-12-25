@@ -1,0 +1,94 @@
+pragma ComponentBehavior: Bound
+import QtQuick
+import "Language.js" as Language
+import QtQuick.Controls
+import QtQuick.Layouts
+
+// Packages with a newer version. Installing happens in a terminal, where the password is asked.
+ColumnLayout {
+    id: page
+    required property var panel
+    readonly property var source: panel.updates
+    readonly property var packages: Array.from(source?.packages ?? [])
+    spacing: 9
+    Component.onCompleted: source?.check(false)
+
+    SectionHeading {
+        panel: page.panel
+        title: Language.text("Güncellemeler")
+        Layout.fillWidth: true
+        PanelButton {
+            objectName: "updatesCheck"
+            Layout.preferredHeight: 28
+            text: page.source?.busy ? Language.text("Bakılıyor…") : Language.text("Yeniden bak")
+            enabled: page.source?.available === true && !page.source.busy
+            onClicked: page.source.check(true)
+        }
+    }
+    PanelCard {
+        Layout.fillWidth: true
+        Layout.preferredHeight: 34
+        visible: page.source?.restartNeeded === true
+        radius: 12
+        Text {
+            anchors { fill: parent; leftMargin: 12; rightMargin: 12 }
+            verticalAlignment: Text.AlignVCenter
+            text: Language.text("Çekirdek güncellendi. Bilgisayarı yeniden başlatman gerekiyor.")
+            elide: Text.ElideRight
+            color: "#f2c583"
+            font { family: page.panel.typeface; pixelSize: 12; weight: Font.DemiBold }
+        }
+    }
+    ListView {
+        id: list
+        objectName: "updatesList"
+        Layout.fillWidth: true
+        Layout.fillHeight: true
+        clip: true
+        spacing: 4
+        model: page.packages
+        boundsBehavior: Flickable.StopAtBounds
+        ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+        delegate: Rectangle {
+            id: row
+            required property var modelData
+            width: ListView.view.width
+            height: 40
+            radius: 12
+            color: "#1c1c1e"
+            Column {
+                anchors { left: parent.left; leftMargin: 12; right: parent.right; rightMargin: row.modelData.aur ? 50 : 12; verticalCenter: parent.verticalCenter }
+                Text { width: parent.width; text: row.modelData.name; textFormat: Text.PlainText; elide: Text.ElideRight; color: page.panel.ink; font { family: page.panel.typeface; pixelSize: 12; weight: Font.DemiBold } }
+                Text { width: parent.width; text: row.modelData.from + "  →  " + row.modelData.to; textFormat: Text.PlainText; elide: Text.ElideRight; color: "#8e8e93"; font { family: page.panel.typeface; pixelSize: 10 } }
+            }
+            Rectangle {
+                visible: row.modelData.aur === true
+                anchors { right: parent.right; rightMargin: 10; verticalCenter: parent.verticalCenter }
+                width: 34; height: 18; radius: 7
+                color: "#333336"
+                Text { anchors.centerIn: parent; text: "AUR"; color: "#a5a5aa"; font { family: page.panel.typeface; pixelSize: 9; weight: Font.Bold } }
+            }
+        }
+        EmptyState {
+            anchors.centerIn: parent
+            visible: list.count === 0
+            symbol: page.source?.failed ? "wifi" : page.source?.busy || !page.source?.checkedAt ? "refresh" : "check"
+            title: !page.source?.available ? Language.text("Bu bilgisayarda checkupdates kurulu değil.") : page.source.failed ? Language.text("Güncellemelere bakılamadı.")
+                : page.source.busy || !page.source.checkedAt ? Language.text("Güncellemelere bakılıyor…") : Language.text("Her şey güncel.")
+            hint: page.source?.available === false ? "pacman-contrib" : ""
+        }
+        ListFade { parent: list.parent; list: list }
+    }
+    PanelButton {
+        objectName: "updatesInstall"
+        Layout.fillWidth: true
+        Layout.preferredHeight: 38
+        visible: list.count > 0
+        text: Language.text("%1 paketi güncelle").arg(list.count)
+        selected: true
+        onClicked: {
+            if (page.source.upgrade()) page.panel.mode = ""
+            else page.panel.flash("refresh", Language.text("Terminal açılamadı"), -1, "#ffad9d", 4000)
+        }
+    }
+}

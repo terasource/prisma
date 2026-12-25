@@ -33,6 +33,8 @@ PanelWidgetSurface {
         && !panel.timerRunning && !panel.timerFinished
     // The playing position under the small header. An open page has its own.
     readonly property bool showsSeek: showsMusic && !expanded && !flashed && panel.mediaProgress >= 0
+    // The line being sung takes the place of the title, when that was asked for.
+    readonly property string sung: showsMusic && !expanded && panel.lyricsInIsland === true ? panel.lyricLine ?? "" : ""
     readonly property bool showsMicrophone: microphoneApps.length > 0 && !showsMusic && !showsPrompt && !showsCapture && !showsJob
         && !panel.timerRunning && !panel.timerFinished
     readonly property var brand: panel.providerBrand(prompt?.source)
@@ -51,7 +53,7 @@ PanelWidgetSurface {
         : contentWidth + (micButton.visible ? 27 : 0) + (recordButton.visible ? recordButton.width + 4 : 0)
     readonly property real contentWidth: showsPrompt
         ? (panel.narrow ? 218 : panel.width < 880 ? 248 : 288) + (otherActive > 0 ? 28 : 0)
-        : (showsCapture ? 229 : showsJob ? 236 : showsMusic ? (panel.width < 1000 ? 158 : 256) : showsMicrophone ? 180 : panel.mediaPlaying && !panel.timerRunning ? (panel.narrow ? 106 : 146)
+        : (showsCapture ? 229 : showsJob ? 236 : showsMusic ? (panel.width < 1000 ? 158 : panel.lyricsInIsland && panel.lyricsTimed ? 340 : 256) : showsMicrophone ? 180 : panel.mediaPlaying && !panel.timerRunning ? (panel.narrow ? 106 : 146)
             : panel.timerRunning || panel.timerFinished ? 108 : 98) + (historyButton.visible ? 29 : 0)
 
     property bool expanded: false
@@ -323,7 +325,7 @@ PanelWidgetSurface {
                         Text {
                             objectName: "islandTrack"
                             Layout.fillWidth: true
-                            text: island.panel.session.media?.title ?? ""
+                            text: island.sung || (island.panel.session.media?.title ?? "")
                             textFormat: Text.PlainText
                             elide: Text.ElideRight
                             maximumLineCount: 1
@@ -333,7 +335,8 @@ PanelWidgetSurface {
                         Text {
                             Layout.fillWidth: true
                             visible: text !== ""
-                            text: island.panel.session.media?.artist || island.panel.mediaSource
+                            text: island.sung ? [island.panel.session.media?.title, island.panel.session.media?.artist].filter(Boolean).join(" · ")
+                                : island.panel.session.media?.artist || island.panel.mediaSource
                             textFormat: Text.PlainText
                             elide: Text.ElideRight
                             maximumLineCount: 1

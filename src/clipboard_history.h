@@ -26,6 +26,8 @@ public:
     Q_INVOKABLE void copy(const QString &text);
     // Puts an entry on the clipboard and, once the panel has given the keyboard back, presses paste.
     Q_INVOKABLE void choose(int index, bool paste);
+    // Puts a text where the user was typing, by way of the clipboard.
+    Q_INVOKABLE void insert(const QString &text);
     static QVariantMap describe(const QString &text);
     static bool pastesWithShift(const QString &app);
 
@@ -33,6 +35,7 @@ Q_SIGNALS:
     void entriesChanged();
 
 private:
+    void pasteSoon();
     bool m_live;
     bool m_available = false;
     std::function<QString()> m_activeApp;

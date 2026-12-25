@@ -60,6 +60,13 @@ ColumnLayout {
     }
     RowLayout {
         Layout.fillWidth: true
+        spacing: 8
+        Wide { objectName: "deckEmoji"; text: Language.text("Emoji"); symbol: "smile"; Layout.preferredHeight: 38; fontSize: 12; enabled: !!page.panel.emoji; onClicked: page.panel.openEmoji() }
+        Wide { objectName: "deckGame"; text: Language.text("Oyun paneli"); symbol: "gamepad"; Layout.preferredHeight: 38; fontSize: 12; enabled: !!page.panel.game; onClicked: page.panel.openGame() }
+        Wide { objectName: "deckUpdates"; text: Language.text("Güncellemeler"); symbol: "refresh"; Layout.preferredHeight: 38; fontSize: 12; enabled: page.panel.updates?.available === true; onClicked: page.panel.toggle("updates", true) }
+    }
+    RowLayout {
+        Layout.fillWidth: true
         spacing: 6
         Text {
             text: Language.text("Kayıtta")

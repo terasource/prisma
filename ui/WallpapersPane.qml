@@ -13,7 +13,9 @@ ColumnLayout {
     readonly property var api: panel.overview
     property url selection: ""
     property string shelf: "top"
-    readonly property bool online: !["local", "favorites"].includes(shelf)
+    readonly property bool online: !["local", "favorites", "live"].includes(shelf)
+    readonly property bool moving: shelf === "live"
+    readonly property var live: panel.live
     readonly property var shelves: [["top", Language.text("Popüler")], ["new", Language.text("Yeni")], ["nature", Language.text("Doğa")], ["mountains", Language.text("Dağlar")],
         ["ocean", Language.text("Okyanus")], ["forest", Language.text("Orman")], ["space", Language.text("Uzay")], ["city", Language.text("Şehir")],
         ["architecture", Language.text("Mimari")], ["minimal", Language.text("Sade")], ["abstract", Language.text("Soyut")], ["night", Language.text("Gece")],
@@ -57,12 +59,14 @@ ColumnLayout {
                 gallery.api?.browseCollection("search", text.trim())
             }
         }
+        PanelButton { objectName: "wallpaperLive"; visible: !!gallery.live; Layout.preferredHeight: 36; quiet: true; text: Language.text("Canlı"); selected: gallery.moving; onClicked: gallery.browse("live") }
         PanelButton { objectName: "wallpaperLocal"; Layout.preferredHeight: 36; quiet: true; text: Language.text("Benimkiler"); selected: gallery.shelf === "local"; onClicked: gallery.browse("local") }
         PanelButton { Layout.preferredHeight: 36; quiet: true; text: Language.text("Favoriler"); selected: gallery.shelf === "favorites"; onClicked: gallery.browse("favorites") }
     }
     ListView {
         id: subjects
         objectName: "wallpaperSubjects"
+        visible: !gallery.moving
         Layout.fillWidth: true
         Layout.preferredHeight: 30
         orientation: ListView.Horizontal
@@ -85,6 +89,7 @@ ColumnLayout {
     GridView {
         id: grid
         objectName: "wallpaperGrid"
+        visible: !gallery.moving
         Layout.fillWidth: true
         Layout.fillHeight: true
         model: gallery.items
@@ -146,8 +151,83 @@ ColumnLayout {
         }
     }
 
+    GridLayout {
+        Layout.fillWidth: true
+        Layout.fillHeight: true
+        visible: gallery.moving
+        columns: 2
+        columnSpacing: 8
+        rowSpacing: 8
+        Repeater {
+            model: [["aurora", Language.text("Kutup ışığı")], ["waves", Language.text("Gün batımı")], ["stars", Language.text("Yıldızlar")], ["silk", Language.text("İpek")]]
+            Button {
+                id: scene
+                required property var modelData
+                readonly property bool worn: gallery.live?.scene === modelData[0]
+                objectName: "liveScene-" + modelData[0]
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                Layout.preferredWidth: 100
+                padding: 0
+                hoverEnabled: true
+                Accessible.name: modelData[1]
+                HoverHandler { cursorShape: Qt.PointingHandCursor }
+                onClicked: gallery.live.apply(modelData[0])
+                background: Rectangle { radius: 14; color: "#1c1c1e" }
+                contentItem: Item {
+                    Image { anchors.fill: parent; source: "assets/live-" + scene.modelData[0] + ".jpg"; fillMode: Image.PreserveAspectCrop; clip: true; asynchronous: true }
+                    Rectangle { anchors { fill: parent; margins: -8 } radius: 22; color: "transparent"; border { width: 8; color: "#000000" } }
+                    Rectangle { anchors.fill: parent; radius: 14; color: scene.hovered && !scene.worn ? "#1affffff" : "transparent"; border { width: scene.worn ? 2.5 : scene.visualFocus ? 1.5 : 0; color: "#f0efea" } }
+                    Text {
+                        anchors { left: parent.left; bottom: parent.bottom; margins: 11 }
+                        text: scene.modelData[1]
+                        color: "#ffffff"
+                        style: Text.Outline; styleColor: "#66000000"
+                        font { family: gallery.panel.typeface; pixelSize: 13; weight: Font.Bold }
+                    }
+                }
+            }
+        }
+    }
+    Text {
+        Layout.fillWidth: true
+        visible: gallery.moving
+        text: Language.text("Oyunda, pildeyken ve tam ekran pencerenin arkasında durur. Video seslerini çalmaz.")
+        wrapMode: Text.WordWrap
+        color: "#8e8e93"
+        font { family: gallery.panel.typeface; pixelSize: 11 }
+    }
+    CompactCheckBox {
+        objectName: "lockFaceChoice"
+        visible: gallery.moving
+        text: Language.text("Kilit ekranında da göster, büyük saat ve şarkıyla")
+        checked: gallery.live?.lockFace ?? false
+        onToggled: gallery.live.lockFace = checked
+    }
     RowLayout {
         Layout.fillWidth: true
+        visible: gallery.moving
+        spacing: 7
+        Text {
+            Layout.fillWidth: true
+            text: gallery.live?.scene === "video" ? decodeURIComponent(String(gallery.live.video)).split("/").pop() : ""
+            elide: Text.ElideMiddle
+            textFormat: Text.PlainText
+            color: "#8e8e93"
+            font { family: gallery.panel.typeface; pixelSize: 11 }
+        }
+        PanelButton { objectName: "liveVideo"; Layout.preferredHeight: 34; text: Language.text("Video seç"); symbol: "plus"; iconSize: 14; selected: gallery.live?.scene === "video"; onClicked: filmChooser.open() }
+        PanelButton { objectName: "liveOff"; Layout.preferredHeight: 34; enabled: !!gallery.live?.scene; text: Language.text("Eski duvar kâğıdına dön"); onClicked: gallery.live.remove() }
+    }
+    FileDialog {
+        id: filmChooser
+        title: Language.text("Duvar kâğıdı olacak videoyu seç")
+        nameFilters: [Language.text("Videolar (*.mp4 *.webm *.mkv *.mov *.m4v)")]
+        onAccepted: gallery.live.apply("video", selectedFile)
+    }
+    RowLayout {
+        Layout.fillWidth: true
+        visible: !gallery.moving
         spacing: 7
         Text {
             Layout.fillWidth: true
@@ -185,7 +265,10 @@ ColumnLayout {
             text: Language.text("Uygula")
             enabled: gallery.selection.toString() !== ""
             selected: enabled
-            onClicked: gallery.online ? gallery.api.saveCollectionImage(gallery.selection) : gallery.api.applyWallpaper(gallery.selection)
+            onClicked: {
+                gallery.live?.forget()
+                gallery.online ? gallery.api.saveCollectionImage(gallery.selection) : gallery.api.applyWallpaper(gallery.selection)
+            }
         }
     }
     FileDialog {

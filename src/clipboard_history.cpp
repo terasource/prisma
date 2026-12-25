@@ -159,14 +159,26 @@ void ClipboardHistory::choose(int index, bool paste)
             copy(entry.value("text").toString());
         }
         if (paste && m_live) {
-            if (!m_keys)
-                m_keys = std::make_unique<PasteKeys>();
-            // The panel closes and the previous window gets the keyboard back first.
-            QTimer::singleShot(420, this, [this] {
-                if (!m_keys->press(pastesWithShift(m_activeApp())))
-                    qWarning("Prizma: KWin did not allow pasting; the entry is on the clipboard.");
-            });
+            pasteSoon();
         }
         return;
     }
+}
+
+void ClipboardHistory::insert(const QString &text)
+{
+    copy(text);
+    if (m_live && !text.isEmpty())
+        pasteSoon();
+}
+
+void ClipboardHistory::pasteSoon()
+{
+    if (!m_keys)
+        m_keys = std::make_unique<PasteKeys>();
+    // The panel closes and the previous window gets the keyboard back first.
+    QTimer::singleShot(420, this, [this] {
+        if (!m_keys->press(pastesWithShift(m_activeApp())))
+            qWarning("Prizma: KWin did not allow pasting; the entry is on the clipboard.");
+    });
 }

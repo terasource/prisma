@@ -11,7 +11,7 @@ const named = {
     history: "#ff9f0a", microphone: "#ff9f0a", "mic-muted": "#ff453a", terminal: "#30d158", editor: "#0a84ff", spark: "#bf5af2",
     appearance: "#ff2d92", sun: "#ffb340", night: "#5e5ce6", wifi: "#0a84ff", bluetooth: "#0a84ff", gamepad: "#bf5af2",
     check: "#30d158", link: "#0a84ff", text: "#ff9f0a", power: "#ff453a", lock: "#8e8e93", refresh: "#30d158", claude: "#d97757",
-    codex: "#5e5ce6", gemini: "#4285f4", play: "#ff375f", calculator: "#ff9f0a", currency: "#30d158", ruler: "#32ade6", pin: "#ff453a"
+    codex: "#5e5ce6", gemini: "#4285f4", play: "#ff375f", calculator: "#ff9f0a", currency: "#30d158", ruler: "#32ade6", pin: "#ff453a", smile: "#ffcc00", eye: "#0a84ff", arrow: "#ff453a"
 }
 function of(symbol, fallback) { return named[symbol] ?? fallback ?? "#8e8e93" }
 

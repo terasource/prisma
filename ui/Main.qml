@@ -20,7 +20,7 @@ Window {
     property var primary: null
     readonly property bool mirror: primary !== null
     readonly property var sharedKeys: ["language", "reducedMotion", "lowEffects", "dockOnAllOutputs", "slimWhenMaximized",
-        "softwareRendering", "rememberTab", "clearedHistoryAt", "notchMode", "notchOnAllOutputs", "coverGlow", "dockGrouping", "dockMagnify", "dockStatus", "dockSize", "dockHiddenParts", "dockLimitSource", "dockBadges", "systemWarnings", "dockAutoHide", "dockMinimize", "recordSound", "recordMicrophone", "recordOutput",
+        "softwareRendering", "rememberTab", "clearedHistoryAt", "notchMode", "notchOnAllOutputs", "coverGlow", "dockGrouping", "dockMagnify", "dockStatus", "dockSize", "dockHiddenParts", "dockAddedParts", "lyricsShown", "lyricsInIsland", "dockLimitSource", "dockBadges", "systemWarnings", "dockAutoHide", "dockMinimize", "recordSound", "recordMicrophone", "recordOutput",
         "reserveTop", "focusQuietEnabled", "completionPopups", "focusApprovals", "focusCompletions", "focusBuildFailures",
         "focusObsStatus", "suggestOnSecondMonitor", "monitorSuggestionProfile", "adaptOnDisconnect", "dockProjectPins",
         "activeProfile", "glassPreferences", "widgetRevision", "savedThemes", "lookBefore", "chosenProject", "tourSeen", "dockIconStyle", "tabIconStyle", "iconChoices", "appIconPack", "openMusic", "coverBackdrop", "quickHidden", "quickHiddenPrograms"]
@@ -58,6 +58,10 @@ Window {
         property bool dockStatus: true
         property int dockSize: 80
         property string dockHiddenParts: ""
+        property string dockAddedParts: ""
+        property bool lyricsShown: true
+        property bool lyricsInIsland: false
+        property var recentEmoji: []
         property string dockLimitSource: ""
         property bool dockBadges: true
         property bool systemWarnings: true
@@ -117,12 +121,25 @@ Window {
     property int settingsSection: 0
     function openSettings(section) { settingsSection = section; mode = "appearance" }
     // Sound and battery once went together.
+    // Readings of the bar that are there only once they were asked for.
+    readonly property var dockExtras: ["event", "network", "heat", "load"]
+    readonly property var dockCatalog: [["clock", Language.text("Saat"), "timer"], ["music", Language.text("Müzik"), "music"], ["sound", Language.text("Ses"), "volume"],
+        ["battery", Language.text("Pil"), "battery"], ["downloads", Language.text("İndirilenler"), "download"], ["notes", Language.text("Notlar"), "note"],
+        ["memory", Language.text("Bellek"), "memory"], ["limits", Language.text("AI limitleri"), "tokens"], ["weather", Language.text("Hava durumu"), "weather"],
+        ["event", Language.text("Sıradaki etkinlik"), "calendar"], ["network", Language.text("İnternet hızı"), "wifi"], ["heat", Language.text("Sıcaklık"), "sun"],
+        ["load", Language.text("İşlemci"), "cpu"], ["updates", Language.text("Güncellemeler"), "refresh"]]
     readonly property var dockHidden: {
-        const parts = dockHiddenParts.split(",").filter(Boolean)
+        const added = dockAddedParts.split(",")
+        const parts = dockHiddenParts.split(",").concat(dockExtras.filter(part => !added.includes(part))).filter(Boolean)
         return parts.includes("system") ? parts.filter(part => part !== "system").concat(["sound", "battery"]) : parts
     }
     function setDockPart(part, shown) {
-        const rest = dockHidden.filter(entry => entry !== part)
+        if (dockExtras.includes(part)) {
+            const others = dockAddedParts.split(",").filter(entry => entry && entry !== part)
+            dockAddedParts = (shown ? others.concat([part]) : others).join(",")
+            return
+        }
+        const rest = dockHidden.filter(entry => entry !== part && !dockExtras.includes(entry))
         dockHiddenParts = (shown ? rest : rest.concat([part])).join(",")
     }
     property alias noticesSeenAt: preferences.noticesSeenAt
@@ -424,6 +441,10 @@ Window {
     property alias dockStatus: preferences.dockStatus
     property alias dockSize: preferences.dockSize
     property alias dockHiddenParts: preferences.dockHiddenParts
+    property alias dockAddedParts: preferences.dockAddedParts
+    property alias lyricsShown: preferences.lyricsShown
+    property alias lyricsInIsland: preferences.lyricsInIsland
+    property alias recentEmoji: preferences.recentEmoji
     property alias dockLimitSource: preferences.dockLimitSource
     property alias dockBadges: preferences.dockBadges
     property alias systemWarnings: preferences.systemWarnings
@@ -673,6 +694,61 @@ Window {
 
     readonly property var notes: typeof prizmaNotes === "undefined" ? null : prizmaNotes
     readonly property var screenTools: typeof prizmaScreenTools === "undefined" ? null : prizmaScreenTools
+    readonly property var updates: typeof prizmaUpdates === "undefined" ? null : prizmaUpdates
+    readonly property var emoji: typeof prizmaEmoji === "undefined" ? null : prizmaEmoji
+    readonly property var live: typeof prizmaLive === "undefined" ? null : prizmaLive
+    readonly property var shots: typeof prizmaShots === "undefined" ? null : prizmaShots
+    readonly property var lyrics: typeof prizmaLyrics === "undefined" ? null : prizmaLyrics
+    readonly property bool song: session.media?.available === true && isMusic(session.media)
+    // The words are fetched only while there is a place that shows them.
+    readonly property bool lyricsWanted: !!lyrics && song && !presentationMode && (lyricsInIsland || lyricsShown && mode === "activity")
+    readonly property string lyricsFor: lyricsWanted ? [session.media.title ?? "", session.media.artist ?? "", Math.round((session.media.duration ?? 0) / 1000)].join("\n") : ""
+    onLyricsForChanged: {
+        if (!lyricsFor) return
+        const [title, artist, seconds] = lyricsFor.split("\n")
+        lyrics.want(title, artist, seconds * 1000)
+    }
+    readonly property var lyricLines: lyricsWanted ? Array.from(lyrics.lines) : []
+    readonly property bool lyricsTimed: lyricsWanted && lyrics.state === "ready"
+    property int lyricIndex: -1
+    readonly property string lyricLine: lyricsTimed ? lyricLines[lyricIndex]?.text ?? "" : ""
+    onLyricLinesChanged: followLyrics()
+    onLyricsTimedChanged: followLyrics()
+    function mediaNow() {
+        const media = session.media ?? {}
+        if (!(media.position >= 0)) return -1
+        return media.position + (media.playing && media.sampledAt ? Math.max(0, Date.now() - media.sampledAt) * (media.rate ?? 1) : 0)
+    }
+    // Wakes when the next line begins rather than looking all the time.
+    function followLyrics() {
+        lyricTimer.stop()
+        const now = mediaNow()
+        if (!lyricsTimed || now < 0) { lyricIndex = -1; return }
+        let index = -1
+        while (index + 1 < lyricLines.length && lyricLines[index + 1].at <= now + 60) index++
+        lyricIndex = index
+        const next = lyricLines[index + 1]
+        if (!next || !session.media.playing) return
+        lyricTimer.interval = Math.max(30, Math.min(5000, (next.at - now) / (session.media.rate || 1)))
+        lyricTimer.start()
+    }
+    Timer { id: lyricTimer; onTriggered: shell.followLyrics() }
+    Connections { target: shell.lyricsTimed ? shell.session : null; function onMediaChanged() { shell.followLyrics() } ignoreUnknownSignals: true }
+    function openEmoji() { if (!presentationMode && emoji) toggle("emoji", true) }
+    function openGame() { toggle("game", true) }
+    function snip() { if (!presentationMode && tools?.captureAvailable && !tools.captureBusy) { mode = ""; tools.captureScreenshot(true) } }
+    function useEmoji(text) {
+        recentEmoji = [text].concat(Array.from(recentEmoji).filter(entry => entry !== text)).slice(0, 27)
+        mode = ""
+        clips?.insert(text)
+    }
+    readonly property string lockWeather: overview?.weather?.temperature === undefined ? "" : Math.round(overview.weather.temperature) + "° " + (overview.weather.city ?? "")
+    onLockWeatherChanged: sendLockWeather()
+    function sendLockWeather() { if (!mirror) live?.setWeather(lockWeather, language === "en") }
+    Connections {
+        target: shell.mirror ? null : shell.live
+        function onFailed() { shell.flash("picture", Language.text("Plasma duvar kâğıdını değiştiremedi."), -1, "#ffad9d", 5000) }
+    }
     readonly property var translator: typeof prizmaTranslator === "undefined" ? null : prizmaTranslator
     function openTranslate() {
         if (presentationMode || !translator) return
@@ -944,10 +1020,10 @@ Window {
         : !presentationMode && mediaPlaying && session.media.title ? session.media.title : Qt.formatTime(clock, "HH:mm")
     readonly property var paneSizes: ({
         search: [508, 535], windows: [650, Math.min(430, 200 + Math.ceil(Math.max(1, openWindowCount) / 3) * 123)],
-        activity: [436, 188], focus: [400, 250], phone: [436, 330], call: [436, 214], approval: [420, 268], clipboard: [470, 250], controls: [436, 280],
+        activity: [436, lyricsShown && song && !!lyrics ? 390 : 188], emoji: [452, 420], updates: [420, 400], game: [470, 262 + 30 * Math.min(2, (studio?.audio?.players ?? []).length)], focus: [400, 250], phone: [436, 330], call: [436, 214], approval: [420, 268], clipboard: [470, 250], controls: [436, 280],
         calendar: [360, 350], appearance: [532, 408], rules: [385, 274], profiles: [374, 314],
         sessions: [436, 330], widgets: [384, 283],
-        sites: [436, 250], chat: [422, 395], studio: [440, 405], overview: [436, 430], day: [388, 440], mixer: [388, 420], battery: [388, 392], notes: [400, 440], record: [436, 268], downloads: [420, 452], tools: [436, 360], wallpapers: [470, 500],
+        sites: [436, 250], chat: [422, 395], studio: [440, 405], overview: [436, 430], day: [388, 440], mixer: [388, 420], battery: [388, 392], notes: [400, 440], record: [436, 316], downloads: [420, 452], tools: [436, 360], wallpapers: [470, 500],
         metrics: [392, 430], project: [436, 440], icons: [450, 510], translate: [436, 330], tour: [436, 330],
         // The list keeps room for at least four rows whatever stands above it.
         tokens: [400, 118 + (promptActivity ? 58 : 0)
@@ -1343,6 +1419,8 @@ Window {
         ignoreUnknownSignals: true
         function onCaptureSaved(fileUrl) {
             if (shell.presentationMode) return
+            // One card for all displays, and with it no need for the island's own notice.
+            if (shell.shots) { if (!shell.mirror) shell.shots.offer(fileUrl); return }
             shell.recentCapture = fileUrl
             shell.captureUntil = Date.now() + 6500
         }
@@ -1436,6 +1514,9 @@ Window {
                 case "project": return projectPane
                 case "icons": return iconsPane
                 case "translate": return translatePane
+                case "emoji": return emojiPane
+                case "updates": return updatesPane
+                case "game": return gamePane
                 case "tour": return tourPane
                 case "record": return recordPane
                 case "downloads": return downloadsPane
@@ -1447,7 +1528,7 @@ Window {
             }
             onLoaded: {
                 if (!shell.motionDisabled) showPane.restart()
-                if (["search", "windows", "clipboard", "notes", "translate"].includes(shell.mode))
+                if (["search", "windows", "clipboard", "notes", "translate", "emoji"].includes(shell.mode))
                     Qt.callLater(item.focusSearch)
             }
         }
@@ -1476,6 +1557,9 @@ Window {
         Component { id: iconsPane; IconsPane { panel: shell } }
         Component { id: projectPane; ProjectPane { panel: shell } }
         Component { id: translatePane; TranslatePane { panel: shell } }
+        Component { id: emojiPane; EmojiPane { panel: shell } }
+        Component { id: updatesPane; UpdatesPane { panel: shell } }
+        Component { id: gamePane; GamePane { panel: shell } }
         Component { id: tourPane; TourPane { panel: shell } }
         Component { id: batteryPane; BatteryPane { panel: shell } }
         Component { id: mixerPane; MixerPane { panel: shell } }

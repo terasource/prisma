@@ -1,0 +1,13 @@
+{
+    "KPackageStructure": "Plasma/Wallpaper",
+    "KPlugin": {
+        "Description": "Moving backgrounds drawn by Prizma",
+        "Description[tr]": "Prizma’nın çizdiği hareketli arka planlar",
+        "Icon": "preferences-desktop-wallpaper",
+        "Id": "app.prizma.live",
+        "License": "MIT",
+        "Name": "Prizma Live",
+        "Name[tr]": "Prizma Canlı"
+    },
+    "X-KDE-ParentApp": "org.kde.plasmashell"
+}

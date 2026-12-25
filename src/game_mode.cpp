@@ -7,8 +7,10 @@
 #include <QDBusPendingCallWatcher>
 #include <QDBusPendingReply>
 #include <QDateTime>
+#include <QProcess>
 #include <QRegularExpression>
 #include <QSettings>
+#include <QStandardPaths>
 
 namespace {
 QDBusMessage notifications(const QString &method)
@@ -34,11 +36,95 @@ GameMode::GameMode(bool live, QObject *parent) : QObject(parent), m_live(live)
 {
     if (live)
         m_automatic = QSettings().value("panel/gameModeAutomatic", true).toBool();
+    m_look.setInterval(2000);
+    connect(&m_look, &QTimer::timeout, this, &GameMode::askGraphics);
 }
 
 GameMode::~GameMode()
 {
     holdNotifications(false);
+    setShowsFps(false);
+}
+
+void GameMode::setShowsFps(bool shown)
+{
+    if (shown == m_showsFps)
+        return;
+    m_showsFps = shown;
+    if (m_live) {
+        auto message = QDBusMessage::createMethodCall(QStringLiteral("org.kde.KWin"), QStringLiteral("/Effects"),
+            QStringLiteral("org.kde.kwin.Effects"), shown ? QStringLiteral("loadEffect") : QStringLiteral("unloadEffect"));
+        message << QStringLiteral("showfps");
+        QDBusConnection::sessionBus().send(message);
+    }
+    Q_EMIT showsFpsChanged();
+}
+
+QVariantMap GameMode::readGraphics(const QString &line)
+{
+    const auto fields = line.section(u'\n', 0, 0).split(u',');
+    if (fields.size() != 6)
+        return {};
+    QVariantMap values{{"name", fields.at(0).trimmed()}};
+    const char *names[] = {"use", "temperature", "memory", "memoryTotal", "watts"};
+    for (int i = 0; i < 5; ++i) {
+        bool valid = false;
+        const auto value = fields.at(i + 1).trimmed().toDouble(&valid);
+        values.insert(QLatin1String(names[i]), valid ? qRound(value) : -1);
+    }
+    return values;
+}
+
+void GameMode::setWatching(bool watching)
+{
+    if (watching == m_watching)
+        return;
+    m_watching = watching;
+    if (watching && m_live) {
+        askGraphics();
+        m_look.start();
+    } else {
+        m_look.stop();
+    }
+    Q_EMIT watchingChanged();
+}
+
+void GameMode::askGraphics()
+{
+    static const auto program = QStandardPaths::findExecutable(QStringLiteral("nvidia-smi"));
+    if (program.isEmpty() || m_asking)
+        return;
+    m_asking = true;
+    auto *process = new QProcess(this);
+    const auto done = [this, process] {
+        process->deleteLater();
+        m_asking = false;
+        const auto values = readGraphics(QString::fromUtf8(process->readAllStandardOutput()));
+        if (values != m_graphics) {
+            m_graphics = values;
+            Q_EMIT graphicsChanged();
+        }
+    };
+    connect(process, &QProcess::finished, this, done);
+    connect(process, &QProcess::errorOccurred, this, [done](QProcess::ProcessError error) {
+        if (error == QProcess::FailedToStart)
+            done();
+    });
+    process->start(program, {QStringLiteral("--query-gpu=name,utilization.gpu,temperature.gpu,memory.used,memory.total,power.draw"),
+                             QStringLiteral("--format=csv,noheader,nounits")});
+    QTimer::singleShot(4000, process, &QProcess::kill);
+}
+
+void GameMode::hold(bool held)
+{
+    if (held == m_held)
+        return;
+    m_held = held && m_active;
+    if (!m_held)
+        QTimer::singleShot(900, this, [this] { // The game gets the keyboard back first.
+            if (!m_held)
+                setFullscreenApp(m_app);
+        });
 }
 
 bool GameMode::isGame(const QString &app, const QStringList &categories)
@@ -61,6 +147,9 @@ bool GameMode::isGame(const QString &app, const QStringList &categories)
 
 void GameMode::setFullscreenApp(const QString &app)
 {
+    m_app = app;
+    if (m_held)
+        return;
     m_playing = isGame(app, app.isEmpty() ? QStringList() : categoriesOf(app));
     update();
 }

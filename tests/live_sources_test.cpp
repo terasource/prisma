@@ -1,6 +1,11 @@
 #include "notes.h"
 #include "project_tools.h"
 #include "translator.h"
+#include "lyrics.h"
+#include "emoji_book.h"
+#include "system_updates.h"
+#include "live_wallpaper.h"
+#include "shot_editor.h"
 #include "icon_packs.h"
 #include "tray_items.h"
 #include "quick_actions.h"
@@ -368,5 +373,75 @@ int main(int argc, char *argv[])
     }
     check(!QFile::exists(folder + "/listener"), "nobody listens after closing");
     check(Approvals::visibleText(QString::fromUtf8("a\u202eb\nc")) == QString::fromUtf8("a⟨U+202E⟩b\nc"), "hidden characters are shown");
+    {
+        const auto lines = Lyrics::parse(QStringLiteral("[ar:Biri]\n[00:12.50]Bir\n[01:02.345][00:05]İki <00:06.10>kelime\n[00:20.1]"));
+        check(lines.size() == 4 && lines.at(0).toMap().value("at") == 5000 && lines.at(0).toMap().value("text") == QStringLiteral("İki kelime"), "a line sung twice stands at both times");
+        check(lines.at(1).toMap().value("at") == 12500 && lines.at(2).toMap().value("at") == 20100 && lines.at(3).toMap().value("at") == 62345, "fractions of a second of any length");
+        using Pair = QPair<QString, QString>;
+        check(Lyrics::bare("Tarkan - Dudu (Official Video)", "Tarkan") == Pair("Dudu", "Tarkan"), "a video's title becomes a song");
+        check(Lyrics::bare("Yağmurlar", "lon3ly - Topic") == Pair("Yağmurlar", "lon3ly"), "a channel becomes an artist");
+        check(Lyrics::bare("Africa - 2008 Remastered", "TOTO").first == u"Africa", "an edition is no artist");
+        const QByteArray answer = R"([{"duration":263,"syncedLyrics":"[00:01.00] uzak","plainLyrics":"uzak"},{"duration":201,"syncedLyrics":"[00:01.00] yakın","plainLyrics":"yakın"}])";
+        check(Lyrics::pick(answer, 200000).value("timed").toString().contains(u"yakın"), "the recording of the same length");
+        check(Lyrics::pick(answer, 100000).value("plain") == QStringLiteral("yakın"), "times of another recording are not used");
+        check(Lyrics::pick("[]", 1).isEmpty() && Lyrics::pick("nonsense", 1).isEmpty(), "no answer, no words");
+    }
+    {
+        // Laid out as Plasma's dictionaries are.
+        QByteArray raw;
+        const auto number = [&raw](quint32 value) { raw.append(reinterpret_cast<const char *>(&value), 4); };
+        const auto word = [&](const QString &text) { const auto bytes = text.toUtf8(); number(bytes.size()); raw.append(bytes); };
+        number(2);
+        word(QString::fromUtf8("😀")); word(QStringLiteral("sırıtan yüz")); number(1); number(1); word(QStringLiteral("gülen"));
+        word(QString::fromUtf8("👋🏽")); word(QStringLiteral("orta ten")); number(2); number(0);
+        const auto entries = EmojiBook::read(qCompress(raw));
+        check(entries.size() == 1 && entries.at(0).group == 1, "skin colours are left out");
+        check(EmojiBook::read(qCompress(raw.left(30))).isEmpty() && EmojiBook::read("x").isEmpty(), "a damaged dictionary is no trouble");
+        QTemporaryDir folder;
+        write(folder.filePath("tr.dict"), qCompress(raw));
+        EmojiBook book({folder.filePath("tr.dict"), folder.filePath("missing.dict")});
+        check(book.find("gulen", 0).size() == 1 && book.find("SIRITAN yuz", 0).size() == 1, "found without Turkish letters");
+        check(book.find("lira", 0).value(0).toMap().value("text") == QStringLiteral("₺"), "signs are found by name");
+        check(!book.find("", 10).isEmpty() && book.find("yokboyle", 0).isEmpty(), "groups and nothing");
+    }
+    {
+        const auto rows = SystemUpdates::read("linux 6.1-1 -> 6.2-1\n\x1b[1mfoo\x1b[0m 1 -> 2\n:: Synchronizing\nheld 1 -> 2 [ignored]\n", true);
+        check(rows.size() == 2 && rows.at(0).toMap().value("to") == QStringLiteral("6.2-1") && rows.at(1).toMap().value("name") == QStringLiteral("foo"), "updates are read");
+    }
+    {
+        QTemporaryDir folder;
+        const auto place = folder.filePath("app.prizma.live");
+        check(LiveWallpaper::install(place) && QFile::exists(place + "/contents/shaders/waves.frag.qsb") && QFile::exists(place + "/metadata.json"), "the moving wallpaper is unpacked");
+        const auto script = LiveWallpaper::applyScript("video", "file:///a\"); evil(); (\"");
+        check(script.contains(R"("file:///a\"); evil(); (\"")"), "a file's name stays a name");
+        check(LiveWallpaper::pauseScript({"0,0"}, false).contains(R"(["0,0"], everywhere = false)"), "displays are paused one by one");
+    }
+    {
+        QImage shot(200, 100, QImage::Format_ARGB32_Premultiplied);
+        for (int y = 0; y < 100; ++y)
+            for (int x = 0; x < 200; ++x)
+                shot.setPixelColor(x, y, (x / 2 + y / 2) % 2 ? Qt::white : Qt::black);
+        const auto area = QVariantList{10, 10, 90, 90};
+        const auto hidden = ShotCanvas::draw(shot, {QVariantMap{{"kind", "blur"}, {"color", "#ff0000"}, {"size", 5}, {"points", area}}});
+        check(hidden.pixel(40, 40) == hidden.pixel(41, 41) && hidden.pixel(42, 42) == hidden.pixel(43, 43) && qAbs(qRed(hidden.pixel(40, 40)) - 127) < 40, "hidden parts become plain squares");
+        check(hidden.pixel(150, 50) == shot.pixel(150, 50) && shot.pixel(40, 40) != shot.pixel(42, 40), "the rest and the original stay");
+        const auto framed = ShotCanvas::draw(shot, {QVariantMap{{"kind", "box"}, {"color", "#ff0000"}, {"size", 6}, {"points", area}}});
+        check(framed.pixelColor(50, 10).red() > 240 && framed.pixelColor(50, 10).green() < 20 && framed.pixel(50, 50) == shot.pixel(50, 50), "a frame has an empty middle");
+        const auto arrow = ShotCanvas::draw(shot, {QVariantMap{{"kind", "arrow"}, {"color", "#00ff00"}, {"size", 6}, {"points", QVariantList{20, 50, 180, 50}}}});
+        check(arrow.pixelColor(60, 50) == QColor("#00ff00") && arrow.pixelColor(170, 50) == QColor("#00ff00"), "an arrow");
+    }
+    {
+        const auto card = GameMode::readGraphics("NVIDIA GeForce RTX 4070, 97, 71, 5120, 8188, [N/A]\n");
+        check(card.value("use") == 97 && card.value("memoryTotal") == 8188 && card.value("watts") == -1, "the graphics card's readings");
+        check(GameMode::readGraphics("No devices were found").isEmpty(), "no card, no readings");
+        GameMode game(false);
+        game.setFullscreenApp("steam_app_10");
+        game.hold(true);
+        game.setFullscreenApp({});
+        check(game.active(), "the game goes on behind Prizma's page");
+        game.hold(false);
+        for (int i = 0; i < 60 && game.active(); ++i) { QCoreApplication::processEvents(); QThread::msleep(25); }
+        check(!game.active(), "and ends when it really has");
+    }
     return failures;
 }

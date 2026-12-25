@@ -369,3 +369,14 @@ Temiz derlemede 11 CTest, 28 JavaScript, 43 Qt arayüz ve 6 Python testi (88 top
 - **Gece ışığı** açılırken KWin’in kipi sürekliye alınır, kapatılınca önceki kip döner.
 - **Kaldırma:** Paneldeki kalem bölümleri ve arka plandaki uygulamaları tek tek kaldırır, geri ekler. Alt bardaki göstergeler sağ tıkla kaldırılır; ses ve pil artık ayrıdır.
 - **Alt bar ve oyun:** Prizma’nın bir sayfası klavyeyi alınca arkadaki tam ekran oyun artık öndeymiş sayılmaz; alt bar yerinde kalır.
+
+## Sözler, canlı duvar kâğıdı, emoji, güncellemeler, oyun paneli: 25 Aralık
+
+- **Şarkı sözleri** (Müzik sayfası): lrclib.net’ten gelir; yalnız şarkı adı ve sanatçı gönderilir, o da sözler görünürken. Süresi dört saniyeden çok farklı kaydın zamanları kullanılmaz, sözler zamansız gösterilir. Bulunanlar önbellekte tutulur. Satıra tıklamak oraya sarar. Ayarlar → Ada’dan söylenen satır adada da görünür.
+- **Canlı duvar kâğıdı** (Duvar kâğıtları → Canlı): `integration/wallpaper`, bir Plasma duvar kâğıdı eklentisidir (`app.prizma.live`); dört sahne ya da video. Oyunda, pilde ve tam ekran/büyütülmüş pencerenin arkasında o ekran için durur. Kapatınca önceki eklenti döner.
+- **Kilit ekranı:** Aynı eklenti saat, hava ve şarkıyı çizer. Parola alanı ve kilit açma KDE’nindir; Prizma yalnız arka planı ve KDE’nin saatini değiştirir.
+- **Alt bar widget’ları:** Sıradaki etkinlik, internet hızı, sıcaklık, işlemci ve güncellemeler. Alt barın boş yerine sağ tık ya da “Widget ekle”.
+- **Ekran görüntüsü** alınca köşede kart çıkar (`ShotCard`); sürüklenir, kopyalanır ya da düzenlenir (`ShotEditor`: ok, çerçeve, kalem, fosforlu, yazı, numara, gizle). Meta+Shift+X alan seçtirir. Düzenlenen resim yeni dosyaya yazılır.
+- **Emoji ve simgeler** (Meta+Shift+E): Plasma’nın Türkçe ve İngilizce sözlükleri; seçilen yazılan yere pano üzerinden yapıştırılır.
+- **Güncellemeler:** `checkupdates` ve varsa paru/yay ile dört saatte bir bakılır. Kurulum Konsole’da, kendi kapsamında çalışır.
+- **Oyun paneli** (Meta+Shift+G): İşlemci, ekran kartı, ses, kayıt, görüntü ve FPS. FPS, KWin’in kendi sayacıdır (ekrana çizilen kare, oyunun ürettiği değil). `nvidia-smi` yalnız sayfa açıkken çalışır.

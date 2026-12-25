@@ -134,6 +134,12 @@ ColumnLayout {
         if (reminder)
             actions.push({ action: "remind", at: reminder.at, value: reminder.text, name: reminder.text,
                 detail: Language.text("Hatırlat: ") + panel.momentText(reminder.at), icon: "timer" })
+        if (["emoji", "simge", "sembol", "symbol", "symbols"].includes(queryText) && panel.emoji)
+            actions.push({ action: "panel", mode: "emoji", name: Language.text("Emoji ve simgeler"), detail: "Meta+Shift+E", icon: "smile" })
+        if (["guncelleme", "guncellemeler", "guncelle", "update", "updates"].includes(queryText) && panel.updates?.available)
+            actions.push({ action: "panel", mode: "updates", name: Language.text("Güncellemeler"), icon: "refresh" })
+        if (["oyun", "oyun paneli", "fps", "game"].includes(queryText) && panel.game)
+            actions.push({ action: "panel", mode: "game", name: Language.text("Oyun paneli"), detail: "Meta+Shift+G", icon: "gamepad" })
         if (["kayit", "kaydet", "ekran kaydi", "record", "screen recording"].includes(queryText))
             actions.push({ action: "panel", mode: "record", name: Language.text("Ekran kaydı"), detail: "Meta+Shift+R", icon: "record" })
         if (["indirilenler", "indirme", "indirmeler", "downloads"].includes(queryText))

@@ -72,7 +72,7 @@ Window {
     readonly property bool inTheWay: hides && Array.from(prizmaLayouts.dockOutputs ?? []).includes(screen.name)
     property bool summoned: false
     readonly property bool occupied: resizing || pressing || dragFrom >= 0 || projectMenu.visible || projectChoices.visible
-        || overflow.visible || quick.visible || readingMenu.visible || preview.visible
+        || overflow.visible || quick.visible || readingMenu.visible || partMenu.visible || preview.visible
     readonly property bool tucked: inTheWay && !summoned && !occupied
     readonly property bool pointed: edge.hovered || fileOver.containsDrag
     onPointedChanged: { summoning.stop(); retreating.stop(); if (pointed) summoning.start(); else retreating.start() }
@@ -106,11 +106,34 @@ Window {
     readonly property int systemRoom: (hiddenParts.includes("sound") ? 0 : 37) + (hiddenParts.includes("battery") ? 0 : 88)
     readonly property bool showsSystem: systemRoom > 0 && spare >= systemRoom
     readonly property bool showsLimits: limitRoom > 0 && spare >= systemRoom + limitRoom
+    // What was asked for by name comes before what is merely nice to have.
+    readonly property var extras: {
+        if (inPresentation) return []
+        const metrics = island.metrics ?? ({})
+        const next = island.nextEvent
+        const wanted = [["updates", 48, (island.updates?.count ?? 0) > 0], ["event", 132, !!next],
+            ["network", 84, (metrics.rxBytesPerSecond ?? -1) >= 0], ["heat", (metrics.gpuTemp ?? -1) >= 0 && (metrics.cpuTemp ?? -1) >= 0 ? 92 : 58, (metrics.cpuTemp ?? -1) >= 0 || (metrics.gpuTemp ?? -1) >= 0],
+            ["load", 62, (metrics.cpu ?? -1) >= 0]]
+        const fits = []
+        let room = systemRoom + limitRoom
+        for (const [part, size, there] of wanted) {
+            if (!there || hiddenParts.includes(part) || spare < room + size) continue
+            room += size
+            fits.push([part, size])
+        }
+        return fits
+    }
+    readonly property int extraRoom: extras.reduce((sum, entry) => sum + entry[1], 0)
+    function showsExtra(part) { return extras.some(entry => entry[0] === part) }
+    function rateText(bytes) {
+        const amount = Math.max(0, bytes)
+        return amount >= 1048576 ? Language.locale().toString(amount / 1048576, "f", amount >= 10485760 ? 0 : 1) + " MB" : Math.round(amount / 1024) + " KB"
+    }
     readonly property bool showsWeather: !hiddenParts.includes("weather") && weather.temperature !== undefined
-        && spare >= systemRoom + limitRoom + 125
+        && spare >= systemRoom + limitRoom + extraRoom + 125
     readonly property bool showsMemory: !hiddenParts.includes("memory") && !inPresentation && (island.memoryPercent ?? -1) >= 0
-        && spare >= systemRoom + limitRoom + (showsWeather ? 125 : 0) + 100
-    readonly property bool showsSong: !hiddenParts.includes("music") && spare >= systemRoom + limitRoom + (showsWeather ? 125 : 0) + (showsMemory ? 100 : 0) + 140
+        && spare >= systemRoom + limitRoom + extraRoom + (showsWeather ? 125 : 0) + 100
+    readonly property bool showsSong: !hiddenParts.includes("music") && spare >= systemRoom + limitRoom + extraRoom + (showsWeather ? 125 : 0) + (showsMemory ? 100 : 0) + 140
     readonly property int entrySlots: Math.max(0, Math.floor((width - 14 - 2 * sideRoom - tailWidth - buttonWidth - leadWidth - groupGap) / buttonStride))
     // Popup.Window was added in Qt 6.8. Older Qt keeps the dock usable by scrolling.
     readonly property bool floatingMenus: typeof overflow.popupType !== "undefined"
@@ -135,7 +158,7 @@ Window {
     property double menuClosedAt: 0
     // The press that closes a menu must not also activate the icon beneath it.
     function dismissingMenu() {
-        return projectMenu.visible || overflow.visible || quick.visible || readingMenu.visible || Date.now() - menuClosedAt < 100
+        return projectMenu.visible || overflow.visible || quick.visible || readingMenu.visible || partMenu.visible || Date.now() - menuClosedAt < 100
     }
     property int dragFrom: -1
     property int dragTo: -1
@@ -216,6 +239,11 @@ Window {
         readingMenu.anchor = anchor
         tipsBlocked = true
         readingMenu.popup(anchor, 0, -readingMenu.implicitHeight - 8)
+    }
+    function openPartMenu(anchor) {
+        if (inPresentation) return
+        tipsBlocked = true
+        partMenu.popup(anchor, 0, -partMenu.implicitHeight - 8)
     }
     function chosenIcon(app) { return island.iconChoices?.["app:" + plainId(app.id)]?.picture || island.packIcon(island.appIconPack ?? "", [app.icon, plainId(app.id)]) || ownIcon(app.icon) }
     function plainId(id) { return String(id ?? "").toLowerCase().replace(/\.desktop$/, "") }
@@ -471,19 +499,32 @@ Window {
             cursorShape: Qt.SizeVerCursor
             property real startSize: 0
             property real startDistance: -1
+            property real lastDistance: 0
+            property int growth: 0
+            property bool grown: false
             function distance(mouse) { return dock.height - mapToItem(null, mouse.x, mouse.y).y }
             onPressed: {
                 startSize = dock.island.dockSize ?? 80
                 startDistance = -1
+                const before = dock.height
                 dock.resizing = true
+                growth = dock.height - before
+                grown = false
                 settling.restart()
             }
             // The first place that counts is the one after the window has taken its working height.
             Timer { id: settling; interval: 70 }
             onPositionChanged: mouse => {
                 if (!pressed || settling.running) return
-                if (startDistance < 0) { startDistance = distance(mouse); return }
-                const size = Math.round(startSize + (distance(mouse) - startDistance) / 46 * 100)
+                const now = distance(mouse)
+                if (startDistance < 0) { startDistance = lastDistance = now; return }
+                // On a busy computer the window grows only now. The pointer then seems to leap by just that much.
+                if (!grown && growth > 8 && Math.abs(lastDistance - now - growth) <= 3) {
+                    grown = true
+                    startDistance += now - lastDistance
+                }
+                lastDistance = now
+                const size = Math.round(startSize + (now - startDistance) / 46 * 100)
                 dock.island.dockSize = Math.max(dock.smallestSize, Math.min(dock.largestSize, size))
             }
             onReleased: dock.resizing = false
@@ -524,6 +565,13 @@ Window {
             color: "#000000"
         }
         HoverHandler { id: trayHover }
+        // The bare ground of the bar offers what could stand on it.
+        MouseArea {
+            objectName: "dockGround"
+            anchors.fill: parent
+            acceptedButtons: Qt.RightButton
+            onPressed: { dock.tipsBlocked = true; Qt.callLater(dock.openPartMenu, clockButton.visible ? clockButton : launcherButton) }
+        }
         // Where the pointer is along the row, for icons to grow around it.
         readonly property bool waving: dock.magnifies && trayHover.hovered && dock.dragFrom < 0
             && !projectMenu.visible && !overflow.visible && !projectChoices.visible && !quick.visible
@@ -898,6 +946,88 @@ Window {
                         }
                     }
                 }
+            }
+        }
+        Reading {
+            objectName: "dockUpdates"
+            part: "updates"
+            visible: dock.showsExtra("updates")
+            tip: Language.text("%1 güncelleme bekliyor").arg(dock.island.updates?.count ?? 0)
+            onClicked: dock.island.toggle("updates", true)
+            contentItem: Row {
+                spacing: dock.px(5)
+                Item { anchors.verticalCenter: parent.verticalCenter; width: dock.px(18); height: width; ReadingIcon { anchors.centerIn: parent; spot: "updates"; name: "refresh" } }
+                ReadingText { anchors.verticalCenter: parent.verticalCenter; text: dock.island.updates?.count ?? 0 }
+            }
+        }
+        Reading {
+            objectName: "dockEvent"
+            part: "event"
+            visible: dock.showsExtra("event")
+            tip: dock.island.nextEvent?.title ?? ""
+            onClicked: dock.island.toggle("calendar")
+            contentItem: Row {
+                spacing: dock.px(6)
+                Item { anchors.verticalCenter: parent.verticalCenter; width: dock.px(18); height: width; ReadingIcon { anchors.centerIn: parent; spot: "event"; name: "calendar" } }
+                Column {
+                    anchors.verticalCenter: parent.verticalCenter
+                    spacing: dock.px(1)
+                    ReadingText { width: Math.min(dock.px(88), implicitWidth); text: dock.island.nextEvent?.title ?? "" }
+                    ReadingText { color: "#a8a5ad"; font { pixelSize: dock.type(10); weight: Font.Normal } text: dock.island.nextEvent ? dock.island.momentText(dock.island.eventStart(dock.island.nextEvent)) : "" }
+                }
+            }
+        }
+        Reading {
+            objectName: "dockNetwork"
+            part: "network"
+            visible: dock.showsExtra("network")
+            tip: Language.text("İndirme %1/sn, yükleme %2/sn").arg(dock.rateText(dock.island.metrics?.rxBytesPerSecond ?? 0)).arg(dock.rateText(dock.island.metrics?.txBytesPerSecond ?? 0))
+            onClicked: dock.island.showMetrics("dock")
+            // Always equally wide, or the whole bar would tremble with every reading.
+            contentItem: Item {
+                implicitWidth: dock.px(66)
+                Column {
+                    anchors.centerIn: parent
+                    width: parent.width
+                    spacing: dock.px(1)
+                    ReadingText { width: parent.width; text: "↓ " + dock.rateText(dock.island.metrics?.rxBytesPerSecond ?? 0) }
+                    ReadingText { width: parent.width; color: "#a8a5ad"; font { pixelSize: dock.type(10); weight: Font.Normal } text: "↑ " + dock.rateText(dock.island.metrics?.txBytesPerSecond ?? 0) }
+                }
+            }
+        }
+        Reading {
+            objectName: "dockHeat"
+            part: "heat"
+            visible: dock.showsExtra("heat")
+            readonly property int cpu: dock.island.metrics?.cpuTemp ?? -1
+            readonly property int gpu: dock.island.metrics?.gpuTemp ?? -1
+            tip: [cpu >= 0 ? Language.text("İşlemci") + " " + cpu + "°" : "", gpu >= 0 ? Language.text("Ekran kartı") + " " + gpu + "°" : ""].filter(Boolean).join(" · ")
+            onClicked: dock.island.showMetrics("dock")
+            contentItem: Row {
+                spacing: dock.px(8)
+                Repeater {
+                    model: [["CPU", dock.island.metrics?.cpuTemp ?? -1], ["GPU", dock.island.metrics?.gpuTemp ?? -1]].filter(row => row[1] >= 0)
+                    Column {
+                        id: degree
+                        required property var modelData
+                        anchors.verticalCenter: parent?.verticalCenter
+                        spacing: dock.px(1)
+                        ReadingText { color: "#a8a5ad"; font { pixelSize: dock.type(9); weight: Font.Medium } text: degree.modelData[0] }
+                        ReadingText { color: degree.modelData[1] >= 90 ? "#ff8a7a" : degree.modelData[1] >= 80 ? "#f2c583" : "#f5f3f1"; text: degree.modelData[1] + "°" }
+                    }
+                }
+            }
+        }
+        Reading {
+            objectName: "dockLoad"
+            part: "load"
+            visible: dock.showsExtra("load")
+            tip: Language.text("İşlemci") + " " + (dock.island.metrics?.cpu ?? 0) + "%"
+            onClicked: dock.island.showMetrics("dock")
+            contentItem: Row {
+                spacing: dock.px(5)
+                Item { anchors.verticalCenter: parent.verticalCenter; width: dock.px(18); height: width; ReadingIcon { anchors.centerIn: parent; spot: "load"; name: "cpu" } }
+                ReadingText { anchors.verticalCenter: parent.verticalCenter; width: dock.px(28); text: (dock.island.metrics?.cpu ?? 0) + "%" }
             }
         }
         Reading {
@@ -1462,7 +1592,38 @@ Window {
             }
         }
         EntryAction { visible: readingMenu.spot !== ""; text: Language.text("İkonu değiştir"); onTriggered: dock.island.openIcons(readingMenu.spot) }
+        EntryAction { objectName: "dockAddReading"; text: Language.text("Widget ekle"); onTriggered: Qt.callLater(dock.openPartMenu, readingMenu.anchor) }
         EntryAction { text: Language.text("Widget’ları düzenle"); onTriggered: dock.island.openSettings(2) }
+    }
+    // Everything the right side can show; the ticked ones are there.
+    Menu {
+        id: partMenu
+        objectName: "dockPartMenu"
+        padding: 5
+        enter: Appear {}
+        Component.onCompleted: if (dock.floatingMenus) partMenu.popupType = Popup.Window
+        onClosed: { dock.menuClosedAt = Date.now(); dock.tipsBlocked = false }
+        background: Rectangle {
+            function popupPlace() { return partMenu.parent.mapToItem(null, 0, -partMenu.implicitHeight - 8) }
+            implicitWidth: 206; color: "#000000"; radius: 11; border.color: "#40ffffff"
+        }
+        Instantiator {
+            model: dock.island.dockCatalog ?? []
+            delegate: EntryAction {
+                id: part
+                required property var modelData
+                readonly property bool shown: !dock.hiddenParts.includes(modelData[0])
+                objectName: "dockTogglePart-" + modelData[0]
+                implicitHeight: 28
+                text: modelData[1]
+                Accessible.checkable: true
+                Accessible.checked: shown
+                SymbolIcon { anchors { right: parent.right; rightMargin: 10; verticalCenter: parent.verticalCenter } width: 13; height: 13; name: "check"; ink: "#a5edc5"; visible: part.shown }
+                onTriggered: dock.island.setDockPart(modelData[0], !shown)
+            }
+            onObjectAdded: (index, object) => partMenu.insertItem(index, object)
+            onObjectRemoved: (index, object) => partMenu.removeItem(object)
+        }
     }
     Menu {
         id: projectMenu

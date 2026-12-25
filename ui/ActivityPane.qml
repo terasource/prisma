@@ -59,6 +59,24 @@ Item {
         anchors.fill: parent
         visible: activity.present
         PanelButton {
+            objectName: "lyricsToggle"
+            z: 2
+            anchors { right: parent.right; top: parent.top; topMargin: -8; rightMargin: 24 }
+            width: 28; height: 28
+            iconOnly: true
+            iconSize: 15
+            symbol: "text"
+            visible: !!activity.panel.lyrics && activity.panel.song
+            opacity: activity.panel.lyricsShown ? 1 : 0.55
+            text: activity.panel.lyricsShown ? Language.text("Sözleri gizle") : Language.text("Sözleri göster")
+            onClicked: activity.panel.lyricsShown = !activity.panel.lyricsShown
+        }
+        LyricsView {
+            anchors { left: parent.left; right: parent.right; top: volume.bottom; bottom: parent.bottom; topMargin: 8 }
+            visible: activity.panel.lyricsShown && activity.panel.song && !!activity.panel.lyrics && height > 40
+            panel: activity.panel
+        }
+        PanelButton {
             objectName: "coverBackdropToggle"
             z: 2
             anchors { right: parent.right; top: parent.top; topMargin: -8; rightMargin: -6 }

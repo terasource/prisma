@@ -22,6 +22,11 @@
 #include "tray_items.h"
 #include "quick_actions.h"
 #include "translator.h"
+#include "lyrics.h"
+#include "emoji_book.h"
+#include "system_updates.h"
+#include "live_wallpaper.h"
+#include "shot_editor.h"
 #include "window_switcher.h"
 #include "panel_performance_scenario.h"
 #include "desktop_feed.h"
@@ -1159,6 +1164,11 @@ int main(int argc, char *argv[])
                         desktopSession && !liveProbe ? QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + QStringLiteral("/icon-packs") : QString());
     Translator translator(desktopSession && !liveProbe);
     WindowSwitcher switcher(desktopSession && !liveProbe && !safeMode);
+    Lyrics lyrics(desktopSession && !liveProbe ? QStandardPaths::writableLocation(QStandardPaths::CacheLocation) + QStringLiteral("/lyrics") : QString());
+    EmojiBook emoji({QStandardPaths::locate(QStandardPaths::GenericDataLocation, QStringLiteral("plasma/emoji/tr.dict")),
+                     QStandardPaths::locate(QStandardPaths::GenericDataLocation, QStringLiteral("plasma/emoji/en.dict"))});
+    SystemUpdates updates(desktopSession && !liveProbe);
+    LiveWallpaper live(desktopSession && !liveProbe && !safeMode);
     NotchOverview overview;
     NotchTools tools;
     WallpaperPalette wallpaper;
@@ -1224,6 +1234,11 @@ int main(int argc, char *argv[])
     engine.rootContext()->setContextProperty("prizmaTray", &tray);
     engine.rootContext()->setContextProperty("prizmaQuick", &quick);
     engine.rootContext()->setContextProperty("prizmaTranslator", &translator);
+    engine.rootContext()->setContextProperty("prizmaLyrics", &lyrics);
+    engine.rootContext()->setContextProperty("prizmaEmoji", &emoji);
+    engine.rootContext()->setContextProperty("prizmaUpdates", &updates);
+    engine.rootContext()->setContextProperty("prizmaLive", desktopSession && !liveProbe && !safeMode ? &live : nullptr);
+    engine.rootContext()->setContextProperty("prizmaShots", nullptr);
     engine.rootContext()->setContextProperty("prizmaSwitcher", desktopSession && !liveProbe && !safeMode ? &switcher : nullptr);
     engine.rootContext()->setContextProperty(QStringLiteral("prizmaChat"), &chat);
     engine.rootContext()->setContextProperty(QStringLiteral("desktop"), &desktop);
@@ -1247,6 +1262,29 @@ int main(int argc, char *argv[])
         return 1;
     }
     desktop.attach(window);
+    if (native && desktopSession && !liveProbe) {
+        engine.rootContext()->setContextProperty("prizmaShots", new ShotEditor(engine, window, interfaceScale, window));
+        // Nobody sees the wallpaper behind a game or a window that fills the display, and on battery it only costs.
+        const auto rest = [&live, &profiles, &session, &game] {
+            QStringList corners;
+            auto hidden = profiles.fullscreenOutputs();
+            if (profiles.coveredOutputs().contains(profiles.maximizedOutput()))
+                hidden.append(profiles.maximizedOutput());
+            for (const auto *screen : QGuiApplication::screens()) {
+                if (hidden.contains(screen->name()))
+                    corners.append(QStringLiteral("%1,%2").arg(screen->geometry().x()).arg(screen->geometry().y()));
+            }
+            const auto readings = session.metrics();
+            const bool battery = readings.value("battery", -1).toInt() >= 0 && !readings.value("charging").toBool()
+                && !readings.value("plugged").toBool() && !readings.value("full").toBool();
+            live.pause(corners, battery || game.active());
+        };
+        QObject::connect(&profiles, &LayoutProfiles::fullscreenChanged, &live, rest);
+        QObject::connect(&profiles, &LayoutProfiles::coveredOutputsChanged, &live, rest);
+        QObject::connect(&profiles, &LayoutProfiles::maximizedOutputChanged, &live, rest);
+        QObject::connect(&session, &PanelSession::metricsChanged, &live, rest);
+        QObject::connect(&game, &GameMode::activeChanged, &live, rest);
+    }
     if (liveProbe) {
         QObject::connect(window, &QWindow::screenChanged, window, [](QScreen *screen) {
             if (screen) std::fprintf(stderr, "Prizma live probe active output: %s\n", qPrintable(screen->name()));
@@ -1304,6 +1342,9 @@ int main(int argc, char *argv[])
             {"prizma-copy-text", QT_TRANSLATE_NOOP("Prizma", "Prizma ekrandaki yazıyı kopyala"), "copyScreenText", Qt::Key_T},
             {"prizma-notes", QT_TRANSLATE_NOOP("Prizma", "Prizma notlar"), "openNotes", Qt::Key_N},
             {"prizma-record", QT_TRANSLATE_NOOP("Prizma", "Prizma ekran kaydı"), "toggleRecording", Qt::Key_R},
+            {"prizma-emoji", QT_TRANSLATE_NOOP("Prizma", "Prizma emoji ve simgeler"), "openEmoji", Qt::Key_E},
+            {"prizma-game", QT_TRANSLATE_NOOP("Prizma", "Prizma oyun paneli"), "openGame", Qt::Key_G},
+            {"prizma-snip", QT_TRANSLATE_NOOP("Prizma", "Prizma alan yakala ve düzenle"), "snip", Qt::Key_X},
             {"prizma-translate", QT_TRANSLATE_NOOP("Prizma", "Prizma seçili metni çevir"), "openTranslate", Qt::Key_D}};
         for (const auto &extra : extras) {
             auto *action = new QAction(QCoreApplication::translate("Prizma", extra.label), &desktop);

@@ -7,7 +7,7 @@ import unittest
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ.setdefault("QT_QUICK_BACKEND", "software")
 
-from PySide6.QtCore import QDateTime, QMetaObject, QObject, QPoint, QPointF, Property, Qt, QTimer, QUrl, Signal, Slot
+from PySide6.QtCore import QDateTime, QMetaObject, QObject, Q_ARG, QPoint, QPointF, Property, Qt, QTimer, QUrl, Signal, Slot
 from PySide6.QtGui import QAccessible, QColor, QGuiApplication, QPixmap
 from PySide6.QtQml import QJSEngine, QJSValue, QQmlApplicationEngine, QQmlComponent
 from PySide6.QtQuick import QQuickImageProvider
@@ -674,6 +674,10 @@ class PanelTest(unittest.TestCase):
                          and child.property("down") is not None), None)
         self.assertIsNotNone(item, name)
         return item
+
+    def capture(self, name):
+        if folder := os.environ.get("PRIZMA_UI_CAPTURES"):
+            self.window.grabWindow().save(f"{folder}/{name}.png")
 
     def click(self, name, old_text=None):
         item = self.find_item(name, old_text)
@@ -2375,6 +2379,203 @@ class PanelTest(unittest.TestCase):
         self.window.openIcons("app:gimp", "GIMP", "gimp")
         self.assertEqual(self.find_item("iconName").property("text"), "GIMP")
         self.assertFalse(self.find_item("iconSymbols").isVisible(), "programs only take pictures")
+
+    def test_lyrics_follow_the_song(self):
+        class Lyrics(QObject):
+            changed = Signal()
+            asked = []
+            lines = Property("QVariantList", lambda self: [{"at": i * 2000, "text": f"Satır {i}"} for i in range(30)], notify=changed)
+            state = Property(str, lambda self: "ready", notify=changed)
+
+            @Slot(str, str, "qlonglong")
+            def want(self, title, artist, duration):
+                self.asked.append((title, artist, duration))
+        lyrics = Lyrics()
+        self.engine.rootContext().setContextProperty("prizmaLyrics", lyrics)
+        self.session.play(title="Yağmurlar", artist="Biri - Topic", brand="youtubemusic", duration=60000, position=9000, canSeek=True,
+                          sampledAt=QDateTime.currentMSecsSinceEpoch())
+        QTest.qWait(50)
+        self.assertEqual(lyrics.asked, [], "nothing is asked while nothing shows it")
+        self.window.setProperty("mode", "activity")
+        QTest.qWait(700)
+        self.assertEqual(lyrics.asked, [("Yağmurlar", "Biri - Topic", 60000)])
+        self.assertEqual(self.window.property("lyricIndex"), 4)
+        self.assertGreater(self.find_item("popoverSurface").height(), 300)
+        QTest.qWait(900)
+        self.assertEqual(self.window.property("lyricLine"), "Satır 5", "the next line arrives by itself")
+        self.capture("lyrics")
+        self.click("lyric6")
+        self.assertEqual(self.session.media_requests[-1], 12000)
+        self.click("lyricsToggle")
+        QTest.qWait(500)
+        self.assertLess(self.find_item("popoverSurface").height(), 220)
+        self.window.setProperty("mode", "")
+        QTest.qWait(400)
+        self.window.setProperty("lyricsInIsland", True)
+        QTest.qWait(400)
+        self.assertTrue(self.find_item("islandTrack").property("text").startswith("Satır"))
+        self.capture("lyricsisland")
+        self.session.play(title="Kedi videosu", artist="Biri", brand="x", app="firefox", duration=20000)
+        QTest.qWait(100)
+        self.assertNotIn("Kedi videosu", [song[0] for song in lyrics.asked], "a clip is no song")
+
+    def test_emoji_page_writes_what_was_chosen(self):
+        class Emoji(QObject):
+            @Slot(str, int, result="QVariantList")
+            def find(self, query, group):
+                rows = [{"text": t, "name": n} for t, n in (("😀", "gülen"), ("😍", "kalp gözlü"), ("🥳", "parti"), ("😎", "havalı"))] * 12
+                return [row for row in rows if query in row["name"]]
+
+        class Clips(QObject):
+            texts = []
+
+            @Slot(str)
+            def insert(self, text):
+                self.texts.append(text)
+        self.keep = Emoji(), Clips()
+        self.engine.rootContext().setContextProperty("prizmaEmoji", self.keep[0])
+        self.engine.rootContext().setContextProperty("prizmaClips", self.keep[1])
+        self.window.setProperty("recentEmoji", [])
+        QMetaObject.invokeMethod(self.window, "openEmoji")
+        QTest.qWait(600)
+        self.assertEqual(self.window.property("mode"), "emoji")
+        self.capture("emoji")
+        for key in (Qt.Key_K, Qt.Key_A, Qt.Key_L, Qt.Key_P):
+            QTest.keyClick(self.window, key)
+        QTest.qWait(80)
+        QTest.keyClick(self.window, Qt.Key_Return)
+        self.assertEqual(self.keep[1].texts, ["😍"])
+        self.assertEqual(self.window.property("mode"), "")
+        self.assertEqual(self.window.property("recentEmoji").toVariant(), ["😍"])
+
+    def test_updates_page_and_game_panel(self):
+        class Updates(QObject):
+            changed = Signal()
+            calls = []
+            available = Property(bool, lambda self: True, constant=True)
+            busy = Property(bool, lambda self: False, notify=changed)
+            failed = Property(bool, lambda self: False, notify=changed)
+            restartNeeded = Property(bool, lambda self: True, notify=changed)
+            checkedAt = Property("qlonglong", lambda self: 5, notify=changed)
+            count = Property(int, lambda self: 2, notify=changed)
+            packages = Property("QVariantList", lambda self: [{"name": "linux-cachyos", "from": "7.4.0-1", "to": "7.4.1-1", "aur": False},
+                                                              {"name": "brave-bin", "from": "1.80", "to": "1.81", "aur": True}], notify=changed)
+
+            @Slot(bool)
+            def check(self, force):
+                self.calls.append(force)
+
+            @Slot(result=bool)
+            def upgrade(self):
+                self.calls.append("upgrade")
+                return True
+
+        class Game(QObject):
+            changed = Signal()
+            held = []
+            fps = False
+            look = False
+            active = Property(bool, lambda self: False, notify=changed)
+            manual = Property(bool, lambda self: False, notify=changed)
+            graphics = Property("QVariantMap", lambda self: {"use": 88, "temperature": 71, "memory": 5120, "memoryTotal": 8188}, notify=changed)
+
+            def set_fps(self, value):
+                self.fps = value
+                self.changed.emit()
+            showsFps = Property(bool, lambda self: self.fps, set_fps, notify=changed)
+            watching = Property(bool, lambda self: self.look, lambda self, value: setattr(self, "look", value), notify=changed)
+
+            @Slot(bool)
+            def hold(self, held):
+                self.held.append(held)
+        updates, game = self.keep = Updates(), Game()
+        self.engine.rootContext().setContextProperty("prizmaUpdates", updates)
+        self.engine.rootContext().setContextProperty("prizmaGame", game)
+        self.window.setProperty("mode", "updates")
+        QTest.qWait(600)
+        self.capture("updates")
+        self.assertEqual(updates.calls, [False])
+        self.click("updatesInstall")
+        self.assertEqual(updates.calls, [False, "upgrade"])
+        self.window.setProperty("mode", "game")
+        QTest.qWait(600)
+        self.capture("game")
+        self.assertEqual((game.held, game.look), ([True], True))
+        self.click("gameFps")
+        self.assertTrue(game.fps)
+        self.window.setProperty("mode", "")
+        QTest.qWait(600)
+        self.assertEqual((game.held, game.look), ([True, False], False), "the card is left alone once the page is closed")
+
+    def test_dock_widgets_can_be_added(self):
+        self.session.readings = dict(self.session.readings, cpuTemp=67, gpuTemp=52, rxBytesPerSecond=1572864, txBytesPerSecond=2048)
+        self.session.metricsChanged.emit()
+        dock = self.dock_window()
+        dock.show()
+        QTest.qWait(150)
+
+        def shown(name):
+            return dock.findChild(QObject, name).property("visible")
+        self.window.setProperty("dockAddedParts", "")
+        self.assertFalse(shown("dockNetwork") or shown("dockHeat") or shown("dockLoad"))
+        for part in ("network", "heat", "load"):
+            QMetaObject.invokeMethod(self.window, "setDockPart", Q_ARG("QVariant", part), Q_ARG("QVariant", True))
+        QTest.qWait(150)
+        dock.setProperty("availableWidth", 1200)
+        QTest.qWait(150)
+        self.assertTrue(shown("dockNetwork") and shown("dockHeat") and shown("dockLoad"))
+        if folder := os.environ.get("PRIZMA_UI_CAPTURES"):
+            QTest.qWait(500)
+            dock.grabWindow().save(f"{folder}/dockwidgets.png")
+        QMetaObject.invokeMethod(self.window, "setDockPart", Q_ARG("QVariant", "heat"), Q_ARG("QVariant", False))
+        QTest.qWait(80)
+        self.assertFalse(shown("dockHeat"))
+        self.assertTrue(shown("dockNetwork"))
+        self.assertEqual(self.window.property("dockHiddenParts"), "", "added ones are kept apart from removed ones")
+        dock.close()
+
+    def test_live_wallpapers_and_the_lock_screen(self):
+        class Live(QObject):
+            changed = Signal()
+            failed = Signal()
+            calls = []
+            worn = ""
+            face = False
+            scene = Property(str, lambda self: self.worn, notify=changed)
+            video = Property(QUrl, lambda self: QUrl(), notify=changed)
+
+            def set_face(self, value):
+                self.face = value
+                self.changed.emit()
+            lockFace = Property(bool, lambda self: self.face, set_face, notify=changed)
+
+            @Slot(str)
+            def apply(self, scene):
+                self.worn = scene
+                self.changed.emit()
+
+            @Slot()
+            def remove(self):
+                self.worn = ""
+                self.changed.emit()
+
+            @Slot(str, bool)
+            def setWeather(self, text, english):
+                self.calls.append(text)
+        live = self.keep = Live()
+        self.engine.rootContext().setContextProperty("prizmaLive", live)
+        self.window.setProperty("mode", "wallpapers")
+        QTest.qWait(600)
+        self.click("wallpaperLive")
+        QTest.qWait(300)
+        self.click("liveScene-waves")
+        self.assertEqual(live.worn, "waves")
+        self.click("lockFaceChoice")
+        self.assertTrue(live.face)
+        QTest.qWait(150)
+        self.capture("live")
+        self.click("liveOff")
+        self.assertEqual(live.worn, "")
 
     def test_quick_card_above_the_dock(self):
         class Tray(QObject):

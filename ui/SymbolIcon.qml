@@ -99,6 +99,42 @@ Canvas {
             ctx.closePath()
             ctx.stroke()
             break
+        case "smile":
+            circle(12, 12, 8.5)
+            line(9, 9.2, 9, 10.4)
+            line(15, 9.2, 15, 10.4)
+            ctx.beginPath()
+            ctx.arc(12, 12.6, 4.4, 0.15 * Math.PI, 0.85 * Math.PI)
+            ctx.stroke()
+            break
+        case "arrow":
+            line(5, 19, 18.5, 5.5)
+            line(9.5, 5.2, 18.8, 5.2, 18.8, 14.5)
+            break
+        case "box":
+            line(4.5, 6.5, 19.5, 6.5, 19.5, 17.5, 4.5, 17.5, 4.5, 6.5)
+            break
+        case "marker":
+            line(4, 20, 13, 20)
+            line(8, 15.5, 16, 5, 19.5, 8, 11, 17.5, 7, 17.8, 8, 15.5)
+            break
+        case "blur":
+            ctx.fillStyle = ink
+            for (const [x, y] of [[4, 4], [12, 4], [8, 8], [16, 8], [4, 12], [12, 12], [8, 16], [16, 16]]) ctx.fillRect(x, y, 4, 4)
+            break
+        case "number":
+            circle(12, 12, 8.5)
+            line(10, 9.4, 12.4, 7.8, 12.4, 16.2)
+            break
+        case "undo":
+            line(8.5, 5, 4.5, 9, 8.5, 13)
+            ctx.beginPath()
+            ctx.moveTo(5, 9)
+            ctx.lineTo(14, 9)
+            ctx.bezierCurveTo(21.5, 9, 21.5, 18.5, 14, 18.5)
+            ctx.lineTo(9, 18.5)
+            ctx.stroke()
+            break
         case "rewind":
             solid(11, 6.5, 11, 17.5, 3, 12)
             solid(20.5, 6.5, 20.5, 17.5, 12.5, 12)
