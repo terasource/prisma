@@ -29,6 +29,7 @@
 #include "game_mode.h"
 #include "icon_shape.h"
 #include "day_log.h"
+#include "battery_info.h"
 
 #include <sessionmanagement.h>
 #include <QDBusConnection>
@@ -1054,6 +1055,7 @@ int main(int argc, char *argv[])
     FileSearch files(rendering ? QString() : QDir::homePath());
     ExchangeRates rates(desktopSession && !liveProbe);
     GameMode game(desktopSession && !liveProbe);
+    BatteryInfo battery(desktopSession && !liveProbe);
     QObject::connect(&profiles, &LayoutProfiles::fullscreenChanged, &game, [&] { game.setFullscreenApp(profiles.fullscreenApp()); });
     const bool logging = desktopSession && !liveProbe;
     DayLog day(logging ? QDir(QStandardPaths::writableLocation(QStandardPaths::AppDataLocation)).filePath(QStringLiteral("day.json")) : QString(),
@@ -1090,6 +1092,7 @@ int main(int argc, char *argv[])
     engine.rootContext()->setContextProperty("prizmaRates", &rates);
     engine.rootContext()->setContextProperty("prizmaGame", &game);
     engine.rootContext()->setContextProperty("prizmaDay", &day);
+    engine.rootContext()->setContextProperty("prizmaBattery", &battery);
     engine.rootContext()->setContextProperty("prizmaApprovals", &approvals);
     engine.rootContext()->setContextProperty(QStringLiteral("prizmaChat"), &chat);
     engine.rootContext()->setContextProperty(QStringLiteral("desktop"), &desktop);

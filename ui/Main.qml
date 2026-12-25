@@ -103,7 +103,7 @@ Window {
         preferences.presentationWidgets = enabled ? current.concat([key]) : current
     }
     function allowedInPresentation(page) {
-        return ["", "controls", "mixer", "tools", "appearance", "widgets"].includes(page)
+        return ["", "controls", "mixer", "battery", "tools", "appearance", "widgets"].includes(page)
     }
     onPresentationModeChanged: {
         if (presentationMode && !allowedInPresentation(mode))
@@ -574,11 +574,26 @@ Window {
         ? [session.media.title, session.media.artist].filter(Boolean).join(" · ") : ""
     readonly property string mediaSource: ({ youtube: "YouTube", youtubemusic: "YouTube Music", twitch: "Twitch", soundcloud: "SoundCloud",
         netflix: "Netflix" })[session.media?.brand] ?? desktop.windowApp?.("", session.media?.app ?? "")?.name ?? session.media?.player ?? ""
+    // The card is for songs. Clips on X, films and the like play without it.
+    function isMusic(media) {
+        const app = ((media.app ?? "") + " " + (media.player ?? "")).toLowerCase()
+        if (["youtubemusic", "soundcloud"].includes(media.brand)) return true
+        if (/mpv|vlc|haruna|dragon|smplayer|celluloid|totem|kodi|stremio|jellyfin|plex/.test(app)) return false
+        if (!/chrom|firefox|librewolf|brave|vivaldi|opera|edge|zen|browser/.test(app) && !media.brand) return true
+        if (/open\.spotify|deezer|tidal|music\.apple/.test(media.address ?? "")) return true
+        // On YouTube only what calls itself a song.
+        return media.brand === "youtube" && media.duration >= 60000
+            && (/ - Topic$|VEVO$/i.test(media.artist ?? "")
+                || /\b(?:official (?:music |lyric )?video|official audio|lyrics?|music video|klip|müzik video|şarkı sözleri)\b/i.test(media.title ?? ""))
+    }
     property string lastTrack: ""
     readonly property double startedAt: Date.now()
     onTrackChanged: {
         if (!track) return
         // What was already playing when the panel started is no news, nor is a track resumed after a pause.
+        // Asked here, not through a binding: that one may still describe the previous track. A clip in between
+        // is not remembered either, so the song that goes on after it is no news.
+        if (!isMusic(session.media ?? {})) return
         if (track !== lastTrack && (lastTrack || Date.now() - startedAt > 8000) && mode !== "activity")
             flash("disc", track, -1, "", 6000, { target: "music", brand: session.media.brand ?? "", app: session.media.app ?? "" })
         lastTrack = track
@@ -650,7 +665,7 @@ Window {
         activity: [368, mediaProgress >= 0 ? 412 : 384], approval: [420, 268], clipboard: [420, 430], controls: [396, 416],
         calendar: [336, 360], appearance: [438, 545], rules: [385, 274], profiles: [374, 314],
         sessions: [396, 370], widgets: [384, 283],
-        sites: [414, 310], chat: [422, 395], studio: [440, 405], overview: [388, 382], day: [388, 400], mixer: [388, 420], tools: [425, 387], wallpapers: [422, 385],
+        sites: [414, 310], chat: [422, 395], studio: [440, 405], overview: [388, 382], day: [388, 400], mixer: [388, 420], battery: [388, 392], tools: [425, 387], wallpapers: [422, 385],
         metrics: [360, 400],
         // The list keeps room for at least four rows whatever stands above it.
         tokens: [400, 118 + (promptActivity ? 58 : 0)
@@ -1045,9 +1060,9 @@ Window {
         property string displayMode: ""
         property real reveal: opened ? 1 : 0
         readonly property bool hasNotchNavigation: ["overview", "activity", "sessions", "tools", "controls",
-            "calendar", "wallpapers", "chat", "studio", "sites", "day", "mixer"].includes(displayMode)
+            "calendar", "wallpapers", "chat", "studio", "sites", "day", "mixer", "battery"].includes(displayMode)
         readonly property bool inIsland: ["approval", "clipboard"].includes(displayMode) || hasNotchNavigation && (shell.notchTabSelected
-            || ["activity", "sessions", "overview", "tools", "wallpapers", "chat", "studio", "sites", "day", "mixer"].includes(displayMode))
+            || ["activity", "sessions", "overview", "tools", "wallpapers", "chat", "studio", "sites", "day", "mixer", "battery"].includes(displayMode))
         readonly property real pageWidth: Math.min((shell.paneSizes[displayMode]?.[0] ?? 0) + 44, shell.width - 16)
         readonly property real pageHeight: Math.min(shell.paneSizes[displayMode]?.[1] ?? 0,
             Math.max(0, shell.height - rail.y - rail.height - 23))
@@ -1149,6 +1164,7 @@ Window {
                 case "overview": return overviewPane
                 case "day": return dayPane
                 case "mixer": return mixerPane
+                case "battery": return batteryPane
                 case "tools": return toolsPane
                 case "wallpapers": return wallpapersPane
                 case "widgets": return widgetsPane
@@ -1177,6 +1193,7 @@ Window {
         Component { id: studioPane; DeviceStudioPane { panel: shell } }
         Component { id: sitesPane; SitesPane { panel: shell } }
         Component { id: chatPane; IslandChatPane { panel: shell } }
+        Component { id: batteryPane; BatteryPane { panel: shell } }
         Component { id: mixerPane; MixerPane { panel: shell } }
         Component { id: dayPane; DayPane { panel: shell } }
         Component { id: overviewPane; NotchOverviewPane { panel: shell } }
@@ -1506,7 +1523,7 @@ Window {
                 padding: 0
                 hoverEnabled: true
                 background: null
-                onClicked: shell.showMetrics("battery")
+                onClicked: shell.toggle("battery", true)
                 HoverHandler { cursorShape: Qt.PointingHandCursor }
 
                 contentItem: Item {

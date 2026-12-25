@@ -486,7 +486,7 @@ void PanelSession::refreshMedia()
                     batch->players.insert(service, {
                         {QStringLiteral("available"), true},
                         {QStringLiteral("player"), service.section(u'.', 3, 3)},
-                        {"brand", brand}, {"app", m_playerApps.value(service)},
+                        {"address", address.left(300)}, {"brand", brand}, {"app", m_playerApps.value(service)},
                         {QStringLiteral("title"), mediaLine(metadata.value(QStringLiteral("xesam:title")).toString())},
                         {QStringLiteral("artist"), mediaLine(metadata.value(QStringLiteral("xesam:artist")).toStringList().join(QStringLiteral(", ")))},
                         {QStringLiteral("album"), mediaLine(metadata.value(QStringLiteral("xesam:album")).toString())},

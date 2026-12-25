@@ -274,3 +274,10 @@ Temiz derlemede 11 CTest, 28 JavaScript, 43 Qt arayüz ve 6 Python testi (88 top
 - **Ses karıştırıcısı:** Dock’taki ses simgesi ya da Hızlı ayarlar’dan açılır. Ses çıkaran her uygulama tek satırdır (birden çok akışı birlikte ayarlanır), genel ses ve çıkış aygıtı da buradadır. Kaynak `pactl`’dir; diğer uygulamaların değişiklikleri yalnız sayfa açıkken anında izlenir.
 - **Tam ekran:** Oyun yalnız odaktayken dock ve ada çekilir; başka pencereye, diğer ekrana ya da masaüstüne geçince dönerler. Video (tarayıcı, oynatıcı) ise üstü kapanana dek tam ekran sayılır. KWin odağı sıralamadan önce bildirdiği için her değişim 120 ms sonra yeniden okunur; masaüstünün gösterildiği KWin’in D-Bus sinyalinden öğrenilir. Dock ve üst çubuk KWin’e `dock` adıyla tanıtılır; yoksa “masaüstünü göster” onları da gizler ve dönüşleri masaüstünü kapatır. `tests/kwin_fullscreen_smoke.py` bu geçişleri art arda sınar.
 - Siyah yüzeylerde içeriden renkli ışık yoktur; **Cam şeffaflığı** düşük değerlerde neredeyse opaktır, etkisi yükseldikçe artar.
+
+## Pil, resimli pano, Android oyunları: 25 Aralık
+
+- Dock’ta ses ve pil ayrı düğmelerdir. **Pil** sayfası UPower’dan kalan süreyi, tüketimi ve sağlığı okur (yalnız açıkken), güç modunu değiştirir ve donanım destekliyorsa şarjı sınırlar.
+- **Pano** resimleri de gösterir. Klipper’ın `~/.local/share/klipper` geçmişi yalnız okunur; veri yolu listesindeki resim sayısı ile dosyalar uyuşmazsa resimler gösterilmez.
+- **Oyun modu** tam ekran Waydroid uygulamalarını oyun sayar; sistem, sohbet ve video uygulamaları hariçtir.
+- Şarkı kartı yalnız müzikte çıkar: müzik uygulamaları, müzik siteleri ve YouTube’da kendini şarkı olarak tanıtan videolar.

@@ -1420,6 +1420,47 @@ class PanelTest(unittest.TestCase):
             self.window.setProperty("dockLimitSource", "")
             dock.deleteLater()
 
+    def test_track_card_is_for_songs_only(self):
+        def is_music(**media):
+            return self.window.isMusic(media)
+        self.assertTrue(is_music(app="spotify", player="spotify"))
+        self.assertTrue(is_music(app="google-chrome", brand="youtubemusic"))
+        self.assertTrue(is_music(app="google-chrome", brand="youtube", artist="Gripin - Topic", title="x", duration=200000))
+        self.assertFalse(is_music(app="google-chrome", player="chromium", title="post", duration=19000))
+        self.assertFalse(is_music(app="google-chrome", brand="youtube", title="Unity dersleri", duration=900000))
+        self.assertFalse(is_music(app="org.kde.haruna", player="haruna"))
+        self.session.play(app="google-chrome", player="chromium", title="kısa video", duration=19000, position=0)
+        QTest.qWait(120)
+        self.assertIsNone(self.window.property("flashed"))
+
+    def test_battery_page_limits_charging(self):
+        class Battery(QObject):
+            changed = Signal()
+            failed = Signal(str)
+            limited = None
+            opened = False
+            state = Property("QVariantMap", lambda _: {"state": "discharging", "percent": 61, "watts": 14.2, "seconds": 7260, "health": 73,
+                "full": 65.9, "design": 90.0, "limitable": True, "limited": False, "limit": 80}, notify=changed)
+            watching = Property(bool, lambda self: self.opened, lambda self, value: setattr(self, "opened", value))
+
+            @Slot(bool)
+            def limitCharge(self, value):
+                self.limited = value
+        battery = Battery()
+        self.engine.rootContext().setContextProperty("prizmaBattery", battery)
+        self.window.setProperty("mode", "battery")
+        QTest.qWait(450)
+        self.assertTrue(battery.opened)
+        self.assertEqual(self.find_item("batteryState").property("text"), "Yaklaşık 2 sa 1 dk yeter")
+        self.click("batteryLimit")
+        self.assertTrue(battery.limited)
+        self.assertFalse(self.find_item("batteryLimit").property("checked"), "shows what is set, not what was asked")
+        if folder := os.environ.get("PRIZMA_UI_CAPTURES"):
+            self.window.grabWindow().save(f"{folder}/battery.png")
+        self.window.setProperty("mode", "")
+        QTest.qWait(400)
+        self.assertFalse(battery.opened)
+
     def test_mixer_sets_and_mutes_each_program(self):
         studio = StudioBoundary()
         studio.state = {"apps": [], "streams": [], "outputs": [{"name": "a", "label": "Hoparlör"}, {"name": "b", "label": "Kulaklık"}], "output": "a",
@@ -1598,12 +1639,14 @@ class PanelTest(unittest.TestCase):
             limits.limitsChanged.emit()
             QTest.qWait(200)
             self.assertEqual(item("dockPlanLeft").property("text"), "4% kaldı", "what is left, not what is used")
-            for name in ("dockLimits", "dockSystem", "dockSong", "dockClock"):
+            for name in ("dockLimits", "dockSound", "dockBattery", "dockSong", "dockClock"):
                 self.assertTrue(item(name).isVisible(), name)
             tray = item("dockTray")
             edge = item("dockClock")
             self.assertLess(edge.mapToScene(QPointF(edge.width(), 0)).x(), tray.x() + tray.width())
-            QTest.mouseClick(dock, Qt.LeftButton, Qt.NoModifier, center(item("dockSystem")))
+            QTest.mouseClick(dock, Qt.LeftButton, Qt.NoModifier, center(item("dockBattery")))
+            self.assertEqual(self.window.property("mode"), "battery")
+            QTest.mouseClick(dock, Qt.LeftButton, Qt.NoModifier, center(item("dockSound")))
             self.assertEqual(self.window.property("mode"), "mixer")
             tall = dock.property("reservedHeight")
             self.window.setProperty("dockSize", 70)
@@ -1617,7 +1660,7 @@ class PanelTest(unittest.TestCase):
             self.window.setProperty("dockSize", 100)
             dock.setProperty("availableWidth", 420)
             QTest.qWait(100)
-            self.assertFalse(item("dockSystem").isVisible(), "icons come before readings")
+            self.assertFalse(item("dockSound").isVisible(), "icons come before readings")
             dock.setProperty("availableWidth", 1500)
             QTest.qWait(100)
             wide = dock.width()
@@ -1923,8 +1966,8 @@ class PanelTest(unittest.TestCase):
         self.session.metricsChanged.emit()
         self.assertEqual(self.find_item("cpuReading").property("value"), 39)
         self.click("batteryButton")
-        self.assertEqual(self.window.property("mode"), "metrics")
-        self.assertEqual(self.find_item("batteryDetail").property("value"), 76)
+        self.assertEqual(self.window.property("mode"), "battery")
+        self.assertEqual(self.find_item("batteryPercent").property("text"), "76%")
 
         self.window.setWidth(460)
         QTest.qWait(90)
@@ -1933,6 +1976,8 @@ class PanelTest(unittest.TestCase):
         self.click("controlsButton")
         self.click("metricsFromControls")
         self.assertEqual(self.window.property("mode"), "metrics")
+        QTest.qWait(300)
+        self.assertEqual(self.find_item("batteryDetail").property("value"), 76)
 
     def test_media_play_pause_sends_command_to_active_player(self):
         self.click("activityButton")

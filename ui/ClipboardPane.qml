@@ -11,6 +11,7 @@ ColumnLayout {
     readonly property var entries: Array.from(source?.entries ?? []).filter(entry => {
         const wanted = filter.text.trim().toLocaleLowerCase()
         return !wanted || entry.text.toLocaleLowerCase().includes(wanted)
+            || entry.kind === "image" && Language.text("Resim").toLocaleLowerCase().startsWith(wanted)
     })
     spacing: 8
     Component.onCompleted: source?.refresh()
@@ -66,18 +67,37 @@ ColumnLayout {
             required property int index
             objectName: "clipboardRow" + index
             width: ListView.view.width - 8
-            height: 44
+            readonly property bool picture: modelData.kind === "image"
+            height: picture ? 74 : 44
             padding: 8
             hoverEnabled: true
             focusPolicy: Qt.NoFocus
             highlighted: ListView.isCurrentItem
-            Accessible.name: modelData.title
+            Accessible.name: modelData.title || Language.text("Resim")
             onHoveredChanged: if (hovered) list.currentIndex = index
             onClicked: page.use(modelData, true)
             background: PanelCard { radius: 9; hovered: row.highlighted; pressed: row.down }
             contentItem: RowLayout {
                 spacing: 9
+                Rectangle {
+                    visible: row.picture
+                    Layout.preferredWidth: 92
+                    Layout.preferredHeight: 58
+                    radius: 6
+                    color: "#12ffffff"
+                    Image {
+                        objectName: "clipboardPicture"
+                        anchors.fill: parent
+                        anchors.margins: 2
+                        asynchronous: true
+                        cache: false
+                        fillMode: Image.PreserveAspectFit
+                        sourceSize: Qt.size(276, 174)
+                        source: row.picture ? "file://" + row.modelData.path : ""
+                    }
+                }
                 IconBadge {
+                    visible: !row.picture
                     implicitWidth: 26
                     implicitHeight: 26
                     symbol: ({ link: "link", path: "folder", code: "terminal", color: "appearance" })[row.modelData.kind] ?? "text"
@@ -88,15 +108,15 @@ ColumnLayout {
                     spacing: 1
                     Text {
                         Layout.fillWidth: true
-                        text: row.modelData.title
+                        text: row.modelData.title || Language.text("Resim")
                         textFormat: Text.PlainText
                         elide: Text.ElideRight
                         color: page.panel.ink
                         font { family: row.modelData.kind === "code" ? "monospace" : page.panel.typeface; pixelSize: 12 }
                     }
                     Text {
-                        visible: row.modelData.lines > 1
-                        text: Language.text("%1 satır").arg(row.modelData.lines)
+                        visible: row.picture || row.modelData.lines > 1
+                        text: row.picture ? row.modelData.width + " × " + row.modelData.height : Language.text("%1 satır").arg(row.modelData.lines)
                         color: page.panel.muted
                         font { family: page.panel.typeface; pixelSize: 9 }
                     }

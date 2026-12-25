@@ -637,6 +637,21 @@ const english = {
     "Yerel": "Local",
     "Projeye göre": "By project",
     "Gizle": "Hide",
+    "Dolmasına %1": "%1 until full",
+    "Şarj oluyor": "Charging",
+    "Yaklaşık %1 yeter": "About %1 left",
+    "Pilden çalışıyor": "On battery",
+    "Dolu, prize takılı": "Full, plugged in",
+    "Prize takılı, şarj olmuyor": "Plugged in, not charging",
+    "şarj gücü": "charging",
+    "tüketim": "in use",
+    "pil sağlığı": "health",
+    "yeniyken %1": "new: %1",
+    "kapasite": "capacity",
+    "%%1 dolunca dur": "Stop at %1%",
+    "Şarjı sınırla": "Limit charging",
+    "Hep prizdeysen pilin daha yavaş yaşlanır.": "Slows the battery's ageing if you are always plugged in.",
+    "Resim": "Picture",
     "Dil": "Language"
 }
 

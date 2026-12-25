@@ -49,6 +49,13 @@ bool GameMode::isGame(const QString &app, const QStringList &categories)
     // Launchers carry the same category as the games they start.
     static const QRegularExpression launcher(QStringLiteral("^(?:steam|net\\.lutris\\.lutris|lutris|heroic|com\\.heroicgameslauncher\\.hgl|bottles)$"),
         QRegularExpression::CaseInsensitiveOption);
+    // Android programs carry no category. One that fills the screen is a game unless it is a system, chat or video program.
+    static const QRegularExpression android(QStringLiteral("^waydroid\\."), QRegularExpression::CaseInsensitiveOption);
+    static const QRegularExpression notGame(QStringLiteral("^waydroid\\.(?:com\\.android\\.|org\\.lineageos\\.|com\\.google\\.)|youtube|netflix|"
+        "twitch|disney|primevideo|spotify|instagram|tiktok|musically|whatsapp|telegram|discord|browser|chrome|firefox|gallery|camera"),
+        QRegularExpression::CaseInsensitiveOption);
+    if (android.match(app).hasMatch())
+        return !notGame.match(app).hasMatch();
     return !app.isEmpty() && !launcher.match(app).hasMatch() && (known.match(app).hasMatch() || categories.contains(QStringLiteral("Game")));
 }
 

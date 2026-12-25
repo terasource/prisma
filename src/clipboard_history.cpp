@@ -1,8 +1,13 @@
 #include "clipboard_history.h"
+#include "clip_images.h"
 
 #include "qwayland-fake-input.h"
 
+#include <KSystemClipboard>
 #include <QColor>
+#include <QFile>
+#include <QMimeData>
+#include <QStandardPaths>
 #include <QDBusConnection>
 #include <QDBusMessage>
 #include <QDBusPendingCallWatcher>
@@ -11,6 +16,8 @@
 #include <QTimer>
 #include <QUrl>
 #include <QtWaylandClient/QWaylandClientExtension>
+
+#include <algorithm>
 
 class PasteKeys final : public QWaylandClientExtensionTemplate<PasteKeys>, public QtWayland::org_kde_kwin_fake_input
 {
@@ -86,10 +93,28 @@ void ClipboardHistory::refresh()
         m_entries.clear();
         m_available = !reply.isError();
         const auto items = reply.isError() ? QStringList() : reply.value();
+        const auto picture = [](const QString &text) { return text.startsWith(QChar(0x25A8)); };
+        const auto pictures = std::count_if(items.cbegin(), items.cend(), picture);
+        // Klipper's bus shows a picture only as a placeholder; the file is in its stored history, in the same order.
+        const auto images = pictures ? klipperImages(QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation)
+                                                     + QStringLiteral("/klipper"), int(pictures)) : QVariantList();
+        int shown = 0;
         for (int i = 0; i < items.size() && m_entries.size() < most; ++i) {
             const auto &text = items.at(i);
-            // Klipper describes pictures with a placeholder that cannot be put back as text.
-            if (text.trimmed().isEmpty() || text.startsWith(QChar(0x25A8)))
+            if (picture(text)) {
+                if (images.size() == pictures) {
+                    auto image = images.at(shown).toMap();
+                    image.insert("index", i);
+                    image.insert("kind", "image");
+                    image.insert("text", image.value("name"));
+                    image.insert("title", image.value("name"));
+                    image.insert("lines", 1);
+                    m_entries.append(image);
+                }
+                ++shown;
+                continue;
+            }
+            if (text.trimmed().isEmpty())
                 continue;
             auto entry = describe(text);
             entry.insert("index", i);
@@ -123,7 +148,16 @@ void ClipboardHistory::choose(int index, bool paste)
         const auto entry = value.toMap();
         if (entry.value("index").toInt() != index)
             continue;
-        copy(entry.value("text").toString());
+        if (entry.value("kind").toString() == u"image") {
+            QFile file(entry.value("path").toString());
+            if (!m_live || !file.open(QIODevice::ReadOnly))
+                return;
+            auto *data = new QMimeData;
+            data->setData(QStringLiteral("image/png"), file.readAll());
+            KSystemClipboard::instance()->setMimeData(data, QClipboard::Clipboard);
+        } else {
+            copy(entry.value("text").toString());
+        }
         if (paste && m_live) {
             if (!m_keys)
                 m_keys = std::make_unique<PasteKeys>();

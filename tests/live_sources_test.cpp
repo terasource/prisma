@@ -1,3 +1,10 @@
+#include "clip_images.h"
+#include "battery_info.h"
+#include <QImage>
+#include <QSqlDatabase>
+#include <QSqlQuery>
+#include <QTemporaryDir>
+#include <QDir>
 #include <QDBusObjectPath>
 #include "approvals.h"
 #include "cover_art.h"
@@ -111,6 +118,32 @@ int main(int argc, char *argv[])
     check(!CoverArt::vividTone(gray).isValid(), "a grey cover has no tone");
 
     check(mediaLine(QStringLiteral(" bir\n\niki\tüç ")) == QStringLiteral("bir iki üç") && mediaLine(QString(5000, u'a')).size() == 200, "a post used as a title becomes one line");
+    {
+        check(GameMode::isGame("waydroid.com.burstgame.ymhx.gp", {"X-WayDroid-App"}) && !GameMode::isGame("waydroid.com.android.gallery3d", {})
+              && !GameMode::isGame("waydroid.com.google.android.youtube", {}) && !GameMode::isGame("waydroid.com.instagram.android", {}), "Android games");
+        const auto battery = BatteryInfo::describe({{"State", 2u}, {"Percentage", 61.6}, {"EnergyRate", 14.2}, {"TimeToEmpty", qint64(7200)},
+            {"EnergyFull", 65.9}, {"EnergyFullDesign", 90.0}, {"ChargeThresholdSupported", true}, {"ChargeEndThreshold", 80u}});
+        check(battery.value("state").toString() == u"discharging" && battery.value("percent") == 62 && battery.value("health") == 73
+              && battery.value("seconds") == 7200 && battery.value("limitable").toBool() && !battery.value("limited").toBool(), "battery details");
+        QTemporaryDir folder;
+        QDir(folder.path()).mkpath("data/entry-0001");
+        QImage picture(30, 20, QImage::Format_RGB32);
+        picture.fill(Qt::red);
+        picture.save(folder.filePath("data/entry-0001/image-0001"), "PNG");
+        {
+            auto store = QSqlDatabase::addDatabase("QSQLITE", "fixture");
+            store.setDatabaseName(folder.filePath("history3.sqlite"));
+            store.open();
+            QSqlQuery query(store);
+            query.exec("CREATE TABLE main (uuid, added_time, last_used_time, mimetypes, text, starred)");
+            query.exec("CREATE TABLE aux (uuid, mimetype, data_uuid)");
+            query.exec("INSERT INTO main VALUES ('entry-0001', 1, NULL, 'image/png', '', 0), ('../../../etc', 2, NULL, 'image/png', '', 0)");
+            query.exec("INSERT INTO aux VALUES ('entry-0001', 'image/png', 'image-0001'), ('../../../etc', 'image/png', 'passwd-01')");
+        }
+        QSqlDatabase::removeDatabase("fixture");
+        const auto images = klipperImages(folder.path(), 5);
+        check(images.size() == 1 && images.first().toMap().value("width") == 30 && klipperImages("/nonexistent", 5).isEmpty(), "clipboard pictures");
+    }
     check(mediaTrackPath(QStringLiteral("/com/spotify/track/2RMyIcHiOcNMLGTjHwkQH2")).endsWith("QH2")
           && mediaTrackPath(QVariant::fromValue(QDBusObjectPath("/org/kde/a/1"))) == u"/org/kde/a/1"
           && mediaTrackPath(QStringLiteral("spotify:track:1")).isEmpty() && mediaTrackPath({}).isEmpty(), "tracks named by text or path can be seeked");

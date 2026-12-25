@@ -80,7 +80,7 @@ Window {
     }
     readonly property int limitRoom: limitRows.length ? 125 : 0
     readonly property var weather: island.overview?.weather ?? ({})
-    readonly property int systemRoom: hiddenParts.includes("system") ? 0 : 110
+    readonly property int systemRoom: hiddenParts.includes("system") ? 0 : 125
     readonly property bool showsSystem: systemRoom > 0 && spare >= systemRoom
     readonly property bool showsLimits: limitRoom > 0 && spare >= systemRoom + limitRoom
     readonly property bool showsWeather: !hiddenParts.includes("weather") && weather.temperature !== undefined
@@ -742,38 +742,40 @@ Window {
             }
         }
         Reading {
-            id: system
-            objectName: "dockSystem"
+            id: sound
+            objectName: "dockSound"
             readonly property var session: dock.island.session
-            visible: dock.showsSystem && (session.audioReady === true || dock.island.batteryPercent >= 0)
-            tip: [session.audioReady ? Language.text("Ses") + " " + session.volume + "%" : "",
-                  dock.island.batteryPercent >= 0 ? Language.text("Pil") + " " + dock.island.batteryPercent + "%" : ""].filter(Boolean).join(" · ")
+            visible: dock.showsSystem && session.audioReady === true
+            tip: Language.text("Ses") + " " + (session.muted ? Language.text("Kapalı").toLowerCase() : session.volume + "%")
             onClicked: dock.island.toggle("mixer", true)
             WheelHandler {
-                enabled: system.session.audioReady === true
-                onWheel: event => system.session.setVolume(Math.max(0, Math.min(100, system.session.volume + (event.angleDelta.y > 0 ? 4 : -4))))
+                enabled: sound.session.audioReady === true
+                onWheel: event => sound.session.setVolume(Math.max(0, Math.min(100, sound.session.volume + (event.angleDelta.y > 0 ? 4 : -4))))
             }
+            contentItem: Item {
+                implicitWidth: dock.px(16)
+                SymbolIcon {
+                    anchors.centerIn: parent
+                    width: dock.px(16); height: width
+                    name: sound.session.muted ? "muted" : "volume"
+                    ink: sound.session.muted ? "#ff9d8f" : "#e9e7ec"
+                }
+            }
+        }
+        Reading {
+            objectName: "dockBattery"
+            visible: dock.showsSystem && dock.island.batteryPercent >= 0
+            tip: Language.text("Pil") + " " + dock.island.batteryPercent + "%"
+            onClicked: dock.island.toggle("battery", true)
             contentItem: Row {
-                spacing: dock.px(9)
+                spacing: dock.px(5)
                 SymbolIcon {
                     anchors.verticalCenter: parent.verticalCenter
-                    visible: system.session.audioReady === true
-                    width: dock.px(16); height: dock.px(16)
-                    name: system.session.muted ? "muted" : "volume"
-                    ink: system.session.muted ? "#ff9d8f" : "#e9e7ec"
+                    width: dock.px(17); height: width
+                    name: dock.island.charging ? "charging" : "battery"
+                    ink: dock.island.charging ? "#a5edc5" : dock.island.batteryPercent <= 20 ? "#ff9d8f" : "#e9e7ec"
                 }
-                Row {
-                    anchors.verticalCenter: parent.verticalCenter
-                    visible: dock.island.batteryPercent >= 0
-                    spacing: dock.px(5)
-                    SymbolIcon {
-                        anchors.verticalCenter: parent.verticalCenter
-                        width: dock.px(17); height: dock.px(17)
-                        name: dock.island.charging ? "charging" : "battery"
-                        ink: dock.island.charging ? "#a5edc5" : dock.island.batteryPercent <= 20 ? "#ff9d8f" : "#e9e7ec"
-                    }
-                    ReadingText { anchors.verticalCenter: parent.verticalCenter; text: dock.island.batteryPercent + "%" }
-                }
+                ReadingText { anchors.verticalCenter: parent.verticalCenter; text: dock.island.batteryPercent + "%" }
             }
         }
         Reading {

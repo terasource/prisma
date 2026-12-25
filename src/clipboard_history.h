@@ -7,7 +7,7 @@
 
 class PasteKeys;
 
-// The text entries of Plasma's own clipboard history. Nothing is stored here; Klipper already leaves out
+// The texts and pictures of Plasma's own clipboard history. Nothing is stored here; Klipper already leaves out
 // what password managers mark as secret.
 class ClipboardHistory final : public QObject
 {
