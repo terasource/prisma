@@ -147,6 +147,12 @@ function navigateWorkspace(space, action, id, output, terminal) {
         menu.windows = menu.windows.filter(window => !closing.some(entry => entry.id === window.id));
         return { success: true, menu };
     }
+    if (action === "minimize-window") {
+        const target = navigableWindows(space).find(entry => entry.id === id && entry.window.minimizable !== false);
+        if (target)
+            target.window.minimized = true;
+        return result(Boolean(target));
+    }
     if (action === "return-focus") {
         // Someone who had put every window away does not want one back.
         const previous = navigableWindows(space).find(entry => entry.id === id);
@@ -705,7 +711,7 @@ function runLayout(request) {
     safely(() => {
         if (request.action === "list-windows" || request.action === "focus-window" || request.action === "switch-desktop"
             || request.action === "focus-konsole" || request.action === "focus-application"
-            || request.action === "return-focus" || request.action === "close-window" || request.action === "move-window" || request.action === "focus-window-group") {
+            || request.action === "return-focus" || request.action === "close-window" || request.action === "minimize-window" || request.action === "move-window" || request.action === "focus-window-group") {
             const output = workspace.screens.find(screen => String(screen.name) === request.output);
             complete(request.action === "list-windows" ? { success: true, menu: windowMenu(workspace, output) }
                 : navigateWorkspace(workspace, request.action, request.target, output, request));

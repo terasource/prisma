@@ -180,7 +180,7 @@ bool windowOperation(const QString &action)
         return true;
     }
     return action == u"list-windows" || action == u"focus-window" || action == u"switch-desktop"
-        || action == u"focus-konsole" || action == u"focus-application" || action == u"close-window"
+        || action == u"focus-konsole" || action == u"focus-application" || action == u"close-window" || action == u"minimize-window"
         || action == u"return-focus";
 }
 
@@ -1429,6 +1429,15 @@ void LayoutProfiles::returnFocus()
     const auto id = m_projectWindow.value("id").toString();
     if (!id.isEmpty())
         whenIdle([this, id] { start(QStringLiteral("return-focus"), {}, {}, {}, {{"target", id}}); });
+}
+
+void LayoutProfiles::minimizeWindow(const QString &id, const QString &output)
+{
+    if (id.isEmpty())
+        return;
+    whenIdle([this, id, output] {
+        start(QStringLiteral("minimize-window"), {}, {}, {}, {{"target", id}, {"output", output}});
+    });
 }
 
 void LayoutProfiles::closeWindow(const QString &id, const QString &output)

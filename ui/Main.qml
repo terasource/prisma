@@ -18,7 +18,7 @@ Window {
     property var primary: null
     readonly property bool mirror: primary !== null
     readonly property var sharedKeys: ["language", "reducedMotion", "lowEffects", "dockOnAllOutputs", "slimWhenMaximized",
-        "softwareRendering", "rememberTab", "clearedHistoryAt", "notchMode", "notchOnAllOutputs", "coverGlow", "dockGrouping", "dockMagnify", "dockStatus", "dockSize", "dockHiddenParts", "dockLimitSource",
+        "softwareRendering", "rememberTab", "clearedHistoryAt", "notchMode", "notchOnAllOutputs", "coverGlow", "dockGrouping", "dockMagnify", "dockStatus", "dockSize", "dockHiddenParts", "dockLimitSource", "dockBadges", "dockMinimize",
         "reserveTop", "focusQuietEnabled", "completionPopups", "focusApprovals", "focusCompletions", "focusBuildFailures",
         "focusObsStatus", "suggestOnSecondMonitor", "monitorSuggestionProfile", "adaptOnDisconnect", "dockProjectPins",
         "activeProfile", "glassPreferences", "widgetRevision", "savedThemes", "lookBefore"]
@@ -57,6 +57,8 @@ Window {
         property int dockSize: 80
         property string dockHiddenParts: ""
         property string dockLimitSource: ""
+        property bool dockBadges: true
+        property bool dockMinimize: true
         property bool softwareRendering: false
         property bool lowEffects: false
         property bool dockOnAllOutputs: false
@@ -295,6 +297,8 @@ Window {
     property alias dockSize: preferences.dockSize
     property alias dockHiddenParts: preferences.dockHiddenParts
     property alias dockLimitSource: preferences.dockLimitSource
+    property alias dockBadges: preferences.dockBadges
+    property alias dockMinimize: preferences.dockMinimize
     property alias reserveTop: preferences.reserveTop
 
     // Over the desktop the whole rail is visible. Once a window reaches the top edge it retreats,
@@ -689,7 +693,7 @@ Window {
         activity: [368, mediaProgress >= 0 ? 412 : 384], approval: [420, 268], clipboard: [420, 430], controls: [396, 468],
         calendar: [336, 360], appearance: [438, 545], rules: [385, 274], profiles: [374, 314],
         sessions: [396, 370], widgets: [384, 283],
-        sites: [414, 310], chat: [422, 395], studio: [440, 405], overview: [388, 382], day: [388, 400], mixer: [388, 420], battery: [388, 392], notes: [400, 440], tools: [425, 387], wallpapers: [422, 385],
+        sites: [414, 310], chat: [422, 395], studio: [440, 405], overview: [388, 382], day: [388, 440], mixer: [388, 420], battery: [388, 392], notes: [400, 440], tools: [425, 387], wallpapers: [422, 385],
         metrics: [360, 400],
         // The list keeps room for at least four rows whatever stands above it.
         tokens: [400, 118 + (promptActivity ? 58 : 0)

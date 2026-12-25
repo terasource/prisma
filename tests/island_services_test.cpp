@@ -100,7 +100,22 @@ private Q_SLOTS:
         log.setForeground("firefox", {});
         later(log, 60); // Past midnight only the new day's part counts.
         QCOMPARE(log.seconds(), 30);
+        QCOMPARE(log.week().size(), 7);
+        QCOMPARE(log.week().at(5).toMap().value("seconds").toInt(), 180); // Yesterday, up to midnight.
+        QCOMPARE(log.weekEntries().first().toMap().value("name").toString(), "Prizma");
+        {
+            auto later = now.addDays(3);
+            DayLog after(file, true, nullptr, [&later] { return later; });
+            QCOMPARE(after.seconds(), 0);
+            QCOMPARE(after.week().at(2).toMap().value("seconds").toInt(), 180);
+            later = later.addDays(9);
+            DayLog longAfter(settings.filePath("day/none.json"), true, nullptr, [&later] { return later; });
+            QVERIFY(longAfter.weekEntries().isEmpty());
+        }
         log.clear();
+        QVERIFY(!log.weekEntries().isEmpty());
+        log.clear(true);
+        QVERIFY(log.weekEntries().isEmpty());
         QVERIFY(log.entries().isEmpty());
         DayLog reopened(file, true, nullptr, clock);
         QCOMPARE(reopened.seconds(), 0);

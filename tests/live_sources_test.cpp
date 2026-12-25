@@ -87,6 +87,15 @@ int main(int argc, char *argv[])
     check(jobs.jobs().value(0).toMap().value("progress") == 50 && jobs.jobs().value(0).toMap().value("title") == QStringLiteral("Browser"), "a download reports its progress");
     jobs.readMessage(launcher(R"({"progress":{"type":"d","data":1.0},"progress-visible":{"type":"b","data":false}})"));
     check(jobs.jobs().isEmpty(), "a finished download leaves the list");
+    const auto unread = [&jobs] { return jobs.counts().value("org.example.browser", -1).toInt(); };
+    check(unread() == -1, "progress alone is no count");
+    jobs.readMessage(launcher(R"({"count":{"type":"x","data":4},"count-visible":{"type":"b","data":true}})"));
+    check(unread() == 4, "a program announces its unread messages");
+    jobs.readMessage(launcher(R"({"count-visible":{"type":"b","data":false}})"));
+    jobs.readMessage(launcher(R"({"count":{"type":"x","data":6}})"));
+    check(unread() == 0, "a hidden count stays hidden");
+    jobs.readMessage(launcher(R"({"count-visible":{"type":"b","data":true}})"));
+    check(unread() == 6, "and returns with its latest value");
 
     check(LiveJobs::describeCommand({"/usr/bin/blender", "-b", "/a/scene.blend", "-a"}).endsWith("scene.blend"), "background render");
     check(LiveJobs::describeCommand({"godot", "--headless", "--export-release", "Android"}).endsWith("Android"), "Godot export");

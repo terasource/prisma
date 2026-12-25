@@ -327,6 +327,10 @@ class LayoutBoundary(QObject):
         self.windowNavigationCompleted.emit("focus-window", True)
 
     @Slot(str, str)
+    def minimizeWindow(self, window_id, _output):
+        self.navigation.append(("minimize", window_id))
+
+    @Slot(str, str)
     def closeWindow(self, window_id, _output):
         self.navigation.append(("close", window_id))
 
@@ -410,6 +414,9 @@ class JobsBoundary(QObject):
     finished = Signal("QVariantMap")
     rows = []
     jobs = Property("QVariantList", lambda self: self.rows, notify=jobsChanged)
+    countsChanged = Signal()
+    totals = {}
+    counts = Property("QVariantMap", lambda self: self.totals, notify=countsChanged)
 
 
 class OsdBoundary(QObject):
@@ -535,6 +542,9 @@ class DayBoundary(QObject):
 
     entries = Property("QVariantList", lambda self: self.rows, notify=changed)
     seconds = Property(int, lambda self: sum(row["seconds"] for row in self.rows), notify=changed)
+    week = Property("QVariantList", lambda self: [{"date": f"2026-12-{19 + day}", "seconds": value} for day, value in
+                                                  enumerate((0, 7200, 20000, 14400, 1200, 26000, 9320))], notify=changed)
+    weekEntries = Property("QVariantList", lambda self: [dict(row, seconds=row["seconds"] * 5) for row in self.rows], notify=changed)
 
     def set_enabled(self, value):
         self.on = value
@@ -546,8 +556,8 @@ class DayBoundary(QObject):
     def refresh(self):
         self.changed.emit()
 
-    @Slot()
-    def clear(self):
+    @Slot(bool)
+    def clear(self, _whole_week):
         self.rows = []
         self.changed.emit()
 
@@ -1549,6 +1559,60 @@ class PanelTest(unittest.TestCase):
         QTest.qWait(450)
         self.assertEqual(tools.calls, ["color", "text"])
 
+    def test_dock_counts_unread_shows_progress_and_minimizes(self):
+        class Feed(QObject):
+            historyChanged = Signal()
+            rows = []
+            history = Property("QVariantList", lambda self: self.rows, notify=historyChanged)
+        jobs, feed = JobsBoundary(), Feed()
+        self.engine.rootContext().setContextProperty("prizmaJobs", jobs)
+        self.engine.rootContext().setContextProperty("prizmaDesktopFeed", feed)
+        self.layouts.extra_windows = [{"id": "chat", "app": "chat", "title": "Chat", "output": "DP-1", "active": False},
+                                      {"id": "front", "app": "front", "title": "Front", "output": "DP-1", "active": True}]
+        component = QQmlComponent(self.engine, QUrl.fromLocalFile(
+            str(Path(__file__).resolve().parents[1] / "ui/BottomDock.qml")))
+        dock = component.createWithInitialProperties({"island": self.window})
+        self.assertIsNotNone(dock, component.errorString())
+
+        def item(name):
+            def walk(parent):
+                for child in parent.childItems():
+                    yield child
+                    yield from walk(child)
+            return next(child for child in walk(dock.contentItem()) if child.objectName() == name)
+        try:
+            dock.setProperty("availableWidth", 1200)
+            dock.show()
+            QTest.qWait(200)
+            now = QDateTime.currentMSecsSinceEpoch()
+            feed.rows = [{"source": "chat", "at": now + 50, "summary": "a"}, {"source": "Chat", "at": now + 60, "summary": "b"},
+                         {"source": "front", "at": now + 60, "summary": "c"}, {"source": "chat", "at": 5, "summary": "old"}]
+            feed.historyChanged.emit()
+            QTest.qWait(50)
+            self.assertEqual(item("dockEntry-chat").property("unread"), 2)
+            self.assertEqual(item("dockEntry-front").property("unread"), 0, "what is in front is being read")
+            jobs.totals = {"chat": 7}
+            jobs.countsChanged.emit()
+            self.assertEqual(item("dockEntry-chat").property("unread"), 7, "the program's own count wins")
+            jobs.rows = [{"id": "launcher:application://chat.desktop", "title": "chat", "progress": 40, "icon": "folder", "started": 1, "detail": ""}]
+            jobs.jobsChanged.emit()
+            QTest.qWait(50)
+            self.assertAlmostEqual(item("dockEntry-chat").property("working"), 0.4)
+            if folder := os.environ.get("PRIZMA_UI_CAPTURES"):
+                dock.grabWindow().save(f"{folder}/badge.png")
+            for name, expected in (("front", ("minimize", "front")), ("chat", ("window", "chat"))):
+                target = item("dockEntry-" + name)
+                QTest.mouseClick(dock, Qt.LeftButton, Qt.NoModifier,
+                                 target.mapToScene(QPointF(target.width() / 2, target.height() / 2)).toPoint())
+                QTest.qWait(60)
+                self.assertEqual(self.layouts.navigation[-1], expected)
+            self.window.setProperty("dockBadges", False)
+            self.assertEqual(item("dockEntry-chat").property("unread"), 0)
+        finally:
+            self.window.setProperty("dockBadges", True)
+            dock.close()
+            dock.deleteLater()
+
     def test_dock_size_follows_the_dragged_line(self):
         component = QQmlComponent(self.engine, QUrl.fromLocalFile(
             str(Path(__file__).resolve().parents[1] / "ui/BottomDock.qml")))
@@ -1656,6 +1720,12 @@ class PanelTest(unittest.TestCase):
         QTest.qWait(400)
         self.assertEqual(self.find_item("dayTotal").property("text"), "2 sa 35 dk")
         self.assertEqual(self.find_item("dayRows").property("count"), 2, "short visits do not get their own line")
+        self.click("dayWeekly")
+        self.assertTrue(self.find_item("weekChart").isVisible())
+        self.assertEqual(self.find_item("dayTotal").property("text"), "12 sa 56 dk")
+        if folder := os.environ.get("PRIZMA_UI_CAPTURES"):
+            self.window.grabWindow().save(f"{folder}/week.png")
+        self.click("dayWeekly")
         self.click("dayLogSwitch")
         self.assertFalse(day.on)
         self.click("dayClear")

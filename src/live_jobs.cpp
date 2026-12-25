@@ -124,7 +124,28 @@ void LiveJobs::readMessage(const QByteArray &line)
     if (interface == u"com.canonical.Unity.LauncherEntry" && member == u"Update") {
         const auto app = data.at(0).toString();
         const auto values = data.at(1).toObject();
-        if (app.isEmpty() || !values.contains("progress"))
+        if (app.isEmpty())
+            return;
+        // Updates carry only what changed: a number, whether it is shown, or both.
+        if (values.contains("count") || values.contains("count-visible")) {
+            auto key = app.section(u'/', -1).toLower();
+            if (key.endsWith(u".desktop"))
+                key.chop(8);
+            if (values.contains("count"))
+                m_announced[key] = qBound(0, plain(values.value("count")).toInt(), 9999);
+            if (values.contains("count-visible")) {
+                if (plain(values.value("count-visible")).toBool())
+                    m_silent.remove(key);
+                else
+                    m_silent.insert(key);
+            }
+            const QVariant count = m_silent.contains(key) ? 0 : m_announced.value(key);
+            if (m_counts.value(key) != count) {
+                m_counts.insert(key, count);
+                Q_EMIT countsChanged();
+            }
+        }
+        if (!values.contains("progress"))
             return;
         const auto id = QStringLiteral("launcher:") + app;
         const auto progress = plain(values.value("progress")).toDouble();

@@ -602,7 +602,6 @@ const english = {
     "Diğer": "Other",
     "Süreler birkaç dakika içinde burada görünür.": "Times appear here within a few minutes.",
     "Süre tutma kapalı.": "Time keeping is off.",
-    "Yalnız proje ve uygulama adı ile süre, bu bilgisayarda, bugün için tutulur.": "Only project and app names with their times, on this computer, for today.",
     "Süre tut": "Keep times",
     "Şimdi": "Now",
     "Katıl": "Join",
@@ -670,6 +669,13 @@ const english = {
     "Not al: ": "Take a note: ",
     "Not alındı": "Note taken",
     "Dock’taki ince çizgiyi basılı tutup yukarı aşağı çekerek de ayarlayabilirsin.": "You can also hold a thin line in the dock and drag it up or down.",
+    "Öndeki uygulamanın ikonuna tıklayınca küçült": "Clicking the front program's icon minimizes it",
+    "İkonlarda bildirim sayısı": "Notification counts on icons",
+    "Hafta özeti": "Week summary",
+    "Son 7 gün": "Last 7 days",
+    "son 7 günde": "in the last 7 days",
+    "AI token, bugün": "AI tokens, today",
+    "Yalnız proje ve uygulama adı ile süre, bu bilgisayarda, son yedi gün için tutulur.": "Only project and app names with their times, on this computer, for the last seven days.",
     "Dil": "Language"
 }
 

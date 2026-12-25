@@ -570,6 +570,16 @@ ColumnLayout {
                     onToggled: appearance.panel.dockMagnify = checked
                 }
                 CompactCheckBox {
+                    text: Language.text("Öndeki uygulamanın ikonuna tıklayınca küçült")
+                    checked: appearance.panel.dockMinimize
+                    onToggled: appearance.panel.dockMinimize = checked
+                }
+                CompactCheckBox {
+                    text: Language.text("İkonlarda bildirim sayısı")
+                    checked: appearance.panel.dockBadges
+                    onToggled: appearance.panel.dockBadges = checked
+                }
+                CompactCheckBox {
                     text: Language.text("Dock’ın sağında bilgiler")
                     checked: appearance.panel.dockStatus
                     onToggled: appearance.panel.dockStatus = checked

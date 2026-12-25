@@ -172,6 +172,41 @@ Window {
     }
 
     // KWin reports focus at once; the window list only follows on its next refresh.
+    // Unread notifications of programs that do not count for themselves: those since the program was last in front.
+    property var lastSeen: ({})
+    readonly property double startedAt: Date.now()
+    readonly property string activeKey: {
+        const win = openWindows.find(isActive)
+        return win ? windowKey(win) : ""
+    }
+    property string previousKey: ""
+    onActiveKeyChanged: {
+        const seen = Object.assign({}, lastSeen)
+        for (const key of [previousKey, activeKey]) if (key) seen[key] = Date.now()
+        previousKey = activeKey
+        lastSeen = seen
+    }
+    readonly property var notices: typeof prizmaDesktopFeed === "undefined" ? [] : Array.from(prizmaDesktopFeed.history)
+    readonly property var announced: island.jobSource?.counts ?? ({})
+    function plainId(id) { return String(id ?? "").toLowerCase().replace(/\.desktop$/, "") }
+    function unread(entry) {
+        if (inPresentation || island.dockBadges === false || !entryWindows(entry).length) return 0
+        const app = entryApp(entry)
+        const own = announced[plainId(app.id)]
+        if (own !== undefined) return own
+        const key = entry.kind === "pin" ? entry.item.id : windowKey(entry.item)
+        if (key === activeKey) return 0
+        const since = Math.max(startedAt, island.clearedHistoryAt ?? 0, lastSeen[key] ?? 0)
+        const names = [String(app.name ?? "").toLowerCase(), plainId(app.id)].filter(Boolean)
+        return notices.filter(row => row.at > since && names.includes(plainId(row.source))).length
+    }
+    // Between 0 and 1 while the program reports or is found working, otherwise -1.
+    function working(entry) {
+        const id = plainId(entryApp(entry).id)
+        const job = id ? Array.from(island.jobs ?? []).find(job => job.progress >= 0 && plainId(island.jobApp(job)) === id) : null
+        return job ? job.progress / 100 : -1
+    }
+
     function isActive(win) {
         const current = prizmaLayouts.activeWindowId
         return current ? win.id === current : win.active === true
@@ -320,7 +355,11 @@ Window {
 
     function activate(entry) {
         if (entryWindows(entry).length) {
-            cycle(entry, 1)
+            const group = entryWindows(entry)
+            if (island.dockMinimize !== false && group.length === 1 && isActive(group[0]) && !group[0].minimized)
+                prizmaLayouts.minimizeWindow(group[0].id, screen.name)
+            else
+                cycle(entry, 1)
             return
         }
         const running = openWindows.find(win =>
@@ -519,13 +558,47 @@ Window {
                         readonly property bool inFront: entryGroup.some(dock.isActive)
                         background: Plate { button: dockEntry; lit: dockEntry.inFront }
                         property real hop: 0
+                        readonly property int unread: dock.unread(modelData)
+                        readonly property real working: dock.working(modelData)
+                        Rectangle {
+                            objectName: "dockBadge"
+                            visible: dockEntry.unread > 0
+                            anchors { right: parent.right; top: parent.top; rightMargin: dock.px(1); topMargin: dock.px(1) }
+                            z: 2
+                            height: dock.px(16)
+                            width: Math.max(height, badgeText.implicitWidth + dock.px(8))
+                            radius: height / 2
+                            color: "#ff4d4f"
+                            border { width: 1.5; color: "#000000" }
+                            Text {
+                                id: badgeText
+                                anchors.centerIn: parent
+                                text: dockEntry.unread > 99 ? "99+" : dockEntry.unread
+                                color: "#ffffff"
+                                font { family: "Inter Variable"; pixelSize: dock.type(10); weight: Font.Bold }
+                            }
+                        }
+                        Rectangle {
+                            objectName: "dockWorking"
+                            visible: dockEntry.working >= 0
+                            anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom; bottomMargin: dock.px(5) }
+                            z: 2
+                            width: dock.px(30); height: dock.px(6)
+                            radius: height / 2
+                            color: "#e6000000"
+                            GlowBar {
+                                anchors { fill: parent; margins: Math.max(1, dock.px(1.5)) }
+                                tone: dock.glowTone
+                                progress: Math.max(0, dockEntry.working)
+                            }
+                        }
                         SequentialAnimation {
                             id: hopping
                             loops: 2
                             NumberAnimation { target: dockEntry; property: "hop"; to: dock.px(13); duration: 190; easing.type: Easing.OutQuad }
                             NumberAnimation { target: dockEntry; property: "hop"; to: 0; duration: 230; easing.type: Easing.InQuad }
                         }
-                        text: dock.entryName(modelData)
+                        text: dock.entryName(modelData) + (unread > 0 ? " · " + Language.text("%1 bildirim").arg(unread) : "")
                         glyph: dock.entryApp(modelData).icon ?? ""
                         // Neighbours step aside to show where the item will land.
                         transform: Translate {

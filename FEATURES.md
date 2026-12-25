@@ -288,3 +288,9 @@ Temiz derlemede 11 CTest, 28 JavaScript, 43 Qt arayüz ve 6 Python testi (88 top
 - **Yazı kopyala** (Meta+Shift+T): Spectacle ile seçilen bölgeyi Tesseract okur; hepsi bu bilgisayarda olur, geçici resim özel klasörde tutulup hemen silinir. Türkçe ve İngilizce dil dosyaları `~/.local/share/Prizma/Prizma/tessdata` klasöründedir (tesseract-ocr/tessdata_fast); yoksa sistemdekiler kullanılır.
 - **Notlar** (Meta+Shift+N, dock’taki simge, aramada `not …`): `notes.json` içinde yerel tutulur; okunamayan dosyanın üstüne yazılmaz, kenara alınır.
 - **Dock boyutu** dock’taki ince çizgiyi basılı tutup yukarı aşağı çekerek de değişir; çift tık %80’e döner. Pencereler, çizgi bırakılınca bir kez yerleşir.
+
+## Dock sayaçları, küçültme, hafta özeti: 25 Aralık
+
+- **Sayaç:** Uygulama kendi okunmamış sayısını duyuruyorsa (`LauncherEntry`) o, duyurmuyorsa uygulama son öne geldiğinden beri gelen bildirimler sayılır. Yalnız açık uygulamalarda ve sunum dışında görünür. İlerleme bildiren işler ikonun altında çubuk olur.
+- **Küçültme:** Tek penceresi olan öndeki uygulamanın ikonuna tıklamak onu küçültür; birden çok penceresi olan sıradakine geçer.
+- **Hafta özeti:** `day.json` artık bugünle birlikte önceki altı günü de tutar; daha eskisi silinir.

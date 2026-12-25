@@ -113,6 +113,17 @@ test("closes only the requested window and focuses an application by name", () =
     assert.deepEqual(closed, ["notes"]);
 });
 
+test("minimizes only the asked window", () => {
+    const api = script();
+    const win = browser("same", "Docs", left, rect(-1540, 50, 700, 600));
+    const space = workspace([win], [left, right]);
+    const id = api.windowMenu(space, left).windows[0].id;
+    assert.equal(api.navigateWorkspace(space, "minimize-window", "missing", left).success, false);
+    assert.equal(Boolean(win.minimized), false);
+    assert.equal(api.navigateWorkspace(space, "minimize-window", id, left).success, true);
+    assert.equal(win.minimized, true);
+});
+
 test("restores both axes and size on a monitor whose global origin changed", () => {
     const api = script();
     const win = browser("same", "Docs", left, rect(-1540, 50, 700, 600));

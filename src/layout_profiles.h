@@ -102,6 +102,7 @@ public:
     Q_INVOKABLE void focusWindow(const QString &id, const QString &output);
     // Give the keyboard back to the window that had it before a panel page opened.
     Q_INVOKABLE void returnFocus();
+    Q_INVOKABLE void minimizeWindow(const QString &id, const QString &output);
     Q_INVOKABLE void closeWindow(const QString &id, const QString &output);
     Q_INVOKABLE void closeWindows(const QStringList &ids, const QString &output);
     Q_INVOKABLE void switchDesktop(const QString &id, const QString &output);

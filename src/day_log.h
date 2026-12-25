@@ -2,18 +2,23 @@
 
 #include <QDate>
 #include <QDateTime>
+#include <QMap>
 #include <QObject>
 #include <QTimer>
 #include <QVariantList>
 #include <functional>
 
-// How long each project or program was in front today. Names and durations only, kept in one local file.
+// How long each project or program was in front, for today and the six days before. Names and durations only,
+// kept in one local file; older days are dropped.
 class DayLog final : public QObject
 {
     Q_OBJECT
     Q_PROPERTY(bool enabled READ enabled WRITE setEnabled NOTIFY enabledChanged)
     Q_PROPERTY(QVariantList entries READ entries NOTIFY changed)
     Q_PROPERTY(int seconds READ seconds NOTIFY changed)
+    // Seven rows, oldest first: {date, seconds}.
+    Q_PROPERTY(QVariantList week READ week NOTIFY changed)
+    Q_PROPERTY(QVariantList weekEntries READ weekEntries NOTIFY changed)
 
 public:
     using Clock = std::function<QDateTime()>;
@@ -24,10 +29,12 @@ public:
     void setEnabled(bool enabled);
     QVariantList entries() const; // Longest first.
     int seconds() const;
+    QVariantList week() const;
+    QVariantList weekEntries() const;
     void setForeground(const QString &app, const QString &projectPath);
     void setIdle(bool idle);
     Q_INVOKABLE void refresh();
-    Q_INVOKABLE void clear();
+    Q_INVOKABLE void clear(bool wholeWeek = false);
 
 public Q_SLOTS:
     void setLocked(bool locked);
@@ -38,6 +45,11 @@ Q_SIGNALS:
 
 private:
     struct Entry { QString app, project; qint64 ms = 0; };
+    using Entries = QList<Entry>;
+    static QVariantList rows(Entries entries);
+    static void count(Entries &entries, const QString &app, const QString &project, qint64 ms);
+    static qint64 total(const Entries &entries);
+    void turnTo(const QDate &day);
     void settle();
     void load();
     void save();
@@ -46,7 +58,8 @@ private:
     QTimer m_timer;
     QDate m_day;
     QDateTime m_mark;
-    QList<Entry> m_entries;
+    Entries m_entries;
+    QMap<QDate, Entries> m_past;
     QString m_app, m_project;
     bool m_enabled, m_idle = false, m_locked = false, m_unsaved = false;
 };
