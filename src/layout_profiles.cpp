@@ -95,9 +95,15 @@ constexpr auto projectObserver = R"JS(
                     names.add(String(output.name));
             }
         }
-        const filled = workspace.showingDesktop ? [] : workspace.windowList().filter(window => window.fullScreen && window.managed
-            && !window.minimized && !window.deleted && window.output && (!window.desktops.length
-                || window.desktops.some(entry => entry.id === workspace.currentDesktop.id)));
+        // A game left with Alt+Tab usually stays full screen underneath. It counts only while nothing covers it.
+        const present = window => window.managed && !window.minimized && !window.hidden && !window.deleted && window.output
+            && (window.normalWindow || window.dialog) && (!window.desktops.length
+                || window.desktops.some(entry => entry.id === workspace.currentDesktop.id));
+        const away = workspace.showingDesktop || Boolean(workspace.activeWindow && workspace.activeWindow.desktopWindow);
+        const stacked = Array.from(workspace.stackingOrder || workspace.windowList());
+        const filled = away ? [] : stacked.filter((window, index) => window.fullScreen && present(window)
+            && !stacked.slice(index + 1).some(other => present(other) && !other.fullScreen && !other.skipTaskbar && other.output === window.output
+                && String(other.resourceClass) !== "prizma-preview" && String(other.pid) !== String(window.pid)));
         const front = filled.find(window => window === workspace.activeWindow);
         const screens = JSON.stringify({ outputs: filled.map(window => String(window.output.name)).sort(),
             app: front ? String(front.desktopFileName || front.resourceClass || "").split("/").pop().replace(/\.desktop$/i, "") : "" });

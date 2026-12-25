@@ -272,3 +272,5 @@ Temiz derlemede 11 CTest, 28 JavaScript, 43 Qt arayüz ve 6 Python testi (88 top
 - **Şarkı kartı:** Altında geçen süre, toplam süre ve sarılabilir ilerleme çubuğu vardır; oynatıcı süre bildirmiyorsa kart kısa kalır.
 - Küçük adadaki müzik çizgisi de sarılabilir. Spotify parça kimliğini nesne yolu yerine metin olarak verir; `mediaTrackPath` ikisini de okur.
 - **Ses karıştırıcısı:** Dock’taki ses simgesi ya da Hızlı ayarlar’dan açılır. Ses çıkaran her uygulama tek satırdır (birden çok akışı birlikte ayarlanır), genel ses ve çıkış aygıtı da buradadır. Kaynak `pactl`’dir; diğer uygulamaların değişiklikleri yalnız sayfa açıkken anında izlenir.
+- **Tam ekran:** Dock ve ada, yalnız tam ekran pencere gerçekten öndeyken çekilir. Oyun arkada tam ekran kalsa da başka pencereye ya da masaüstüne geçince geri gelirler.
+- Siyah yüzeylerde içeriden renkli ışık yoktur; **Cam şeffaflığı** düşük değerlerde neredeyse opaktır, etkisi yükseldikçe artar.

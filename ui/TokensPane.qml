@@ -110,46 +110,52 @@ ColumnLayout {
                 font { family: pane.panel.typeface; pixelSize: 12; weight: Font.DemiBold }
             }
             Repeater {
-                model: {
-                    const rows = []
-                    for (const row of pane.panel.limits) {
-                        if (row.unavailable) rows.push({ source: row.source, unavailable: true })
-                        for (const window of row.windows)
-                            rows.push(Object.assign({ source: row.source, unavailable: false }, window))
-                    }
-                    return rows
-                }
+                // One line per assistant: the window that runs out first.
+                model: Array.from(pane.panel.limits).filter(row => row.windows.length > 0).map(row => ({ source: row.source,
+                    tight: Array.from(row.windows).reduce((most, window) => window.used > most.used ? window : most),
+                    all: Array.from(row.windows, window => pane.panel.limitName(window) + " " + Language.text("%1% kaldı").arg(100 - window.used)
+                        + ", " + pane.panel.resetText(window.resetsAt)).join("\n") }))
                 delegate: ColumnLayout {
                     id: limit
                     objectName: "usageLimitRow"
                     required property var modelData
-                    readonly property color tone: modelData.used >= 95 ? "#ffad9d" : modelData.used >= 80 ? "#f2c583"
+                    readonly property int remaining: 100 - modelData.tight.used
+                    readonly property color tone: remaining <= 5 ? "#ffad9d" : remaining <= 20 ? "#f2c583"
                         : pane.panel.providerBrand(modelData.source).color
                     Layout.fillWidth: true
                     spacing: 4
                     RowLayout {
                         Layout.fillWidth: true
+                        spacing: 8
                         Text {
                             Layout.fillWidth: true
                             elide: Text.ElideRight
-                            text: limit.modelData.source + (limit.modelData.unavailable ? "" : " · " + pane.panel.limitName(limit.modelData))
+                            text: limit.modelData.source + " · " + pane.panel.limitName(limit.modelData.tight)
                             color: pane.panel.ink
                             font { family: pane.panel.typeface; pixelSize: 11 }
                         }
                         Text {
-                            text: limit.modelData.unavailable ? Language.text("T3 Code şu an okuyamıyor")
-                                : limit.modelData.used + "% · " + pane.panel.resetText(limit.modelData.resetsAt)
+                            text: pane.panel.resetText(limit.modelData.tight.resetsAt)
                             color: pane.panel.muted
                             font { family: pane.panel.typeface; pixelSize: 10 }
                         }
+                        Text {
+                            text: Language.text("%1% kaldı").arg(limit.remaining)
+                            color: limit.remaining <= 20 ? limit.tone : pane.panel.ink
+                            font { family: pane.panel.typeface; pixelSize: 11; weight: Font.DemiBold }
+                        }
                     }
-                    GlowBar {
-                        Layout.fillWidth: true
-                        visible: !limit.modelData.unavailable
-                        tone: limit.tone
-                        progress: (limit.modelData.used ?? 0) / 100
-                    }
+                    GlowBar { Layout.fillWidth: true; tone: limit.tone; progress: limit.remaining / 100 }
+                    HoverHandler { id: limitHover }
+                    PanelToolTip { parent: limit; text: limit.modelData.all; visible: limitHover.hovered }
                 }
+            }
+            Text {
+                readonly property var silent: Array.from(pane.panel.limits).filter(row => row.unavailable).map(row => row.source)
+                visible: silent.length > 0
+                text: silent.join(", ") + ": " + Language.text("T3 Code şu an okuyamıyor")
+                color: pane.panel.muted
+                font { family: pane.panel.typeface; pixelSize: 10 }
             }
         }
     }
@@ -159,10 +165,11 @@ ColumnLayout {
         spacing: 5
         PanelButton {
             objectName: "localTokenScope"
-            text: Language.text("Yerel oturumlar")
+            text: Language.text("Yerel")
             iconOnly: false
             Layout.fillWidth: true
-            Layout.minimumWidth: 95
+            Layout.minimumWidth: 60
+            Layout.preferredWidth: 80
             Layout.preferredHeight: 32
             selected: !pane.panel.apiTokens
             accent: pane.panel.accent
@@ -170,13 +177,28 @@ ColumnLayout {
         }
         PanelButton {
             objectName: "accountTokenScope"
-            text: Language.text("API hesapları")
+            text: "API"
             Layout.fillWidth: true
-            Layout.minimumWidth: 95
+            Layout.minimumWidth: 60
+            Layout.preferredWidth: 80
             Layout.preferredHeight: 32
             selected: pane.panel.apiTokens
             accent: pane.panel.accent
             onClicked: pane.panel.tokenScope = "api"
+        }
+        PanelButton {
+            objectName: "projectTokenScope"
+            visible: !pane.panel.apiTokens
+            text: Language.text("Projeye göre")
+            symbol: "folder"
+            iconSize: 13
+            accent: pane.panel.accent
+            selected: pane.projectView
+            Layout.fillWidth: true
+            Layout.minimumWidth: 60
+            Layout.preferredWidth: 110
+            Layout.preferredHeight: 32
+            onClicked: pane.showProjects = !pane.showProjects
         }
         PanelButton {
             text: Language.text("Yenile")
@@ -188,18 +210,6 @@ ColumnLayout {
             accent: pane.panel.accent
             onClicked: pane.api.refresh(true)
         }
-    }
-
-    PanelButton {
-        objectName: "projectTokenScope"
-        visible: !pane.panel.apiTokens
-        text: pane.projectView ? Language.text("Sağlayıcıya göre göster") : Language.text("Projeye göre göster")
-        iconOnly: false
-        accent: pane.panel.accent
-        selected: pane.projectView
-        Layout.fillWidth: true
-        Layout.preferredHeight: 28
-        onClicked: pane.showProjects = !pane.showProjects
     }
 
     PanelTextField {
@@ -271,23 +281,27 @@ ColumnLayout {
                         font { family: pane.panel.typeface; pixelSize: 13; weight: Font.DemiBold }
                     }
                 }
-                Text {
+                RowLayout {
                     Layout.fillWidth: true
-                    visible: provider.countReady
-                    textFormat: Text.PlainText
-                    wrapMode: Text.WordWrap
-                    text: (pane.projectView ? Language.text("Proje toplamı") + " · " : provider.modelData.source + " · ") + Language.text("Giriş ") + Language.locale().toString(provider.modelData.input, "f", 0)
-                        + Language.text(" · Çıkış ") + Language.locale().toString(provider.modelData.output, "f", 0)
-                    color: pane.panel.muted
-                    font { family: pane.panel.typeface; pixelSize: 10 }
-                }
-                PanelButton {
-                    visible: pane.projectView && !provider.searchingSessions && provider.modelData.attributed && (provider.modelData.sessions?.length ?? 0) > 0
-                    text: provider.expanded ? Language.text("Oturumları gizle") : Language.text("Oturumları göster")
-                    iconOnly: false
-                    accent: pane.panel.accent
-                    Layout.preferredHeight: 24
-                    onClicked: provider.expanded = !provider.expanded
+                    spacing: 8
+                    Text {
+                        Layout.fillWidth: true
+                        visible: provider.countReady
+                        textFormat: Text.PlainText
+                        elide: Text.ElideRight
+                        text: (pane.projectView ? Language.text("Proje toplamı") + " · " : provider.modelData.source + " · ") + Language.text("Giriş ") + Language.locale().toString(provider.modelData.input, "f", 0)
+                            + Language.text(" · Çıkış ") + Language.locale().toString(provider.modelData.output, "f", 0)
+                        color: pane.panel.muted
+                        font { family: pane.panel.typeface; pixelSize: 10 }
+                    }
+                    PanelButton {
+                        visible: pane.projectView && !provider.searchingSessions && provider.modelData.attributed && (provider.modelData.sessions?.length ?? 0) > 0
+                        text: provider.expanded ? Language.text("Gizle") : Language.text("Oturumlar")
+                        iconOnly: false
+                        accent: pane.panel.accent
+                        Layout.preferredHeight: 22
+                        onClicked: provider.expanded = !provider.expanded
+                    }
                 }
                 Repeater {
                     model: !pane.projectView ? [] : provider.searchingSessions
@@ -325,6 +339,7 @@ ColumnLayout {
             }
         }
 
+        ListFade { parent: rows; list: rows; z: 2; anchors.rightMargin: 5 }
         ColumnLayout {
             anchors.fill: parent
             anchors.margins: 6

@@ -1,5 +1,4 @@
 import QtQuick
-import QtQuick.Shapes
 
 Rectangle {
     id: surface
@@ -42,7 +41,9 @@ Rectangle {
     function materialAlpha(base) {
         if (transparency <= 0.07)
             return 1 - (1 - base) * transparency / 0.07
-        return Math.max(0, base - (transparency - 0.07))
+        // Black stays black for the first part of the way; a little see-through only made it look dirty.
+        const excess = transparency - 0.07
+        return Math.max(0, base - (black ? 1.72 * excess * excess : excess))
     }
 
     gradient: Gradient {
@@ -78,50 +79,6 @@ Rectangle {
         strength: surface.glow * surface.aura
         spread: surface.deep ? 30 : surface.polished ? 24 : 12
         layers: surface.deep ? 15 : surface.polished ? 12 : 7
-    }
-
-    // Coloured light falling into larger panes from their upper corners.
-    Loader {
-        anchors.fill: parent
-        active: surface.glow > 0 && (surface.deep || surface.polished) && surface.width > 40
-        sourceComponent: Shape {
-            preferredRendererType: Shape.CurveRenderer
-            component Light: ShapePath {
-                id: light
-                required property real focus
-                required property color tone
-                required property real reach
-                strokeWidth: -1
-                fillGradient: RadialGradient {
-                    centerX: surface.width * light.focus
-                    centerY: -light.reach * 0.22
-                    focalX: centerX
-                    focalY: centerY
-                    centerRadius: Math.max(1, light.reach)
-                    GradientStop { position: 0; color: light.tone }
-                    GradientStop { position: 0.45; color: Qt.alpha(light.tone, light.tone.a * 0.38) }
-                    GradientStop { position: 1; color: Qt.alpha(light.tone, 0) }
-                }
-                PathRectangle {
-                    width: surface.width
-                    height: surface.height
-                    radius: Math.min(surface.radius, surface.width / 2, surface.height / 2)
-                    topLeftRadius: surface.attached ? 0 : radius
-                    topRightRadius: topLeftRadius
-                }
-            }
-            Light {
-                focus: 0.18
-                reach: Math.min(300, surface.width * 0.62)
-                tone: Qt.alpha(surface.glowColor, Math.min(0.13, 0.065 * surface.glow))
-            }
-            Light {
-                focus: 0.86
-                reach: Math.min(240, surface.width * 0.48)
-                // A neighbouring hue keeps the light from looking like a flat tint.
-                tone: Qt.hsla((Math.max(0, surface.glowColor.hslHue) + 0.92) % 1, 0.62, 0.62, Math.min(0.09, 0.035 * surface.glow))
-            }
-        }
     }
 
     HoverHandler { id: pointer }
@@ -174,7 +131,8 @@ Rectangle {
         topLeftRadius: surface.attached ? 0 : radius
         topRightRadius: topLeftRadius
         color: Qt.alpha(surface.tint, surface.slim ? 0.035 : 0.065)
-        opacity: surface.reflecting ? 1 : 0
+        // Small bars answer the pointer; a whole page changing colour under it only looks like a stain.
+        opacity: surface.reflecting && !surface.deep && surface.height < 100 ? 1 : 0
         Behavior on opacity { NumberAnimation { duration: 185; easing.type: Easing.OutCubic } }
     }
 }

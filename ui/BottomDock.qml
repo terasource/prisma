@@ -37,7 +37,9 @@ Window {
         if (ids.join() !== windowOrder.join())
             windowOrder = ids
     }
-    readonly property bool fullscreenHidden: openWindows.some(win =>
+    // KWin says when a full-screen window is really in front; one left behind another window hides nothing.
+    readonly property bool fullscreenHidden: prizmaLayouts.fullscreenOutputs !== undefined
+        ? Array.from(prizmaLayouts.fullscreenOutputs).includes(screen.name) : openWindows.some(win =>
         win.fullscreen === true && win.output === screen.name && win.isCurrent && !win.minimized)
     readonly property bool inPresentation: island.presentationMode
     readonly property string projectPath: prizmaLayouts.projectContext?.path ?? ""

@@ -43,7 +43,13 @@ window.windowHandle().setScreen(target)
 window.setGeometry(target.geometry())
 window.showFullScreen()
 print("fullscreen target:", target.name(), flush=True)
-QTimer.singleShot(8000, app.quit)
+if len(sys.argv) > 1:
+    # The way back from a game: another program comes to the front while the game stays full screen behind it.
+    import subprocess
+    QTimer.singleShot(4000, lambda: subprocess.Popen([sys.executable, "-c",
+        "from PySide6.QtWidgets import QApplication, QLabel; from PySide6.QtCore import QTimer; app = QApplication([]);"
+        "label = QLabel('Other'); label.resize(300, 200); label.show(); QTimer.singleShot(9000, app.quit); app.exec()"]))
+QTimer.singleShot(13000 if len(sys.argv) > 1 else 8000, app.quit)
 sys.exit(app.exec())
 """
 
@@ -161,7 +167,7 @@ def isolated_run(root, binary):
                                            >= {surface for _, surface, _ in events(baseline)} else None),
                                   timeout=5, process=dock)
             baseline = configured
-            fixture = spawn([sys.executable, str(fixture_script)], fixture_log, client)
+            fixture = spawn([sys.executable, str(fixture_script), "leave"], fixture_log, client)
             wait_for("fixture did not request fullscreen on Virtual-1",
                      lambda: "fullscreen target: Virtual-1" in read(fixture_log), timeout=4, process=fixture)
             initial = events(baseline)
@@ -171,7 +177,9 @@ def isolated_run(root, binary):
                      timeout=7, process=fixture)
             if events(read(dock_log)) != initial:
                 raise AssertionError("a dock remapped before the fixture left fullscreen")
-            if fixture.wait(timeout=12):
+            wait_for("the dock did not return while the full-screen window stayed behind another one",
+                     lambda: lifecycle(read(dock_log), baseline), timeout=8, process=fixture)
+            if fixture.wait(timeout=15):
                 raise AssertionError(f"fullscreen fixture failed: {fixture.returncode}")
             restored_output = wait_for("target dock did not remap after leaving fullscreen",
                                        lambda: lifecycle(read(dock_log), baseline), timeout=12, process=dock)

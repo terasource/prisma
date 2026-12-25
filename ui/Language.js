@@ -634,6 +634,9 @@ const english = {
     "Ses karıştırıcısı": "Volume mixer",
     "Genel ses": "Overall volume",
     "Şu an ses çıkaran uygulama yok.": "No program is playing sound right now.",
+    "Yerel": "Local",
+    "Projeye göre": "By project",
+    "Gizle": "Hide",
     "Dil": "Language"
 }
 

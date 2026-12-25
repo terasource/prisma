@@ -10,7 +10,7 @@ Window {
     visible: false
     title: "Prizma"
     width: Screen.width
-    height: Math.min(620, Screen.height - 25)
+    height: Math.min(700, Screen.height - 25)
     color: "transparent"
     flags: Qt.Tool | Qt.FramelessWindowHint
 
@@ -652,7 +652,10 @@ Window {
         sessions: [396, 370], widgets: [384, 283],
         sites: [414, 310], chat: [422, 395], studio: [440, 405], overview: [388, 382], day: [388, 400], mixer: [388, 420], tools: [425, 387], wallpapers: [422, 385],
         metrics: [360, 400],
-        tokens: [400, Math.min(520, 216 + (limits.length ? 34 + limits.reduce((rows, row) => rows + Math.max(1, row.windows.length), 0) * 27 : 0) + Math.max(0, tokenRows.length - 1) * 57 + (promptActivity ? 56 : 0))]
+        // The list keeps room for at least four rows whatever stands above it.
+        tokens: [400, 118 + (promptActivity ? 58 : 0)
+            + (limits.length ? 40 + limits.filter(row => row.windows.length).length * 31 + (limits.some(row => row.unavailable) ? 20 : 0) : 0)
+            + Math.max(230, Math.min(300, tokenRows.length * 62))]
     })
 
     function toggle(next, centered) {

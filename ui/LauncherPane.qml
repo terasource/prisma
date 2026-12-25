@@ -421,12 +421,12 @@ ColumnLayout {
                         }
                         contentItem: ColumnLayout {
                             spacing: 2
-                            Image {
+                            AppIcon {
                                 Layout.alignment: Qt.AlignHCenter
-                                Layout.preferredWidth: 34
-                                Layout.preferredHeight: 34
-                                sourceSize: Qt.size(64, 64)
-                                source: "image://desktop-icons/app/" + pin.modelData.icon
+                                Layout.preferredWidth: 36
+                                Layout.preferredHeight: 36
+                                icon: pin.modelData.icon ?? ""
+                                name: pin.text
                             }
                             Text {
                                 Layout.fillWidth: true
@@ -628,24 +628,35 @@ ColumnLayout {
             id: result
             required property var modelData
             width: ListView.view.width - 10
-            height: modelData.detail ? 47 : 40
+            height: modelData.detail ? 47 : 42
             text: modelData.name
             hoverEnabled: true
             highlighted: ListView.isCurrentItem
             onClicked: launcher.activate(modelData)
+            // The style's own padding is taller than the row and pushed the text off its plate.
+            padding: 0
+            leftPadding: 9
+            rightPadding: 6
             background: Rectangle {
                 radius: 10
-                color: result.hovered || result.highlighted ? Qt.alpha(launcher.panel.accent, 0.13) : "transparent"
-                border.color: result.highlighted ? Qt.alpha(launcher.panel.accent, 0.23) : "transparent"
+                color: result.down ? "#26ffffff" : result.highlighted ? "#1affffff" : result.hovered ? "#10ffffff" : "transparent"
+                border.color: result.highlighted ? "#14ffffff" : "transparent"
             }
             contentItem: RowLayout {
                 spacing: 10
+                AppIcon {
+                    visible: !result.modelData.action
+                    Layout.preferredWidth: 27
+                    Layout.preferredHeight: 27
+                    icon: visible ? result.modelData.icon ?? "" : ""
+                    name: result.text
+                }
                 Image {
-                    visible: !result.modelData.action || !!result.modelData.fileIcon
-                    Layout.preferredWidth: 23
-                    Layout.preferredHeight: 23
-                    sourceSize: Qt.size(48, 48)
-                    source: visible ? "image://desktop-icons/app/" + (result.modelData.fileIcon || result.modelData.icon) : ""
+                    visible: !!result.modelData.fileIcon
+                    Layout.preferredWidth: 25
+                    Layout.preferredHeight: 25
+                    sourceSize: Qt.size(64, 64)
+                    source: visible ? "image://desktop-icons/app/" + result.modelData.fileIcon : ""
                 }
                 SymbolIcon {
                     visible: !!result.modelData.action && !result.modelData.fileIcon
@@ -675,6 +686,8 @@ ColumnLayout {
                     readonly property bool pinned: launcher.pinnedApps.some(app => app.id === result.modelData.id)
                     objectName: "launcherTogglePin"
                     visible: !result.modelData.action && typeof desktop.setLauncherPinned === "function"
+                        && (pinned || result.hovered || result.highlighted)
+                    iconSize: 14
                     text: pinned ? Language.text("Sabitlemeyi kaldır") : Language.text("Başlata sabitle")
                     glyph: "pin"
                     iconOnly: true
@@ -714,6 +727,7 @@ ColumnLayout {
                 }
             }
         }
+        ListFade { parent: appList; list: appList; z: 2; anchors.rightMargin: 9 }
         EmptyState {
             anchors.centerIn: parent
             visible: appList.count === 0
@@ -737,7 +751,7 @@ ColumnLayout {
         Layout.preferredHeight: 40
         visible: !launcher.searching && launcher.page === "home"
         radius: 11
-        color: Qt.alpha(launcher.panel.accent, 0.09)
+        color: "#0fffffff"
         RowLayout {
             anchors.fill: parent
             anchors.margins: 4
