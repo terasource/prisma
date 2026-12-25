@@ -748,6 +748,17 @@ Window {
         spacing: dock.px(3)
         Item { width: dock.px(5); height: parent.height; Divider { anchors.verticalCenter: parent.verticalCenter } }
         Reading {
+            objectName: "dockRecording"
+            visible: dock.island.recording === true
+            tip: Language.text("Durdur ve kaydet")
+            onClicked: dock.island.toggleRecording()
+            contentItem: Row {
+                spacing: dock.px(6)
+                Rectangle { anchors.verticalCenter: parent.verticalCenter; width: dock.px(9); height: width; radius: width / 2; color: "#ff5c5c" }
+                ReadingText { anchors.verticalCenter: parent.verticalCenter; color: "#ffb3b3"; text: dock.island.recordTime }
+            }
+        }
+        Reading {
             id: limits
             objectName: "dockLimits"
             visible: dock.showsLimits

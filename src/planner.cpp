@@ -173,6 +173,18 @@ bool Planner::addEvent(const QString &date, const QString &time, const QString &
     return true;
 }
 
+bool Planner::addReminder(double at, const QString &title)
+{
+    const auto moment = QDateTime::fromMSecsSinceEpoch(qint64(at));
+    if (title.trimmed().isEmpty() || moment <= QDateTime::currentDateTime() || moment > QDateTime::currentDateTime().addDays(400))
+        return false;
+    if (!save(eventGroup, {{"id", newId()}, {"date", moment.date().toString(Qt::ISODate)}, {"time", moment.toString("HH:mm")},
+                           {"title", title.trimmed().left(300)}, {"kind", "reminder"}, {"at", moment.toMSecsSinceEpoch()}}))
+        return false;
+    Q_EMIT eventsChanged();
+    return true;
+}
+
 bool Planner::removeEvent(const QString &id)
 {
     if (!remove(eventGroup, id))

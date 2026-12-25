@@ -1,4 +1,5 @@
 #include "notes.h"
+#include "screen_recorder.h"
 #include "screen_tools.h"
 #include "clip_images.h"
 #include "battery_info.h"
@@ -175,6 +176,8 @@ int main(int argc, char *argv[])
         Notes empty(file);
         check(empty.entries().isEmpty() && QDir(folder.filePath("sub")).entryList({"notes.json.broken-*"}).size() == 1, "unreadable notes are set aside");
 
+        check(ScreenRecorder::arguments("DP-1", true, true, "/v/a.mp4") == QStringList({"-w", "DP-1", "-f", "60", "-a", "default_output|default_input", "-o", "/v/a.mp4"})
+              && !ScreenRecorder::arguments("DP-1", false, false, "/v/a.mp4").contains("-a"), "recording sources");
         QDir(folder.path()).mkpath("a");
         QDir(folder.path()).mkpath("b");
         for (const auto *name : {"a/eng.traineddata", "b/eng.traineddata", "b/tur.traineddata"}) {

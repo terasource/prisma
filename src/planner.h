@@ -20,6 +20,8 @@ public:
     Q_INVOKABLE bool setCompleted(const QString &id, bool completed);
     Q_INVOKABLE bool removeTask(const QString &id);
     Q_INVOKABLE bool addEvent(const QString &date, const QString &time, const QString &title, const QString &link = {});
+    // Unlike an event, a reminder has an exact moment and is announced then, not before.
+    Q_INVOKABLE bool addReminder(double at, const QString &title);
     Q_INVOKABLE bool removeEvent(const QString &id);
     // Opens the meeting address stored with the event.
     Q_INVOKABLE bool joinEvent(const QString &id) const;

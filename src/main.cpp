@@ -32,6 +32,7 @@
 #include "battery_info.h"
 #include "notes.h"
 #include "screen_tools.h"
+#include "screen_recorder.h"
 
 #include <sessionmanagement.h>
 #include <QDBusConnection>
@@ -1059,6 +1060,7 @@ int main(int argc, char *argv[])
     GameMode game(desktopSession && !liveProbe);
     BatteryInfo battery(desktopSession && !liveProbe);
     ScreenTools screenTools(desktopSession && !liveProbe);
+    ScreenRecorder recorder(desktopSession && !liveProbe);
     Notes notes(desktopSession && !liveProbe
         ? QDir(QStandardPaths::writableLocation(QStandardPaths::AppDataLocation)).filePath(QStringLiteral("notes.json")) : QString());
     QObject::connect(&profiles, &LayoutProfiles::fullscreenChanged, &game, [&] { game.setFullscreenApp(profiles.fullscreenApp()); });
@@ -1100,6 +1102,7 @@ int main(int argc, char *argv[])
     engine.rootContext()->setContextProperty("prizmaBattery", &battery);
     engine.rootContext()->setContextProperty("prizmaScreenTools", &screenTools);
     engine.rootContext()->setContextProperty("prizmaNotes", &notes);
+    engine.rootContext()->setContextProperty("prizmaRecorder", &recorder);
     engine.rootContext()->setContextProperty("prizmaApprovals", &approvals);
     engine.rootContext()->setContextProperty(QStringLiteral("prizmaChat"), &chat);
     engine.rootContext()->setContextProperty(QStringLiteral("desktop"), &desktop);
@@ -1178,7 +1181,8 @@ int main(int argc, char *argv[])
         const struct { const char *id, *label, *method; Qt::Key key; } extras[] = {
             {"prizma-pick-color", QT_TRANSLATE_NOOP("Prizma", "Prizma renk seçici"), "pickColor", Qt::Key_C},
             {"prizma-copy-text", QT_TRANSLATE_NOOP("Prizma", "Prizma ekrandaki yazıyı kopyala"), "copyScreenText", Qt::Key_T},
-            {"prizma-notes", QT_TRANSLATE_NOOP("Prizma", "Prizma notlar"), "openNotes", Qt::Key_N}};
+            {"prizma-notes", QT_TRANSLATE_NOOP("Prizma", "Prizma notlar"), "openNotes", Qt::Key_N},
+            {"prizma-record", QT_TRANSLATE_NOOP("Prizma", "Prizma ekran kaydı"), "toggleRecording", Qt::Key_R}};
         for (const auto &extra : extras) {
             auto *action = new QAction(QCoreApplication::translate("Prizma", extra.label), &desktop);
             action->setObjectName(QString::fromLatin1(extra.id));

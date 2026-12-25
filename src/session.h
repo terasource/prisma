@@ -39,6 +39,7 @@ public:
     Q_INVOKABLE void seekMedia(qint64 milliseconds);
     Q_INVOKABLE void mediaCommand(const QString &command);
     Q_INVOKABLE void notifyTimer();
+    Q_INVOKABLE void notifyReminder(const QString &text);
     Q_INVOKABLE void refreshDevices();
     Q_INVOKABLE void setBrightness(int percent);
     Q_INVOKABLE void setPowerProfile(const QString &profile);

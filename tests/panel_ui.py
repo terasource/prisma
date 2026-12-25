@@ -585,6 +585,18 @@ class PlannerBoundary(QObject):
         self.eventsChanged.emit()
         return True
 
+    @Slot(float, str, result=bool)
+    def addReminder(self, at, title):
+        self.rows = self.rows + [{"id": title, "title": title, "kind": "reminder", "at": at, "date": "2026-12-25", "time": "10:00"}]
+        self.eventsChanged.emit()
+        return True
+
+    @Slot(str, result=bool)
+    def removeEvent(self, identifier):
+        self.rows = [row for row in self.rows if row["id"] != identifier]
+        self.eventsChanged.emit()
+        return True
+
     @Slot(str, result=bool)
     def joinEvent(self, identifier):
         self.joined.append(identifier)
@@ -1647,6 +1659,69 @@ class PanelTest(unittest.TestCase):
         finally:
             dock.close()
             dock.deleteLater()
+
+    def test_reminder_is_typed_shown_once_and_removed(self):
+        planner = PlannerBoundary()
+        self.engine.rootContext().setContextProperty("prizmaPlanner", planner)
+        self.window.setProperty("mode", "search")
+        QTest.qWait(400)
+        for letter in "20 dk sonra su":
+            QTest.keyClick(self.window, letter)
+        QTest.qWait(150)
+        QTest.keyClick(self.window, Qt.Key_Return)
+        QTest.qWait(80)
+        self.assertEqual(planner.rows[0]["title"], "su")
+        self.assertAlmostEqual(planner.rows[0]["at"], QDateTime.currentMSecsSinceEpoch() + 1200000, delta=5000)
+        self.window.setProperty("flashed", None)
+        planner.rows = [dict(planner.rows[0], at=QDateTime.currentMSecsSinceEpoch() + 300)]
+        planner.eventsChanged.emit()
+        QTest.qWait(1100)
+        self.assertEqual(self.window.property("flashed").toVariant()["text"], "su")
+        self.click("activityIsland")
+        self.assertIsNone(self.window.property("flashed"))
+        self.assertEqual(self.window.property("mode"), "")
+        QTest.qWait(4100)
+        self.assertEqual(planner.rows, [], "a shown reminder is done")
+
+    def test_recording_shows_its_time_and_stops_from_the_island(self):
+        class Recorder(QObject):
+            recordingChanged = Signal()
+            saved = Signal(str)
+            failed = Signal(str)
+            began, calls = 0, []
+            available = Property(bool, lambda self: True, constant=True)
+            recording = Property(bool, lambda self: self.began > 0, notify=recordingChanged)
+            startedAt = Property("qlonglong", lambda self: self.began, notify=recordingChanged)
+
+            @Slot(str, bool, bool)
+            def start(self, output, sound, microphone):
+                self.calls.append((sound, microphone))
+                self.began = QDateTime.currentMSecsSinceEpoch() - 65000
+                self.recordingChanged.emit()
+
+            @Slot()
+            def stop(self):
+                self.calls.append("stop")
+                self.began = 0
+                self.recordingChanged.emit()
+        recorder = Recorder()
+        self.engine.rootContext().setContextProperty("prizmaRecorder", recorder)
+        self.window.setProperty("mode", "record")
+        QTest.qWait(450)
+        self.click("recordMicrophone")
+        if folder := os.environ.get("PRIZMA_UI_CAPTURES"):
+            self.window.grabWindow().save(f"{folder}/record.png")
+        self.click("recordToggle")
+        self.assertEqual((self.window.property("mode"), recorder.calls), ("", []), "the page folds away first")
+        QTest.qWait(700)
+        self.assertEqual(recorder.calls, [(True, True)])
+        self.assertIn(self.window.property("recordTime"), ("1:05", "1:06"))
+        if folder := os.environ.get("PRIZMA_UI_CAPTURES"):
+            self.window.grabWindow().save(f"{folder}/recording.png")
+        self.click("islandRecording")
+        self.assertEqual(recorder.calls[-1], "stop")
+        self.assertFalse(self.find_item("islandRecording").isVisible())
+        self.window.setProperty("recordMicrophone", False)
 
     def test_mixer_sets_and_mutes_each_program(self):
         studio = StudioBoundary()

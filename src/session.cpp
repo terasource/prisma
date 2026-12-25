@@ -593,6 +593,18 @@ void PanelSession::notifyTimer()
     QDBusConnection::sessionBus().asyncCall(message, 1200);
 }
 
+void PanelSession::notifyReminder(const QString &text)
+{
+    if (!m_live)
+        return;
+    auto message = QDBusMessage::createMethodCall(QStringLiteral("org.freedesktop.Notifications"),
+        QStringLiteral("/org/freedesktop/Notifications"), QStringLiteral("org.freedesktop.Notifications"), QStringLiteral("Notify"));
+    // Stays until it is dismissed: the island shows a reminder for less than a minute.
+    message << QStringLiteral("Prizma") << uint(0) << QStringLiteral("alarm-symbolic") << tr("Hatırlatma")
+            << text.toHtmlEscaped() << QStringList() << QVariantMap{{"sound-name", "alarm-clock-elapsed"}} << 0;
+    QDBusConnection::sessionBus().asyncCall(message, 1200);
+}
+
 void PanelSession::refreshMemoryApps()
 {
     if (m_memoryScanning)

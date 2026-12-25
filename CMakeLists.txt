@@ -46,6 +46,7 @@ qt_add_executable(prizma-preview
     src/battery_info.cpp src/battery_info.h
     src/screen_tools.cpp src/screen_tools.h
     src/notes.cpp src/notes.h
+    src/screen_recorder.cpp src/screen_recorder.h
     src/file_search.cpp src/file_search.h
     src/exchange_rates.cpp src/exchange_rates.h
     src/game_mode.cpp src/game_mode.h
@@ -90,7 +91,7 @@ qt_add_resources(prizma-preview panel
     BASE "ui"
     FILES
         ui/DeviceStudioPane.qml ui/PhoneShortcuts.qml ui/SitesPane.qml ui/IslandChatPane.qml
-        ui/Language.js ui/WorkspaceRules.js ui/WorkspaceRulesPane.qml ui/Main.qml ui/PanelWidgetSurface.qml ui/RailWidget.qml ui/CompactCheckBox.qml ui/PanelComboBox.qml ui/PanelToolTip.qml ui/Halo.qml ui/PanelCard.qml ui/GlowBar.qml ui/PanelSlider.qml ui/PanelTextField.qml ui/PanelSwitch.qml ui/PanelMenu.qml ui/PanelMenuItem.qml ui/IconBadge.qml ui/EmptyState.qml ui/WaveBars.qml ui/ApprovalPane.qml ui/ClipboardPane.qml ui/DayPane.qml ui/AppIcon.qml ui/ListFade.qml ui/MixerPane.qml ui/BatteryPane.qml ui/NotesPane.qml ui/AppBadge.qml ui/QuickAnswers.js
+        ui/Language.js ui/WorkspaceRules.js ui/WorkspaceRulesPane.qml ui/Main.qml ui/PanelWidgetSurface.qml ui/RailWidget.qml ui/CompactCheckBox.qml ui/PanelComboBox.qml ui/PanelToolTip.qml ui/Halo.qml ui/PanelCard.qml ui/GlowBar.qml ui/PanelSlider.qml ui/PanelTextField.qml ui/PanelSwitch.qml ui/PanelMenu.qml ui/PanelMenuItem.qml ui/IconBadge.qml ui/EmptyState.qml ui/WaveBars.qml ui/ApprovalPane.qml ui/ClipboardPane.qml ui/DayPane.qml ui/AppIcon.qml ui/ListFade.qml ui/MixerPane.qml ui/BatteryPane.qml ui/NotesPane.qml ui/RecordPane.qml ui/Reminders.js ui/AppBadge.qml ui/QuickAnswers.js
         ui/assets/brands/youtube.svg ui/assets/brands/youtubemusic.svg ui/assets/brands/twitch.svg ui/assets/brands/soundcloud.svg ui/assets/brands/netflix.svg ui/BottomDock.qml ui/GlassSurface.qml ui/GlassShadow.qml ui/GlassTrialSwatch.qml
         ui/assets/glass-sample.png ui/assets/glass-sample-blur.png ui/PanelButton.qml ui/PrismMark.qml ui/SectionHeading.qml
         ui/LauncherPane.qml ui/ActivityPane.qml ui/ActivityIsland.qml ui/ControlsPane.qml ui/CalendarPane.qml ui/AppearancePane.qml
@@ -183,7 +184,7 @@ if(BUILD_TESTING)
     add_executable(live-sources-test tests/live_sources_test.cpp
         src/live_jobs.cpp src/usage_limits.cpp src/cover_art.cpp src/approvals.cpp
         src/file_search.cpp src/exchange_rates.cpp src/game_mode.cpp src/media_source.cpp
-        src/clip_images.cpp src/battery_info.cpp src/screen_tools.cpp src/notes.cpp)
+        src/clip_images.cpp src/battery_info.cpp src/screen_tools.cpp src/notes.cpp src/screen_recorder.cpp)
     target_include_directories(live-sources-test PRIVATE src)
     target_link_libraries(live-sources-test PRIVATE KF6::GuiAddons Qt6::Sql Qt6::Gui Qt6::Network Qt6::DBus PkgConfig::GIO)
     add_test(NAME live-sources COMMAND live-sources-test)

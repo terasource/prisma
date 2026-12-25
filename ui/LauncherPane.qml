@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import "Language.js" as Language
 import "QuickAnswers.js" as Answers
+import "Reminders.js" as Reminders
 import QtQuick.Controls
 import QtQuick.Layouts
 
@@ -128,6 +129,12 @@ ColumnLayout {
             if (command.aliases.includes(queryText))
                 actions.push({ action: "panel", mode: command.mode, name: command.name, icon: command.icon })
         }
+        const reminder = panel.planner ? Reminders.parse(input, Date.now()) : null
+        if (reminder)
+            actions.push({ action: "remind", at: reminder.at, value: reminder.text, name: reminder.text,
+                detail: Language.text("Hatırlat: ") + panel.momentText(reminder.at), icon: "timer" })
+        if (["kayit", "kaydet", "ekran kaydi", "record", "screen recording"].includes(queryText))
+            actions.push({ action: "panel", mode: "record", name: Language.text("Ekran kaydı"), detail: "Meta+Shift+R", icon: "record" })
         if (["renk", "renk sec", "renk secici", "color", "pick color"].includes(queryText))
             actions.push({ action: "screen", what: "color", name: Language.text("Renk seç"), detail: "Meta+Shift+C", icon: "dropper" })
         if (["yazi", "yazi kopyala", "ocr", "metin", "copy text"].includes(queryText))
@@ -223,6 +230,9 @@ ColumnLayout {
         case "screen":
             if (selection.what === "color") panel.pickColor()
             else panel.copyScreenText()
+            break
+        case "remind":
+            panel.addReminder(selection.at, selection.value)
             break
         case "note":
             if (panel.notes.add(selection.value)) {

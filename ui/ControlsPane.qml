@@ -260,14 +260,6 @@ ColumnLayout {
             onClicked: controls.panel.openStudio(3)
         }
         DeviceTile {
-            palettePanel: controls.panel
-            text: Language.text("Güç")
-            glyph: "battery"
-            detail: ((controls.panel.batteryPercent ?? -1) >= 0 ? controls.panel.batteryPercent + "%" : "")
-                || (controls.profileLabels[controls.deviceState.powerProfile] ?? Language.text("KDE ayarları"))
-            onClicked: controls.panel.launch("kcm_powerdevilprofilesconfig.desktop")
-        }
-        DeviceTile {
             objectName: "gameModeToggle"
             palettePanel: controls.panel
             text: Language.text("Oyun modu")
@@ -284,6 +276,16 @@ ColumnLayout {
             enabled: !!controls.panel.clips && !controls.panel.presentationMode
             detail: Language.text("Kopyaladıkların")
             onClicked: controls.panel.mode = "clipboard"
+        }
+        DeviceTile {
+            objectName: "recordTile"
+            palettePanel: controls.panel
+            text: Language.text("Ekran kaydı")
+            glyph: "record"
+            enabled: !!controls.panel.recorder
+            active: controls.panel.recording
+            detail: active ? controls.panel.recordTime : "Meta+Shift+R"
+            onClicked: controls.panel.toggle("record", true)
         }
         DeviceTile {
             palettePanel: controls.panel

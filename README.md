@@ -16,6 +16,20 @@ printf '%s\n' "$png"
 
 Son satır açabileceğin PNG'nin yolunu verir. `overview` yerine `dock`, `appearance`, `windows`, `profiles`, `studio`, `tools` veya `safe` seçebilirsin. Önizleme geçici ev/ayar klasörleri ve ayrı D-Bus kullanır; çalışan panele ya da otomatik başlatma ayarına dokunmaz. Kapatılacak yeni bir masaüstü penceresi açılmaz.
 
+## Başka bilgisayara kur
+
+Arch ve CachyOS için tek dosyalık paket üretir:
+
+```bash
+bash scripts/make-package.sh
+```
+
+Paket `dist/` klasörüne çıkar. Diğer bilgisayara kopyala ve orada `sudo pacman -U prizma-….pkg.tar.zst` ile kur; eksik kütüphaneler kendiliğinden gelir. Sonra uygulama menüsünden **Prizma**’yı aç, her oturumda açılsın istersen Ayarlar → Genel → **Oturum açılışında çalıştır**’ı işaretle. Kaldırmak için `sudo pacman -R prizma`. KDE Plasma 6 ve Wayland gerekir; notların, ayarların ve kayıtların pakete girmez.
+
+Ekran kaydı için `gpu-screen-recorder`, yazı kopyalama için `spectacle` ile `tesseract-data-tur` ve `tesseract-data-eng` paketleri ayrıca kurulmalıdır.
+
+Başka dağıtımlarda kaynaktan: `cmake -S . -B build -G Ninja -DCMAKE_INSTALL_PREFIX=$HOME/.local && cmake --build build && cmake --install build`.
+
 ## Testleri çalıştır
 
 ```bash

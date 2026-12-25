@@ -48,7 +48,7 @@ PanelWidgetSurface {
         + (otherActive > 0 ? " · " + otherActive + (multipleApprovals ? Language.text(" oturum daha") : Language.text(" iş sürüyor")) : "") : ""
     readonly property real preferredWidth: showsTrackCard ? 336 : flashed ? (flashed.value >= 0 && !flashed.text ? 210
             : Math.max(190, Math.min(330, flashText.implicitWidth + (flashed.value >= 0 ? 150 : 54) + (flashAction.visible ? flashAction.width + 8 : 0))))
-        : contentWidth + (micButton.visible ? 27 : 0)
+        : contentWidth + (micButton.visible ? 27 : 0) + (recordButton.visible ? recordButton.width + 4 : 0)
     readonly property real contentWidth: showsPrompt
         ? (panel.narrow ? 218 : panel.width < 880 ? 248 : 288) + (otherActive > 0 ? 28 : 0)
         : (showsCapture ? 229 : showsJob ? 236 : showsMusic ? (panel.width < 1000 ? 158 : 256) : showsMicrophone ? 180 : panel.mediaPlaying && !panel.timerRunning ? (panel.narrow ? 106 : 146)
@@ -97,6 +97,15 @@ PanelWidgetSurface {
     Behavior on signalColor { ColorAnimation { duration: island.panel.motionDisabled ? 0 : 180 } }
 
     function activate() {
+        if (panel.flashed?.target === "reminder") {
+            panel.flashed = null
+            return
+        }
+        if (panel.flashed?.target === "file") {
+            Qt.openUrlExternally(panel.flashed.file)
+            panel.flashed = null
+            return
+        }
         if (panel.flashed?.target === "event") {
             const id = panel.flashed.event
             const joins = !!panel.flashed.action
@@ -154,7 +163,7 @@ PanelWidgetSurface {
             id: primary
             objectName: "activityButton"
             anchors.fill: parent
-            anchors.rightMargin: (focusButton.visible ? 32 : historyButton.visible ? 28 : 0) + (micButton.visible ? 27 : 0)
+            anchors.rightMargin: (focusButton.visible ? 32 : historyButton.visible ? 28 : 0) + (micButton.visible ? 27 : 0) + (recordButton.visible ? recordButton.width + 4 : 0)
             // A message that leads somewhere stays clickable.
             opacity: island.flashed ? 0 : 1
             Behavior on opacity { NumberAnimation { duration: 110 } }
@@ -479,6 +488,43 @@ PanelWidgetSurface {
                 border.color: focusButton.activeFocus ? island.panel.accent : "#20ecedff"
                 Behavior on color { ColorAnimation { duration: 150 } }
             }
+        }
+
+        // While the screen is being recorded: how long, and a click ends it.
+        Button {
+            id: recordButton
+            objectName: "islandRecording"
+            anchors.right: micButton.visible ? micButton.left : focusButton.visible ? focusButton.left : historyButton.visible ? historyButton.left : parent.right
+            anchors.rightMargin: 4
+            anchors.verticalCenter: parent.verticalCenter
+            anchors.verticalCenterOffset: island.showsSeek ? -4 : 0
+            width: recordClock.implicitWidth + 28
+            height: 22
+            visible: island.panel.recording && !island.flashed
+            padding: 0
+            hoverEnabled: true
+            focusPolicy: Qt.TabFocus
+            Accessible.name: Language.text("Durdur ve kaydet")
+            HoverHandler { cursorShape: Qt.PointingHandCursor }
+            onClicked: island.panel.toggleRecording()
+            background: Rectangle { radius: 11; color: recordButton.hovered ? "#66ff4d4f" : "#38ff4d4f"; border.color: recordButton.visualFocus ? "#ffffff" : "transparent" }
+            contentItem: Item {
+                Rectangle {
+                    x: 9
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: 8; height: 8
+                    radius: recordButton.hovered ? 1.5 : 4
+                    color: "#ff5c5c"
+                }
+                Text {
+                    id: recordClock
+                    anchors { right: parent.right; rightMargin: 8; verticalCenter: parent.verticalCenter }
+                    text: island.panel.recordTime
+                    color: "#ffffff"
+                    font { family: island.panel.typeface; pixelSize: 11; weight: Font.DemiBold; features: ({ "tnum": 1 }) }
+                }
+            }
+            PanelToolTip { parent: recordButton; text: Language.text("Durdur ve kaydet"); visible: recordButton.hovered && !recordButton.down }
         }
 
         PanelButton {

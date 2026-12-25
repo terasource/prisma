@@ -18,7 +18,7 @@ Window {
     property var primary: null
     readonly property bool mirror: primary !== null
     readonly property var sharedKeys: ["language", "reducedMotion", "lowEffects", "dockOnAllOutputs", "slimWhenMaximized",
-        "softwareRendering", "rememberTab", "clearedHistoryAt", "notchMode", "notchOnAllOutputs", "coverGlow", "dockGrouping", "dockMagnify", "dockStatus", "dockSize", "dockHiddenParts", "dockLimitSource", "dockBadges", "dockMinimize",
+        "softwareRendering", "rememberTab", "clearedHistoryAt", "notchMode", "notchOnAllOutputs", "coverGlow", "dockGrouping", "dockMagnify", "dockStatus", "dockSize", "dockHiddenParts", "dockLimitSource", "dockBadges", "dockMinimize", "recordSound", "recordMicrophone", "recordOutput",
         "reserveTop", "focusQuietEnabled", "completionPopups", "focusApprovals", "focusCompletions", "focusBuildFailures",
         "focusObsStatus", "suggestOnSecondMonitor", "monitorSuggestionProfile", "adaptOnDisconnect", "dockProjectPins",
         "activeProfile", "glassPreferences", "widgetRevision", "savedThemes", "lookBefore"]
@@ -58,6 +58,9 @@ Window {
         property string dockHiddenParts: ""
         property string dockLimitSource: ""
         property bool dockBadges: true
+        property bool recordSound: true
+        property bool recordMicrophone: false
+        property string recordOutput: ""
         property bool dockMinimize: true
         property bool softwareRendering: false
         property bool lowEffects: false
@@ -105,7 +108,7 @@ Window {
         preferences.presentationWidgets = enabled ? current.concat([key]) : current
     }
     function allowedInPresentation(page) {
-        return ["", "controls", "mixer", "battery", "tools", "appearance", "widgets"].includes(page)
+        return ["", "controls", "mixer", "battery", "record", "tools", "appearance", "widgets"].includes(page)
     }
     onPresentationModeChanged: {
         if (presentationMode && !allowedInPresentation(mode))
@@ -298,6 +301,9 @@ Window {
     property alias dockHiddenParts: preferences.dockHiddenParts
     property alias dockLimitSource: preferences.dockLimitSource
     property alias dockBadges: preferences.dockBadges
+    property alias recordSound: preferences.recordSound
+    property alias recordMicrophone: preferences.recordMicrophone
+    property alias recordOutput: preferences.recordOutput
     property alias dockMinimize: preferences.dockMinimize
     property alias reserveTop: preferences.reserveTop
 
@@ -571,12 +577,13 @@ Window {
     onMinuteChanged: remindEvents()
     onPlannerEventsChanged: remindEvents()
     function eventStart(event) {
-        return new Date(event.date + "T" + event.time + ":00").getTime()
+        return event.at || new Date(event.date + "T" + event.time + ":00").getTime()
     }
     function remindEvents() {
         // Held back, not lost: the next minute tries again.
         if (presentationMode || flashed?.target === "event") return
         for (const event of plannerEvents) {
+            if (event.kind === "reminder") continue
             const left = Math.round((eventStart(event) - minute) / 60000)
             if (left > 5 || left < -1) continue
             const key = event.id + (left > 0 ? "soon" : "now")
@@ -587,6 +594,64 @@ Window {
             return
         }
     }
+    readonly property var reminders: plannerEvents.filter(event => event.kind === "reminder")
+    // Reminders missed while the computer was off are shown as soon as it is back.
+    function checkReminders(now) {
+        if (presentationMode || flashed?.target === "reminder") return
+        const due = reminders.find(event => event.at <= now && !reminded[event.id])
+        if (!due) return
+        reminded[due.id] = true
+        flash("timer", (now - due.at > 120000 ? due.time + " · " : "") + due.title, -1, "#ffd39a", 45000,
+            { target: "reminder", urgent: true, action: Language.text("Tamam") })
+        if (mirror) return
+        session.notifyReminder?.(due.title)
+        remindersDone.ids.push(due.id)
+        remindersDone.restart()
+    }
+    // Removed a little later, so that the rails of the other displays have shown it too.
+    Timer {
+        id: remindersDone
+        property var ids: []
+        interval: 4000
+        onTriggered: { for (const id of ids.splice(0)) shell.planner?.removeEvent(id) }
+    }
+    function addReminder(at, text) {
+        if (!planner?.addReminder(at, text)) { report(Language.text("Hatırlatma eklenemedi.")); return }
+        mode = ""
+        flash("timer", momentText(at) + " · " + text, -1, "#a5edc5", 3000)
+    }
+    function momentText(at) {
+        const days = Math.round((new Date(at).setHours(0, 0, 0, 0) - new Date(clock).setHours(0, 0, 0, 0)) / 86400000)
+        const time = Qt.formatTime(new Date(at), "HH:mm")
+        return days === 0 ? time : days === 1 ? Language.text("Yarın %1").arg(time) : Language.locale().toString(new Date(at), "d MMM ddd HH:mm")
+    }
+
+    readonly property var recorder: typeof prizmaRecorder === "undefined" ? null : prizmaRecorder
+    readonly property bool recording: recorder?.recording ?? false
+    readonly property string recordTarget: Array.from(desktop.panelOutputs ?? []).includes(recordOutput) ? recordOutput : outputName
+    readonly property string recordTime: {
+        if (!recording) return ""
+        const seconds = Math.max(0, Math.floor((clock.getTime() - recorder.startedAt) / 1000))
+        const pad = value => String(value).padStart(2, "0")
+        return (seconds >= 3600 ? Math.floor(seconds / 3600) + ":" + pad(Math.floor(seconds / 60) % 60) : Math.floor(seconds / 60)) + ":" + pad(seconds % 60)
+    }
+    function toggleRecording() {
+        if (recording) { recorder.stop(); return }
+        if (!recorder?.available) { mode = "record"; return }
+        mode = ""
+        recordStart.restart()
+    }
+    // The page folds away before the first frame.
+    Timer { id: recordStart; interval: 420; onTriggered: if (!shell.recording) shell.recorder.start(shell.recordTarget, shell.recordSound, shell.recordMicrophone) }
+    Connections {
+        target: shell.recorder
+        ignoreUnknownSignals: true
+        function onSaved(file) {
+            shell.flash("record", Language.text("Kayıt hazır"), -1, "#a5edc5", 9000, { target: "file", file: String(file), urgent: true, action: Language.text("Aç") })
+        }
+        function onFailed() { shell.flash("record", Language.text("Kayıt yapılamadı"), -1, "#ffad9d", 5000, { urgent: true }) }
+    }
+
     function joinEvent(id) {
         if (!planner?.joinEvent(id)) report(Language.text("Bağlantı açılamadı."))
         else mode = ""
@@ -693,7 +758,7 @@ Window {
         activity: [368, mediaProgress >= 0 ? 412 : 384], approval: [420, 268], clipboard: [420, 430], controls: [396, 468],
         calendar: [336, 360], appearance: [438, 545], rules: [385, 274], profiles: [374, 314],
         sessions: [396, 370], widgets: [384, 283],
-        sites: [414, 310], chat: [422, 395], studio: [440, 405], overview: [388, 382], day: [388, 440], mixer: [388, 420], battery: [388, 392], notes: [400, 440], tools: [425, 387], wallpapers: [422, 385],
+        sites: [414, 310], chat: [422, 395], studio: [440, 405], overview: [388, 382], day: [388, 440], mixer: [388, 420], battery: [388, 392], notes: [400, 440], record: [388, 330], tools: [425, 387], wallpapers: [422, 385],
         metrics: [360, 400],
         // The list keeps room for at least four rows whatever stands above it.
         tokens: [400, 118 + (promptActivity ? 58 : 0)
@@ -970,6 +1035,7 @@ Window {
             timerFinishedUntil = 0
             pausedSeconds = timerMinutes * 60
         }
+        if (reminders.length > 0) checkReminders(now)
         if (noticeUntil > 0 && now >= noticeUntil)
             noticeUntil = 0
         if (captureUntil > 0 && now >= captureUntil)
@@ -1088,9 +1154,9 @@ Window {
         property string displayMode: ""
         property real reveal: opened ? 1 : 0
         readonly property bool hasNotchNavigation: ["overview", "activity", "sessions", "tools", "controls",
-            "calendar", "wallpapers", "chat", "studio", "sites", "day", "mixer", "battery", "notes"].includes(displayMode)
+            "calendar", "wallpapers", "chat", "studio", "sites", "day", "mixer", "battery", "notes", "record"].includes(displayMode)
         readonly property bool inIsland: ["approval", "clipboard"].includes(displayMode) || hasNotchNavigation && (shell.notchTabSelected
-            || ["activity", "sessions", "overview", "tools", "wallpapers", "chat", "studio", "sites", "day", "mixer", "battery", "notes"].includes(displayMode))
+            || ["activity", "sessions", "overview", "tools", "wallpapers", "chat", "studio", "sites", "day", "mixer", "battery", "notes", "record"].includes(displayMode))
         readonly property real pageWidth: Math.min((shell.paneSizes[displayMode]?.[0] ?? 0) + 44, shell.width - 16)
         readonly property real pageHeight: Math.min(shell.paneSizes[displayMode]?.[1] ?? 0,
             Math.max(0, shell.height - rail.y - rail.height - 23))
@@ -1194,6 +1260,7 @@ Window {
                 case "mixer": return mixerPane
                 case "battery": return batteryPane
                 case "notes": return notesPane
+                case "record": return recordPane
                 case "tools": return toolsPane
                 case "wallpapers": return wallpapersPane
                 case "widgets": return widgetsPane
@@ -1222,6 +1289,7 @@ Window {
         Component { id: studioPane; DeviceStudioPane { panel: shell } }
         Component { id: sitesPane; SitesPane { panel: shell } }
         Component { id: chatPane; IslandChatPane { panel: shell } }
+        Component { id: recordPane; RecordPane { panel: shell } }
         Component { id: notesPane; NotesPane { panel: shell } }
         Component { id: batteryPane; BatteryPane { panel: shell } }
         Component { id: mixerPane; MixerPane { panel: shell } }

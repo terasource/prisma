@@ -294,3 +294,9 @@ Temiz derlemede 11 CTest, 28 JavaScript, 43 Qt arayüz ve 6 Python testi (88 top
 - **Sayaç:** Uygulama kendi okunmamış sayısını duyuruyorsa (`LauncherEntry`) o, duyurmuyorsa uygulama son öne geldiğinden beri gelen bildirimler sayılır. Yalnız açık uygulamalarda ve sunum dışında görünür. İlerleme bildiren işler ikonun altında çubuk olur.
 - **Küçültme:** Tek penceresi olan öndeki uygulamanın ikonuna tıklamak onu küçültür; birden çok penceresi olan sıradakine geçer.
 - **Hafta özeti:** `day.json` artık bugünle birlikte önceki altı günü de tutar; daha eskisi silinir.
+
+## Kayıt, hatırlatıcı, paket: 25 Aralık
+
+- **Ekran kaydı** (Meta+Shift+R): `gpu-screen-recorder` seçilen ekranı 60 kareyle kaydeder; ses ve mikrofon seçilebilir. Adadaki ve dock’taki kırmızı sayaca tıklamak durdurup kaydeder. Prizma kapanırsa dosya düzgün biçimde bitirilir.
+- **Hatırlatıcı:** Aramaya `20 dk sonra …`, `yarın 9:30 …`, `cuma 18:00 …` yazılır (`Reminders.js`). Vakti gelince ada gösterir, ayrıca kapatılana dek duran bir bildirim gelir; bilgisayar kapalıyken kaçan, açılınca gösterilir.
+- **Paket:** `scripts/make-package.sh` son kayıttan Arch/CachyOS paketi üretir (`packaging/arch/PKGBUILD`); işlemciye özel derleme bayrağını genel olanla değiştirir.

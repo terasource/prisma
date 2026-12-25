@@ -676,6 +676,18 @@ const english = {
     "son 7 günde": "in the last 7 days",
     "AI token, bugün": "AI tokens, today",
     "Yalnız proje ve uygulama adı ile süre, bu bilgisayarda, son yedi gün için tutulur.": "Only project and app names with their times, on this computer, for the last seven days.",
+    "Ekran kaydı": "Screen recording",
+    "Bilgisayarın sesi": "Computer sound",
+    "Durdur ve kaydet": "Stop and save",
+    "Meta+Shift+R de başlatır ve durdurur. Kayıtlar Videolar/Screencasts klasörüne gider.": "Meta+Shift+R starts and stops too. Recordings go to Videos/Screencasts.",
+    "Kayıt için gpu-screen-recorder programı gerekir.": "Recording needs the program gpu-screen-recorder.",
+    "Tamam": "OK",
+    "Hatırlatma eklenemedi.": "The reminder could not be added.",
+    "Yarın %1": "Tomorrow %1",
+    "Kayıt hazır": "Recording ready",
+    "Aç": "Open",
+    "Kayıt yapılamadı": "Recording failed",
+    "Hatırlat: ": "Remind: ",
     "Dil": "Language"
 }
 

@@ -45,6 +45,18 @@ private Q_SLOTS:
         QVERIFY(reopened.events().isEmpty() && reopened.tasks().isEmpty());
     }
 
+    void remindersKeepTheirMoment()
+    {
+        Planner planner;
+        const auto soon = QDateTime::currentMSecsSinceEpoch() + 90500;
+        QVERIFY(!planner.addReminder(double(soon), " ") && !planner.addReminder(5, "geçmiş"));
+        QVERIFY(planner.addReminder(double(soon), "Çayı kapat"));
+        const auto reminder = planner.events().first().toMap();
+        QCOMPARE(reminder.value("at").toLongLong(), soon);
+        QCOMPARE(reminder.value("kind").toString(), "reminder");
+        QVERIFY(planner.removeEvent(reminder.value("id").toString()));
+    }
+
     void meetingLinksAreWebAddressesOnly()
     {
         QCOMPARE(Planner::webLink(" meet.google.com/abc-defg-hij "), "https://meet.google.com/abc-defg-hij");

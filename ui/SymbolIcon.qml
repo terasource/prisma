@@ -275,6 +275,16 @@ Canvas {
             ctx.roundedRect(16.5, 13, 4.5, 7, 1.6, 1.6)
             ctx.stroke()
             break
+        case "record":
+            circle(12, 12, 8)
+            ctx.beginPath()
+            ctx.arc(12, 12, 3.6, 0, 2 * Math.PI)
+            ctx.fillStyle = ctx.strokeStyle
+            ctx.fill()
+            break
+        case "stop":
+            box(6.5, 6.5, 11, 11, 2)
+            break
         case "dropper":
             line(4, 20, 5, 16, 13.5, 7.5, 16.5, 10.5, 8, 19, 4, 20)
             line(12, 6, 18, 12)
