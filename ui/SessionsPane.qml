@@ -14,6 +14,22 @@ ColumnLayout {
     readonly property var history: [...(notifications?.history ?? []), ...(desktopFeed?.history ?? [])]
         .filter(row => row.at > panel.clearedHistoryAt)
         .sort((a, b) => b.at - a.at)
+    // Notices of one program share a row; the newest speaks for them until the group is opened.
+    property var unfolded: []
+    property double seenBefore: -1
+    readonly property var grouped: {
+        const rows = [], first = {}
+        for (const row of history) {
+            const key = row.desktop ? "d:" + row.source : ""
+            if (!key || unfolded.includes(key)) { rows.push(key ? Object.assign({}, row, { group: key, head: !first[key] }) : row); if (key) first[key] = row; continue }
+            if (first[key]) { first[key].more++; continue }
+            first[key] = Object.assign({}, row, { group: key, more: 0 })
+            rows.push(first[key])
+        }
+        return rows
+    }
+    Component.onCompleted: { seenBefore = panel.noticesSeenAt; if (showingHistory) panel.noticesSeenAt = Date.now() }
+    onShowingHistoryChanged: if (showingHistory && seenBefore >= 0) panel.noticesSeenAt = Date.now()
     readonly property var sessions: panel.previewPrompt ? [panel.previewPrompt] : panel.promptActivities
     readonly property bool showingHistory: panel.sessionHistory
     property string routeError: ""
@@ -78,7 +94,7 @@ ColumnLayout {
         Layout.fillHeight: true
         clip: true
         spacing: 5
-        model: pane.showingHistory ? pane.history : pane.sessions
+        model: pane.showingHistory ? pane.grouped : pane.sessions
         ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
 
         delegate: Button {
@@ -145,6 +161,14 @@ ColumnLayout {
                         readonly property string found: row.desktop ? desktop.appIcon?.(row.modelData.source) || row.modelData.icon : ""
                         source: found ? "image://desktop-icons/app/" + found : ""
                     }
+                    Rectangle {
+                        objectName: "noticeUnread"
+                        visible: row.desktop && pane.seenBefore >= 0 && (row.modelData.at ?? 0) > pane.seenBefore
+                        anchors { right: parent.right; top: parent.top; margins: -3 }
+                        width: 10; height: 10; radius: 5
+                        color: "#ffffff"
+                        border { width: 2; color: "#1c1c1e" }
+                    }
                 }
                 ColumnLayout {
                     Layout.fillWidth: true
@@ -166,11 +190,29 @@ ColumnLayout {
                         font { family: pane.panel.typeface; pixelSize: 10 }
                     }
                 }
-                Text {
-                    text: pane.showingHistory ? pane.panel.agoText(row.modelData.at ?? 0)
-                        : pane.panel.promptElapsed(row.modelData)
-                    color: pane.panel.muted
-                    font { family: pane.panel.typeface; pixelSize: 10 }
+                ColumnLayout {
+                    Layout.fillWidth: false
+                    spacing: 3
+                    Text {
+                        Layout.alignment: Qt.AlignRight
+                        text: pane.showingHistory ? pane.panel.agoText(row.modelData.at ?? 0)
+                            : pane.panel.promptElapsed(row.modelData)
+                        color: pane.panel.muted
+                        font { family: pane.panel.typeface; pixelSize: 10 }
+                    }
+                    PanelButton {
+                        objectName: "noticeGroup"
+                        visible: (row.modelData.more ?? 0) > 0 || row.modelData.head === true
+                        Layout.alignment: Qt.AlignRight
+                        Layout.preferredWidth: Math.max(28, implicitWidth - 10)
+                        Layout.preferredHeight: 20
+                        ground: "#333336"
+                        fontSize: 11
+                        text: row.modelData.head ? "–" : "+" + (row.modelData.more ?? 0)
+                        tipEnabled: false
+                        Accessible.name: row.modelData.head ? Language.text("Grubu kapat") : Language.text("Grubu aç")
+                        onClicked: pane.unfolded = row.modelData.head ? pane.unfolded.filter(key => key !== row.modelData.group) : pane.unfolded.concat([row.modelData.group])
+                    }
                 }
             }
         }
@@ -188,7 +230,7 @@ ColumnLayout {
         visible: pane.showingHistory && rows.count > 0
         Layout.alignment: Qt.AlignHCenter
         spacing: 12
-        Text { text: rows.count + Language.text(" bildirim"); color: "#8e8e93"; font { family: pane.panel.typeface; pixelSize: 11; weight: Font.Medium } }
+        Text { text: pane.history.length + Language.text(" bildirim"); color: "#8e8e93"; font { family: pane.panel.typeface; pixelSize: 11; weight: Font.Medium } }
         PanelButton { Layout.preferredHeight: 26; quiet: true; fontSize: 11; text: Language.text("Geçmişi temizle"); onClicked: pane.panel.clearedHistoryAt = Date.now() }
     }
     Text {

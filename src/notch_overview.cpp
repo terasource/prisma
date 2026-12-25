@@ -521,13 +521,20 @@ void NotchOverview::applyWallpaper(const QUrl &url)
     });
 }
 
-void NotchOverview::browseCollection(const QString &key)
+void NotchOverview::browseCollection(const QString &key, const QString &words)
 {
     const int serial = ++m_collectionRequest;
     m_collectionItems.clear();
     m_wallpaperStatus.clear();
     Q_EMIT wallpapersChanged();
     const QMap<QString, QString> topics{{"earth", "Earth from space"}, {"nebula", "nebula"}, {"mars", "Mars landscape"}};
+    static const QMap<QString, QString> subjects{{"top", ""}, {"new", ""}, {"nature", "nature landscape"}, {"mountains", "mountains"}, {"ocean", "ocean"},
+        {"forest", "forest"}, {"space", "space"}, {"city", "cityscape"}, {"architecture", "architecture"}, {"minimal", "minimalism"},
+        {"abstract", "abstract"}, {"night", "night sky"}};
+    if (subjects.contains(key) || (key == u"search" && !words.trimmed().isEmpty())) {
+        browseWallhaven(key == u"search" ? words.trimmed().left(80) : subjects.value(key), key == u"new" ? QStringLiteral("date_added") : key == u"search" ? QStringLiteral("relevance") : QStringLiteral("toplist"), serial);
+        return;
+    }
     if (!topics.contains(key)) return;
     QUrlQuery query;
     query.addQueryItem("q", topics.value(key));
@@ -570,6 +577,42 @@ void NotchOverview::browseCollection(const QString &key)
     });
 }
 
+void NotchOverview::browseWallhaven(const QString &words, const QString &order, int serial)
+{
+    QUrlQuery query;
+    if (!words.isEmpty())
+        query.addQueryItem("q", QString::fromLatin1(QUrl::toPercentEncoding(words)));
+    // General pictures that are safe to show anywhere, large enough for a desktop.
+    query.addQueryItem("categories", "100");
+    query.addQueryItem("purity", "100");
+    query.addQueryItem("atleast", "1920x1080");
+    query.addQueryItem("ratios", "16x9,16x10");
+    query.addQueryItem("sorting", order);
+    if (order == u"toplist")
+        query.addQueryItem("topRange", "1y");
+    auto request = weatherRequest("https://wallhaven.cc/api/v1/search", query);
+    request.setHeader(QNetworkRequest::UserAgentHeader, QByteArrayLiteral("Mozilla/5.0"));
+    auto *reply = m_network.get(request);
+    m_wallpaperStatus = tr("Koleksiyon yükleniyor…");
+    Q_EMIT wallpapersChanged();
+    connect(reply, &QNetworkReply::finished, this, [this, reply, serial] {
+        reply->deleteLater();
+        if (serial != m_collectionRequest) return;
+        const auto rows = QJsonDocument::fromJson(reply->readAll()).object().value("data").toArray();
+        for (const auto &value : rows) {
+            const auto row = value.toObject();
+            const QUrl preview(row.value("thumbs").toObject().value("large").toString()), full(row.value("path").toString());
+            if (row.value("purity").toString() != u"sfw" || preview.scheme() != u"https" || preview.host() != u"th.wallhaven.cc"
+                || full.scheme() != u"https" || full.host() != u"w.wallhaven.cc" || row.value("file_size").toDouble() > 24 * 1024 * 1024) continue;
+            m_collectionItems.append(QVariantMap{{"url", preview}, {"download", full},
+                {"name", QStringLiteral("Wallhaven ") + row.value("id").toString().left(12) + QStringLiteral(" · ") + row.value("resolution").toString().left(12)}});
+        }
+        m_wallpaperStatus = reply->error() ? tr("Duvar kâğıtlarına erişilemedi.")
+            : m_collectionItems.isEmpty() ? tr("Sonuç yok.") : QString();
+        Q_EMIT wallpapersChanged();
+    });
+}
+
 void NotchOverview::saveCollectionImage(const QUrl &preview)
 {
     QUrl image;
@@ -593,9 +636,10 @@ void NotchOverview::saveCollectionImage(const QUrl &preview)
         reply->deleteLater();
         const auto dir = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + "/wallpapers";
         const auto name = QCryptographicHash::hash(preview.toEncoded(), QCryptographicHash::Sha256).toHex();
-        QSaveFile file(dir + "/" + QString::fromLatin1(name) + ".jpg");
         const auto bytes = reply->readAll();
-        if (reply->error() || !bytes.startsWith(QByteArray::fromHex("ffd8ff")) || !QDir().mkpath(dir)
+        const bool png = bytes.startsWith(QByteArray::fromHex("89504e47"));
+        QSaveFile file(dir + "/" + QString::fromLatin1(name) + (png ? ".png" : ".jpg"));
+        if (reply->error() || (!png && !bytes.startsWith(QByteArray::fromHex("ffd8ff"))) || !QDir().mkpath(dir)
             || !file.open(QIODevice::WriteOnly) || file.write(bytes) != bytes.size() || !file.commit()) {
             m_wallpaperStatus = tr("Görsel indirilemedi.");
             Q_EMIT wallpapersChanged();

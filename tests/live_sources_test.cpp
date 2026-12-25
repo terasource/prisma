@@ -1,6 +1,8 @@
 #include "notes.h"
 #include "project_tools.h"
 #include "translator.h"
+#include "icon_packs.h"
+#include <KTar>
 #include "window_switcher.h"
 #include <KConfigGroup>
 #include <KSharedConfig>
@@ -155,11 +157,40 @@ int main(int argc, char *argv[])
         WindowSwitcher switcher(true);
         check(!switcher.enabled(), "the switcher starts off");
         switcher.setEnabled(true);
-        check(switcher.enabled() && layout() == "prizma" && QFile::exists(QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation)
-              + "/kwin/tabbox/prizma/contents/ui/main.qml"), "the switcher is installed and chosen");
+        check(switcher.enabled() && layout() == WindowSwitcher::layoutName() && QFile::exists(QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation)
+              + "/kwin/tabbox/" + layout() + "/contents/ui/main.qml"), "the switcher is installed and chosen");
+        // As left behind by an earlier version.
+        const auto shelf = QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation) + "/kwin/tabbox/";
+        QDir().mkpath(shelf + "prizma");
+        KSharedConfig::openConfig("kwinrc", KConfig::NoGlobals)->group("TabBox").writeEntry("LayoutName", "prizma");
+        KSharedConfig::openConfig("kwinrc", KConfig::NoGlobals)->syncNow();
+        WindowSwitcher newer(true);
+        check(layout() == WindowSwitcher::layoutName() && !QFile::exists(shelf + "prizma"), "a new drawing gets a new name");
         switcher.setEnabled(false);
         check(layout() == "compact", "the earlier switcher comes back");
         QStandardPaths::setTestModeEnabled(false);
+    }
+    {
+        const auto own = temp.filePath("packs"), archive = temp.filePath("Tema.tar.gz");
+        KTar tar(archive);
+        check(tar.open(QIODevice::WriteOnly), "the archive opens");
+        tar.writeFile("Tema/index.theme", "[Icon Theme]\nName=Tema\nDirectories=apps/scalable\n[apps/scalable]\nSize=64\nType=Scalable\nMinSize=16\nMaxSize=256\nContext=Applications\n");
+        tar.writeFile("Tema/apps/scalable/firefox.svg", "<svg xmlns='http://www.w3.org/2000/svg' width='8' height='8'/>");
+        tar.writeFile("Tema/apps/scalable/run.sh", "x");
+        tar.writeSymLink("Tema/apps/scalable/web.svg", "firefox.svg");
+        tar.writeSymLink("Tema/apps/scalable/passwd.svg", "../../../../../../../etc/passwd");
+        tar.close();
+        check(IconPacks::unpack(archive, own) == QStringList{"Tema"}, "a pack is unpacked under its name");
+        check(!QFile::exists(own + "/Tema/apps/scalable/run.sh") && !QFileInfo(own + "/Tema/apps/scalable/passwd.svg").isSymLink(), "only pictures inside the pack are taken");
+        QDir().mkpath(temp.filePath("cizimlerim"));
+        write(temp.filePath("cizimlerim/Notes.png"), "x");
+        check(IconPacks::unpack(temp.filePath("cizimlerim"), own) == QStringList{"cizimlerim"}, "a folder of pictures is a pack as well");
+        IconPacks packs({}, own);
+        check(IconPacks::list({}, own).size() == 2, "brought packs are listed");
+        check(packs.path("own:Tema", {"x", "org.mozilla.Firefox"}).endsWith("firefox.svg") && packs.path("own:Tema", {"web"}).endsWith("web.svg"), "programs are found by any of their names");
+        check(packs.path("own:cizimlerim", {"notes"}).endsWith("Notes.png") && packs.path("own:../x", {"notes"}).isEmpty(), "loose pictures are found by name");
+        check(QDir(own).entryList(QDir::Dirs | QDir::Hidden | QDir::NoDotAndDotDot).size() == 2, "nothing is left behind");
+        check(!IconPacks::safeLink("a", "b/../../c") && !IconPacks::safeLink("a", "../../c") && IconPacks::safeLink("a/b", "../../c"), "links stay inside");
     }
     check(ProjectTools::parseStatus("## main...origin/main [ahead 1]\n M a\n?? b\n") == QVariantMap{{"branch", "main"}, {"changes", 2}}, "git status");
     check(ProjectTools::parseStatus("## No commits yet on ilk\n") == QVariantMap{{"branch", "ilk"}, {"changes", 0}}, "a repository without commits");

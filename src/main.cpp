@@ -18,6 +18,7 @@
 #include "device_studio.h"
 #include "planner.h"
 #include "project_tools.h"
+#include "icon_packs.h"
 #include "translator.h"
 #include "window_switcher.h"
 #include "panel_performance_scenario.h"
@@ -1149,6 +1150,9 @@ int main(int argc, char *argv[])
     Backup backup(QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation),
                   QStandardPaths::writableLocation(QStandardPaths::AppDataLocation), QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation));
     ProjectTools project;
+    IconPacks iconPacks(desktopSession && !liveProbe ? QStandardPaths::locateAll(QStandardPaths::GenericDataLocation, QStringLiteral("icons"), QStandardPaths::LocateDirectory)
+                            + QStringList{QDir::homePath() + QStringLiteral("/.icons")} : QStringList(),
+                        desktopSession && !liveProbe ? QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + QStringLiteral("/icon-packs") : QString());
     Translator translator(desktopSession && !liveProbe);
     WindowSwitcher switcher(desktopSession && !liveProbe && !safeMode);
     NotchOverview overview;
@@ -1212,6 +1216,7 @@ int main(int argc, char *argv[])
     engine.rootContext()->setContextProperty("prizmaBackup", desktopSession && !liveProbe ? &backup : nullptr);
     engine.rootContext()->setContextProperty("prizmaApprovals", &approvals);
     engine.rootContext()->setContextProperty("prizmaProject", &project);
+    engine.rootContext()->setContextProperty("prizmaIconPacks", &iconPacks);
     engine.rootContext()->setContextProperty("prizmaTranslator", &translator);
     engine.rootContext()->setContextProperty("prizmaSwitcher", desktopSession && !liveProbe && !safeMode ? &switcher : nullptr);
     engine.rootContext()->setContextProperty(QStringLiteral("prizmaChat"), &chat);

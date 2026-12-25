@@ -37,7 +37,7 @@ public:
     Q_INVOKABLE void selectCity(int index);
     Q_INVOKABLE void refreshWeather();
     Q_INVOKABLE void loadWallpapers();
-    Q_INVOKABLE void browseCollection(const QString &key);
+    Q_INVOKABLE void browseCollection(const QString &key, const QString &words = {});
     Q_INVOKABLE void saveCollectionImage(const QUrl &url);
     Q_INVOKABLE void addWallpaper(const QUrl &url);
     Q_INVOKABLE void applyWallpaper(const QUrl &url);
@@ -57,6 +57,7 @@ private:
     QVariantList m_buildResults;
     bool m_projectTabsInFlight = false;
     QNetworkAccessManager m_network;
+    void browseWallhaven(const QString &words, const QString &order, int serial);
     QSettings m_settings;
     QVariantList m_cities;
     QVariantMap m_weather;

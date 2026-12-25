@@ -6,7 +6,7 @@ pkgdesc="Panel, dock and dynamic island for KDE Plasma on Wayland"
 arch=('x86_64')
 license=('LicenseRef-custom')
 depends=('qt6-base' 'qt6-declarative' 'qt6-multimedia' 'qt6-multimedia-ffmpeg' 'qt6-websockets' 'layer-shell-qt' 'kwin' 'plasma-workspace'
-         'kconfig' 'kcoreaddons' 'kglobalaccel' 'kguiaddons' 'kidletime' 'kwindowsystem' 'glib2' 'lz4' 'wayland' 'libpulse' 'python' 'inter-font')
+         'karchive' 'kiconthemes' 'kconfig' 'kcoreaddons' 'kglobalaccel' 'kguiaddons' 'kidletime' 'kwindowsystem' 'glib2' 'lz4' 'wayland' 'libpulse' 'python' 'inter-font')
 makedepends=('cmake' 'ninja' 'pkgconf' 'ktexteditor')
 optdepends=('spectacle: screenshots and copying text from the screen'
             'tesseract-data-tur: Turkish text recognition'

@@ -4,6 +4,8 @@ Canvas {
     id: symbol
     required property string name
     property color ink: "#eeeae5"
+    property real weight: 1.75
+    onWeightChanged: requestPaint()
 
     antialiasing: true
     onNameChanged: requestPaint()
@@ -19,7 +21,7 @@ Canvas {
         ctx.clearRect(0, 0, width, height)
         ctx.scale(width / 24, height / 24)
         ctx.strokeStyle = ink
-        ctx.lineWidth = 1.75
+        ctx.lineWidth = weight
         ctx.lineCap = "round"
         ctx.lineJoin = "round"
 

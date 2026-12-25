@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import "Language.js" as Language
+import "Tones.js" as Tones
 import "QuickAnswers.js" as Answers
 import "Reminders.js" as Reminders
 import QtQuick.Controls
@@ -339,13 +340,13 @@ ColumnLayout {
         Layout.fillWidth: true
         Layout.preferredHeight: 45
         leftPadding: 38
-        rightPadding: 72
+        rightPadding: 82
         placeholderText: Language.text("Uygulama, dosya, 12*8, 100 dolar kaç tl…")
         Accessible.name: Language.text("Uygulama veya komut ara")
         placeholderTextColor: launcher.panel.muted
         color: launcher.panel.ink
         selectByMouse: true
-        font { family: launcher.panel.typeface; pixelSize: 14 }
+        font { family: launcher.panel.typeface; pixelSize: 16; weight: Font.Medium }
         SymbolIcon {
             anchors.left: parent.left
             anchors.leftMargin: 13
@@ -357,7 +358,7 @@ ColumnLayout {
         PanelButton {
             objectName: "launcherVoiceSearch"
             anchors.right: parent.right
-            anchors.rightMargin: 40
+            anchors.rightMargin: 48
             anchors.verticalCenter: parent.verticalCenter
             width: 30; height: 30
             text: selected ? "Sesli aramayı iptal et" : "Sesli ara"
@@ -371,14 +372,17 @@ ColumnLayout {
                 else launcher.library.startVoiceSearch()
             }
         }
+        background: Rectangle { radius: 14; color: query.text ? "#1c1c1e" : "transparent" }
         PanelButton {
             anchors.right: parent.right
-            anchors.rightMargin: 6
+            anchors.rightMargin: 4
             anchors.verticalCenter: parent.verticalCenter
-            width: 30; height: 30
-            text: query.text !== "" ? "Aramayı temizle" : "Menüyü kapat"
-            symbol: "close"
-            iconOnly: true
+            width: 38; height: 26
+            ground: "#333336"
+            fontSize: 11
+            tipEnabled: false
+            Accessible.name: query.text !== "" ? "Aramayı temizle" : "Menüyü kapat"
+            text: query.text !== "" ? "✕" : "esc"
             onClicked: { if (!query.text) launcher.panel.mode = ""; else { query.clear(); query.forceActiveFocus() } }
         }
         Keys.onDownPressed: {
@@ -415,13 +419,13 @@ ColumnLayout {
 
             RowLayout {
                 Layout.fillWidth: true
-                ShelfLabel { text: Language.text("Sabitlenen uygulamalar"); Layout.fillWidth: true }
+                ShelfLabel { text: Language.text("Sabitlenenler"); color: launcher.panel.muted; Layout.fillWidth: true }
                 PanelButton {
                     objectName: "launcherAllApps"
                     text: Language.text("Tüm uygulamalar")
-                    symbol: "grid"
-                    accent: launcher.panel.accent
-                    Layout.preferredHeight: 33
+                    quiet: true
+                    iconInk: launcher.panel.muted
+                    Layout.preferredHeight: 28
                     onClicked: launcher.navigate("apps")
                 }
             }
@@ -443,7 +447,7 @@ ColumnLayout {
                         objectName: "launcherPinnedApp"
                         Layout.fillWidth: true
                         Layout.preferredWidth: 0
-                        Layout.preferredHeight: 62
+                        Layout.preferredHeight: 76
                         text: modelData.name
                         Accessible.name: text
                         hoverEnabled: true
@@ -462,8 +466,8 @@ ColumnLayout {
                             spacing: 2
                             AppIcon {
                                 Layout.alignment: Qt.AlignHCenter
-                                Layout.preferredWidth: 36
-                                Layout.preferredHeight: 36
+                                Layout.preferredWidth: 42
+                                Layout.preferredHeight: 42
                                 icon: pin.modelData.icon ?? ""
                                 name: pin.text
                             }
@@ -495,8 +499,11 @@ ColumnLayout {
                         objectName: section.modelData.page === "sites" ? "launcherSites" : "launcherFiles"
                         text: section.modelData.name
                         symbol: section.modelData.glyph
-                        accent: launcher.panel.accent
-                        Layout.preferredHeight: 29
+                        iconInk: Tones.of(symbol)
+                        iconSize: 15
+                        quiet: true
+                        Layout.leftMargin: -10
+                        Layout.preferredHeight: 28
                         onClicked: launcher.navigate(section.modelData.page)
                     }
 
@@ -523,8 +530,8 @@ ColumnLayout {
                                 Accessible.name: text
                                 onClicked: launcher.activate(modelData)
                                 background: Rectangle {
-                                    radius: 8
-                                    color: shortcut.hovered || shortcut.visualFocus ? "#1cffffff" : "#0dffffff"
+                                    radius: 13
+                                    color: shortcut.hovered || shortcut.visualFocus ? "#262628" : "#141416"
                                 }
                                 contentItem: RowLayout {
                                     spacing: 9
@@ -540,7 +547,7 @@ ColumnLayout {
                                         Layout.preferredWidth: 17
                                         Layout.preferredHeight: 17
                                         name: shortcut.modelData.action === "site" ? "globe" : "editor"
-                                        ink: launcher.panel.muted
+                                        ink: Tones.of(name)
                                     }
                                     ColumnLayout {
                                         Layout.fillWidth: true
@@ -704,7 +711,7 @@ ColumnLayout {
                     Layout.preferredWidth: 20
                     Layout.preferredHeight: 20
                     name: visible ? result.modelData.icon : ""
-                    ink: launcher.panel.accent
+                    ink: Tones.of(name, launcher.panel.accent)
                 }
                 ColumnLayout {
                     Layout.fillWidth: true
@@ -789,21 +796,28 @@ ColumnLayout {
     }
     Rectangle {
         Layout.fillWidth: true
-        Layout.preferredHeight: 40
+        Layout.preferredHeight: 52
         visible: !launcher.searching && launcher.page === "home"
-        radius: 11
-        color: "#0fffffff"
+        radius: 18
+        color: "#1c1c1e"
         RowLayout {
             anchors.fill: parent
-            anchors.margins: 4
+            anchors.margins: 9
             spacing: 2
-            PanelButton {
-                text: Language.text("Görünüm")
-                symbol: "appearance"
-                iconOnly: true
-                Layout.preferredWidth: 32
-                Layout.preferredHeight: 32
-                onClicked: launcher.panel.toggle("appearance")
+            Button {
+                objectName: "launcherAccount"
+                Layout.preferredWidth: 34
+                Layout.preferredHeight: 34
+                Layout.rightMargin: 8
+                hoverEnabled: true
+                Accessible.name: Language.text("Ayarlar")
+                HoverHandler { cursorShape: Qt.PointingHandCursor }
+                onClicked: launcher.panel.toggle("appearance", true)
+                background: Rectangle {
+                    radius: 12
+                    gradient: Gradient { GradientStop { position: 0; color: "#ffb36b" } GradientStop { position: 1; color: "#e8734a" } }
+                    Text { anchors.centerIn: parent; text: (desktop.accountName ?? "").charAt(0).toLocaleUpperCase() || "P"; color: "#2a1208"; font { family: launcher.panel.typeface; pixelSize: 16; weight: Font.Bold } }
+                }
             }
             ShelfLabel {
                 Layout.fillWidth: true

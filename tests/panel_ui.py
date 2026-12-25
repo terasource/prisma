@@ -2323,36 +2323,101 @@ class PanelTest(unittest.TestCase):
         self.assertEqual(self.window.property("mode"), "")
 
     def test_icons_change_together_and_one_by_one(self):
-        self.window.setProperty("mode", "icons")
+        class Packs(QObject):
+            changed = Signal()
+            brought = Signal("QStringList")
+            calls = []
+            packs = Property("QVariantList", lambda self: [{"id": "own:Benim", "name": "Benim", "imported": True}], notify=changed)
+            busy = Property(bool, lambda self: False, notify=changed)
+
+            @Slot(str, "QStringList", result=str)
+            def path(self, pack, names):
+                return "/icons/firefox.svg" if pack == "own:Benim" and "firefox" in names else ""
+
+            @Slot(str, result=bool)
+            def remove(self, pack):
+                self.calls.append(pack)
+                return True
+        packs = Packs()
+        self.engine.rootContext().setContextProperty("prizmaIconPacks", packs)
+        self.window.openIcons("", "", "")
         QTest.qWait(450)
         self.assertEqual(self.window.property("dockIconStyle"), "tile")
-        self.click("dockStyle-color")
-        self.assertEqual(self.window.property("dockIconStyle"), "color")
-        self.click("tabStyle-tile")
-        self.assertEqual(self.window.property("tabIconStyle"), "tile")
+        self.click("iconPack-windows")
+        self.assertEqual(self.window.property("dockIconStyle"), "windows")
+        self.click("iconTarget-tab")
+        self.click("iconPack-color")
+        self.assertEqual(self.window.property("tabIconStyle"), "color")
+        if folder := os.environ.get("PRIZMA_UI_CAPTURES"):
+            self.window.grabWindow().save(f"{folder}/packs.png")
+        self.click("iconTarget-app")
+        QTest.qWait(60)
+        self.click("iconPack-own:Benim")
+        self.assertEqual(self.window.property("appIconPack"), "own:Benim")
+        self.window.dropPack("own:Benim")
+        self.assertEqual((packs.calls, self.window.property("appIconPack")), (["own:Benim"], ""))
+        self.window.setProperty("packTarget", "dock")
+        packs.brought.emit(["Benim"])
+        self.assertEqual(self.window.property("dockIconStyle"), "own:Benim", "a pack that was brought is put on")
+        self.click("iconSingleTab")
+        QTest.qWait(60)
         self.click("iconSpot-notes")
         self.click("iconTone3")
         self.click("iconSymbol-bell")
+        self.click("iconStyle-circle")
         chosen = self.window.property("iconChoices").toVariant()
-        self.assertEqual(chosen, {"notes": {"tone": "#30d158", "symbol": "bell"}})
+        self.assertEqual(chosen, {"notes": {"tone": "#30d158", "symbol": "bell", "style": "circle"}})
         if folder := os.environ.get("PRIZMA_UI_CAPTURES"):
             self.window.grabWindow().save(f"{folder}/icons.png")
-        component = QQmlComponent(self.engine, QUrl.fromLocalFile(
-            str(Path(__file__).resolve().parents[1] / "ui/BottomDock.qml")))
-        self.engine.rootContext().setContextProperty("prizmaNotes", QObject(self.window))
-        self.window.setProperty("dockIconStyle", "tile")
-        dock = component.createWithInitialProperties({"island": self.window})
-        dock.show()
-        QTest.qWait(150)
-        if folder := os.environ.get("PRIZMA_UI_CAPTURES"):
-            dock.grabWindow().save(f"{folder}/dockicons.png")
-        dock.close()
-        dock.deleteLater()
         self.click("iconReset")
         self.assertEqual(self.window.property("iconChoices").toVariant(), {})
         self.window.openIcons("app:gimp", "GIMP", "gimp")
         self.assertEqual(self.find_item("iconName").property("text"), "GIMP")
         self.assertFalse(self.find_item("iconSymbols").isVisible(), "programs only take pictures")
+
+    def test_notices_of_one_program_share_a_row(self):
+        now = QDateTime.currentMSecsSinceEpoch()
+
+        class Feed(QObject):
+            historyChanged = Signal()
+            history = Property("QVariantList", lambda self: [{"desktop": True, "id": i, "at": now - 1000 * i, "source": "Spectacle" if i < 4 else "Discord",
+                "summary": f"Bildirim {i}", "body": "", "actionable": False, "icon": ""} for i in range(1, 6)], notify=historyChanged)
+        feed = Feed()
+        self.engine.rootContext().setContextProperty("prizmaDesktopFeed", feed)
+        self.engine.rootContext().setContextProperty("prizmaPromptNotifications", NotificationsBoundary([], []))
+        self.window.setProperty("clearedHistoryAt", 0)
+        self.window.setProperty("noticesSeenAt", now - 60000)
+        self.window.setProperty("sessionHistory", True)
+        self.window.setProperty("mode", "sessions")
+        QTest.qWait(450)
+        rows = self.find_item("notificationHistoryList")
+        self.assertEqual(rows.property("count"), 2)
+        self.assertEqual(self.find_item("noticeGroup").property("text"), "+2")
+        self.assertTrue(self.find_item("noticeUnread").isVisible())
+        self.assertGreater(self.window.property("noticesSeenAt"), now - 60000)
+        if folder := os.environ.get("PRIZMA_UI_CAPTURES"):
+            self.window.grabWindow().save(f"{folder}/notices.png")
+        self.click("noticeGroup")
+        self.assertEqual(rows.property("count"), 4)
+
+    def test_settings_list_leads_to_sections_and_pages(self):
+        self.window.setProperty("mode", "appearance")
+        QTest.qWait(450)
+        self.click("settingsSection1")
+        self.click("openMusic")
+        self.assertTrue(self.window.property("openMusic"))
+        self.click("openToday")
+        self.assertFalse(self.window.property("openMusic"))
+        if folder := os.environ.get("PRIZMA_UI_CAPTURES"):
+            self.window.grabWindow().save(f"{folder}/settings.png")
+        self.click("settingsPage-wallpapers")
+        self.assertEqual(self.window.property("mode"), "wallpapers")
+
+    def test_island_opens_on_today_even_while_something_plays(self):
+        self.session.play(title="Şarkı", artist="Biri", duration=182000, position=7000)
+        self.window.setProperty("mode", "")
+        self.window.openIdleIsland()
+        self.assertEqual(self.window.property("mode"), "overview")
 
     def test_track_without_a_picture_gets_a_coloured_cover(self):
         self.session.play(title="Şarkı", artist="", duration=182000, position=7000, brand="youtube")
@@ -2593,7 +2658,8 @@ class PanelTest(unittest.TestCase):
         self.assertEqual(self.find_item("batteryDetail").property("value"), 76)
 
     def test_media_play_pause_sends_command_to_active_player(self):
-        self.click("activityButton")
+        self.window.setProperty("mode", "activity")
+        QTest.qWait(300)
         QTest.qWait(180)
         self.click("mediaToggle")
         self.assertEqual(self.session.media_requests, ["PlayPause"])
@@ -2642,7 +2708,7 @@ class PanelTest(unittest.TestCase):
     def test_widget_can_be_dragged_to_the_other_side_and_saved_by_monitor(self):
         self.window.setWidth(952)
         self.click("appearanceButton")
-        self.click("widgetArrangementButton")
+        self.click("settingsPage-widgets")
         tile = self.find_item("widgetTile-battery")
         target = self.find_item("widgetTile-resources")
         start = tile.mapToScene(QPointF(tile.width() / 2, tile.height() / 2)).toPoint()

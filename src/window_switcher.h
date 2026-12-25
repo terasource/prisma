@@ -13,10 +13,13 @@ public:
     bool enabled() const;
     void setEnabled(bool enabled);
     static bool install(const QString &folder);
+    // Changes with the drawing: KWin keeps what it once loaded under a name until the session ends.
+    static QString layoutName();
 
 Q_SIGNALS:
     void enabledChanged();
 
 private:
+    void choose();
     bool m_live;
 };

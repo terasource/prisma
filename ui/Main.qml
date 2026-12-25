@@ -23,7 +23,7 @@ Window {
         "softwareRendering", "rememberTab", "clearedHistoryAt", "notchMode", "notchOnAllOutputs", "coverGlow", "dockGrouping", "dockMagnify", "dockStatus", "dockSize", "dockHiddenParts", "dockLimitSource", "dockBadges", "systemWarnings", "dockAutoHide", "dockMinimize", "recordSound", "recordMicrophone", "recordOutput",
         "reserveTop", "focusQuietEnabled", "completionPopups", "focusApprovals", "focusCompletions", "focusBuildFailures",
         "focusObsStatus", "suggestOnSecondMonitor", "monitorSuggestionProfile", "adaptOnDisconnect", "dockProjectPins",
-        "activeProfile", "glassPreferences", "widgetRevision", "savedThemes", "lookBefore", "chosenProject", "tourSeen", "dockIconStyle", "tabIconStyle", "iconChoices"]
+        "activeProfile", "glassPreferences", "widgetRevision", "savedThemes", "lookBefore", "chosenProject", "tourSeen", "dockIconStyle", "tabIconStyle", "iconChoices", "appIconPack", "openMusic"]
     readonly property var followedKeys: ["timerMinutes", "pausedSeconds", "timerDeadline", "timerFinishedUntil",
         "focusProjectName", "focusSessionStarted"]
     property var links: []
@@ -89,6 +89,9 @@ Window {
         property string dockIconStyle: "tile"
         property string tabIconStyle: "line"
         property var iconChoices: ({})
+        property string appIconPack: ""
+        property bool openMusic: false
+        property double noticesSeenAt: 0
     }
     Settings {
         id: dockPreferences
@@ -103,6 +106,47 @@ Window {
     property alias tabIconStyle: preferences.tabIconStyle
     // What the user changed about single icons: { place: { style, tone, symbol, picture } }.
     property alias iconChoices: preferences.iconChoices
+    property alias appIconPack: preferences.appIconPack
+    property alias openMusic: preferences.openMusic
+    property alias noticesSeenAt: preferences.noticesSeenAt
+    readonly property var iconPacks: typeof prizmaIconPacks === "undefined" ? null : prizmaIconPacks
+    property bool iconSingle: false
+    property int packRevision: 0
+    function packIcon(pack, names) { return packRevision >= 0 && pack && iconPacks ? iconPacks.path(pack, Array.from(names).filter(Boolean).map(String)) : "" }
+    function wearIcons(target, pack) {
+        if (target === "app") appIconPack = pack
+        else if (target === "tab") tabIconStyle = pack
+        else dockIconStyle = pack
+    }
+    function dropPack(pack) {
+        if (!iconPacks.remove(pack)) return
+        if (appIconPack === pack) appIconPack = ""
+        if (dockIconStyle === pack) dockIconStyle = "tile"
+        if (tabIconStyle === pack) tabIconStyle = "line"
+    }
+    property string packTarget: "dock"
+    function bringPack(folder, target) { packTarget = target; if (folder) packFolder.open(); else packArchive.open() }
+    FileDialog {
+        id: packArchive
+        title: Language.text("İkon paketi seç")
+        nameFilters: [Language.text("Arşivler") + " (*.zip *.7z *.tar *.tar.gz *.tgz *.tar.xz *.txz *.tar.bz2 *.tar.zst)"]
+        onAccepted: { shell.iconPacks.bring(selectedFile); shell.mode = "icons" }
+    }
+    FolderDialog {
+        id: packFolder
+        title: Language.text("İkon klasörü seç")
+        onAccepted: { shell.iconPacks.bring(selectedFolder); shell.mode = "icons" }
+    }
+    Connections {
+        target: shell.iconPacks
+        ignoreUnknownSignals: true
+        function onChanged() { shell.packRevision++ }
+        function onBrought(names) {
+            if (names.length) shell.wearIcons(shell.packTarget, "own:" + names[0])
+            shell.flash(names.length ? "check" : "close", names.length ? Language.text("İkon paketi eklendi") + " · " + names.join(", ")
+                : Language.text("Pakette kullanılabilir ikon bulunamadı"), -1, names.length ? "#a5edc5" : "#ffad9d", 5000)
+        }
+    }
     readonly property var dockIcons: [
         { spot: "downloads", name: Language.text("İndirilenler"), symbol: "download" }, { spot: "notes", name: Language.text("Notlar"), symbol: "note" },
         { spot: "sound", name: Language.text("Ses"), symbol: "volume" }, { spot: "battery", name: Language.text("Pil"), symbol: "battery" },
@@ -132,6 +176,8 @@ Window {
         iconSpot = spot
         iconSpotName = name ?? ""
         iconSpotIcon = icon ?? ""
+        iconSingle = !!spot
+        if (!spot) iconSpot = "downloads"
         mode = "icons"
     }
     // The dialog outlives the page, which folds away when the pointer goes elsewhere.
@@ -186,7 +232,7 @@ Window {
     property alias clearedHistoryAt: preferences.clearedHistoryAt
     function openIdleIsland() {
         if (mode) { mode = ""; return }
-        toggle(presentationMode ? "tools" : (rememberTab && paneSizes[preferences.lastTab] ? preferences.lastTab : session.media?.available ? "activity" : "overview"), true)
+        toggle(presentationMode ? "tools" : (rememberTab && paneSizes[preferences.lastTab] ? preferences.lastTab : openMusic && session.media?.available ? "activity" : "overview"), true)
     }
     signal openTasksRequested()
     property int studioTab: 0
@@ -881,10 +927,10 @@ Window {
     readonly property var paneSizes: ({
         search: [508, 535], windows: [650, Math.min(430, 200 + Math.ceil(Math.max(1, openWindowCount) / 3) * 123)],
         activity: [436, 188], focus: [400, 250], phone: [436, 330], call: [436, 214], approval: [420, 268], clipboard: [470, 250], controls: [436, 280],
-        calendar: [360, 350], appearance: [438, 545], rules: [385, 274], profiles: [374, 314],
+        calendar: [360, 350], appearance: [596, 530], rules: [385, 274], profiles: [374, 314],
         sessions: [436, 330], widgets: [384, 283],
-        sites: [436, 250], chat: [422, 395], studio: [440, 405], overview: [436, 392], day: [388, 440], mixer: [388, 420], battery: [388, 392], notes: [400, 440], record: [436, 268], downloads: [420, 452], tools: [436, 360], wallpapers: [422, 385],
-        metrics: [360, 400], project: [436, 440], icons: [436, 520], translate: [436, 330], tour: [436, 330],
+        sites: [436, 250], chat: [422, 395], studio: [440, 405], overview: [436, 430], day: [388, 440], mixer: [388, 420], battery: [388, 392], notes: [400, 440], record: [436, 268], downloads: [420, 452], tools: [436, 360], wallpapers: [470, 500],
+        metrics: [360, 400], project: [436, 440], icons: [450, 510], translate: [436, 330], tour: [436, 330],
         // The list keeps room for at least four rows whatever stands above it.
         tokens: [400, 118 + (promptActivity ? 58 : 0)
             + (limits.length ? 40 + limits.filter(row => row.windows.length).length * 31 + (limits.some(row => row.unavailable) ? 20 : 0) : 0)

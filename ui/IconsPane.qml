@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import "Language.js" as Language
 import "Tones.js" as Tones
+import "Packs.js" as Packs
 import QtQuick.Controls
 import QtQuick.Layouts
 
@@ -30,14 +31,14 @@ ColumnLayout {
         color: "#8e8e93"
         font { family: page.panel.typeface; pixelSize: 11; weight: Font.Medium }
     }
-    component Styles: SegmentRow {
-        Layout.fillWidth: true
-        implicitHeight: 32
-    }
-    function styles(prefix) {
-        return [{ value: "line", name: prefix + "line", label: Language.text("Çizgi") }, { value: "color", name: prefix + "color", label: Language.text("Renkli") },
-            { value: "tile", name: prefix + "tile", label: Language.text("Kutu") }]
-    }
+    // "packs" dresses all icons of a place at once, "single" changes one.
+    property bool single: panel.iconSingle
+    property string target: "dock"
+    readonly property var themes: Array.from(panel.iconPacks?.packs ?? [])
+    readonly property var packs: (target === "app" ? [{ id: "", name: Language.text("Kendi ikonları") }]
+        : Packs.drawn.map(entry => ({ id: entry[0], name: Language.text(entry[1]) }))).concat(themes)
+    readonly property string wornPack: target === "app" ? panel.appIconPack : target === "tab" ? panel.tabIconStyle : panel.dockIconStyle
+    function wear(id) { panel.wearIcons(target, id) }
 
     SectionHeading {
         panel: page.panel
@@ -45,26 +46,132 @@ ColumnLayout {
         Layout.fillWidth: true
         PanelButton {
             objectName: "iconsReset"
-            visible: Object.keys(page.panel.iconChoices).length > 0
+            visible: page.single && Object.keys(page.panel.iconChoices).length > 0
             Layout.preferredHeight: 29
             text: Language.text("Hepsini sıfırla")
             onClicked: page.panel.iconChoices = ({})
         }
     }
-    RowLayout {
+    SegmentRow {
         Layout.fillWidth: true
-        spacing: 9
-        Label { text: Language.text("Dock"); Layout.preferredWidth: 56 }
-        Styles { options: page.styles("dockStyle-"); chosen: page.panel.dockIconStyle; onPicked: value => page.panel.dockIconStyle = value }
+        implicitHeight: 34
+        options: [{ value: false, name: "iconPacksTab", label: Language.text("Paketler") }, { value: true, name: "iconSingleTab", label: Language.text("Tek tek") }]
+        chosen: page.single
+        onPicked: value => page.panel.iconSingle = value
     }
     RowLayout {
+        visible: !page.single
         Layout.fillWidth: true
-        spacing: 9
-        Label { text: Language.text("Sekmeler"); Layout.preferredWidth: 56 }
-        Styles { options: page.styles("tabStyle-"); chosen: page.panel.tabIconStyle; onPicked: value => page.panel.tabIconStyle = value }
+        spacing: 6
+        Repeater {
+            model: [["dock", Language.text("Dock bilgileri")], ["tab", Language.text("Sekmeler")], ["app", Language.text("Uygulamalar")]]
+            PanelButton {
+                required property var modelData
+                objectName: "iconTarget-" + modelData[0]
+                Layout.fillWidth: true
+                Layout.preferredHeight: 30
+                soft: true
+                text: modelData[1]
+                selected: page.target === modelData[0]
+                onClicked: page.target = modelData[0]
+            }
+        }
+    }
+    Item {
+        visible: !page.single
+        Layout.fillWidth: true
+        Layout.fillHeight: true
+        GridView {
+            id: packGrid
+            objectName: "iconPacks"
+            anchors.fill: parent
+            clip: true
+            boundsBehavior: Flickable.StopAtBounds
+            cellWidth: Math.floor(width / 3)
+            cellHeight: 78
+            model: page.single ? [] : page.packs
+            ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+            delegate: Button {
+                id: pack
+                required property var modelData
+                readonly property bool worn: page.wornPack === modelData.id
+                objectName: "iconPack-" + modelData.id
+                width: packGrid.cellWidth - 7
+                height: 71
+                padding: 0
+                hoverEnabled: true
+                Accessible.name: modelData.name
+                HoverHandler { cursorShape: Qt.PointingHandCursor }
+                onClicked: page.wear(modelData.id)
+                background: Rectangle {
+                    radius: 16
+                    color: pack.worn ? "#333336" : pack.hovered ? "#262628" : "#1c1c1e"
+                    border { width: pack.worn || pack.visualFocus ? 1.8 : 0; color: "#f0efea" }
+                }
+                contentItem: Item {
+                    Row {
+                        anchors { horizontalCenter: parent.horizontalCenter; top: parent.top; topMargin: 13 }
+                        spacing: page.target === "app" ? 7 : 12
+                        Repeater {
+                            model: page.target === "app" ? page.apps.slice(0, 3) : ["download", "note", "volume", "globe"]
+                            Item {
+                                id: sample
+                                required property var modelData
+                                width: page.target === "app" ? 28 : 18; height: page.target === "app" ? 28 : 18
+                                Glyph {
+                                    visible: page.target !== "app"
+                                    anchors.fill: parent
+                                    panel: page.panel
+                                    worn: pack.modelData.id || "line"
+                                    name: page.target === "app" ? "" : sample.modelData
+                                }
+                                Image {
+                                    visible: page.target === "app"
+                                    anchors.fill: parent
+                                    sourceSize: Qt.size(84, 84)
+                                    source: visible ? "image://desktop-icons/app/" + (page.panel.packIcon(pack.modelData.id, [sample.modelData.icon, sample.modelData.spot.slice(4)]) || sample.modelData.icon) : ""
+                                }
+                            }
+                        }
+                    }
+                    Label {
+                        anchors { left: parent.left; right: parent.right; bottom: parent.bottom; leftMargin: 8; rightMargin: 8; bottomMargin: 8 }
+                        horizontalAlignment: Text.AlignHCenter
+                        elide: Text.ElideRight
+                        color: pack.worn ? "#f5f5f7" : "#a5a5aa"
+                        text: pack.modelData.name
+                    }
+                    PanelButton {
+                        objectName: "iconPackRemove"
+                        visible: pack.modelData.imported === true && (pack.hovered || activeFocus)
+                        anchors { right: parent.right; top: parent.top; margins: 3 }
+                        width: 24; height: 24
+                        iconOnly: true
+                        iconSize: 12
+                        symbol: "trash"
+                        text: Language.text("Paketi sil")
+                        onClicked: page.panel.dropPack(pack.modelData.id)
+                    }
+                }
+            }
+        }
+        ListFade { list: packGrid; parent: packGrid; z: 2 }
+    }
+    RowLayout {
+        visible: !page.single
+        Layout.fillWidth: true
+        spacing: 7
+        Label {
+            Layout.fillWidth: true
+            wrapMode: Text.WordWrap
+            text: page.panel.iconPacks?.busy ? Language.text("Paket açılıyor…") : Language.text("Kendi paketin: ikon teması ya da resim klasörü")
+        }
+        PanelButton { objectName: "packArchive"; Layout.preferredHeight: 32; enabled: !!page.panel.iconPacks && !page.panel.iconPacks.busy; symbol: "download"; iconSize: 14; text: Language.text("Arşivden"); onClicked: page.panel.bringPack(false, page.target) }
+        PanelButton { objectName: "packFolder"; Layout.preferredHeight: 32; enabled: !!page.panel.iconPacks && !page.panel.iconPacks.busy; symbol: "folder"; iconSize: 14; text: Language.text("Klasörden"); onClicked: page.panel.bringPack(true, page.target) }
     }
 
     Item {
+        visible: page.single
         Layout.fillWidth: true
         Layout.fillHeight: true
         GridView {
@@ -125,6 +232,7 @@ ColumnLayout {
     }
 
     PanelCard {
+        visible: page.single
         Layout.fillWidth: true
         Layout.preferredHeight: editor.implicitHeight + 24
         radius: 18
@@ -136,19 +244,6 @@ ColumnLayout {
                 Layout.fillWidth: true
                 spacing: 6
                 Label { objectName: "iconName"; Layout.fillWidth: true; text: page.current.name; color: "#f5f5f7"; font.pixelSize: 13; font.weight: Font.DemiBold; elide: Text.ElideRight }
-                Repeater {
-                    model: page.program ? [] : page.styles("iconStyle-")
-                    PanelButton {
-                        required property var modelData
-                        objectName: modelData.name
-                        Layout.preferredHeight: 27
-                        ground: "#333336"
-                        fontSize: 11
-                        text: modelData.label
-                        selected: !page.choice.picture && (page.choice.style ?? (page.spot.startsWith("tab-") ? page.panel.tabIconStyle : page.panel.dockIconStyle)) === modelData.value
-                        onClicked: page.change({ style: modelData.value, picture: undefined })
-                    }
-                }
                 PanelButton {
                     objectName: "iconReset"
                     Layout.preferredHeight: 27
@@ -157,6 +252,24 @@ ColumnLayout {
                     enabled: Object.keys(page.choice).length > 0
                     text: Language.text("İlk hali")
                     onClicked: page.panel.setIcon(page.spot, null)
+                }
+            }
+            Strip {
+                objectName: "iconStyles"
+                visible: !page.program
+                model: Packs.drawn
+                delegate: Button {
+                    id: style
+                    required property var modelData
+                    objectName: "iconStyle-" + modelData[0]
+                    width: 38; height: 34
+                    padding: 0
+                    hoverEnabled: true
+                    Accessible.name: Language.text(modelData[1])
+                    HoverHandler { cursorShape: Qt.PointingHandCursor }
+                    onClicked: page.change({ style: modelData[0], picture: undefined })
+                    background: Rectangle { radius: 11; color: page.choice.style === style.modelData[0] ? "#4a4a4e" : style.hovered ? "#333336" : "transparent" }
+                    contentItem: Item { Glyph { anchors.centerIn: parent; width: 18; height: 18; panel: page.panel; worn: style.modelData[0]; name: page.choice.symbol ?? page.current.symbol ?? "" } }
                 }
             }
             Row {

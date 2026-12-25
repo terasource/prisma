@@ -160,7 +160,6 @@ PanelWidgetSurface {
                     island.panel.captureUntil = 0
                 return
             }
-            if (island.showsMicrophone) { island.panel.openStudio(0); return }
             island.panel.openIdleIsland()
             return
         }

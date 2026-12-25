@@ -12,6 +12,8 @@ find_package(KF6TextEditor REQUIRED)
 find_package(KF6CoreAddons REQUIRED)
 find_package(KF6IdleTime REQUIRED)
 find_package(KF6GuiAddons REQUIRED)
+find_package(KF6Archive REQUIRED)
+find_package(KF6IconThemes REQUIRED)
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(GIO REQUIRED IMPORTED_TARGET gio-unix-2.0)
 pkg_check_modules(WAYLAND_CLIENT REQUIRED IMPORTED_TARGET wayland-client)
@@ -50,6 +52,7 @@ qt_add_executable(prizma-preview
     src/recent_folder.cpp src/recent_folder.h
     src/backup.cpp src/backup.h
     src/project_tools.cpp src/project_tools.h
+    src/icon_packs.cpp src/icon_packs.h
     src/translator.cpp src/translator.h
     src/window_switcher.cpp src/window_switcher.h
     src/file_search.cpp src/file_search.h
@@ -88,6 +91,8 @@ target_link_libraries(prizma-preview PRIVATE
     KF6::GlobalAccel
     KF6::IdleTime
     KF6::GuiAddons
+    KF6::Archive
+    KF6::IconThemes
     PkgConfig::GIO
     PkgConfig::LZ4
 )
@@ -99,7 +104,7 @@ qt_add_resources(prizma-preview panel
         ui/Language.js ui/WorkspaceRules.js ui/WorkspaceRulesPane.qml ui/Main.qml ui/PanelWidgetSurface.qml ui/RailWidget.qml ui/CompactCheckBox.qml ui/PanelComboBox.qml ui/PanelToolTip.qml ui/Halo.qml ui/PanelCard.qml ui/GlowBar.qml ui/PanelSlider.qml ui/PanelTextField.qml ui/PanelSwitch.qml ui/PanelMenu.qml ui/PanelMenuItem.qml ui/IconBadge.qml ui/EmptyState.qml ui/WaveBars.qml ui/ApprovalPane.qml ui/ClipboardPane.qml ui/DayPane.qml ui/AppIcon.qml ui/ListFade.qml ui/MixerPane.qml ui/BatteryPane.qml ui/NotesPane.qml ui/RecordPane.qml ui/DownloadsPane.qml ui/Reminders.js ui/AppBadge.qml ui/QuickAnswers.js
         ui/assets/brands/youtube.svg ui/assets/brands/youtubemusic.svg ui/assets/brands/twitch.svg ui/assets/brands/soundcloud.svg ui/assets/brands/netflix.svg ui/BottomDock.qml ui/GlassSurface.qml ui/GlassShadow.qml ui/GlassTrialSwatch.qml
         ui/assets/glass-sample.png ui/assets/glass-sample-blur.png ui/PanelButton.qml ui/PrismMark.qml ui/SectionHeading.qml
-        ui/LauncherPane.qml ui/ActivityPane.qml ui/FocusPane.qml ui/CoverBackdrop.qml ui/LevelColumn.qml ui/SegmentRow.qml ui/DashedBox.qml ui/WidgetGrid.qml ui/CallPane.qml ui/PhonePane.qml ui/ProjectPane.qml ui/Tones.js ui/Glyph.qml ui/CoverStandIn.qml ui/WeatherArt.qml ui/IconsPane.qml ui/TranslatePane.qml ui/TourPane.qml ui/ActivityIsland.qml ui/ControlsPane.qml ui/CalendarPane.qml ui/AppearancePane.qml
+        ui/LauncherPane.qml ui/ActivityPane.qml ui/FocusPane.qml ui/CoverBackdrop.qml ui/LevelColumn.qml ui/SegmentRow.qml ui/DashedBox.qml ui/WidgetGrid.qml ui/CallPane.qml ui/PhonePane.qml ui/ProjectPane.qml ui/Tones.js ui/Packs.js ui/Glyph.qml ui/CoverStandIn.qml ui/WeatherArt.qml ui/IconsPane.qml ui/TranslatePane.qml ui/TourPane.qml ui/ActivityIsland.qml ui/ControlsPane.qml ui/CalendarPane.qml ui/AppearancePane.qml
         ui/ProfilesPane.qml ui/WindowsPane.qml ui/SessionsPane.qml ui/WidgetArrangementPane.qml
         ui/NotchNavigation.qml ui/NotchOverviewPane.qml ui/NotchToolsPane.qml ui/WallpapersPane.qml
         ui/SymbolIcon.qml ui/MetricReading.qml ui/MetricsPane.qml ui/TokensPane.qml
@@ -193,12 +198,12 @@ if(BUILD_TESTING)
         src/live_jobs.cpp src/usage_limits.cpp src/cover_art.cpp src/approvals.cpp
         src/file_search.cpp src/exchange_rates.cpp src/game_mode.cpp src/media_source.cpp
         src/clip_images.cpp src/battery_info.cpp src/screen_tools.cpp src/notes.cpp src/screen_recorder.cpp src/recent_folder.cpp
-        src/project_tools.cpp src/translator.cpp src/window_switcher.cpp)
+        src/project_tools.cpp src/translator.cpp src/window_switcher.cpp src/icon_packs.cpp)
     qt_add_resources(live-sources-test test_addons PREFIX "/integration" BASE "integration"
         FILES integration/godot/plugin.cfg integration/godot/plugin.gd
             integration/switcher/metadata.json integration/switcher/contents/ui/main.qml)
     target_include_directories(live-sources-test PRIVATE src)
-    target_link_libraries(live-sources-test PRIVATE KF6::GuiAddons KF6::ConfigCore Qt6::Concurrent Qt6::Sql Qt6::Gui Qt6::Network Qt6::DBus PkgConfig::GIO)
+    target_link_libraries(live-sources-test PRIVATE KF6::GuiAddons KF6::Archive KF6::IconThemes KF6::ConfigCore Qt6::Concurrent Qt6::Sql Qt6::Gui Qt6::Network Qt6::DBus PkgConfig::GIO)
     add_test(NAME live-sources COMMAND live-sources-test)
     add_executable(token-counts-test tests/token_counts_test.cpp src/token_counts.cpp)
     target_include_directories(token-counts-test PRIVATE src)

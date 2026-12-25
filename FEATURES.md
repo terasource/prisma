@@ -336,3 +336,13 @@ Temiz derlemede 11 CTest, 28 JavaScript, 43 Qt arayüz ve 6 Python testi (88 top
 - **Kapak:** Tarayıcının kendi oynatıcısında resim yoksa Plasma eklentisininki, o da yoksa YouTube’un küçük resmi kullanılır. Yazılması süren dosya yeniden okunur. Hiçbiri yoksa sitenin renginde kapak çizilir (`CoverStandIn`).
 - **Alt+Tab** adadan açılır gibi üst kenardan iner; seçilen kart beyazdır, arka plan uygulamanın ikonundan renk alır.
 - **Çeviri:** Metnin dili önce çeviri servisine sorulur; özel harfsiz yazılmış Türkçe artık İngilizceye çevrilir.
+
+## İkon paketleri, ayar listesi, duvar kâğıdı konuları: 25 Aralık
+
+- **İkon paketleri** (Ayarlar → İkonlar): On altı çizilmiş paket (`Packs.js`), bilgisayarda kurulu ikon temaları ve içe aktarılanlar. Dock bilgileri, sekmeler ve dock’taki uygulamalar ayrı ayrı giydirilir. Pakette olmayan ikon çizilmiş kutuyla gösterilir.
+- **İçe aktarma:** zip, 7z, tar ya da klasör; `index.theme` varsa ikon teması, yoksa adıyla bulunan resimler (`notes.png`, `firefox.svg`). Yalnız resimler alınır, paketin dışına çıkan bağlantılar atılır (`IconPacks::unpack`). Paketler uygulama verisindeki `icon-packs` klasöründedir.
+- **Ada** açılınca Bugün gelir (Ayarlar → Ada’dan Müzik ya da Son sekme). Mikrofon kullanımdayken de.
+- **Alt+Tab:** KWin bir kez yüklediği çizimi oturum bitene kadar bellekte tutar; bu yüzden her çizim kendi adıyla (`prizma_<özet>`) kurulur ve eskisi silinir.
+- **Ayarlar** soldan listelidir. **Arama** menüsü sade başlıklı, altta hesap satırı var. **Bugün** karşılamayla başlar.
+- **Bildirimler** uygulamaya göre toplanır (`+N` açar); son bakıştan sonra gelenlerde beyaz nokta.
+- **Duvar kâğıtları** konulara ayrıldı; kaynak wallhaven.cc (yalnız herkese uygun görseller) ve NASA. Konu ya da arama seçilmeden istek gitmez.

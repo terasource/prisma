@@ -207,7 +207,7 @@ Window {
     function ownIcon(icon) {
         return ["application-x-executable", "application-default-icon", "wayland", "xorg", "unknown"].includes(icon) ? "" : icon ?? ""
     }
-    function chosenIcon(app) { return island.iconChoices?.["app:" + plainId(app.id)]?.picture ?? ownIcon(app.icon) }
+    function chosenIcon(app) { return island.iconChoices?.["app:" + plainId(app.id)]?.picture || island.packIcon(island.appIconPack ?? "", [app.icon, plainId(app.id)]) || ownIcon(app.icon) }
     function plainId(id) { return String(id ?? "").toLowerCase().replace(/\.desktop$/, "") }
     function unread(entry) {
         if (inPresentation || island.dockBadges === false || !entryWindows(entry).length) return 0

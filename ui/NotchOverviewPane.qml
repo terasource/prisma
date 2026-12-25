@@ -179,6 +179,36 @@ ColumnLayout {
         ColumnLayout {
             width: dashboard.availableWidth
             spacing: 9
+    RowLayout {
+        objectName: "overviewGreeting"
+        Layout.fillWidth: true
+        Layout.leftMargin: 4
+        Layout.rightMargin: 4
+        ColumnLayout {
+            Layout.fillWidth: true
+            spacing: 0
+            Text {
+                Layout.fillWidth: true
+                readonly property int hour: page.panel.clock.getHours()
+                readonly property string who: page.isPresentation ? "" : String(desktop.accountName ?? "").trim().split(/\s+/)[0]
+                text: (hour < 6 ? Language.text("İyi geceler") : hour < 12 ? Language.text("Günaydın") : hour < 18 ? Language.text("İyi günler") : Language.text("İyi akşamlar"))
+                    + (who ? ", " + who.charAt(0).toLocaleUpperCase() + who.slice(1) : "")
+                elide: Text.ElideRight
+                color: page.panel.ink
+                font { family: page.panel.typeface; pixelSize: 17; weight: Font.Bold; letterSpacing: -0.2 }
+            }
+            Text {
+                text: Language.locale().toString(page.panel.clock, "d MMMM dddd")
+                color: "#8e8e93"
+                font { family: page.panel.typeface; pixelSize: 11; weight: Font.Medium }
+            }
+        }
+        Text {
+            text: Qt.formatTime(page.panel.clock, "HH:mm")
+            color: page.panel.ink
+            font { family: page.panel.typeface; pixelSize: 27; weight: Font.Bold; letterSpacing: -0.6; features: ({ "tnum": 1 }) }
+        }
+    }
     WidgetGrid {
         panel: page.panel
         visible: !page.isPresentation
