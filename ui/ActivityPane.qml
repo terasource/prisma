@@ -1,12 +1,15 @@
+pragma ComponentBehavior: Bound
 import QtQuick
 import "Language.js" as Language
 import QtQuick.Controls
 import QtQuick.Layouts
 
-ColumnLayout {
+// What is playing. The island behind it takes the colours of the cover.
+Item {
     id: activity
     required property var panel
     readonly property var media: panel.session.media ?? ({})
+    readonly property bool present: media.available === true
     readonly property real duration: media.duration ?? 0
     readonly property real position: {
         const reported = media.position ?? -1
@@ -16,280 +19,171 @@ ColumnLayout {
             ? Math.max(0, panel.clock.getTime() - media.sampledAt) * (media.rate ?? 1) : 0
         return duration > 0 ? Math.min(duration, reported + sinceSample) : reported + sinceSample
     }
-    spacing: 7
-
     function formatPosition(milliseconds) {
         const seconds = Math.floor(milliseconds / 1000)
         return Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0")
     }
 
-    SectionHeading { panel: activity.panel; title: Language.text("Medya ve odak"); Layout.fillWidth: true }
-    PanelCard {
-        Layout.fillWidth: true
-        Layout.preferredHeight: activity.position >= 0 ? 126 : 102
-        radius: 13
-        light: activity.media.playing ? 0.8 : 0
-
-        ColumnLayout {
-            anchors.fill: parent
-            anchors.margins: 9
-            spacing: 7
-            RowLayout {
-                Layout.fillWidth: true
-                spacing: 8
-                Rectangle {
-                    Layout.preferredWidth: 44
-                    Layout.preferredHeight: 44
-                    radius: 9
-                    color: Qt.alpha(activity.panel.accent, 0.15)
-                    clip: true
-                    Image {
-                        id: cover
-                        anchors.fill: parent
-                        source: activity.panel.cover?.image?.toString() || (activity.media.artwork ?? "")
-                        asynchronous: true
-                        fillMode: Image.PreserveAspectCrop
-                        sourceSize: Qt.size(96, 96)
-                        visible: status === Image.Ready
-                    }
-                    SymbolIcon {
-                        anchors.centerIn: parent
-                        width: 22
-                        height: width
-                        visible: !cover.visible
-                        name: "disc"
-                        ink: activity.panel.ink
-                        opacity: 0.78
-                    }
-                }
-                ColumnLayout {
-                    Layout.fillWidth: true
-                    spacing: 3
-                    Text {
-                        Layout.fillWidth: true
-                        elide: Text.ElideRight
-                        text: activity.media.title || (activity.media.available ? activity.media.player || Language.text("Medya") : Language.text("Medya"))
-                        color: activity.panel.ink
-                        font { family: activity.panel.typeface; pixelSize: 14; weight: Font.DemiBold }
-                    }
-                    RowLayout {
-                        Layout.fillWidth: true
-                        spacing: 6
-                        AppBadge {
-                            Layout.preferredWidth: 15
-                            Layout.preferredHeight: 15
-                            visible: known
-                            brand: activity.media.brand ?? ""
-                            app: activity.media.app ?? ""
-                        }
-                        Text {
-                            Layout.fillWidth: true
-                            elide: Text.ElideRight
-                            text: activity.media.available
-                                ? [activity.media.artist, activity.media.album].filter(Boolean).join(" · ")
-                                    || activity.panel.mediaSource || Language.text("Bağlı oynatıcı")
-                                : Language.text("Bir uygulamada oynatmayı başlat")
-                            color: activity.panel.muted
-                            font { family: activity.panel.typeface; pixelSize: 11 }
-                        }
-                    }
-                }
-            }
-
-            RowLayout {
-                Layout.fillWidth: true
-                visible: activity.position >= 0
-                spacing: 8
-                Text {
-                    objectName: "mediaElapsed"
-                    text: activity.formatPosition(Math.max(0, activity.position))
-                    color: activity.panel.muted
-                    font { family: activity.panel.typeface; pixelSize: 10 }
-                }
-                PanelSlider {
-                    Layout.fillWidth: true
-                    Layout.preferredHeight: 18
-                    visible: activity.duration > 0
-                    enabled: !!activity.media.canSeek
-                    from: 0; to: Math.max(1, activity.duration); follows: Math.max(0, activity.position)
-                    live: false
-                    Accessible.name: Language.text("Oynatma konumu")
-                    onChosen: target => activity.panel.session.seekMedia(target)
-                }
-                Item { Layout.fillWidth: true; visible: activity.duration <= 0 }
-                Text {
-                    objectName: "mediaDuration"
-                    visible: activity.duration > 0
-                    text: activity.formatPosition(activity.duration)
-                    color: activity.panel.muted
-                    font { family: activity.panel.typeface; pixelSize: 10 }
-                }
-            }
-
-            RowLayout {
-                Layout.alignment: Qt.AlignHCenter
-                spacing: 7
-                visible: activity.media.available === true
-                PanelButton {
-                    enabled: activity.media.previous === true
-                    text: Language.text("Önceki parça")
-                    symbol: "previous"
-                    iconOnly: true
-                    iconSize: 16
-                    Layout.preferredWidth: 30
-                    Layout.preferredHeight: 27
-                    onClicked: activity.panel.session.mediaCommand("Previous")
-                }
-                PanelButton {
-                    objectName: "mediaToggle"
-                    enabled: activity.media.playing ? activity.media.pausable === true : activity.media.playable === true
-                    text: activity.media.playing ? Language.text("Duraklat") : Language.text("Oynat")
-                    symbol: activity.media.playing ? "pause" : "play"
-                    iconOnly: true
-                    iconSize: 17
-                    selected: true
-                    accent: activity.panel.accent
-                    Layout.preferredWidth: 37
-                    Layout.preferredHeight: 27
-                    onClicked: activity.panel.session.mediaCommand("PlayPause")
-                }
-                PanelButton {
-                    enabled: activity.media.next === true
-                    text: Language.text("Sonraki parça")
-                    symbol: "next"
-                    iconOnly: true
-                    iconSize: 16
-                    Layout.preferredWidth: 30
-                    Layout.preferredHeight: 27
-                    onClicked: activity.panel.session.mediaCommand("Next")
-                }
+    component Transport: Button {
+        id: transport
+        property string symbol
+        property real size: 25
+        padding: 0
+        implicitWidth: size + 16
+        implicitHeight: size + 16
+        hoverEnabled: true
+        opacity: enabled ? 1 : 0.35
+        Accessible.name: text
+        HoverHandler { cursorShape: Qt.PointingHandCursor }
+        background: Rectangle { radius: width / 2; color: transport.hovered ? "#26ffffff" : "transparent"; border.width: transport.visualFocus ? 1.5 : 0; border.color: "#ffffff" }
+        contentItem: Item {
+            SymbolIcon {
+                anchors.centerIn: parent
+                width: transport.size; height: width
+                scale: transport.down ? 0.88 : 1
+                name: transport.symbol
+                ink: "#ffffff"
             }
         }
     }
 
-    RowLayout {
-        Layout.fillWidth: true
-        Text {
-            Layout.fillWidth: true
-            text: activity.panel?.focusProjectName ? Language.text("Odak · %1").arg(activity.panel.focusProjectName) : Language.text("Odak sayacı")
-            color: activity.panel.muted
-            font { family: activity.panel.typeface; pixelSize: 11; weight: Font.DemiBold }
-        }
-        Text {
-            visible: activity.panel.timerFinished
-            text: Language.text("Süre doldu")
-            color: activity.panel.accent
-            font { family: activity.panel.typeface; pixelSize: 11; weight: Font.DemiBold }
-        }
+    EmptyState {
+        anchors.centerIn: parent
+        visible: !activity.present
+        symbol: "music"
+        title: Language.text("Şu an bir şey çalmıyor")
+        hint: Language.text("Bir uygulamada oynatmayı başlat")
     }
-    RowLayout {
-        Layout.fillWidth: true
-        CompactCheckBox {
-            text: Language.text("Sessiz odak")
-            checked: activity.panel.focusQuietEnabled ?? false
-            onToggled: activity.panel.focusQuietEnabled = checked
-        }
-        CompactCheckBox {
-            text: Language.text("Onaylar")
-            enabled: activity.panel.focusQuietEnabled ?? false
-            checked: activity.panel.focusApprovals ?? true
-            onToggled: activity.panel.focusApprovals = checked
-        }
-        CompactCheckBox {
-            text: Language.text("Tamamlananlar")
-            enabled: activity.panel.focusQuietEnabled ?? false
-            checked: activity.panel.focusCompletions ?? false
-            onToggled: activity.panel.focusCompletions = checked
-        }
-    }
-    RowLayout {
-        Layout.fillWidth: true
-        visible: activity.panel.focusQuietEnabled
-        CompactCheckBox {
-            objectName: "focusBuildFailuresToggle"
-            text: Language.text("Derleme/test hataları")
-            checked: activity.panel.focusBuildFailures
-            onToggled: activity.panel.focusBuildFailures = checked
-        }
-        CompactCheckBox {
-            objectName: "focusObsStatusToggle"
-            text: Language.text("OBS durumu")
-            checked: activity.panel.focusObsStatus
-            onToggled: activity.panel.focusObsStatus = checked
-        }
-    }
-    PanelCard {
-        Layout.fillWidth: true
-        Layout.preferredHeight: 117
-        radius: 12
-        light: activity.panel.timerRunning || activity.panel.timerFinished ? 0.8 : 0
 
-        ColumnLayout {
-            anchors.fill: parent
-            anchors.margins: 9
-            spacing: 6
-            RowLayout {
-                Layout.fillWidth: true
-                Text {
-                    Layout.fillWidth: true
-                    text: activity.panel.timerText
-                    color: activity.panel.ink
-                    font { family: activity.panel.typeface; pixelSize: 33; weight: Font.DemiBold; letterSpacing: -1.7 }
-                    Accessible.name: activity.panel.timerFinished ? Language.text("Odak süresi doldu") : Language.text("Kalan süre ") + text
-                }
-                PanelButton {
-                    objectName: "timerReset"
-                    text: Language.text("Sıfırla")
-                    symbol: "refresh"
-                    iconOnly: true
-                    accent: activity.panel.accent
-                    onClicked: activity.panel.selectTime(activity.panel.timerMinutes)
-                }
-                PanelButton {
-                    objectName: "timerToggle"
-                    text: activity.panel.timerRunning ? Language.text("Duraklat") : Language.text("Başlat")
-                    symbol: activity.panel.timerRunning ? "pause" : "play"
-                    selected: true
-                    accent: activity.panel.accent
-                    onClicked: activity.panel.toggleTimer()
-                }
+    Item {
+        anchors.fill: parent
+        visible: activity.present
+        Item {
+            id: art
+            x: 10; y: 6
+            width: 88; height: 88
+            Image {
+                id: cover
+                anchors.fill: parent
+                source: activity.panel.cover?.image?.toString() || (activity.media.artwork ?? "")
+                asynchronous: true
+                fillMode: Image.PreserveAspectCrop
+                sourceSize: Qt.size(264, 264)
+                visible: status === Image.Ready
             }
-            GlowBar {
-                Layout.fillWidth: true
-                Layout.preferredHeight: 4
-                tone: activity.panel.accent
-                progress: activity.panel.remainingSeconds / (activity.panel.timerMinutes * 60)
-            }
-            RowLayout {
-                Layout.fillWidth: true
-                spacing: 6
-                Repeater {
-                    model: [5, 15, 25, 50]
-                    delegate: Button {
-                        id: option
-                        required property int modelData
-                        Layout.fillWidth: true
-                        Layout.preferredHeight: 25
-                        hoverEnabled: true
-                        text: modelData + Language.text(" dk")
-                        onClicked: activity.panel.selectTime(modelData)
-                        background: PanelCard {
-                            radius: 8
-                            lit: activity.panel.timerMinutes === option.modelData
-                            hovered: option.hovered
-                            focused: option.activeFocus
-                        }
-                        contentItem: Text {
-                            text: option.text
-                            color: activity.panel.ink
-                            horizontalAlignment: Text.AlignHCenter
-                            verticalAlignment: Text.AlignVCenter
-                            font { family: activity.panel.typeface; pixelSize: 12; weight: Font.Medium }
-                        }
-                    }
+            IconBadge { anchors.fill: parent; visible: !cover.visible; symbol: "disc" }
+            Rectangle {
+                anchors { right: parent.right; bottom: parent.bottom; rightMargin: -9; bottomMargin: -8 }
+                width: 30; height: 30
+                radius: 10
+                visible: source.known
+                color: "#101012"
+                AppBadge {
+                    id: source
+                    anchors.centerIn: parent
+                    width: 22; height: 22
+                    brand: activity.media.brand ?? ""
+                    app: activity.media.app ?? ""
                 }
             }
         }
+        Column {
+            anchors { left: art.right; leftMargin: 24; right: transports.left; rightMargin: 8; verticalCenter: art.verticalCenter }
+            spacing: 3
+            Text {
+                objectName: "mediaTitle"
+                width: parent.width
+                text: activity.media.title || activity.media.player || Language.text("Medya")
+                textFormat: Text.PlainText
+                elide: Text.ElideRight
+                maximumLineCount: 1
+                color: "#ffffff"
+                font { family: activity.panel.typeface; pixelSize: 17; weight: Font.Bold; letterSpacing: -0.2 }
+            }
+            Text {
+                width: parent.width
+                text: activity.media.artist || activity.media.album || activity.panel.mediaSource || Language.text("Bağlı oynatıcı")
+                textFormat: Text.PlainText
+                elide: Text.ElideRight
+                maximumLineCount: 1
+                color: "#d5d5d9"
+                font { family: activity.panel.typeface; pixelSize: 13; weight: Font.Medium }
+            }
+        }
+        Row {
+            id: transports
+            anchors { right: parent.right; rightMargin: 2; verticalCenter: art.verticalCenter }
+            spacing: 4
+            Transport {
+                anchors.verticalCenter: parent.verticalCenter
+                enabled: activity.media.previous === true
+                text: Language.text("Önceki parça")
+                symbol: "rewind"
+                onClicked: activity.panel.session.mediaCommand("Previous")
+            }
+            Transport {
+                objectName: "mediaToggle"
+                anchors.verticalCenter: parent.verticalCenter
+                size: 32
+                enabled: activity.media.playing ? activity.media.pausable === true : activity.media.playable === true
+                text: activity.media.playing ? Language.text("Duraklat") : Language.text("Oynat")
+                symbol: activity.media.playing ? "pause-filled" : "play-filled"
+                onClicked: activity.panel.session.mediaCommand("PlayPause")
+            }
+            Transport {
+                anchors.verticalCenter: parent.verticalCenter
+                enabled: activity.media.next === true
+                text: Language.text("Sonraki parça")
+                symbol: "fast-forward"
+                onClicked: activity.panel.session.mediaCommand("Next")
+            }
+        }
+        PanelSlider {
+            id: seek
+            objectName: "mediaSeek"
+            anchors { left: parent.left; right: parent.right; top: art.bottom; topMargin: 17; leftMargin: 2; rightMargin: 2 }
+            height: 18
+            visible: activity.position >= 0 && activity.duration > 0
+            enabled: activity.media.canSeek === true
+            showsWhenDisabled: true
+            accent: "#f0efea"
+            from: 0; to: Math.max(1, activity.duration); follows: Math.max(0, activity.position)
+            live: false
+            Accessible.name: Language.text("Oynatma konumu")
+            onChosen: target => activity.panel.session.seekMedia(target)
+        }
+        component Clock: Text {
+            color: "#d5d5d9"
+            font { family: activity.panel.typeface; pixelSize: 12; weight: Font.Medium; features: ({ "tnum": 1 }) }
+        }
+        Clock {
+            objectName: "mediaElapsed"
+            anchors { left: parent.left; leftMargin: 4; verticalCenter: volume.verticalCenter }
+            visible: activity.position >= 0
+            text: activity.formatPosition(Math.max(0, activity.position))
+        }
+        Clock {
+            objectName: "mediaDuration"
+            anchors { right: parent.right; rightMargin: 4; verticalCenter: volume.verticalCenter }
+            visible: activity.duration > 0
+            text: "-" + activity.formatPosition(Math.max(0, activity.duration - Math.max(0, activity.position)))
+        }
+        Row {
+            id: volume
+            anchors { horizontalCenter: parent.horizontalCenter; top: seek.bottom; topMargin: 3 }
+            spacing: 9
+            visible: activity.panel.session.audioReady === true
+            SymbolIcon { anchors.verticalCenter: parent.verticalCenter; width: 15; height: 15; name: activity.panel.session.muted ? "muted" : "volume"; ink: "#f0efea" }
+            PanelSlider {
+                objectName: "mediaVolume"
+                width: 108; height: 22
+                slim: true
+                accent: "#f0efea"
+                from: 0; to: 100; stepSize: 1
+                Accessible.name: Language.text("Ses")
+                Binding on value { when: !parent.pressed; value: activity.panel.session.volume ?? 0; restoreMode: Binding.RestoreNone }
+                onMoved: activity.panel.session.setVolume(Math.round(value))
+            }
+        }
     }
-    Item { Layout.fillHeight: true }
 }

@@ -314,3 +314,10 @@ Temiz derlemede 11 CTest, 28 JavaScript, 43 Qt arayüz ve 6 Python testi (88 top
 - **Dock sağ tık menüsü:** Pencereyi sola/sağa yaslar, büyütür ya da başka ekrana taşır. Birden çok pencerede öndeki seçilir.
 - **Uyarılar** (Ayarlar → Genel): Ev klasörünün diski, bellek ve işlemci sıcaklığı izlenir. Bellek uyarısı en çok kullanan programı söyler; her sorun bir kez, geçtikten sonra yinelenirse yeniden bildirilir.
 - **Yedek:** Ayarlar, temalar, notlar, takvim ve pencere profilleri tek JSON dosyasıdır (Belgeler, yalnız kullanıcı okuyabilir). Süre kayıtları, AI geçmişi ve bu bilgisayara özel ekran seçimleri girmez. Yüklemeden önce şimdiki durum ayrıca yedeklenir.
+
+## Çentik görünümü: 25 Aralık
+
+- Kullanıcının verdiği ekran görüntüleri örnek alındı: tam siyah, iri köşeli ada; üstte yalnız ikonlardan bir sekme sırası (`NotchNavigation`), seçilinin altında nokta; düz gri kartlar; seçimde beyaz dolgu. Işıma, ince çerçeve ve sayfa içi renkli ışık yoktur. Kod ya da görsel kopyalanmadı.
+- Açık sayfada kapalı adanın başlığı yerine sekmeler görünür; sıranın boş yerine ya da açık sekmeye tıklamak kapatır. Ses gibi kısa iletiler sıranın yerini alır.
+- **Müzik** sayfasını kapağın dört rengi kaplar (`CoverArt::quarters`, `CoverBackdrop`). **Hızlı ayarlar** dikey düzeyler (`LevelColumn`) ve renkli anahtarlardır. **Bugün** tarih, odak, hava ve yük kartlarıyla başlar (`WidgetGrid`). **Pano** yan yana kartlardır. **Görüşme** mikrofonu, süreyi ve aygıtları gösterir. **Yakalama** sayfasında altı uygulama kısayolu vardır.
+- Önceki görünüm ilk açılışta “Eski görünüm” adıyla temalara kaydedilir (`adoptNewLook`).

@@ -128,7 +128,7 @@ Window {
     property alias clearedHistoryAt: preferences.clearedHistoryAt
     function openIdleIsland() {
         if (mode) { mode = ""; return }
-        toggle(presentationMode ? "tools" : (rememberTab && paneSizes[preferences.lastTab] ? preferences.lastTab : "activity"), true)
+        toggle(presentationMode ? "tools" : (rememberTab && paneSizes[preferences.lastTab] ? preferences.lastTab : session.media?.available ? "activity" : "overview"), true)
     }
     signal openTasksRequested()
     property int studioTab: 0
@@ -634,7 +634,10 @@ Window {
 
     // Each trouble is announced once and again only after it has clearly passed.
     property var troubles: ({})
-    onMetricsChanged: if (systemWarnings) checkSystem(metrics, Date.now())
+    onMetricsChanged: {
+        metricsPast = metricsPast.slice(-23).concat([{ cpu: metrics.cpu ?? 0, gpu: Math.max(0, metrics.gpu ?? 0), memory: metrics.memory ?? 0 }])
+        if (systemWarnings) checkSystem(metrics, Date.now())
+    }
     function trouble(name, bad, good, patience, now, announce) {
         const known = troubles[name] ?? { since: 0, told: false }
         if (good) troubles[name] = { since: 0, told: false }
@@ -767,10 +770,11 @@ Window {
         { id: 0, name: Language.text("İris"), description: Language.text("Soğuk lavanta"), tint: "#cac6ff", glass: "#22232e" },
         { id: 1, name: Language.text("Kehribar"), description: Language.text("Sıcak altın"), tint: "#ffcc9c", glass: "#2c2421" },
         { id: 2, name: Language.text("Camgöbeği"), description: Language.text("Derin yeşil"), tint: "#9be8cf", glass: "#1b2c2a" },
+        { id: 3, name: Language.text("Beyaz"), description: Language.text("Sade siyah beyaz"), tint: "#f0efea", glass: "#1c1c1e" },
         { id: -1, name: Language.text("Otomatik"), description: Language.text("Duvar kâğıdı"), tint: wallpaper.accent ?? "#ddd3c9",
           glass: wallpaper.center ?? "#2b2825" }
     ]
-    readonly property var appearance: usesWallpaper ? presets[3] : presets[activeProfile]
+    readonly property var appearance: presets.find(entry => entry.id === activeProfile) ?? presets[3]
     readonly property color accent: appearance.tint
     readonly property color glass: appearance.glass
     // Accents are pale so text stays readable; light needs a purer version of the same hue.
@@ -783,12 +787,12 @@ Window {
         value: shell.coverGlow && !shell.presentationMode ? (shell.session.media?.cover ?? "") : ""
         when: !shell.mirror && !!shell.cover
     }
-    readonly property color glowTone: coverLit ? cover.tone : accent.hslSaturation < 0.06 ? "#93aeff"
+    readonly property color glowTone: coverLit ? cover.tone : glow === 0 ? accent : accent.hslSaturation < 0.06 ? "#93aeff"
         : Qt.hsla(accent.hslHue, Math.max(0.78, accent.hslSaturation), 0.68, 1)
     readonly property color leftGlass: usesWallpaper ? wallpaper.left ?? glass : glass
     readonly property color rightGlass: usesWallpaper ? wallpaper.right ?? glass : glass
-    readonly property color ink: "#f5f3f1"
-    readonly property color muted: "#c9c4c2"
+    readonly property color ink: "#f5f5f7"
+    readonly property color muted: "#a5a5aa"
     readonly property string typeface: "Inter Variable"
     readonly property bool narrow: width < 460
     readonly property bool mediaPlaying: !!session.media.playing
@@ -796,10 +800,10 @@ Window {
         : !presentationMode && mediaPlaying && session.media.title ? session.media.title : Qt.formatTime(clock, "HH:mm")
     readonly property var paneSizes: ({
         search: [508, 535], windows: [650, Math.min(430, 200 + Math.ceil(Math.max(1, openWindowCount) / 3) * 123)],
-        activity: [368, mediaProgress >= 0 ? 412 : 384], approval: [420, 268], clipboard: [420, 430], controls: [396, 468],
-        calendar: [336, 360], appearance: [438, 545], rules: [385, 274], profiles: [374, 314],
-        sessions: [396, 370], widgets: [384, 283],
-        sites: [414, 310], chat: [422, 395], studio: [440, 405], overview: [388, 382], day: [388, 440], mixer: [388, 420], battery: [388, 392], notes: [400, 440], record: [388, 330], downloads: [420, 452], tools: [425, 387], wallpapers: [422, 385],
+        activity: [436, 188], focus: [400, 250], phone: [436, 330], call: [436, 214], approval: [420, 268], clipboard: [470, 250], controls: [436, 280],
+        calendar: [360, 350], appearance: [438, 545], rules: [385, 274], profiles: [374, 314],
+        sessions: [436, 330], widgets: [384, 283],
+        sites: [436, 250], chat: [422, 395], studio: [440, 405], overview: [436, 392], day: [388, 440], mixer: [388, 420], battery: [388, 392], notes: [400, 440], record: [436, 268], downloads: [420, 452], tools: [436, 360], wallpapers: [422, 385],
         metrics: [360, 400],
         // The list keeps room for at least four rows whatever stands above it.
         tokens: [400, 118 + (promptActivity ? 58 : 0)
@@ -859,6 +863,23 @@ Window {
         const minutes = Math.floor(seconds / 60)
         return minutes < 60 ? Language.text("%1 dk").arg(minutes) : Language.text("%1 sa %2 dk").arg(Math.floor(minutes / 60)).arg(minutes % 60)
     }
+
+    function agoText(at) {
+        const minutes = Math.floor((clock.getTime() - at) / 60000)
+        return minutes < 1 ? Language.text("şimdi") : minutes < 60 ? Language.text("%1 dk").arg(minutes)
+            : minutes < 1440 ? Language.text("%1 sa").arg(Math.floor(minutes / 60)) : Language.locale().toString(new Date(at), "d MMM")
+    }
+    function spanText(milliseconds) {
+        const seconds = Math.max(0, Math.floor(milliseconds / 1000))
+        const pad = value => String(value).padStart(2, "0")
+        return (seconds >= 3600 ? Math.floor(seconds / 3600) + ":" + pad(Math.floor(seconds / 60) % 60) : Math.floor(seconds / 60)) + ":" + pad(seconds % 60)
+    }
+    // Since when some program has been listening to the microphone.
+    property double callSince: 0
+    readonly property bool inCall: (studio?.audio?.apps ?? []).length > 0
+    onInCallChanged: callSince = inCall ? Date.now() : 0
+    // The last minutes of load, for the small curves.
+    property var metricsPast: []
 
     function shortTokens(count) {
         const locale = Language.locale()
@@ -926,6 +947,8 @@ Window {
 
     // A theme is every light and colour setting under one name.
     readonly property var builtInThemes: [
+        { name: Language.text("Çentik"), preset: 3, values: { cornerRoundness: 100, glassTransparency: 7, shadowStrength: 45, glowStrength: 0,
+            rimThickness: 0, rimTransparency: 100, rimColor: 0, blurBehind: 1, widgetSpacing: 8 } },
         { name: "Prizma", preset: 0, values: { cornerRoundness: 50, glassTransparency: 7, shadowStrength: 65, glowStrength: 60,
             rimThickness: 36, rimTransparency: 68, rimColor: 0, blurBehind: 1, widgetSpacing: 8 } },
         { name: Language.text("Neon"), preset: 2, values: { cornerRoundness: 62, glassTransparency: 12, shadowStrength: 80, glowStrength: 100,
@@ -940,7 +963,7 @@ Window {
     readonly property var ownThemes: {
         try {
             const list = JSON.parse(savedThemes)
-            return Array.isArray(list) ? list.filter(theme => theme?.name && [-1, 0, 1, 2].includes(theme.preset) && theme.values) : []
+            return Array.isArray(list) ? list.filter(theme => theme?.name && [-1, 0, 1, 2, 3].includes(theme.preset) && theme.values) : []
         } catch (broken) { return [] }
     }
     property var lookBefore: null
@@ -1192,8 +1215,6 @@ Window {
         readonly property bool opened: !!shell.paneSizes[shell.mode]
         property string displayMode: ""
         property real reveal: opened ? 1 : 0
-        readonly property bool hasNotchNavigation: ["overview", "activity", "sessions", "tools", "controls",
-            "calendar", "wallpapers", "chat", "studio", "sites", "day", "mixer", "battery", "notes", "record", "downloads"].includes(displayMode)
         readonly property real pageWidth: Math.min((shell.paneSizes[displayMode]?.[0] ?? 0) + 44, shell.width - 16)
         readonly property real pageHeight: Math.min(shell.paneSizes[displayMode]?.[1] ?? 0,
             Math.max(0, shell.height - rail.y - rail.height - 23))
@@ -1222,26 +1243,15 @@ Window {
             width: popover.pageWidth
             height: popover.pageHeight
         }
-        NotchNavigation {
-            id: navigation
-            parent: pageFrame
-            visible: popover.hasNotchNavigation
-            panel: shell
-            anchors.top: parent.top
-            anchors.left: parent.left
-            anchors.right: parent.right
-            anchors.margins: 12
-            height: visible ? 30 : 0
-        }
-
         Loader {
             id: pane
             parent: pageFrame
             anchors.fill: parent
-            anchors.margins: shell.narrow ? 12 : 15
-            anchors.leftMargin: shell.width < 420 ? 12 : 20
+            // Wide enough at the sides and below for the island's round corners.
+            anchors.leftMargin: shell.width < 420 ? 12 : 21
             anchors.rightMargin: anchors.leftMargin
-            anchors.topMargin: popover.hasNotchNavigation ? navigation.y + navigation.height + 8 : anchors.margins
+            anchors.topMargin: 4
+            anchors.bottomMargin: 19
             opacity: 1
             transform: Translate { id: paneEntrance }
             ParallelAnimation {
@@ -1258,6 +1268,9 @@ Window {
                 case "search": return launcherPane
                 case "windows": return windowsPane
                 case "activity": return activityPane
+                case "focus": return focusPane
+                case "phone": return phonePane
+                case "call": return callPane
                 case "controls": return controlsPane
                 case "approval": return approvalPane
                 case "clipboard": return clipboardPane
@@ -1292,6 +1305,9 @@ Window {
         }
         Component { id: launcherPane; LauncherPane { panel: shell } }
         Component { id: windowsPane; WindowsPane { panel: shell } }
+        Component { id: focusPane; FocusPane { panel: shell } }
+        Component { id: phonePane; PhonePane { panel: shell } }
+        Component { id: callPane; CallPane { panel: shell } }
         Component { id: activityPane; ActivityPane { panel: shell } }
         Component { id: clipboardPane; ClipboardPane { panel: shell } }
         Component { id: approvalPane; ApprovalPane { panel: shell } }
@@ -1387,6 +1403,7 @@ Window {
                 Item { Layout.fillWidth: true }
 
                 PanelButton {
+                    soft: true
                     objectName: "launchButton"
                     text: Language.text("Uygulama ara")
                     symbol: "search"
@@ -1399,6 +1416,7 @@ Window {
                     onClicked: shell.toggle("search")
                 }
                 PanelButton {
+                    soft: true
                     objectName: "windowsButton"
                     text: Language.text("Pencereler ve masaüstleri")
                     symbol: "windows"
@@ -1526,6 +1544,7 @@ Window {
                 Item { Layout.fillWidth: true }
 
                 PanelButton {
+                    soft: true
                     objectName: "profilesButton"
                     text: shell.monitorRuleHint || Language.text("Masaüstü profilleri")
                     symbol: "layouts"
@@ -1539,6 +1558,7 @@ Window {
                     onClicked: shell.toggle("profiles")
                 }
                 PanelButton {
+                    soft: true
                     objectName: "appearanceButton"
                     text: Language.text("Görünüm · ") + shell.appearance.name
                     symbol: "appearance"
@@ -1551,6 +1571,7 @@ Window {
                     onClicked: shell.toggle("appearance")
                 }
                 PanelButton {
+                    soft: true
                     objectName: "controlsButton"
                     text: Language.text("Hızlı ayarlar")
                     symbol: shell.session.muted ? "muted" : "volume"
@@ -1563,6 +1584,7 @@ Window {
                     onClicked: shell.toggle("controls")
                 }
                 PanelButton {
+                    soft: true
                     objectName: visible ? "calendarButton" : ""
                     visible: !calendarGlass.visible
                     text: Language.text("Takvim")
@@ -1576,6 +1598,7 @@ Window {
                     onClicked: shell.toggle("calendar")
                 }
                 PanelButton {
+                    soft: true
                     objectName: "quitPanelButton"
                     text: Language.text("Prizma’yı kapat")
                     symbol: "power"

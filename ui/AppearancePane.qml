@@ -284,7 +284,7 @@ ColumnLayout {
                         enabled: !!appearance.trial
                         onClicked: {
                             const preset = appearance.trial.preset
-                            if (Number.isInteger(preset) && preset >= -1 && preset <= 2)
+                            if (Number.isInteger(preset) && preset >= -1 && preset <= 3)
                                 appearance.panel.selectAppearance(preset)
                             for (const key of Object.keys(appearance.trial)) {
                                 if (key !== "preset") appearance.panel.setGlassPreference(key, appearance.trial[key])

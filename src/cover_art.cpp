@@ -8,6 +8,7 @@
 #include <QPainter>
 #include <QPainterPath>
 
+#include <algorithm>
 #include <array>
 
 namespace {
@@ -80,7 +81,35 @@ void CoverArt::use(const QImage &image)
             m_image = QUrl(QStringLiteral("data:image/png;base64,") + QString::fromLatin1(png.toBase64()));
     }
     m_tone = vividTone(image);
+    m_colors = quarters(image);
     Q_EMIT toneChanged();
+}
+
+QVariantList CoverArt::quarters(const QImage &image)
+{
+    if (image.isNull())
+        return {};
+    const auto small = image.scaled(32, 32, Qt::IgnoreAspectRatio, Qt::SmoothTransformation).convertToFormat(QImage::Format_RGB32);
+    QVariantList colors;
+    for (int quarter = 0; quarter < 4; ++quarter) {
+        double red = 0, green = 0, blue = 0, total = 0;
+        for (int y = 0; y < 16; ++y) {
+            for (int x = 0; x < 16; ++x) {
+                const auto pixel = small.pixelColor(x + (quarter % 2) * 16, y + (quarter / 2) * 16);
+                // Lively pixels speak louder than grey ones.
+                const double weight = 0.08 + pixel.hsvSaturationF() * pixel.valueF();
+                red += pixel.redF() * weight;
+                green += pixel.greenF() * weight;
+                blue += pixel.blueF() * weight;
+                total += weight;
+            }
+        }
+        const auto mean = QColor::fromRgbF(float(red / total), float(green / total), float(blue / total));
+        // Dark enough for white text wherever it falls.
+        colors.append(QColor::fromHslF(std::max(0.0f, mean.hslHueF()), std::min(0.85f, mean.hslSaturationF() * 1.35f),
+                                       std::clamp(mean.lightnessF() * 0.75f, 0.1f, 0.33f)));
+    }
+    return colors;
 }
 
 QColor CoverArt::vividTone(const QImage &image)

@@ -1,68 +1,73 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import "Language.js" as Language
-import QtQuick.Layouts
 
-RowLayout {
+// The band at the top of an open island: plain icons, the open one white with a dot below it.
+Item {
     id: nav
     required property var panel
-    spacing: width < 330 ? 2 : 6
-    Item { Layout.fillWidth: true }
+    readonly property bool tight: width < 420
+    // The empty part of the band is the island's handle, as its header is while it is closed.
+    MouseArea { anchors.fill: parent; onClicked: nav.panel.mode = "" }
     Rectangle {
-        implicitWidth: tabs.implicitWidth + 6
-        implicitHeight: 31
-        radius: 10
-        color: "#0fffffff"
-        border.color: "#12ffffff"
-        RowLayout {
-            id: tabs
-            anchors.centerIn: parent
-            spacing: nav.width < 330 ? 0 : 3
-            Repeater {
-                model: [
-                    {mode: "overview", name: Language.text("Bugün"), glyph: "spark"},
-                    {mode: "activity", name: Language.text("Odak ve medya"), glyph: "play"},
-                    {mode: "sites", name: Language.text("Siteler"), glyph: "globe"},
-                    {mode: "sessions", name: Language.text("Oturumlar ve bildirimler"), glyph: "history"},
-                    {mode: "tools", name: Language.text("Raf, pano ve yakalama"), glyph: "folder"},
-                    {mode: "controls", name: Language.text("Hızlı ayarlar"), glyph: "volume"},
-                    {mode: "calendar", name: Language.text("Takvim"), glyph: "calendar"},
-                    {mode: "wallpapers", name: Language.text("Duvar kâğıtları"), glyph: "picture"}
-                ]
-                delegate: PanelButton {
-                    required property var modelData
-                    objectName: "notchTab-" + modelData.mode
-                    Layout.preferredWidth: nav.width < 330 ? 28 : 35
-                    Layout.preferredHeight: 25
+        objectName: "islandBusyDot"
+        x: 20
+        anchors.verticalCenter: row.verticalCenter
+        visible: nav.panel.recording || (nav.panel.studio?.audio?.streams ?? []).length > 0
+        width: 7; height: 7
+        radius: 3.5
+        color: "#ff453a"
+    }
+    Row {
+        id: row
+        anchors.horizontalCenter: parent.horizontalCenter
+        y: 9
+        spacing: nav.tight ? 0 : 3
+        Repeater {
+            model: [
+                {mode: "activity", name: Language.text("Müzik"), glyph: "music"},
+                {mode: "sites", name: Language.text("Siteler"), glyph: "globe"},
+                {mode: "sessions", name: Language.text("Oturumlar ve bildirimler"), glyph: "bell"},
+                {mode: "tools", name: Language.text("Dosya rafı"), glyph: "folder"},
+                {mode: "clipboard", name: Language.text("Pano geçmişi"), glyph: "clipboard"},
+                {mode: "overview", name: Language.text("Bugün"), glyph: "grid"},
+                {mode: "controls", name: Language.text("Hızlı ayarlar"), glyph: "sliders"},
+                {mode: "record", name: Language.text("Yakalama ve kısayollar"), glyph: "dots"},
+                {mode: "phone", name: Language.text("Telefon"), glyph: "phone"},
+                {mode: "call", name: Language.text("Görüşme"), glyph: "headphones"},
+                {mode: "", name: "", glyph: ""},
+                {mode: "appearance", name: Language.text("Ayarlar"), glyph: "gear"}
+            ]
+            delegate: Item {
+                id: tab
+                required property var modelData
+                readonly property bool divider: modelData.mode === ""
+                readonly property bool current: !divider && nav.panel.mode === modelData.mode
+                width: divider ? 11 : nav.tight ? 26 : 30
+                height: 30
+                Rectangle { anchors.centerIn: parent; visible: tab.divider; width: 1; height: 12; color: "#3a3a3d" }
+                PanelButton {
+                    objectName: tab.divider ? "" : "notchTab-" + tab.modelData.mode
+                    anchors.fill: parent
+                    visible: !tab.divider
                     iconOnly: true
-                    iconSize: 16
-                    text: modelData.name
-                    symbol: modelData.glyph
-                    selected: nav.panel.mode === modelData.mode
-                    accent: nav.panel.accent
-                    opacity: selected || hovered || activeFocus ? 1 : 0.66
-                    Behavior on opacity { NumberAnimation { duration: 130 } }
-                    enabled: (modelData.mode !== "tools" || !!nav.panel.tools)
-                        && (!nav.panel.presentationMode || nav.panel.allowedInPresentation(modelData.mode))
-                    onClicked: if (!selected) nav.panel.toggle(modelData.mode, true)
+                    plain: true
+                    iconSize: 17
+                    text: tab.modelData.name
+                    symbol: tab.modelData.glyph
+                    iconInk: tab.current ? "#ffffff" : hovered || visualFocus ? "#c8c8cc" : "#77777c"
+                    enabled: (tab.modelData.mode !== "tools" || !!nav.panel.tools)
+                        && (!nav.panel.presentationMode || nav.panel.allowedInPresentation(tab.modelData.mode))
+                    onClicked: if (tab.current) nav.panel.mode = ""; else nav.panel.toggle(tab.modelData.mode, true)
+                }
+                Rectangle {
+                    anchors { horizontalCenter: parent.horizontalCenter; top: parent.bottom; topMargin: -2 }
+                    width: 4; height: 4
+                    radius: 1.2
+                    visible: tab.current
+                    color: "#ffffff"
                 }
             }
         }
-    }
-
-    Item { Layout.fillWidth: true }
-
-    PanelButton {
-        Layout.preferredWidth: 28
-        Layout.preferredHeight: 27
-        iconOnly: true
-        iconSize: 14
-        objectName: "islandCloseButton"
-        // Other pages carry a close button in their own heading.
-        visible: ["tools", "sessions", "studio", "chat"].includes(nav.panel.mode)
-        text: Language.text("Paneli gizle")
-        symbol: "close"
-        accent: nav.panel.accent
-        onClicked: nav.panel.mode = ""
     }
 }

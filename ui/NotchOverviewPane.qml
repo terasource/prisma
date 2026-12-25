@@ -170,8 +170,6 @@ ColumnLayout {
         onTriggered: page.panel.overview?.refreshBuildResult(page.projectPath)
     }
 
-    SectionHeading { panel: page.panel; title: Language.text("Bugün"); Layout.fillWidth: true }
-
     ScrollView {
         id: dashboard
         objectName: "overviewScroll"
@@ -180,6 +178,14 @@ ColumnLayout {
         contentWidth: availableWidth
         ColumnLayout {
             width: dashboard.availableWidth
+            spacing: 9
+    WidgetGrid {
+        panel: page.panel
+        visible: !page.isPresentation
+        Layout.fillWidth: true
+        Layout.preferredHeight: implicitHeight
+        onCityWanted: citySearch.forceActiveFocus()
+    }
     SummaryCard {
         objectName: "overviewNextEvent"
         readonly property var event: page.panel.nextEvent
@@ -420,14 +426,6 @@ ColumnLayout {
         columnSpacing: 6
 
         SummaryCard {
-            Layout.fillWidth: true
-            Layout.minimumWidth: 0
-            title: Language.locale().toString(page.panel.clock, "dddd")
-            detail: Language.locale().toString(page.panel.clock, "d MMMM")
-            symbol: "calendar"
-            onClicked: page.panel.toggle("calendar", true)
-        }
-        SummaryCard {
             objectName: "overviewDay"
             Layout.fillWidth: true
             Layout.minimumWidth: 0
@@ -438,32 +436,6 @@ ColumnLayout {
                 first ? first.name || desktop.windowApp?.("", first.app)?.name || first.app : ""].filter(Boolean).join(" · ")
             symbol: "timer"
             onClicked: page.panel.toggle("day", true)
-        }
-        SummaryCard {
-            Layout.fillWidth: true
-            Layout.minimumWidth: 0
-            title: page.panel.timerRunning ? page.panel.timerText : Language.text("Odak")
-            detail: page.panel.timerFinished ? Language.text("Süre doldu") : page.panel.timerMinutes + Language.text(" dk")
-            symbol: "timer"
-            onClicked: page.panel.toggle("activity")
-        }
-        SummaryCard {
-            Layout.fillWidth: true
-            Layout.minimumWidth: 0
-            title: Language.text("Sistem")
-            detail: [page.panel.cpuPercent < 0 ? "" : "CPU " + page.panel.cpuPercent + "%",
-                     page.panel.memoryPercent < 0 ? "" : "RAM " + page.panel.memoryPercent + "%"]
-                    .filter(Boolean).join(" · ") || Language.text("Göstergeler")
-            symbol: "cpu"
-            onClicked: page.panel.showMetrics("overview")
-        }
-        SummaryCard {
-            Layout.fillWidth: true
-            Layout.minimumWidth: 0
-            title: page.weather.temperature === undefined ? Language.text("Hava durumu") : page.weather.temperature + "°C"
-            detail: [page.weather.city, page.weather.condition, page.weather.high !== undefined ? "↑" + page.weather.high + "° ↓" + page.weather.low + "°" : ""].filter(Boolean).join(" · ") || "Şehir seç"
-            symbol: "weather"
-            onClicked: citySearch.forceActiveFocus()
         }
         SummaryCard {
             Layout.fillWidth: true
@@ -512,15 +484,6 @@ ColumnLayout {
         }
     }
 
-    Text {
-        Layout.fillWidth: true
-        readonly property var m: page.panel.metrics
-        text: [m.gpu >= 0 ? "GPU %" + m.gpu : "", m.cpuTemp >= 0 ? "CPU " + m.cpuTemp + "°" : "",
-               m.gpuTemp >= 0 ? "GPU " + m.gpuTemp + "°" : "",
-               m.rxBytesPerSecond >= 0 ? "↓ " + Qt.locale().formattedDataSize(m.rxBytesPerSecond) + "/s" : "",
-               m.txBytesPerSecond >= 0 ? "↑ " + Qt.locale().formattedDataSize(m.txBytesPerSecond) + "/s" : ""].filter(Boolean).join("   ")
-        visible: text !== ""; color: page.panel.muted; font.pixelSize: 11; wrapMode: Text.WordWrap
-    }
     RowLayout {
         Layout.fillWidth: true
         PanelTextField {

@@ -1,3 +1,6 @@
+#include <QJsonObject>
+#include <QJsonDocument>
+#include <QJsonArray>
 #include <QQmlComponent>
 #include <gio/gdesktopappinfo.h>
 
@@ -84,16 +87,40 @@ struct GlassPreference {
 };
 
 constexpr GlassPreference glassOptions[] = {
-    {"cornerRoundness", 50, 100},
+    {"cornerRoundness", 100, 100},
     {"glassTransparency", 7, 65},
-    {"shadowStrength", 65, 100},
-    {"glowStrength", 60, 100},
-    {"rimThickness", 36, 100},
-    {"rimTransparency", 68, 100},
+    {"shadowStrength", 45, 100},
+    {"glowStrength", 0, 100},
+    {"rimThickness", 0, 100},
+    {"rimTransparency", 100, 100},
     {"rimColor", 0, 5},
     {"blurBehind", 1, 1},
     {"widgetSpacing", 8, 20},
 };
+
+// The panel once came in colours with a glow. Whoever used it keeps that look as a theme of their own and starts
+// with the new one.
+void adoptNewLook()
+{
+    QSettings settings;
+    if (settings.value("panel/look", 0).toInt() >= 2)
+        return;
+    settings.setValue("panel/look", 2);
+    if (!settings.contains("notch/notchMode") && !settings.contains("panel/appearance"))
+        return;
+    const QVariantMap before{{"cornerRoundness", 50}, {"glassTransparency", 7}, {"shadowStrength", 65}, {"glowStrength", 60},
+                             {"rimThickness", 36}, {"rimTransparency", 68}, {"rimColor", 0}, {"blurBehind", 1}, {"widgetSpacing", 8}};
+    QJsonObject values;
+    for (auto it = before.cbegin(); it != before.cend(); ++it) {
+        const auto key = QStringLiteral("panel/glass/") + it.key();
+        values.insert(it.key(), settings.value(key, it.value()).toInt());
+        settings.remove(key);
+    }
+    auto themes = QJsonDocument::fromJson(settings.value("notch/savedThemes").toString().toUtf8()).array();
+    themes.append(QJsonObject{{"name", QStringLiteral("Eski görünüm")}, {"preset", settings.value("panel/appearance", -1).toInt()}, {"values", values}});
+    settings.setValue("notch/savedThemes", QString::fromUtf8(QJsonDocument(themes).toJson(QJsonDocument::Compact)));
+    settings.setValue("panel/appearance", 3);
+}
 
 void attachPanelBridges()
 {
@@ -581,12 +608,12 @@ public:
 
     Q_INVOKABLE int appearance() const
     {
-        return qBound(-1, m_settings.value(QStringLiteral("panel/appearance"), -1).toInt(), 2);
+        return qBound(-1, m_settings.value(QStringLiteral("panel/appearance"), 3).toInt(), 3);
     }
 
     Q_INVOKABLE void saveAppearance(int index)
     {
-        if (index >= -1 && index < 3) {
+        if (index >= -1 && index <= 3) {
             m_settings.setValue(QStringLiteral("panel/appearance"), index);
         }
     }
@@ -1052,6 +1079,8 @@ int main(int argc, char *argv[])
     const auto mode = parser.isSet(searchSnapshot) ? QStringLiteral("search")
         : parser.value(snapshotMode).isEmpty() ? QStringLiteral("activity") : parser.value(snapshotMode);
 
+    if (desktopSession && !liveProbe && !safeMode)
+        adoptNewLook();
     Desktop desktop(native, interfaceScale);
     WorkspaceLibrary library;
     IslandChat chat;

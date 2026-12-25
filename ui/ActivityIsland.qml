@@ -61,10 +61,15 @@ PanelWidgetSurface {
     HoverHandler { id: revealStrip }
     readonly property bool strip: !panel.notchMode && panel.slimWhenMaximized && panel.layouts.maximizedOutput === panel.outputName
         && panel.outputName !== "" && !panel.mode && !revealStrip.hovered && !showsPrompt && !showsMicrophone && !showsCapture
-    property real compactHeight: strip ? 6 : showsTrackCard ? (showsTrackTime ? 78 : 56) : showsPrompt ? 40 : showsMusic ? (showsSeek ? 43 : 34) : 28
+    // An open page brings its own band of tabs. A question keeps the header of the session that asks, and the search
+    // needs neither. A message, such as the volume, takes the band's place for its few seconds.
+    readonly property bool plainPage: ["search", "switcher", "tour"].includes(panel.mode)
+    readonly property bool headed: !expanded || (!!flashed && !plainPage) || panel.mode === "approval"
+    readonly property bool banded: expanded && !headed && !plainPage
+    property real compactHeight: expanded ? (plainPage ? 14 : 46) : strip ? 6 : showsTrackCard ? (showsTrackTime ? 78 : 56) : showsPrompt ? 40 : showsMusic ? (showsSeek ? 43 : 34) : 28
     width: expanded ? expandedWidth : compactWidth
     height: expanded ? expandedHeight : compactHeight
-    radius: panel.glassRadius((showsPrompt ? 12 : 9) + (expanded ? 6 : 0), expanded || showsTrackCard ? 22 : height / 2) // An open page keeps its corners clear of the text.
+    radius: expanded ? panel.glassRadius(24, 34) : panel.glassRadius(showsPrompt ? 12 : 9, showsTrackCard ? 26 : height / 2) // An open page keeps its corners clear of the text.
     tint: showsPrompt ? Qt.tint(panel.accent, Qt.alpha(signalColor, 0.33)) : panel.accent
     shade: Qt.tint(panel.glass, "#b312131a")
     luminous: true
@@ -159,9 +164,35 @@ PanelWidgetSurface {
             island.panel.toggle("sessions")
     }
 
+    // The music page lets the cover colour the whole island.
+    Loader {
+        anchors.fill: parent
+        active: island.expanded && island.panel.mode === "activity" && (island.panel.cover?.colors ?? []).length === 4 && island.panel.session.media?.available === true
+        opacity: active ? 1 : 0
+        sourceComponent: CoverBackdrop {
+            colors: Array.from(island.panel.cover.colors)
+            cornerRadius: island.radius
+            attached: island.attached
+        }
+    }
+    NotchNavigation {
+        objectName: "islandTabs"
+        anchors { top: parent.top; horizontalCenter: parent.horizontalCenter }
+        width: island.expandedWidth
+        height: 46
+        panel: island.panel
+        visible: opacity > 0
+        enabled: island.banded
+        opacity: island.banded ? 1 : 0
+        Behavior on opacity { NumberAnimation { duration: island.panel.motionDisabled ? 0 : 150 } }
+    }
+
     Item {
         id: compactHeader
-        visible: !island.strip
+        visible: !island.strip && opacity > 0
+        opacity: island.headed ? 1 : 0
+        enabled: island.headed
+        Behavior on opacity { NumberAnimation { duration: island.panel.motionDisabled ? 0 : 120 } }
         anchors.top: parent.top
         anchors.horizontalCenter: parent.horizontalCenter
         width: island.compactWidth

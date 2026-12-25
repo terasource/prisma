@@ -5,7 +5,7 @@ import QtQuick.Controls
 ComboBox {
     id: control
     property color ink: "#f5f3f1"
-    property color accent: Window.window?.accent ?? "#c9c5ff"
+    property color accent: Window.window?.accent ?? "#f0efea"
     implicitHeight: 31
     font { family: "Inter Variable"; pixelSize: 12 }
     hoverEnabled: true
@@ -13,9 +13,10 @@ ComboBox {
     HoverHandler { cursorShape: Qt.PointingHandCursor }
 
     background: Rectangle {
-        radius: 8
-        color: control.down || control.popup.visible ? "#3cffffff" : control.hovered ? "#30ffffff" : "#20ffffff"
-        border.color: control.activeFocus ? control.accent : "#31ffffff"
+        radius: 12
+        color: control.down || control.popup.visible ? "#333336" : control.hovered ? "#2b2b2e" : control.flat ? "transparent" : "#1c1c1e"
+        border.width: control.visualFocus ? 1.5 : 0
+        border.color: control.accent
     }
     contentItem: Text {
         leftPadding: 10

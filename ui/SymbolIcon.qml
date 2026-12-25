@@ -41,7 +41,97 @@ Canvas {
             ctx.stroke()
         }
 
+        function solid(...points) {
+            ctx.fillStyle = ink
+            ctx.beginPath()
+            ctx.moveTo(points[0], points[1])
+            for (let i = 2; i < points.length; i += 2)
+                ctx.lineTo(points[i], points[i + 1])
+            ctx.closePath()
+            ctx.fill()
+            ctx.stroke()
+        }
+
         switch (name) {
+        case "music":
+            line(9, 17.5, 9, 5.5, 19.5, 3.5, 19.5, 15.5)
+            circle(6.5, 17.5, 2.5)
+            circle(17, 15.5, 2.5)
+            break
+        case "bell":
+        case "bell-off":
+            ctx.beginPath()
+            ctx.moveTo(5, 17)
+            ctx.quadraticCurveTo(7, 15, 7, 10)
+            ctx.bezierCurveTo(7, 3.2, 17, 3.2, 17, 10)
+            ctx.quadraticCurveTo(17, 15, 19, 17)
+            ctx.closePath()
+            ctx.stroke()
+            line(10.5, 20.3, 13.5, 20.3)
+            if (name === "bell-off") line(4, 3.5, 20, 20.5)
+            break
+        case "sliders":
+            for (const [y, x] of [[6, 15.5], [12, 8.5], [18, 13.5]]) {
+                line(3.5, y, x - 2.2, y)
+                line(x + 2.2, y, 20.5, y)
+                line(x, y - 2.2, x, y + 2.2)
+            }
+            break
+        case "dots":
+            ctx.fillStyle = ink
+            for (const x of [5, 12, 19]) for (const y of [8, 16]) {
+                ctx.beginPath()
+                ctx.arc(x, y, 1.75, 0, 2 * Math.PI)
+                ctx.fill()
+            }
+            break
+        case "gear":
+            circle(12, 12, 3.2)
+            ctx.beginPath()
+            for (let i = 0; i <= 48; i++) {
+                const a = i * Math.PI / 24
+                const reach = 7.8 + 1.15 * Math.max(-1, Math.min(1, 2.4 * Math.cos(8 * a)))
+                if (i) ctx.lineTo(12 + Math.cos(a) * reach, 12 + Math.sin(a) * reach)
+                else ctx.moveTo(12 + reach, 12)
+            }
+            ctx.closePath()
+            ctx.stroke()
+            break
+        case "rewind":
+            solid(11, 6.5, 11, 17.5, 3, 12)
+            solid(20.5, 6.5, 20.5, 17.5, 12.5, 12)
+            break
+        case "fast-forward":
+            solid(3.5, 6.5, 3.5, 17.5, 11.5, 12)
+            solid(13, 6.5, 13, 17.5, 21, 12)
+            break
+        case "play-filled":
+            solid(7, 4.5, 7, 19.5, 19.5, 12)
+            break
+        case "pause-filled":
+            solid(6.5, 5.5, 8.5, 5.5, 8.5, 18.5, 6.5, 18.5)
+            solid(15.5, 5.5, 17.5, 5.5, 17.5, 18.5, 15.5, 18.5)
+            break
+        case "minus":
+            line(6, 12, 18, 12)
+            break
+        case "dot":
+            ctx.fillStyle = ink
+            ctx.beginPath()
+            ctx.arc(12, 12, 7, 0, 2 * Math.PI)
+            ctx.fill()
+            break
+        case "camera":
+            box(3, 7, 18, 12.5, 3)
+            line(8, 7, 9.5, 4.5, 14.5, 4.5, 16, 7)
+            circle(12, 13, 3.4)
+            break
+        case "scissors":
+            circle(6, 6.5, 2.6)
+            circle(6, 17.5, 2.6)
+            line(8.2, 8, 20, 16.5)
+            line(8.2, 16, 20, 7.5)
+            break
         case "wifi":
             ctx.beginPath()
             ctx.arc(12, 18, 12, -2.38, -0.76)

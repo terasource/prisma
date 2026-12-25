@@ -22,8 +22,9 @@ ColumnLayout {
     readonly property var studio: typeof prizmaDeviceStudio === "undefined" ? null : prizmaDeviceStudio
     readonly property var audio: studio?.audio ?? ({})
     property int tab: panel.studioTab
+    property bool phoneOnly: false
     property string shareDevice: ""
-    readonly property bool live: panel.mode === "studio"
+    readonly property bool live: panel.mode === (phoneOnly ? "phone" : "studio")
     spacing: 6
 
     function manifestDetail(status) {
@@ -78,6 +79,7 @@ ColumnLayout {
     Timer { interval: 2500; running: page.live && (page.tab === 0 || page.tab === 3 || page.tab === 4); repeat: true; onTriggered: page.refresh() }
 
     RowLayout {
+        visible: !page.phoneOnly
         Layout.fillWidth: true
         Repeater {
             model: [Language.text("Ses"), Language.text("Kamera"), "OBS", Language.text("Telefon"), Language.text("Tanı")]

@@ -1,0 +1,139 @@
+pragma ComponentBehavior: Bound
+import QtQuick
+import "Language.js" as Language
+import QtQuick.Controls
+import QtQuick.Layouts
+
+// The microphone: whether anyone listens, whether it hears, and which devices are used.
+RowLayout {
+    id: page
+    required property var panel
+    readonly property var studio: panel.studio
+    readonly property var audio: studio?.audio ?? ({})
+    readonly property bool muted: audio.inputMuted === true
+    readonly property var listeners: Array.from(audio.apps ?? [])
+    readonly property bool live: listeners.length > 0
+    readonly property color tone: muted ? "#ff453a" : live ? "#30d158" : "#8e8e93"
+    spacing: 22
+    Component.onCompleted: if (studio) studio.refreshAudio()
+    Component.onDestruction: studio?.stopMeter()
+
+    ColumnLayout {
+        Layout.preferredWidth: 128
+        Layout.maximumWidth: 128
+        Layout.alignment: Qt.AlignVCenter
+        spacing: 9
+        Button {
+            id: talk
+            objectName: "callMute"
+            Layout.alignment: Qt.AlignHCenter
+            Layout.preferredWidth: 104; Layout.preferredHeight: 104
+            padding: 0
+            hoverEnabled: true
+            enabled: !!page.studio && page.audio.available === true
+            Accessible.name: page.muted ? Language.text("Mikrofonu aç") : Language.text("Mikrofonu kapat")
+            HoverHandler { cursorShape: Qt.PointingHandCursor }
+            onClicked: page.studio.muteAudio(true)
+            background: Item {
+                Rectangle { anchors.centerIn: parent; property real reach: page.studio?.measuring ? 14 * Math.min(1, (page.studio.level ?? 0) * 3) : page.live && !page.muted ? 6 : 0
+                    width: 88 + 2 * reach; height: width; radius: width / 2; color: Qt.alpha(page.tone, 0.2)
+                    Behavior on reach { NumberAnimation { duration: 90 } } }
+                Rectangle { anchors.centerIn: parent; width: 88; height: 88; radius: 44; color: Qt.rgba(page.tone.r * 0.3, page.tone.g * 0.3, page.tone.b * 0.3, 1)
+                    border { width: 2.5; color: page.tone } }
+            }
+            contentItem: Item { SymbolIcon { anchors.centerIn: parent; width: 34; height: 34; name: page.muted ? "mic-muted" : "microphone"; ink: "#ffffff" } }
+        }
+        Text {
+            Layout.fillWidth: true
+            horizontalAlignment: Text.AlignHCenter
+            text: page.muted ? Language.text("Mikrofon kapalı") : page.live ? Language.text("Seni duyuyor") : Language.text("Mikrofon boşta")
+            color: page.tone
+            font { family: page.panel.typeface; pixelSize: 12; weight: Font.DemiBold }
+        }
+        Text {
+            Layout.fillWidth: true
+            Layout.topMargin: -7
+            horizontalAlignment: Text.AlignHCenter
+            text: page.muted ? Language.text("Açmak için tıkla") : Language.text("Kapatmak için tıkla")
+            color: "#8e8e93"
+            font { family: page.panel.typeface; pixelSize: 11 }
+        }
+    }
+
+    ColumnLayout {
+        Layout.fillWidth: true
+        Layout.alignment: Qt.AlignVCenter
+        spacing: 8
+        RowLayout {
+            spacing: 10
+            Text {
+                objectName: "callTime"
+                text: page.live && page.panel.callSince > 0 ? page.panel.spanText(page.panel.clock.getTime() - page.panel.callSince) : "0:00"
+                color: page.live ? "#ffffff" : "#5a5a5f"
+                font { family: page.panel.typeface; pixelSize: 29; weight: Font.Bold; features: ({ "tnum": 1 }) }
+            }
+            Rectangle {
+                visible: page.live
+                implicitWidth: liveText.implicitWidth + 28; implicitHeight: 22
+                radius: 11
+                color: "#12351d"
+                Rectangle { x: 9; anchors.verticalCenter: parent.verticalCenter; width: 6; height: 6; radius: 3; color: "#30d158" }
+                Text { id: liveText; anchors { right: parent.right; rightMargin: 9; verticalCenter: parent.verticalCenter } text: Language.text("Açık"); color: "#30d158"; font { family: page.panel.typeface; pixelSize: 11; weight: Font.DemiBold } }
+            }
+        }
+        Text {
+            Layout.fillWidth: true
+            text: page.live ? page.listeners.join(", ") : Language.text("Şu an mikrofonu kullanan yok")
+            textFormat: Text.PlainText
+            elide: Text.ElideRight
+            color: "#a5a5aa"
+            font { family: page.panel.typeface; pixelSize: 12; weight: Font.Medium }
+        }
+        component Device: Rectangle {
+            id: device
+            required property bool input
+            Layout.fillWidth: true
+            Layout.preferredHeight: 38
+            radius: 13
+            color: "#1c1c1e"
+            clip: true
+            Rectangle {
+                visible: device.input && page.studio?.measuring === true
+                anchors { left: parent.left; bottom: parent.bottom }
+                width: parent.width * Math.min(1, (page.studio?.level ?? 0) * 2.5)
+                height: 3
+                color: "#30d158"
+                Behavior on width { NumberAnimation { duration: 80 } }
+            }
+            SymbolIcon { x: 12; anchors.verticalCenter: parent.verticalCenter; width: 16; height: 16; name: device.input ? "microphone" : "headphones"; ink: "#d5d5d9" }
+            PanelComboBox {
+                objectName: device.input ? "callInput" : "callOutput"
+                anchors { left: parent.left; leftMargin: 34; right: test.left; rightMargin: 4; verticalCenter: parent.verticalCenter }
+                height: 32
+                flat: true
+                textRole: "label"; valueRole: "name"
+                model: (device.input ? page.audio.inputs : page.audio.outputs) ?? []
+                currentIndex: model.findIndex(entry => entry.name === (device.input ? page.audio.input : page.audio.output))
+                displayText: currentText || (device.input ? Language.text("Mikrofon bulunamadı") : Language.text("Hoparlör bulunamadı"))
+                onActivated: page.studio.selectAudio(device.input, currentValue)
+            }
+            PanelButton {
+                id: test
+                objectName: device.input ? "callTestInput" : "callTestOutput"
+                anchors { right: parent.right; rightMargin: 5; verticalCenter: parent.verticalCenter }
+                height: 28
+                fontSize: 11
+                text: device.input && page.studio?.measuring ? Language.text("Durdur") : Language.text("Dene")
+                selected: device.input && page.studio?.measuring === true
+                onClicked: if (!device.input) page.studio.testSpeaker(); else if (page.studio.measuring) page.studio.stopMeter(); else page.studio.startMeter()
+            }
+        }
+        Device { input: false }
+        Device { input: true }
+        RowLayout {
+            spacing: 7
+            PanelButton { Layout.preferredHeight: 30; text: Language.text("Kamerayı dene"); symbol: "camera"; iconSize: 14; onClicked: page.panel.openStudio(1) }
+            PanelButton { Layout.preferredHeight: 30; text: Language.text("Ses karıştırıcısı"); symbol: "sliders"; iconSize: 14; onClicked: page.panel.toggle("mixer", true) }
+        }
+    }
+}

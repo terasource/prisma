@@ -1,72 +1,166 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import QtCore
 import "Language.js" as Language
 import QtQuick.Controls
 import QtQuick.Layouts
 
+// Capturing the screen, and six programs of one's own.
 ColumnLayout {
     id: page
     required property var panel
     readonly property var recorder: panel.recorder
+    readonly property var tools: panel.tools
     readonly property var outputs: Array.from(desktop.panelOutputs ?? [])
     readonly property bool running: recorder?.recording ?? false
-    spacing: 10
+    property int editing: -1
+    Settings { id: quick; category: "capture"; property var apps: [] }
+    spacing: 9
 
-    SectionHeading { panel: page.panel; title: Language.text("Ekran kaydı"); Layout.fillWidth: true }
-
-    Flow {
+    component Wide: PanelButton {
         Layout.fillWidth: true
-        visible: page.outputs.length > 1
+        Layout.preferredWidth: 100
+        Layout.preferredHeight: 44
+        iconSize: 18
+        fontSize: 13
+    }
+    RowLayout {
+        Layout.fillWidth: true
+        spacing: 8
+        Wide {
+            objectName: "deckScreenshot"
+            text: Language.text("Görüntü al")
+            symbol: "camera"
+            enabled: page.tools?.captureAvailable === true && !page.tools.captureBusy
+            onClicked: { page.panel.mode = ""; page.tools.captureScreenshot(false) }
+        }
+        Wide {
+            objectName: "deckSnip"
+            text: Language.text("Alan seç")
+            symbol: "scissors"
+            enabled: page.tools?.captureAvailable === true && !page.tools.captureBusy
+            onClicked: { page.panel.mode = ""; page.tools.captureScreenshot(true) }
+        }
+        Wide {
+            objectName: "recordToggle"
+            text: page.running ? Language.text("Durdur") + " " + page.panel.recordTime : Language.text("Kaydet")
+            symbol: page.running ? "stop" : "dot"
+            iconInk: "#ff453a"
+            enabled: page.recorder?.available ?? false
+            onClicked: page.panel.toggleRecording()
+        }
+    }
+    RowLayout {
+        Layout.fillWidth: true
+        spacing: 8
+        Wide { objectName: "deckColor"; text: Language.text("Renk seç"); symbol: "dropper"; Layout.preferredHeight: 38; fontSize: 12; enabled: !!page.panel.screenTools; onClicked: page.panel.pickColor() }
+        Wide { text: Language.text("Yazı kopyala"); symbol: "scan"; Layout.preferredHeight: 38; fontSize: 12; enabled: !!page.panel.screenTools; onClicked: page.panel.copyScreenText() }
+        Wide { text: Language.text("Not al"); symbol: "note"; Layout.preferredHeight: 38; fontSize: 12; enabled: !!page.panel.notes; onClicked: page.panel.openNotes() }
+    }
+    RowLayout {
+        Layout.fillWidth: true
         spacing: 6
+        Text {
+            text: Language.text("Kayıtta")
+            color: "#8e8e93"
+            font { family: page.panel.typeface; pixelSize: 11; weight: Font.Medium }
+        }
         Repeater {
-            model: page.outputs
+            model: page.outputs.length > 1 ? page.outputs : []
             PanelButton {
                 required property string modelData
                 objectName: "recordOutput-" + modelData
-                height: 30
+                Layout.preferredHeight: 27
+                Layout.fillWidth: true
+                Layout.preferredWidth: 90
+                Layout.minimumWidth: 0
                 enabled: !page.running
-                text: desktop.outputLabel?.(modelData) ?? modelData
-                symbol: "windows"
-                iconSize: 13
-                accent: page.panel.accent
+                fontSize: 11
+                text: modelData
                 selected: page.panel.recordTarget === modelData
                 onClicked: page.panel.recordOutput = modelData
             }
         }
+        PanelButton {
+            objectName: "recordSound"
+            Layout.preferredWidth: 40; Layout.preferredHeight: 27
+            iconOnly: true; quiet: false; iconSize: 14
+            enabled: !page.running
+            text: Language.text("Bilgisayarın sesi")
+            symbol: page.panel.recordSound ? "volume" : "muted"
+            selected: page.panel.recordSound
+            onClicked: page.panel.recordSound = !page.panel.recordSound
+        }
+        PanelButton {
+            objectName: "recordMicrophone"
+            Layout.preferredWidth: 40; Layout.preferredHeight: 27
+            iconOnly: true; quiet: false; iconSize: 14
+            enabled: !page.running
+            text: Language.text("Mikrofon")
+            symbol: page.panel.recordMicrophone ? "microphone" : "mic-muted"
+            selected: page.panel.recordMicrophone
+            onClicked: page.panel.recordMicrophone = !page.panel.recordMicrophone
+        }
     }
-    CompactCheckBox {
-        objectName: "recordSound"
-        enabled: !page.running
-        text: Language.text("Bilgisayarın sesi")
-        checked: page.panel.recordSound
-        onToggled: page.panel.recordSound = checked
-    }
-    CompactCheckBox {
-        objectName: "recordMicrophone"
-        enabled: !page.running
-        text: Language.text("Mikrofon")
-        checked: page.panel.recordMicrophone
-        onToggled: page.panel.recordMicrophone = checked
-    }
-    PanelButton {
-        objectName: "recordToggle"
+    RowLayout {
         Layout.fillWidth: true
-        Layout.preferredHeight: 38
-        enabled: page.recorder?.available ?? false
-        text: page.running ? Language.text("Durdur ve kaydet") + " · " + page.panel.recordTime : Language.text("Kaydı başlat")
-        symbol: page.running ? "stop" : "record"
-        iconInk: "#ff5c5c"
-        accent: page.running ? "#ff5c5c" : page.panel.accent
-        selected: true
-        onClicked: page.panel.toggleRecording()
+        visible: page.editing < 0
+        spacing: 6
+        Repeater {
+            model: 6
+            Item {
+                id: slot
+                required property int index
+                readonly property var entry: Array.from(quick.apps ?? [])[index] ?? null
+                Layout.fillWidth: true
+                Layout.preferredWidth: 60
+                Layout.preferredHeight: 74
+                Button {
+                    id: key
+                    objectName: "deckSlot" + slot.index
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    width: 52; height: 52
+                    padding: 0
+                    hoverEnabled: true
+                    Accessible.name: slot.entry?.name ?? Language.text("Uygulama ekle")
+                    HoverHandler { cursorShape: Qt.PointingHandCursor }
+                    onClicked: if (slot.entry) { page.panel.launch(slot.entry.id); page.panel.mode = "" } else page.editing = slot.index
+                    onPressAndHold: page.editing = slot.index
+                    TapHandler { acceptedButtons: Qt.RightButton; onTapped: page.editing = slot.index }
+                    background: Item {
+                        DashedBox { anchors.fill: parent; visible: !slot.entry; lit: key.hovered; corner: 15 }
+                        Rectangle { anchors.fill: parent; visible: !!slot.entry; radius: 15; color: key.hovered ? "#2b2b2e" : "#1c1c1e" }
+                    }
+                    contentItem: Item {
+                        AppIcon { anchors.centerIn: parent; width: 32; height: 32; visible: !!slot.entry; icon: slot.entry?.icon ?? ""; name: slot.entry?.name ?? "" }
+                        SymbolIcon { anchors.centerIn: parent; width: 17; height: 17; visible: !slot.entry; name: "plus"; ink: "#8e8e93" }
+                    }
+                }
+                Text {
+                    anchors { top: key.bottom; topMargin: 5; left: parent.left; right: parent.right }
+                    horizontalAlignment: Text.AlignHCenter
+                    text: slot.entry?.name ?? Language.text("Ekle")
+                    textFormat: Text.PlainText
+                    elide: Text.ElideRight
+                    color: slot.entry ? "#d5d5d9" : "#8e8e93"
+                    font { family: page.panel.typeface; pixelSize: 11; weight: Font.Medium }
+                }
+            }
+        }
     }
-    Text {
+    PanelComboBox {
         Layout.fillWidth: true
-        wrapMode: Text.WordWrap
-        text: page.recorder?.available ? Language.text("Meta+Shift+R de başlatır ve durdurur. Kayıtlar Videolar/Screencasts klasörüne gider.")
-            : Language.text("Kayıt için gpu-screen-recorder programı gerekir.")
-        color: page.panel.muted
-        font { family: page.panel.typeface; pixelSize: 10 }
+        visible: page.editing >= 0
+        model: visible && typeof desktop.allApps === "function" ? [{ name: Language.text("Boş bırak") }, ...desktop.allApps()] : []
+        textRole: "name"
+        displayText: Language.text("Bu yere uygulama seç")
+        onActivated: index => {
+            const slots = Array.from(quick.apps ?? [])
+            while (slots.length < 6) slots.push(null)
+            slots[page.editing] = index ? { id: model[index].id, name: model[index].name, icon: model[index].icon } : null
+            quick.apps = slots
+            page.editing = -1
+        }
     }
     Item { Layout.fillHeight: true }
 }

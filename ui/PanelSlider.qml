@@ -30,29 +30,23 @@ Slider {
         y: slider.topPadding + (slider.availableHeight - height) / 2
         width: slider.availableWidth
         height: slider.slim ? (slider.hovered || slider.pressed ? 4 : 2.5) : 4
-        shines: !slider.slim
+        shines: false
         tone: slider.accent
         lit: slider.enabled || slider.showsWhenDisabled
         animated: false
         progress: slider.visualPosition
     }
+    // A narrow bar, as on a mixing desk.
     handle: Rectangle {
         x: slider.leftPadding + slider.visualPosition * (slider.availableWidth - width)
         y: slider.topPadding + (slider.availableHeight - height) / 2
-        width: slider.slim ? 10 : 13
-        visible: !slider.slim || slider.enabled && (slider.hovered || slider.pressed || slider.activeFocus)
-        height: width
+        width: slider.slim ? 4 : 5
+        height: slider.slim ? 11 : 16
         radius: width / 2
-        color: slider.enabled ? slider.ink : "#626168"
-        border.width: slider.activeFocus ? 2 : 0
-        border.color: slider.accent
-        scale: slider.pressed ? 1.15 : slider.hovered ? 1.06 : 1
+        visible: !slider.slim || slider.enabled && (slider.hovered || slider.pressed || slider.activeFocus)
+        color: slider.enabled || slider.showsWhenDisabled ? "#ffffff" : "#626168"
+        border.width: 0
+        scale: slider.pressed ? 1.2 : slider.hovered || slider.visualFocus ? 1.1 : 1
         Behavior on scale { NumberAnimation { duration: 110 } }
-        Halo {
-            tone: slider.accent
-            cornerRadius: parent.radius
-            strength: !slider.enabled ? 0 : (Window.window?.glow ?? 0) * (slider.pressed ? 2.2 : slider.hovered ? 1.5 : 0.9)
-            spread: 7
-        }
     }
 }

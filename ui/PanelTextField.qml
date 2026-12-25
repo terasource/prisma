@@ -19,15 +19,9 @@ TextField {
     opacity: enabled ? 1 : 0.5
     font { family: "Inter Variable"; pixelSize: 12 }
     background: Rectangle {
-        radius: 9
-        color: field.activeFocus ? "#12ffffff" : field.hovered ? "#16ffffff" : "#0dffffff"
-        border.color: field.activeFocus ? Qt.alpha(field.accent, 0.85) : field.hovered ? "#34ffffff" : "#20ffffff"
-        Behavior on border.color { ColorAnimation { duration: 130 } }
-        Halo {
-            tone: field.accent
-            cornerRadius: parent.radius
-            strength: field.activeFocus ? 0.8 * (Window.window?.glow ?? 0) : 0
-            spread: 6
-        }
+        radius: Math.min(13, height * 0.42)
+        color: field.activeFocus ? "#262628" : field.hovered ? "#222224" : "#1c1c1e"
+        border.width: field.activeFocus ? 1.2 : 0
+        border.color: Qt.alpha(field.accent, 0.55)
     }
 }

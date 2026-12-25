@@ -8,11 +8,8 @@ Rectangle {
     property real symbolSize: Math.round(width * 0.54)
     implicitWidth: 28
     implicitHeight: 28
-    radius: width * 0.29
-    gradient: Gradient {
-        GradientStop { position: 0; color: Qt.alpha(badge.tone, 0.24) }
-        GradientStop { position: 1; color: Qt.alpha(badge.tone, 0.10) }
-    }
+    radius: width * 0.34
+    color: Qt.rgba(tone.r * 0.2 + 0.06, tone.g * 0.2 + 0.06, tone.b * 0.2 + 0.06, 1)
     SymbolIcon {
         anchors.centerIn: parent
         width: badge.symbolSize

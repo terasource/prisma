@@ -1,0 +1,137 @@
+import QtQuick
+import "Language.js" as Language
+import QtQuick.Controls
+import QtQuick.Layouts
+
+// The focus timer and what may interrupt it.
+ColumnLayout {
+    id: activity
+    required property var panel
+    spacing: 9
+    SectionHeading { panel: activity.panel; title: Language.text("Odak"); Layout.fillWidth: true }
+    RowLayout {
+        Layout.fillWidth: true
+        Text {
+            Layout.fillWidth: true
+            text: activity.panel?.focusProjectName ? Language.text("Odak · %1").arg(activity.panel.focusProjectName) : Language.text("Odak sayacı")
+            color: activity.panel.muted
+            font { family: activity.panel.typeface; pixelSize: 11; weight: Font.DemiBold }
+        }
+        Text {
+            visible: activity.panel.timerFinished
+            text: Language.text("Süre doldu")
+            color: activity.panel.accent
+            font { family: activity.panel.typeface; pixelSize: 11; weight: Font.DemiBold }
+        }
+    }
+    RowLayout {
+        Layout.fillWidth: true
+        CompactCheckBox {
+            text: Language.text("Sessiz odak")
+            checked: activity.panel.focusQuietEnabled ?? false
+            onToggled: activity.panel.focusQuietEnabled = checked
+        }
+        CompactCheckBox {
+            text: Language.text("Onaylar")
+            enabled: activity.panel.focusQuietEnabled ?? false
+            checked: activity.panel.focusApprovals ?? true
+            onToggled: activity.panel.focusApprovals = checked
+        }
+        CompactCheckBox {
+            text: Language.text("Tamamlananlar")
+            enabled: activity.panel.focusQuietEnabled ?? false
+            checked: activity.panel.focusCompletions ?? false
+            onToggled: activity.panel.focusCompletions = checked
+        }
+    }
+    RowLayout {
+        Layout.fillWidth: true
+        visible: activity.panel.focusQuietEnabled
+        CompactCheckBox {
+            objectName: "focusBuildFailuresToggle"
+            text: Language.text("Derleme/test hataları")
+            checked: activity.panel.focusBuildFailures
+            onToggled: activity.panel.focusBuildFailures = checked
+        }
+        CompactCheckBox {
+            objectName: "focusObsStatusToggle"
+            text: Language.text("OBS durumu")
+            checked: activity.panel.focusObsStatus
+            onToggled: activity.panel.focusObsStatus = checked
+        }
+    }
+    PanelCard {
+        Layout.fillWidth: true
+        Layout.preferredHeight: 117
+        radius: 12
+        light: activity.panel.timerRunning || activity.panel.timerFinished ? 0.8 : 0
+
+        ColumnLayout {
+            anchors.fill: parent
+            anchors.margins: 9
+            spacing: 6
+            RowLayout {
+                Layout.fillWidth: true
+                Text {
+                    Layout.fillWidth: true
+                    text: activity.panel.timerText
+                    color: activity.panel.ink
+                    font { family: activity.panel.typeface; pixelSize: 33; weight: Font.DemiBold; letterSpacing: -1.7 }
+                    Accessible.name: activity.panel.timerFinished ? Language.text("Odak süresi doldu") : Language.text("Kalan süre ") + text
+                }
+                PanelButton {
+                    objectName: "timerReset"
+                    text: Language.text("Sıfırla")
+                    symbol: "refresh"
+                    iconOnly: true
+                    accent: activity.panel.accent
+                    onClicked: activity.panel.selectTime(activity.panel.timerMinutes)
+                }
+                PanelButton {
+                    objectName: "timerToggle"
+                    text: activity.panel.timerRunning ? Language.text("Duraklat") : Language.text("Başlat")
+                    symbol: activity.panel.timerRunning ? "pause" : "play"
+                    selected: true
+                    accent: activity.panel.accent
+                    onClicked: activity.panel.toggleTimer()
+                }
+            }
+            GlowBar {
+                Layout.fillWidth: true
+                Layout.preferredHeight: 4
+                tone: activity.panel.accent
+                progress: activity.panel.remainingSeconds / (activity.panel.timerMinutes * 60)
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 6
+                Repeater {
+                    model: [5, 15, 25, 50]
+                    delegate: Button {
+                        id: option
+                        required property int modelData
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: 25
+                        hoverEnabled: true
+                        text: modelData + Language.text(" dk")
+                        onClicked: activity.panel.selectTime(modelData)
+                        background: PanelCard {
+                            radius: 8
+                            lit: activity.panel.timerMinutes === option.modelData
+                            hovered: option.hovered
+                            focused: option.activeFocus
+                        }
+                        contentItem: Text {
+                            text: option.text
+                            color: activity.panel.ink
+                            horizontalAlignment: Text.AlignHCenter
+                            verticalAlignment: Text.AlignVCenter
+                            font { family: activity.panel.typeface; pixelSize: 12; weight: Font.Medium }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    Item { Layout.fillHeight: true }
+}

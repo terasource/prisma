@@ -14,16 +14,11 @@ CheckBox {
         implicitHeight: 15
         x: control.leftPadding
         y: Math.round((control.height - height) / 2)
-        radius: 4
-        color: control.checked ? control.accent : "#1cffffff"
-        border.color: control.activeFocus || control.checked ? control.accent : control.hovered ? "#90ffffff" : "#50ffffff"
+        radius: 5
+        color: control.checked ? control.accent : control.hovered ? "#3a3a3d" : "#2b2b2e"
+        border.width: control.visualFocus ? 1.5 : 0
+        border.color: "#f0efea"
         Behavior on color { ColorAnimation { duration: 130 } }
-        Halo {
-            tone: control.accent
-            cornerRadius: 4
-            strength: control.checked && control.enabled ? 0.9 * (Window.window?.glow ?? 0) : 0
-            spread: 5
-        }
         opacity: control.enabled ? 1 : 0.54
         Text {
             anchors.centerIn: parent

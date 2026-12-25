@@ -1,3 +1,4 @@
+pragma ComponentBehavior: Bound
 import QtQuick
 import "Language.js" as Language
 import QtQuick.Controls
@@ -7,353 +8,203 @@ ColumnLayout {
     id: controls
     required property var panel
     readonly property var deviceState: panel.session.devices ?? ({})
-    readonly property var profileLabels: ({
-        "power-saver": Language.text("Tasarruf"), "balanced": Language.text("Dengeli"), "performance": Language.text("Performans")
-    })
-    spacing: 6
+    spacing: 8
 
     function refreshDevices() {
         if (panel.session.refreshDevices)
             panel.session.refreshDevices()
     }
-
     Component.onCompleted: refreshDevices()
-    Timer {
-        interval: 4500
-        running: controls.visible
-        repeat: true
-        onTriggered: controls.refreshDevices()
-    }
+    Timer { interval: 4500; running: controls.visible; repeat: true; onTriggered: controls.refreshDevices() }
 
-    component DeviceTile: Button {
+    // A switch as a tile: its round symbol and its ground take a colour of their own while it is on.
+    component Tile: Button {
         id: tile
-        required property var palettePanel
-        required property string glyph
-        required property string detail
+        property string glyph
+        property string detail
         property bool active: false
+        property color hue: "#0a84ff"
         Layout.fillWidth: true
-        Layout.preferredHeight: 47
+        Layout.fillHeight: true
+        Layout.preferredWidth: 90
         Layout.minimumWidth: 0
-        padding: 7
+        padding: 0
         hoverEnabled: true
+        opacity: enabled ? 1 : 0.45
         Accessible.name: text + ", " + detail
-        ToolTip.text: Accessible.name
-        ToolTip.visible: hovered
-        ToolTip.delay: 650
-
-        background: PanelCard { radius: 10; lit: tile.active; hovered: tile.hovered && tile.enabled; pressed: tile.down; focused: tile.activeFocus }
-        contentItem: RowLayout {
-            spacing: 8
-            IconBadge {
-                implicitWidth: 26
-                implicitHeight: 26
-                symbol: tile.glyph
-                tone: tile.active ? tile.palettePanel.accent : tile.palettePanel.ink
-                opacity: tile.enabled ? 1 : 0.45
+        HoverHandler { cursorShape: Qt.PointingHandCursor }
+        background: Rectangle {
+            radius: 18
+            color: tile.active ? Qt.rgba(tile.hue.r * 0.3 + 0.03, tile.hue.g * 0.3 + 0.03, tile.hue.b * 0.3 + 0.03, 1)
+                : tile.down ? "#333336" : tile.hovered ? "#262628" : "#1c1c1e"
+            border.width: tile.visualFocus ? 1.5 : 0
+            border.color: "#f2f1ec"
+            Behavior on color { ColorAnimation { duration: 130 } }
+        }
+        contentItem: Item {
+            Rectangle {
+                id: disc
+                x: 9; y: 8
+                width: 26; height: 26
+                radius: 13
+                color: tile.active ? tile.hue : "#333336"
+                SymbolIcon { anchors.centerIn: parent; width: 15; height: 15; name: tile.glyph; ink: "#ffffff" }
             }
-            ColumnLayout {
-                Layout.fillWidth: true
-                spacing: 2
+            Column {
+                anchors { left: parent.left; right: parent.right; bottom: parent.bottom; leftMargin: 10; rightMargin: 6; bottomMargin: 7 }
                 Text {
-                    Layout.fillWidth: true
-                    elide: Text.ElideRight
+                    width: parent.width
                     text: tile.text
-                    color: tile.enabled ? tile.palettePanel.ink : tile.palettePanel.muted
-                    font { family: tile.palettePanel.typeface; pixelSize: 11; weight: Font.DemiBold }
+                    elide: Text.ElideRight
+                    color: "#f5f5f7"
+                    font { family: controls.panel.typeface; pixelSize: 12; weight: Font.DemiBold }
                 }
                 Text {
-                    Layout.fillWidth: true
-                    elide: Text.ElideRight
+                    width: parent.width
                     text: tile.detail
-                    color: tile.active ? tile.palettePanel.accent : tile.palettePanel.muted
-                    opacity: tile.enabled ? 1 : 0.64
-                    font { family: tile.palettePanel.typeface; pixelSize: 10 }
+                    elide: Text.ElideRight
+                    color: tile.active ? "#c5c5ca" : "#8e8e93"
+                    font { family: controls.panel.typeface; pixelSize: 11; weight: Font.Medium }
                 }
             }
         }
     }
-
-    component LevelControl: RowLayout {
-        id: level
-        required property var palettePanel
-        required property string label
-        required property string glyph
-        required property int reading
-        property int minimum: 0
-        property bool available: false
-        property bool hasToggle: false
-        property bool selected: false
-        property string toggleName: ""
-        property string toggleText: ""
-        property string sliderName: ""
-        signal adjusted(int percent)
-        signal toggled()
-        Layout.fillWidth: true
-        Layout.preferredHeight: 31
-        spacing: 6
-
-        PanelButton {
-            visible: level.hasToggle
-            objectName: level.toggleName
-            enabled: level.available
-            text: level.toggleText
-            symbol: level.glyph
-            iconOnly: true
-            iconSize: 16
-            accent: level.palettePanel.accent
-            selected: level.selected
-            Layout.preferredWidth: 26
-            Layout.preferredHeight: 26
-            onClicked: level.toggled()
-        }
-        SymbolIcon {
-            visible: !level.hasToggle
-            Layout.leftMargin: 5
-            Layout.rightMargin: 5
-            Layout.preferredWidth: 16
-            Layout.preferredHeight: 16
-            name: level.glyph
-            ink: level.palettePanel.ink
-            opacity: level.available ? 1 : 0.46
-        }
-        Text {
-            Layout.preferredWidth: 58
-            text: level.label
-            color: level.palettePanel.ink
-            font { family: level.palettePanel.typeface; pixelSize: 11; weight: Font.Medium }
-        }
-        PanelSlider {
-            id: slider
-            accent: level.palettePanel.accent
-            objectName: level.sliderName
-            Layout.fillWidth: true
-            Layout.preferredHeight: 27
-            enabled: level.available
-            from: level.minimum
-            to: 100
-            stepSize: 1
-            Accessible.name: level.label
-            onMoved: adjustment.restart()
-            Binding on value {
-                when: !slider.pressed && !adjustment.running
-                value: Math.max(level.minimum, Math.min(100, level.reading))
-            }
-            Timer {
-                id: adjustment
-                interval: 130
-                property int target: 0
-                onRunningChanged: if (running) target = Math.round(slider.value)
-                onTriggered: level.adjusted(target)
-            }
-        }
-        Text {
-            Layout.preferredWidth: 34
-            horizontalAlignment: Text.AlignRight
-            text: level.available ? Math.round(slider.value) + "%" : "—"
-            color: level.available ? level.palettePanel.ink : level.palettePanel.muted
-            font { family: level.palettePanel.typeface; pixelSize: 11; weight: Font.DemiBold }
-        }
-    }
-
-    SectionHeading { panel: controls.panel; title: Language.text("Hızlı ayarlar"); Layout.fillWidth: true
-        PanelButton {
-            objectName: "openMixer"
-            Layout.preferredHeight: 28
-            text: Language.text("Ses karıştırıcısı")
-            symbol: "volume"
-            iconSize: 13
-            accent: controls.panel.accent
-            onClicked: controls.panel.toggle("mixer", true)
-        }
-    }
-
-    PanelCard {
-        Layout.fillWidth: true
-        Layout.preferredHeight: 70
-        ColumnLayout {
-            anchors.fill: parent
-            anchors.leftMargin: 7
-            anchors.rightMargin: 10
-            anchors.topMargin: 2
-            anchors.bottomMargin: 2
-            spacing: 0
-            LevelControl {
-                palettePanel: controls.panel
-                label: Language.text("Ses çıkışı")
-                glyph: selected ? "muted" : "volume"
-                available: controls.panel.session.audioReady === true
-                reading: controls.panel.session.volume ?? 0
-                hasToggle: true
-                selected: controls.panel.session.muted === true
-                toggleName: "muteButton"
-                toggleText: selected ? Language.text("Sesi aç") : Language.text("Sessize al")
-                sliderName: "volumeSlider"
-                onToggled: controls.panel.session.toggleMute()
-                onAdjusted: percent => controls.panel.session.setVolume(percent)
-            }
-            LevelControl {
-                palettePanel: controls.panel
-                label: Language.text("Parlaklık")
-                glyph: "sun"
-                available: (controls.deviceState.brightness ?? -1) >= 0
-                reading: controls.deviceState.brightness ?? 0
-                minimum: 1
-                sliderName: "brightnessSlider"
-                onAdjusted: percent => controls.panel.session.setBrightness(percent)
-                ToolTip.visible: hovered && available && !!controls.deviceState.brightnessLabel
-                ToolTip.text: controls.deviceState.brightnessLabel ?? ""
-                HoverHandler { id: brightHover }
-                readonly property bool hovered: brightHover.hovered
-            }
-        }
-    }
-
-    GridLayout {
-        Layout.fillWidth: true
-        columns: 3
-        columnSpacing: 8
-        rowSpacing: 5
-
-        DeviceTile {
-            objectName: "wifiToggle"
-            palettePanel: controls.panel
-            text: "Wi-Fi"
-            glyph: "wifi"
-            enabled: controls.deviceState.wifiReady === true
-            active: controls.deviceState.wifiOn === true
-            detail: enabled ? (active ? Language.text("Açık") : Language.text("Kapalı")) : Language.text("Kullanılamıyor")
-            onClicked: controls.panel.session.toggleDevice("wifi")
-        }
-        DeviceTile {
-            objectName: "bluetoothToggle"
-            palettePanel: controls.panel
-            text: "Bluetooth"
-            glyph: "bluetooth"
-            enabled: controls.deviceState.bluetoothReady === true
-            active: controls.deviceState.bluetoothOn === true
-            detail: enabled ? (active ? Language.text("Açık") : Language.text("Kapalı")) : Language.text("Kullanılamıyor")
-            onClicked: controls.panel.session.toggleDevice("bluetooth")
-        }
-        DeviceTile {
-            palettePanel: controls.panel
-            text: Language.text("Gece Işığı")
-            glyph: "night"
-            detail: Language.text("KDE ayarları")
-            onClicked: controls.panel.launch("kcm_nightlight.desktop")
-        }
-        DeviceTile {
-            objectName: "microphoneToggle"
-            palettePanel: controls.panel
-            text: Language.text("Mikrofon")
-            glyph: active ? "mic-muted" : "microphone"
-            enabled: controls.deviceState.micReady === true
-            active: controls.deviceState.micMuted === true
-            detail: enabled ? (active ? Language.text("Sessiz") : Language.text("Açık")) : Language.text("Kullanılamıyor")
-            onClicked: controls.panel.session.toggleDevice("microphone")
-        }
-        DeviceTile {
-            palettePanel: controls.panel
-            text: Language.text("Telefon")
-            glyph: "phone"
-            enabled: controls.deviceState.phoneReady === true
-            detail: enabled ? "KDE Connect" : Language.text("Kullanılamıyor")
-            onClicked: controls.panel.openStudio(3)
-        }
-        DeviceTile {
-            objectName: "gameModeToggle"
-            palettePanel: controls.panel
-            text: Language.text("Oyun modu")
-            glyph: "gamepad"
-            enabled: !!controls.panel.game
-            active: controls.panel.gameMode
-            detail: active ? Language.text("Açık") : Language.text("Bildirimler susar")
-            onClicked: controls.panel.game.manual = !controls.panel.game.manual
-        }
-        DeviceTile {
-            palettePanel: controls.panel
-            text: Language.text("Pano")
-            glyph: "clipboard"
-            enabled: !!controls.panel.clips && !controls.panel.presentationMode
-            detail: Language.text("Kopyaladıkların")
-            onClicked: controls.panel.mode = "clipboard"
-        }
-        DeviceTile {
-            objectName: "recordTile"
-            palettePanel: controls.panel
-            text: Language.text("Ekran kaydı")
-            glyph: "record"
-            enabled: !!controls.panel.recorder
-            active: controls.panel.recording
-            detail: active ? controls.panel.recordTime : "Meta+Shift+R"
-            onClicked: controls.panel.toggle("record", true)
-        }
-        DeviceTile {
-            palettePanel: controls.panel
-            text: Language.text("Sunum modu")
-            glyph: "windows"
-            enabled: !!controls.panel.tools
-            active: controls.panel.presentationMode
-            detail: active ? Language.text("Açık") : Language.text("Kapalı")
-            onClicked: controls.panel.tools.setPresentationMode(!active)
-        }
-        DeviceTile {
-            objectName: "pickColorTile"
-            palettePanel: controls.panel
-            text: Language.text("Renk seç")
-            glyph: "dropper"
-            enabled: !!controls.panel.screenTools
-            detail: "Meta+Shift+C"
-            onClicked: controls.panel.pickColor()
-        }
-        DeviceTile {
-            objectName: "copyTextTile"
-            palettePanel: controls.panel
-            text: Language.text("Yazı kopyala")
-            glyph: "scan"
-            enabled: !!controls.panel.screenTools
-            detail: "Meta+Shift+T"
-            onClicked: controls.panel.copyScreenText()
-        }
-        DeviceTile {
-            palettePanel: controls.panel
-            text: Language.text("Notlar")
-            glyph: "note"
-            enabled: !!controls.panel.notes && !controls.panel.presentationMode
-            detail: "Meta+Shift+N"
-            onClicked: controls.panel.openNotes()
-        }
-    }
+    function onOff(on, enabled) { return !enabled ? Language.text("Yok") : on ? Language.text("Açık") : Language.text("Kapalı") }
 
     RowLayout {
         Layout.fillWidth: true
-        visible: (controls.deviceState.powerProfiles?.length ?? 0) > 0
-        spacing: 4
-        Repeater {
-            model: ["power-saver", "balanced", "performance"]
-            delegate: Button {
-                id: profile
-                required property string modelData
-                readonly property bool current: controls.deviceState.powerProfile === modelData
-                Layout.fillWidth: true
-                Layout.preferredHeight: 25
-                Layout.minimumWidth: 0
-                visible: (controls.deviceState.powerProfiles ?? []).includes(modelData)
-                text: controls.profileLabels[modelData]
-                hoverEnabled: true
-                background: PanelCard { radius: 8; lit: profile.current; hovered: profile.hovered; focused: profile.activeFocus }
-                contentItem: Text {
-                    text: profile.text
-                    color: profile.current ? controls.panel.accent : controls.panel.muted
-                    horizontalAlignment: Text.AlignHCenter
-                    verticalAlignment: Text.AlignVCenter
-                    elide: Text.ElideRight
-                    font { family: controls.panel.typeface; pixelSize: 10; weight: Font.Medium }
-                }
-                onClicked: if (!current) controls.panel.session.setPowerProfile(modelData)
+        Layout.preferredHeight: 166
+        Layout.fillHeight: false
+        spacing: 9
+        LevelColumn {
+            objectName: "brightnessSlider"
+            Layout.preferredWidth: 64
+            Layout.fillHeight: true
+            symbol: "sun"
+            enabled: (controls.deviceState.brightness ?? -1) >= 0
+            from: 1
+            reading: controls.deviceState.brightness ?? 0
+            Accessible.name: Language.text("Parlaklık")
+            onAdjusted: percent => controls.panel.session.setBrightness(percent)
+        }
+        LevelColumn {
+            objectName: "volumeSlider"
+            Layout.preferredWidth: 64
+            Layout.fillHeight: true
+            symbol: controls.panel.session.muted ? "muted" : "volume"
+            enabled: controls.panel.session.audioReady === true
+            reading: controls.panel.session.volume ?? 0
+            Accessible.name: Language.text("Ses çıkışı")
+            onAdjusted: percent => controls.panel.session.setVolume(percent)
+        }
+        GridLayout {
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            columns: 3
+            columnSpacing: 9
+            rowSpacing: 9
+            uniformCellWidths: true
+            Tile {
+                objectName: "wifiToggle"
+                text: "Wi-Fi"
+                glyph: "wifi"
+                enabled: controls.deviceState.wifiReady === true
+                active: controls.deviceState.wifiOn === true
+                detail: controls.onOff(active, enabled)
+                onClicked: controls.panel.session.toggleDevice("wifi")
+            }
+            Tile {
+                objectName: "bluetoothToggle"
+                text: "Bluetooth"
+                glyph: "bluetooth"
+                enabled: controls.deviceState.bluetoothReady === true
+                active: controls.deviceState.bluetoothOn === true
+                detail: controls.onOff(active, enabled)
+                onClicked: controls.panel.session.toggleDevice("bluetooth")
+            }
+            Tile {
+                text: Language.text("Gece Işığı")
+                glyph: "night"
+                detail: Language.text("KDE ayarları")
+                onClicked: controls.panel.launch("kcm_nightlight.desktop")
+            }
+            Tile {
+                objectName: "gameModeToggle"
+                text: Language.text("Oyun modu")
+                glyph: active ? "bell-off" : "gamepad"
+                hue: "#bf5af2"
+                enabled: !!controls.panel.game
+                active: controls.panel.gameMode
+                detail: active ? Language.text("Sessiz") : Language.text("Kapalı")
+                onClicked: controls.panel.game.manual = !controls.panel.game.manual
+            }
+            Tile {
+                objectName: "muteButton"
+                text: Language.text("Sessiz")
+                glyph: active ? "muted" : "volume"
+                hue: "#ff9f0a"
+                enabled: controls.panel.session.audioReady === true
+                active: controls.panel.session.muted === true
+                detail: active ? Language.text("Ses kapalı") : Language.text("Ses açık")
+                onClicked: controls.panel.session.toggleMute()
+            }
+            Tile {
+                objectName: "batteryTile"
+                text: controls.panel.batteryPercent >= 0 ? controls.panel.batteryPercent + "%" : Language.text("Pil")
+                glyph: controls.panel.charging ? "charging" : "battery"
+                hue: "#30d158"
+                enabled: controls.panel.batteryPercent >= 0
+                active: controls.panel.charging
+                detail: controls.panel.charging ? Language.text("Şarj oluyor") : controls.panel.metrics.full ? Language.text("Dolu") : Language.text("Pil")
+                onClicked: controls.panel.toggle("battery", true)
             }
         }
     }
 
+    SegmentRow {
+        Layout.fillWidth: true
+        visible: (controls.deviceState.powerProfiles?.length ?? 0) > 0
+        chosen: controls.deviceState.powerProfile
+        options: [["power-saver", Language.text("Tasarruf")], ["balanced", Language.text("Dengeli")], ["performance", Language.text("Performans")]]
+            .filter(entry => Array.from(controls.deviceState.powerProfiles ?? []).includes(entry[0]))
+            .map(entry => ({ value: entry[0], label: entry[1], name: "powerProfile-" + entry[0] }))
+        onPicked: value => controls.panel.session.setPowerProfile(value)
+    }
+
+    // Less common things, small.
+    RowLayout {
+        Layout.fillWidth: true
+        spacing: 6
+        component Small: PanelButton {
+            Layout.fillWidth: true
+            Layout.preferredWidth: 40
+            Layout.preferredHeight: 34
+            iconOnly: true
+            quiet: false
+            iconSize: 16
+        }
+        Small { objectName: "openMixer"; text: Language.text("Ses karıştırıcısı"); symbol: "sliders"; onClicked: controls.panel.toggle("mixer", true) }
+        Small {
+            objectName: "microphoneToggle"
+            text: controls.deviceState.micMuted ? Language.text("Mikrofonu aç") : Language.text("Mikrofonu kapat")
+            symbol: controls.deviceState.micMuted ? "mic-muted" : "microphone"
+            enabled: controls.deviceState.micReady === true
+            selected: controls.deviceState.micMuted === true
+            onClicked: controls.panel.session.toggleDevice("microphone")
+        }
+        Small {
+            text: Language.text("Sunum modu")
+            symbol: "windows"
+            enabled: !!controls.panel.tools
+            selected: controls.panel.presentationMode
+            onClicked: controls.panel.tools.setPresentationMode(!selected)
+        }
+        Small { objectName: "metricsFromControls"; visible: controls.panel.hasMetrics; text: Language.text("Sistem göstergeleri"); symbol: "cpu"; onClicked: controls.panel.showMetrics("controls") }
+        Small { objectName: "tokensFromControls"; visible: !!controls.panel.tokens; text: Language.text("LLM token kullanımı"); symbol: "tokens"; onClicked: controls.panel.toggle("tokens") }
+        Small { text: Language.text("Takvim"); symbol: "calendar"; onClicked: controls.panel.toggle("calendar", true) }
+        Small { text: Language.text("Duvar kâğıtları"); symbol: "picture"; onClicked: controls.panel.toggle("wallpapers", true) }
+        Small { text: Language.text("Sistem Ayarları"); symbol: "gear"; onClicked: controls.panel.launch("systemsettings.desktop") }
+    }
     Text {
         Layout.fillWidth: true
         visible: controls.panel.statusText !== ""
@@ -362,52 +213,5 @@ ColumnLayout {
         color: "#ffd0bc"
         font { family: controls.panel.typeface; pixelSize: 11 }
     }
-
     Item { Layout.fillHeight: true }
-
-    RowLayout {
-        Layout.fillWidth: true
-        spacing: 3
-        PanelButton {
-            objectName: "metricsFromControls"
-            visible: controls.panel.hasMetrics
-            Layout.preferredWidth: 29
-            Layout.preferredHeight: 30
-            text: Language.text("Sistem göstergeleri")
-            symbol: "cpu"
-            iconOnly: true
-            accent: controls.panel.accent
-            onClicked: controls.panel.showMetrics("controls")
-        }
-        PanelButton {
-            objectName: "tokensFromControls"
-            visible: !!controls.panel.tokens
-            Layout.preferredWidth: 29
-            Layout.preferredHeight: 30
-            text: Language.text("LLM token kullanımı")
-            symbol: "tokens"
-            iconOnly: true
-            accent: controls.panel.accent
-            onClicked: controls.panel.toggle("tokens")
-        }
-        PanelButton {
-            Layout.fillWidth: true
-            Layout.preferredHeight: 30
-            selected: true
-            text: Language.text("Sistem Ayarları")
-            glyph: "configure"
-            iconSize: 14
-            accent: controls.panel.accent
-            onClicked: controls.panel.launch("systemsettings.desktop")
-        }
-        PanelButton {
-            Layout.preferredWidth: 29
-            Layout.preferredHeight: 30
-            text: Language.text("Paneli kapat")
-            symbol: "power"
-            iconOnly: true
-            accent: controls.panel.accent
-            onClicked: Qt.quit()
-        }
-    }
 }

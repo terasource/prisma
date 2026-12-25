@@ -20,10 +20,19 @@ Button {
     property string initial: ""
     property string iconShelf: "app/"
     property int iconSize: appIcon ? 27 : 18
-    property color accent: Window.window?.accent ?? "#a2b7ff"
+    property color accent: Window.window?.accent ?? "#f0efea"
     readonly property color tone: Window.window?.glowTone ?? accent
     readonly property real glow: Window.window?.glow ?? 0
     property bool selected: false
+    // Without any ground, also while it is pointed at.
+    property bool plain: false
+    // Chosen without shouting: grey instead of the accent.
+    property bool soft: false
+    property color ground: "#1c1c1e"
+    property int fontSize: 12
+    // On a filled button the drawing turns dark.
+    readonly property bool filled: selected && !plain && !soft
+    readonly property color face: filled ? "#141416" : "#f5f5f7"
     // Buttons with a label rest on a faint plate; icons stay bare until they are pointed at.
     property bool quiet: iconOnly
     property bool hasIndicator: false
@@ -40,29 +49,13 @@ Button {
     HoverHandler { cursorShape: Qt.PointingHandCursor }
 
     background: Rectangle {
-        id: plate
-        // How strongly the plate is lit: at rest it is not drawn at all.
-        property real light: button.down ? 1 : button.selected ? 0.82 : button.hovered || button.visualFocus ? 0.4 : 0
-        Behavior on light { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
-        function shade(lit, rest) {
-            const base = button.quiet ? 0 : rest
-            const tint = button.accent
-            return light <= 0 ? Qt.rgba(1, 1, 1, base)
-                : Qt.rgba(1 + (tint.r - 1) * light, 1 + (tint.g - 1) * light, 1 + (tint.b - 1) * light, base + (lit - base) * light)
-        }
-        radius: Math.min(9, Math.min(width, height) * 0.34)
-        color: "transparent"
-        gradient: Gradient {
-            GradientStop { position: 0; color: plate.shade(0.31, 0.075) }
-            GradientStop { position: 1; color: plate.shade(0.17, 0.042) }
-        }
-        border.color: button.visualFocus ? button.accent : shade(0.26, 0.07)
-        Halo {
-            tone: button.tone
-            cornerRadius: plate.radius
-            strength: button.selected || button.down ? 0.7 * button.glow * plate.light : 0
-            spread: 9
-        }
+        radius: button.iconOnly ? Math.min(width, height) / 2 : Math.min(14, height * 0.42)
+        readonly property color rest: button.quiet || button.plain ? "transparent" : button.ground
+        color: button.filled ? (button.down ? Qt.darker(button.accent, 1.2) : button.hovered ? Qt.lighter(button.accent, 1.05) : button.accent)
+            : button.plain ? "transparent" : button.soft && button.selected ? "#333336" : button.down ? "#3a3a3d" : button.hovered ? "#2b2b2e" : rest
+        border.width: button.visualFocus ? 1.5 : 0
+        border.color: button.filled ? "#8e8e93" : button.accent
+        Behavior on color { ColorAnimation { duration: 120 } }
     }
 
     contentItem: Item {
@@ -84,7 +77,7 @@ Button {
                     anchors.fill: parent
                     visible: button.mark !== "" && button.initial === "" && graphic.status !== Image.Ready
                     name: button.mark
-                    ink: button.iconInk
+                    ink: button.filled && button.iconInk.hslLightness > 0.72 ? button.face : button.iconInk
                 }
                 Rectangle {
                     id: initialTile
@@ -119,8 +112,8 @@ Button {
                 visible: !button.iconOnly
                 anchors.verticalCenter: parent.verticalCenter
                 text: button.text
-                color: "#f2f5ff"
-                font.pixelSize: 12
+                color: button.face
+                font.pixelSize: button.fontSize
                 font.weight: Font.DemiBold
                 font.family: button.family
             }

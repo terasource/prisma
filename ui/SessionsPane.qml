@@ -85,8 +85,8 @@ ColumnLayout {
             required property var modelData
             readonly property bool desktop: modelData.desktop === true
             readonly property bool actionable: !desktop || modelData.actionable === true
-            readonly property var brand: desktop ? { icon: "history", color: pane.panel.accent }
-                : pane.panel.providerBrand(modelData.source)
+            readonly property var brand: { const found = desktop ? { icon: "bell", color: "#8e8e93" } : pane.panel.providerBrand(modelData.source)
+                return { icon: found.icon, color: Qt.color(found.color) } }
             readonly property string project: modelData.project || modelData.model || Language.text("Oturum")
             readonly property string identity: (modelData.session ?? "").slice(-8)
             readonly property bool approval: pane.showingHistory ? modelData.approval === true : modelData.phase === "approval"
@@ -98,8 +98,8 @@ ColumnLayout {
             readonly property date eventTime: new Date(modelData.at ?? 0)
             objectName: pane.showingHistory ? "notificationHistoryRow" : "promptSessionRow"
             width: Math.max(0, ListView.view.width - 7)
-            height: 52
-            padding: 8
+            height: 58
+            padding: 10
             hoverEnabled: true
             focusPolicy: actionable ? Qt.StrongFocus : Qt.NoFocus
             Accessible.name: [modelData.source, desktop ? modelData.summary : project, status, identity].filter(Boolean).join(" · ")
@@ -115,7 +115,7 @@ ColumnLayout {
             }
 
             background: PanelCard {
-                radius: pane.panel.glassRadius(10, 16)
+                radius: 17
                 accent: row.desktop ? pane.panel.glowTone : row.brand.color
                 lit: row.approval
                 hovered: row.actionable && row.hovered
@@ -125,21 +125,21 @@ ColumnLayout {
             contentItem: RowLayout {
                 spacing: 8
                 Rectangle {
-                    Layout.preferredWidth: 24
-                    Layout.preferredHeight: 24
-                    radius: 7
-                    color: Qt.alpha(row.brand.color, 0.11)
+                    Layout.preferredWidth: 38
+                    Layout.preferredHeight: 38
+                    radius: 12
+                    color: appIcon.status === Image.Ready ? "#2b2b2e" : Qt.rgba(row.brand.color.r * 0.22 + 0.05, row.brand.color.g * 0.22 + 0.05, row.brand.color.b * 0.22 + 0.05, 1)
                     SymbolIcon {
                         anchors.centerIn: parent
-                        width: 15
-                        height: 15
+                        width: 19
+                        height: 19
                         visible: appIcon.status !== Image.Ready
                         name: row.brand.icon
                         ink: row.brand.color
                     }
                     Image {
                         id: appIcon
-                        anchors.centerIn: parent; width: 18; height: 18
+                        anchors.centerIn: parent; width: 26; height: 26; sourceSize: Qt.size(78, 78)
                         readonly property string found: row.desktop ? desktop.appIcon?.(row.modelData.source) || row.modelData.icon : ""
                         source: found ? "image://desktop-icons/app/" + found : ""
                     }
@@ -149,11 +149,11 @@ ColumnLayout {
                     spacing: 3
                     Text {
                         Layout.fillWidth: true
-                        text: [row.modelData.source, row.desktop ? row.modelData.summary : row.project].filter(Boolean).join(" · ")
+                        text: [row.desktop && appIcon.status === Image.Ready ? "" : row.modelData.source, row.desktop ? row.modelData.summary : row.project].filter(Boolean).join(" · ")
                         textFormat: Text.PlainText
                         elide: Text.ElideRight
                         color: pane.panel.ink
-                        font { family: pane.panel.typeface; pixelSize: 12; weight: Font.DemiBold }
+                        font { family: pane.panel.typeface; pixelSize: 13; weight: Font.DemiBold }
                     }
                     Text {
                         Layout.fillWidth: true
@@ -165,7 +165,7 @@ ColumnLayout {
                     }
                 }
                 Text {
-                    text: pane.showingHistory ? Language.locale().toString(row.eventTime, "d MMM · HH:mm")
+                    text: pane.showingHistory ? pane.panel.agoText(row.modelData.at ?? 0)
                         : pane.panel.promptElapsed(row.modelData)
                     color: pane.panel.muted
                     font { family: pane.panel.typeface; pixelSize: 10 }
@@ -184,9 +184,10 @@ ColumnLayout {
 
     RowLayout {
         visible: pane.showingHistory && rows.count > 0
-        Layout.fillWidth: true
-        Text { Layout.fillWidth: true; text: rows.count + Language.text(" bildirim"); color: pane.panel.muted }
-        PanelButton { text: Language.text("Geçmişi temizle"); symbol: "trash"; onClicked: pane.panel.clearedHistoryAt = Date.now() }
+        Layout.alignment: Qt.AlignHCenter
+        spacing: 12
+        Text { text: rows.count + Language.text(" bildirim"); color: "#8e8e93"; font { family: pane.panel.typeface; pixelSize: 11; weight: Font.Medium } }
+        PanelButton { Layout.preferredHeight: 26; quiet: true; fontSize: 11; text: Language.text("Geçmişi temizle"); onClicked: pane.panel.clearedHistoryAt = Date.now() }
     }
     Text {
         visible: text !== ""

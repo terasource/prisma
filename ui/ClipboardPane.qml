@@ -8,12 +8,19 @@ ColumnLayout {
     id: page
     required property var panel
     readonly property var source: panel.clips
+    property string kind: ""
     readonly property var entries: Array.from(source?.entries ?? []).filter(entry => {
         const wanted = filter.text.trim().toLocaleLowerCase()
-        return !wanted || entry.text.toLocaleLowerCase().includes(wanted)
-            || entry.kind === "image" && Language.text("Resim").toLocaleLowerCase().startsWith(wanted)
+        const fits = !kind || (kind === "text" ? !["image", "link"].includes(entry.kind) : entry.kind === kind)
+        return fits && (!wanted || entry.text.toLocaleLowerCase().includes(wanted)
+            || entry.kind === "image" && Language.text("Resim").toLocaleLowerCase().startsWith(wanted))
     })
-    spacing: 8
+    readonly property var kinds: ({
+        image: { name: Language.text("Resim"), symbol: "picture", tone: "#30d158" }, link: { name: Language.text("Bağlantı"), symbol: "link", tone: "#0a84ff" },
+        code: { name: Language.text("Kod"), symbol: "terminal", tone: "#ff9f0a" }, path: { name: Language.text("Dosya"), symbol: "folder", tone: "#64d2ff" },
+        color: { name: Language.text("Renk"), symbol: "dropper", tone: "#bf5af2" }, text: { name: Language.text("Metin"), symbol: "text", tone: "#8e8e93" }
+    })
+    spacing: 9
     Component.onCompleted: source?.refresh()
     Component.onDestruction: source?.forget()
 
@@ -27,26 +34,51 @@ ColumnLayout {
         if (!paste) panel.flash("clipboard", Language.text("Panoya alındı"), -1, "#a5edc5", 1600)
     }
 
-    SectionHeading { panel: page.panel; title: Language.text("Pano geçmişi"); Layout.fillWidth: true }
-    PanelTextField {
-        id: filter
-        objectName: "clipboardFilter"
+    RowLayout {
         Layout.fillWidth: true
-        placeholderText: Language.text("Kopyaladıklarında ara")
-        Accessible.name: placeholderText
-        onTextChanged: list.currentIndex = 0
-        onAccepted: page.use(page.entries[list.currentIndex], true)
-        Keys.onDownPressed: list.currentIndex = Math.min(list.count - 1, list.currentIndex + 1)
-        Keys.onUpPressed: list.currentIndex = Math.max(0, list.currentIndex - 1)
-        Keys.onPressed: event => {
-            if (!(event.modifiers & Qt.ControlModifier)) return
-            const digit = event.key - Qt.Key_1
-            if (digit >= 0 && digit < 9) {
-                event.accepted = true
-                page.use(page.entries[digit], true)
-            } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
-                event.accepted = true
-                page.use(page.entries[list.currentIndex], false)
+        spacing: 5
+        Repeater {
+            model: [["", Language.text("Tümü")], ["link", Language.text("Bağlantılar")], ["image", Language.text("Görseller")], ["text", Language.text("Metinler")]]
+            PanelButton {
+                required property var modelData
+                objectName: "clipboardKind-" + modelData[0]
+                Layout.preferredHeight: 29
+                fontSize: 11
+                text: modelData[1]
+                quiet: true
+                selected: page.kind === modelData[0]
+                focusPolicy: Qt.NoFocus
+                onClicked: { page.kind = modelData[0]; list.currentIndex = 0; filter.forceActiveFocus() }
+            }
+        }
+        PanelTextField {
+            id: filter
+            objectName: "clipboardFilter"
+            Layout.fillWidth: true
+            Layout.minimumWidth: 60
+            Layout.preferredHeight: 29
+            placeholderText: Language.text("Ara")
+            Accessible.name: Language.text("Kopyaladıklarında ara")
+            onTextChanged: list.currentIndex = 0
+            onAccepted: page.use(page.entries[list.currentIndex], true)
+            function step(amount) { list.currentIndex = Math.max(0, Math.min(list.count - 1, list.currentIndex + amount)) }
+            Keys.onDownPressed: step(1)
+            Keys.onUpPressed: step(-1)
+            Keys.onPressed: event => {
+                if (!text && (event.key === Qt.Key_Right || event.key === Qt.Key_Left)) {
+                    event.accepted = true
+                    step(event.key === Qt.Key_Right ? 1 : -1)
+                    return
+                }
+                if (!(event.modifiers & Qt.ControlModifier)) return
+                const digit = event.key - Qt.Key_1
+                if (digit >= 0 && digit < 9) {
+                    event.accepted = true
+                    page.use(page.entries[digit], true)
+                } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
+                    event.accepted = true
+                    page.use(page.entries[list.currentIndex], false)
+                }
             }
         }
     }
@@ -55,75 +87,102 @@ ColumnLayout {
         objectName: "clipboardList"
         Layout.fillWidth: true
         Layout.fillHeight: true
+        Layout.minimumHeight: 120
+        orientation: ListView.Horizontal
         clip: true
-        spacing: 4
+        spacing: 9
         model: page.entries
         boundsBehavior: Flickable.StopAtBounds
-        highlightMoveDuration: 90
-        ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+        highlightMoveDuration: 140
+        preferredHighlightBegin: 0
+        preferredHighlightEnd: width - 60
+        // A wheel scrolls sideways here.
+        WheelHandler {
+            acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+            onWheel: event => list.contentX = Math.max(0, Math.min(Math.max(0, list.contentWidth - list.width),
+                list.contentX - (event.angleDelta.x || event.angleDelta.y)))
+        }
         delegate: ItemDelegate {
             id: row
             required property var modelData
             required property int index
-            objectName: "clipboardRow" + index
-            width: ListView.view.width - 8
             readonly property bool picture: modelData.kind === "image"
-            height: picture ? 74 : 44
-            padding: 8
+            readonly property var style: page.kinds[modelData.kind] ?? page.kinds.text
+            readonly property color tone: style.tone
+            objectName: "clipboardRow" + index
+            width: 138
+            height: ListView.view.height
+            padding: 0
             hoverEnabled: true
             focusPolicy: Qt.NoFocus
             highlighted: ListView.isCurrentItem
             Accessible.name: modelData.title || Language.text("Resim")
             onHoveredChanged: if (hovered) list.currentIndex = index
             onClicked: page.use(modelData, true)
-            background: PanelCard { radius: 9; hovered: row.highlighted; pressed: row.down }
-            contentItem: RowLayout {
-                spacing: 9
+            HoverHandler { cursorShape: Qt.PointingHandCursor }
+            background: Rectangle { radius: 16; color: "#1c1c1e" }
+            contentItem: Item {
                 Rectangle {
+                    id: strip
+                    anchors { left: parent.left; right: parent.right; top: parent.top }
+                    height: 27
+                    topLeftRadius: 16
+                    topRightRadius: 16
+                    color: Qt.rgba(row.tone.r * 0.32 + 0.03, row.tone.g * 0.32 + 0.03, row.tone.b * 0.32 + 0.03, 1)
+                    SymbolIcon { x: 10; anchors.verticalCenter: parent.verticalCenter; width: 13; height: 13; name: row.style.symbol; ink: Qt.lighter(row.tone, 1.2) }
+                    Text {
+                        x: 29
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: row.style.name
+                        color: Qt.lighter(row.tone, 1.2)
+                        font { family: page.panel.typeface; pixelSize: 11; weight: Font.DemiBold }
+                    }
+                    Text {
+                        anchors { right: parent.right; rightMargin: 10; verticalCenter: parent.verticalCenter }
+                        visible: row.index < 9
+                        text: row.index + 1
+                        color: "#a5a5aa"
+                        font { family: page.panel.typeface; pixelSize: 10; weight: Font.DemiBold }
+                    }
+                }
+                Image {
+                    objectName: "clipboardPicture"
+                    anchors { left: parent.left; right: parent.right; top: strip.bottom; bottom: foot.top; margins: 5 }
                     visible: row.picture
-                    Layout.preferredWidth: 92
-                    Layout.preferredHeight: 58
-                    radius: 6
-                    color: "#12ffffff"
-                    Image {
-                        objectName: "clipboardPicture"
-                        anchors.fill: parent
-                        anchors.margins: 2
-                        asynchronous: true
-                        cache: false
-                        fillMode: Image.PreserveAspectFit
-                        sourceSize: Qt.size(276, 174)
-                        source: row.picture ? "file://" + row.modelData.path : ""
-                    }
+                    asynchronous: true
+                    cache: false
+                    fillMode: Image.PreserveAspectFit
+                    sourceSize: Qt.size(384, 270)
+                    source: row.picture ? "file://" + row.modelData.path : ""
                 }
-                IconBadge {
-                    visible: !row.picture
-                    implicitWidth: 26
-                    implicitHeight: 26
-                    symbol: ({ link: "link", path: "folder", code: "terminal", color: "appearance" })[row.modelData.kind] ?? "text"
-                    tone: row.modelData.kind === "color" ? row.modelData.color : page.panel.accent
+                Rectangle {
+                    anchors { left: parent.left; right: parent.right; top: strip.bottom; bottom: foot.top; margins: 9 }
+                    visible: row.modelData.kind === "color"
+                    radius: 10
+                    color: row.modelData.color ?? "transparent"
                 }
-                ColumnLayout {
-                    Layout.fillWidth: true
-                    spacing: 1
-                    Text {
-                        Layout.fillWidth: true
-                        text: row.modelData.title || Language.text("Resim")
-                        textFormat: Text.PlainText
-                        elide: Text.ElideRight
-                        color: page.panel.ink
-                        font { family: row.modelData.kind === "code" ? "monospace" : page.panel.typeface; pixelSize: 12 }
-                    }
-                    Text {
-                        visible: row.picture || row.modelData.lines > 1
-                        text: row.picture ? row.modelData.width + " × " + row.modelData.height : Language.text("%1 satır").arg(row.modelData.lines)
-                        color: page.panel.muted
-                        font { family: page.panel.typeface; pixelSize: 9 }
-                    }
+                Text {
+                    anchors { left: parent.left; right: parent.right; top: strip.bottom; bottom: foot.top; leftMargin: 11; rightMargin: 9; topMargin: 8 }
+                    visible: !row.picture && row.modelData.kind !== "color"
+                    text: String(row.modelData.text ?? row.modelData.title).slice(0, 300)
+                    textFormat: Text.PlainText
+                    wrapMode: Text.Wrap
+                    elide: Text.ElideRight
+                    color: "#e5e5ea"
+                    font { family: row.modelData.kind === "code" ? "monospace" : page.panel.typeface; pixelSize: 11 }
+                }
+                Text {
+                    id: foot
+                    anchors { left: parent.left; right: parent.right; bottom: parent.bottom; leftMargin: 11; rightMargin: 9; bottomMargin: 8 }
+                    text: row.picture ? row.modelData.width + " × " + row.modelData.height : row.modelData.kind === "color" ? row.modelData.title
+                        : row.modelData.lines > 1 ? Language.text("%1 satır").arg(row.modelData.lines) : Language.text("%1 karakter").arg(row.modelData.length ?? row.modelData.text.length)
+                    elide: Text.ElideRight
+                    color: "#8e8e93"
+                    font { family: page.panel.typeface; pixelSize: 11; weight: Font.Medium }
                 }
                 PanelButton {
-                    Layout.preferredWidth: 26
-                    Layout.preferredHeight: 26
+                    anchors { right: parent.right; bottom: parent.bottom; margins: 4 }
+                    width: 25; height: 25
                     visible: row.highlighted
                     iconOnly: true
                     iconSize: 13
@@ -132,26 +191,22 @@ ColumnLayout {
                     focusPolicy: Qt.NoFocus
                     onClicked: page.use(row.modelData, false)
                 }
-                Text {
-                    visible: row.index < 9
-                    text: "Ctrl " + (row.index + 1)
-                    color: Qt.alpha(page.panel.muted, 0.7)
-                    font { family: page.panel.typeface; pixelSize: 9 }
-                }
+                Rectangle { anchors.fill: parent; radius: 16; color: "transparent"; border { width: 2; color: "#f0efea" } visible: row.highlighted }
             }
         }
         EmptyState {
             anchors.centerIn: parent
             visible: list.count === 0
             symbol: "clipboard"
-            title: filter.text ? Language.text("Eşleşen sonuç yok.") : page.source?.available
+            title: filter.text || page.kind ? Language.text("Eşleşen sonuç yok.") : page.source?.available
                 ? Language.text("Pano geçmişi boş.") : Language.text("KDE pano geçmişine ulaşılamıyor.")
         }
     }
     Text {
         Layout.fillWidth: true
+        horizontalAlignment: Text.AlignHCenter
         text: Language.text("Enter yapıştırır · Ctrl+Enter yalnızca kopyalar")
-        color: page.panel.muted
-        font { family: page.panel.typeface; pixelSize: 10 }
+        color: "#8e8e93"
+        font { family: page.panel.typeface; pixelSize: 10; weight: Font.Medium }
     }
 }

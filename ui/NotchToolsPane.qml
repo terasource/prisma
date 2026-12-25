@@ -69,14 +69,12 @@ ColumnLayout {
         Layout.preferredHeight: 34
         family: pane.typeface
         accent: pane.accent
-        iconInk: pane.accent
         iconSize: 16
     }
 
     component ToolButton: PanelButton {
         family: pane.typeface
         accent: pane.accent
-        iconInk: pane.accent
         iconSize: 16
         Layout.preferredHeight: 34
     }
@@ -96,9 +94,10 @@ ColumnLayout {
         signal activated()
         signal removed()
 
-        color: primary.hovered ? Qt.alpha(pane.accent, 0.15) : "#12ffffff"
-        border.color: primary.activeFocus || remove.activeFocus ? pane.accent : "#16ffffff"
-        radius: 10
+        color: primary.hovered ? "#262628" : "#1c1c1e"
+        border.width: primary.visualFocus || remove.visualFocus ? 1.5 : 0
+        border.color: pane.accent
+        radius: 15
         implicitHeight: 46
 
         ToolButton {
@@ -177,25 +176,32 @@ ColumnLayout {
 
     RowLayout {
         Layout.fillWidth: true
-        spacing: 5
-
-        TabButton {
-            text: Language.text("Raf")
-            glyph: "folder"
-            selected: pane.currentTab === 0
-            onClicked: pane.currentTab = 0
+        spacing: 6
+        Text {
+            Layout.fillWidth: true
+            text: pane.currentTab === 1 ? Language.text("Kayıtlı parçalar") : Language.text("Dosya rafı")
+            color: "#f5f5f7"
+            font { family: pane.typeface; pixelSize: 15; weight: Font.DemiBold }
         }
-        TabButton {
-            text: Language.text("Pano")
-            glyph: "edit-paste"
-            selected: pane.currentTab === 1
-            onClicked: pane.currentTab = 1
+        PanelButton {
+            objectName: "shelfSnippets"
+            Layout.preferredHeight: 28
+            fontSize: 11
+            text: pane.currentTab === 1 ? Language.text("Dosya rafı") : Language.text("Kayıtlı parçalar")
+            onClicked: pane.currentTab = pane.currentTab === 1 ? 0 : 1
         }
-        TabButton {
-            text: Language.text("Yakalama")
-            glyph: "camera-photo"
-            selected: pane.currentTab === 2
-            onClicked: pane.currentTab = 2
+        PanelButton {
+            visible: pane.currentTab === 0
+            Layout.preferredHeight: 28
+            fontSize: 11
+            text: Language.text("Dosya ekle")
+            symbol: "plus"
+            iconSize: 12
+            selected: true
+            onClicked: {
+                filePicker.targetProject = pane.activeShelfPath
+                filePicker.open()
+            }
         }
     }
 
@@ -247,10 +253,9 @@ ColumnLayout {
             Rectangle {
                 visible: !pane.tools?.presentationMode
                 Layout.fillWidth: true
-                Layout.preferredHeight: 69
-                radius: 11
-                color: shelfDrop.containsDrag ? Qt.alpha(pane.accent, 0.23) : Qt.alpha(pane.accent, 0.08)
-                border.color: Qt.alpha(pane.accent, shelfDrop.containsDrag ? 0.72 : 0.24)
+                Layout.preferredHeight: 78
+                color: "transparent"
+                DashedBox { anchors.fill: parent; lit: shelfDrop.containsDrag }
 
                 RowLayout {
                     anchors.fill: parent
@@ -269,14 +274,6 @@ ColumnLayout {
                             text: Language.text("Dosya ve klasörleri konumlarıyla sakla.")
                             color: pane.muted
                             font.pixelSize: 11
-                        }
-                    }
-                    ToolButton {
-                        text: Language.text("Dosya ekle")
-                        glyph: "list-add"
-                        onClicked: {
-                            filePicker.targetProject = pane.activeShelfPath
-                            filePicker.open()
                         }
                     }
                 }
