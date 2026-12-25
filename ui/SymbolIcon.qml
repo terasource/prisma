@@ -266,6 +266,61 @@ Canvas {
             line(5.4, 18.6, 7.2, 16.8)
             line(16.8, 7.2, 18.6, 5.4)
             break
+        case "headphones":
+            ctx.beginPath()
+            ctx.arc(12, 13, 8, Math.PI, 0)
+            ctx.stroke()
+            ctx.beginPath()
+            ctx.roundedRect(3, 13, 4.5, 7, 1.6, 1.6)
+            ctx.roundedRect(16.5, 13, 4.5, 7, 1.6, 1.6)
+            ctx.stroke()
+            break
+        case "clipboard":
+            ctx.beginPath()
+            ctx.roundedRect(5, 5, 14, 16, 2.4, 2.4)
+            ctx.roundedRect(9, 3, 6, 4, 1.2, 1.2)
+            ctx.stroke()
+            line(9, 12, 15, 12)
+            line(9, 16, 13, 16)
+            break
+        case "text":
+            line(5, 7, 19, 7)
+            line(5, 12, 19, 12)
+            line(5, 17, 13, 17)
+            break
+        case "link":
+            ctx.beginPath()
+            ctx.roundedRect(2.5, 8.5, 10.5, 7, 3.5, 3.5)
+            ctx.roundedRect(11, 8.5, 10.5, 7, 3.5, 3.5)
+            ctx.stroke()
+            break
+        case "calculator":
+            ctx.beginPath()
+            ctx.roundedRect(5, 3, 14, 18, 2.4, 2.4)
+            ctx.stroke()
+            line(8.5, 7.5, 15.5, 7.5)
+            for (const [x, y] of [[9, 12], [12, 12], [15, 12], [9, 16.5], [12, 16.5], [15, 16.5]]) circle(x, y, 0.5)
+            break
+        case "currency":
+            circle(12, 12, 8.5)
+            line(15, 8.8, 10.6, 8.8, 9.4, 10.3, 10.6, 12, 13.4, 12, 14.6, 13.7, 13.4, 15.2, 9, 15.2)
+            line(12, 6.8, 12, 17.2)
+            break
+        case "ruler":
+            ctx.beginPath()
+            ctx.roundedRect(2.5, 8, 19, 8, 1.6, 1.6)
+            ctx.stroke()
+            for (const x of [6.5, 10.2, 13.8, 17.5]) line(x, 8, x, 11.5)
+            break
+        case "gamepad":
+            ctx.beginPath()
+            ctx.roundedRect(2.5, 7, 19, 10.5, 5, 5)
+            ctx.stroke()
+            line(6.2, 12.2, 10.2, 12.2)
+            line(8.2, 10.2, 8.2, 14.2)
+            circle(15.2, 13.4, 0.7)
+            circle(17.6, 11, 0.7)
+            break
         case "disc":
             circle(12, 12, 8)
             circle(12, 12, 2)

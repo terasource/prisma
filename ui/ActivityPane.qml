@@ -72,15 +72,26 @@ ColumnLayout {
                         color: activity.panel.ink
                         font { family: activity.panel.typeface; pixelSize: 14; weight: Font.DemiBold }
                     }
-                    Text {
+                    RowLayout {
                         Layout.fillWidth: true
-                        elide: Text.ElideRight
-                        text: activity.media.available
-                            ? [activity.media.artist, activity.media.album].filter(Boolean).join(" · ")
-                                || activity.media.player || Language.text("Bağlı oynatıcı")
-                            : Language.text("Bir uygulamada oynatmayı başlat")
-                        color: activity.panel.muted
-                        font { family: activity.panel.typeface; pixelSize: 11 }
+                        spacing: 6
+                        AppBadge {
+                            Layout.preferredWidth: 15
+                            Layout.preferredHeight: 15
+                            visible: known
+                            brand: activity.media.brand ?? ""
+                            app: activity.media.app ?? ""
+                        }
+                        Text {
+                            Layout.fillWidth: true
+                            elide: Text.ElideRight
+                            text: activity.media.available
+                                ? [activity.media.artist, activity.media.album].filter(Boolean).join(" · ")
+                                    || activity.panel.mediaSource || Language.text("Bağlı oynatıcı")
+                                : Language.text("Bir uygulamada oynatmayı başlat")
+                            color: activity.panel.muted
+                            font { family: activity.panel.typeface; pixelSize: 11 }
+                        }
                     }
                 }
             }

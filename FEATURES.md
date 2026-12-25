@@ -241,3 +241,11 @@ Temiz derlemede 11 CTest, 28 JavaScript, 43 Qt arayüz ve 6 Python testi (88 top
 - Çalan şarkı, mikrofon kullanılırken bile adada görünür; bir AI oturumu varken kapağı küçük düğmede kalır, şarkı değişince adı kısa süre çıkar. Bilgi MPRIS üzerinden her oynatıcıdan gelir.
 - **İzinler:** Claude Code’un `PermissionRequest` kancası soruyu `$XDG_RUNTIME_DIR/prizma-approvals` klasörüne yazar ve bekler; oturumun kendi penceresi aynı anda açıktır, ilk cevap geçerlidir. Prizma çalışmıyorsa kanca beklemez. Kesilmiş metne izin verilemez, gizli karakterler görünür yazılır, soru başına tek seferlik cevap verilir. `AskUserQuestion` ve `ExitPlanMode` oturumda cevaplanır.
 - Ayarlar dört bölümdür: Işık ve renk, Ada, Dock, Genel.
+
+## Pano, arama, oyun modu ve ikonlar: 25 Aralık
+
+- **Pano:** Meta+Shift+V, Klipper’ın metin geçmişini açar; Prizma ayrı kopya saklamaz. Enter panoya koyar, önceki pencereye döner ve yapıştırma kısayolunu gönderir (uçbirimde Ctrl+Shift+V). Bunun için masaüstü dosyası KWin’den `org_kde_kwin_fake_input` iznini ister; izin yoksa metin yalnız panoda kalır.
+- **Arama:** Hesap, birim, kur ve ev klasöründe dosya adı (`dosya rapor` yalnız dosyalarda arar, `fd` gerekir). İfadeler kod olarak çalıştırılmaz. Kur, yalnız bir para birimi yazılınca Avrupa Merkez Bankası’ndan alınır ve altı saat saklanır.
+- **Oyun modu:** Öndeki tam ekran pencere oyunsa (Steam, Wine ya da `Game` kategorisi) kendiliğinden açılır; Plasma bildirimleri bekletilir, animasyonlar durur, izin soruları oyundan sonraya kalır ve çıkınca özet gösterilir. Ses göstergesi tam ekranın üstünde, tıklamaları engellemeden çıkar.
+- **İkonlar:** Medya kaynağı oynatıcının masaüstü kaydından, tarayıcıda çalan sayfanın adresinden bulunur. İşler, mikrofon ve bildirimler de uygulamanın kendi ikonunu kullanır.
+- Bir sayfa kapanınca klavye, hâlâ görünen önceki pencereye döner.

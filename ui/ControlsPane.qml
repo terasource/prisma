@@ -257,6 +257,33 @@ ColumnLayout {
                 || (controls.profileLabels[controls.deviceState.powerProfile] ?? Language.text("KDE ayarları"))
             onClicked: controls.panel.launch("kcm_powerdevilprofilesconfig.desktop")
         }
+        DeviceTile {
+            objectName: "gameModeToggle"
+            palettePanel: controls.panel
+            text: Language.text("Oyun modu")
+            glyph: "gamepad"
+            enabled: !!controls.panel.game
+            active: controls.panel.gameMode
+            detail: active ? Language.text("Açık") : Language.text("Bildirimler susar")
+            onClicked: controls.panel.game.manual = !controls.panel.game.manual
+        }
+        DeviceTile {
+            palettePanel: controls.panel
+            text: Language.text("Pano")
+            glyph: "clipboard"
+            enabled: !!controls.panel.clips && !controls.panel.presentationMode
+            detail: Language.text("Kopyaladıkların")
+            onClicked: controls.panel.mode = "clipboard"
+        }
+        DeviceTile {
+            palettePanel: controls.panel
+            text: Language.text("Sunum modu")
+            glyph: "windows"
+            enabled: !!controls.panel.tools
+            active: controls.panel.presentationMode
+            detail: active ? Language.text("Açık") : Language.text("Kapalı")
+            onClicked: controls.panel.tools.setPresentationMode(!active)
+        }
     }
 
     RowLayout {

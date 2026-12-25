@@ -24,7 +24,7 @@ PanelWidgetSurface {
         for (const stream of voiceStreams)
             panel.studio.muteStream(stream.index, mute)
         panel.flash(mute ? "mic-muted" : "microphone", voiceStreams.map(stream => stream.name).join(", ") + " · "
-            + (mute ? Language.text("mikrofon kapalı") : Language.text("mikrofon açık")), -1, mute ? "#ffad9d" : "#a5edc5", 1800)
+            + (mute ? Language.text("mikrofon kapalı") : Language.text("mikrofon açık")), -1, mute ? "#ffad9d" : "#a5edc5", 1800, { app: mute ? "" : voiceStreams[0]?.name ?? "" })
     }
     readonly property bool showsMusic: panel.track !== "" && !panel.presentationMode && !showsPrompt && !showsCapture && !showsJob
         && !panel.timerRunning && !panel.timerFinished
@@ -42,7 +42,7 @@ PanelWidgetSurface {
         + (limitUsed >= 70 ? " · " + Language.text("limit %%1").arg(limitUsed) : "")
         + (otherActive > 0 ? " · " + otherActive + (multipleApprovals ? Language.text(" oturum daha") : Language.text(" iş sürüyor")) : "") : ""
     readonly property real preferredWidth: flashed ? (flashed.value >= 0 && !flashed.text ? 210
-            : Math.max(190, Math.min(330, flashText.implicitWidth + (flashed.value >= 0 ? 150 : 48))))
+            : Math.max(190, Math.min(330, flashText.implicitWidth + (flashed.value >= 0 ? 150 : 54))))
         : contentWidth + (micButton.visible ? 27 : 0)
     readonly property real contentWidth: showsPrompt
         ? (panel.narrow ? 218 : panel.width < 880 ? 248 : 288) + (otherActive > 0 ? 28 : 0)
@@ -92,6 +92,12 @@ PanelWidgetSurface {
     Behavior on signalColor { ColorAnimation { duration: island.panel.motionDisabled ? 0 : 180 } }
 
     function activate() {
+        if (panel.flashed?.target === "history") {
+            panel.flashed = null
+            panel.sessionHistory = true
+            panel.mode = "sessions"
+            return
+        }
         // An open question comes before everything else the header could lead to.
         if (panel.approvalId && panel.mode !== "approval") {
             panel.mode = "approval"
@@ -131,6 +137,7 @@ PanelWidgetSurface {
             objectName: "activityButton"
             anchors.fill: parent
             anchors.rightMargin: (focusButton.visible ? 32 : historyButton.visible ? 28 : 0) + (micButton.visible ? 27 : 0)
+            // A message that leads somewhere stays clickable.
             opacity: island.flashed ? 0 : 1
             Behavior on opacity { NumberAnimation { duration: 110 } }
             Accessible.name: island.showsPrompt ? Language.text("Oturumlar · ") + island.prompt.source + " · " + island.stateText
@@ -169,11 +176,18 @@ PanelWidgetSurface {
                             tint: island.panel.accent
                             visible: !island.showsJob && !island.showsMicrophone && !island.showsCapture && !island.panel.timerRunning
                         }
+                        AppBadge {
+                            id: headerApp
+                            anchors.centerIn: parent
+                            width: 17
+                            height: 17
+                            app: island.showsJob ? island.panel.jobApp(island.job) : island.showsMicrophone ? island.microphoneApps[0] ?? "" : ""
+                        }
                         SymbolIcon {
                             anchors.centerIn: parent
                             width: 13
                             height: 13
-                            visible: island.showsJob || island.showsMicrophone || island.showsCapture || island.panel.timerRunning
+                            visible: (island.showsJob || island.showsMicrophone || island.showsCapture || island.panel.timerRunning) && !headerApp.known
                             name: island.showsJob ? island.job.icon : island.showsMicrophone ? "microphone" : island.showsCapture ? "picture" : island.panel.timerRunning ? "timer" : "play"
                             ink: island.showsMicrophone ? "#eabe79" : island.showsCapture ? "#bdb3ff" : island.panel.ink
                         }
@@ -222,6 +236,15 @@ PanelWidgetSurface {
                             visible: status === Image.Ready
                         }
                         IconBadge { anchors.fill: parent; visible: !coverThumb.visible; symbol: "disc"; tone: island.panel.glowTone }
+                        // Where it is playing: the program, or the site inside a browser.
+                        AppBadge {
+                            objectName: "islandMediaSource"
+                            anchors { right: parent.right; bottom: parent.bottom; rightMargin: -4; bottomMargin: -3 }
+                            width: 13
+                            height: 13
+                            brand: island.panel.session.media?.brand ?? ""
+                            app: island.panel.session.media?.app ?? ""
+                        }
                     }
                     ColumnLayout {
                         Layout.fillWidth: true
@@ -238,7 +261,7 @@ PanelWidgetSurface {
                         Text {
                             Layout.fillWidth: true
                             visible: text !== ""
-                            text: island.panel.session.media?.artist ?? ""
+                            text: island.panel.session.media?.artist || island.panel.mediaSource
                             textFormat: Text.PlainText
                             elide: Text.ElideRight
                             color: island.panel.muted
@@ -468,11 +491,13 @@ PanelWidgetSurface {
                 target: island
                 function onFlashedChanged() { if (island.flashed) flashRow.shown = island.flashed }
             }
-            SymbolIcon {
-                Layout.preferredWidth: 15
-                Layout.preferredHeight: 15
-                name: flashRow.shown.symbol
-                ink: flashRow.shown.tone || island.panel.ink
+            AppBadge {
+                Layout.preferredWidth: 18
+                Layout.preferredHeight: 18
+                brand: flashRow.shown.brand ?? ""
+                app: flashRow.shown.app ?? ""
+                symbol: flashRow.shown.symbol
+                tone: flashRow.shown.tone || island.panel.ink
             }
             Text {
                 id: flashText

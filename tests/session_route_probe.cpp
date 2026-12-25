@@ -2,7 +2,7 @@
 #include "layout_profiles.h"
 #include "prompt_notifications.h"
 #include "token_usage.h"
-#include "qwayland-fake-input.h"
+#include "qwayland-fake-pointer.h"
 
 #include <LayerShellQt/Window>
 

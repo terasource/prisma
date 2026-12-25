@@ -453,6 +453,76 @@ class ApprovalsBoundary(QObject):
         return True
 
 
+class ClipsBoundary(QObject):
+    entriesChanged = Signal()
+
+    def __init__(self):
+        super().__init__()
+        self.calls = []
+
+    available = Property(bool, lambda self: True, constant=True)
+    entries = Property("QVariantList", lambda self: [
+        {"index": 0, "text": "ilk metin", "title": "ilk metin", "kind": "text", "lines": 1},
+        {"index": 2, "text": "https://example.org", "title": "https://example.org", "kind": "link", "lines": 1},
+        {"index": 3, "text": "#ff8800", "title": "#ff8800", "kind": "color", "color": "#ff8800", "lines": 1},
+    ], notify=entriesChanged)
+
+    @Slot()
+    def refresh(self):
+        self.calls.append("refresh")
+
+    @Slot()
+    def forget(self):
+        self.calls.append("forget")
+
+    @Slot(str)
+    def copy(self, text):
+        self.calls.append(("copy", text))
+
+    @Slot(int, bool)
+    def choose(self, index, paste):
+        self.calls.append((index, paste))
+
+
+class GameBoundary(QObject):
+    activeChanged = Signal()
+    automaticChanged = Signal()
+    ended = Signal("qlonglong")
+
+    def __init__(self):
+        super().__init__()
+        self.on = False
+
+    def set_manual(self, value):
+        self.on = value
+        self.activeChanged.emit()
+
+    active = Property(bool, lambda self: self.on, notify=activeChanged)
+    manual = Property(bool, lambda self: self.on, set_manual, notify=activeChanged)
+    automatic = Property(bool, lambda self: True, notify=automaticChanged)
+
+
+class FilesBoundary(QObject):
+    resultsChanged = Signal()
+
+    def __init__(self):
+        super().__init__()
+        self.rows = []
+        self.asked = []
+        self.opened = []
+
+    results = Property("QVariantList", lambda self: self.rows, notify=resultsChanged)
+
+    @Slot(str)
+    def search(self, text):
+        self.asked.append(text)
+
+    @Slot(str, bool, result=bool)
+    def open(self, path, folder):
+        self.opened.append((path, folder))
+        return True
+
+
 class PanelTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -1131,6 +1201,75 @@ class PanelTest(unittest.TestCase):
         self.assertEqual(self.find_item("islandTrack").property("text"), "Audio fixture")
         self.assertEqual(self.find_item("islandMusic").opacity(), 1)
         self.assertTrue(self.find_item("islandMicButton").isVisible())
+
+    def test_clipboard_history_filters_and_pastes_the_chosen_entry(self):
+        clips = ClipsBoundary()
+        self.engine.rootContext().setContextProperty("prizmaClips", clips)
+        self.window.setProperty("mode", "clipboard")
+        QTest.qWait(400)
+        self.assertEqual(self.find_item("clipboardList").property("count"), 3)
+        self.assertTrue(self.find_item("clipboardFilter").hasActiveFocus())
+        self.find_item("clipboardFilter").setProperty("text", "EXAMPLE")
+        QTest.qWait(60)
+        QTest.keyClick(self.window, Qt.Key_Return)
+        self.assertEqual(self.window.property("mode"), "")
+        QTest.qWait(400)
+        self.assertEqual(clips.calls, ["refresh", (2, True), "forget"])
+        self.window.setProperty("mode", "clipboard")
+        QTest.qWait(400)
+        QTest.keyClick(self.window, Qt.Key_Down)
+        QTest.keyClick(self.window, Qt.Key_Down)
+        QTest.keyClick(self.window, Qt.Key_Return, Qt.ControlModifier)
+        self.assertIn((3, False), clips.calls)
+
+    def test_search_answers_sums_and_opens_found_files(self):
+        clips, files = ClipsBoundary(), FilesBoundary()
+        self.engine.rootContext().setContextProperty("prizmaClips", clips)
+        self.engine.rootContext().setContextProperty("prizmaFiles", files)
+        self.window.setProperty("mode", "search")
+        QTest.qWait(350)
+        query = self.find_item("commandQuery")
+        query.setProperty("text", "12*8 + %50")
+        QTest.qWait(40)
+        QTest.keyClick(self.window, Qt.Key_Return)
+        self.assertEqual(clips.calls, [("copy", "144")])
+        self.assertEqual(self.window.property("mode"), "")
+        QTest.qWait(350)
+        self.window.setProperty("mode", "search")
+        QTest.qWait(350)
+        self.find_item("commandQuery").setProperty("text", "dosya rapor")
+        files.rows = [{"path": "/home/x/rapor.pdf", "name": "rapor.pdf", "detail": "~", "icon": "application-pdf", "folder": False}]
+        files.resultsChanged.emit()
+        QTest.qWait(60)
+        self.assertIn("rapor", files.asked)
+        QTest.keyClick(self.window, Qt.Key_Return)
+        self.assertEqual(files.opened, [("/home/x/rapor.pdf", False)])
+
+    def test_game_mode_keeps_quiet_and_sums_up_afterwards(self):
+        game, osd, approvals = GameBoundary(), OsdBoundary(), ApprovalsBoundary()
+        for name, value in (("prizmaGame", game), ("prizmaOsd", osd), ("prizmaApprovals", approvals)):
+            self.engine.rootContext().setContextProperty(name, value)
+        QTest.qWait(60)
+        started = QDateTime.currentMSecsSinceEpoch()
+        game.set_manual(True)
+        self.assertTrue(self.window.property("motionDisabled"))
+        osd.message.emit("bluetooth", "Kulaklık")
+        QTest.qWait(40)
+        self.assertIsNone(self.window.property("flashed"))
+        osd.progress.emit("audio-volume-high", 30, 100, "")
+        QTest.qWait(40)
+        self.assertEqual(self.window.property("flashed").toVariant()["value"], 30)
+        approvals.show([{"id": "one", "tool": "Bash", "detail": "ls", "note": "", "complete": True, "session": "s", "cwd": "/", "project": ""}])
+        QTest.qWait(60)
+        self.assertEqual(self.window.property("mode"), "", "a question waits until the game is over")
+        finished = NotificationsBoundary([], [
+            {"id": "n", "source": "Codex", "session": "x", "at": started + 5, "approval": False}])
+        self.engine.rootContext().setContextProperty("prizmaPromptNotifications", finished)
+        game.set_manual(False)
+        game.ended.emit(started)
+        QTest.qWait(80)
+        self.assertEqual(self.window.property("mode"), "approval")
+        self.assertEqual(self.window.property("flashed").toVariant()["text"], "Oyundayken: 1 AI işi")
 
     def test_second_display_shares_settings_and_the_timer(self):
         component = QQmlComponent(self.engine, QUrl.fromLocalFile(

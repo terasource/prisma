@@ -22,6 +22,7 @@ class LayoutProfiles final : public QObject, protected QDBusContext
     Q_CLASSINFO("D-Bus Interface", "app.prizma.Layouts")
     Q_PROPERTY(QString activeProfileId READ activeProfileId NOTIFY activeProfileChanged)
     Q_PROPERTY(QString activeProfileMode READ activeProfileMode NOTIFY activeProfileChanged)
+    Q_PROPERTY(QStringList fullscreenOutputs READ fullscreenOutputs NOTIFY fullscreenChanged)
     Q_PROPERTY(QString pointerZone READ pointerZone NOTIFY pointerZoneChanged)
     Q_PROPERTY(QStringList coveredOutputs READ coveredOutputs NOTIFY coveredOutputsChanged)
     Q_PROPERTY(QString maximizedOutput READ maximizedOutput NOTIFY maximizedOutputChanged)
@@ -42,6 +43,9 @@ public:
 
     QString activeProfileId() const { return m_activeProfileId; }
     QString activeProfileMode() const { return m_activeProfileMode; }
+    QStringList fullscreenOutputs() const { return m_fullscreenOutputs; }
+    QString fullscreenApp() const { return m_fullscreenApp; }
+    QString foregroundApp() const { return m_projectWindow.value("app").toString(); }
     QString pointerZone() const { return m_pointerZone; }
     QStringList coveredOutputs() const { return m_coveredOutputs; }
     QString maximizedOutput() const { return m_maximizedOutput; }
@@ -92,6 +96,8 @@ public:
     Q_INVOKABLE void moveWindow(const QString &id, const QString &kind, const QString &destination);
     Q_INVOKABLE void focusWindowGroup(const QStringList &ids, const QString &output);
     Q_INVOKABLE void focusWindow(const QString &id, const QString &output);
+    // Give the keyboard back to the window that had it before a panel page opened.
+    Q_INVOKABLE void returnFocus();
     Q_INVOKABLE void closeWindow(const QString &id, const QString &output);
     Q_INVOKABLE void closeWindows(const QStringList &ids, const QString &output);
     Q_INVOKABLE void switchDesktop(const QString &id, const QString &output);
@@ -101,6 +107,7 @@ Q_SIGNALS:
     void maximizedOutputChanged();
     void coveredOutputsChanged();
     void pointerZoneChanged();
+    void fullscreenChanged();
     void availableChanged();
     void busyChanged();
     void statusChanged();
@@ -121,6 +128,7 @@ public Q_SLOTS:
     Q_SCRIPTABLE void complete(const QString &token, const QString &json);
     Q_SCRIPTABLE QString requestLaunch(const QString &token, int index, bool anotherWindow);
     Q_SCRIPTABLE QString inspectContent(const QString &token, const QString &json);
+    Q_SCRIPTABLE void fullscreenWindows(const QString &token, const QString &json);
     Q_SCRIPTABLE void pointerMoved(const QString &token, const QString &zone);
     Q_SCRIPTABLE void windowsUnderRail(const QString &token, const QString &json);
     Q_SCRIPTABLE void activeProjectWindow(const QString &token, const QString &json);
@@ -149,6 +157,9 @@ private:
     QString m_maximizedOutput;
     QStringList m_coveredOutputs;
     QString m_pointerZone;
+    QStringList m_fullscreenOutputs;
+    QString m_fullscreenApp;
+    void setFullscreen(const QStringList &outputs, const QString &app);
     void setPointerZone(const QString &zone);
     void setCoveredOutputs(const QStringList &outputs);
     QString m_path;

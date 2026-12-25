@@ -140,7 +140,8 @@ ColumnLayout {
                     Image {
                         id: appIcon
                         anchors.centerIn: parent; width: 18; height: 18
-                        source: row.desktop && row.modelData.icon ? "image://desktop-icons/app/" + row.modelData.icon : ""
+                        readonly property string found: row.desktop ? desktop.appIcon?.(row.modelData.source) || row.modelData.icon : ""
+                        source: found ? "image://desktop-icons/app/" + found : ""
                     }
                 }
                 ColumnLayout {

@@ -81,6 +81,7 @@ private:
     QString m_kdeConnect;
     QString m_brightnessPath;
     QString m_player;
+    QHash<QString, QString> m_playerApps;
     QVariantMap m_media;
     QVariantMap m_metrics;
     QVariantMap m_devices;

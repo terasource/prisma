@@ -498,6 +498,12 @@ ColumnLayout {
                 }
                 CompactCheckBox { text: Language.text("Oturum açılışında çalıştır"); checked: desktop.startsAtLogin?.() ?? false
                     onToggled: if (!desktop.setStartsAtLogin(checked)) { checked = !checked; appearance.panel.report(Language.text("Başlangıç ayarı kaydedilemedi.")) } }
+                CompactCheckBox {
+                    visible: !!appearance.panel.game
+                    text: Language.text("Tam ekran oyunda oyun moduna geç")
+                    checked: appearance.panel.game?.automatic ?? false
+                    onToggled: appearance.panel.game.automatic = checked
+                }
                 CompactCheckBox { text: Language.text("Hareketi azalt"); checked: appearance.panel.reducedMotion; onToggled: appearance.panel.reducedMotion = checked }
                 CompactCheckBox {
                     text: Language.text("Hafif görünüm")

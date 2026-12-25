@@ -78,6 +78,19 @@ test("focuses the matching Konsole window when multiple windows share a process"
     assert.equal(target.minimized, true);
 });
 
+test("returns focus only to a window that is still on show", () => {
+    const api = script();
+    const editor = { ...browser("editor", "Notlar", left, rect(0, 0, 600, 400)) };
+    const space = workspace([editor], [left]);
+    assert.equal(api.navigateWorkspace(space, "return-focus", "editor", left).success, true);
+    assert.equal(space.activeWindow, editor);
+    editor.minimized = true;
+    space.activeWindow = null;
+    assert.equal(api.navigateWorkspace(space, "return-focus", "editor", left).success, false);
+    assert.equal(space.activeWindow, null);
+    assert.equal(editor.minimized, true);
+});
+
 test("closes only the requested window and focuses an application by name", () => {
     const api = script();
     const t3 = { ...browser("t3", "T3 Code", left, rect(0, 0, 600, 400)), desktopFileName: "com.t3tools.T3Code", minimized: true };

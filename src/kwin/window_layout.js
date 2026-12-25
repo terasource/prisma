@@ -147,6 +147,15 @@ function navigateWorkspace(space, action, id, output, terminal) {
         menu.windows = menu.windows.filter(window => !closing.some(entry => entry.id === window.id));
         return { success: true, menu };
     }
+    if (action === "return-focus") {
+        // Someone who had put every window away does not want one back.
+        const previous = navigableWindows(space).find(entry => entry.id === id);
+        const shown = previous && !previous.window.minimized && (!(previous.window.desktops || []).length
+            || previous.window.desktops.some(desktop => desktopKey(desktop) === desktopKey(currentDesktopOn(space, previous.window.output))));
+        if (shown)
+            space.activeWindow = previous.window;
+        return result(Boolean(shown));
+    }
     if (action === "focus-window" || action === "focus-konsole" || action === "focus-application") {
         const candidates = navigableWindows(space);
         const terminals = action === "focus-konsole" ? candidates.filter(entry =>
@@ -696,7 +705,7 @@ function runLayout(request) {
     safely(() => {
         if (request.action === "list-windows" || request.action === "focus-window" || request.action === "switch-desktop"
             || request.action === "focus-konsole" || request.action === "focus-application"
-            || request.action === "close-window" || request.action === "move-window" || request.action === "focus-window-group") {
+            || request.action === "return-focus" || request.action === "close-window" || request.action === "move-window" || request.action === "focus-window-group") {
             const output = workspace.screens.find(screen => String(screen.name) === request.output);
             complete(request.action === "list-windows" ? { success: true, menu: windowMenu(workspace, output) }
                 : navigateWorkspace(workspace, request.action, request.target, output, request));

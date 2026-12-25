@@ -214,6 +214,7 @@ ColumnLayout {
                 spacing: 6
                 RowLayout {
                     Layout.fillWidth: true
+                    AppBadge { Layout.preferredWidth: 17; Layout.preferredHeight: 17; app: page.panel.jobApp(jobCard.modelData); symbol: jobCard.modelData.icon }
                     Text {
                         Layout.fillWidth: true
                         elide: Text.ElideMiddle
@@ -446,6 +447,8 @@ ColumnLayout {
             Layout.fillWidth: true
             title: page.panel.session.media?.title || Language.text("Medya")
             detail: page.panel.session.media?.artist || Language.text("Oynatıcı denetimleri")
+            brand: page.panel.session.media?.brand ?? ""
+            app: page.panel.session.media?.app ?? ""
             symbol: "play"
             onClicked: page.panel.toggle("activity", true)
         }
@@ -566,6 +569,8 @@ ColumnLayout {
         required property string title
         required property string detail
         required property string symbol
+        property string brand: ""
+        property string app: ""
         implicitHeight: 56
         padding: 7
         hoverEnabled: true
@@ -576,7 +581,12 @@ ColumnLayout {
         background: PanelCard { hovered: tile.hovered; pressed: tile.down; focused: tile.activeFocus }
         contentItem: RowLayout {
             spacing: 9
-            IconBadge { symbol: tile.symbol }
+            Item {
+                implicitWidth: 28
+                implicitHeight: 28
+                AppBadge { id: tileApp; anchors.centerIn: parent; width: 26; height: 26; brand: tile.brand; app: tile.app }
+                IconBadge { anchors.fill: parent; visible: !tileApp.known; symbol: tile.symbol }
+            }
             ColumnLayout {
                 Layout.fillWidth: true
                 spacing: 2

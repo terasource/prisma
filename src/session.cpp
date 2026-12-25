@@ -1,4 +1,5 @@
 #include "session.h"
+#include "media_source.h"
 #include <QtConcurrentRun>
 #include <QFutureWatcher>
 
@@ -452,6 +453,18 @@ void PanelSession::refreshMedia()
         const auto batch = std::make_shared<MediaRefresh>();
         batch->pending = services.size();
         for (const auto &service : services) {
+            if (!m_playerApps.contains(service)) {
+                m_playerApps.insert(service, {});
+                auto identity = QDBusMessage::createMethodCall(service, playerPath, propertiesInterface, QStringLiteral("Get"));
+                identity << QStringLiteral("org.mpris.MediaPlayer2") << QStringLiteral("DesktopEntry");
+                auto *named = new QDBusPendingCallWatcher(bus.asyncCall(identity, 1200), this);
+                connect(named, &QDBusPendingCallWatcher::finished, this, [this, service](QDBusPendingCallWatcher *answer) {
+                    const QDBusPendingReply<QDBusVariant> entry = *answer;
+                    answer->deleteLater();
+                    if (!entry.isError())
+                        m_playerApps.insert(service, entry.value().variant().toString());
+                });
+            }
             auto message = QDBusMessage::createMethodCall(service, playerPath, propertiesInterface, QStringLiteral("GetAll"));
             message << playerInterface;
             auto *watcher = new QDBusPendingCallWatcher(bus.asyncCall(message, 1200), this);
@@ -464,9 +477,16 @@ void PanelSession::refreshMedia()
                     const auto metadata = qdbus_cast<QVariantMap>(properties.value(QStringLiteral("Metadata")));
                     const auto art = QUrl(metadata.value(QStringLiteral("mpris:artUrl")).toString());
                     const auto position = properties.value(QStringLiteral("Position"));
+                    auto address = metadata.value(QStringLiteral("xesam:url")).toString();
+                    if (address.isEmpty())
+                        address = metadata.value(QStringLiteral("kde:mediaSrc")).toString();
+                    auto brand = mediaBrand(address, metadata.value(QStringLiteral("xesam:title")).toString());
+                    if (brand.isEmpty() && address.isEmpty())
+                        brand = mediaBrand(art.toString(), {});
                     batch->players.insert(service, {
                         {QStringLiteral("available"), true},
                         {QStringLiteral("player"), service.section(u'.', 3, 3)},
+                        {"brand", brand}, {"app", m_playerApps.value(service)},
                         {QStringLiteral("title"), metadata.value(QStringLiteral("xesam:title")).toString()},
                         {QStringLiteral("artist"), metadata.value(QStringLiteral("xesam:artist")).toStringList().join(QStringLiteral(", "))},
                         {QStringLiteral("album"), metadata.value(QStringLiteral("xesam:album")).toString()},
@@ -489,6 +509,13 @@ void PanelSession::refreshMedia()
                     return;
                 }
                 m_mediaRefreshing = false;
+                // Chromium answers for itself and through Plasma's extension; only the latter knows the page.
+                const auto extension = QStringLiteral("org.mpris.MediaPlayer2.plasma-browser-integration");
+                if (batch->players.value(extension).value(QStringLiteral("playing")).toBool()) {
+                    batch->players.removeIf([](auto player) {
+                        return player.key().contains(u".chromium.") || player.key().contains(u".firefox.") || player.key().contains(u".chrome.");
+                    });
+                }
                 auto chosen = batch->players.constFind(m_player);
                 if (chosen == batch->players.cend() || !chosen.value().value(QStringLiteral("playing")).toBool()) {
                     for (auto player = batch->players.cbegin(); player != batch->players.cend(); ++player) {

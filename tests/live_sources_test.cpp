@@ -1,5 +1,9 @@
 #include "approvals.h"
 #include "cover_art.h"
+#include "exchange_rates.h"
+#include "file_search.h"
+#include "game_mode.h"
+#include "media_source.h"
 #include "live_jobs.h"
 #include "usage_limits.h"
 
@@ -84,6 +88,31 @@ int main(int argc, char *argv[])
     QImage gray(64, 64, QImage::Format_RGB32);
     gray.fill(QColor(90, 90, 90));
     check(!CoverArt::vividTone(gray).isValid(), "a grey cover has no tone");
+
+    check(mediaBrand("blob:https://www.youtube.com/1234", "Video") == u"youtube" && mediaBrand("https://music.youtube.com/watch", {}) == u"youtubemusic"
+          && mediaBrand({}, "Video - YouTube") == u"youtube" && mediaBrand("https://notyoutube.com/", "x").isEmpty(), "the playing site is recognised");
+    check(GameMode::isGame("steam_app_570", {}) && GameMode::isGame("0ad", {"Game", "StrategyGame"}) && GameMode::isGame("game.exe", {})
+          && !GameMode::isGame("steam", {"Game"}) && !GameMode::isGame("firefox", {"Network"}) && !GameMode::isGame({}, {"Game"}), "games are told from launchers and programs");
+    const auto found = FileSearch::rank({"/home/x/deep/er/old rapor eski.txt", "/home/x/rapor.pdf", "/home/x/belgeler/raporlar/"}, "rapor", "/home/x");
+    check(found.size() == 3 && found.at(0).toMap().value("name") == QStringLiteral("rapor.pdf") && found.at(0).toMap().value("detail") == QStringLiteral("~")
+          && found.at(1).toMap().value("name") == QStringLiteral("raporlar"), "closer names come first");
+    {
+        QTemporaryDir home;
+        QDir(home.path()).mkpath("alt");
+        write(home.filePath("alt/Yaz Tatili (2).txt"), "x");
+        write(home.filePath("alt/baska.txt"), "x");
+        FileSearch search(home.path());
+        search.search("(2) yaz");
+        for (int i = 0; i < 200 && search.results().isEmpty(); ++i) {
+            QCoreApplication::processEvents(QEventLoop::AllEvents, 10);
+            QThread::msleep(10);
+        }
+        check(search.results().size() == 1, "words are matched literally, in any order");
+        check(!search.open("/etc/passwd", false), "only offered files open");
+    }
+    ExchangeRates rates(false);
+    check(rates.read(R"(<e><Cube><Cube time='2026-12-24'><Cube currency='USD' rate='1.2'/><Cube currency='TRY' rate='50'/><Cube currency='GBP' rate='0.8'/><Cube currency='JPY' rate='170'/></Cube></Cube></e>)")
+          && rates.day() == u"2026-12-24" && rates.rates().value("TRY") == 50.0 && !rates.read("<html>"), "daily rates are read");
 
     QTemporaryDir runtime;
     const auto folder = runtime.filePath("approvals");

@@ -5,3 +5,4 @@ Exec="@CMAKE_INSTALL_FULL_BINDIR@/prizma-preview"
 Icon=preferences-system-windows
 NoDisplay=true
 X-KDE-DBUS-Restricted-Interfaces=org.kde.KWin.ScreenShot2
+X-KDE-Wayland-Interfaces=org_kde_kwin_fake_input

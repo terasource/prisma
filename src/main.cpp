@@ -23,6 +23,10 @@
 #include "osd_feed.h"
 #include "cover_art.h"
 #include "approvals.h"
+#include "clipboard_history.h"
+#include "file_search.h"
+#include "exchange_rates.h"
+#include "game_mode.h"
 
 #include <sessionmanagement.h>
 #include <QDBusConnection>
@@ -280,6 +284,38 @@ public:
         m_window->requestUpdate(); // The change takes effect with the next committed frame.
     }
 
+    // Fullscreen windows cover the rail's usual layer; volume feedback has to rise above them for a moment.
+    Q_INVOKABLE void riseAboveFullscreen(bool above)
+    {
+        if (m_native && m_window) {
+            LayerShellQt::Window::get(m_window)->setLayer(above ? LayerShellQt::Window::LayerOverlay : LayerShellQt::Window::LayerTop);
+            m_window->requestUpdate();
+        }
+    }
+
+    // The icon of a program known only by some name: a desktop id, a window class or what it calls itself.
+    Q_INVOKABLE QString appIcon(const QString &name) const
+    {
+        if (name.isEmpty())
+            return {};
+        auto app = windowApp({}, name);
+        if (app.isEmpty()) {
+            for (const auto *list : {&m_apps, &m_hiddenApps}) {
+                const auto match = std::find_if(list->cbegin(), list->cend(), [&name](const QVariantMap &entry) {
+                    const auto id = entry.value(QStringLiteral("id")).toString().chopped(8);
+                    return entry.value(QStringLiteral("name")).toString().compare(name, Qt::CaseInsensitive) == 0
+                        || id.section(u'.', -1).compare(name, Qt::CaseInsensitive) == 0;
+                });
+                if (match != list->cend()) {
+                    app = *match;
+                    break;
+                }
+            }
+        }
+        const auto icon = app.value(QStringLiteral("icon")).toString();
+        return !icon.isEmpty() ? icon : QIcon::hasThemeIcon(name.toLower()) ? name.toLower() : QString();
+    }
+
     // Once focused, let a click elsewhere take the keyboard away again.
     Q_INVOKABLE void shareKeyboard()
     {
@@ -288,6 +324,14 @@ public:
                 LayerShellQt::Window::KeyboardInteractivityOnDemand);
             m_window->requestUpdate();
         }
+    }
+
+    void openClipboardShortcut()
+    {
+        if (!m_native || !m_window)
+            return;
+        const bool closing = m_window->property("mode").toString() == u"clipboard";
+        m_window->setProperty("mode", closing ? QString() : QStringLiteral("clipboard"));
     }
 
     void openPaletteShortcut()
@@ -975,6 +1019,11 @@ int main(int argc, char *argv[])
     TokenUsage tokens(!rendering || mode == u"tokens", !rendering);
     LayoutProfiles profiles(!rendering || (wayland && mode == u"windows"));
     PromptNotifications promptNotifications(tokens, profiles, !rendering);
+    ClipboardHistory clips(desktopSession && !liveProbe, [&profiles] { return profiles.foregroundApp(); });
+    FileSearch files(rendering ? QString() : QDir::homePath());
+    ExchangeRates rates(desktopSession && !liveProbe);
+    GameMode game(desktopSession && !liveProbe);
+    QObject::connect(&profiles, &LayoutProfiles::fullscreenChanged, &game, [&] { game.setFullscreenApp(profiles.fullscreenApp()); });
     QObject::connect(&tokens, &TokenUsage::activityChanged, &profiles, [&] {
         profiles.setPromptActivities(tokens.activities());
     });
@@ -987,6 +1036,10 @@ int main(int argc, char *argv[])
     engine.rootContext()->setContextProperty("prizmaLimits", &limits);
     engine.rootContext()->setContextProperty("prizmaOsd", &osd);
     engine.rootContext()->setContextProperty("prizmaCover", &cover);
+    engine.rootContext()->setContextProperty("prizmaClips", &clips);
+    engine.rootContext()->setContextProperty("prizmaFiles", &files);
+    engine.rootContext()->setContextProperty("prizmaRates", &rates);
+    engine.rootContext()->setContextProperty("prizmaGame", &game);
     engine.rootContext()->setContextProperty("prizmaApprovals", &approvals);
     engine.rootContext()->setContextProperty(QStringLiteral("prizmaChat"), &chat);
     engine.rootContext()->setContextProperty(QStringLiteral("desktop"), &desktop);
@@ -1057,6 +1110,11 @@ int main(int argc, char *argv[])
         palette->setObjectName(QStringLiteral("prizma-command-palette"));
         if (!liveProbe && KGlobalAccel::setGlobalShortcut(palette, QKeySequence(Qt::CTRL | Qt::Key_Space)))
             QObject::connect(palette, &QAction::triggered, &desktop, &Desktop::openPaletteShortcut);
+        auto *clips = new QAction(QCoreApplication::translate("Prizma", "Prizma pano geçmişi"), &desktop);
+        clips->setObjectName(QStringLiteral("prizma-clipboard-history"));
+        // Meta+V stays with Plasma's own clipboard menu.
+        if (!liveProbe && KGlobalAccel::setGlobalShortcut(clips, QKeySequence(Qt::META | Qt::SHIFT | Qt::Key_V)))
+            QObject::connect(clips, &QAction::triggered, &desktop, &Desktop::openClipboardShortcut);
     }
     if (snapshotting && !benchmarking) {
         if (mode == u"island" || mode == u"island-claude" || mode == u"island-gemini") {

@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import "Language.js" as Language
+import "QuickAnswers.js" as Answers
 import QtQuick.Controls
 import QtQuick.Layouts
 
@@ -24,7 +25,14 @@ ColumnLayout {
     property bool confirmingSleep: false
     readonly property var recentFiles: library?.recentFiles ?? []
     readonly property var savedSites: library?.sites ?? []
-    readonly property var results: buildResults(query.text)
+    readonly property var files: typeof prizmaFiles === "undefined" ? null : prizmaFiles
+    readonly property var rates: typeof prizmaRates === "undefined" ? null : prizmaRates
+    // "dosya rapor" looks only at files.
+    readonly property string fileQuery: presentation ? "" : query.text.replace(/^\s*(?:dosya|file)\s+/i, "")
+    readonly property bool onlyFiles: fileQuery !== query.text && !presentation
+    onFileQueryChanged: files?.search(fileQuery)
+    readonly property var answer: presentation ? null : Answers.answer(query.text, rates?.rates, panel.language)
+    readonly property var results: withExtras(buildResults(query.text), answer, files?.results ?? [])
     readonly property bool searching: query.text.trim() !== ""
     readonly property var displayedResults: searching ? results
         : page === "apps" ? (typeof desktop.allApps === "function" ? desktop.allApps() : desktop.search(""))
@@ -37,7 +45,7 @@ ColumnLayout {
 
     Component.onCompleted: library?.refreshRecentFiles()
 
-    Component.onDestruction: library?.cancelVoiceSearch?.()
+    Component.onDestruction: { library?.cancelVoiceSearch?.(); files?.search("") }
     Connections {
         target: launcher.library
         ignoreUnknownSignals: true
@@ -86,6 +94,18 @@ ColumnLayout {
     function normalized(value) {
         return String(value ?? "").trim().toLowerCase().replace(/ı/g, "i")
             .normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+    }
+
+    function withExtras(base, answer, found) {
+        if (presentation) return base
+        const first = answer ? [{ action: "copy", value: answer.copy, name: answer.text,
+            icon: ({ currency: "currency", unit: "ruler" })[answer.kind] ?? "calculator",
+            detail: (answer.kind === "currency" && rates?.day ? Language.text("Avrupa Merkez Bankası, %1").arg(rates.day) + " · " : "")
+                + Language.text("Enter sonucu kopyalar") }] : []
+        const known = new Set(base.map(entry => entry.path).filter(Boolean))
+        const listed = Array.from(found).filter(file => !known.has(file.path)).map(file => ({
+            action: "found", path: file.path, name: file.name, detail: file.detail, fileIcon: file.icon, folder: file.folder }))
+        return first.concat(onlyFiles ? base.filter(entry => entry.action === "file") : base, listed)
     }
 
     function buildResults(input) {
@@ -186,6 +206,15 @@ ColumnLayout {
         if (!selection || (presentation && selection.action))
             return
         switch (selection.action) {
+        case "copy":
+            panel.clips?.copy(selection.value)
+            panel.mode = ""
+            panel.flash("clipboard", Language.text("%1 kopyalandı").arg(selection.name), -1, "#a5edc5", 1800)
+            break
+        case "found":
+            if (files.open(selection.path, false)) panel.mode = ""
+            else panel.report(Language.text("Dosya açılamadı."))
+            break
         case "panel":
             panel.toggle(selection.mode, true)
             break
@@ -272,7 +301,7 @@ ColumnLayout {
         Layout.preferredHeight: 45
         leftPadding: 38
         rightPadding: 72
-        placeholderText: Language.text("Uygulama, profil, pencere, ses çıkışı veya 25 dk odak…")
+        placeholderText: Language.text("Uygulama, dosya, 12*8, 100 dolar kaç tl…")
         Accessible.name: Language.text("Uygulama veya komut ara")
         placeholderTextColor: launcher.panel.muted
         color: launcher.panel.ink
@@ -320,7 +349,10 @@ ColumnLayout {
                 pinnedTiles.itemAt(0)?.forceActiveFocus()
         }
         onAccepted: launcher.activate((launcher.page === "home" ? launcher.results : launcher.displayedResults)[0])
-        onTextChanged: appList.currentIndex = 0
+        onTextChanged: {
+            appList.currentIndex = 0
+            if (!launcher.presentation && Answers.needsRates(text)) launcher.rates?.need()
+        }
     }
 
     ShelfHint {
@@ -651,6 +683,16 @@ ColumnLayout {
                     Layout.preferredWidth: 30
                     Layout.preferredHeight: 30
                     onClicked: desktop.setLauncherPinned(result.modelData.id, !pinned)
+                }
+                PanelButton {
+                    visible: result.modelData.action === "found"
+                    text: Language.text("Klasörünü aç")
+                    symbol: "folder"
+                    iconOnly: true
+                    accent: launcher.panel.accent
+                    Layout.preferredWidth: 30
+                    Layout.preferredHeight: 30
+                    onClicked: if (launcher.files.open(result.modelData.path, true)) launcher.panel.mode = ""
                 }
                 PanelButton {
                     objectName: "launcherEditSite"

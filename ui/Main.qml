@@ -83,7 +83,10 @@ Window {
     property alias lowEffects: preferences.lowEffects
     property alias dockOnAllOutputs: preferences.dockOnAllOutputs
     readonly property bool lightAppearance: safeMode || lowEffects
-    readonly property bool motionDisabled: lightAppearance || reducedMotion
+    readonly property var game: typeof prizmaGame === "undefined" ? null : prizmaGame
+    readonly property bool gameMode: game?.active ?? false
+    readonly property bool motionDisabled: lightAppearance || reducedMotion || gameMode
+    readonly property var clips: typeof prizmaClips === "undefined" ? null : prizmaClips
     readonly property bool blurEnabled: !lightAppearance && (glassPreferences.blurBehind ?? 1) > 0
     onBlurEnabledChanged: Qt.callLater(refreshRegions)
     readonly property bool presentationMode: tools?.presentationMode ?? false
@@ -284,7 +287,7 @@ Window {
 
     // Over the desktop the whole rail is visible. Once a window reaches the top edge it retreats,
     // and only the island comes back, as a notch, when the pointer touches the middle of that edge.
-    readonly property bool covered: notchMode && Array.from(layouts?.coveredOutputs ?? []).includes(outputName)
+    readonly property bool covered: overlaid || notchMode && Array.from(layouts?.coveredOutputs ?? []).includes(outputName)
     readonly property bool wingsShown: !covered || (popover.opened && !popover.inIsland)
     property real wings: wingsShown ? 1 : 0
     Behavior on wings { NumberAnimation { duration: shell.motionDisabled ? 0 : 190; easing.type: Easing.OutCubic } }
@@ -312,7 +315,16 @@ Window {
     // Focus lost with the pointer elsewhere means the user clicked something else. While the pointer
     // is still here, it was the panel itself that opened a window, such as a file dialog.
     readonly property bool keyboardWanted: mode !== "" && !openedByPush
-    onKeyboardWantedChanged: desktop.setKeyboardWanted?.(keyboardWanted)
+    onKeyboardWantedChanged: {
+        desktop.setKeyboardWanted?.(keyboardWanted)
+        if (!keyboardWanted && active) focusReturn.restart()
+    }
+    Timer {
+        id: focusReturn
+        interval: 110
+        // By now a window opened from the page has taken the focus itself.
+        onTriggered: if (!shell.keyboardWanted && shell.active) shell.layouts.returnFocus?.()
+    }
     onActiveChanged: {
         if (active)
             desktop.shareKeyboard?.()
@@ -393,9 +405,10 @@ Window {
     }
     // Brief messages take over the island's header: volume, brightness, devices and finished work.
     property var flashed: null
-    function flash(symbol, text, value, tone, duration) {
-        if (presentationMode && !(value >= 0)) return
-        flashed = { symbol, text: text ?? "", value: value ?? -1, tone: tone ?? "" }
+    function flash(symbol, text, value, tone, duration, extra) {
+        // In a game only what the player just did, such as turning the volume, is worth the space.
+        if ((presentationMode || gameMode) && !(value >= 0)) return
+        flashed = Object.assign({ symbol, text: text ?? "", value: value ?? -1, tone: tone ?? "" }, extra ?? {})
         flashTimer.interval = duration ?? 2600
         flashTimer.restart()
     }
@@ -435,8 +448,13 @@ Window {
         function onFinished(job) {
             shell.flash(job.success ? "check" : "close", job.title + " · "
                 + (job.success ? Language.text("bitti") : Language.text("tamamlanamadı")), -1,
-                job.success ? "#a5edc5" : "#ffad9d", 5000)
+                job.success ? "#a5edc5" : "#ffad9d", 5000, { app: shell.jobApp(job) })
         }
+    }
+    function jobApp(job) {
+        return /^Blender/.test(job?.title ?? "") ? "blender" : /^Godot/.test(job?.title ?? "") ? "godot"
+            : (job?.id ?? "").startsWith("launcher:") ? job.id.split("/").pop().replace(/\.desktop$/, "")
+            : (job?.id ?? "").startsWith("job:") ? "org.kde.dolphin" : ""
     }
     readonly property string outputDevice: {
         const audio = studio?.audio ?? {}
@@ -445,7 +463,7 @@ Window {
     property string lastOutputDevice: ""
     onOutputDeviceChanged: {
         if (outputDevice && lastOutputDevice && outputDevice !== lastOutputDevice)
-            flash("volume", outputDevice, -1, "", 3200)
+            flash(/head|kulak|buds|airpod/i.test(outputDevice) ? "headphones" : "volume", outputDevice, -1, "", 3200)
         if (outputDevice) lastOutputDevice = outputDevice
     }
     property int batteryWarned: 101
@@ -491,10 +509,8 @@ Window {
     onApprovalIdChanged: {
         if (!approvalId) {
             if (mode === "approval") mode = ""
-        } else if (mode === "") {
-            // Opened like a push on the edge: the keyboard stays with whatever the user is typing in.
-            openedByPush = true
-            mode = "approval"
+        } else if (mode === "" && !gameMode) {
+            showApproval()
         }
     }
 
@@ -506,13 +522,36 @@ Window {
     }
     readonly property string track: mediaPlaying && session.media.title
         ? [session.media.title, session.media.artist].filter(Boolean).join(" · ") : ""
+    readonly property string mediaSource: ({ youtube: "YouTube", youtubemusic: "YouTube Music", twitch: "Twitch", soundcloud: "SoundCloud",
+        netflix: "Netflix" })[session.media?.brand] ?? desktop.windowApp?.("", session.media?.app ?? "")?.name ?? session.media?.player ?? ""
     property string lastTrack: ""
     onTrackChanged: {
         if (!track) return
         // The first track after a start is no news, and a visible music header needs no announcement.
         if (lastTrack && track !== lastTrack && (notched || !activityGlass.showsMusic))
-            flash("disc", track, -1, "", 3800)
+            flash("disc", track, -1, "", 3800, { brand: session.media.brand ?? "", app: session.media.app ?? "" })
         lastTrack = track
+    }
+
+    readonly property bool fullscreenHere: Array.from(layouts?.fullscreenOutputs ?? []).includes(outputName)
+    readonly property bool overlaid: fullscreenHere && !!flashed && flashed.value >= 0
+    onOverlaidChanged: { desktop.riseAboveFullscreen?.(overlaid); Qt.callLater(refreshRegions) }
+    Connections {
+        target: shell.game
+        ignoreUnknownSignals: true
+        function onEnded(since) {
+            const notices = (typeof prizmaDesktopFeed === "undefined" ? [] : Array.from(prizmaDesktopFeed.history)).filter(row => row.at >= since).length
+            const finished = Array.from(shell.promptNotifications?.history ?? []).filter(row => row.at >= since).length
+            const parts = [notices ? Language.text("%1 bildirim").arg(notices) : "", finished ? Language.text("%1 AI işi").arg(finished) : ""].filter(Boolean)
+            if (parts.length)
+                Qt.callLater(() => shell.flash("gamepad", Language.text("Oyundayken: ") + parts.join(" · "), -1, "#b9c8ff", 8000, { target: "history" }))
+            if (shell.approvalId && shell.mode === "") shell.showApproval()
+        }
+    }
+    function showApproval() {
+        // Opened like a push on the edge: the keyboard stays with whatever the user is typing in.
+        openedByPush = true
+        mode = "approval"
     }
 
     // A hidden island still announces what needs attention.
@@ -557,7 +596,7 @@ Window {
         : !presentationMode && mediaPlaying && session.media.title ? session.media.title : Qt.formatTime(clock, "HH:mm")
     readonly property var paneSizes: ({
         search: [508, 535], windows: [650, Math.min(430, 200 + Math.ceil(Math.max(1, openWindowCount) / 3) * 123)],
-        activity: [368, mediaProgress >= 0 ? 412 : 384], approval: [420, 268], controls: [396, 362],
+        activity: [368, mediaProgress >= 0 ? 412 : 384], approval: [420, 268], clipboard: [420, 430], controls: [396, 416],
         calendar: [336, 360], appearance: [438, 545], rules: [385, 274], profiles: [374, 314],
         sessions: [396, 370], widgets: [384, 283],
         sites: [414, 310], chat: [422, 395], studio: [440, 405], overview: [388, 382], tools: [425, 387], wallpapers: [422, 385],
@@ -793,6 +832,11 @@ Window {
     }
 
     function refreshRegions() {
+        if (overlaid) {
+            // Seen above the game, never in the way of it.
+            desktop.updateSurfaces([{ x: -20, y: -20, width: 1, height: 1, radius: 0, inputOnly: true }])
+            return
+        }
         const surfaces = !islandShown ? [] : wingsShown ? [appsGlass, activityGlass, systemGlass] : [activityGlass]
         for (const widget of [resourcesGlass, batteryGlass, tokenGlass, calendarGlass]) {
             if (wingsShown && widget.visible)
@@ -900,7 +944,7 @@ Window {
         property real reveal: opened ? 1 : 0
         readonly property bool hasNotchNavigation: ["overview", "activity", "sessions", "tools", "controls",
             "calendar", "wallpapers", "chat", "studio", "sites"].includes(displayMode)
-        readonly property bool inIsland: displayMode === "approval" || hasNotchNavigation && (shell.notchTabSelected
+        readonly property bool inIsland: ["approval", "clipboard"].includes(displayMode) || hasNotchNavigation && (shell.notchTabSelected
             || ["activity", "sessions", "overview", "tools", "wallpapers", "chat", "studio", "sites"].includes(displayMode))
         readonly property real pageWidth: Math.min((shell.paneSizes[displayMode]?.[0] ?? 0) + 44, shell.width - 16)
         readonly property real pageHeight: Math.min(shell.paneSizes[displayMode]?.[1] ?? 0,
@@ -989,6 +1033,7 @@ Window {
                 case "activity": return activityPane
                 case "controls": return controlsPane
                 case "approval": return approvalPane
+                case "clipboard": return clipboardPane
                 case "calendar": return calendarPane
                 case "appearance": return appearancePane
                 case "rules": return workspaceRulesPane
@@ -1008,13 +1053,14 @@ Window {
             }
             onLoaded: {
                 if (!shell.motionDisabled) showPane.restart()
-                if (shell.mode === "search" || shell.mode === "windows")
+                if (["search", "windows", "clipboard"].includes(shell.mode))
                     Qt.callLater(item.focusSearch)
             }
         }
         Component { id: launcherPane; LauncherPane { panel: shell } }
         Component { id: windowsPane; WindowsPane { panel: shell } }
         Component { id: activityPane; ActivityPane { panel: shell } }
+        Component { id: clipboardPane; ClipboardPane { panel: shell } }
         Component { id: approvalPane; ApprovalPane { panel: shell } }
         Component { id: controlsPane; ControlsPane { panel: shell } }
         Component { id: calendarPane; CalendarPane { panel: shell } }

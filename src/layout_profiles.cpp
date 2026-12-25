@@ -73,6 +73,7 @@ constexpr auto projectObserver = R"JS(
     // Outputs whose top edge, where the rail sits, is behind an ordinary window.
     const railHeight = 56;
     let covered = null;
+    let fullscreen = null;
     function survey() {
         const names = new Set();
         const activity = workspace.currentActivity;
@@ -94,6 +95,16 @@ constexpr auto projectObserver = R"JS(
                     names.add(String(output.name));
             }
         }
+        const filled = workspace.showingDesktop ? [] : workspace.windowList().filter(window => window.fullScreen && window.managed
+            && !window.minimized && !window.deleted && window.output && (!window.desktops.length
+                || window.desktops.some(entry => entry.id === workspace.currentDesktop.id)));
+        const front = filled.find(window => window === workspace.activeWindow);
+        const screens = JSON.stringify({ outputs: filled.map(window => String(window.output.name)).sort(),
+            app: front ? String(front.desktopFileName || front.resourceClass || "").split("/").pop().replace(/\.desktop$/i, "") : "" });
+        if (screens !== fullscreen) {
+            fullscreen = screens;
+            callDBus(request.service, "/Prizma/Layouts", "app.prizma.Layouts", "fullscreenWindows", request.token, screens);
+        }
         const next = JSON.stringify([...names].sort());
         if (next !== covered) {
             covered = next;
@@ -101,7 +112,7 @@ constexpr auto projectObserver = R"JS(
         }
     }
     function follow(window) {
-        for (const name of ["frameGeometryChanged", "minimizedChanged", "hiddenChanged", "desktopsChanged",
+        for (const name of ["frameGeometryChanged", "fullScreenChanged", "minimizedChanged", "hiddenChanged", "desktopsChanged",
                             "activitiesChanged", "outputChanged"]) {
             if (window[name] && window[name].connect)
                 window[name].connect(survey);
@@ -109,7 +120,7 @@ constexpr auto projectObserver = R"JS(
     }
     workspace.windowList().forEach(follow);
     workspace.windowAdded.connect(window => { follow(window); survey(); });
-    for (const name of ["windowRemoved", "currentDesktopChanged", "currentActivityChanged", "showingDesktopChanged",
+    for (const name of ["windowRemoved", "windowActivated", "currentDesktopChanged", "currentActivityChanged", "showingDesktopChanged",
                         "screensChanged"]) {
         if (workspace[name] && workspace[name].connect)
             workspace[name].connect(survey);
@@ -148,7 +159,8 @@ bool windowOperation(const QString &action)
         return true;
     }
     return action == u"list-windows" || action == u"focus-window" || action == u"switch-desktop"
-        || action == u"focus-konsole" || action == u"focus-application" || action == u"close-window";
+        || action == u"focus-konsole" || action == u"focus-application" || action == u"close-window"
+        || action == u"return-focus";
 }
 
 QString identifier()
@@ -1201,6 +1213,7 @@ void LayoutProfiles::stopProjectObserver()
     }
     setCoveredOutputs({});
     setPointerZone({});
+    setFullscreen({}, {});
     if (!m_projectWindow.isEmpty() || !m_foregroundProject.isEmpty()) {
         m_projectWindow = {};
         m_foregroundProject.clear();
@@ -1214,6 +1227,23 @@ void LayoutProfiles::setCoveredOutputs(const QStringList &outputs)
         m_coveredOutputs = outputs;
         Q_EMIT coveredOutputsChanged();
     }
+}
+
+void LayoutProfiles::setFullscreen(const QStringList &outputs, const QString &app)
+{
+    if (outputs != m_fullscreenOutputs || app != m_fullscreenApp) {
+        m_fullscreenOutputs = outputs;
+        m_fullscreenApp = app;
+        Q_EMIT fullscreenChanged();
+    }
+}
+
+void LayoutProfiles::fullscreenWindows(const QString &token, const QString &json)
+{
+    if (m_projectToken.isEmpty() || token != m_projectToken || !calledFromDBus() || message().service() != m_kwinOwner)
+        return;
+    const auto state = QJsonDocument::fromJson(json.toUtf8()).object();
+    setFullscreen(state.value("outputs").toVariant().toStringList(), state.value("app").toString());
 }
 
 void LayoutProfiles::setPointerZone(const QString &zone)
@@ -1350,6 +1380,13 @@ void LayoutProfiles::focusWindow(const QString &id, const QString &output)
                   {{QStringLiteral("target"), id}, {QStringLiteral("output"), output}});
         });
     }
+}
+
+void LayoutProfiles::returnFocus()
+{
+    const auto id = m_projectWindow.value("id").toString();
+    if (!id.isEmpty())
+        whenIdle([this, id] { start(QStringLiteral("return-focus"), {}, {}, {}, {{"target", id}}); });
 }
 
 void LayoutProfiles::closeWindow(const QString &id, const QString &output)
@@ -1634,7 +1671,7 @@ void LayoutProfiles::complete(const QString &token, const QString &json)
             Q_EMIT windowMenuChanged();
         }
         const bool success = result.value("success").toBool();
-        finish(success ? QString() : m_action == u"move-window" ? tr("Pencere taşınamadı.")
+        finish(success || m_action == u"return-focus" ? QString() : m_action == u"move-window" ? tr("Pencere taşınamadı.")
                        : m_action == u"focus-window-group" ? tr("Grup pencereleri açık ve görünür masaüstlerinde olmalı.")
                        : (m_action == u"focus-window" || m_action == u"focus-konsole" || m_action == u"focus-application") ? tr("Pencere öne getirilemedi.")
                        : m_action == u"close-window" ? tr("Pencere kapatılamadı.")
