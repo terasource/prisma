@@ -29,3 +29,8 @@ QString mediaTrackPath(const QVariant &id)
     static const QRegularExpression valid(QStringLiteral("^(?:/[A-Za-z0-9_]+)+$"));
     return valid.match(path).hasMatch() ? path : QString();
 }
+
+QString mediaLine(const QString &text)
+{
+    return text.left(1000).simplified().left(200);
+}

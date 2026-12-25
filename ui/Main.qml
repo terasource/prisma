@@ -420,7 +420,7 @@ Window {
     function flash(symbol, text, value, tone, duration, extra) {
         // In a game only what the player just did, such as turning the volume, is worth the space.
         if (!(value >= 0) && (presentationMode || gameMode && !extra?.urgent)) return
-        flashed = Object.assign({ symbol, text: text ?? "", value: value ?? -1, tone: tone ?? "" }, extra ?? {})
+        flashed = Object.assign({ symbol, text: String(text ?? "").replace(/\s+/g, " ").trim(), value: value ?? -1, tone: tone ?? "" }, extra ?? {})
         flashTimer.interval = duration ?? 2600
         flashTimer.restart()
     }

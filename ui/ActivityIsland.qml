@@ -220,6 +220,7 @@ PanelWidgetSurface {
                         textFormat: Text.PlainText
                         color: island.panel.ink
                         elide: Text.ElideRight
+                        maximumLineCount: 1
                         font { family: island.panel.typeface; pixelSize: 12; weight: Font.DemiBold }
                     }
 
@@ -274,6 +275,7 @@ PanelWidgetSurface {
                             text: island.panel.session.media?.title ?? ""
                             textFormat: Text.PlainText
                             elide: Text.ElideRight
+                            maximumLineCount: 1
                             color: island.panel.ink
                             font { family: island.panel.typeface; pixelSize: 11; weight: Font.DemiBold }
                         }
@@ -283,6 +285,7 @@ PanelWidgetSurface {
                             text: island.panel.session.media?.artist || island.panel.mediaSource
                             textFormat: Text.PlainText
                             elide: Text.ElideRight
+                            maximumLineCount: 1
                             color: island.panel.muted
                             font { family: island.panel.typeface; pixelSize: 9 }
                         }
@@ -331,6 +334,7 @@ PanelWidgetSurface {
                                 Layout.maximumWidth: Math.floor(parent.width * (project.visible ? 0.64 : 1))
                                 text: island.prompt?.source ?? ""
                                 elide: Text.ElideRight
+                                maximumLineCount: 1
                                 color: island.panel.ink
                                 font { family: island.panel.typeface; pixelSize: 11; weight: Font.DemiBold }
                             }
@@ -349,6 +353,7 @@ PanelWidgetSurface {
                                 text: island.prompt?.project || island.prompt?.model || ""
                                 textFormat: Text.PlainText
                                 elide: Text.ElideRight
+                                maximumLineCount: 1
                                 color: "#bdbbc8"
                                 font { family: island.panel.typeface; pixelSize: 10 }
                             }
@@ -389,6 +394,7 @@ PanelWidgetSurface {
                                 text: island.stateText
                                 color: island.signalColor
                                 elide: Text.ElideRight
+                                maximumLineCount: 1
                                 font { family: island.panel.typeface; pixelSize: 10; weight: Font.Medium }
                             }
                         }
@@ -528,6 +534,7 @@ PanelWidgetSurface {
                 text: flashRow.shown.text
                 textFormat: Text.PlainText
                 elide: Text.ElideRight
+                maximumLineCount: 1
                 color: island.panel.ink
                 font { family: island.panel.typeface; pixelSize: 12; weight: Font.DemiBold }
             }
@@ -567,6 +574,7 @@ PanelWidgetSurface {
         RowLayout {
             id: trackCard
             objectName: "islandTrackCard"
+            clip: true
             readonly property var media: island.panel.session.media ?? ({})
             anchors.fill: parent
             anchors.leftMargin: 10
@@ -612,9 +620,11 @@ PanelWidgetSurface {
                 spacing: 2
                 Text {
                     Layout.fillWidth: true
+                    objectName: "islandCardTitle"
                     text: trackCard.media.title ?? ""
                     textFormat: Text.PlainText
                     elide: Text.ElideRight
+                    maximumLineCount: 1
                     color: island.panel.ink
                     font { family: island.panel.typeface; pixelSize: 13; weight: Font.DemiBold }
                 }
@@ -624,6 +634,7 @@ PanelWidgetSurface {
                     text: trackCard.media.artist || island.panel.mediaSource
                     textFormat: Text.PlainText
                     elide: Text.ElideRight
+                    maximumLineCount: 1
                     color: island.panel.muted
                     font { family: island.panel.typeface; pixelSize: 11 }
                 }

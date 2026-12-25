@@ -353,6 +353,7 @@ Window {
         }
     }
     component ReadingText: Text {
+        maximumLineCount: 1
         color: "#f5f3f1"
         textFormat: Text.PlainText
         elide: Text.ElideRight

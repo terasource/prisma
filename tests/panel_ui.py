@@ -1379,6 +1379,17 @@ class PanelTest(unittest.TestCase):
         self.assertEqual(self.window.property("mode"), "activity")
         self.assertIsNone(self.window.property("flashed"))
 
+    def test_a_whole_post_as_title_stays_inside_the_card(self):
+        self.session.play(title="ilk satır oldukça uzun bir başlık " * 4 + "\nikinci satır da uzun " * 4, artist="Biri\nBaşkası",
+                          duration=19000, position=3000, playable=True)
+        QTest.qWait(450)
+        card = self.find_item("islandTrackCard")
+        title = self.find_item("islandCardTitle")
+        self.assertTrue(card.isVisible())
+        self.assertLess(title.property("contentWidth"), title.width() + 1)
+        self.assertLess(title.property("contentHeight"), 24)
+        self.assertNotIn("\n", self.window.property("flashed").toVariant()["text"])
+
     def test_small_island_seeks_and_an_open_page_hides_the_line(self):
         self.session.play(duration=200000, position=50000, canSeek=True, playing=True)
         QTest.qWait(350)

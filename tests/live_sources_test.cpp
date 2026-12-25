@@ -110,6 +110,7 @@ int main(int argc, char *argv[])
     gray.fill(QColor(90, 90, 90));
     check(!CoverArt::vividTone(gray).isValid(), "a grey cover has no tone");
 
+    check(mediaLine(QStringLiteral(" bir\n\niki\tüç ")) == QStringLiteral("bir iki üç") && mediaLine(QString(5000, u'a')).size() == 200, "a post used as a title becomes one line");
     check(mediaTrackPath(QStringLiteral("/com/spotify/track/2RMyIcHiOcNMLGTjHwkQH2")).endsWith("QH2")
           && mediaTrackPath(QVariant::fromValue(QDBusObjectPath("/org/kde/a/1"))) == u"/org/kde/a/1"
           && mediaTrackPath(QStringLiteral("spotify:track:1")).isEmpty() && mediaTrackPath({}).isEmpty(), "tracks named by text or path can be seeked");
