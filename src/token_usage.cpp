@@ -52,8 +52,21 @@ QString attributionDirectory(const QString &path)
     return !path.isEmpty() && QDir::isAbsolutePath(path) ? QDir::cleanPath(path) : QString();
 }
 
+// Logs that name different places for one message leave it without a place, whichever is read first.
+void agree(QHash<QString, QString> &values, const QString &id, const QString &value)
+{
+    const auto known = values.find(id);
+    if (known == values.end())
+        values.insert(id, value);
+    else if (known.value() != value)
+        known.value().clear();
+}
+
 LocalTokenReport localUsage(const QDateTime &start)
 {
+    // Kept between runs; only one runs at a time.
+    static QHash<QString, LoggedUsage> logs;
+    QSet<QString> seen;
     const QDir codex(toolHome("CODEX_HOME", QStringLiteral(".codex")));
     QMap<QString, TokenCounts> codexProviders;
     QMap<QString, TokenCounts> projectTotals;
@@ -77,8 +90,11 @@ LocalTokenReport localUsage(const QDateTime &start)
             entry.remaining.add(counts);
     };
     QSet<QString> sessions;
-    const auto addCodex = [&codexProviders, &projectTotals, &addSession, &sessions, &start](QFile &file) {
-        const auto usage = readCodexUsage(file, start);
+    const auto addCodex = [&codexProviders, &projectTotals, &addSession, &sessions, &seen, &start](QFile &file) {
+        seen.insert(file.fileName());
+        auto &known = logs[file.fileName()];
+        followCodexLog(file, start, known);
+        const auto &usage = known.codex;
         if (!usage.sessionId.isEmpty()) {
             if (sessions.contains(usage.sessionId))
                 return;
@@ -98,14 +114,23 @@ LocalTokenReport localUsage(const QDateTime &start)
     QHash<QString, QString> claudePaths;
     QHash<QString, QString> claudeSessions;
     const QDir claude(toolHome("CLAUDE_CONFIG_DIR", QStringLiteral(".claude")));
-    readChangedLogs(claude.filePath(QStringLiteral("projects")), start, [&claudeMessages, &claudePaths, &claudeSessions, &start](QFile &file) {
-        const auto messages = readClaudeUsage(file, start, &claudePaths, &claudeSessions);
+    readChangedLogs(claude.filePath(QStringLiteral("projects")), start, [&claudeMessages, &claudePaths, &claudeSessions, &seen, &start](QFile &file) {
+        seen.insert(file.fileName());
+        auto &known = logs[file.fileName()];
+        followClaudeLog(file, start, known);
+        const auto &messages = known.messages;
+        for (auto it = known.directories.cbegin(); it != known.directories.cend(); ++it)
+            agree(claudePaths, it.key(), it.value());
+        for (auto it = known.sessions.cbegin(); it != known.sessions.cend(); ++it)
+            agree(claudeSessions, it.key(), it.value());
         for (auto it = messages.cbegin(); it != messages.cend(); ++it) {
             auto &counts = claudeMessages[it.key()];
             counts.input = qMax(counts.input, it.value().input);
             counts.output = qMax(counts.output, it.value().output);
         }
     });
+
+    logs.removeIf([&seen](auto log) { return !seen.contains(log.key()); });
 
     QVariantList rows;
     for (auto it = codexProviders.cbegin(); it != codexProviders.cend(); ++it) {

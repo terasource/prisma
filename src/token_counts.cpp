@@ -146,6 +146,59 @@ QHash<QString, TokenCounts> readClaudeUsage(QIODevice &file, const QDateTime &st
     return messages;
 }
 
+namespace {
+// False when the file is as it was. A new day or a rewritten file starts over.
+bool logChanged(QFile &file, const QDateTime &start, LoggedUsage &known)
+{
+    const auto modified = file.fileTime(QFileDevice::FileModificationTime);
+    const auto size = file.size();
+    if (known.start != start || size < known.size)
+        known = {};
+    else if (known.size == size && known.modified == modified)
+        return false;
+    known.start = start;
+    known.modified = modified;
+    known.size = size;
+    return true;
+}
+
+// Where the last complete line ends; a line still being written is read again next time.
+qint64 completeEnd(QFile &file, qint64 from, qint64 to)
+{
+    constexpr qint64 block = 65536;
+    while (to > from) {
+        const auto begin = qMax(from, to - block);
+        file.seek(begin);
+        const auto index = file.read(to - begin).lastIndexOf('\n');
+        if (index >= 0)
+            return begin + index + 1;
+        to = begin;
+    }
+    return from;
+}
+}
+
+void followClaudeLog(QFile &file, const QDateTime &start, LoggedUsage &known)
+{
+    if (!logChanged(file, start, known))
+        return;
+    const auto end = completeEnd(file, known.offset, known.size);
+    file.seek(known.offset);
+    const auto added = readClaudeUsage(file, start, &known.directories, &known.sessions);
+    known.offset = end;
+    for (auto it = added.cbegin(); it != added.cend(); ++it) {
+        auto &counts = known.messages[it.key()];
+        counts.input = qMax(counts.input, it.value().input);
+        counts.output = qMax(counts.output, it.value().output);
+    }
+}
+
+void followCodexLog(QFile &file, const QDateTime &start, LoggedUsage &known)
+{
+    if (logChanged(file, start, known))
+        known.codex = readCodexUsage(file, start);
+}
+
 UsagePage parseUsagePage(UsageProvider provider, const QJsonObject &report)
 {
     UsagePage page;

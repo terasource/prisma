@@ -3,6 +3,7 @@
 #include <QBuffer>
 #include <QDateTime>
 #include <QJsonDocument>
+#include <QTemporaryFile>
 
 #include <cstdio>
 
@@ -79,6 +80,39 @@ int main()
     corruptCodexFile.open(QIODevice::ReadOnly);
     if (!expect(readCodexUsage(corruptCodexFile, midnight).counts, 40, 20, "Oversized Codex baseline reset"))
         return 1;
+
+    // A growing log is followed from where it was left, also when a line was only half written.
+    {
+        const auto line = [](const char *id, int input) {
+            return QByteArray(R"JSON({"type":"assistant","timestamp":"2026-12-10T21:06:00Z","cwd":"/p","message":{"id":")JSON") + id
+                + R"JSON(","usage":{"input_tokens":)JSON" + QByteArray::number(input) + R"JSON(,"output_tokens":1}}})JSON" + '\n';
+        };
+        QTemporaryFile log;
+        LoggedUsage known;
+        const auto append = [&](const QByteArray &text) {
+            log.seek(log.size());
+            log.write(text);
+            log.flush();
+            QFile file(log.fileName());
+            file.open(QIODevice::ReadOnly);
+            followClaudeLog(file, midnight, known);
+        };
+        if (!log.open())
+            return 1;
+        const auto second = line("b", 7);
+        append(line("a", 5) + second.left(40));
+        if (known.messages.size() != 1 || known.offset != line("a", 5).size())
+            return 1;
+        append(second.mid(40));
+        append(line("a", 9));
+        if (known.messages.size() != 2 || !expect(known.messages.value("a"), 9, 1, "Followed log")
+            || !expect(known.messages.value("b"), 7, 1, "Completed line") || known.directories.value("b") != u"/p")
+            return 1;
+        log.resize(0);
+        append(line("c", 2));
+        if (known.messages.size() != 1 || !known.messages.contains("c"))
+            return 1;
+    }
 
     const auto openai = parseUsagePage(UsageProvider::OpenAI, object(R"JSON({
 "data":[{"results":[{"input_tokens":100,"input_cached_tokens":40,"output_tokens":22}]}],
