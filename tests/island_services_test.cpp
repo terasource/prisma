@@ -1,6 +1,7 @@
 #include "device_studio.h"
 #include "island_chat.h"
 #include "planner.h"
+#include "day_log.h"
 
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -42,6 +43,67 @@ private Q_SLOTS:
         QVERIFY(reopened.removeEvent(event.value("id").toString()));
         QVERIFY(reopened.removeTask(id));
         QVERIFY(reopened.events().isEmpty() && reopened.tasks().isEmpty());
+    }
+
+    void meetingLinksAreWebAddressesOnly()
+    {
+        QCOMPARE(Planner::webLink(" meet.google.com/abc-defg-hij "), "https://meet.google.com/abc-defg-hij");
+        QCOMPARE(Planner::webLink("https://zoom.us/j/1?pwd=x"), "https://zoom.us/j/1?pwd=x");
+        for (const auto *bad : {"", "file:///etc/passwd", "javascript:alert(1)", "https://zoom.us@evil.example/", "iki kelime.com", "localhost"})
+            QVERIFY2(Planner::webLink(bad).isEmpty(), bad);
+        Planner planner;
+        QVERIFY(!planner.addEvent("2026-12-24", "11:15", "Toplantı", "file:///etc/passwd"));
+        QVERIFY(planner.events().isEmpty());
+        QVERIFY(planner.addEvent("2026-12-24", "11:15", "Toplantı", "meet.google.com/abc"));
+        const auto event = planner.events().first().toMap();
+        QCOMPARE(event.value("link").toString(), "https://meet.google.com/abc");
+        QVERIFY(planner.removeEvent(event.value("id").toString()));
+        QVERIFY(!planner.joinEvent(event.value("id").toString()));
+    }
+
+    void dayLogCountsOnlyTimeAtTheScreen()
+    {
+        QDateTime now(QDate(2026, 12, 25), QTime(23, 30));
+        const auto file = settings.filePath("day/day.json");
+        const auto clock = [&now] { return now; };
+        const auto later = [&now](DayLog &log, int seconds) { now = now.addSecs(seconds); log.refresh(); };
+        {
+            DayLog log(file, true, nullptr, clock);
+            later(log, 60); // Nothing in front.
+            QCOMPARE(log.seconds(), 0);
+            log.setForeground("org.kde.kate", "/home/x/Prizma");
+            later(log, 60);
+            log.setForeground("org.kde.konsole", "/home/x/Prizma");
+            later(log, 60);
+            log.setForeground("firefox", {});
+            later(log, 30);
+            QCOMPARE(log.entries().size(), 2);
+            const auto first = log.entries().first().toMap();
+            QCOMPARE(first.value("name").toString(), "Prizma");
+            QCOMPARE(first.value("seconds").toInt(), 120);
+            log.setIdle(true);
+            later(log, 60);
+            log.setLocked(true);
+            log.setIdle(false);
+            later(log, 60);
+            log.setLocked(false);
+            later(log, 3600 / 12); // Asleep: longer than two ticks.
+            QCOMPARE(log.seconds(), 150);
+            log.setEnabled(false);
+            later(log, 60);
+            QCOMPARE(log.seconds(), 150);
+        }
+        now = QDateTime(QDate(2026, 12, 25), QTime(23, 59, 30));
+        DayLog log(file, true, nullptr, clock);
+        QCOMPARE(log.seconds(), 150);
+        QCOMPARE(QFile::permissions(file) & (QFile::ReadGroup | QFile::ReadOther), QFile::Permissions());
+        log.setForeground("firefox", {});
+        later(log, 60); // Past midnight only the new day's part counts.
+        QCOMPARE(log.seconds(), 30);
+        log.clear();
+        QVERIFY(log.entries().isEmpty());
+        DayLog reopened(file, true, nullptr, clock);
+        QCOMPARE(reopened.seconds(), 0);
     }
 
     void localChatRoundTrip()

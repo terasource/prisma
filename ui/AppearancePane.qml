@@ -172,6 +172,89 @@ ColumnLayout {
                         }
                     }
                 }
+                ColumnLayout {
+                    visible: !appearance.trial
+                    enabled: !appearance.panel.safeMode
+                    Layout.fillWidth: true
+                    spacing: 6
+                    RowLayout {
+                        Layout.fillWidth: true
+                        Text {
+                            Layout.fillWidth: true
+                            text: Language.text("Temalar")
+                            color: appearance.panel.ink
+                            font { family: appearance.panel.typeface; pixelSize: 12; weight: Font.DemiBold }
+                        }
+                        PanelButton {
+                            objectName: "themeUndo"
+                            visible: !!appearance.panel.lookBefore
+                            Layout.preferredHeight: 24
+                            text: Language.text("Önceki görünüme dön")
+                            accent: appearance.panel.accent
+                            onClicked: appearance.panel.applyTheme(appearance.panel.lookBefore, true)
+                        }
+                    }
+                    Flow {
+                        Layout.fillWidth: true
+                        spacing: 6
+                        Repeater {
+                            model: appearance.panel.builtInThemes.concat(appearance.panel.ownThemes)
+                            Row {
+                                id: themeChip
+                                required property var modelData
+                                required property int index
+                                readonly property bool own: index >= appearance.panel.builtInThemes.length
+                                spacing: 1
+                                PanelButton {
+                                    objectName: "themeChoice" + themeChip.index
+                                    height: 28
+                                    text: themeChip.modelData.name
+                                    symbol: "appearance"
+                                    iconSize: 13
+                                    iconInk: appearance.panel.presets.find(entry => entry.id === themeChip.modelData.preset)?.tint ?? appearance.panel.ink
+                                    accent: appearance.panel.accent
+                                    selected: appearance.panel.wearsTheme(themeChip.modelData)
+                                    onClicked: if (!selected) appearance.panel.applyTheme(themeChip.modelData)
+                                }
+                                PanelButton {
+                                    objectName: "themeRemove" + themeChip.index
+                                    visible: themeChip.own
+                                    width: 24; height: 28
+                                    text: Language.text("Temayı sil")
+                                    symbol: "close"
+                                    iconSize: 11
+                                    iconOnly: true
+                                    accent: appearance.panel.accent
+                                    onClicked: appearance.panel.removeTheme(themeChip.modelData.name)
+                                }
+                            }
+                        }
+                    }
+                    RowLayout {
+                        Layout.fillWidth: true
+                        PanelTextField {
+                            id: themeName
+                            objectName: "themeName"
+                            Layout.fillWidth: true
+                            Layout.preferredHeight: 30
+                            maximumLength: 24
+                            placeholderText: Language.text("Şimdiki görünüme ad ver")
+                            Accessible.name: placeholderText
+                            onAccepted: saveTheme.click()
+                        }
+                        PanelButton {
+                            id: saveTheme
+                            objectName: "themeSave"
+                            Layout.preferredHeight: 30
+                            text: Language.text("Kaydet")
+                            symbol: "plus"
+                            iconSize: 13
+                            enabled: themeName.text.trim() !== ""
+                            accent: appearance.panel.accent
+                            onClicked: { appearance.panel.saveTheme(themeName.text); themeName.clear() }
+                        }
+                    }
+                }
                 RowLayout {
                     visible: !!appearance.trial
                     Layout.fillWidth: true

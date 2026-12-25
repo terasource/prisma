@@ -57,6 +57,8 @@ public:
     QVariantList profiles() const;
     QVariantMap windowMenu() const { return m_windowMenu; }
     QString windowStatus() const { return m_windowStatus; }
+    // The project the front window itself belongs to; empty in a browser, a game and the like.
+    QString foregroundProject() const;
     QVariantMap projectContext() const { return m_projectContext; }
     QVariantMap projectSuggestion() const { return m_projectSuggestion; }
     bool focusKonsole(uint pid, const QString &title);
@@ -103,6 +105,7 @@ public:
     Q_INVOKABLE void switchDesktop(const QString &id, const QString &output);
 
 Q_SIGNALS:
+    void foregroundChanged();
     void activeProfileChanged();
     void maximizedOutputChanged();
     void coveredOutputsChanged();
@@ -210,6 +213,7 @@ private:
     QString m_preparedMappingProfile;
     int m_retryRow = -1;
     QString m_foregroundProject;
+    bool m_projectInFront = false;
     QString m_promptProject;
     QString m_projectToken;
     QTimer m_promptExpiry;

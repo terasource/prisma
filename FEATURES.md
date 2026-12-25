@@ -249,3 +249,9 @@ Temiz derlemede 11 CTest, 28 JavaScript, 43 Qt arayüz ve 6 Python testi (88 top
 - **Oyun modu:** Öndeki tam ekran pencere oyunsa (Steam, Wine ya da `Game` kategorisi) kendiliğinden açılır; Plasma bildirimleri bekletilir, animasyonlar durur, izin soruları oyundan sonraya kalır ve çıkınca özet gösterilir. Ses göstergesi tam ekranın üstünde, tıklamaları engellemeden çıkar.
 - **İkonlar:** Medya kaynağı oynatıcının masaüstü kaydından, tarayıcıda çalan sayfanın adresinden bulunur. İşler, mikrofon ve bildirimler de uygulamanın kendi ikonunu kullanır.
 - Bir sayfa kapanınca klavye, hâlâ görünen önceki pencereye döner.
+
+## Gün özeti, hatırlatma, temalar: 25 Aralık
+
+- **Gün özeti:** Bugün → Gün özeti, öndeki pencerenin projesine ya da uygulamasına göre süreleri ve günün AI token sayısını gösterir. Beş dakika dokunulmayınca (`KIdleTime`), ekran kilitliyken ve uykuda sayılmaz. Yalnız proje/uygulama adı ve süre, `~/.local/share/Prizma/Prizma/day.json` içinde, bugün için tutulur; pencere başlığı yazılmaz. Sayfadaki anahtar kapatır. AI uygulamalarında (T3 Code, Claude, Codex) proje, son oturumun projesidir; bu bir tahmindir.
+- **Etkinlik hatırlatma:** Etkinliğe isteğe bağlı toplantı bağlantısı eklenir (yalnız http/https). Ada beş dakika kala ve başlarken on beş saniye gösterir; tıklamak bağlantıyı ya da takvimi açar. Tam ekranda ve oyunda da görünür, orada tıklamaları engellemez. Sunum modunda bekler. Yalnız Prizma’nın kendi takvimi okunur.
+- **Temalar:** Ayarlar → Işık ve renk. Beş hazır tema vardır; o anki görünüm adıyla kaydedilir (en çok on iki). Tema giyilince önceki görünüme tek tıkla dönülür.

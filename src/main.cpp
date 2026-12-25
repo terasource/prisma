@@ -27,6 +27,7 @@
 #include "file_search.h"
 #include "exchange_rates.h"
 #include "game_mode.h"
+#include "day_log.h"
 
 #include <sessionmanagement.h>
 #include <QDBusConnection>
@@ -36,6 +37,7 @@
 #include <QDBusServiceWatcher>
 #include <QPalette>
 #include <QQuickStyle>
+#include <KIdleTime>
 #include <KGlobalAccel>
 #include <KWaylandExtras>
 #include <KSignalHandler>
@@ -1024,6 +1026,24 @@ int main(int argc, char *argv[])
     ExchangeRates rates(desktopSession && !liveProbe);
     GameMode game(desktopSession && !liveProbe);
     QObject::connect(&profiles, &LayoutProfiles::fullscreenChanged, &game, [&] { game.setFullscreenApp(profiles.fullscreenApp()); });
+    const bool logging = desktopSession && !liveProbe;
+    DayLog day(logging ? QDir(QStandardPaths::writableLocation(QStandardPaths::AppDataLocation)).filePath(QStringLiteral("day.json")) : QString(),
+               QSettings().value("panel/dayLog", true).toBool());
+    QObject::connect(&day, &DayLog::enabledChanged, &day, [](bool enabled) { QSettings().setValue("panel/dayLog", enabled); });
+    QObject::connect(&profiles, &LayoutProfiles::foregroundChanged, &day,
+                     [&] { day.setForeground(profiles.foregroundApp(), profiles.foregroundProject()); });
+    if (logging) {
+        // Five minutes without a key or the pointer; a playing video keeps the computer awake and still counts.
+        auto *idle = KIdleTime::instance();
+        idle->addIdleTimeout(std::chrono::minutes(5));
+        QObject::connect(idle, &KIdleTime::timeoutReached, &day, [&day, idle] {
+            day.setIdle(true);
+            idle->catchNextResumeEvent();
+        });
+        QObject::connect(idle, &KIdleTime::resumingFromIdle, &day, [&day] { day.setIdle(false); });
+        QDBusConnection::sessionBus().connect(QStringLiteral("org.freedesktop.ScreenSaver"), QStringLiteral("/ScreenSaver"),
+            QStringLiteral("org.freedesktop.ScreenSaver"), QStringLiteral("ActiveChanged"), &day, SLOT(setLocked(bool)));
+    }
     QObject::connect(&tokens, &TokenUsage::activityChanged, &profiles, [&] {
         profiles.setPromptActivities(tokens.activities());
     });
@@ -1040,6 +1060,7 @@ int main(int argc, char *argv[])
     engine.rootContext()->setContextProperty("prizmaFiles", &files);
     engine.rootContext()->setContextProperty("prizmaRates", &rates);
     engine.rootContext()->setContextProperty("prizmaGame", &game);
+    engine.rootContext()->setContextProperty("prizmaDay", &day);
     engine.rootContext()->setContextProperty("prizmaApprovals", &approvals);
     engine.rootContext()->setContextProperty(QStringLiteral("prizmaChat"), &chat);
     engine.rootContext()->setContextProperty(QStringLiteral("desktop"), &desktop);

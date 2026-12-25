@@ -42,7 +42,7 @@ PanelWidgetSurface {
         + (limitUsed >= 70 ? " · " + Language.text("limit %%1").arg(limitUsed) : "")
         + (otherActive > 0 ? " · " + otherActive + (multipleApprovals ? Language.text(" oturum daha") : Language.text(" iş sürüyor")) : "") : ""
     readonly property real preferredWidth: flashed ? (flashed.value >= 0 && !flashed.text ? 210
-            : Math.max(190, Math.min(330, flashText.implicitWidth + (flashed.value >= 0 ? 150 : 54))))
+            : Math.max(190, Math.min(330, flashText.implicitWidth + (flashed.value >= 0 ? 150 : 54) + (flashAction.visible ? flashAction.width + 8 : 0))))
         : contentWidth + (micButton.visible ? 27 : 0)
     readonly property real contentWidth: showsPrompt
         ? (panel.narrow ? 218 : panel.width < 880 ? 248 : 288) + (otherActive > 0 ? 28 : 0)
@@ -92,6 +92,14 @@ PanelWidgetSurface {
     Behavior on signalColor { ColorAnimation { duration: island.panel.motionDisabled ? 0 : 180 } }
 
     function activate() {
+        if (panel.flashed?.target === "event") {
+            const id = panel.flashed.event
+            const joins = !!panel.flashed.action
+            panel.flashed = null
+            if (joins) panel.joinEvent(id)
+            else if (panel.mode !== "calendar") panel.toggle("calendar", true)
+            return
+        }
         if (panel.flashed?.target === "history") {
             panel.flashed = null
             panel.sessionHistory = true
@@ -510,6 +518,22 @@ PanelWidgetSurface {
                 elide: Text.ElideRight
                 color: island.panel.ink
                 font { family: island.panel.typeface; pixelSize: 12; weight: Font.DemiBold }
+            }
+            Rectangle {
+                id: flashAction
+                visible: !!flashRow.shown.action && !island.panel.overlaid
+                implicitWidth: flashActionText.implicitWidth + 18
+                implicitHeight: 20
+                radius: 10
+                color: flashRow.shown.tone || island.panel.accent
+                Text {
+                    id: flashActionText
+                    objectName: "islandFlashAction"
+                    anchors.centerIn: parent
+                    text: flashRow.shown.action ?? ""
+                    color: "#1a1a20"
+                    font { family: island.panel.typeface; pixelSize: 11; weight: Font.Bold }
+                }
             }
             GlowBar {
                 Layout.fillWidth: true

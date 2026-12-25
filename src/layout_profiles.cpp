@@ -1325,6 +1325,10 @@ void LayoutProfiles::updateProject()
             current = *candidates.cbegin();
         }
     }
+    // An assistant's window has no folder of its own: the project of its latest session is what is worked on.
+    static const QRegularExpression assistants(QStringLiteral("^(?:com\\.t3tools\\.T3Code|t3code|com\\.anthropic\\.Claude|app\\.openai\\.codex|codex)$"),
+        QRegularExpression::CaseInsensitiveOption);
+    m_projectInFront = !current.isEmpty() || assistants.match(m_projectWindow.value("app").toString()).hasMatch();
     if (current.isEmpty()) {
         current = m_promptProject;
     }
@@ -1363,6 +1367,12 @@ void LayoutProfiles::updateProject()
         m_projectSuggestion = suggestion;
         Q_EMIT projectChanged();
     }
+    Q_EMIT foregroundChanged();
+}
+
+QString LayoutProfiles::foregroundProject() const
+{
+    return m_projectInFront ? m_projectContext.value("path").toString() : QString();
 }
 
 void LayoutProfiles::refreshWindows(const QString &output)

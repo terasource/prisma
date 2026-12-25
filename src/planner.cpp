@@ -3,6 +3,7 @@
 #include <QDateTime>
 #include <QDesktopServices>
 #include <QDir>
+#include <QRegularExpression>
 #include <QSaveFile>
 #include <QStandardPaths>
 #include <QUrl>
@@ -23,6 +24,8 @@ bool validId(const QString &id)
     return !QUuid(id).isNull() && QUuid(id).toString(QUuid::WithoutBraces) == id;
 }
 
+QByteArray foldedLine(const QByteArray &line);
+
 QByteArray summaryLine(QString title)
 {
     title.replace(u'\\', QStringLiteral("\\\\"));
@@ -31,7 +34,11 @@ QByteArray summaryLine(QString title)
     title.replace(u'\n', QStringLiteral("\\n"));
     title.replace(u',', QStringLiteral("\\,"));
     title.replace(u';', QStringLiteral("\\;"));
-    const QByteArray line = "SUMMARY:" + title.toUtf8();
+    return foldedLine("SUMMARY:" + title.toUtf8());
+}
+
+QByteArray foldedLine(const QByteArray &line)
+{
     QByteArray folded;
     int column = 0;
     for (qsizetype i = 0; i < line.size();) {
@@ -147,14 +154,20 @@ bool Planner::removeTask(const QString &id)
     return true;
 }
 
-bool Planner::addEvent(const QString &date, const QString &time, const QString &title)
+bool Planner::addEvent(const QString &date, const QString &time, const QString &title, const QString &link)
 {
     const QDate day = QDate::fromString(date, Qt::ISODate);
     const QTime start = QTime::fromString(time, "HH:mm");
     if (!day.isValid() || day.toString(Qt::ISODate) != date || !start.isValid()
         || start.toString("HH:mm") != time || title.trimmed().isEmpty())
         return false;
-    if (!save(eventGroup, {{"id", newId()}, {"date", date}, {"time", time}, {"title", title.trimmed()}}))
+    const auto address = webLink(link);
+    if (address.isEmpty() && !link.trimmed().isEmpty())
+        return false;
+    QVariantMap record{{"id", newId()}, {"date", date}, {"time", time}, {"title", title.trimmed()}};
+    if (!address.isEmpty())
+        record.insert("link", address);
+    if (!save(eventGroup, record))
         return false;
     Q_EMIT eventsChanged();
     return true;
@@ -166,6 +179,26 @@ bool Planner::removeEvent(const QString &id)
         return false;
     Q_EMIT eventsChanged();
     return true;
+}
+
+QString Planner::webLink(const QString &text)
+{
+    const auto typed = text.trimmed();
+    if (typed.isEmpty() || typed.size() > 2000 || typed.contains(QRegularExpression(QStringLiteral("\\s"))))
+        return {};
+    const QUrl url(typed.contains(QStringLiteral("://")) ? typed : QStringLiteral("https://") + typed, QUrl::StrictMode);
+    const bool web = url.scheme() == u"https" || url.scheme() == u"http";
+    // A name in front of @ would hide which site the address really leads to.
+    return url.isValid() && web && url.host().contains(u'.') && url.userInfo().isEmpty()
+        ? QString::fromLatin1(url.toEncoded()) : QString();
+}
+
+bool Planner::joinEvent(const QString &id) const
+{
+    if (!validId(id))
+        return false;
+    const auto link = webLink(m_settings.value(eventGroup + id).toMap().value("link").toString());
+    return !link.isEmpty() && QDesktopServices::openUrl(QUrl(link));
 }
 
 bool Planner::openInCalendar(const QString &id) const
@@ -189,6 +222,7 @@ bool Planner::openInCalendar(const QString &id) const
         "BEGIN:VEVENT\r\nUID:" + id.toLatin1() + "@prizma\r\nDTSTAMP:"
         + QDateTime::currentDateTimeUtc().toString("yyyyMMdd'T'HHmmss'Z'").toLatin1()
         + "\r\nDTSTART:" + start + "\r\n" + summaryLine(event.value("title").toString())
+        + (event.contains("link") ? foldedLine("URL:" + event.value("link").toString().toLatin1()) : QByteArray())
         + "END:VEVENT\r\nEND:VCALENDAR\r\n";
     return file.open(QIODevice::WriteOnly) && file.write(data) == data.size() && file.commit()
         && QDesktopServices::openUrl(QUrl::fromLocalFile(path));

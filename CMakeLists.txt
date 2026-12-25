@@ -10,6 +10,7 @@ find_package(KF6GlobalAccel REQUIRED)
 find_package(KF6Config REQUIRED)
 find_package(KF6TextEditor REQUIRED)
 find_package(KF6CoreAddons REQUIRED)
+find_package(KF6IdleTime REQUIRED)
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(GIO REQUIRED IMPORTED_TARGET gio-unix-2.0)
 pkg_check_modules(WAYLAND_CLIENT REQUIRED IMPORTED_TARGET wayland-client)
@@ -43,6 +44,7 @@ qt_add_executable(prizma-preview
     src/file_search.cpp src/file_search.h
     src/exchange_rates.cpp src/exchange_rates.h
     src/game_mode.cpp src/game_mode.h
+    src/day_log.cpp src/day_log.h
     src/media_source.cpp src/media_source.h
     src/cover_art.cpp src/cover_art.h
     src/prompt_notifications.cpp src/prompt_notifications.h
@@ -73,6 +75,7 @@ target_link_libraries(prizma-preview PRIVATE
     KF6::CoreAddons
     KF6::WindowSystem
     KF6::GlobalAccel
+    KF6::IdleTime
     PkgConfig::GIO
     PkgConfig::LZ4
 )
@@ -81,7 +84,7 @@ qt_add_resources(prizma-preview panel
     BASE "ui"
     FILES
         ui/DeviceStudioPane.qml ui/PhoneShortcuts.qml ui/SitesPane.qml ui/IslandChatPane.qml
-        ui/Language.js ui/WorkspaceRules.js ui/WorkspaceRulesPane.qml ui/Main.qml ui/PanelWidgetSurface.qml ui/RailWidget.qml ui/CompactCheckBox.qml ui/PanelComboBox.qml ui/PanelToolTip.qml ui/Halo.qml ui/PanelCard.qml ui/GlowBar.qml ui/PanelSlider.qml ui/PanelTextField.qml ui/PanelSwitch.qml ui/PanelMenu.qml ui/PanelMenuItem.qml ui/IconBadge.qml ui/EmptyState.qml ui/WaveBars.qml ui/ApprovalPane.qml ui/ClipboardPane.qml ui/AppBadge.qml ui/QuickAnswers.js
+        ui/Language.js ui/WorkspaceRules.js ui/WorkspaceRulesPane.qml ui/Main.qml ui/PanelWidgetSurface.qml ui/RailWidget.qml ui/CompactCheckBox.qml ui/PanelComboBox.qml ui/PanelToolTip.qml ui/Halo.qml ui/PanelCard.qml ui/GlowBar.qml ui/PanelSlider.qml ui/PanelTextField.qml ui/PanelSwitch.qml ui/PanelMenu.qml ui/PanelMenuItem.qml ui/IconBadge.qml ui/EmptyState.qml ui/WaveBars.qml ui/ApprovalPane.qml ui/ClipboardPane.qml ui/DayPane.qml ui/AppBadge.qml ui/QuickAnswers.js
         ui/assets/brands/youtube.svg ui/assets/brands/youtubemusic.svg ui/assets/brands/twitch.svg ui/assets/brands/soundcloud.svg ui/assets/brands/netflix.svg ui/BottomDock.qml ui/GlassSurface.qml ui/GlassShadow.qml ui/GlassTrialSwatch.qml
         ui/assets/glass-sample.png ui/assets/glass-sample-blur.png ui/PanelButton.qml ui/PrismMark.qml ui/SectionHeading.qml
         ui/LauncherPane.qml ui/ActivityPane.qml ui/ActivityIsland.qml ui/ControlsPane.qml ui/CalendarPane.qml ui/AppearancePane.qml
@@ -146,7 +149,7 @@ if(BUILD_TESTING)
         set_tests_properties(workspace-integrations PROPERTIES TIMEOUT 20)
     endif()
     add_executable(island-services-test tests/island_services_test.cpp
-        src/device_studio.cpp src/island_chat.cpp src/planner.cpp)
+        src/device_studio.cpp src/island_chat.cpp src/planner.cpp src/day_log.cpp)
     target_include_directories(island-services-test PRIVATE src)
     target_link_libraries(island-services-test PRIVATE Qt6::Test Qt6::DBus Qt6::WebSockets Qt6::Gui Qt6::Concurrent)
     add_test(NAME island-services COMMAND island-services-test)

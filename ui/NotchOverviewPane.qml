@@ -180,6 +180,16 @@ ColumnLayout {
         contentWidth: availableWidth
         ColumnLayout {
             width: dashboard.availableWidth
+    SummaryCard {
+        objectName: "overviewNextEvent"
+        readonly property var event: page.panel.nextEvent
+        visible: !!event && !page.isPresentation
+        Layout.fillWidth: true
+        title: event ? event.time + " · " + event.title : ""
+        detail: event?.link ? Language.text("Toplantıya katıl") : Language.text("Takvimi aç")
+        symbol: "calendar"
+        onClicked: if (event.link) page.panel.joinEvent(event.id); else page.panel.toggle("calendar", true)
+    }
     ColumnLayout {
         Layout.fillWidth: true
         visible: page.attention.length > 0 && !page.isPresentation
@@ -418,6 +428,18 @@ ColumnLayout {
             onClicked: page.panel.toggle("calendar", true)
         }
         SummaryCard {
+            objectName: "overviewDay"
+            Layout.fillWidth: true
+            Layout.minimumWidth: 0
+            readonly property var log: typeof prizmaDay === "undefined" ? null : prizmaDay
+            readonly property var first: log?.entries?.[0] ?? null
+            title: Language.text("Gün özeti")
+            detail: !log?.enabled ? Language.text("Süre tutma kapalı.") : [page.panel.durationText(log.seconds),
+                first ? first.name || desktop.windowApp?.("", first.app)?.name || first.app : ""].filter(Boolean).join(" · ")
+            symbol: "timer"
+            onClicked: page.panel.toggle("day", true)
+        }
+        SummaryCard {
             Layout.fillWidth: true
             Layout.minimumWidth: 0
             title: page.panel.timerRunning ? page.panel.timerText : Language.text("Odak")
@@ -482,6 +504,7 @@ ColumnLayout {
         }
         SummaryCard {
             Layout.fillWidth: true
+            Layout.columnSpan: 2
             title: Language.text("Stüdyo ve telefon")
             detail: Language.text("Ses, kamera, OBS ve cihazlar")
             symbol: "microphone"

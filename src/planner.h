@@ -19,8 +19,12 @@ public:
     Q_INVOKABLE bool addProjectTask(const QString &title, const QString &projectPath);
     Q_INVOKABLE bool setCompleted(const QString &id, bool completed);
     Q_INVOKABLE bool removeTask(const QString &id);
-    Q_INVOKABLE bool addEvent(const QString &date, const QString &time, const QString &title);
+    Q_INVOKABLE bool addEvent(const QString &date, const QString &time, const QString &title, const QString &link = {});
     Q_INVOKABLE bool removeEvent(const QString &id);
+    // Opens the meeting address stored with the event.
+    Q_INVOKABLE bool joinEvent(const QString &id) const;
+    // A web address typed with or without https://, or nothing if it is not one.
+    static QString webLink(const QString &text);
     Q_INVOKABLE bool openInCalendar(const QString &id) const;
 
 Q_SIGNALS:

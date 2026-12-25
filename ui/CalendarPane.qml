@@ -37,16 +37,20 @@ ColumnLayout {
     function changePage(next) {
         page = next
         titleInput.clear()
+        linkInput.clear()
         timeInput.text = "09:00"
     }
     function submit() {
         if (!addButton.enabled)
             return
         const ok = page === "tasks" ? planner.addTask(titleInput.text)
-            : planner.addEvent(selectedDate, timeInput.text, titleInput.text)
+            : planner.addEvent(selectedDate, timeInput.text, titleInput.text, linkInput.text)
         if (ok) {
             titleInput.clear()
+            linkInput.clear()
             titleInput.forceActiveFocus()
+        } else if (page === "day" && linkInput.text.trim()) {
+            panel.report(Language.text("Kayıt eklenemedi. Bağlantıyı kontrol et."))
         } else {
             panel.report(Language.text("Kayıt eklenemedi."))
         }
@@ -191,6 +195,15 @@ ColumnLayout {
             onClicked: calendar.submit()
         }
     }
+    Field {
+        id: linkInput
+        objectName: "plannerLink"
+        visible: calendar.page === "day"
+        Layout.fillWidth: true
+        placeholderText: Language.text("Toplantı bağlantısı (isteğe bağlı)")
+        Accessible.name: placeholderText
+        onAccepted: calendar.submit()
+    }
     ListView {
         id: entries
         visible: calendar.page !== "month"
@@ -231,6 +244,14 @@ ColumnLayout {
                 elide: Text.ElideRight
                 color: entry.modelData.completed ? calendar.panel.muted : calendar.panel.ink
                 font { family: calendar.panel.typeface; pixelSize: 13; strikeout: entry.modelData.completed ?? false }
+            }
+            PanelButton {
+                objectName: "plannerJoin"
+                visible: calendar.page === "day" && !!entry.modelData.link
+                Layout.preferredHeight: 28
+                text: Language.text("Katıl")
+                accent: calendar.panel.accent
+                onClicked: calendar.panel.joinEvent(entry.modelData.id)
             }
             PanelButton {
                 visible: calendar.page === "day"

@@ -142,6 +142,7 @@ LocalTokenReport localUsage(const QDateTime &start)
         if (details.remaining.input || details.remaining.output)
             sessions.append(usageRow({}, {}, details.remaining));
         row.insert(QStringLiteral("attributed"), !it.key().isEmpty());
+        row.insert(QStringLiteral("path"), it.key());
         row.insert(QStringLiteral("sessions"), sessions);
         projects.append(row);
     }

@@ -502,6 +502,62 @@ class GameBoundary(QObject):
     automatic = Property(bool, lambda self: True, notify=automaticChanged)
 
 
+class DayBoundary(QObject):
+    changed = Signal()
+    enabledChanged = Signal()
+
+    def __init__(self, rows):
+        super().__init__()
+        self.rows, self.on, self.cleared = rows, True, 0
+
+    entries = Property("QVariantList", lambda self: self.rows, notify=changed)
+    seconds = Property(int, lambda self: sum(row["seconds"] for row in self.rows), notify=changed)
+
+    def set_enabled(self, value):
+        self.on = value
+        self.enabledChanged.emit()
+
+    enabled = Property(bool, lambda self: self.on, set_enabled, notify=enabledChanged)
+
+    @Slot()
+    def refresh(self):
+        self.changed.emit()
+
+    @Slot()
+    def clear(self):
+        self.rows = []
+        self.changed.emit()
+
+
+class PlannerBoundary(QObject):
+    eventsChanged = Signal()
+    tasksChanged = Signal()
+
+    def __init__(self):
+        super().__init__()
+        self.rows, self.joined = [], []
+
+    events = Property("QVariantList", lambda self: self.rows, notify=eventsChanged)
+    tasks = Property("QVariantList", lambda self: [], notify=tasksChanged)
+
+    def plan(self, minutes, title, link=""):
+        start = QDateTime.currentDateTime().addSecs(60 * minutes)
+        self.rows = self.rows + [{"id": title, "title": title, "link": link,
+                                  "date": start.toString("yyyy-MM-dd"), "time": start.toString("HH:mm")}]
+        self.eventsChanged.emit()
+
+    @Slot(str, str, str, str, result=bool)
+    def addEvent(self, date, time, title, link):
+        self.rows = self.rows + [{"id": title, "title": title, "link": link, "date": date, "time": time}]
+        self.eventsChanged.emit()
+        return True
+
+    @Slot(str, result=bool)
+    def joinEvent(self, identifier):
+        self.joined.append(identifier)
+        return True
+
+
 class FilesBoundary(QObject):
     resultsChanged = Signal()
 
@@ -1271,6 +1327,75 @@ class PanelTest(unittest.TestCase):
         self.assertEqual(self.window.property("mode"), "approval")
         self.assertEqual(self.window.property("flashed").toVariant()["text"], "Oyundayken: 1 AI işi")
 
+    def test_event_reminder_joins_the_meeting_in_one_click(self):
+        planner = PlannerBoundary()
+        self.engine.rootContext().setContextProperty("prizmaPlanner", planner)
+        planner.plan(40, "Uzak")
+        QTest.qWait(40)
+        self.assertIsNone(self.window.property("flashed"))
+        planner.rows = []
+        planner.plan(3, "Ekip", "https://meet.example.com/a")
+        QTest.qWait(350)
+        shown = self.window.property("flashed").toVariant()
+        self.assertTrue(shown["text"].endswith(" dk sonra · Ekip"), shown["text"])
+        self.assertTrue(self.find_item("islandFlashAction").isVisible())
+        self.click("activityIsland")
+        self.assertEqual(planner.joined, ["Ekip"])
+        self.assertIsNone(self.window.property("flashed"))
+        planner.eventsChanged.emit()
+        QTest.qWait(40)
+        self.assertIsNone(self.window.property("flashed"), "an event is announced once")
+
+    def test_event_can_be_added_with_a_meeting_link(self):
+        planner = PlannerBoundary()
+        self.engine.rootContext().setContextProperty("prizmaPlanner", planner)
+        self.window.setProperty("mode", "calendar")
+        QTest.qWait(350)
+        page = self.find_item("plannerLink").parentItem()
+        page.setProperty("page", "day")
+        QTest.qWait(60)
+        self.find_item("plannerTitle").setProperty("text", "Ekip")
+        self.find_item("plannerLink").setProperty("text", "meet.example.com/a")
+        self.click("plannerAdd")
+        self.assertEqual(planner.rows[0]["link"], "meet.example.com/a")
+        self.assertEqual(self.find_item("plannerLink").property("text"), "")
+        self.click("plannerJoin")
+        self.assertEqual(planner.joined, ["Ekip"])
+
+    def test_day_summary_lists_projects_and_can_be_switched_off(self):
+        day = DayBoundary([{"app": "", "project": "/p/Prizma", "name": "Prizma", "seconds": 7500},
+                           {"app": "firefox", "project": "", "name": "", "seconds": 1800},
+                           {"app": "kcalc", "project": "", "name": "", "seconds": 20}])
+        self.engine.rootContext().setContextProperty("prizmaDay", day)
+        self.window.setProperty("mode", "day")
+        QTest.qWait(400)
+        self.assertEqual(self.find_item("dayTotal").property("text"), "2 sa 35 dk")
+        self.assertEqual(self.find_item("dayRows").property("count"), 2, "short visits do not get their own line")
+        self.click("dayLogSwitch")
+        self.assertFalse(day.on)
+        self.click("dayClear")
+        self.assertEqual(self.find_item("dayRows").property("count"), 0)
+
+    def test_themes_can_be_worn_saved_undone_and_deleted(self):
+        self.window.setProperty("savedThemes", "[]")
+        self.window.setProperty("mode", "appearance")
+        QTest.qWait(400)
+        before = self.window.property("activeProfile")
+        self.click("themeChoice1")
+        self.assertEqual(self.window.property("activeProfile"), 2)
+        self.assertEqual(self.window.property("glassPreferences").toVariant()["glowStrength"], 100)
+        self.assertTrue(self.find_item("themeChoice1").property("selected"))
+        self.find_item("themeName").setProperty("text", " Benim ")
+        self.click("themeSave")
+        self.click("themeUndo")
+        self.assertEqual(self.window.property("activeProfile"), before)
+        self.assertEqual(self.window.property("glassPreferences").toVariant()["cornerRoundness"], 50)
+        self.assertEqual(self.find_item("themeChoice5").property("text"), "Benim")
+        self.click("themeChoice5")
+        self.assertEqual(self.window.property("activeProfile"), 2)
+        self.click("themeRemove5")
+        self.assertEqual(self.window.property("savedThemes"), "[]")
+
     def test_second_display_shares_settings_and_the_timer(self):
         component = QQmlComponent(self.engine, QUrl.fromLocalFile(
             str(Path(__file__).resolve().parents[1] / "ui/Main.qml")))
@@ -1394,7 +1519,7 @@ class PanelTest(unittest.TestCase):
         folder = os.environ["PRIZMA_UI_CAPTURES"]
         self.desktop.set_outputs(["HDMI-A-1", "DP-1"])
         for page in ("activity", "controls", "calendar", "appearance", "rules", "profiles", "sessions", "widgets", "sites",
-                     "chat", "studio", "overview", "tools", "wallpapers", "metrics", "tokens", "search", "windows"):
+                     "chat", "studio", "overview", "tools", "wallpapers", "metrics", "tokens", "search", "windows", "day"):
             self.window.setProperty("mode", page)
             QTest.qWait(420)
             self.window.grabWindow().save(f"{folder}/{page}.png")

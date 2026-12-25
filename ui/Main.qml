@@ -21,7 +21,7 @@ Window {
         "softwareRendering", "rememberTab", "clearedHistoryAt", "notchMode", "notchOnAllOutputs", "coverGlow", "dockGrouping",
         "reserveTop", "focusQuietEnabled", "completionPopups", "focusApprovals", "focusCompletions", "focusBuildFailures",
         "focusObsStatus", "suggestOnSecondMonitor", "monitorSuggestionProfile", "adaptOnDisconnect", "dockProjectPins",
-        "activeProfile", "glassPreferences", "widgetRevision"]
+        "activeProfile", "glassPreferences", "widgetRevision", "savedThemes", "lookBefore"]
     readonly property var followedKeys: ["timerMinutes", "pausedSeconds", "timerDeadline", "timerFinishedUntil",
         "focusProjectName", "focusSessionStarted"]
     property var links: []
@@ -68,6 +68,7 @@ Window {
         property bool focusObsStatus: false
         property string language: "tr"
         property string lastTab: "activity"
+        property string savedThemes: "[]"
         property double clearedHistoryAt: 0
     }
     Settings {
@@ -282,6 +283,7 @@ Window {
     property alias notchMode: preferences.notchMode
     property alias notchOnAllOutputs: preferences.notchOnAllOutputs
     property alias coverGlow: preferences.coverGlow
+    property alias savedThemes: preferences.savedThemes
     property alias dockGrouping: preferences.dockGrouping
     property alias reserveTop: preferences.reserveTop
 
@@ -407,7 +409,7 @@ Window {
     property var flashed: null
     function flash(symbol, text, value, tone, duration, extra) {
         // In a game only what the player just did, such as turning the volume, is worth the space.
-        if ((presentationMode || gameMode) && !(value >= 0)) return
+        if (!(value >= 0) && (presentationMode || gameMode && !extra?.urgent)) return
         flashed = Object.assign({ symbol, text: text ?? "", value: value ?? -1, tone: tone ?? "" }, extra ?? {})
         flashTimer.interval = duration ?? 2600
         flashTimer.restart()
@@ -514,6 +516,37 @@ Window {
         }
     }
 
+    readonly property var planner: typeof prizmaPlanner === "undefined" ? null : prizmaPlanner
+    readonly property var plannerEvents: Array.from(planner?.events ?? [])
+    readonly property double minute: Math.floor(clock.getTime() / 60000) * 60000
+    // The meeting of the moment stays listed for ten minutes after it began.
+    readonly property var nextEvent: plannerEvents.find(event => eventStart(event) >= minute - 600000
+        && event.date <= Qt.formatDate(new Date(minute), "yyyy-MM-dd")) ?? null
+    property var reminded: ({})
+    onMinuteChanged: remindEvents()
+    onPlannerEventsChanged: remindEvents()
+    function eventStart(event) {
+        return new Date(event.date + "T" + event.time + ":00").getTime()
+    }
+    function remindEvents() {
+        // Held back, not lost: the next minute tries again.
+        if (presentationMode || flashed?.target === "event") return
+        for (const event of plannerEvents) {
+            const left = Math.round((eventStart(event) - minute) / 60000)
+            if (left > 5 || left < -1) continue
+            const key = event.id + (left > 0 ? "soon" : "now")
+            if (reminded[key]) continue
+            reminded[key] = true
+            flash("calendar", (left > 0 ? Language.text("%1 dk sonra").arg(left) : Language.text("Şimdi")) + " · " + event.title,
+                -1, "#ffd39a", 15000, { target: "event", event: event.id, urgent: true, action: event.link ? Language.text("Katıl") : "" })
+            return
+        }
+    }
+    function joinEvent(id) {
+        if (!planner?.joinEvent(id)) report(Language.text("Bağlantı açılamadı."))
+        else mode = ""
+    }
+
     readonly property real mediaProgress: {
         const media = session.media ?? {}
         if (!(media.duration > 0) || !(media.position >= 0)) return -1
@@ -534,7 +567,7 @@ Window {
     }
 
     readonly property bool fullscreenHere: Array.from(layouts?.fullscreenOutputs ?? []).includes(outputName)
-    readonly property bool overlaid: fullscreenHere && !!flashed && flashed.value >= 0
+    readonly property bool overlaid: fullscreenHere && !!flashed && (flashed.value >= 0 || flashed.urgent === true)
     onOverlaidChanged: { desktop.riseAboveFullscreen?.(overlaid); Qt.callLater(refreshRegions) }
     Connections {
         target: shell.game
@@ -599,7 +632,7 @@ Window {
         activity: [368, mediaProgress >= 0 ? 412 : 384], approval: [420, 268], clipboard: [420, 430], controls: [396, 416],
         calendar: [336, 360], appearance: [438, 545], rules: [385, 274], profiles: [374, 314],
         sessions: [396, 370], widgets: [384, 283],
-        sites: [414, 310], chat: [422, 395], studio: [440, 405], overview: [388, 382], tools: [425, 387], wallpapers: [422, 385],
+        sites: [414, 310], chat: [422, 395], studio: [440, 405], overview: [388, 382], day: [388, 400], tools: [425, 387], wallpapers: [422, 385],
         metrics: [360, 400],
         tokens: [400, Math.min(520, 216 + (limits.length ? 34 + limits.reduce((rows, row) => rows + Math.max(1, row.windows.length), 0) * 27 : 0) + Math.max(0, tokenRows.length - 1) * 57 + (promptActivity ? 56 : 0))]
     })
@@ -650,6 +683,11 @@ Window {
             metricsSource = source
             mode = "metrics"
         }
+    }
+
+    function durationText(seconds) {
+        const minutes = Math.floor(seconds / 60)
+        return minutes < 60 ? Language.text("%1 dk").arg(minutes) : Language.text("%1 sa %2 dk").arg(Math.floor(minutes / 60)).arg(minutes % 60)
     }
 
     function shortTokens(count) {
@@ -714,6 +752,49 @@ Window {
         updated[name] = value
         glassPreferences = updated
         desktop.saveGlassPreference(name, value)
+    }
+
+    // A theme is every light and colour setting under one name.
+    readonly property var builtInThemes: [
+        { name: "Prizma", preset: 0, values: { cornerRoundness: 50, glassTransparency: 7, shadowStrength: 65, glowStrength: 60,
+            rimThickness: 36, rimTransparency: 68, rimColor: 0, blurBehind: 1, widgetSpacing: 8 } },
+        { name: Language.text("Neon"), preset: 2, values: { cornerRoundness: 62, glassTransparency: 12, shadowStrength: 80, glowStrength: 100,
+            rimThickness: 62, rimTransparency: 28, rimColor: 0, blurBehind: 1, widgetSpacing: 8 } },
+        { name: Language.text("Buzlu cam"), preset: -1, values: { cornerRoundness: 72, glassTransparency: 42, shadowStrength: 40, glowStrength: 45,
+            rimThickness: 30, rimTransparency: 55, rimColor: 0, blurBehind: 1, widgetSpacing: 10 } },
+        { name: Language.text("Akşam"), preset: 1, values: { cornerRoundness: 50, glassTransparency: 9, shadowStrength: 70, glowStrength: 78,
+            rimThickness: 40, rimTransparency: 60, rimColor: 0, blurBehind: 1, widgetSpacing: 8 } },
+        { name: Language.text("Sade"), preset: 0, values: { cornerRoundness: 20, glassTransparency: 0, shadowStrength: 0, glowStrength: 0,
+            rimThickness: 0, rimTransparency: 100, rimColor: 0, blurBehind: 0, widgetSpacing: 6 } }
+    ]
+    readonly property var ownThemes: {
+        try {
+            const list = JSON.parse(savedThemes)
+            return Array.isArray(list) ? list.filter(theme => theme?.name && [-1, 0, 1, 2].includes(theme.preset) && theme.values) : []
+        } catch (broken) { return [] }
+    }
+    property var lookBefore: null
+    function currentLook(name) {
+        return { name, preset: activeProfile, values: Object.assign({}, glassPreferences) }
+    }
+    function wearsTheme(theme) {
+        return theme.preset === activeProfile && Object.keys(theme.values).every(key => glassPreferences[key] === theme.values[key])
+    }
+    function applyTheme(theme, undoing) {
+        if (safeMode) return
+        lookBefore = undoing ? null : currentLook("")
+        selectAppearance(theme.preset)
+        for (const key of Object.keys(theme.values)) {
+            if (Number.isInteger(theme.values[key])) setGlassPreference(key, theme.values[key])
+        }
+    }
+    function saveTheme(name) {
+        const wanted = name.trim().slice(0, 24)
+        if (safeMode || !wanted) return
+        savedThemes = JSON.stringify(ownThemes.filter(theme => theme.name !== wanted).concat([currentLook(wanted)]).slice(-12))
+    }
+    function removeTheme(name) {
+        savedThemes = JSON.stringify(ownThemes.filter(theme => theme.name !== name))
     }
 
     function widgetStorageKey(output) {
@@ -943,9 +1024,9 @@ Window {
         property string displayMode: ""
         property real reveal: opened ? 1 : 0
         readonly property bool hasNotchNavigation: ["overview", "activity", "sessions", "tools", "controls",
-            "calendar", "wallpapers", "chat", "studio", "sites"].includes(displayMode)
+            "calendar", "wallpapers", "chat", "studio", "sites", "day"].includes(displayMode)
         readonly property bool inIsland: ["approval", "clipboard"].includes(displayMode) || hasNotchNavigation && (shell.notchTabSelected
-            || ["activity", "sessions", "overview", "tools", "wallpapers", "chat", "studio", "sites"].includes(displayMode))
+            || ["activity", "sessions", "overview", "tools", "wallpapers", "chat", "studio", "sites", "day"].includes(displayMode))
         readonly property real pageWidth: Math.min((shell.paneSizes[displayMode]?.[0] ?? 0) + 44, shell.width - 16)
         readonly property real pageHeight: Math.min(shell.paneSizes[displayMode]?.[1] ?? 0,
             Math.max(0, shell.height - rail.y - rail.height - 23))
@@ -1045,6 +1126,7 @@ Window {
                 case "sites": return sitesPane
                 case "chat": return chatPane
                 case "overview": return overviewPane
+                case "day": return dayPane
                 case "tools": return toolsPane
                 case "wallpapers": return wallpapersPane
                 case "widgets": return widgetsPane
@@ -1073,6 +1155,7 @@ Window {
         Component { id: studioPane; DeviceStudioPane { panel: shell } }
         Component { id: sitesPane; SitesPane { panel: shell } }
         Component { id: chatPane; IslandChatPane { panel: shell } }
+        Component { id: dayPane; DayPane { panel: shell } }
         Component { id: overviewPane; NotchOverviewPane { panel: shell } }
         Component { id: toolsPane; NotchToolsPane { tools: shell.tools; panel: shell; onHideRequested: shell.mode = "" } }
         Component { id: wallpapersPane; WallpapersPane { panel: shell } }
