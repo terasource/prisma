@@ -563,6 +563,11 @@ Window {
                     floatingTip: dock.floatingMenus
                     onClicked: dock.projects.length === 1 ? dock.island.openProject(dock.projects[0].id)
                         : projectChoices.popup(projectButton, 0, -projectChoices.implicitHeight - 8)
+                    TapHandler {
+                        acceptedButtons: Qt.RightButton
+                        gesturePolicy: TapHandler.ReleaseWithinBounds
+                        onTapped: dock.island.toggle("project", true)
+                    }
                 }
                 Item {
                     width: dock.leadGap - 2; height: dock.buttonHeight
@@ -1137,6 +1142,7 @@ Window {
             onObjectAdded: (index, object) => projectChoices.insertItem(index, object)
             onObjectRemoved: (index, object) => projectChoices.removeItem(object)
         }
+        EntryAction { text: Language.text("Proje sayfası"); onTriggered: dock.island.toggle("project", true) }
     }
 
     // Pictures of a program's windows. A tool tip window, because it must never take the pointer or keyboard away.

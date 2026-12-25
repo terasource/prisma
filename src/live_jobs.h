@@ -8,7 +8,7 @@
 #include <QVariantList>
 
 // Long-running work from other programs: file copies and downloads that report to the desktop, renders and
-// exports found among the user's processes, and Blender renders announced by the bundled add-on.
+// exports found among the user's processes, and Blender renders and Godot exports announced by the bundled add-ons.
 class LiveJobs final : public QObject
 {
     Q_OBJECT
@@ -26,7 +26,7 @@ public:
     void readMessage(const QByteArray &line);
     // A title when the command line is a render, export or conversion worth following.
     static QString describeCommand(const QStringList &arguments);
-    void readBlenderState(const QString &directory);
+    void readAddonStates(const QString &directory);
 
 Q_SIGNALS:
     void jobsChanged();
@@ -41,7 +41,7 @@ private:
         bool shown = true;
     };
     Job &touch(const QString &id, const QString &icon);
-    void end(const QString &id, bool success);
+    void end(const QString &id, bool success, const QString &error = {});
     void scanProcesses();
     void startMonitor();
 

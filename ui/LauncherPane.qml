@@ -141,6 +141,12 @@ ColumnLayout {
             actions.push({ action: "screen", what: "color", name: Language.text("Renk seç"), detail: "Meta+Shift+C", icon: "dropper" })
         if (["yazi", "yazi kopyala", "ocr", "metin", "copy text"].includes(queryText))
             actions.push({ action: "screen", what: "text", name: Language.text("Yazı kopyala"), detail: "Meta+Shift+T", icon: "scan" })
+        if (["proje", "projeler", "proje modu", "project", "projects"].includes(queryText))
+            actions.push({ action: "panel", mode: "project", name: Language.text("Proje sayfası"), icon: "folder" })
+        if (["cevir", "ceviri", "translate"].includes(queryText) && panel.translator)
+            actions.push({ action: "panel", mode: "translate", name: Language.text("Çeviri"), detail: "Meta+Shift+D", icon: "text" })
+        if (["tur", "tanitim", "kisayollar", "yardim", "tour", "help", "shortcuts"].includes(queryText))
+            actions.push({ action: "panel", mode: "tour", name: Language.text("Tanıtım ve kısayollar"), icon: "spark" })
         if (["not", "notlar", "notes"].includes(queryText))
             actions.push({ action: "panel", mode: "notes", name: Language.text("Notlar"), icon: "note" })
         const noted = /^\s*(?:not|note)\s+(\S[\s\S]*)$/i.exec(input)?.[1]

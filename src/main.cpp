@@ -17,6 +17,9 @@
 #include "island_chat.h"
 #include "device_studio.h"
 #include "planner.h"
+#include "project_tools.h"
+#include "translator.h"
+#include "window_switcher.h"
 #include "panel_performance_scenario.h"
 #include "desktop_feed.h"
 #include "dock_manager.h"
@@ -1105,6 +1108,9 @@ int main(int argc, char *argv[])
     Planner planner;
     Backup backup(QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation),
                   QStandardPaths::writableLocation(QStandardPaths::AppDataLocation), QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation));
+    ProjectTools project;
+    Translator translator(desktopSession && !liveProbe);
+    WindowSwitcher switcher(desktopSession && !liveProbe && !safeMode);
     NotchOverview overview;
     NotchTools tools;
     WallpaperPalette wallpaper;
@@ -1165,6 +1171,9 @@ int main(int argc, char *argv[])
     engine.rootContext()->setContextProperty("prizmaDownloads", &downloads);
     engine.rootContext()->setContextProperty("prizmaBackup", desktopSession && !liveProbe ? &backup : nullptr);
     engine.rootContext()->setContextProperty("prizmaApprovals", &approvals);
+    engine.rootContext()->setContextProperty("prizmaProject", &project);
+    engine.rootContext()->setContextProperty("prizmaTranslator", &translator);
+    engine.rootContext()->setContextProperty("prizmaSwitcher", desktopSession && !liveProbe && !safeMode ? &switcher : nullptr);
     engine.rootContext()->setContextProperty(QStringLiteral("prizmaChat"), &chat);
     engine.rootContext()->setContextProperty(QStringLiteral("desktop"), &desktop);
     engine.rootContext()->setContextProperty(QStringLiteral("prizmaWorkspaceLibrary"), &library);
@@ -1243,7 +1252,8 @@ int main(int argc, char *argv[])
             {"prizma-pick-color", QT_TRANSLATE_NOOP("Prizma", "Prizma renk seçici"), "pickColor", Qt::Key_C},
             {"prizma-copy-text", QT_TRANSLATE_NOOP("Prizma", "Prizma ekrandaki yazıyı kopyala"), "copyScreenText", Qt::Key_T},
             {"prizma-notes", QT_TRANSLATE_NOOP("Prizma", "Prizma notlar"), "openNotes", Qt::Key_N},
-            {"prizma-record", QT_TRANSLATE_NOOP("Prizma", "Prizma ekran kaydı"), "toggleRecording", Qt::Key_R}};
+            {"prizma-record", QT_TRANSLATE_NOOP("Prizma", "Prizma ekran kaydı"), "toggleRecording", Qt::Key_R},
+            {"prizma-translate", QT_TRANSLATE_NOOP("Prizma", "Prizma seçili metni çevir"), "openTranslate", Qt::Key_D}};
         for (const auto &extra : extras) {
             auto *action = new QAction(QCoreApplication::translate("Prizma", extra.label), &desktop);
             action->setObjectName(QString::fromLatin1(extra.id));
@@ -1290,6 +1300,7 @@ int main(int argc, char *argv[])
         attachPanelBridges();
     }
     if (trackedStartup) {
+        QTimer::singleShot(4000, window, [window] { QMetaObject::invokeMethod(window, "offerTour"); });
         QObject::connect(&app, &QCoreApplication::aboutToQuit, &app, clearStartupMarker);
         QTimer::singleShot(15000, &app, clearStartupMarker);
     }

@@ -21,7 +21,7 @@ Window {
         "softwareRendering", "rememberTab", "clearedHistoryAt", "notchMode", "notchOnAllOutputs", "coverGlow", "dockGrouping", "dockMagnify", "dockStatus", "dockSize", "dockHiddenParts", "dockLimitSource", "dockBadges", "systemWarnings", "dockAutoHide", "dockMinimize", "recordSound", "recordMicrophone", "recordOutput",
         "reserveTop", "focusQuietEnabled", "completionPopups", "focusApprovals", "focusCompletions", "focusBuildFailures",
         "focusObsStatus", "suggestOnSecondMonitor", "monitorSuggestionProfile", "adaptOnDisconnect", "dockProjectPins",
-        "activeProfile", "glassPreferences", "widgetRevision", "savedThemes", "lookBefore"]
+        "activeProfile", "glassPreferences", "widgetRevision", "savedThemes", "lookBefore", "chosenProject", "tourSeen"]
     readonly property var followedKeys: ["timerMinutes", "pausedSeconds", "timerDeadline", "timerFinishedUntil",
         "focusProjectName", "focusSessionStarted"]
     property var links: []
@@ -82,6 +82,8 @@ Window {
         property string lastTab: "activity"
         property string savedThemes: "[]"
         property double clearedHistoryAt: 0
+        property string chosenProject: ""
+        property bool tourSeen: false
     }
     Settings {
         id: dockPreferences
@@ -90,6 +92,8 @@ Window {
     }
     property alias dockProjectPins: dockPreferences.projectPins
     property alias language: preferences.language
+    property alias chosenProject: preferences.chosenProject
+    property alias tourSeen: preferences.tourSeen
     Binding { target: Qt; property: "uiLanguage"; value: shell.language }
     property alias reducedMotion: preferences.reducedMotion
     readonly property bool safeMode: typeof prizmaSafeMode !== "undefined" && prizmaSafeMode
@@ -482,8 +486,8 @@ Window {
         ignoreUnknownSignals: true
         function onFinished(job) {
             shell.flash(job.success ? "check" : "close", job.title + " · "
-                + (job.success ? Language.text("bitti") : Language.text("tamamlanamadı")), -1,
-                job.success ? "#a5edc5" : "#ffad9d", 5000, { app: shell.jobApp(job) })
+                + (job.success ? Language.text("bitti") : job.error || Language.text("tamamlanamadı")), -1,
+                job.success ? "#a5edc5" : "#ffad9d", job.error ? 12000 : 5000, { app: shell.jobApp(job), target: job.error ? "error" : "", error: job.error ?? "" })
         }
     }
     function jobApp(job) {
@@ -551,6 +555,19 @@ Window {
 
     readonly property var notes: typeof prizmaNotes === "undefined" ? null : prizmaNotes
     readonly property var screenTools: typeof prizmaScreenTools === "undefined" ? null : prizmaScreenTools
+    readonly property var translator: typeof prizmaTranslator === "undefined" ? null : prizmaTranslator
+    function openTranslate() {
+        if (presentationMode || !translator) return
+        translator.translateSelection()
+        // Opened anew, so a second press shows the text marked now.
+        mode = ""
+        mode = "translate"
+    }
+    function offerTour() {
+        if (tourSeen || mode !== "" || presentationMode || gameMode) return
+        tourSeen = true
+        mode = "tour"
+    }
     function openNotes() { if (!presentationMode && notes) toggle("notes", true) }
     // The page folds away first; it must not be in the picture or under the pointer.
     function pickColor() { mode = ""; screenAction.what = "color"; screenAction.restart() }
@@ -804,7 +821,7 @@ Window {
         calendar: [360, 350], appearance: [438, 545], rules: [385, 274], profiles: [374, 314],
         sessions: [436, 330], widgets: [384, 283],
         sites: [436, 250], chat: [422, 395], studio: [440, 405], overview: [436, 392], day: [388, 440], mixer: [388, 420], battery: [388, 392], notes: [400, 440], record: [436, 268], downloads: [420, 452], tools: [436, 360], wallpapers: [422, 385],
-        metrics: [360, 400],
+        metrics: [360, 400], project: [436, 440], translate: [436, 330], tour: [436, 330],
         // The list keeps room for at least four rows whatever stands above it.
         tokens: [400, 118 + (promptActivity ? 58 : 0)
             + (limits.length ? 40 + limits.filter(row => row.windows.length).length * 31 + (limits.some(row => row.unavailable) ? 20 : 0) : 0)
@@ -1289,6 +1306,9 @@ Window {
                 case "mixer": return mixerPane
                 case "battery": return batteryPane
                 case "notes": return notesPane
+                case "project": return projectPane
+                case "translate": return translatePane
+                case "tour": return tourPane
                 case "record": return recordPane
                 case "downloads": return downloadsPane
                 case "tools": return toolsPane
@@ -1299,7 +1319,7 @@ Window {
             }
             onLoaded: {
                 if (!shell.motionDisabled) showPane.restart()
-                if (["search", "windows", "clipboard", "notes"].includes(shell.mode))
+                if (["search", "windows", "clipboard", "notes", "translate"].includes(shell.mode))
                     Qt.callLater(item.focusSearch)
             }
         }
@@ -1325,6 +1345,9 @@ Window {
         Component { id: downloadsPane; DownloadsPane { panel: shell } }
         Component { id: recordPane; RecordPane { panel: shell } }
         Component { id: notesPane; NotesPane { panel: shell } }
+        Component { id: projectPane; ProjectPane { panel: shell } }
+        Component { id: translatePane; TranslatePane { panel: shell } }
+        Component { id: tourPane; TourPane { panel: shell } }
         Component { id: batteryPane; BatteryPane { panel: shell } }
         Component { id: mixerPane; MixerPane { panel: shell } }
         Component { id: dayPane; DayPane { panel: shell } }

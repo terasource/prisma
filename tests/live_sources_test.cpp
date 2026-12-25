@@ -1,4 +1,10 @@
 #include "notes.h"
+#include "project_tools.h"
+#include "translator.h"
+#include "window_switcher.h"
+#include <KConfigGroup>
+#include <KSharedConfig>
+#include <QStandardPaths>
 #include "recent_folder.h"
 #include "screen_recorder.h"
 #include "screen_tools.h"
@@ -108,11 +114,64 @@ int main(int argc, char *argv[])
     QTemporaryDir temp;
     const auto state = temp.filePath(QStringLiteral("blender-%1.json").arg(QCoreApplication::applicationPid()));
     write(state, R"({"state":"running","progress":30,"file":"scene.blend"})");
-    jobs.readBlenderState(temp.path());
+    jobs.readAddonStates(temp.path());
     check(jobs.jobs().value(0).toMap().value("progress") == 30, "Blender render progress");
     write(state, R"({"state":"done","progress":100,"file":"scene.blend"})");
-    jobs.readBlenderState(temp.path());
+    jobs.readAddonStates(temp.path());
     check(jobs.jobs().isEmpty() && !QFile::exists(state), "Blender render ends");
+    QVariantMap lastJob;
+    QObject::connect(&jobs, &LiveJobs::finished, [&lastJob](const QVariantMap &job) { lastJob = job; });
+    const auto game = temp.filePath(QStringLiteral("godot-%1.json").arg(QCoreApplication::applicationPid()));
+    write(game, R"({"state":"running","file":"oyun.apk","error":""})");
+    jobs.readAddonStates(temp.path());
+    check(jobs.jobs().value(0).toMap().value("title").toString().endsWith("oyun.apk"), "Godot export is followed");
+    write(game, R"({"state":"failed","file":"oyun.apk","error":"res://a.gd:3 - Parse error"})");
+    jobs.readAddonStates(temp.path());
+    check(lastJob.value("success") == false && lastJob.value("error").toString().contains("a.gd:3") && !QFile::exists(game), "a failed export brings its first error");
+    write(game, R"({"state":"done","file":"oyun.pck","error":""})");
+    jobs.readAddonStates(temp.path());
+    check(lastJob.value("success") == true && lastJob.value("title").toString().endsWith("oyun.pck"), "a quick export is announced too");
+
+    {
+        const auto folder = temp.filePath("oyun");
+        QDir().mkpath(folder);
+        write(folder + "/project.godot", "config_version=5\n");
+        ProjectTools tools;
+        check(tools.installGodotAddon(folder) && QFile::exists(folder + "/addons/prizma/plugin.gd"), "the add-on is copied");
+        QFile before(folder + "/project.godot.prizma-yedek"), after(folder + "/project.godot");
+        check(before.open(QIODevice::ReadOnly) && before.readAll() == "config_version=5\n", "the project file is backed up");
+        check(after.open(QIODevice::ReadOnly) && after.readAll().contains("addons/prizma"), "and changed");
+        check(!tools.installGodotAddon(temp.path()), "only Godot projects take the add-on");
+    }
+    {
+        QStandardPaths::setTestModeEnabled(true); // Never the user's own window manager settings.
+        const auto layout = [] {
+            const auto config = KSharedConfig::openConfig("kwinrc", KConfig::NoGlobals);
+            config->reparseConfiguration();
+            return config->group("TabBox").readEntry("LayoutName");
+        };
+        KSharedConfig::openConfig("kwinrc", KConfig::NoGlobals)->group("TabBox").writeEntry("LayoutName", "compact");
+        KSharedConfig::openConfig("kwinrc", KConfig::NoGlobals)->syncNow();
+        WindowSwitcher switcher(true);
+        check(!switcher.enabled(), "the switcher starts off");
+        switcher.setEnabled(true);
+        check(switcher.enabled() && layout() == "prizma" && QFile::exists(QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation)
+              + "/kwin/tabbox/prizma/contents/ui/main.qml"), "the switcher is installed and chosen");
+        switcher.setEnabled(false);
+        check(layout() == "compact", "the earlier switcher comes back");
+        QStandardPaths::setTestModeEnabled(false);
+    }
+    check(ProjectTools::parseStatus("## main...origin/main [ahead 1]\n M a\n?? b\n") == QVariantMap{{"branch", "main"}, {"changes", 2}}, "git status");
+    check(ProjectTools::parseStatus("## No commits yet on ilk\n") == QVariantMap{{"branch", "ilk"}, {"changes", 0}}, "a repository without commits");
+    check(ProjectTools::parseStatus("").isEmpty(), "a folder without git");
+    const QString plugin = QStringLiteral("res://addons/prizma/plugin.cfg"), plain = QStringLiteral("config_version=5\n\n[application]\n\nconfig/name=\"X\"\n");
+    const auto enabled = ProjectTools::enableAddon(plain);
+    check(enabled.startsWith(plain) && enabled.contains("[editor_plugins]\n\nenabled=PackedStringArray(\"" + plugin + "\")"), "the add-on is switched on");
+    check(ProjectTools::enableAddon(enabled) == enabled, "switching on twice changes nothing");
+    const auto other = ProjectTools::enableAddon(plain + "\n[editor_plugins]\n\nenabled=PackedStringArray(\"res://addons/b/plugin.cfg\")\n\n[input]\n");
+    check(other.contains("PackedStringArray(\"res://addons/b/plugin.cfg\", \"" + plugin + "\")\n\n[input]"), "other add-ons stay on");
+    check(ProjectTools::enableAddon(plain + "\n[editor_plugins]\n\nenabled=[\"x\"]\n").isEmpty() && ProjectTools::enableAddon("x").isEmpty(), "an unknown file is left alone");
+    check(Translator::turkish(QString::fromUtf8("Işığı kapat")) && Translator::turkish("bu ne") && !Translator::turkish("How are you doing today?"), "the language of a text");
 
     write(temp.filePath("codex.json"), R"({"usageLimits":{"checkedAt":"2026-12-01T00:00:00.000Z","windows":[{"usedPercent":10,"windowDurationMins":300,"resetsAt":"2030-01-01T00:00:00.000Z"}]}})");
     write(temp.filePath("codex_2.json"), R"({"usageLimits":{"checkedAt":"2026-12-02T00:00:00.000Z","windows":[{"usedPercent":81.6,"windowDurationMins":300,"resetsAt":"2030-01-01T00:00:00.000Z"},{"usedPercent":99,"resetsAt":"2020-01-01T00:00:00.000Z"}]}})");

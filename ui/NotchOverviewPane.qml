@@ -362,6 +362,12 @@ ColumnLayout {
             enabled: projectTaskInput.text.trim() !== ""
             onClicked: page.addProjectTask()
         }
+        PanelButton {
+            objectName: "overviewProject"
+            text: Language.text("Proje sayfası")
+            symbol: "folder"
+            onClicked: page.panel.toggle("project", true)
+        }
     }
     ColumnLayout {
         visible: !!page.projectPath && !page.isPresentation

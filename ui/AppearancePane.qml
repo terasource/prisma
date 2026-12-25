@@ -466,6 +466,21 @@ ColumnLayout {
                 visible: appearance.section === 1
                 Layout.fillWidth: true
                 spacing: 8
+                PanelButton {
+                    objectName: "showTour"
+                    text: Language.text("Tanıtımı göster")
+                    symbol: "spark"
+                    iconSize: 14
+                    onClicked: appearance.panel.mode = "tour"
+                }
+                CompactCheckBox {
+                    objectName: "switcherChoice"
+                    readonly property var source: typeof prizmaSwitcher === "undefined" ? null : prizmaSwitcher
+                    visible: !!source
+                    text: Language.text("Alt+Tab Prizma görünümünde, canlı önizlemeyle")
+                    checked: source?.enabled ?? false
+                    onToggled: source.enabled = checked
+                }
                 CompactCheckBox { text: Language.text("Son ada sekmesini aç"); checked: appearance.panel.rememberTab; onToggled: appearance.panel.rememberTab = checked }
                 CompactCheckBox {
                     objectName: "notchModeChoice"

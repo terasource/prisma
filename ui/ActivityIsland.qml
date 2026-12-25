@@ -63,7 +63,7 @@ PanelWidgetSurface {
         && panel.outputName !== "" && !panel.mode && !revealStrip.hovered && !showsPrompt && !showsMicrophone && !showsCapture
     // An open page brings its own band of tabs. A question keeps the header of the session that asks, and the search
     // needs neither. A message, such as the volume, takes the band's place for its few seconds.
-    readonly property bool plainPage: ["search", "switcher", "tour"].includes(panel.mode)
+    readonly property bool plainPage: ["search", "tour"].includes(panel.mode)
     readonly property bool headed: !expanded || (!!flashed && !plainPage) || panel.mode === "approval"
     readonly property bool banded: expanded && !headed && !plainPage
     property real compactHeight: expanded ? (plainPage ? 14 : 46) : strip ? 6 : showsTrackCard ? (showsTrackTime ? 78 : 56) : showsPrompt ? 40 : showsMusic ? (showsSeek ? 43 : 34) : 28
@@ -109,6 +109,11 @@ PanelWidgetSurface {
         if (panel.flashed?.target === "metrics") {
             panel.flashed = null
             panel.showMetrics("resources")
+            return
+        }
+        if (panel.flashed?.target === "error") {
+            panel.clips?.copy(panel.flashed.error)
+            panel.flash("clipboard", Language.text("Hata panoya alındı"), -1, "#a5edc5", 1800)
             return
         }
         if (panel.flashed?.target === "file") {

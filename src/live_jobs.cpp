@@ -52,7 +52,7 @@ LiveJobs::LiveJobs(bool live, QObject *parent) : QObject(parent)
     const auto runtime = QStandardPaths::writableLocation(QStandardPaths::RuntimeLocation);
     if (!runtime.isEmpty()) {
         const auto directory = QDir(runtime).filePath(QStringLiteral("prizma-jobs"));
-        connect(&m_blender, &QTimer::timeout, this, [this, directory] { readBlenderState(directory); });
+        connect(&m_blender, &QTimer::timeout, this, [this, directory] { readAddonStates(directory); });
         m_blender.start(1000);
     }
 }
@@ -101,7 +101,7 @@ LiveJobs::Job &LiveJobs::touch(const QString &id, const QString &icon)
     return job;
 }
 
-void LiveJobs::end(const QString &id, bool success)
+void LiveJobs::end(const QString &id, bool success, const QString &error)
 {
     if (!m_jobs.contains(id))
         return;
@@ -111,8 +111,8 @@ void LiveJobs::end(const QString &id, bool success)
     Q_EMIT jobsChanged();
     const auto elapsed = QDateTime::currentMSecsSinceEpoch() - job.started;
     // A copy that finished in a blink needs no announcement.
-    if (elapsed >= 2500 || !success)
-        Q_EMIT finished({{"id", id}, {"title", job.title}, {"icon", job.icon}, {"success", success}, {"elapsed", elapsed}});
+    if (elapsed >= 2500 || !success || id.startsWith(u"godot:"))
+        Q_EMIT finished({{"id", id}, {"title", job.title}, {"icon", job.icon}, {"success", success}, {"elapsed", elapsed}, {"error", error}});
 }
 
 void LiveJobs::readMessage(const QByteArray &line)
@@ -239,6 +239,11 @@ void LiveJobs::scanProcesses()
         const auto title = describeCommand(arguments);
         if (title.isEmpty())
             continue;
+        // The program tells about this one itself, and knows how it ended.
+        if (m_jobs.contains(QStringLiteral("godot:") + entry.fileName()) || m_jobs.contains(QStringLiteral("blender:") + entry.fileName())) {
+            m_jobs.remove(QStringLiteral("process:") + entry.fileName());
+            continue;
+        }
         const auto id = QStringLiteral("process:") + entry.fileName();
         alive.insert(id);
         const bool known = m_jobs.contains(id);
@@ -260,12 +265,12 @@ void LiveJobs::scanProcesses()
         Q_EMIT jobsChanged();
 }
 
-void LiveJobs::readBlenderState(const QString &directory)
+void LiveJobs::readAddonStates(const QString &directory)
 {
     const QFileInfo info(directory);
     if (!info.isDir() || info.isSymLink())
         return;
-    const auto files = QDir(directory).entryInfoList({QStringLiteral("blender-*.json")}, QDir::Files | QDir::NoSymLinks);
+    const auto files = QDir(directory).entryInfoList({QStringLiteral("blender-*.json"), QStringLiteral("godot-*.json")}, QDir::Files | QDir::NoSymLinks);
     for (const auto &entry : files) {
         const auto pid = entry.completeBaseName().section(u'-', 1).toLongLong();
         QFile file(entry.filePath());
@@ -273,13 +278,14 @@ void LiveJobs::readBlenderState(const QString &directory)
             continue;
         const auto state = QJsonDocument::fromJson(file.readAll()).object();
         file.close();
-        const auto id = QStringLiteral("blender:") + QString::number(pid);
+        const bool godot = entry.fileName().startsWith(u"godot-");
+        const auto id = (godot ? QStringLiteral("godot:") : QStringLiteral("blender:")) + QString::number(pid);
         const auto phase = state.value("state").toString();
         if (phase == u"running" && processExists(pid)) {
             const auto progress = state.value("progress").toInt(-1);
-            const auto title = tr("Blender render") + QStringLiteral(" · ") + state.value("file").toString().left(80);
+            const auto title = (godot ? tr("Godot dışa aktarma") : tr("Blender render")) + QStringLiteral(" · ") + state.value("file").toString().left(80);
             const bool fresh = !m_jobs.contains(id);
-            auto &job = touch(id, QStringLiteral("picture"));
+            auto &job = touch(id, godot ? QStringLiteral("gamepad") : QStringLiteral("picture"));
             if (fresh || job.progress != progress || job.title != title) {
                 job.progress = progress;
                 job.title = title;
@@ -287,7 +293,10 @@ void LiveJobs::readBlenderState(const QString &directory)
             }
             continue;
         }
-        end(id, phase == u"done");
+        // A quick export can be over before it was ever seen running.
+        if (godot && !m_jobs.contains(id) && (phase == u"done" || phase == u"failed"))
+            touch(id, QStringLiteral("gamepad")).title = tr("Godot dışa aktarma") + QStringLiteral(" · ") + state.value("file").toString().left(80);
+        end(id, phase == u"done", state.value("error").toString().simplified().left(300));
         QFile::remove(entry.filePath());
     }
 }

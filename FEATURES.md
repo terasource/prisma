@@ -321,3 +321,11 @@ Temiz derlemede 11 CTest, 28 JavaScript, 43 Qt arayüz ve 6 Python testi (88 top
 - Açık sayfada kapalı adanın başlığı yerine sekmeler görünür; sıranın boş yerine ya da açık sekmeye tıklamak kapatır. Ses gibi kısa iletiler sıranın yerini alır.
 - **Müzik** sayfasını kapağın dört rengi kaplar (`CoverArt::quarters`, `CoverBackdrop`). **Hızlı ayarlar** dikey düzeyler (`LevelColumn`) ve renkli anahtarlardır. **Bugün** tarih, odak, hava ve yük kartlarıyla başlar (`WidgetGrid`). **Pano** yan yana kartlardır. **Görüşme** mikrofonu, süreyi ve aygıtları gösterir. **Yakalama** sayfasında altı uygulama kısayolu vardır.
 - Önceki görünüm ilk açılışta “Eski görünüm” adıyla temalara kaydedilir (`adoptNewLook`).
+
+## Proje, dışa aktarma, Alt+Tab, çeviri, tanıtım: 25 Aralık
+
+- **Proje sayfası** (aramada `proje`, dock’taki proje düğmesine sağ tık, Bugün): Projenin süresi, git durumu, AI oturumları, görevleri, notları ve son dosyaları. “Çalışmaya başla” projeye bağlı profili uygular; profil yoksa Godot editörünü ya da klasörü açar. Git yalnız okunur ve kilit almaz.
+- **Godot takibi:** Sayfadaki düğme eklentiyi seçili projeye kopyalar, `project.godot` dosyasını önce `.prizma-yedek` olarak yedekler. Eklenti durumu `$XDG_RUNTIME_DIR/prizma-jobs/godot-<pid>.json` dosyasına yazar; ada ilk hatayı gösterir, tıklayınca kopyalar. Şablon eksikse Godot dışa aktarmaya hiç başlamaz, o durum duyurulmaz.
+- **Alt+Tab** (Ayarlar → Genel): KWin’in pencere değiştiricisine Prizma çizimi (`integration/switcher`). Tuşlar ve sıra KWin’de kalır; kapatınca önceki düzen döner. KWin rakam tuşlarını iletmediği için numara yoktur.
+- **Çeviri** (Meta+Shift+D): Seçili metin `translate-shell` ile Google’a gönderilir; Türkçe metin İngilizceye, ötekiler Türkçeye. Panodaki metin kendiliğinden gönderilmez.
+- **Tanıtım:** İlk açılışta bir kez; Ayarlar → Genel ya da aramada `tur` ile yeniden.

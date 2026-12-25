@@ -1,0 +1,11 @@
+{
+    "KPackageStructure": "KWin/WindowSwitcher",
+    "KPlugin": {
+        "Description": "Prizma's window switcher",
+        "Id": "prizma",
+        "License": "GPL-2.0-or-later",
+        "Name": "Prizma",
+        "Version": "1"
+    },
+    "X-Plasma-API": "declarativeappletscript"
+}

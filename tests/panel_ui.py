@@ -2185,6 +2185,143 @@ class PanelTest(unittest.TestCase):
             dock.deleteLater()
 
     @unittest.skipUnless(os.environ.get("PRIZMA_UI_CAPTURES"), "set PRIZMA_UI_CAPTURES to a folder")
+    def test_project_page_starts_work_and_keeps_its_tasks(self):
+        class Project(QObject):
+            infoChanged = Signal()
+            calls, addon = [], False
+            info = Property("QVariantMap", lambda self: {"path": "/p/Oyun", "exists": True, "branch": "main", "changes": 3,
+                "commit": "Zıplama", "godot": True, "addon": self.addon}, notify=infoChanged)
+
+            @Slot(str)
+            def look(self, path):
+                self.calls.append(("look", path))
+
+            @Slot(str, str, result=bool)
+            def open(self, path, kind):
+                self.calls.append((kind, path))
+                return True
+
+            @Slot(str, result=bool)
+            def installGodotAddon(self, path):
+                self.addon = True
+                self.infoChanged.emit()
+                return True
+
+        class Planner(QObject):
+            tasksChanged = Signal()
+            eventsChanged = Signal()
+            rows = [{"id": "x", "title": "başka", "completed": False, "projectPath": "/p/Prizma"}]
+            tasks = Property("QVariantList", lambda self: self.rows, notify=tasksChanged)
+            events = Property("QVariantList", lambda self: [], notify=eventsChanged)
+
+            @Slot(str, str, result=bool)
+            def addProjectTask(self, title, path):
+                self.rows = self.rows + [{"id": title, "title": title, "completed": False, "projectPath": path}]
+                self.tasksChanged.emit()
+                return True
+
+            @Slot(str, bool, result=bool)
+            def setCompleted(self, identifier, done):
+                self.rows = [dict(row, completed=done) if row["id"] == identifier else row for row in self.rows]
+                self.tasksChanged.emit()
+                return True
+        project, planner = Project(), Planner()
+        day = DayBoundary([{"app": "", "project": "/p/Oyun", "name": "Oyun", "seconds": 4800},
+                           {"app": "", "project": "/p/Prizma", "name": "Prizma", "seconds": 600}])
+        for name, value in (("prizmaProject", project), ("prizmaPlanner", planner), ("prizmaDay", day)):
+            self.engine.rootContext().setContextProperty(name, value)
+        self.window.setProperty("chosenProject", "/p/Oyun")
+        self.window.setProperty("mode", "project")
+        QTest.qWait(450)
+        self.assertEqual(self.find_item("projectName").property("text"), "Oyun")
+        self.assertEqual(self.find_item("projectToday").property("text"), "1 sa 20 dk")
+        self.assertIn("main · 3", self.find_item("projectState").property("text"))
+        self.find_item("projectEntry").setProperty("text", "Menü çiz")
+        self.find_item("projectEntry").forceActiveFocus()
+        QTest.keyClick(self.window, Qt.Key_Return)
+        self.assertEqual(self.find_item("projectRows").property("count"), 1, "only this project's tasks")
+        QTest.qWait(60)
+        self.click("projectRow0")
+        self.assertTrue(planner.rows[-1]["completed"])
+        if folder := os.environ.get("PRIZMA_UI_CAPTURES"):
+            self.window.grabWindow().save(f"{folder}/project.png")
+        self.click("projectAddonInstall")
+        self.assertFalse(self.find_item("projectAddon").isVisible())
+        self.click("projectTerminal")
+        self.assertEqual(self.window.property("mode"), "")
+        self.window.setProperty("mode", "project")
+        QTest.qWait(450)
+        self.click("projectStart")
+        self.assertEqual(project.calls[-1], ("godot", "/p/Oyun"), "without a layout the project's editor opens")
+
+    def test_failed_export_shows_its_error_and_copies_it(self):
+        jobs, clips = JobsBoundary(), ClipsBoundary()
+        self.engine.rootContext().setContextProperty("prizmaJobs", jobs)
+        self.engine.rootContext().setContextProperty("prizmaClips", clips)
+        QTest.qWait(50)
+        jobs.finished.emit({"id": "godot:1", "title": "Godot dışa aktarma · oyun.apk", "success": False, "error": "a.gd:3 Parse error"})
+        self.assertIn("a.gd:3", self.window.property("flashed").toVariant()["text"])
+        self.click("activityIsland")
+        self.assertIn(("copy", "a.gd:3 Parse error"), clips.calls)
+
+    def test_marked_text_is_translated_and_copied(self):
+        class Translator(QObject):
+            changed = Signal()
+            state, calls = ["", "", ""], []
+            available = Property(bool, lambda self: True, constant=True)
+            busy = Property(bool, lambda self: False, notify=changed)
+            failed = Property(bool, lambda self: False, notify=changed)
+            source = Property(str, lambda self: self.state[0], notify=changed)
+            result = Property(str, lambda self: self.state[1], notify=changed)
+            target = Property(str, lambda self: self.state[2], notify=changed)
+
+            @Slot()
+            def translateSelection(self):
+                self.state = ["How are you?", "Nasılsın?", "tr"]
+                self.changed.emit()
+
+            @Slot(str, str)
+            def translate(self, text, target):
+                self.calls.append((text, target))
+
+            @Slot()
+            def copyResult(self):
+                self.calls.append("copy")
+
+            @Slot()
+            def forget(self):
+                self.calls.append("forget")
+        translator = Translator()
+        self.engine.rootContext().setContextProperty("prizmaTranslator", translator)
+        self.window.openTranslate()
+        QTest.qWait(450)
+        self.assertEqual(self.find_item("translateSource").property("text"), "How are you?")
+        self.assertEqual(self.find_item("translateResult").property("text"), "Nasılsın?")
+        if folder := os.environ.get("PRIZMA_UI_CAPTURES"):
+            self.window.grabWindow().save(f"{folder}/translate.png")
+        self.click("translateTo-de")
+        self.assertEqual(translator.calls, [("How are you?", "de")])
+        self.click("translateCopy")
+        self.assertEqual(self.window.property("mode"), "")
+        QTest.qWait(400)
+        self.assertEqual(translator.calls[1:], ["copy", "forget"])
+
+    def test_tour_is_offered_once_and_ends(self):
+        self.window.setProperty("tourSeen", False)
+        self.window.offerTour()
+        self.assertEqual(self.window.property("mode"), "tour")
+        QTest.qWait(450)
+        first = self.find_item("tourTitle").property("text")
+        for step in range(5):
+            self.click("tourNext")
+            if step == 1 and (folder := os.environ.get("PRIZMA_UI_CAPTURES")):
+                self.window.grabWindow().save(f"{folder}/tour.png")
+        self.assertNotEqual(self.find_item("tourTitle").property("text"), first)
+        self.click("tourNext")
+        self.assertEqual(self.window.property("mode"), "")
+        self.window.offerTour()
+        self.assertEqual(self.window.property("mode"), "")
+
     def test_capture_every_page(self):
         folder = os.environ["PRIZMA_UI_CAPTURES"]
         self.desktop.set_outputs(["HDMI-A-1", "DP-1"])

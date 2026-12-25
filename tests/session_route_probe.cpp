@@ -31,7 +31,7 @@ protected:
 class FakeInput final : public QWaylandClientExtensionTemplate<FakeInput>, public QtWayland::org_kde_kwin_fake_input
 {
 public:
-    FakeInput() : QWaylandClientExtensionTemplate(1) { initialize(); }
+    FakeInput() : QWaylandClientExtensionTemplate(4) { initialize(); }
 };
 
 bool waitFor(const std::function<bool()> &condition, int timeout = 6000)
@@ -79,7 +79,7 @@ int main(int argc, char **argv)
         return app.exec();
     }
     if (argc > 3 && qstrcmp(argv[1], "--pointer") == 0) {
-        // Steps: "left x y", "right x y", "shaky x y" (a right click that drifts) "hover x y" "glide x y", "tap x y" (glide, then click) or "flick x ms".
+        // Steps: "left x y", "right x y", "shaky x y" (a right click that drifts) "hover x y" "glide x y", "tap x y" (glide, then click), "flick x ms", "key code state" or "wait ms 0".
         FakeInput input;
         if (!waitFor([&] { return input.isActive(); }))
             return 3;
@@ -91,6 +91,15 @@ int main(int argc, char **argv)
         for (int i = 2; i + 2 < argc; i += 3) {
             const QByteArray step(argv[i]);
             const QPoint target(atoi(argv[i + 1]), atoi(argv[i + 2]));
+            if (step == "wait") {
+                pause(target.x());
+                continue;
+            }
+            if (step == "key") { // "key code 1" holds a key down, "key code 0" lets it go.
+                input.keyboard_key(target.x(), target.y());
+                pause(120);
+                continue;
+            }
             if (step == "flick") { // Touches the top edge at x for y milliseconds, then leaves at once.
                 input.pointer_motion(wl_fixed_from_int(-9000), wl_fixed_from_int(-9000));
                 input.pointer_motion(wl_fixed_from_int(target.x()), wl_fixed_from_int(300));
