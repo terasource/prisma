@@ -66,6 +66,7 @@ qt_add_executable(prizma-preview
     src/dictation.cpp src/dictation.h
     src/disk_space.cpp src/disk_space.h
     src/app_removal.cpp src/app_removal.h
+    src/app_match.cpp src/app_match.h src/window_icons.cpp src/window_icons.h
     src/time_limits.cpp src/time_limits.h
     src/window_switcher.cpp src/window_switcher.h
     src/file_search.cpp src/file_search.h
@@ -221,7 +222,7 @@ if(BUILD_TESTING)
         src/clip_images.cpp src/battery_info.cpp src/screen_tools.cpp src/notes.cpp src/screen_recorder.cpp src/recent_folder.cpp
         src/project_tools.cpp src/translator.cpp src/window_switcher.cpp src/icon_packs.cpp src/tray_items.cpp src/quick_actions.cpp
         src/lyrics.cpp src/emoji_book.cpp src/system_updates.cpp src/live_wallpaper.cpp src/shot_editor.cpp src/snap_zones.cpp src/gif_recorder.cpp
-        src/dictation.cpp src/disk_space.cpp src/app_removal.cpp src/time_limits.cpp)
+        src/dictation.cpp src/disk_space.cpp src/app_removal.cpp src/app_match.cpp src/window_icons.cpp src/time_limits.cpp)
     qt_add_resources(live-sources-test test_addons PREFIX "/integration" BASE "integration"
         FILES integration/godot/plugin.cfg integration/godot/plugin.gd
             integration/switcher/metadata.json integration/switcher/contents/ui/main.qml)

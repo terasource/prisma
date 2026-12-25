@@ -406,3 +406,9 @@ Temiz derlemede 11 CTest, 28 JavaScript, 43 Qt arayüz ve 6 Python testi (88 top
 - Uygulama listesinde sağ tık ya da satırdaki ⋯: aç, sabitle, gizle, kaldır. Gizlenenler `appsHidden` özelleştirmesinde durur; "Gizlenenler" düğmesinden geri gelir.
 - `AppRemoval` önce ne gideceğini söyler (`look`), sonra yalnız onu kaldırır (`remove`): pacman paketi `pkexec` ile, Flatpak kendi aracıyla, Steam oyunu Steam'de, elle eklenen kısayol ve AppImage çöpe. Artık gerekmeyen paketler ancak işaretlenirse gider. Başka paketin ihtiyaç duyduğu paket kaldırılmaz.
 - Uygulama listesi artık kurulan ve kaldırılanı kendiliğinden izler (`appsRevision`).
+
+## İkon eşleştirme: 26 Aralık
+
+- `AppMatch::better`: kendini taşıyıcısının adıyla tanıtan pencere (TwinDesk, Electron) başlığındaki addan, olmazsa `/proc/<pid>/cmdline` komutundan gerçek uygulamasına bağlanır. Başlıkta taşıyıcının kendi adı varsa dokunulmaz.
+- `looseIcon`: geçerli temada olmayan ikon `pixmaps` ve kurulu öteki temalarda aranır.
+- `WindowIcons`: hiçbir yerde ikon dosyası yoksa pencerenin kendi ikonu KWin'den bir kez alınır ve `window-icons/` içinde saklanır. KWin'in yer tutucu ikonları saklanmaz.

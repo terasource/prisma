@@ -64,7 +64,7 @@ function windowMenu(space, output) {
         const isCurrent = !desktops.length
             || desktops.some(desktop => desktopKey(desktop) === desktopKey(currentDesktopOn(space, window.output)));
         return {
-            id, title, app, desktopId, output: String(window.output.name),
+            id, title, app, desktopId, pid: Number(window.pid) || 0, output: String(window.output.name),
             desktop: desktops.map(desktop => String(desktop.name)).join(" · "),
             active: Boolean(active && String(active.internalId) === id),
             minimized: Boolean(window.minimized), fullscreen: Boolean(window.fullScreen), isCurrent

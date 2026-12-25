@@ -62,6 +62,8 @@ public:
     QString status() const { return m_status; }
     QVariantList profiles() const;
     QVariantMap windowMenu() const { return m_windowMenu; }
+    // Gives the windows of the menu their real program before anyone sees them.
+    void setWindowNaming(std::function<QVariantMap(QVariantMap)> naming) { m_naming = std::move(naming); }
     QString windowStatus() const { return m_windowStatus; }
     // The project the front window itself belongs to; empty in a browser, a game and the like.
     QString foregroundProject() const;
@@ -195,6 +197,7 @@ private:
     QString m_status;
     QString m_windowStatus;
     QVariantMap m_windowMenu;
+    std::function<QVariantMap(QVariantMap)> m_naming;
     QVariantMap m_projectContext;
     QVariantMap m_projectSuggestion;
     QJsonObject m_projectWindow;

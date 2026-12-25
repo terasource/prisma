@@ -32,6 +32,8 @@
 #include "dictation.h"
 #include "disk_space.h"
 #include "app_removal.h"
+#include "app_match.h"
+#include "window_icons.h"
 #include "time_limits.h"
 #include "window_switcher.h"
 #include "panel_performance_scenario.h"
@@ -93,6 +95,7 @@
 #include <QSaveFile>
 #include <QStandardPaths>
 #include <QTimer>
+#include <QPointer>
 
 #include <algorithm>
 #include <cstdio>
@@ -305,19 +308,27 @@ public:
         m_apps.clear();
         m_hiddenApps.clear();
         m_windowClasses.clear();
+        m_programs.clear();
         GList *applications = g_app_info_get_all();
         for (GList *item = applications; item; item = item->next) {
             auto *app = G_APP_INFO(item->data);
             const char *id = g_app_info_get_id(app);
             if (!id)
                 continue;
+            auto icon = iconName(g_app_info_get_icon(app));
+            if (icon == u"application-x-executable") {
+                if (const auto kept = windowIcon(QString::fromUtf8(id)); !kept.isEmpty())
+                    icon = kept;
+            }
             const QVariantMap entry{
                 {QStringLiteral("id"), QString::fromUtf8(id)},
                 {QStringLiteral("name"), QString::fromUtf8(g_app_info_get_display_name(app))},
-                {QStringLiteral("icon"), iconName(g_app_info_get_icon(app))},
+                {QStringLiteral("icon"), icon},
             };
             const bool shown = g_app_info_should_show(app);
             (shown ? m_apps : m_hiddenApps).append(entry);
+            if (shown)
+                m_programs.append({QString::fromUtf8(id), entry.value(QStringLiteral("name")).toString(), AppMatch::words(QString::fromUtf8(g_app_info_get_commandline(app)))});
             const auto windowClass = G_IS_DESKTOP_APP_INFO(app)
                 ? QString::fromUtf8(g_desktop_app_info_get_startup_wm_class(G_DESKTOP_APP_INFO(app))).toCaseFolded() : QString();
             if (!windowClass.isEmpty() && (shown || !m_windowClasses.contains(windowClass)))
@@ -353,6 +364,8 @@ public:
     {
         m_window = window;
         m_owner = owner;
+        if (owner->m_windowIcons)
+            useWindowIcons(owner->m_windowIcons);
         connect(owner, &Desktop::launcherPinsChanged, this, &Desktop::launcherPinsChanged);
         connect(owner, &Desktop::panelOutputChoiceChanged, this, &Desktop::panelOutputChoiceChanged);
     }
@@ -414,7 +427,7 @@ public:
     {
         if (name.isEmpty())
             return {};
-        auto app = windowApp({}, name);
+        auto app = findApp({}, name);
         if (app.isEmpty()) {
             for (const auto *list : {&m_apps, &m_hiddenApps}) {
                 const auto match = std::find_if(list->cbegin(), list->cend(), [&name](const QVariantMap &entry) {
@@ -511,7 +524,7 @@ public:
     {
         QVariantList pins;
         for (const auto &id : launcherPinIds()) {
-            const auto app = windowApp(id, {});
+            const auto app = findApp(id, {});
             if (!app.isEmpty())
                 pins.append(app);
         }
@@ -524,7 +537,7 @@ public:
             m_owner->setLauncherPinned(id, pinned);
             return;
         }
-        if (windowApp(id, {}).isEmpty())
+        if (findApp(id, {}).isEmpty())
             return;
         auto ids = launcherPinIds();
         if (ids.contains(id) == pinned)
@@ -715,6 +728,40 @@ public:
     }
 
     Q_INVOKABLE QVariantMap windowApp(const QString &desktopId, const QString &app) const
+    {
+        const auto entry = findApp(desktopId, app);
+        if (!entry.isEmpty())
+            return entry;
+        // Unknown to the menus, but its window may have shown a picture.
+        const auto kept = windowIcon(app);
+        return kept.isEmpty() ? QVariantMap() : QVariantMap{{QStringLiteral("icon"), kept}};
+    }
+
+    void useWindowIcons(WindowIcons *icons)
+    {
+        m_windowIcons = icons;
+        connect(icons, &WindowIcons::learned, this, [this] { m_appSettle.start(); });
+        readApps();
+    }
+
+    // The window with its real program, looked up once for every title it shows.
+    QVariantMap nameWindow(QVariantMap window)
+    {
+        const auto app = window.value(QStringLiteral("app")).toString(), title = window.value(QStringLiteral("title")).toString();
+        const auto own = findApp(window.value(QStringLiteral("desktopId")).toString(), app).value(QStringLiteral("id")).toString();
+        const auto better = AppMatch::better(m_programs, own, title, AppMatch::running(window.take(QStringLiteral("pid")).toLongLong()));
+        if (!better.isEmpty() && better != own)
+            window.insert(QStringLiteral("desktopId"), better);
+        if (m_windowIcons) {
+            const auto id = better.isEmpty() ? app : better;
+            const auto icon = findApp(better, app).value(QStringLiteral("icon")).toString();
+            if ((icon.isEmpty() || icon == u"application-x-executable") && m_windowIcons->path(id).isEmpty())
+                m_windowIcons->learn(id, window.value(QStringLiteral("id")).toString(), title);
+        }
+        return window;
+    }
+
+    QVariantMap findApp(const QString &desktopId, const QString &app) const
     {
         const auto id = desktopId.isEmpty() ? app + QStringLiteral(".desktop") : desktopId;
         const auto match = std::find_if(m_apps.cbegin(), m_apps.cend(), [&id](const QVariantMap &entry) {
@@ -908,7 +955,7 @@ private:
         };
         QStringList ids;
         for (const auto &id : candidates) {
-            if (!windowApp(id, {}).isEmpty())
+            if (!findApp(id, {}).isEmpty())
                 ids.append(id);
         }
         if (ids.isEmpty()) {
@@ -933,6 +980,40 @@ private:
         return launched;
     }
 
+    // An icon outside the current theme: beside the programs, or drawn only by one of the other installed themes.
+    static QString looseIcon(const QString &name)
+    {
+        if (name.isEmpty() || name.contains(u'/') || name.endsWith(u"-symbolic"))
+            return {};
+        static const QStringList places = [] {
+            QStringList folders;
+            for (const auto &data : QStandardPaths::standardLocations(QStandardPaths::GenericDataLocation)) {
+                folders.append(data + QStringLiteral("/pixmaps"));
+                const QDir icons(data + QStringLiteral("/icons"));
+                folders.append(icons.path());
+                auto themes = icons.entryList(QDir::Dirs | QDir::NoDotAndDotDot, QDir::Name);
+                themes.removeAll(QStringLiteral("hicolor"));
+                themes.prepend(QStringLiteral("hicolor"));
+                for (const auto &theme : std::as_const(themes)) {
+                    for (const auto *size : {"apps/scalable", "scalable/apps", "256x256/apps", "128x128/apps", "64x64/apps", "48x48/apps", "apps/64", "apps/48"}) {
+                        const auto folder = icons.filePath(theme + u'/' + QLatin1String(size));
+                        if (QFileInfo(folder).isDir())
+                            folders.append(folder);
+                    }
+                }
+            }
+            return folders;
+        }();
+        for (const auto &folder : places) {
+            for (const auto *ending : {".png", ".svg", ".xpm"}) {
+                const auto file = folder + u'/' + name + QLatin1String(ending);
+                if (QFileInfo(file).isFile())
+                    return file;
+            }
+        }
+        return {};
+    }
+
     static QString iconName(GIcon *icon)
     {
         if (G_IS_THEMED_ICON(icon)) {
@@ -942,6 +1023,10 @@ private:
                 if (QIcon::hasThemeIcon(candidate)) {
                     return candidate;
                 }
+            }
+            for (auto name = names; *name; ++name) {
+                if (const auto file = looseIcon(QString::fromUtf8(*name)); !file.isEmpty())
+                    return file;
             }
         }
         if (G_IS_FILE_ICON(icon)) {
@@ -963,6 +1048,10 @@ private:
     Desktop *m_owner = nullptr;
     QList<QVariantMap> m_apps;
     QList<QVariantMap> m_hiddenApps;
+    QString windowIcon(const QString &app) const { return m_windowIcons ? m_windowIcons->path(app) : QString(); }
+
+    QList<AppMatch::Program> m_programs;
+    QPointer<WindowIcons> m_windowIcons;
     QTimer m_appSettle;
     GAppInfoMonitor *m_appMonitor = nullptr;
     gulong m_appSignal = 0;
@@ -1347,6 +1436,9 @@ int main(int argc, char *argv[])
     engine.rootContext()->setContextProperty(QStringLiteral("prizmaSession"), &session);
     engine.rootContext()->setContextProperty(QStringLiteral("prizmaTokens"), &tokens);
     engine.rootContext()->setContextProperty(QStringLiteral("prizmaLayouts"), &profiles);
+    WindowIcons windowIcons(desktopSession ? QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + QStringLiteral("/window-icons") : QString());
+    desktop.useWindowIcons(&windowIcons);
+    profiles.setWindowNaming([&desktop](const QVariantMap &window) { return desktop.nameWindow(window); });
     engine.rootContext()->setContextProperty(QStringLiteral("prizmaPromptNotifications"), &promptNotifications);
     engine.addImageProvider(QStringLiteral("desktop-icons"), new DesktopIcons);
     engine.addImageProvider(QStringLiteral("window-previews"), new WindowPreviews(native));

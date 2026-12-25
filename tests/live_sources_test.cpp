@@ -11,6 +11,8 @@
 #include "dictation.h"
 #include "disk_space.h"
 #include "app_removal.h"
+#include "app_match.h"
+#include "window_icons.h"
 #include "time_limits.h"
 #include "icon_packs.h"
 #include "tray_items.h"
@@ -399,6 +401,32 @@ int main(int argc, char *argv[])
         check(state.value("old").toList().size() == 1 && state.value("old").toList().first().toMap().value("name") == QStringLiteral("eski.zip"), "old downloads");
         check(state.value("caches").toList().size() == 1 && state.value("trash").toDouble() >= 40000 && state.value("packages").toDouble() == 0, "caches and trash");
         check(!DiskSpace({}).discard(home.filePath("video/film.mkv")) && QFile::exists(home.filePath("video/film.mkv")), "only listed files can go");
+    }
+    {
+        using AppMatch::better;
+        const auto entry = [](const char *id, const QString &name, const char *exec) { return AppMatch::Program{QLatin1String(id), name, AppMatch::words(QLatin1String(exec))}; };
+        const QList<AppMatch::Program> programs{
+            entry("twin.desktop", "TwinDesk", "/opt/t/twindesk %U"), entry("wa.desktop", QStringLiteral("\u200eWhatsApp"), "/opt/t/twindesk --mac-app=net.wa"),
+            entry("notes.desktop", "Notes", "/opt/t/twindesk --mac-app=notes"), entry("chrome.desktop", "Google Chrome", "/usr/bin/chrome %U"),
+            entry("pwa.desktop", "WhatsApp Web", "/usr/bin/chrome --app-id=x"), entry("desk.desktop", "WhatsApp Desktop", "env A=1 /usr/bin/electron /opt/w/app.asar"),
+            entry("tool.desktop", "Tool", "/opt/tool/tool")};
+        const QStringList started{"/opt/t/twindesk", "--mac-app=net.wa"};
+        check(better(programs, "twin.desktop", "WhatsApp", {}) == u"wa.desktop" && better(programs, "twin.desktop", QStringLiteral("(3) \u200eWhatsApp"), {}) == u"wa.desktop", "a hosted window by its title");
+        check(better(programs, "twin.desktop", "Ali", started) == u"wa.desktop" && better(programs, "twin.desktop", "Notes", started) == u"notes.desktop", "by its command, the title first");
+        check(better(programs, "twin.desktop", "TwinDesk", started) == u"twin.desktop" && better(programs, "twin.desktop", "Ali", {"/opt/t/twindesk"}) == u"twin.desktop", "the host itself stays");
+        check(better(programs, "chrome.desktop", "WhatsApp Web - Google Chrome", {"/usr/bin/chrome", "--app-id=x"}) == u"chrome.desktop"
+              && better(programs, "chrome.desktop", "whatsapp web nedir", {"/usr/bin/chrome"}) == u"chrome.desktop", "a page about a program is not the program");
+        check(better(programs, {}, "Sohbet", {"/usr/lib/electron39/electron", "--flag", "/opt/w/app.asar"}) == u"desk.desktop"
+              && better(programs, {}, "x", {"/usr/lib/electron39/electron", "/opt/other.asar"}).isEmpty() && better(programs, {}, "x", {"/opt/tool/tool", "-a"}) == u"tool.desktop"
+              && better(programs, {}, "x", {}).isEmpty() && better(programs, "gone.desktop", "x", started) == u"gone.desktop", "unknown classes by their command");
+        check(better({entry("py.desktop", "Python", "python3")}, {}, "x", {"/usr/bin/python3", "/opt/app.py"}).isEmpty(), "an interpreter is not the program it runs");
+        QTemporaryDir kept;
+        WindowIcons icons(kept.filePath("icons"));
+        QImage red(64, 64, QImage::Format_RGBA8888);
+        red.fill(Qt::red);
+        check(!icons.keep("a/../b", "{1}", {QVariantMap{{"id", "0_{2}"}, {"picture", red}}}) && icons.path("a/../b").isEmpty(), "only the asked window's picture");
+        check(icons.keep("a/../b", "{1}", {QVariantMap{{"id", "0_{1}"}, {"picture", red}}}) && QImage(icons.path("A/../B")).size() == red.size()
+              && QFileInfo(icons.path("a/../b")).path() == kept.filePath("icons"), "a window's picture is kept");
     }
     {
         // Fake tools: nothing here can reach the real package manager.

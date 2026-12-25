@@ -243,6 +243,8 @@ Window {
     }
     function dissolve(id) { island.dockFolders = Array.from(island.dockFolders ?? []).filter(folder => folder.id !== id) }
 
+    // Read wherever a window's program is looked up, so that a newly found icon shows at once.
+    readonly property int appsRevision: desktop.appsRevision ?? 0
     function windowKey(win) {
         return desktop.windowApp(win.desktopId ?? "", win.app ?? "").id || win.app || win.id
     }
@@ -423,7 +425,7 @@ Window {
     }
 
     function entryApp(entry) {
-        return entry.kind === "pin" ? entry.item : desktop.windowApp(entry.item.desktopId ?? "", entry.item.app ?? "")
+        return entry.kind === "pin" || appsRevision < 0 ? entry.item : desktop.windowApp(entry.item.desktopId ?? "", entry.item.app ?? "")
     }
 
     function entryName(entry) {

@@ -1755,7 +1755,13 @@ void LayoutProfiles::complete(const QString &token, const QString &json)
     }
     const auto result = QJsonDocument::fromJson(json.toUtf8()).object();
     if (windowOperation(m_action)) {
-        const auto menu = result.value("menu").toObject().toVariantMap();
+        auto menu = result.value("menu").toObject().toVariantMap();
+        if (m_naming && !menu.isEmpty()) {
+            auto windows = menu.value("windows").toList();
+            for (auto &window : windows)
+                window = m_naming(window.toMap());
+            menu.insert("windows", windows);
+        }
         if (!menu.isEmpty() && menu != m_windowMenu) {
             m_windowMenu = menu;
             Q_EMIT windowMenuChanged();
