@@ -102,8 +102,10 @@ PanelWidgetSurface {
             return
         }
         if (panel.flashed?.target === "file") {
-            Qt.openUrlExternally(panel.flashed.file)
+            const file = panel.flashed.file
             panel.flashed = null
+            if (!panel.recorder?.open(file))
+                panel.flash("record", Language.text("Kayıt artık yerinde değil"), -1, "#ffad9d", 4000)
             return
         }
         if (panel.flashed?.target === "event") {

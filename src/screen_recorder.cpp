@@ -1,6 +1,7 @@
 #include "screen_recorder.h"
 
 #include <QDateTime>
+#include <QDesktopServices>
 #include <QDir>
 #include <QFileInfo>
 #include <QRegularExpression>
@@ -60,6 +61,11 @@ void ScreenRecorder::start(const QString &output, bool sound, bool microphone)
     m_startedAt = QDateTime::currentMSecsSinceEpoch();
     m_process.start(m_program, arguments(output, sound, microphone, m_file));
     Q_EMIT recordingChanged();
+}
+
+bool ScreenRecorder::open(const QUrl &file) const
+{
+    return file.isLocalFile() && QFileInfo::exists(file.toLocalFile()) && QDesktopServices::openUrl(file);
 }
 
 void ScreenRecorder::stop()

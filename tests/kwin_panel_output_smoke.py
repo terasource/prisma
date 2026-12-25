@@ -79,7 +79,7 @@ def isolated_run(root, binary):
 
             for primary, other in (("Virtual-1", "Virtual-0"), ("Virtual-0", "Virtual-1")):
                 screens(f"output.{primary}.priority.1", f"output.{other}.priority.2")
-                config.write_text("[notch]\nreserveTop=true\nnotchOnAllOutputs=false\n")
+                config.write_text("[panel]\nglass\\glassTransparency=40\n[notch]\nreserveTop=true\nnotchOnAllOutputs=false\n")
                 panel = start()
                 try:
                     expect(primary, 1, panel)

@@ -188,6 +188,10 @@ Window {
     }
     readonly property var notices: typeof prizmaDesktopFeed === "undefined" ? [] : Array.from(prizmaDesktopFeed.history)
     readonly property var announced: island.jobSource?.counts ?? ({})
+    // The desktop's stand-ins for a missing icon count as none; the initial says more.
+    function ownIcon(icon) {
+        return ["application-x-executable", "application-default-icon", "wayland", "xorg", "unknown"].includes(icon) ? "" : icon ?? ""
+    }
     function plainId(id) { return String(id ?? "").toLowerCase().replace(/\.desktop$/, "") }
     function unread(entry) {
         if (inPresentation || island.dockBadges === false || !entryWindows(entry).length) return 0
@@ -599,7 +603,7 @@ Window {
                             NumberAnimation { target: dockEntry; property: "hop"; to: 0; duration: 230; easing.type: Easing.InQuad }
                         }
                         text: dock.entryName(modelData) + (unread > 0 ? " · " + Language.text("%1 bildirim").arg(unread) : "")
-                        glyph: dock.entryApp(modelData).icon ?? ""
+                        glyph: dock.ownIcon(dock.entryApp(modelData).icon)
                         // Neighbours step aside to show where the item will land.
                         transform: Translate {
                             y: -dockEntry.hop

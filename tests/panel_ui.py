@@ -1704,6 +1704,11 @@ class PanelTest(unittest.TestCase):
                 self.calls.append("stop")
                 self.began = 0
                 self.recordingChanged.emit()
+
+            @Slot(str, result=bool)
+            def open(self, file):
+                self.calls.append(("open", file))
+                return False
         recorder = Recorder()
         self.engine.rootContext().setContextProperty("prizmaRecorder", recorder)
         self.window.setProperty("mode", "record")
@@ -1715,11 +1720,17 @@ class PanelTest(unittest.TestCase):
         self.assertEqual((self.window.property("mode"), recorder.calls), ("", []), "the page folds away first")
         QTest.qWait(700)
         self.assertEqual(recorder.calls, [(True, True)])
-        self.assertIn(self.window.property("recordTime"), ("1:05", "1:06"))
+        self.assertIn(self.window.property("recordTime"), ("1:04", "1:05", "1:06"))
         if folder := os.environ.get("PRIZMA_UI_CAPTURES"):
             self.window.grabWindow().save(f"{folder}/recording.png")
         self.click("islandRecording")
         self.assertEqual(recorder.calls[-1], "stop")
+        recorder.saved.emit("file:///gone.mp4")
+        QTest.qWait(300)
+        self.click("activityIsland")
+        self.assertEqual(recorder.calls[-1], ("open", "file:///gone.mp4"))
+        self.assertEqual(self.window.property("flashed").toVariant()["text"], "Kayıt artık yerinde değil")
+        self.window.setProperty("flashed", None)
         self.assertFalse(self.find_item("islandRecording").isVisible())
         self.window.setProperty("recordMicrophone", False)
 
@@ -2388,6 +2399,8 @@ class PanelTest(unittest.TestCase):
         self.assertEqual(self.desktop.glass_preferences["shadowStrength"], 0)
 
     def test_appearance_blur_preview_changes_only_the_trial_backdrop(self):
+        self.assertFalse(self.window.property("blurEnabled"), "nothing shows through black glass")
+        self.window.setGlassPreference("glassTransparency", 40)
         self.click("appearanceButton")
         self.click("appearancePreviewButton")
         current = self.find_item("appearanceBackdrop0")

@@ -645,7 +645,9 @@ public:
             QPainterPath path;
             path.addRoundedRect(rectangle, radius, radius);
             region += QRegion(path.toFillPolygon().toPolygon());
-            if (!geometry.value(QStringLiteral("inputOnly")).toBool())
+            // KWin shrinks what it blurs several times over; of a sliver nothing is left and it reports an error.
+            const auto visible = rectangle.intersected(QRectF(0, 0, m_window->width(), m_window->height()));
+            if (!geometry.value(QStringLiteral("inputOnly")).toBool() && visible.width() >= 16 && visible.height() >= 16)
                 blurRegion += QRegion(path.toFillPolygon(QTransform::fromScale(m_scale, m_scale)).toPolygon());
         }
         if (!region.isEmpty()) {

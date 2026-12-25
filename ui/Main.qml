@@ -98,7 +98,8 @@ Window {
     readonly property bool gameMode: game?.active ?? false
     readonly property bool motionDisabled: lightAppearance || reducedMotion || gameMode
     readonly property var clips: typeof prizmaClips === "undefined" ? null : prizmaClips
-    readonly property bool blurEnabled: !lightAppearance && (glassPreferences.blurBehind ?? 1) > 0
+    // Black panes are opaque until the glass is made clearly transparent; blurring behind them would only cost power.
+    readonly property bool blurEnabled: !lightAppearance && (glassPreferences.blurBehind ?? 1) > 0 && (glassPreferences.glassTransparency ?? 7) >= 15
     onBlurEnabledChanged: Qt.callLater(refreshRegions)
     readonly property bool presentationMode: tools?.presentationMode ?? false
     readonly property var presentationWidgets: preferences.presentationWidgets

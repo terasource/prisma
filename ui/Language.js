@@ -688,6 +688,7 @@ const english = {
     "Aç": "Open",
     "Kayıt yapılamadı": "Recording failed",
     "Hatırlat: ": "Remind: ",
+    "Kayıt artık yerinde değil": "The recording is no longer there",
     "Dil": "Language"
 }
 

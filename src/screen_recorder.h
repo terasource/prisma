@@ -20,6 +20,8 @@ public:
     qint64 startedAt() const { return m_startedAt; }
     Q_INVOKABLE void start(const QString &output, bool sound, bool microphone);
     Q_INVOKABLE void stop();
+    // False when the file has been moved or deleted meanwhile.
+    Q_INVOKABLE bool open(const QUrl &file) const;
     static QStringList arguments(const QString &output, bool sound, bool microphone, const QString &file);
 
 Q_SIGNALS:

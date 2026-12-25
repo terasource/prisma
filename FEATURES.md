@@ -300,3 +300,4 @@ Temiz derlemede 11 CTest, 28 JavaScript, 43 Qt arayüz ve 6 Python testi (88 top
 - **Ekran kaydı** (Meta+Shift+R): `gpu-screen-recorder` seçilen ekranı 60 kareyle kaydeder; ses ve mikrofon seçilebilir. Adadaki ve dock’taki kırmızı sayaca tıklamak durdurup kaydeder. Prizma kapanırsa dosya düzgün biçimde bitirilir.
 - **Hatırlatıcı:** Aramaya `20 dk sonra …`, `yarın 9:30 …`, `cuma 18:00 …` yazılır (`Reminders.js`). Vakti gelince ada gösterir, ayrıca kapatılana dek duran bir bildirim gelir; bilgisayar kapalıyken kaçan, açılınca gösterilir.
 - **Paket:** `scripts/make-package.sh` son kayıttan Arch/CachyOS paketi üretir (`packaging/arch/PKGBUILD`); işlemciye özel derleme bayrağını genel olanla değiştirir.
+- **Bulanıklık** yalnız Cam şeffaflığı %15 ve üstündeyken istenir; siyah paneller zaten opaktır. Birkaç piksellik yüzeyler için hiç istenmez (KWin “offscreen framebuffer” hatası verirdi).
