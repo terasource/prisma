@@ -508,15 +508,15 @@ ColumnLayout {
         width: Math.min(420, layouts.width)
         height: Math.min(330, layouts.height)
         modal: true
-        palette.window: "#1d202b"
+        palette.window: "#000000"
         palette.windowText: layouts.panel.ink
-        palette.base: "#1d202b"
+        palette.base: "#000000"
         palette.text: layouts.panel.ink
         palette.button: "#323644"
         palette.buttonText: layouts.panel.ink
         background: Rectangle {
             radius: 12
-            color: "#1d202b"
+            color: "#000000"
             border.color: Qt.alpha(layouts.panel.accent, 0.32)
         }
         title: layouts.showingMappedPreview && layouts.showingPreview ? Language.text("Monitör eşleştirme planı")

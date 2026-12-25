@@ -74,7 +74,7 @@ ComboBox {
         }
         background: Rectangle {
             radius: 9
-            color: "#fa24232c"
+            color: "#000000"
             border.color: "#45ffffff"
         }
         contentItem: ListView {

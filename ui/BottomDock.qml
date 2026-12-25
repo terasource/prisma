@@ -284,9 +284,9 @@ Window {
         id: tray
         radius: 14
         gradient: Gradient {
-            GradientStop { position: 0; color: Qt.tint("#fa20212b", Qt.alpha(dock.glowTone, 0.10 * Math.min(1.4, dock.glow))) }
-            GradientStop { position: 0.55; color: "#fa14141a" }
-            GradientStop { position: 1; color: "#fa0d0d11" }
+            GradientStop { position: 0; color: Qt.tint("#000000", Qt.alpha(dock.glowTone, 0.035 * Math.min(1.4, dock.glow))) }
+            GradientStop { position: 0.55; color: "#000000" }
+            GradientStop { position: 1; color: "#000000" }
         }
         border.color: Qt.tint("#36ffffff", Qt.alpha(dock.glowTone, 0.3 * Math.min(1.4, dock.glow)))
         Rectangle {
@@ -519,7 +519,7 @@ Window {
         background: Rectangle {
             function popupPlace() { return overflow.parent.mapToItem(null, overflow.parent.width - overflow.width, -overflow.height - 8) }
            
-            color: "#fa1b1c21"
+            color: "#000000"
             radius: 13
             border.color: "#40ffffff"
         }
@@ -623,7 +623,7 @@ Window {
         Component.onCompleted: if (dock.floatingMenus) projectChoices.popupType = Popup.Window
         background: Rectangle {
             function popupPlace() { return projectChoices.parent.mapToItem(null, 0, -projectChoices.implicitHeight - 8) }
-            implicitWidth: 206; color: "#fa1b1c21"; radius: 11; border.color: "#40ffffff" }
+            implicitWidth: 206; color: "#000000"; radius: 11; border.color: "#40ffffff" }
         onClosed: dock.menuClosedAt = Date.now()
         Instantiator {
             model: dock.projects
@@ -689,7 +689,7 @@ Window {
             function popupPlace() { return preview.parent.mapToItem(null, (preview.parent.width - preview.boxWidth) / 2, -preview.height - 10) }
            
             radius: 13
-            color: "#fa191a20"
+            color: "#000000"
             border.color: Qt.tint("#36ffffff", Qt.alpha(dock.glowTone, 0.25 * Math.min(1.4, dock.glow)))
             HoverHandler {
                 id: frameHover
@@ -811,7 +811,7 @@ Window {
             function popupPlace() { return projectMenu.parent.mapToItem(null, 0, -projectMenu.implicitHeight - 8) }
            
             implicitWidth: 206
-            color: "#fa1b1c21"
+            color: "#000000"
             radius: 11
             border.color: "#40ffffff"
         }

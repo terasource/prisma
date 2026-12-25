@@ -350,7 +350,7 @@ Window {
         radius: 5
         topLeftRadius: 0
         topRightRadius: 0
-        color: "#f50b0b0e"
+        color: "#000000"
         border.color: Qt.tint("#5cffffff", Qt.alpha(tone, 0.55 * Math.min(1, shell.glow)))
         readonly property color tone: activityGlass.glowColor
         Halo {
@@ -414,7 +414,14 @@ Window {
         flashTimer.interval = duration ?? 2600
         flashTimer.restart()
     }
-    Timer { id: flashTimer; onTriggered: shell.flashed = null }
+    Timer {
+        id: flashTimer
+        // The track card has buttons, so it waits for the pointer to leave.
+        onTriggered: {
+            if (activityGlass.showsTrackCard && shell.nearIsland) { interval = 1200; restart() }
+            else shell.flashed = null
+        }
+    }
     readonly property var osd: typeof prizmaOsd === "undefined" ? null : prizmaOsd
     readonly property var jobSource: typeof prizmaJobs === "undefined" ? null : prizmaJobs
     readonly property var jobs: presentationMode ? [] : jobSource?.jobs ?? []
@@ -558,11 +565,12 @@ Window {
     readonly property string mediaSource: ({ youtube: "YouTube", youtubemusic: "YouTube Music", twitch: "Twitch", soundcloud: "SoundCloud",
         netflix: "Netflix" })[session.media?.brand] ?? desktop.windowApp?.("", session.media?.app ?? "")?.name ?? session.media?.player ?? ""
     property string lastTrack: ""
+    readonly property double startedAt: Date.now()
     onTrackChanged: {
         if (!track) return
-        // The first track after a start is no news, and a visible music header needs no announcement.
-        if (lastTrack && track !== lastTrack && (notched || !activityGlass.showsMusic))
-            flash("disc", track, -1, "", 3800, { brand: session.media.brand ?? "", app: session.media.app ?? "" })
+        // What was already playing when the panel started is no news, nor is a track resumed after a pause.
+        if (track !== lastTrack && (lastTrack || Date.now() - startedAt > 8000) && mode !== "activity")
+            flash("disc", track, -1, "", 6000, { target: "music", brand: session.media.brand ?? "", app: session.media.app ?? "" })
         lastTrack = track
     }
 
@@ -1165,7 +1173,8 @@ Window {
     Item {
         id: rail
         width: parent.width
-        height: Math.max(28, activityGlass.compactHeight)
+        // The track card hangs below the rail instead of pushing its neighbours down.
+        height: Math.max(28, activityGlass.showsTrackCard ? 34 : activityGlass.compactHeight)
         anchors.top: parent.top
         anchors.topMargin: 9
         readonly property int edge: Math.max(shell.narrow ? 8 : 12, Math.floor((width - 1120) / 2))

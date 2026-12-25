@@ -19,8 +19,8 @@ Rectangle {
         return Qt.rgba(1 + (accent.r - 1) * light, 1 + (accent.g - 1) * light, 1 + (accent.b - 1) * light, opacity)
     }
     gradient: Gradient {
-        GradientStop { position: 0; color: card.shade(0.085 + 0.13 * card.light) }
-        GradientStop { position: 1; color: card.shade(0.045 + 0.045 * card.light) }
+        GradientStop { position: 0; color: card.shade(0.062 + 0.15 * card.light) }
+        GradientStop { position: 1; color: card.shade(0.034 + 0.05 * card.light) }
     }
     border.color: focused ? accent : shade(0.085 + 0.33 * light)
 

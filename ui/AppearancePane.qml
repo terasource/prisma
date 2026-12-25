@@ -131,7 +131,7 @@ ColumnLayout {
                                 border.color: card.selected || card.activeFocus ? card.modelData.tint : "#32ffffff"
                                 gradient: Gradient {
                                     GradientStop { position: 0; color: Qt.alpha(card.modelData.tint, card.hovered ? 0.32 : 0.22) }
-                                    GradientStop { position: 1; color: card.modelData.glass }
+                                    GradientStop { position: 1; color: "#000000" }
                                 }
                             }
                             contentItem: ColumnLayout {
@@ -143,6 +143,7 @@ ColumnLayout {
                                     radius: appearance.panel.glassRadius(10, 16)
                                     material: appearance.panel.glassMaterial
                                     luminous: true
+                                    slim: true
                                     tint: card.modelData.tint
                                     shade: card.modelData.glass
                                     Rectangle {

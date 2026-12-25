@@ -9,8 +9,8 @@ import QtMultimedia
 ColumnLayout {
     id: page
     required property var panel
-    palette.window: "#19191c"
-    palette.base: "#26262b"
+    palette.window: "#000000"
+    palette.base: "#0e0e10"
     palette.button: "#303035"
     palette.text: "#efedf1"
     palette.buttonText: "#efedf1"

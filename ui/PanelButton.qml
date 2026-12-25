@@ -42,8 +42,8 @@ Button {
         radius: Math.min(9, Math.min(width, height) * 0.34)
         color: "transparent"
         gradient: Gradient {
-            GradientStop { position: 0; color: plate.shade(0.31, 0.085) }
-            GradientStop { position: 1; color: plate.shade(0.17, 0.05) }
+            GradientStop { position: 0; color: plate.shade(0.31, 0.075) }
+            GradientStop { position: 1; color: plate.shade(0.17, 0.042) }
         }
         border.color: button.activeFocus ? button.accent : shade(0.26, 0.07)
         Halo {

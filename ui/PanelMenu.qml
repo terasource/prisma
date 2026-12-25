@@ -6,7 +6,7 @@ Menu {
     background: Rectangle {
         implicitWidth: 230
         radius: 11
-        color: "#fa202028"
+        color: "#000000"
         border.color: "#30ffffff"
         GlassShadow { cornerRadius: parent.radius; floating: true }
     }

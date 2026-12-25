@@ -20,7 +20,7 @@ TextField {
     font { family: "Inter Variable"; pixelSize: 12 }
     background: Rectangle {
         radius: 9
-        color: field.activeFocus ? "#38000000" : field.hovered ? "#2c000000" : "#24000000"
+        color: field.activeFocus ? "#12ffffff" : field.hovered ? "#16ffffff" : "#0dffffff"
         border.color: field.activeFocus ? Qt.alpha(field.accent, 0.85) : field.hovered ? "#34ffffff" : "#20ffffff"
         Behavior on border.color { ColorAnimation { duration: 130 } }
         Halo {

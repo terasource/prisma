@@ -255,3 +255,8 @@ Temiz derlemede 11 CTest, 28 JavaScript, 43 Qt arayüz ve 6 Python testi (88 top
 - **Gün özeti:** Bugün → Gün özeti, öndeki pencerenin projesine ya da uygulamasına göre süreleri ve günün AI token sayısını gösterir. Beş dakika dokunulmayınca (`KIdleTime`), ekran kilitliyken ve uykuda sayılmaz. Yalnız proje/uygulama adı ve süre, `~/.local/share/Prizma/Prizma/day.json` içinde, bugün için tutulur; pencere başlığı yazılmaz. Sayfadaki anahtar kapatır. AI uygulamalarında (T3 Code, Claude, Codex) proje, son oturumun projesidir; bu bir tahmindir.
 - **Etkinlik hatırlatma:** Etkinliğe isteğe bağlı toplantı bağlantısı eklenir (yalnız http/https). Ada beş dakika kala ve başlarken on beş saniye gösterir; tıklamak bağlantıyı ya da takvimi açar. Tam ekranda ve oyunda da görünür, orada tıklamaları engellemez. Sunum modunda bekler. Yalnız Prizma’nın kendi takvimi okunur.
 - **Temalar:** Ayarlar → Işık ve renk. Beş hazır tema vardır; o anki görünüm adıyla kaydedilir (en çok on iki). Tema giyilince önceki görünüme tek tıkla dönülür.
+
+## Şarkı kartı ve siyah: 25 Aralık
+
+- Şarkı değişince ada altı saniye kapak, ad, sanatçı ve önceki/duraklat/sonraki düğmelerini gösterir; işaretçi üzerindeyken kapanmaz, duraklatınca da kalır. Karta tıklamak medya sayfasını açar. Başka bir sayfa açıkken yalnız şarkı adı yazılır. Kapak için **Kapak rengi** seçeneği açık olmalıdır (yerel kapaklar her durumda görünür).
+- Paneller, ada, dock ve menüler saf siyahtır (#000000), renk yalnız kenar ışığından gelir. **Cam şeffaflığı** varsayılan değerde tam opaktır; yükseltilince arkası görünür.

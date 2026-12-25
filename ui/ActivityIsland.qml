@@ -14,6 +14,8 @@ PanelWidgetSurface {
         && panel.captureUntil > 0
     readonly property var microphoneApps: panel.presentationMode || typeof prizmaDeviceStudio === "undefined" ? [] : (prizmaDeviceStudio.audio.apps ?? [])
     readonly property var flashed: panel.flashed
+    // A new track: its cover and the player's buttons, for a few seconds.
+    readonly property bool showsTrackCard: flashed?.target === "music" && panel.mode === ""
     readonly property var job: panel.jobs[0] ?? null
     readonly property bool showsJob: !!job && !showsPrompt && !showsCapture && !panel.timerRunning && !panel.timerFinished
     // Voice applications whose microphone can be silenced on its own, such as Discord in a call.
@@ -41,7 +43,7 @@ PanelWidgetSurface {
     readonly property string stateText: showsPrompt ? panel.promptStatus(prompt)
         + (limitUsed >= 70 ? " · " + Language.text("limit %%1").arg(limitUsed) : "")
         + (otherActive > 0 ? " · " + otherActive + (multipleApprovals ? Language.text(" oturum daha") : Language.text(" iş sürüyor")) : "") : ""
-    readonly property real preferredWidth: flashed ? (flashed.value >= 0 && !flashed.text ? 210
+    readonly property real preferredWidth: showsTrackCard ? 336 : flashed ? (flashed.value >= 0 && !flashed.text ? 210
             : Math.max(190, Math.min(330, flashText.implicitWidth + (flashed.value >= 0 ? 150 : 54) + (flashAction.visible ? flashAction.width + 8 : 0))))
         : contentWidth + (micButton.visible ? 27 : 0)
     readonly property real contentWidth: showsPrompt
@@ -56,7 +58,7 @@ PanelWidgetSurface {
     HoverHandler { id: revealStrip }
     readonly property bool strip: !panel.notchMode && panel.slimWhenMaximized && panel.layouts.maximizedOutput === panel.outputName
         && panel.outputName !== "" && !panel.mode && !revealStrip.hovered && !showsPrompt && !showsMicrophone && !showsCapture
-    property real compactHeight: strip ? 6 : showsPrompt ? 40 : showsMusic ? 34 : 28
+    property real compactHeight: strip ? 6 : showsTrackCard ? 56 : showsPrompt ? 40 : showsMusic ? 34 : 28
     width: expanded ? expandedWidth : compactWidth
     height: expanded ? expandedHeight : compactHeight
     radius: panel.glassRadius((showsPrompt ? 12 : 9) + (expanded ? 6 : 0), height / 2)
@@ -98,6 +100,11 @@ PanelWidgetSurface {
             panel.flashed = null
             if (joins) panel.joinEvent(id)
             else if (panel.mode !== "calendar") panel.toggle("calendar", true)
+            return
+        }
+        if (showsTrackCard) {
+            panel.flashed = null
+            panel.toggle("activity", true)
             return
         }
         if (panel.flashed?.target === "history") {
@@ -491,7 +498,7 @@ PanelWidgetSurface {
             anchors.rightMargin: 12
             spacing: 9
             visible: opacity > 0
-            opacity: island.flashed ? 1 : 0
+            opacity: island.flashed && !island.showsTrackCard ? 1 : 0
             Behavior on opacity { NumberAnimation { duration: 130 } }
             // Keep the last message while it fades.
             property var shown: ({ symbol: "spark", text: "", value: -1, tone: "" })
@@ -552,6 +559,96 @@ PanelWidgetSurface {
             }
         }
 
+        RowLayout {
+            id: trackCard
+            objectName: "islandTrackCard"
+            readonly property var media: island.panel.session.media ?? ({})
+            anchors.fill: parent
+            anchors.leftMargin: 8
+            anchors.rightMargin: 9
+            spacing: 10
+            visible: opacity > 0
+            enabled: island.showsTrackCard
+            opacity: island.showsTrackCard ? 1 : 0
+            Behavior on opacity { NumberAnimation { duration: 150 } }
+            component MediaButton: PanelButton {
+                property string command
+                Layout.preferredWidth: 30
+                Layout.preferredHeight: 30
+                iconOnly: true
+                iconSize: 15
+                accent: island.panel.glowTone
+                onClicked: island.panel.session.mediaCommand(command)
+            }
+            Item {
+                Layout.preferredWidth: 40
+                Layout.preferredHeight: 40
+                Image {
+                    id: cardCover
+                    objectName: "islandCardCover"
+                    anchors.fill: parent
+                    source: island.panel.cover?.image?.toString() || (trackCard.media.artwork ?? "")
+                    sourceSize: Qt.size(120, 120)
+                    fillMode: Image.PreserveAspectFit
+                    visible: status === Image.Ready
+                }
+                IconBadge { anchors.fill: parent; visible: !cardCover.visible; symbol: "disc"; tone: island.panel.glowTone }
+                AppBadge {
+                    anchors { right: parent.right; bottom: parent.bottom; rightMargin: -4; bottomMargin: -3 }
+                    width: 16
+                    height: 16
+                    brand: trackCard.media.brand ?? ""
+                    app: trackCard.media.app ?? ""
+                }
+            }
+            ColumnLayout {
+                Layout.fillWidth: true
+                spacing: 2
+                Text {
+                    Layout.fillWidth: true
+                    text: trackCard.media.title ?? ""
+                    textFormat: Text.PlainText
+                    elide: Text.ElideRight
+                    color: island.panel.ink
+                    font { family: island.panel.typeface; pixelSize: 13; weight: Font.DemiBold }
+                }
+                Text {
+                    Layout.fillWidth: true
+                    visible: text !== ""
+                    text: trackCard.media.artist || island.panel.mediaSource
+                    textFormat: Text.PlainText
+                    elide: Text.ElideRight
+                    color: island.panel.muted
+                    font { family: island.panel.typeface; pixelSize: 11 }
+                }
+            }
+            RowLayout {
+                spacing: 3
+                MediaButton {
+                    objectName: "islandPrevious"
+                    enabled: trackCard.media.previous === true
+                    text: Language.text("Önceki parça")
+                    symbol: "previous"
+                    command: "Previous"
+                }
+                MediaButton {
+                    objectName: "islandPlayPause"
+                    enabled: trackCard.media.playing ? trackCard.media.pausable === true : trackCard.media.playable === true
+                    text: trackCard.media.playing ? Language.text("Duraklat") : Language.text("Oynat")
+                    symbol: trackCard.media.playing ? "pause" : "play"
+                    selected: true
+                    command: "PlayPause"
+                }
+                MediaButton {
+                    objectName: "islandNext"
+                    enabled: trackCard.media.next === true
+                    text: Language.text("Sonraki parça")
+                    symbol: "next"
+                    command: "Next"
+                }
+            }
+        }
+
         // Work in progress stays visible as a line even while a session has the header.
         GlowBar {
             id: jobLine
@@ -565,7 +662,7 @@ PanelWidgetSurface {
 
         GlowBar {
             anchors.fill: jobLine
-            visible: island.showsMusic && island.panel.mediaProgress >= 0 && !island.flashed
+            visible: (island.showsTrackCard || island.showsMusic && !island.flashed) && island.panel.mediaProgress >= 0
             tone: island.panel.glowTone
             progress: Math.max(0, island.panel.mediaProgress)
         }

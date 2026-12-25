@@ -29,8 +29,9 @@ Rectangle {
     readonly property real rimOpacity: material?.rimOpacity ?? 0.32
     readonly property color rimColor: material?.rimColor ?? "#d6d7dc"
     readonly property bool reflecting: pointer.hovered || emphasis > 0
-    readonly property color body: slim ? Qt.tint(polished ? "#040405" : "#070708", Qt.alpha(shade, 0.105))
-        : Qt.darker(shade, deep ? 1.55 : 1)
+    // Panes and rails are pure black; only the light on their edges has a colour.
+    readonly property bool black: slim || deep
+    readonly property color body: black ? "#000000" : shade
 
     radius: 24
     topLeftRadius: attached ? 0 : radius
@@ -47,16 +48,16 @@ Rectangle {
     gradient: Gradient {
         GradientStop {
             position: 0
-            color: Qt.alpha(Qt.tint(surface.body, Qt.alpha(surface.tint, surface.slim ? 0.012 : 0.09)),
-                           surface.materialAlpha(surface.deep || surface.slim ? 0.94 : 0.68))
+            color: Qt.alpha(Qt.tint(surface.body, Qt.alpha(surface.tint, surface.black ? 0 : 0.09)),
+                           surface.materialAlpha(surface.black ? 1 : 0.68))
         }
         GradientStop {
             position: 0.38
-            color: Qt.alpha(surface.body, surface.materialAlpha(surface.slim ? 0.97 : surface.deep ? 0.95 : 0.72))
+            color: Qt.alpha(surface.body, surface.materialAlpha(surface.black ? 1 : 0.72))
         }
         GradientStop {
             position: 1
-            color: Qt.alpha(Qt.darker(surface.body, 1.5), surface.materialAlpha(surface.deep || surface.slim ? 0.97 : 0.88))
+            color: Qt.alpha(Qt.darker(surface.body, 1.5), surface.materialAlpha(surface.black ? 1 : 0.88))
         }
     }
 
@@ -112,13 +113,13 @@ Rectangle {
             Light {
                 focus: 0.18
                 reach: Math.min(300, surface.width * 0.62)
-                tone: Qt.alpha(surface.glowColor, Math.min(0.42, 0.2 * surface.glow))
+                tone: Qt.alpha(surface.glowColor, Math.min(0.13, 0.065 * surface.glow))
             }
             Light {
                 focus: 0.86
                 reach: Math.min(240, surface.width * 0.48)
                 // A neighbouring hue keeps the light from looking like a flat tint.
-                tone: Qt.hsla((Math.max(0, surface.glowColor.hslHue) + 0.92) % 1, 0.62, 0.62, Math.min(0.34, 0.12 * surface.glow))
+                tone: Qt.hsla((Math.max(0, surface.glowColor.hslHue) + 0.92) % 1, 0.62, 0.62, Math.min(0.09, 0.035 * surface.glow))
             }
         }
     }
@@ -128,7 +129,7 @@ Rectangle {
     // Light from above, then the rim. Both are plain items so they always match the surface.
     Rectangle {
         anchors.fill: parent
-        visible: !surface.simple
+        visible: !surface.simple && !surface.black
         radius: surface.radius
         topLeftRadius: surface.topLeftRadius
         topRightRadius: surface.topLeftRadius

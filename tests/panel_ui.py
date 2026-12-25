@@ -139,14 +139,18 @@ class SessionBoundary(QObject):
         self.mute_requests = 0
         self.media_requests = []
         self.readings = {"cpu": 24, "memory": 51, "battery": 76, "charging": True}
+        self.playing = {"available": True, "playing": True, "pausable": True,
+                        "title": "Audio fixture", "artist": "Local test"}
 
     audioReady = Property(bool, lambda self: True, constant=True)
     muted = Property(bool, lambda self: False, constant=True)
     volume = Property(int, lambda self: 63, constant=True)
-    media = Property("QVariantMap", lambda self: {
-        "available": True, "playing": True, "pausable": True,
-        "title": "Audio fixture", "artist": "Local test",
-    }, constant=True)
+    media = Property("QVariantMap", lambda self: self.playing, notify=metricsChanged)
+
+    def play(self, **changes):
+        self.playing = {**self.playing, **changes}
+        self.metricsChanged.emit()
+
     metrics = Property("QVariantMap", lambda self: self.readings, notify=metricsChanged)
 
     @Slot()
@@ -1326,6 +1330,30 @@ class PanelTest(unittest.TestCase):
         QTest.qWait(80)
         self.assertEqual(self.window.property("mode"), "approval")
         self.assertEqual(self.window.property("flashed").toVariant()["text"], "Oyundayken: 1 AI işi")
+
+    def test_new_track_shows_a_card_with_player_buttons(self):
+        self.assertIsNone(self.window.property("flashed"), "music already playing at the start is no news")
+        self.session.play(title="Yeni şarkı", artist="Biri", next=True, previous=True, playable=True)
+        QTest.qWait(400)
+        island = self.find_item("activityIsland")
+        self.assertTrue(island.property("showsTrackCard"))
+        for button, command in (("islandPrevious", "Previous"), ("islandPlayPause", "PlayPause"), ("islandNext", "Next")):
+            self.click(button)
+            self.assertEqual(self.session.media_requests[-1], command)
+        self.session.play(playing=False)
+        self.assertTrue(island.property("showsTrackCard"), "the card outlives a pause so it can be resumed")
+        self.assertEqual(self.find_item("islandPlayPause").property("symbol"), "play")
+        self.window.setProperty("flashed", None)
+        self.session.play(playing=True)
+        self.assertIsNone(self.window.property("flashed"), "resuming is not a new track")
+        self.session.play(title="Bir başka şarkı")
+        QTest.qWait(350)
+        item = self.find_item("activityIsland")
+        pos = item.mapToScene(QPointF(120, 28))
+        QTest.mouseClick(self.window, Qt.LeftButton, Qt.NoModifier, QPoint(round(pos.x()), round(pos.y())))
+        QTest.qWait(80)
+        self.assertEqual(self.window.property("mode"), "activity")
+        self.assertIsNone(self.window.property("flashed"))
 
     def test_event_reminder_joins_the_meeting_in_one_click(self):
         planner = PlannerBoundary()
