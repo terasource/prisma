@@ -1461,6 +1461,129 @@ class PanelTest(unittest.TestCase):
         QTest.qWait(400)
         self.assertFalse(battery.opened)
 
+    def test_notes_are_written_edited_and_taken_from_the_search(self):
+        class NotesBoundary(QObject):
+            changed = Signal()
+            rows, back = [], None
+            entries = Property("QVariantList", lambda self: self.rows, notify=changed)
+            canRestore = Property(bool, lambda self: self.back is not None, notify=changed)
+
+            @Slot(str, result=bool)
+            def add(self, text):
+                self.rows = [{"id": f"n{len(self.rows)}", "text": text.strip(), "pinned": False}] + self.rows
+                self.changed.emit()
+                return True
+
+            @Slot(str, str, result=bool)
+            def edit(self, identifier, text):
+                self.rows = [dict(row, text=text) if row["id"] == identifier else row for row in self.rows]
+                self.changed.emit()
+                return True
+
+            @Slot(str, result=bool)
+            def remove(self, identifier):
+                self.back = next(row for row in self.rows if row["id"] == identifier)
+                self.rows = [row for row in self.rows if row["id"] != identifier]
+                self.changed.emit()
+                return True
+
+            @Slot(result=bool)
+            def restore(self):
+                self.rows, self.back = [self.back] + self.rows, None
+                self.changed.emit()
+                return True
+        notes = NotesBoundary()
+        self.engine.rootContext().setContextProperty("prizmaNotes", notes)
+        self.window.openNotes()
+        QTest.qWait(450)
+        for key in (Qt.Key_S, Qt.Key_U, Qt.Key_T):
+            QTest.keyClick(self.window, key)
+        QTest.keyClick(self.window, Qt.Key_Return)
+        QTest.qWait(80)
+        self.assertEqual([row["text"].lower() for row in notes.rows], ["sut"])
+        self.click("note0")
+        self.assertEqual(self.find_item("noteDraft").property("text").lower(), "sut")
+        self.find_item("noteDraft").setProperty("text", "süt ve ekmek")
+        self.click("noteSave")
+        self.assertEqual([row["text"] for row in notes.rows], ["süt ve ekmek"])
+        self.find_item("noteDraft").setProperty("text", "yarım kalan")
+        self.window.setProperty("mode", "")
+        QTest.qWait(450)
+        self.assertEqual(notes.rows[0]["text"], "yarım kalan", "closing the page keeps what was typed")
+        self.window.setProperty("mode", "search")
+        QTest.qWait(400)
+        for key in (Qt.Key_N, Qt.Key_O, Qt.Key_T, Qt.Key_Space, Qt.Key_S, Qt.Key_U):
+            QTest.keyClick(self.window, key)
+        QTest.qWait(120)
+        QTest.keyClick(self.window, Qt.Key_Return)
+        QTest.qWait(80)
+        self.assertEqual(notes.rows[0]["text"].lower(), "su")
+        self.assertEqual(self.window.property("mode"), "")
+
+    def test_screen_tools_wait_for_the_page_and_report(self):
+        class ScreenBoundary(QObject):
+            colorCopied = Signal(str)
+            textCopied = Signal(str)
+            failed = Signal(str)
+            calls = []
+
+            @Slot()
+            def pickColor(self):
+                self.calls.append("color")
+
+            @Slot()
+            def copyText(self):
+                self.calls.append("text")
+        tools = ScreenBoundary()
+        self.engine.rootContext().setContextProperty("prizmaScreenTools", tools)
+        self.window.setProperty("mode", "controls")
+        QTest.qWait(400)
+        self.click("pickColorTile")
+        self.assertEqual((self.window.property("mode"), tools.calls), ("", []))
+        QTest.qWait(450)
+        self.assertEqual(tools.calls, ["color"])
+        tools.colorCopied.emit("#FF8800")
+        QTest.qWait(40)
+        self.assertEqual(self.window.property("flashed").toVariant()["text"], "#FF8800 kopyalandı")
+        self.window.copyScreenText()
+        QTest.qWait(450)
+        self.assertEqual(tools.calls, ["color", "text"])
+
+    def test_dock_size_follows_the_dragged_line(self):
+        component = QQmlComponent(self.engine, QUrl.fromLocalFile(
+            str(Path(__file__).resolve().parents[1] / "ui/BottomDock.qml")))
+        dock = component.createWithInitialProperties({"island": self.window})
+        self.assertIsNotNone(dock, component.errorString())
+        try:
+            dock.show()
+            QTest.qWait(160)
+            line = dock.findChild(QObject, "dockSeparator").childItems()[0]
+
+            def place():
+                return line.mapToScene(QPointF(line.width() / 2, line.height() / 2)).toPoint()
+            held = dock.property("heldHeight")
+            QTest.mousePress(dock, Qt.LeftButton, Qt.NoModifier, place())
+            QTest.qWait(110)
+            bottom = dock.height()
+            start = place()
+            QTest.mouseMove(dock, start + QPoint(0, 1))  # Where the drag is measured from.
+            QTest.mouseMove(dock, start + QPoint(0, 10))
+            QTest.qWait(40)
+            self.assertAlmostEqual(self.window.property("dockSize"), 80, delta=1)
+            self.assertEqual(dock.height(), bottom, "the window stays still while the size changes")
+            self.assertEqual(dock.property("heldHeight"), held, "other windows are moved once, at the end")
+            QTest.mouseMove(dock, start + QPoint(0, 60))
+            self.assertEqual(self.window.property("dockSize"), 60)
+            QTest.mouseRelease(dock, Qt.LeftButton, Qt.NoModifier, start + QPoint(0, 60))
+            QTest.qWait(60)
+            self.assertLess(dock.property("heldHeight"), held)
+            self.assertEqual(dock.property("inputArea").bottom(), dock.height())
+            QTest.mouseDClick(dock, Qt.LeftButton, Qt.NoModifier, place())
+            self.assertEqual(self.window.property("dockSize"), 80)
+        finally:
+            dock.close()
+            dock.deleteLater()
+
     def test_mixer_sets_and_mutes_each_program(self):
         studio = StudioBoundary()
         studio.state = {"apps": [], "streams": [], "outputs": [{"name": "a", "label": "Hoparlör"}, {"name": "b", "label": "Kulaklık"}], "output": "a",
@@ -1633,7 +1756,7 @@ class PanelTest(unittest.TestCase):
             QTest.mouseClick(dock, Qt.LeftButton, Qt.NoModifier, center(item("dockClock")))
             self.assertEqual(self.window.property("mode"), "calendar")
             self.window.setProperty("mode", "")
-            dock.setProperty("availableWidth", 1500)
+            dock.setProperty("availableWidth", 1560)
             limits.rows = [{"source": "Codex", "unavailable": False, "windows": [
                 {"minutes": 300, "used": 42, "resetsAt": 0, "label": ""}, {"minutes": 10080, "used": 96, "resetsAt": 0, "label": ""}]}]
             limits.limitsChanged.emit()
@@ -1661,7 +1784,7 @@ class PanelTest(unittest.TestCase):
             dock.setProperty("availableWidth", 420)
             QTest.qWait(100)
             self.assertFalse(item("dockSound").isVisible(), "icons come before readings")
-            dock.setProperty("availableWidth", 1500)
+            dock.setProperty("availableWidth", 1560)
             QTest.qWait(100)
             wide = dock.width()
             self.window.setProperty("dockStatus", False)

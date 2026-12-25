@@ -47,7 +47,7 @@ Window {
     readonly property var pins: mergePins(desktop.launcherPins ?? desktop.favorites(), projectPinIds,
                                           id => desktop.windowApp(id, ""))
     // Every drawn size follows one setting, in percent.
-    readonly property real unit: Math.max(60, Math.min(130, island.dockSize ?? 80)) / 100
+    readonly property real unit: Math.max(smallestSize, Math.min(largestSize, island.dockSize ?? 80)) / 100
     function px(size) { return Math.max(1, Math.round(size * unit)) }
     function type(size) { return Math.max(8, Math.round(size * unit)) }
     readonly property var hiddenParts: (island.dockHiddenParts ?? "").split(",")
@@ -56,9 +56,17 @@ Window {
     // The tray floats inside a larger window that leaves room for its glow and for growing icons.
     readonly property int trayHeight: px(46)
     readonly property int bottomGap: 5
-    readonly property int headroom: 22
+    // While the dividing line is dragged the window keeps one height with room for the largest size. The pointer
+    // is reported relative to the window, so a window that grew along would make the size tremble.
+    property bool resizing: false
+    readonly property int headroom: resizing ? 22 + Math.round(46 * largestSize / 100) - trayHeight : 22
+    readonly property int smallestSize: 60
+    readonly property int largestSize: 130
     readonly property int sideRoom: 22
     readonly property int reservedHeight: trayHeight + bottomGap
+    // Other windows are fitted around the dock once, when the line is let go.
+    property int heldHeight: reservedHeight
+    Binding on heldHeight { when: !dock.resizing; value: dock.reservedHeight; restoreMode: Binding.RestoreNone }
     readonly property rect inputArea: Qt.rect(sideRoom, headroom, Math.max(1, width - 2 * sideRoom), reservedHeight)
     readonly property bool magnifies: island.dockMagnify !== false && !island.motionDisabled
     readonly property bool showsStatus: island.dockStatus !== false
@@ -68,7 +76,7 @@ Window {
     readonly property int preferredWidth: 14 + 2 * sideRoom + tailWidth + buttonWidth + leadWidth + groupGap + (pins.length + windows.length) * buttonStride
     // Extra readings appear while the icons leave room for them, the most useful first.
     readonly property real spare: (availableWidth - (14 + 2 * sideRoom + buttonWidth + leadWidth + groupGap
-        + (pins.length + windows.length) * buttonStride)) / unit - 150
+        + (pins.length + windows.length) * buttonStride)) / unit - 180
     // What is left of each assistant's plan. The tightest window decides, because that one stops the work.
     // One assistant only: the chosen one, or else the one with the most left.
     readonly property var limitRows: {
@@ -359,13 +367,44 @@ Window {
         elide: Text.ElideRight
         font { family: "Inter Variable"; pixelSize: dock.type(11); weight: Font.DemiBold; features: ({ "tnum": 1 }) }
     }
+    // Also the handle for the dock's size, as on a Mac: hold it and move up or down. A double click resets it.
     component Divider: Rectangle {
         width: 1
         height: dock.px(24)
         gradient: Gradient {
             GradientStop { position: 0; color: "#00ffffff" }
-            GradientStop { position: 0.5; color: "#52ffffff" }
+            GradientStop { position: 0.5; color: grip.containsMouse || grip.pressed ? "#d0ffffff" : "#52ffffff" }
             GradientStop { position: 1; color: "#00ffffff" }
+        }
+        MouseArea {
+            id: grip
+            objectName: "dockResizer"
+            anchors.centerIn: parent
+            width: 11
+            height: dock.trayHeight
+            hoverEnabled: true
+            preventStealing: true
+            cursorShape: Qt.SizeVerCursor
+            property real startSize: 0
+            property real startDistance: -1
+            function distance(mouse) { return dock.height - mapToItem(null, mouse.x, mouse.y).y }
+            onPressed: {
+                startSize = dock.island.dockSize ?? 80
+                startDistance = -1
+                dock.resizing = true
+                settling.restart()
+            }
+            // The first place that counts is the one after the window has taken its working height.
+            Timer { id: settling; interval: 70 }
+            onPositionChanged: mouse => {
+                if (!pressed || settling.running) return
+                if (startDistance < 0) { startDistance = distance(mouse); return }
+                const size = Math.round(startSize + (distance(mouse) - startDistance) / 46 * 100)
+                dock.island.dockSize = Math.max(dock.smallestSize, Math.min(dock.largestSize, size))
+            }
+            onReleased: dock.resizing = false
+            onCanceled: dock.resizing = false
+            onDoubleClicked: dock.island.dockSize = 80
         }
     }
 
@@ -396,7 +435,7 @@ Window {
             && !projectMenu.visible && !overflow.visible && !projectChoices.visible
         function growth(item) {
             if (!dock.magnifies) return 1
-            if (!waving) return 1
+            if (!waving || dock.resizing) return 1
             const centre = item.mapToItem(tray, item.width / 2, 0).x
             const distance = Math.abs(trayHover.point.position.x - centre) / (dock.buttonStride * 1.9)
             return distance >= 1 ? 1 : 1 + 0.3 * (0.5 + 0.5 * Math.cos(Math.PI * distance))
@@ -727,18 +766,28 @@ Window {
             }
         }
         Item {
-            visible: songText.visible
+            // Not taken from the text inside: that one is never visible while this is hidden.
+            visible: dock.showsSong && music.visible
             anchors.verticalCenter: parent.verticalCenter
             width: dock.px(118); height: dock.px(30)
             Column {
                 id: songText
                 objectName: "dockSong"
-                visible: dock.showsSong && music.visible
                 anchors.verticalCenter: parent.verticalCenter
                 x: dock.px(6)
                 spacing: dock.px(1)
                 ReadingText { width: dock.px(108); text: music.media.title ?? "" }
                 ReadingText { width: dock.px(108); color: "#a8a5ad"; font { pixelSize: dock.type(10); weight: Font.Normal } text: music.media.artist || dock.island.mediaSource }
+            }
+        }
+        Reading {
+            objectName: "dockNotes"
+            visible: !dock.hiddenParts.includes("notes") && !dock.inPresentation && !!dock.island.notes
+            tip: Language.text("Notlar")
+            onClicked: dock.island.openNotes()
+            contentItem: Item {
+                implicitWidth: dock.px(16)
+                SymbolIcon { anchors.centerIn: parent; width: dock.px(16); height: width; name: "note"; ink: "#e9e7ec" }
             }
         }
         Reading {

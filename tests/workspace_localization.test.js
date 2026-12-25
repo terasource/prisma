@@ -4,7 +4,7 @@ const assert = require('node:assert/strict')
 const {test} = require('node:test')
 
 const files = ('AppearancePane WorkspaceRulesPane ProfilesPane NotchToolsPane NotchOverviewPane'
-    + ' DeviceStudioPane TokensPane ActivityPane BottomDock LauncherPane WindowsPane DayPane MixerPane BatteryPane ClipboardPane ControlsPane CalendarPane Main').split(' ')
+    + ' DeviceStudioPane TokensPane ActivityPane BottomDock LauncherPane WindowsPane DayPane MixerPane BatteryPane NotesPane ClipboardPane ControlsPane CalendarPane Main').split(' ')
 const readUi = name => readFileSync(resolve(__dirname, '../ui', name), 'utf8')
 
 test('new user-facing workspace panels have English labels', () => {

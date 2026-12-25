@@ -4,6 +4,7 @@ Usage: python tests/kwin_dock_click_smoke.py /path/to/prizma-preview /path/to/se
 """
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
@@ -60,6 +61,17 @@ def isolated_run(root, binary, probe):
                     raise AssertionError(f"{label}: launched {actual}, expected {wanted}")
 
             wait_for("a left click never launched its pin", lambda: pointer(("left", A))[1] == {"a"}, timeout=15)
+            # The thin line after the launcher sizes the dock: 21 pixels are 14 units, or 30 percent of its height.
+            def dock_size():
+                match = re.search(r"^dockSize=(\d+)$", config.read_text(), re.M)
+                return int(match[1]) if match else -1
+            for label, start, end, wanted in (("down", ("484", "708"), ("484", "729"), 70), ("back up", ("503", "718"), ("503", "697"), 100)):
+                pointer(("hover", start), ("drag", end))
+                try:
+                    wait_for("", lambda: abs(dock_size() - wanted) <= 4, timeout=4, process=panel)
+                except TimeoutError:
+                    raise AssertionError(f"dragging the line {label} gave {dock_size()} percent, expected about {wanted}") from None
+            launched()
             popups, started = pointer(("right", A), ("left", B))
             expect("dismissing a menu", started, set())
             if not popups:

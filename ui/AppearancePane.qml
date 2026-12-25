@@ -538,8 +538,7 @@ ColumnLayout {
                         objectName: "dockSizeSlider"
                         Layout.fillWidth: true
                         Layout.preferredHeight: 24
-                        from: 60; to: 130; stepSize: 5
-                        snapMode: Slider.SnapAlways
+                        from: 60; to: 130; stepSize: 1
                         accent: appearance.panel.accent
                         value: appearance.panel.dockSize
                         Accessible.name: Language.text("Dock boyutu")
@@ -552,6 +551,13 @@ ColumnLayout {
                         color: appearance.panel.muted
                         font { family: appearance.panel.typeface; pixelSize: 11 }
                     }
+                }
+                Text {
+                    Layout.fillWidth: true
+                    text: Language.text("Dock’taki ince çizgiyi basılı tutup yukarı aşağı çekerek de ayarlayabilirsin.")
+                    wrapMode: Text.WordWrap
+                    color: appearance.panel.muted
+                    font { family: appearance.panel.typeface; pixelSize: 10 }
                 }
                 CompactCheckBox {
                     text: Language.text("Dock’ta aynı uygulamanın pencerelerini birleştir")
@@ -574,7 +580,7 @@ ColumnLayout {
                     visible: appearance.panel.dockStatus
                     spacing: 6
                     Repeater {
-                        model: [["clock", Language.text("Saat")], ["music", Language.text("Müzik")], ["system", Language.text("Ses ve pil")],
+                        model: [["clock", Language.text("Saat")], ["music", Language.text("Müzik")], ["system", Language.text("Ses ve pil")], ["notes", Language.text("Notlar")],
                             ["limits", Language.text("AI limitleri")], ["weather", Language.text("Hava durumu")]]
                         PanelButton {
                             required property var modelData

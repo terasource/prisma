@@ -281,3 +281,10 @@ Temiz derlemede 11 CTest, 28 JavaScript, 43 Qt arayüz ve 6 Python testi (88 top
 - **Pano** resimleri de gösterir. Klipper’ın `~/.local/share/klipper` geçmişi yalnız okunur; veri yolu listesindeki resim sayısı ile dosyalar uyuşmazsa resimler gösterilmez.
 - **Oyun modu** tam ekran Waydroid uygulamalarını oyun sayar; sistem, sohbet ve video uygulamaları hariçtir.
 - Şarkı kartı yalnız müzikte çıkar: müzik uygulamaları, müzik siteleri ve YouTube’da kendini şarkı olarak tanıtan videolar.
+
+## Renk, yazı, notlar ve dock çizgisi: 25 Aralık
+
+- **Renk seç** (Meta+Shift+C): KWin’in renk seçicisini açar, kodu panoya koyar.
+- **Yazı kopyala** (Meta+Shift+T): Spectacle ile seçilen bölgeyi Tesseract okur; hepsi bu bilgisayarda olur, geçici resim özel klasörde tutulup hemen silinir. Türkçe ve İngilizce dil dosyaları `~/.local/share/Prizma/Prizma/tessdata` klasöründedir (tesseract-ocr/tessdata_fast); yoksa sistemdekiler kullanılır.
+- **Notlar** (Meta+Shift+N, dock’taki simge, aramada `not …`): `notes.json` içinde yerel tutulur; okunamayan dosyanın üstüne yazılmaz, kenara alınır.
+- **Dock boyutu** dock’taki ince çizgiyi basılı tutup yukarı aşağı çekerek de değişir; çift tık %80’e döner. Pencereler, çizgi bırakılınca bir kez yerleşir.

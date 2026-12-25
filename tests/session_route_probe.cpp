@@ -102,6 +102,21 @@ int main(int argc, char **argv)
                 pause(1300);
                 continue;
             }
+            if (step == "drag") { // From wherever the pointer is, with the button held.
+                input.button(0x110, 1);
+                pause(130);
+                const auto from = position;
+                for (int part = 1; part <= 20; ++part) {
+                    const QPoint next = from + (target - from) * part / 20;
+                    input.pointer_motion(wl_fixed_from_int(next.x() - position.x()), wl_fixed_from_int(next.y() - position.y()));
+                    position = next;
+                    pause(16);
+                }
+                pause(60);
+                input.button(0x110, 0);
+                pause(400);
+                continue;
+            }
             if (step == "glide" || step == "tap") { // Moves there the way a hand does, from wherever the pointer is.
                 const auto from = position;
                 for (int part = 1; part <= 24; ++part) {

@@ -1,0 +1,32 @@
+#pragma once
+
+#include <QObject>
+#include <QVariantList>
+
+// Short notes, kept in one local file: {id, text, pinned, updated}, pinned ones first, then the latest.
+class Notes final : public QObject
+{
+    Q_OBJECT
+    Q_PROPERTY(QVariantList entries READ entries NOTIFY changed)
+    Q_PROPERTY(bool canRestore READ canRestore NOTIFY changed)
+
+public:
+    explicit Notes(const QString &file, QObject *parent = nullptr);
+    QVariantList entries() const { return m_entries; }
+    bool canRestore() const { return !m_removed.isEmpty(); }
+    // Each returns false, leaving everything as it was, when the file cannot be written.
+    Q_INVOKABLE bool add(const QString &text);
+    Q_INVOKABLE bool edit(const QString &id, const QString &text);
+    Q_INVOKABLE bool pin(const QString &id, bool pinned);
+    Q_INVOKABLE bool remove(const QString &id);
+    Q_INVOKABLE bool restore();
+
+Q_SIGNALS:
+    void changed();
+
+private:
+    bool store(QVariantList next);
+    QString m_file;
+    QVariantList m_entries;
+    QVariantMap m_removed;
+};

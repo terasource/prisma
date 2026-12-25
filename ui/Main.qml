@@ -533,6 +533,30 @@ Window {
         }
     }
 
+    readonly property var notes: typeof prizmaNotes === "undefined" ? null : prizmaNotes
+    readonly property var screenTools: typeof prizmaScreenTools === "undefined" ? null : prizmaScreenTools
+    function openNotes() { if (!presentationMode && notes) toggle("notes", true) }
+    // The page folds away first; it must not be in the picture or under the pointer.
+    function pickColor() { mode = ""; screenAction.what = "color"; screenAction.restart() }
+    function copyScreenText() { mode = ""; screenAction.what = "text"; screenAction.restart() }
+    Timer {
+        id: screenAction
+        property string what: ""
+        interval: 380
+        onTriggered: if (what === "color") shell.screenTools?.pickColor(); else shell.screenTools?.copyText()
+    }
+    Connections {
+        target: shell.screenTools
+        ignoreUnknownSignals: true
+        function onColorCopied(color) { shell.flash("dropper", Language.text("%1 kopyalandı").arg(color), -1, color, 4000, { urgent: true }) }
+        function onTextCopied(text) {
+            shell.flash("scan", Language.text("Yazı kopyalandı") + " · " + text, -1, "#a5edc5", 4000, { urgent: true })
+        }
+        function onFailed(reason) {
+            shell.flash("scan", reason === "empty" ? Language.text("Orada yazı bulunamadı") : reason === "language"
+                ? Language.text("Yazı tanıma dil dosyaları eksik") : Language.text("Yazı okunamadı"), -1, "#ffad9d", 4000, { urgent: true })
+        }
+    }
     readonly property var planner: typeof prizmaPlanner === "undefined" ? null : prizmaPlanner
     readonly property var plannerEvents: Array.from(planner?.events ?? [])
     readonly property double minute: Math.floor(clock.getTime() / 60000) * 60000
@@ -662,10 +686,10 @@ Window {
         : !presentationMode && mediaPlaying && session.media.title ? session.media.title : Qt.formatTime(clock, "HH:mm")
     readonly property var paneSizes: ({
         search: [508, 535], windows: [650, Math.min(430, 200 + Math.ceil(Math.max(1, openWindowCount) / 3) * 123)],
-        activity: [368, mediaProgress >= 0 ? 412 : 384], approval: [420, 268], clipboard: [420, 430], controls: [396, 416],
+        activity: [368, mediaProgress >= 0 ? 412 : 384], approval: [420, 268], clipboard: [420, 430], controls: [396, 468],
         calendar: [336, 360], appearance: [438, 545], rules: [385, 274], profiles: [374, 314],
         sessions: [396, 370], widgets: [384, 283],
-        sites: [414, 310], chat: [422, 395], studio: [440, 405], overview: [388, 382], day: [388, 400], mixer: [388, 420], battery: [388, 392], tools: [425, 387], wallpapers: [422, 385],
+        sites: [414, 310], chat: [422, 395], studio: [440, 405], overview: [388, 382], day: [388, 400], mixer: [388, 420], battery: [388, 392], notes: [400, 440], tools: [425, 387], wallpapers: [422, 385],
         metrics: [360, 400],
         // The list keeps room for at least four rows whatever stands above it.
         tokens: [400, 118 + (promptActivity ? 58 : 0)
@@ -1060,9 +1084,9 @@ Window {
         property string displayMode: ""
         property real reveal: opened ? 1 : 0
         readonly property bool hasNotchNavigation: ["overview", "activity", "sessions", "tools", "controls",
-            "calendar", "wallpapers", "chat", "studio", "sites", "day", "mixer", "battery"].includes(displayMode)
+            "calendar", "wallpapers", "chat", "studio", "sites", "day", "mixer", "battery", "notes"].includes(displayMode)
         readonly property bool inIsland: ["approval", "clipboard"].includes(displayMode) || hasNotchNavigation && (shell.notchTabSelected
-            || ["activity", "sessions", "overview", "tools", "wallpapers", "chat", "studio", "sites", "day", "mixer", "battery"].includes(displayMode))
+            || ["activity", "sessions", "overview", "tools", "wallpapers", "chat", "studio", "sites", "day", "mixer", "battery", "notes"].includes(displayMode))
         readonly property real pageWidth: Math.min((shell.paneSizes[displayMode]?.[0] ?? 0) + 44, shell.width - 16)
         readonly property real pageHeight: Math.min(shell.paneSizes[displayMode]?.[1] ?? 0,
             Math.max(0, shell.height - rail.y - rail.height - 23))
@@ -1165,6 +1189,7 @@ Window {
                 case "day": return dayPane
                 case "mixer": return mixerPane
                 case "battery": return batteryPane
+                case "notes": return notesPane
                 case "tools": return toolsPane
                 case "wallpapers": return wallpapersPane
                 case "widgets": return widgetsPane
@@ -1173,7 +1198,7 @@ Window {
             }
             onLoaded: {
                 if (!shell.motionDisabled) showPane.restart()
-                if (["search", "windows", "clipboard"].includes(shell.mode))
+                if (["search", "windows", "clipboard", "notes"].includes(shell.mode))
                     Qt.callLater(item.focusSearch)
             }
         }
@@ -1193,6 +1218,7 @@ Window {
         Component { id: studioPane; DeviceStudioPane { panel: shell } }
         Component { id: sitesPane; SitesPane { panel: shell } }
         Component { id: chatPane; IslandChatPane { panel: shell } }
+        Component { id: notesPane; NotesPane { panel: shell } }
         Component { id: batteryPane; BatteryPane { panel: shell } }
         Component { id: mixerPane; MixerPane { panel: shell } }
         Component { id: dayPane; DayPane { panel: shell } }

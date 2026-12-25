@@ -128,6 +128,15 @@ ColumnLayout {
             if (command.aliases.includes(queryText))
                 actions.push({ action: "panel", mode: command.mode, name: command.name, icon: command.icon })
         }
+        if (["renk", "renk sec", "renk secici", "color", "pick color"].includes(queryText))
+            actions.push({ action: "screen", what: "color", name: Language.text("Renk seç"), detail: "Meta+Shift+C", icon: "dropper" })
+        if (["yazi", "yazi kopyala", "ocr", "metin", "copy text"].includes(queryText))
+            actions.push({ action: "screen", what: "text", name: Language.text("Yazı kopyala"), detail: "Meta+Shift+T", icon: "scan" })
+        if (["not", "notlar", "notes"].includes(queryText))
+            actions.push({ action: "panel", mode: "notes", name: Language.text("Notlar"), icon: "note" })
+        const noted = /^\s*(?:not|note)\s+(\S[\s\S]*)$/i.exec(input)?.[1]
+        if (noted && panel.notes)
+            actions.push({ action: "note", value: noted, name: Language.text("Not al: ") + noted, icon: "note" })
         const windowFilter = /^(?:pencere(?:ler)?|windows?)\s+(.+)$/.exec(queryText)?.[1]
         if (windowFilter) {
             for (const window of panel.layouts?.windowMenu?.windows ?? []) {
@@ -210,6 +219,18 @@ ColumnLayout {
             panel.clips?.copy(selection.value)
             panel.mode = ""
             panel.flash("clipboard", Language.text("%1 kopyalandı").arg(selection.name), -1, "#a5edc5", 1800)
+            break
+        case "screen":
+            if (selection.what === "color") panel.pickColor()
+            else panel.copyScreenText()
+            break
+        case "note":
+            if (panel.notes.add(selection.value)) {
+                panel.mode = ""
+                panel.flash("note", Language.text("Not alındı"), -1, "#a5edc5", 1800)
+            } else {
+                panel.report(Language.text("Not kaydedilemedi."))
+            }
             break
         case "found":
             if (files.open(selection.path, false)) panel.mode = ""

@@ -294,6 +294,32 @@ ColumnLayout {
             detail: active ? Language.text("Açık") : Language.text("Kapalı")
             onClicked: controls.panel.tools.setPresentationMode(!active)
         }
+        DeviceTile {
+            objectName: "pickColorTile"
+            palettePanel: controls.panel
+            text: Language.text("Renk seç")
+            glyph: "dropper"
+            enabled: !!controls.panel.screenTools
+            detail: "Meta+Shift+C"
+            onClicked: controls.panel.pickColor()
+        }
+        DeviceTile {
+            objectName: "copyTextTile"
+            palettePanel: controls.panel
+            text: Language.text("Yazı kopyala")
+            glyph: "scan"
+            enabled: !!controls.panel.screenTools
+            detail: "Meta+Shift+T"
+            onClicked: controls.panel.copyScreenText()
+        }
+        DeviceTile {
+            palettePanel: controls.panel
+            text: Language.text("Notlar")
+            glyph: "note"
+            enabled: !!controls.panel.notes && !controls.panel.presentationMode
+            detail: "Meta+Shift+N"
+            onClicked: controls.panel.openNotes()
+        }
     }
 
     RowLayout {

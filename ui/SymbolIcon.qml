@@ -275,6 +275,24 @@ Canvas {
             ctx.roundedRect(16.5, 13, 4.5, 7, 1.6, 1.6)
             ctx.stroke()
             break
+        case "dropper":
+            line(4, 20, 5, 16, 13.5, 7.5, 16.5, 10.5, 8, 19, 4, 20)
+            line(12, 6, 18, 12)
+            line(15, 9, 18.5, 5.5)
+            break
+        case "scan":
+            line(4, 8, 4, 4, 8, 4)
+            line(16, 4, 20, 4, 20, 8)
+            line(20, 16, 20, 20, 16, 20)
+            line(8, 20, 4, 20, 4, 16)
+            line(8, 9, 16, 9)
+            line(12, 9, 12, 16)
+            break
+        case "note":
+            line(14, 20, 4.5, 20, 4.5, 4.5, 19.5, 4.5, 19.5, 14.5, 14, 20)
+            line(14, 20, 14, 14.5, 19.5, 14.5)
+            line(8, 9, 16, 9)
+            break
         case "clipboard":
             ctx.beginPath()
             ctx.roundedRect(5, 5, 14, 16, 2.4, 2.4)

@@ -1,3 +1,5 @@
+#include "notes.h"
+#include "screen_tools.h"
 #include "clip_images.h"
 #include "battery_info.h"
 #include <QImage>
@@ -143,6 +145,37 @@ int main(int argc, char *argv[])
         QSqlDatabase::removeDatabase("fixture");
         const auto images = klipperImages(folder.path(), 5);
         check(images.size() == 1 && images.first().toMap().value("width") == 30 && klipperImages("/nonexistent", 5).isEmpty(), "clipboard pictures");
+    }
+    {
+        QTemporaryDir folder;
+        const auto file = folder.filePath("sub/notes.json");
+        {
+            Notes notes(file);
+            check(!notes.add("  \n ") && notes.add("ilk") && notes.add("ikinci\nsatır"), "notes are added");
+            const auto first = notes.entries().last().toMap().value("id").toString();
+            check(notes.pin(first, true) && notes.entries().first().toMap().value("text") == QStringLiteral("ilk"), "a pinned note comes first");
+            check(notes.edit(first, "değişti") && !notes.edit("yok", "x"), "notes are edited");
+            check(notes.remove(first) && notes.canRestore() && notes.restore() && !notes.canRestore(), "a deleted note comes back");
+        }
+        Notes again(file);
+        check(again.entries().size() == 2 && again.entries().first().toMap().value("text") == QStringLiteral("değişti")
+              && !(QFile::permissions(file) & (QFile::ReadGroup | QFile::ReadOther)), "notes survive a restart");
+        QFile broken(file);
+        check(broken.open(QIODevice::WriteOnly) && broken.write("{oops") > 0, "fixture");
+        broken.close();
+        Notes empty(file);
+        check(empty.entries().isEmpty() && QDir(folder.filePath("sub")).entryList({"notes.json.broken-*"}).size() == 1, "unreadable notes are set aside");
+
+        QDir(folder.path()).mkpath("a");
+        QDir(folder.path()).mkpath("b");
+        for (const auto *name : {"a/eng.traineddata", "b/eng.traineddata", "b/tur.traineddata"}) {
+            QFile data(folder.filePath(name));
+            check(data.open(QIODevice::WriteOnly), "fixture");
+        }
+        check(ScreenTools::languages({folder.filePath("a"), folder.filePath("b")}).second == QStringLiteral("tur+eng")
+              && ScreenTools::languages({folder.path()}).second.isEmpty(), "the folder with both languages is used");
+        check(ScreenTools::tidy("\n bir  \n\n\niki\n\f\n") == QStringLiteral(" bir\n\niki"), "recognised text is tidied");
+        check(ScreenTools::readable(QImage(100, 40, QImage::Format_RGB32)).size() == QSize(200, 80), "small text is enlarged");
     }
     check(mediaTrackPath(QStringLiteral("/com/spotify/track/2RMyIcHiOcNMLGTjHwkQH2")).endsWith("QH2")
           && mediaTrackPath(QVariant::fromValue(QDBusObjectPath("/org/kde/a/1"))) == u"/org/kde/a/1"
