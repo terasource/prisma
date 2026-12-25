@@ -268,3 +268,4 @@ Temiz derlemede 11 CTest, 28 JavaScript, 43 Qt arayüz ve 6 Python testi (88 top
 - Sağda müzik kapağı (tıklayınca duraklatır), saat ve tarih (takvimi açar) vardır. Büyüme ve sağ bölüm Ayarlar → Dock’tan ayrı ayrı kapatılır.
 - Pencere, ışıma ve büyüme payı için tepsiden büyüktür; tıklamalar `inputArea` ile yalnız tepside tutulur, pencerelere ayrılan alan `reservedHeight` kadardır.
 - **Dock ayrıntıları:** İkonlar `evenIcon` ile aynı boya getirilir (boş kenar kırpılır, keskin kareler yuvarlanır); ikonu olmayan uygulama baş harfiyle gösterilir. Sağda yer kaldıkça sırayla ses ve pil, AI plan limitleri (varsa), hava (şehir seçiliyse) ve şarkı adı çıkar. Öndeki pencere KWin’den anında alınır.
+- **Dock boyutu:** Ayarlar → Dock, %60–130 (varsayılan %80); bütün ölçüler `px()` ile bu ayarı izler. Sağdaki bilgiler tek tek kapatılır. AI limitleri tek kutudadır ve her servisin en dar penceresinde **kalan** yüzdeyi gösterir; pencerelerin ayrıntısı ipucundadır.

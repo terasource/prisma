@@ -526,6 +526,33 @@ ColumnLayout {
                 visible: appearance.section === 2
                 Layout.fillWidth: true
                 spacing: 8
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 8
+                    Text {
+                        text: Language.text("Dock boyutu")
+                        color: appearance.panel.ink
+                        font { family: appearance.panel.typeface; pixelSize: 12; weight: Font.Medium }
+                    }
+                    PanelSlider {
+                        objectName: "dockSizeSlider"
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: 24
+                        from: 60; to: 130; stepSize: 5
+                        snapMode: Slider.SnapAlways
+                        accent: appearance.panel.accent
+                        value: appearance.panel.dockSize
+                        Accessible.name: Language.text("Dock boyutu")
+                        onMoved: appearance.panel.dockSize = value
+                    }
+                    Text {
+                        Layout.preferredWidth: 38
+                        horizontalAlignment: Text.AlignRight
+                        text: appearance.panel.dockSize + "%"
+                        color: appearance.panel.muted
+                        font { family: appearance.panel.typeface; pixelSize: 11 }
+                    }
+                }
                 CompactCheckBox {
                     text: Language.text("Dock’ta aynı uygulamanın pencerelerini birleştir")
                     checked: appearance.panel.dockGrouping
@@ -537,9 +564,32 @@ ColumnLayout {
                     onToggled: appearance.panel.dockMagnify = checked
                 }
                 CompactCheckBox {
-                    text: Language.text("Dock’ta saat ve müzik")
+                    text: Language.text("Dock’ın sağında bilgiler")
                     checked: appearance.panel.dockStatus
                     onToggled: appearance.panel.dockStatus = checked
+                }
+                Flow {
+                    Layout.fillWidth: true
+                    Layout.leftMargin: 22
+                    visible: appearance.panel.dockStatus
+                    spacing: 6
+                    Repeater {
+                        model: [["clock", Language.text("Saat")], ["music", Language.text("Müzik")], ["system", Language.text("Ses ve pil")],
+                            ["limits", Language.text("AI limitleri")], ["weather", Language.text("Hava durumu")]]
+                        PanelButton {
+                            required property var modelData
+                            readonly property var hidden: appearance.panel.dockHiddenParts.split(",").filter(Boolean)
+                            objectName: "dockPart-" + modelData[0]
+                            height: 27
+                            text: modelData[1]
+                            accent: appearance.panel.accent
+                            selected: !hidden.includes(modelData[0])
+                            Accessible.checkable: true
+                            Accessible.checked: selected
+                            onClicked: appearance.panel.dockHiddenParts = (selected ? hidden.concat([modelData[0]])
+                                : hidden.filter(part => part !== modelData[0])).join(",")
+                        }
+                    }
                 }
                 CompactCheckBox {
                     text: Language.text("Her ekranda ayrı dock")

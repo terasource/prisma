@@ -607,6 +607,7 @@ class PanelTest(unittest.TestCase):
         self.engine.load(QUrl.fromLocalFile(str(Path(__file__).resolve().parents[1] / "ui/Main.qml")))
         self.assertTrue(self.engine.rootObjects(), "Main.qml must load")
         self.window = self.engine.rootObjects()[0]
+        self.window.setProperty("dockSize", 100)
         self.window.show()
         self.window.requestActivate()
         QTest.qWait(90)
@@ -1355,6 +1356,15 @@ class PanelTest(unittest.TestCase):
         self.assertEqual(self.window.property("mode"), "activity")
         self.assertIsNone(self.window.property("flashed"))
 
+    def test_round_corners_never_reach_into_an_open_page(self):
+        self.window.setGlassPreference("cornerRoundness", 100)
+        self.window.setProperty("mode", "sessions")
+        QTest.qWait(450)
+        self.assertLessEqual(self.find_item("activityIsland").property("radius"), 22)
+        self.window.setProperty("mode", "appearance")
+        QTest.qWait(400)
+        self.assertLessEqual(self.find_item("popoverSurface").property("radius"), 20)
+
     def test_event_reminder_joins_the_meeting_in_one_click(self):
         planner = PlannerBoundary()
         self.engine.rootContext().setContextProperty("prizmaPlanner", planner)
@@ -1504,6 +1514,7 @@ class PanelTest(unittest.TestCase):
                 {"minutes": 300, "used": 42, "resetsAt": 0, "label": ""}, {"minutes": 10080, "used": 96, "resetsAt": 0, "label": ""}]}]
             limits.limitsChanged.emit()
             QTest.qWait(200)
+            self.assertEqual(item("dockPlanLeft").property("text"), "4%", "what is left, not what is used")
             for name in ("dockLimits", "dockSystem", "dockSong", "dockClock"):
                 self.assertTrue(item(name).isVisible(), name)
             tray = item("dockTray")
@@ -1511,6 +1522,16 @@ class PanelTest(unittest.TestCase):
             self.assertLess(edge.mapToScene(QPointF(edge.width(), 0)).x(), tray.x() + tray.width())
             QTest.mouseClick(dock, Qt.LeftButton, Qt.NoModifier, center(item("dockSystem")))
             self.assertEqual(self.window.property("mode"), "controls")
+            tall = dock.property("reservedHeight")
+            self.window.setProperty("dockSize", 70)
+            QTest.qWait(100)
+            self.assertLess(dock.property("reservedHeight"), tall * 0.8)
+            self.assertEqual(dock.property("inputArea").bottom(), dock.height())
+            self.window.setProperty("dockHiddenParts", "limits,clock")
+            QTest.qWait(60)
+            self.assertFalse(item("dockLimits").isVisible() or item("dockClock").isVisible())
+            self.window.setProperty("dockHiddenParts", "")
+            self.window.setProperty("dockSize", 100)
             dock.setProperty("availableWidth", 420)
             QTest.qWait(100)
             self.assertFalse(item("dockSystem").isVisible(), "icons come before readings")

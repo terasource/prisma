@@ -44,10 +44,15 @@ Window {
     readonly property var projectPinIds: island.dockProjectPins[projectPath] ?? []
     readonly property var pins: mergePins(desktop.launcherPins ?? desktop.favorites(), projectPinIds,
                                           id => desktop.windowApp(id, ""))
-    readonly property int buttonWidth: 42
-    readonly property int buttonHeight: 38
+    // Every drawn size follows one setting, in percent.
+    readonly property real unit: Math.max(60, Math.min(130, island.dockSize ?? 80)) / 100
+    function px(size) { return Math.max(1, Math.round(size * unit)) }
+    function type(size) { return Math.max(8, Math.round(size * unit)) }
+    readonly property var hiddenParts: (island.dockHiddenParts ?? "").split(",")
+    readonly property int buttonWidth: px(42)
+    readonly property int buttonHeight: px(38)
     // The tray floats inside a larger window that leaves room for its glow and for growing icons.
-    readonly property int trayHeight: 46
+    readonly property int trayHeight: px(46)
     readonly property int bottomGap: 5
     readonly property int headroom: 22
     readonly property int sideRoom: 22
@@ -55,19 +60,25 @@ Window {
     readonly property rect inputArea: Qt.rect(sideRoom, headroom, Math.max(1, width - 2 * sideRoom), reservedHeight)
     readonly property bool magnifies: island.dockMagnify !== false && !island.motionDisabled
     readonly property bool showsStatus: island.dockStatus !== false
-    readonly property int tailWidth: showsStatus ? Math.ceil(statusRow.implicitWidth) + 14 : 0
+    readonly property int tailWidth: showsStatus ? Math.ceil(statusRow.implicitWidth) + px(11) + 3 : 0
     readonly property int buttonStride: buttonWidth + 2
     property int availableWidth: Math.max(12, screen.width - 24)
     readonly property int preferredWidth: 14 + 2 * sideRoom + tailWidth + buttonWidth + leadWidth + groupGap + (pins.length + windows.length) * buttonStride
     // Extra readings appear while the icons leave room for them, the most useful first.
-    readonly property int spare: availableWidth - (14 + 2 * sideRoom + buttonWidth + leadWidth + groupGap
-        + (pins.length + windows.length) * buttonStride) - 150
-    readonly property var limitRows: inPresentation ? [] : Array.from(island.limits ?? []).filter(row => row.windows?.length > 0).slice(0, 2)
+    readonly property real spare: (availableWidth - (14 + 2 * sideRoom + buttonWidth + leadWidth + groupGap
+        + (pins.length + windows.length) * buttonStride)) / unit - 150
+    // What is left of each assistant's plan. The tightest window decides, because that one stops the work.
+    readonly property var limitRows: inPresentation || hiddenParts.includes("limits") ? []
+        : Array.from(island.limits ?? []).filter(row => row.windows?.length > 0).map(row => Object.assign({}, row,
+            { left: 100 - Math.max(...Array.from(row.windows, window => window.used)) }))
+    readonly property int limitRoom: limitRows.length ? 14 + 58 * limitRows.length : 0
     readonly property var weather: island.overview?.weather ?? ({})
-    readonly property bool showsSystem: spare >= 110
-    readonly property bool showsLimits: limitRows.length > 0 && spare >= 110 + 118 * limitRows.length
-    readonly property bool showsWeather: weather.temperature !== undefined && spare >= 110 + (showsLimits ? 118 * limitRows.length : 0) + 125
-    readonly property bool showsSong: spare >= 110 + (showsLimits ? 118 * limitRows.length : 0) + (showsWeather ? 125 : 0) + 140
+    readonly property int systemRoom: hiddenParts.includes("system") ? 0 : 110
+    readonly property bool showsSystem: systemRoom > 0 && spare >= systemRoom
+    readonly property bool showsLimits: limitRoom > 0 && spare >= systemRoom + limitRoom
+    readonly property bool showsWeather: !hiddenParts.includes("weather") && weather.temperature !== undefined
+        && spare >= systemRoom + limitRoom + 125
+    readonly property bool showsSong: !hiddenParts.includes("music") && spare >= systemRoom + limitRoom + (showsWeather ? 125 : 0) + 140
     readonly property int entrySlots: Math.max(0, Math.floor((width - 14 - 2 * sideRoom - tailWidth - buttonWidth - leadWidth - groupGap) / buttonStride))
     // Popup.Window was added in Qt 6.8. Older Qt keeps the dock usable by scrolling.
     readonly property bool floatingMenus: typeof overflow.popupType !== "undefined"
@@ -83,8 +94,8 @@ Window {
     // Room for the line between pinned applications and open windows.
     readonly property var projects: inPresentation ? [] : prizmaLayouts.profiles ?? []
     readonly property int leadWidth: (projects.length > 0 ? buttonStride : 0) + leadGap
-    readonly property int leadGap: 11
-    readonly property int groupGap: pins.length > 0 && windows.length > 0 ? 11 : 0
+    readonly property int leadGap: px(11)
+    readonly property int groupGap: pins.length > 0 && windows.length > 0 ? px(11) : 0
     readonly property int splitIndex: packed.shown.findIndex(entry => entry.kind === "window")
     readonly property int splitOffset: splitIndex > 0 ? groupGap : 0
     property bool pressing: false
@@ -309,7 +320,7 @@ Window {
     component Plate: Rectangle {
         required property var button
         property bool lit: false
-        radius: 11
+        radius: dock.px(11)
         color: button.down ? "#2effffff" : lit ? "#21ffffff" : button.hovered ? "#12ffffff" : "transparent"
         border.color: button.visualFocus ? dock.accent : lit ? "#14ffffff" : "transparent"
         Behavior on color { ColorAnimation { duration: 140 } }
@@ -319,14 +330,14 @@ Window {
         property string tip: ""
         anchors.verticalCenter: parent?.verticalCenter
         padding: 0
-        leftPadding: 7
-        rightPadding: 7
-        height: 36
+        leftPadding: dock.px(7)
+        rightPadding: dock.px(7)
+        height: dock.px(36)
         hoverEnabled: true
         focusPolicy: Qt.TabFocus
         Accessible.name: tip
         HoverHandler { cursorShape: Qt.PointingHandCursor }
-        background: Plate { button: reading; radius: 10 }
+        background: Plate { button: reading; radius: dock.px(10) }
         PanelToolTip {
             parent: reading
             floating: dock.floatingMenus
@@ -338,11 +349,11 @@ Window {
         color: "#f5f3f1"
         textFormat: Text.PlainText
         elide: Text.ElideRight
-        font { family: "Inter Variable"; pixelSize: 11; weight: Font.DemiBold; features: ({ "tnum": 1 }) }
+        font { family: "Inter Variable"; pixelSize: dock.type(11); weight: Font.DemiBold; features: ({ "tnum": 1 }) }
     }
     component Divider: Rectangle {
         width: 1
-        height: 24
+        height: dock.px(24)
         gradient: Gradient {
             GradientStop { position: 0; color: "#00ffffff" }
             GradientStop { position: 0.5; color: "#52ffffff" }
@@ -357,7 +368,7 @@ Window {
         y: dock.headroom
         width: dock.width - 2 * dock.sideRoom
         height: dock.trayHeight
-        radius: 16
+        radius: dock.px(16)
         // The rim: lit from above, gone at the bottom.
         gradient: Gradient {
             GradientStop { position: 0; color: Qt.tint("#4a4a4e", Qt.alpha(dock.glowTone, 0.22 * Math.min(1.4, dock.glow))) }
@@ -411,7 +422,7 @@ Window {
                     background: Plate { button: launcherButton }
                     PrismMark {
                         anchors.centerIn: parent
-                        width: 23; height: 23
+                        width: dock.px(23); height: width
                         tint: dock.accent
                         transformOrigin: Item.Bottom
                         scale: tray.growth(launcherButton) * (launcherButton.down ? 0.92 : 1)
@@ -427,7 +438,7 @@ Window {
                     text: dock.projects.length === 1 ? Language.text("Projeyi aç · ") + dock.projects[0].name : Language.text("Projeler")
                     iconOnly: true
                     symbol: "layouts"
-                    iconSize: 20
+                    iconSize: dock.px(20)
                     width: dock.buttonWidth; height: dock.buttonHeight
                     magnify: tray.growth(projectButton)
                     background: Plate { button: projectButton }
@@ -464,7 +475,7 @@ Window {
                         SequentialAnimation {
                             id: hopping
                             loops: 2
-                            NumberAnimation { target: dockEntry; property: "hop"; to: 13; duration: 190; easing.type: Easing.OutQuad }
+                            NumberAnimation { target: dockEntry; property: "hop"; to: dock.px(13); duration: 190; easing.type: Easing.OutQuad }
                             NumberAnimation { target: dockEntry; property: "hop"; to: 0; duration: 230; easing.type: Easing.InQuad }
                         }
                         text: dock.entryName(modelData)
@@ -501,7 +512,7 @@ Window {
                         initial: (dock.entryApp(modelData).name || modelData.item.app || dock.entryName(modelData) || "?").trim().charAt(0).toLocaleUpperCase()
                         iconShelf: "dock/"
                         appIcon: true; iconOnly: true
-                        iconSize: 30
+                        iconSize: dock.px(30)
                         accent: dock.accent
                         floatingTip: dock.floatingMenus
                         tipEnabled: !entryGroup.length && !dock.tipsBlocked && dock.dragFrom < 0 && !projectMenu.visible && !overflow.visible
@@ -564,7 +575,7 @@ Window {
                                 Rectangle {
                                     required property int index
                                     readonly property bool leading: index === 0 && !!parent?.current
-                                    width: leading ? 14 : 4; height: leading ? 3 : 4; radius: height / 2
+                                    width: dock.px(leading ? 14 : 4); height: dock.px(leading ? 3 : 4); radius: height / 2
                                     anchors.verticalCenter: parent?.verticalCenter
                                     color: leading ? Qt.lighter(dock.glowTone, 1.15) : "#9cffffff"
                                     Behavior on width { NumberAnimation { duration: dock.island.motionDisabled ? 0 : 160; easing.type: Easing.OutCubic } }
@@ -611,48 +622,42 @@ Window {
         id: statusRow
         objectName: "dockStatus"
         visible: dock.showsStatus
-        x: tray.x + tray.width - implicitWidth - 11
+        x: tray.x + tray.width - implicitWidth - dock.px(11)
         y: tray.y
         height: tray.height
-        spacing: 3
-        Item { width: 5; height: parent.height; Divider { anchors.verticalCenter: parent.verticalCenter } }
-        Repeater {
-            model: dock.showsLimits ? dock.limitRows : []
-            Reading {
-                id: limits
-                objectName: "dockLimits"
-                required property var modelData
-                readonly property var brand: dock.island.providerBrand(modelData.source)
-                tip: modelData.source + " · " + modelData.windows.slice(0, 2).map(window =>
-                    dock.island.limitName(window) + " " + window.used + "%, " + dock.island.resetText(window.resetsAt)).join(" · ")
-                onClicked: dock.island.toggle("tokens", true)
-                contentItem: Row {
-                    spacing: 8
-                    SymbolIcon { anchors.verticalCenter: parent.verticalCenter; width: 16; height: 16; name: limits.brand.icon; ink: limits.brand.color }
-                    Column {
-                        anchors.verticalCenter: parent.verticalCenter
-                        spacing: 2
-                        Repeater {
-                            model: limits.modelData.windows.slice(0, 2)
-                            Row {
-                                id: limitLine
-                                required property var modelData
-                                spacing: 5
-                                ReadingText {
-                                    width: 15
-                                    color: "#a8a5ad"
-                                    font.pixelSize: 9
-                                    text: limitLine.modelData.minutes >= 1440 ? Math.round(limitLine.modelData.minutes / 1440) + (Qt.uiLanguage === "en" ? "d" : "g")
-                                        : Math.round(limitLine.modelData.minutes / 60) + (Qt.uiLanguage === "en" ? "h" : "s")
-                                }
-                                GlowBar {
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    width: 30
-                                    height: 3
-                                    tone: limitLine.modelData.used >= 95 ? "#ff8a7a" : limitLine.modelData.used >= 80 ? "#f2c583" : limits.brand.color
-                                    progress: limitLine.modelData.used / 100
-                                }
-                                ReadingText { font.pixelSize: 9; width: 25; horizontalAlignment: Text.AlignRight; text: limitLine.modelData.used + "%" }
+        spacing: dock.px(3)
+        Item { width: dock.px(5); height: parent.height; Divider { anchors.verticalCenter: parent.verticalCenter } }
+        Reading {
+            id: limits
+            objectName: "dockLimits"
+            visible: dock.showsLimits
+            tip: dock.limitRows.map(row => row.source + ": " + Array.from(row.windows, window => Language.text("%1 %2% kaldı")
+                .replace("%1", dock.island.limitName(window)).replace("%2", 100 - window.used)).join(", ")
+                + (row.left <= 0 ? " (" + dock.island.resetText(Math.max(...Array.from(row.windows).filter(window => window.used >= 100)
+                    .map(window => window.resetsAt))) + ")" : "")).join("\n")
+            onClicked: dock.island.toggle("tokens", true)
+            contentItem: Row {
+                spacing: dock.px(12)
+                Repeater {
+                    model: dock.limitRows
+                    Row {
+                        id: plan
+                        objectName: "dockPlan"
+                        required property var modelData
+                        readonly property var brand: dock.island.providerBrand(modelData.source)
+                        readonly property color tone: modelData.left <= 5 ? "#ff8a7a" : modelData.left <= 20 ? "#f2c583" : "#f5f3f1"
+                        anchors.verticalCenter: parent?.verticalCenter
+                        spacing: dock.px(6)
+                        SymbolIcon { anchors.verticalCenter: parent.verticalCenter; width: dock.px(16); height: width; name: plan.brand.icon; ink: plan.brand.color }
+                        Column {
+                            anchors.verticalCenter: parent.verticalCenter
+                            spacing: dock.px(3)
+                            ReadingText { objectName: "dockPlanLeft"; color: plan.tone; font.pixelSize: dock.type(12); text: plan.modelData.left + "%" }
+                            GlowBar {
+                                width: dock.px(28)
+                                height: Math.max(2, dock.px(3))
+                                tone: plan.modelData.left <= 20 ? plan.tone : plan.brand.color
+                                progress: plan.modelData.left / 100
                             }
                         }
                     }
@@ -665,14 +670,14 @@ Window {
             tip: [dock.weather.city, dock.weather.condition].filter(Boolean).join(" · ")
             onClicked: dock.island.toggle("overview", true)
             contentItem: Row {
-                spacing: 7
-                SymbolIcon { anchors.verticalCenter: parent.verticalCenter; width: 17; height: 17; name: "weather"; ink: "#ffd39a" }
-                ReadingText { anchors.verticalCenter: parent.verticalCenter; font.pixelSize: 14; text: Math.round(dock.weather.temperature ?? 0) + "°" }
+                spacing: dock.px(7)
+                SymbolIcon { anchors.verticalCenter: parent.verticalCenter; width: dock.px(17); height: dock.px(17); name: "weather"; ink: "#ffd39a" }
+                ReadingText { anchors.verticalCenter: parent.verticalCenter; font.pixelSize: dock.type(14); text: Math.round(dock.weather.temperature ?? 0) + "°" }
                 ReadingText {
                     anchors.verticalCenter: parent.verticalCenter
-                    width: Math.min(62, implicitWidth)
+                    width: Math.min(dock.px(62), implicitWidth)
                     color: "#a8a5ad"
-                    font.pixelSize: 10
+                    font.pixelSize: dock.type(10)
                     text: dock.weather.city ?? ""
                 }
             }
@@ -681,10 +686,10 @@ Window {
             id: music
             objectName: "dockMusic"
             readonly property var media: dock.island.session?.media ?? ({})
-            visible: !dock.inPresentation && media.available === true && !!media.title
+            visible: !dock.inPresentation && !dock.hiddenParts.includes("music") && media.available === true && !!media.title
             enabled: media.playing ? media.pausable === true : media.playable === true
             anchors.verticalCenter: parent.verticalCenter
-            width: 32; height: 32
+            width: dock.px(32); height: dock.px(32)
             padding: 0
             hoverEnabled: true
             focusPolicy: Qt.TabFocus
@@ -704,11 +709,11 @@ Window {
                 IconBadge { anchors.fill: parent; visible: !musicCover.visible; symbol: "disc"; tone: dock.glowTone }
                 Rectangle {
                     anchors.fill: parent
-                    radius: 6
+                    radius: dock.px(6)
                     color: "#a6000000"
                     opacity: music.hovered || music.activeFocus || !music.media.playing ? 1 : 0
                     Behavior on opacity { NumberAnimation { duration: 130 } }
-                    SymbolIcon { anchors.centerIn: parent; width: 14; height: 14; name: music.media.playing ? "pause" : "play"; ink: "#f5f3f1" }
+                    SymbolIcon { anchors.centerIn: parent; width: dock.px(14); height: dock.px(14); name: music.media.playing ? "pause" : "play"; ink: "#f5f3f1" }
                 }
             }
             PanelToolTip {
@@ -721,16 +726,16 @@ Window {
         Item {
             visible: songText.visible
             anchors.verticalCenter: parent.verticalCenter
-            width: 118; height: 30
+            width: dock.px(118); height: dock.px(30)
             Column {
                 id: songText
                 objectName: "dockSong"
                 visible: dock.showsSong && music.visible
                 anchors.verticalCenter: parent.verticalCenter
-                x: 6
-                spacing: 1
-                ReadingText { width: 108; text: music.media.title ?? "" }
-                ReadingText { width: 108; color: "#a8a5ad"; font { pixelSize: 10; weight: Font.Normal } text: music.media.artist || dock.island.mediaSource }
+                x: dock.px(6)
+                spacing: dock.px(1)
+                ReadingText { width: dock.px(108); text: music.media.title ?? "" }
+                ReadingText { width: dock.px(108); color: "#a8a5ad"; font { pixelSize: dock.type(10); weight: Font.Normal } text: music.media.artist || dock.island.mediaSource }
             }
         }
         Reading {
@@ -746,21 +751,21 @@ Window {
                 onWheel: event => system.session.setVolume(Math.max(0, Math.min(100, system.session.volume + (event.angleDelta.y > 0 ? 4 : -4))))
             }
             contentItem: Row {
-                spacing: 9
+                spacing: dock.px(9)
                 SymbolIcon {
                     anchors.verticalCenter: parent.verticalCenter
                     visible: system.session.audioReady === true
-                    width: 16; height: 16
+                    width: dock.px(16); height: dock.px(16)
                     name: system.session.muted ? "muted" : "volume"
                     ink: system.session.muted ? "#ff9d8f" : "#e9e7ec"
                 }
                 Row {
                     anchors.verticalCenter: parent.verticalCenter
                     visible: dock.island.batteryPercent >= 0
-                    spacing: 5
+                    spacing: dock.px(5)
                     SymbolIcon {
                         anchors.verticalCenter: parent.verticalCenter
-                        width: 17; height: 17
+                        width: dock.px(17); height: dock.px(17)
                         name: dock.island.charging ? "charging" : "battery"
                         ink: dock.island.charging ? "#a5edc5" : dock.island.batteryPercent <= 20 ? "#ff9d8f" : "#e9e7ec"
                     }
@@ -771,26 +776,27 @@ Window {
         Reading {
             id: clockButton
             objectName: "dockClock"
+            visible: !dock.hiddenParts.includes("clock")
             Accessible.name: timeText.text + ", " + dateText.text
             onClicked: dock.island.toggle("calendar")
             contentItem: Item {
                 implicitWidth: Math.max(timeText.implicitWidth, dateText.implicitWidth)
                 Column {
                     anchors.centerIn: parent
-                    spacing: 1
+                    spacing: dock.px(1)
                     Text {
                         id: timeText
                         anchors.right: parent.right
                         text: Qt.formatTime(dock.island.clock, "HH:mm")
                         color: "#f5f3f1"
-                        font { family: "Inter Variable"; pixelSize: 13; weight: Font.DemiBold; features: ({ "tnum": 1 }) }
+                        font { family: "Inter Variable"; pixelSize: dock.type(13); weight: Font.DemiBold; features: ({ "tnum": 1 }) }
                     }
                     Text {
                         id: dateText
                         anchors.right: parent.right
                         text: Language.locale().toString(dock.island.clock, "d MMM ddd")
                         color: "#a8a5ad"
-                        font { family: "Inter Variable"; pixelSize: 10 }
+                        font { family: "Inter Variable"; pixelSize: dock.type(10) }
                     }
                 }
             }

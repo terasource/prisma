@@ -18,7 +18,7 @@ Window {
     property var primary: null
     readonly property bool mirror: primary !== null
     readonly property var sharedKeys: ["language", "reducedMotion", "lowEffects", "dockOnAllOutputs", "slimWhenMaximized",
-        "softwareRendering", "rememberTab", "clearedHistoryAt", "notchMode", "notchOnAllOutputs", "coverGlow", "dockGrouping", "dockMagnify", "dockStatus",
+        "softwareRendering", "rememberTab", "clearedHistoryAt", "notchMode", "notchOnAllOutputs", "coverGlow", "dockGrouping", "dockMagnify", "dockStatus", "dockSize", "dockHiddenParts",
         "reserveTop", "focusQuietEnabled", "completionPopups", "focusApprovals", "focusCompletions", "focusBuildFailures",
         "focusObsStatus", "suggestOnSecondMonitor", "monitorSuggestionProfile", "adaptOnDisconnect", "dockProjectPins",
         "activeProfile", "glassPreferences", "widgetRevision", "savedThemes", "lookBefore"]
@@ -54,6 +54,8 @@ Window {
         property bool dockGrouping: true
         property bool dockMagnify: true
         property bool dockStatus: true
+        property int dockSize: 80
+        property string dockHiddenParts: ""
         property bool softwareRendering: false
         property bool lowEffects: false
         property bool dockOnAllOutputs: false
@@ -289,6 +291,8 @@ Window {
     property alias dockGrouping: preferences.dockGrouping
     property alias dockMagnify: preferences.dockMagnify
     property alias dockStatus: preferences.dockStatus
+    property alias dockSize: preferences.dockSize
+    property alias dockHiddenParts: preferences.dockHiddenParts
     property alias reserveTop: preferences.reserveTop
 
     // Over the desktop the whole rail is visible. Once a window reaches the top edge it retreats,
@@ -1042,7 +1046,7 @@ Window {
         readonly property real pageWidth: Math.min((shell.paneSizes[displayMode]?.[0] ?? 0) + 44, shell.width - 16)
         readonly property real pageHeight: Math.min(shell.paneSizes[displayMode]?.[1] ?? 0,
             Math.max(0, shell.height - rail.y - rail.height - 23))
-        readonly property real radius: shell.glassRadius(13, 28)
+        readonly property real radius: shell.glassRadius(13, 20)
         parent: inIsland ? activityGlass : shell.contentItem
         z: 1
         visible: opened || reveal > 0

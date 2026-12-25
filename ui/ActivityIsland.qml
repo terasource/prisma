@@ -61,7 +61,7 @@ PanelWidgetSurface {
     property real compactHeight: strip ? 6 : showsTrackCard ? 56 : showsPrompt ? 40 : showsMusic ? 34 : 28
     width: expanded ? expandedWidth : compactWidth
     height: expanded ? expandedHeight : compactHeight
-    radius: panel.glassRadius((showsPrompt ? 12 : 9) + (expanded ? 6 : 0), height / 2)
+    radius: panel.glassRadius((showsPrompt ? 12 : 9) + (expanded ? 6 : 0), expanded ? 22 : height / 2) // An open page keeps its corners clear of the text.
     tint: showsPrompt ? Qt.tint(panel.accent, Qt.alpha(signalColor, 0.33)) : panel.accent
     shade: Qt.tint(panel.glass, "#b312131a")
     luminous: true

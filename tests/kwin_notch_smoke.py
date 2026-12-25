@@ -21,7 +21,7 @@ def isolated_run(root, binary, probe):
     for name in "abc":  # A known number of pins fixes where the dock's search button is.
         (applications / f"pin{name}.desktop").write_text(
             f"[Desktop Entry]\nType=Application\nName=Pin {name}\nExec=true\nIcon=kate\n")
-    (root / "config/Prizma/Prizma.conf").write_text("[launcher]\npinnedApps=pina.desktop, pinb.desktop, pinc.desktop\n[notch]\nnotchOnAllOutputs=false\ndockStatus=false\n")
+    (root / "config/Prizma/Prizma.conf").write_text("[launcher]\npinnedApps=pina.desktop, pinb.desktop, pinc.desktop\n[notch]\nnotchOnAllOutputs=false\ndockStatus=false\ndockSize=100\n")
     children = []
     try:
         with virtual_kwin(root, root / "kwin.log", socket="prizma-notch-smoke") as client:

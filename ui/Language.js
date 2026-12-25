@@ -621,7 +621,13 @@ const english = {
     "Temayı sil": "Delete theme",
     "Şimdiki görünüme ad ver": "Name the current look",
     "İkonlar işaretçinin altında büyüsün": "Icons grow under the pointer",
-    "Dock’ta saat ve müzik": "Clock and music in the dock",
+    "%1 %2% kaldı": "%1 %2% left",
+    "Dock boyutu": "Dock size",
+    "Saat": "Clock",
+    "Müzik": "Music",
+    "Ses ve pil": "Sound and battery",
+    "AI limitleri": "AI limits",
+    "Dock’ın sağında bilgiler": "Readings on the right of the dock",
     "Dil": "Language"
 }
 

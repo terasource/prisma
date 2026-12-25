@@ -26,7 +26,7 @@ def isolated_run(root, binary, probe):
         (applications / f"pin{name}.desktop").write_text(
             f"[Desktop Entry]\nType=Application\nName=Pin {name}\nExec=touch {root}/launched-{name}\nIcon=kate\n")
     config = root / "config/Prizma/Prizma.conf"
-    config.write_text("[launcher]\npinnedApps=pina.desktop, pinb.desktop, pinc.desktop\n[notch]\ndockStatus=false\n")
+    config.write_text("[launcher]\npinnedApps=pina.desktop, pinb.desktop, pinc.desktop\n[notch]\ndockStatus=false\ndockSize=100\n")
     # KWin can be told to swallow the right click that activates a window. A dock must not depend on that.
     (root / "config/kwinrc").write_text("[MouseBindings]\nCommandWindow3=Activate\n")
     log = root / "panel.log"
