@@ -11,12 +11,47 @@ Rectangle {
     property var tray: typeof prizmaTray === "undefined" ? null : prizmaTray
     readonly property var session: panel.session
     readonly property var devices: session.devices ?? ({})
-    readonly property var waiting: Array.from(tray?.items ?? [])
+    readonly property var everyone: Array.from(tray?.items ?? [])
+    readonly property var muted: Array.from(panel.quickHiddenPrograms ?? [])
+    readonly property var waiting: editing ? everyone : everyone.filter(item => !muted.includes(item.name))
     readonly property bool saving: devices.powerProfile === "power-saver"
+    property var actions: typeof prizmaQuick === "undefined" ? null : prizmaQuick
     signal finished()
+    // 0 while closed, 1 when open. Every section follows a little after the one above the last.
+    property real reveal: 1
+    property bool leaving: false
+    function stage(place) { return leaving ? reveal : Math.max(0, Math.min(1, reveal * 1.55 - (7 - place) * 0.078)) }
+    opacity: leaving ? reveal : Math.min(1, reveal * 2.2)
+    transformOrigin: Item.BottomLeft
+    scale: 0.9 + 0.1 * reveal
+    transform: Translate { y: (1 - card.reveal) * 46 }
+    // "", or the list that stands in for the sections: "wifi", "bluetooth" or "power".
+    property string detail: ""
+    property bool editing: false
+    readonly property var hiddenSections: String(panel.quickHidden ?? "").split(",").filter(Boolean)
+    readonly property var sections: ({ links: Language.text("Bağlantılar"), brightness: Language.text("Parlaklık"), volume: Language.text("Ses"), media: Language.text("Müzik"),
+        battery: Language.text("Pil"), buttons: Language.text("Kısayollar"), programs: Language.text("Arka planda") })
+    function shows(section) { return !hiddenSections.includes(section) }
+    function showSection(section, shown) { const rest = hiddenSections.filter(entry => entry !== section); panel.quickHidden = (shown ? rest : rest.concat([section])).join(",") }
+    function begin() { detail = ""; editing = false; tray?.refresh(); actions?.refresh() }
+    function rest() { detail = ""; editing = false }
+    function openDetail(name) {
+        detail = name
+        if (name === "wifi") actions?.refreshNetworks()
+        if (name === "bluetooth") actions?.refreshBluetooth()
+    }
+    Connections {
+        target: card.actions
+        ignoreUnknownSignals: true
+        function onPasswordNeeded() { card.leave(() => card.panel.launch("kcm_networkmanagement.desktop")) }
+        function onFinished(name, worked) { if (!worked) card.panel.flash("close", name + " · " + Language.text("bağlanamadı"), -1, "#ffad9d", 4000) }
+    }
+    MouseArea { anchors.fill: parent }
     function leave(action) { finished(); action() }
     implicitWidth: 306
-    implicitHeight: body.implicitHeight + 28
+    implicitHeight: (detail ? Math.max(330, Math.min(430, body.implicitHeight)) : body.implicitHeight) + 28
+    Behavior on implicitHeight { enabled: card.reveal === 1 && !card.panel.motionDisabled; NumberAnimation { duration: 210; easing.type: Easing.OutCubic } }
+    clip: true
     radius: 24
     gradient: Gradient {
         GradientStop { position: 0; color: "#1c120b" }
@@ -35,7 +70,7 @@ Rectangle {
         id: round
         property string symbol
         property bool on: false
-        implicitWidth: 34; implicitHeight: 34
+        implicitWidth: 32; implicitHeight: 32
         padding: 0
         hoverEnabled: true
         Accessible.name: text
@@ -48,6 +83,7 @@ Rectangle {
         property string symbol
         property string detail
         property bool on: false
+        property string opens: ""
         Layout.fillWidth: true
         Layout.preferredWidth: 100
         Layout.preferredHeight: 92
@@ -69,6 +105,20 @@ Rectangle {
                 color: link.on ? "#150d07" : "#2bffe4c8"
                 SymbolIcon { anchors.centerIn: parent; width: 18; height: 18; name: link.symbol; ink: link.on ? "#e8ae74" : "#fbf4ec" }
             }
+            Button {
+                id: further
+                objectName: link.objectName + "More"
+                visible: link.on
+                anchors { right: parent.right; top: parent.top; rightMargin: 8; topMargin: 13 }
+                width: 28; height: 28
+                padding: 0
+                hoverEnabled: true
+                Accessible.name: Language.text("Listeyi aç")
+                HoverHandler { cursorShape: Qt.PointingHandCursor }
+                onClicked: card.openDetail(link.opens)
+                background: Rectangle { radius: 14; color: further.hovered ? "#331c120b" : "#1a1c120b" }
+                contentItem: Item { SymbolIcon { anchors.centerIn: parent; width: 14; height: 14; name: "forward"; ink: "#1c120b" } }
+            }
             Column {
                 anchors { left: parent.left; right: parent.right; bottom: parent.bottom; leftMargin: 13; rightMargin: 8; bottomMargin: 9 }
                 Words { width: parent.width; text: link.text; font.pixelSize: 13; color: link.on ? "#1c120b" : "#fbf4ec" }
@@ -82,6 +132,7 @@ Rectangle {
         property color tone
         property int reading
         property int least: 0
+        property real fill: 1
         property alias name: level.objectName
         property string label
         signal adjusted(int percent)
@@ -106,7 +157,7 @@ Rectangle {
                 color: "#1fffe4c8"
                 border { width: level.visualFocus ? 1.5 : 0; color: "#fbf4ec" }
                 Item {
-                    width: parent.width * level.value / 100
+                    width: parent.width * level.value / 100 * row.fill
                     height: parent.height
                     clip: true
                     Rectangle { width: level.width; height: level.height; radius: 12; color: row.tone }
@@ -136,15 +187,59 @@ Rectangle {
         }
     }
 
+    // Take a section away while the panel is being arranged.
+    component Minus: Button {
+        id: minus
+        property string section
+        objectName: "quickRemove-" + section
+        visible: card.editing
+        anchors { right: parent?.right; top: parent?.top; rightMargin: -5; topMargin: -5 }
+        width: 22; height: 22
+        z: 5
+        padding: 0
+        Accessible.name: card.sections[section] + ", " + Language.text("Kaldır")
+        HoverHandler { cursorShape: Qt.PointingHandCursor }
+        onClicked: card.showSection(section, false)
+        background: Rectangle { radius: 11; color: "#ff453a"; border { width: 2; color: "#24170d" } Rectangle { anchors.centerIn: parent; width: 9; height: 2; radius: 1; color: "#ffffff" } }
+        contentItem: Item {}
+    }
+    component Section: Item {
+        id: part
+        required property string key
+        property int place: 0
+        property bool wanted: true
+        default property alias content: holder.data
+        readonly property real shown: card.stage(place)
+        Layout.fillWidth: true
+        implicitHeight: holder.childrenRect.height
+        visible: wanted && card.shows(key)
+        opacity: shown
+        Item { id: holder; width: parent.width; height: parent.height; y: (1 - part.shown) * 22 }
+        Minus { section: part.key }
+    }
+
+    Flickable {
+        id: scroller
+        anchors { fill: parent; margins: 8; topMargin: 8; bottomMargin: 8 }
+        contentHeight: body.implicitHeight + 12
+        interactive: contentHeight > height + 1
+        boundsBehavior: Flickable.StopAtBounds
+        clip: interactive
+        visible: opacity > 0
+        opacity: card.detail ? 0 : 1
+        transform: Translate { x: card.detail ? -36 : 0; Behavior on x { NumberAnimation { duration: 190; easing.type: Easing.OutCubic } } }
+        Behavior on opacity { NumberAnimation { duration: 150 } }
     ColumnLayout {
         id: body
-        anchors { left: parent.left; right: parent.right; top: parent.top; margins: 14 }
+        x: 6; y: 6
+        width: scroller.width - 12
         spacing: 8
 
         RowLayout {
             Layout.fillWidth: true
             Layout.bottomMargin: 3
-            spacing: 10
+            spacing: 6
+            opacity: card.stage(1)
             Rectangle {
                 Layout.preferredWidth: 38; Layout.preferredHeight: 34
                 radius: 13
@@ -153,137 +248,289 @@ Rectangle {
             }
             ColumnLayout {
                 Layout.fillWidth: true
+                Layout.leftMargin: 4
                 spacing: 0
                 Words { Layout.fillWidth: true; text: desktop.accountName || "Prizma"; font.pixelSize: 14; font.weight: Font.Bold }
-                Words { Layout.fillWidth: true; text: Language.locale().toString(card.panel.clock, "d MMMM dddd"); font.pixelSize: 11; font.weight: Font.Medium; color: "#b8a797" }
+                Words { Layout.fillWidth: true; text: Language.locale().toString(card.panel.clock, "d MMM dddd"); font.pixelSize: 11; font.weight: Font.Medium; color: "#b8a797" }
             }
             Round { objectName: "quickQuiet"; text: Language.text("Oyun modu"); symbol: on ? "bell-off" : "gamepad"; on: card.panel.gameMode; enabled: !!card.panel.game; onClicked: card.panel.game.manual = !card.panel.game.manual }
+            Round { objectName: "quickEdit"; text: card.editing ? Language.text("Bitti") : Language.text("Paneli düzenle"); symbol: card.editing ? "check" : "pencil"; on: card.editing; onClicked: card.editing = !card.editing }
+            Round { objectName: "quickPower"; text: Language.text("Kapat ve yeniden başlat"); symbol: "power"; onClicked: card.openDetail("power") }
             Round { objectName: "quickSettings"; text: Language.text("Ayarlar"); symbol: "gear"; onClicked: card.leave(() => card.panel.toggle("appearance", true)) }
         }
-        RowLayout {
-            Layout.fillWidth: true
-            spacing: 8
-            Link {
-                objectName: "quickWifi"
-                text: "Wi-Fi"; symbol: "wifi"
-                enabled: card.devices.wifiReady === true
-                on: card.devices.wifiOn === true
-                detail: !enabled ? Language.text("Yok") : on ? Language.text("Açık") : Language.text("Kapalı")
-                onClicked: card.session.toggleDevice("wifi")
-            }
-            Link {
-                objectName: "quickBluetooth"
-                text: "Bluetooth"; symbol: "bluetooth"
-                enabled: card.devices.bluetoothReady === true
-                on: card.devices.bluetoothOn === true
-                detail: !enabled ? Language.text("Yok") : on ? Language.text("Açık") : Language.text("Kapalı")
-                onClicked: card.session.toggleDevice("bluetooth")
-            }
-        }
-        Level {
-            name: "quickBrightness"; label: Language.text("Parlaklık")
-            symbol: "sun"; tone: "#e2f56b"; least: 1
-            enabled: (card.devices.brightness ?? -1) >= 0
-            reading: card.devices.brightness ?? 0
-            onAdjusted: percent => card.session.setBrightness(percent)
-        }
-        Level {
-            name: "quickVolume"; label: Language.text("Ses çıkışı")
-            symbol: card.session.muted ? "muted" : "volume"; tone: "#f8e9dd"
-            enabled: card.session.audioReady === true
-            reading: card.session.volume ?? 0
-            onAdjusted: percent => card.session.setVolume(percent)
-        }
-        Rectangle {
-            Layout.fillWidth: true
-            Layout.preferredHeight: 54
-            visible: card.panel.batteryPercent >= 0
-            radius: 15
-            color: "#1fffe4c8"
+        Section {
+            key: "links"; place: 2
             RowLayout {
-                anchors { fill: parent; leftMargin: 14; rightMargin: 9 }
-                spacing: 12
-                ColumnLayout {
-                    spacing: 0
-                    Words { text: card.panel.batteryPercent + "%"; font.pixelSize: 16; font.weight: Font.Bold }
-                    Words { text: card.panel.charging ? Language.text("Şarj oluyor") : card.panel.metrics.full ? Language.text("Dolu") : card.panel.metrics.plugged ? Language.text("Fişe takılı") : Language.text("Pilde"); font.pixelSize: 11; color: card.panel.charging || card.panel.metrics.full || card.panel.metrics.plugged ? "#30d158" : "#b8a797" }
+                width: parent.width
+                spacing: 8
+                Link {
+                    objectName: "quickWifi"
+                    text: "Wi-Fi"; symbol: "wifi"; opens: "wifi"
+                    enabled: card.devices.wifiReady === true
+                    on: card.devices.wifiOn === true
+                    detail: !enabled ? Language.text("Yok") : on ? Language.text("Açık") : Language.text("Kapalı")
+                    onClicked: card.session.toggleDevice("wifi")
                 }
-                Rectangle {
-                    Layout.fillWidth: true
-                    Layout.preferredHeight: 9
-                    radius: 4.5
-                    color: "#24ffe4c8"
-                    Rectangle { width: Math.max(height, parent.width * card.panel.batteryPercent / 100); height: parent.height; radius: 4.5; color: card.panel.batteryPercent <= 20 && !card.panel.charging ? "#ff453a" : "#30d158" }
-                }
-                Button {
-                    id: saver
-                    objectName: "quickSaver"
-                    visible: Array.from(card.devices.powerProfiles ?? []).includes("power-saver")
-                    Layout.preferredHeight: 32
-                    leftPadding: 12; rightPadding: 12; topPadding: 0; bottomPadding: 0
-                    hoverEnabled: true
-                    text: Language.text("Tasarruf")
-                    HoverHandler { cursorShape: Qt.PointingHandCursor }
-                    onClicked: card.session.setPowerProfile(card.saving ? "balanced" : "power-saver")
-                    background: Rectangle { radius: 12; color: card.saving ? "#30d158" : saver.hovered ? "#3dffe4c8" : "#26ffe4c8" }
-                    contentItem: Words { text: saver.text; verticalAlignment: Text.AlignVCenter; color: card.saving ? "#0b2412" : "#fbf4ec" }
+                Link {
+                    objectName: "quickBluetooth"
+                    text: "Bluetooth"; symbol: "bluetooth"; opens: "bluetooth"
+                    enabled: card.devices.bluetoothReady === true
+                    on: card.devices.bluetoothOn === true
+                    detail: !enabled ? Language.text("Yok") : on ? Language.text("Açık") : Language.text("Kapalı")
+                    onClicked: card.session.toggleDevice("bluetooth")
                 }
             }
         }
-        RowLayout {
-            Layout.fillWidth: true
-            spacing: 7
-            Small { objectName: "quickMic"; text: Language.text("Mikrofon"); symbol: on ? "mic-muted" : "microphone"; enabled: card.devices.micReady === true; on: card.devices.micMuted === true; onClicked: card.session.toggleDevice("microphone") }
-            Small { objectName: "quickSnip"; text: Language.text("Alan seç"); symbol: "scan"; enabled: card.panel.tools?.captureAvailable === true; onClicked: card.leave(() => card.panel.tools.captureScreenshot(true)) }
-            Small { text: Language.text("Gece"); symbol: "night"; onClicked: card.leave(() => card.panel.launch("kcm_nightlight.desktop")) }
-            Small { objectName: "quickOutput"; text: Language.text("Çıkış"); symbol: "headphones"; onClicked: card.leave(() => card.panel.toggle("mixer", true)) }
-            Small { objectName: "quickLock"; text: Language.text("Kilitle"); symbol: "lock"; enabled: desktop.sessionActions?.canLock ?? false; onClicked: card.leave(() => desktop.sessionActions.lock()) }
+        Section {
+            key: "brightness"; place: 3
+            Level {
+                width: parent.width
+                fill: card.stage(4)
+                name: "quickBrightness"; label: Language.text("Parlaklık")
+                symbol: "sun"; tone: "#e2f56b"; least: 1
+                enabled: (card.devices.brightness ?? -1) >= 0
+                reading: card.devices.brightness ?? 0
+                onAdjusted: percent => card.session.setBrightness(percent)
+            }
         }
-        Rectangle {
-            id: background
-            objectName: "quickBackground"
-            Layout.fillWidth: true
-            Layout.preferredHeight: programs.implicitHeight + 46
-            visible: card.waiting.length > 0 && !card.panel.presentationMode
-            radius: 15
-            color: "#1fffe4c8"
-            property string pointed: ""
-            Words { x: 14; y: 10; width: parent.width - 28; text: background.pointed || Language.text("Arka planda"); font.pixelSize: 11; color: background.pointed ? "#fbf4ec" : "#cbbbab" }
-            Flow {
-                id: programs
-                anchors { left: parent.left; right: parent.right; top: parent.top; leftMargin: 9; rightMargin: 9; topMargin: 31 }
-                spacing: 2
-                Repeater {
-                    model: card.waiting
+        Section {
+            key: "volume"; place: 4
+            Level {
+                width: parent.width
+                fill: card.stage(5)
+                name: "quickVolume"; label: Language.text("Ses çıkışı")
+                symbol: card.session.muted ? "muted" : "volume"; tone: "#f8e9dd"
+                enabled: card.session.audioReady === true
+                reading: card.session.volume ?? 0
+                onAdjusted: percent => card.session.setVolume(percent)
+            }
+        }
+        Section {
+            id: playing
+            key: "media"; place: 5
+            readonly property var media: card.session.media ?? ({})
+            wanted: media.available === true && !!media.title
+            Rectangle {
+                width: parent.width; height: 58
+                radius: 15
+                color: "#1fffe4c8"
+                Item {
+                    id: art
+                    x: 9; anchors.verticalCenter: parent.verticalCenter
+                    width: 40; height: 40
+                    Image { id: cover; anchors.fill: parent; source: card.panel.cover?.image?.toString() || (playing.media.artwork ?? ""); sourceSize: Qt.size(120, 120); fillMode: Image.PreserveAspectCrop; visible: status === Image.Ready }
+                    CoverStandIn { anchors.fill: parent; visible: !cover.visible; media: playing.media }
+                }
+                Column {
+                    anchors { left: art.right; leftMargin: 11; right: keys.left; rightMargin: 6; verticalCenter: parent.verticalCenter }
+                    Words { width: parent.width; text: playing.media.title ?? "" }
+                    Words { width: parent.width; text: playing.media.artist || card.panel.mediaSource; font.pixelSize: 10; font.weight: Font.Medium; color: "#b8a797" }
+                }
+                Row {
+                    id: keys
+                    anchors { right: parent.right; rightMargin: 7; verticalCenter: parent.verticalCenter }
+                    spacing: 1
+                    Round { anchors.verticalCenter: parent.verticalCenter; implicitWidth: 28; implicitHeight: 28; text: Language.text("Önceki parça"); symbol: "rewind"; enabled: playing.media.previous === true; opacity: enabled ? 1 : 0.4; onClicked: card.session.mediaCommand("Previous") }
+                    Round { objectName: "quickPlay"; text: playing.media.playing ? Language.text("Duraklat") : Language.text("Oynat"); symbol: playing.media.playing ? "pause-filled" : "play-filled"; onClicked: card.session.mediaCommand("PlayPause") }
+                    Round { anchors.verticalCenter: parent.verticalCenter; implicitWidth: 28; implicitHeight: 28; text: Language.text("Sonraki parça"); symbol: "fast-forward"; enabled: playing.media.next === true; opacity: enabled ? 1 : 0.4; onClicked: card.session.mediaCommand("Next") }
+                }
+            }
+        }
+        Section {
+            key: "battery"; place: 5
+            wanted: card.panel.batteryPercent >= 0
+            Rectangle {
+                width: parent.width; height: 54
+                radius: 15
+                color: "#1fffe4c8"
+                RowLayout {
+                    anchors { fill: parent; leftMargin: 14; rightMargin: 9 }
+                    spacing: 12
+                    ColumnLayout {
+                        spacing: 0
+                        Words { text: card.panel.batteryPercent + "%"; font.pixelSize: 16; font.weight: Font.Bold }
+                        Words { text: card.panel.charging ? Language.text("Şarj oluyor") : card.panel.metrics.full ? Language.text("Dolu") : card.panel.metrics.plugged ? Language.text("Fişe takılı") : Language.text("Pilde"); font.pixelSize: 11; color: card.panel.charging || card.panel.metrics.full || card.panel.metrics.plugged ? "#30d158" : "#b8a797" }
+                    }
+                    Rectangle {
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: 9
+                        radius: 4.5
+                        color: "#24ffe4c8"
+                        Rectangle { width: Math.max(height, parent.width * card.panel.batteryPercent / 100 * card.stage(6)); height: parent.height; radius: 4.5; color: card.panel.batteryPercent <= 20 && !card.panel.charging ? "#ff453a" : "#30d158" }
+                    }
                     Button {
-                        id: program
-                        required property var modelData
-                        required property int index
-                        readonly property string known: desktop.appIcon?.(modelData.name) ?? ""
-                        objectName: "quickProgram" + index
-                        width: 36; height: 36
-                        padding: 0
+                        id: saver
+                        objectName: "quickSaver"
+                        visible: Array.from(card.devices.powerProfiles ?? []).includes("power-saver")
+                        Layout.preferredHeight: 32
+                        leftPadding: 12; rightPadding: 12; topPadding: 0; bottomPadding: 0
                         hoverEnabled: true
-                        Accessible.name: modelData.name
+                        text: Language.text("Tasarruf")
                         HoverHandler { cursorShape: Qt.PointingHandCursor }
-                        onHoveredChanged: if (hovered) background.pointed = modelData.name; else if (background.pointed === modelData.name) background.pointed = ""
-                        onClicked: card.leave(() => card.tray.activate(modelData.id))
-                        background: Rectangle { radius: 11; color: program.hovered ? "#30ffe4c8" : "transparent"; border { width: program.visualFocus ? 1.5 : 0; color: "#fbf4ec" } }
-                        contentItem: Item {
-                            Image {
-                                id: picture
-                                anchors.centerIn: parent
-                                width: 24; height: 24
-                                sourceSize: Qt.size(72, 72)
-                                fillMode: Image.PreserveAspectFit
-                                source: program.known ? "image://desktop-icons/app/" + program.known : program.modelData.picture
-                                    || (program.modelData.icon ? "image://desktop-icons/" + (/^(?:microphone|audio|network|battery|camera|bluetooth|input|notifications)-|-(?:symbolic|panel|tray)$/.test(program.modelData.icon) ? "symbol/" : "app/") + program.modelData.icon : "")
+                        onClicked: card.session.setPowerProfile(card.saving ? "balanced" : "power-saver")
+                        background: Rectangle { radius: 12; color: card.saving ? "#30d158" : saver.hovered ? "#3dffe4c8" : "#26ffe4c8" }
+                        contentItem: Words { text: saver.text; verticalAlignment: Text.AlignVCenter; color: card.saving ? "#0b2412" : "#fbf4ec" }
+                    }
+                }
+            }
+        }
+        Section {
+            key: "buttons"; place: 6
+            RowLayout {
+                width: parent.width
+                spacing: 7
+                Small { objectName: "quickMic"; text: Language.text("Mikrofon"); symbol: on ? "mic-muted" : "microphone"; enabled: card.devices.micReady === true; on: card.devices.micMuted === true; onClicked: card.session.toggleDevice("microphone") }
+                Small { objectName: "quickSnip"; text: Language.text("Alan seç"); symbol: "scan"; enabled: card.panel.tools?.captureAvailable === true; onClicked: card.leave(() => card.panel.tools.captureScreenshot(true)) }
+                Small { objectName: "quickNight"; text: Language.text("Gece"); symbol: "night"; on: card.actions?.nightLight ?? false; enabled: !!card.actions; onClicked: card.actions.toggleNightLight() }
+                Small { objectName: "quickAwake"; text: Language.text("Uyanık"); symbol: "cup"; on: card.actions?.awake ?? false; enabled: !!card.actions; onClicked: card.actions.awake = !card.actions.awake }
+                Small { objectName: "quickOutput"; text: Language.text("Çıkış"); symbol: "headphones"; onClicked: card.leave(() => card.panel.toggle("mixer", true)) }
+            }
+        }
+        Section {
+            key: "programs"; place: 7
+            wanted: card.waiting.length > 0 && !card.panel.presentationMode
+            Rectangle {
+                id: background
+                objectName: "quickBackground"
+                width: parent.width; height: programs.implicitHeight + 40
+                radius: 15
+                color: "#1fffe4c8"
+                property string pointed: ""
+                Words { x: 14; y: 10; width: parent.width - 28; text: card.editing ? Language.text("Göstermek istemediğine tıkla") : background.pointed || Language.text("Arka planda"); font.pixelSize: 11; color: background.pointed ? "#fbf4ec" : "#cbbbab" }
+                Flow {
+                    id: programs
+                    anchors { left: parent.left; right: parent.right; top: parent.top; leftMargin: 9; rightMargin: 9; topMargin: 31 }
+                    spacing: 2
+                    Repeater {
+                        model: card.waiting
+                        Button {
+                            id: program
+                            required property var modelData
+                            required property int index
+                            readonly property bool silent: card.muted.includes(modelData.name)
+                            // Thin drawings made for a light panel are redrawn in white.
+                            readonly property bool thin: !modelData.picture && /^(?:microphone|audio|network|battery|camera|bluetooth|input|notifications)|-(?:symbolic|panel|tray)$/.test(modelData.icon ?? "")
+                            readonly property string known: thin ? "" : desktop.appIcon?.(modelData.name) ?? ""
+                            opacity: silent ? 0.3 : 1
+                            objectName: "quickProgram" + index
+                            width: 36; height: 36
+                            padding: 0
+                            hoverEnabled: true
+                            Accessible.name: modelData.name
+                            HoverHandler { cursorShape: Qt.PointingHandCursor }
+                            onHoveredChanged: if (hovered) background.pointed = modelData.name; else if (background.pointed === modelData.name) background.pointed = ""
+                            onClicked: {
+                                if (!card.editing) card.leave(() => card.tray.activate(modelData.id))
+                                else card.panel.quickHiddenPrograms = silent ? card.muted.filter(name => name !== modelData.name) : card.muted.concat([modelData.name])
                             }
-                            Words { anchors.centerIn: parent; visible: picture.status !== Image.Ready; text: program.modelData.name.charAt(0).toLocaleUpperCase(); font.pixelSize: 14 }
+                            background: Rectangle { radius: 11; color: program.hovered ? "#30ffe4c8" : "transparent"; border { width: program.visualFocus ? 1.5 : 0; color: "#fbf4ec" } }
+                            contentItem: Item {
+                                Image {
+                                    id: picture
+                                    anchors.centerIn: parent
+                                    width: 24; height: 24
+                                    sourceSize: Qt.size(72, 72)
+                                    fillMode: Image.PreserveAspectFit
+                                    source: program.known ? "image://desktop-icons/app/" + program.known : program.modelData.picture
+                                        || (program.modelData.icon ? "image://desktop-icons/" + (program.thin ? "symbol/" : "app/") + program.modelData.icon : "")
+                                }
+                                Words { anchors.centerIn: parent; visible: picture.status !== Image.Ready; text: program.modelData.name.charAt(0).toLocaleUpperCase(); font.pixelSize: 14 }
+                            }
                         }
                     }
                 }
             }
+        }
+        Flow {
+            objectName: "quickAdd"
+            Layout.fillWidth: true
+            visible: card.editing && card.hiddenSections.length > 0
+            spacing: 6
+            Repeater {
+                model: card.editing ? card.hiddenSections.filter(entry => card.sections[entry]) : []
+                Button {
+                    id: adder
+                    required property string modelData
+                    objectName: "quickAdd-" + modelData
+                    height: 28
+                    leftPadding: 11; rightPadding: 11; topPadding: 0; bottomPadding: 0
+                    hoverEnabled: true
+                    text: "+ " + card.sections[modelData]
+                    HoverHandler { cursorShape: Qt.PointingHandCursor }
+                    onClicked: card.showSection(modelData, true)
+                    background: Rectangle { radius: 11; color: adder.hovered ? "#3dffe4c8" : "#1fffe4c8" }
+                    contentItem: Words { text: adder.text; font.pixelSize: 11; verticalAlignment: Text.AlignVCenter }
+                }
+            }
+        }
+    }
+    }
+
+    // Networks, devices and the ways to leave slide in over the sections.
+    Item {
+        id: lists
+        objectName: "quickDetail"
+        anchors { fill: parent; margins: 14 }
+        visible: opacity > 0
+        opacity: card.detail ? 1 : 0
+        transform: Translate { x: card.detail ? 0 : 44; Behavior on x { NumberAnimation { duration: 210; easing.type: Easing.OutCubic } } }
+        Behavior on opacity { NumberAnimation { duration: 160 } }
+        property string shown: ""
+        Connections { target: card; function onDetailChanged() { if (card.detail) lists.shown = card.detail } }
+        readonly property var rows: shown === "wifi" ? Array.from(card.actions?.networks ?? []).map(row => ({ id: row.name, name: row.name, on: row.active, symbol: "wifi", strength: row.signal,
+                detail: row.active ? Language.text("Bağlı") : row.known ? Language.text("Kayıtlı") : row.secure ? Language.text("Parola ister") : Language.text("Açık ağ") }))
+            : shown === "bluetooth" ? Array.from(card.actions?.bluetooth ?? []).map(row => ({ id: row.address, name: row.name, on: row.connected, symbol: "bluetooth", strength: 100,
+                detail: row.connected ? Language.text("Bağlı, kesmek için tıkla") : Language.text("Bağlanmak için tıkla") }))
+            : [{ id: "lock", name: Language.text("Ekranı kilitle"), symbol: "lock" }, { id: "suspend", name: Language.text("Uykuya al"), symbol: "night" },
+                { id: "restart", name: Language.text("Yeniden başlat"), symbol: "refresh" }, { id: "shutdown", name: Language.text("Kapat"), symbol: "power" }]
+                .map(row => Object.assign({ on: false, strength: 100, detail: "" }, row))
+        function use(row) {
+            if (shown === "wifi") card.actions.join(row.id)
+            else if (shown === "bluetooth") card.actions.toggleBluetooth(row.id)
+            else card.leave(() => row.id === "lock" ? desktop.sessionActions.lock() : row.id === "suspend" ? desktop.sessionActions.suspend()
+                : row.id === "restart" ? desktop.restartComputer() : desktop.shutdownComputer())
+        }
+        RowLayout {
+            id: top
+            width: parent.width
+            height: 34
+            spacing: 10
+            Round { objectName: "quickBack"; text: Language.text("Geri"); symbol: "back"; onClicked: card.detail = "" }
+            Words { Layout.fillWidth: true; font.pixelSize: 15; font.weight: Font.Bold; text: lists.shown === "wifi" ? "Wi-Fi" : lists.shown === "bluetooth" ? "Bluetooth" : Language.text("Oturum") }
+            Round { visible: lists.shown !== "power"; text: Language.text("Ağ ve cihaz ayarları"); symbol: "gear"; onClicked: card.leave(() => card.panel.launch(lists.shown === "wifi" ? "kcm_networkmanagement.desktop" : "kcm_bluetooth.desktop")) }
+        }
+        ListView {
+            id: choices
+            objectName: "quickChoices"
+            anchors { left: parent.left; right: parent.right; top: top.bottom; bottom: parent.bottom; topMargin: 11 }
+            clip: true
+            spacing: 5
+            boundsBehavior: Flickable.StopAtBounds
+            model: lists.rows
+            delegate: Button {
+                id: choice
+                required property var modelData
+                required property int index
+                readonly property bool busy: card.actions?.working === modelData.id
+                objectName: "quickChoice" + index
+                width: ListView.view.width
+                height: 46
+                padding: 0
+                hoverEnabled: true
+                Accessible.name: modelData.name + ", " + modelData.detail
+                HoverHandler { cursorShape: Qt.PointingHandCursor }
+                onClicked: lists.use(modelData)
+                background: Rectangle { radius: 14; color: choice.modelData.on ? "#d99f63" : choice.hovered ? "#30ffe4c8" : "#1fffe4c8" }
+                contentItem: Item {
+                    SymbolIcon { id: sign; x: 14; anchors.verticalCenter: parent.verticalCenter; width: 18; height: 18; name: choice.modelData.symbol; opacity: 0.35 + 0.65 * choice.modelData.strength / 100; ink: choice.modelData.on ? "#1c120b" : "#fbf4ec" }
+                    Column {
+                        anchors { left: sign.right; leftMargin: 13; right: parent.right; rightMargin: 12; verticalCenter: parent.verticalCenter }
+                        Words { width: parent.width; text: choice.modelData.name; font.pixelSize: 13; color: choice.modelData.on ? "#1c120b" : "#fbf4ec" }
+                        Words { width: parent.width; visible: text !== ""; text: choice.busy ? Language.text("Bağlanıyor…") : choice.modelData.detail; font.pixelSize: 10; font.weight: Font.Medium; color: choice.modelData.on ? "#5c3d1f" : "#b8a797" }
+                    }
+                }
+            }
+            Words { anchors.centerIn: parent; visible: choices.count === 0; text: lists.shown === "wifi" ? Language.text("Ağlar aranıyor…") : Language.text("Eşleşmiş cihaz yok"); color: "#b8a797" }
         }
     }
 }

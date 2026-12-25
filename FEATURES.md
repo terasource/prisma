@@ -361,3 +361,11 @@ Temiz derlemede 11 CTest, 28 JavaScript, 43 Qt arayüz ve 6 Python testi (88 top
 - **Alt+Tab** önizlemeleri kartı kenar boşluğu bırakmadan doldurur; oranı uymayan pencerenin taşan kısmı kesilir.
 - **Ayarlar** daha küçük: renkler nokta, seçenekler sağda anahtarlı tek satır; köşe, cam, gölge ve kenar ayarları katlı durur. Arayüzde “Dock” yerine “Alt bar” yazar.
 - Pil sınırda bekletilirken “Fişe takılı” yazar.
+
+## Canlı panel, ağ listeleri, widget kaldırma: 25 Aralık
+
+- **Animasyon:** Hızlı panel alttan yükselerek açılır, bölümleri sırayla belirir; alt bar menüleri ve ada sayfaları da yumuşak açılır. “Hareketi azalt” açıkken animasyon yoktur.
+- **Panel:** Wi-Fi ve Bluetooth’un oku ağları ve eşleşmiş cihazları listeler (`QuickActions`; nmcli, bluetoothctl). Bilinmeyen parolalı ağda KDE ağ ayarları açılır, parola Prizma’dan geçmez. Gece ışığı ve Uyanık tut anahtardır; kapatma, uyku ve kilit üstteki güç düğmesindedir. Çalan şarkı da panelde.
+- **Gece ışığı** açılırken KWin’in kipi sürekliye alınır, kapatılınca önceki kip döner.
+- **Kaldırma:** Paneldeki kalem bölümleri ve arka plandaki uygulamaları tek tek kaldırır, geri ekler. Alt bardaki göstergeler sağ tıkla kaldırılır; ses ve pil artık ayrıdır.
+- **Alt bar ve oyun:** Prizma’nın bir sayfası klavyeyi alınca arkadaki tam ekran oyun artık öndeymiş sayılmaz; alt bar yerinde kalır.

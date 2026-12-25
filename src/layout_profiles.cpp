@@ -75,6 +75,7 @@ constexpr auto projectObserver = R"JS(
     let covered = null;
     let coveredDock = null;
     let fullscreen = null;
+    let lastFocus = null;
     // Focus is announced before the stacking order follows, so every look is repeated once things have settled.
     const settled = new QTimer();
     settled.singleShot = true;
@@ -118,7 +119,12 @@ constexpr auto projectObserver = R"JS(
             && !window.deleted && window.output && (window.normalWindow || window.dialog) && (!window.desktops.length
                 || window.desktops.some(entry => entry.id === workspace.currentDesktop.id));
         const ours = window => String(window.resourceClass) === "prizma-preview";
-        const focus = workspace.activeWindow && !ours(workspace.activeWindow) ? workspace.activeWindow : null;
+        // While one of our pages has the keyboard, the window used before it still decides.
+        const active = workspace.activeWindow;
+        if (active && !ours(active))
+            lastFocus = active;
+        const focus = active && !ours(active) ? active
+            : active && lastFocus && !lastFocus.deleted && workspace.windowList().includes(lastFocus) ? lastFocus : null;
         const video = window => /chrom|firefox|librewolf|brave|vivaldi|opera|edge|zen|mpv|vlc|haruna|dragon|smplayer|celluloid|totem|kodi|jellyfin|stremio|plex|gwenview|okular/i
             .test(String(window.resourceClass) + " " + String(window.desktopFileName));
         const stacked = Array.from(workspace.stackingOrder || workspace.windowList());

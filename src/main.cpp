@@ -20,6 +20,7 @@
 #include "project_tools.h"
 #include "icon_packs.h"
 #include "tray_items.h"
+#include "quick_actions.h"
 #include "translator.h"
 #include "window_switcher.h"
 #include "panel_performance_scenario.h"
@@ -1152,6 +1153,7 @@ int main(int argc, char *argv[])
                   QStandardPaths::writableLocation(QStandardPaths::AppDataLocation), QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation));
     ProjectTools project;
     TrayItems tray(desktopSession && !liveProbe);
+    QuickActions quick(desktopSession && !liveProbe);
     IconPacks iconPacks(desktopSession && !liveProbe ? QStandardPaths::locateAll(QStandardPaths::GenericDataLocation, QStringLiteral("icons"), QStandardPaths::LocateDirectory)
                             + QStringList{QDir::homePath() + QStringLiteral("/.icons")} : QStringList(),
                         desktopSession && !liveProbe ? QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + QStringLiteral("/icon-packs") : QString());
@@ -1220,6 +1222,7 @@ int main(int argc, char *argv[])
     engine.rootContext()->setContextProperty("prizmaProject", &project);
     engine.rootContext()->setContextProperty("prizmaIconPacks", &iconPacks);
     engine.rootContext()->setContextProperty("prizmaTray", &tray);
+    engine.rootContext()->setContextProperty("prizmaQuick", &quick);
     engine.rootContext()->setContextProperty("prizmaTranslator", &translator);
     engine.rootContext()->setContextProperty("prizmaSwitcher", desktopSession && !liveProbe && !safeMode ? &switcher : nullptr);
     engine.rootContext()->setContextProperty(QStringLiteral("prizmaChat"), &chat);

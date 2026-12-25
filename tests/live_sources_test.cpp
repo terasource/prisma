@@ -3,6 +3,7 @@
 #include "translator.h"
 #include "icon_packs.h"
 #include "tray_items.h"
+#include "quick_actions.h"
 #include <KTar>
 #include "window_switcher.h"
 #include <KConfigGroup>
@@ -197,6 +198,14 @@ int main(int argc, char *argv[])
         check(packs.path("own:cizimlerim", {"notes"}).endsWith("Notes.png") && packs.path("own:../x", {"notes"}).isEmpty(), "loose pictures are found by name");
         check(QDir(own).entryList(QDir::Dirs | QDir::Hidden | QDir::NoDotAndDotDot).size() == 2, "nothing is left behind");
         check(!IconPacks::safeLink("a", "b/../../c") && !IconPacks::safeLink("a", "../../c") && IconPacks::safeLink("a/b", "../../c"), "links stay inside");
+    }
+    {
+        const auto networks = QuickActions::parseNetworks(" :40:WPA2:Ev\n*:70:WPA2:Ev\n :90::Kafe\\: açık\n :95:WPA2:Komşu\n :60:WPA2:\n", {"Ev"});
+        check(networks.size() == 3 && networks.at(0).toMap().value("name") == "Ev" && networks.at(0).toMap().value("active").toBool()
+              && networks.at(1).toMap().value("name") == "Komşu" && networks.at(2).toMap().value("name") == QString::fromUtf8("Kafe: açık")
+              && !networks.at(2).toMap().value("secure").toBool(), "networks are listed once, the one in use first");
+        const auto devices = QuickActions::parseDevices("Device AA:BB:CC:DD:EE:01 Fare\nDevice AA:BB:CC:DD:EE:02 Kulaklık X\nnoise", "Device AA:BB:CC:DD:EE:02 Kulaklık X\n");
+        check(devices.size() == 2 && devices.first().toMap().value("connected").toBool() && devices.first().toMap().value("name") == QString::fromUtf8("Kulaklık X"), "connected devices come first");
     }
     check(TrayItems::programName("Notion_status_icon_1", "") == u"Notion" && TrayItems::programName("spotify-client", "spotify") == u"spotify"
           && TrayItems::programName("ghelper", "CPU: 70°C GPU: 65°C and much more") == u"ghelper", "a waiting program is named");

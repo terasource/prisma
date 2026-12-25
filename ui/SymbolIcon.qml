@@ -175,6 +175,18 @@ Canvas {
                 line(12 + Math.cos(a) * 7, 12 + Math.sin(a) * 7, 12 + Math.cos(a) * 9, 12 + Math.sin(a) * 9)
             }
             break
+        case "cup":
+            line(5, 9, 5, 15.5, 7.5, 18.5, 13.5, 18.5, 16, 15.5, 16, 9, 5, 9)
+            ctx.beginPath()
+            ctx.arc(16.4, 12.6, 2.6, -Math.PI / 2, Math.PI / 2)
+            ctx.stroke()
+            line(8.5, 6, 8.5, 4)
+            line(12.5, 6, 12.5, 4)
+            break
+        case "pencil":
+            line(5, 19, 5.8, 15.2, 15.8, 5.2, 18.8, 8.2, 8.8, 18.2, 5, 19)
+            line(13.6, 7.4, 16.6, 10.4)
+            break
         case "apps":
             ctx.fillStyle = ink
             for (const x of [3.6, 9.9, 16.2]) for (const y of [3.6, 9.9, 16.2]) {

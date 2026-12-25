@@ -50,7 +50,7 @@ Window {
     readonly property real unit: Math.max(smallestSize, Math.min(largestSize, island.dockSize ?? 80)) / 100
     function px(size) { return Math.max(1, Math.round(size * unit)) }
     function type(size) { return Math.max(8, Math.round(size * unit)) }
-    readonly property var hiddenParts: (island.dockHiddenParts ?? "").split(",")
+    readonly property var hiddenParts: island.dockHidden ?? []
     readonly property int buttonWidth: px(42)
     readonly property int buttonHeight: px(38)
     // The tray floats inside a larger window that leaves room for its glow and for growing icons.
@@ -72,7 +72,7 @@ Window {
     readonly property bool inTheWay: hides && Array.from(prizmaLayouts.dockOutputs ?? []).includes(screen.name)
     property bool summoned: false
     readonly property bool occupied: resizing || pressing || dragFrom >= 0 || projectMenu.visible || projectChoices.visible
-        || overflow.visible || quick.visible || preview.visible
+        || overflow.visible || quick.visible || readingMenu.visible || preview.visible
     readonly property bool tucked: inTheWay && !summoned && !occupied
     readonly property bool pointed: edge.hovered || fileOver.containsDrag
     onPointedChanged: { summoning.stop(); retreating.stop(); if (pointed) summoning.start(); else retreating.start() }
@@ -103,7 +103,7 @@ Window {
     }
     readonly property int limitRoom: limitRows.length ? 125 : 0
     readonly property var weather: island.overview?.weather ?? ({})
-    readonly property int systemRoom: hiddenParts.includes("system") ? 0 : 125
+    readonly property int systemRoom: (hiddenParts.includes("sound") ? 0 : 37) + (hiddenParts.includes("battery") ? 0 : 88)
     readonly property bool showsSystem: systemRoom > 0 && spare >= systemRoom
     readonly property bool showsLimits: limitRoom > 0 && spare >= systemRoom + limitRoom
     readonly property bool showsWeather: !hiddenParts.includes("weather") && weather.temperature !== undefined
@@ -135,7 +135,7 @@ Window {
     property double menuClosedAt: 0
     // The press that closes a menu must not also activate the icon beneath it.
     function dismissingMenu() {
-        return projectMenu.visible || overflow.visible || quick.visible || Date.now() - menuClosedAt < 100
+        return projectMenu.visible || overflow.visible || quick.visible || readingMenu.visible || Date.now() - menuClosedAt < 100
     }
     property int dragFrom: -1
     property int dragTo: -1
@@ -208,6 +208,14 @@ Window {
     // The desktop's stand-ins for a missing icon count as none; the initial says more.
     function ownIcon(icon) {
         return ["application-x-executable", "application-default-icon", "wayland", "xorg", "unknown"].includes(icon) ? "" : icon ?? ""
+    }
+    function openReadingMenu(anchor, part, spot) {
+        if (inPresentation) return
+        readingMenu.part = part
+        readingMenu.spot = spot
+        readingMenu.anchor = anchor
+        tipsBlocked = true
+        readingMenu.popup(anchor, 0, -readingMenu.implicitHeight - 8)
     }
     function chosenIcon(app) { return island.iconChoices?.["app:" + plainId(app.id)]?.picture || island.packIcon(island.appIconPack ?? "", [app.icon, plainId(app.id)]) || ownIcon(app.icon) }
     function plainId(id) { return String(id ?? "").toLowerCase().replace(/\.desktop$/, "") }
@@ -406,11 +414,13 @@ Window {
         property string tip: ""
         // The place whose icon a right click changes.
         property string spot: ""
-        TapHandler {
+        property string part: spot
+        // On press, like the program icons, so the menu is there before the hand moves on.
+        MouseArea {
+            anchors.fill: parent
             acceptedButtons: Qt.RightButton
-            enabled: reading.spot !== ""
-            gesturePolicy: TapHandler.ReleaseWithinBounds
-            onTapped: dock.island.openIcons(reading.spot)
+            enabled: reading.part !== ""
+            onPressed: { dock.tipsBlocked = true; Qt.callLater(dock.openReadingMenu, reading, reading.part, reading.spot) }
         }
         anchors.verticalCenter: parent?.verticalCenter
         padding: 0
@@ -426,7 +436,7 @@ Window {
             parent: reading
             floating: dock.floatingMenus
             text: reading.tip
-            visible: reading.hovered && !reading.down && text !== ""
+            visible: reading.hovered && !reading.down && !dock.tipsBlocked && text !== ""
         }
     }
     component ReadingIcon: Glyph {
@@ -813,7 +823,7 @@ Window {
                     quiet: true
                     background: Plate { button: overflowButton }
                     width: dock.buttonWidth; height: dock.buttonHeight
-                    Accessible.name: Qt.uiLanguage === "en" ? qsTr("More dock items") : "Diğer dock öğeleri"
+                    Accessible.name: Qt.uiLanguage === "en" ? qsTr("More dock items") : "Diğer alt bar öğeleri"
                     floatingTip: dock.floatingMenus
                     tipEnabled: !dock.tipsBlocked && !overflow.visible && !projectMenu.visible
                     tipText: Accessible.name + " (" + dock.packed.hidden.length + ")"
@@ -860,6 +870,7 @@ Window {
         Reading {
             id: limits
             objectName: "dockLimits"
+            part: "limits"
             visible: dock.showsLimits
             tip: dock.limitRows.map(row => row.source + ": " + Array.from(row.windows, window => Language.text("%1 %2% kaldı")
                 .replace("%1", dock.island.limitName(window)).replace("%2", 100 - window.used)).join(", ")
@@ -947,6 +958,7 @@ Window {
             Accessible.name: (media.playing ? Language.text("Duraklat") : Language.text("Oynat")) + " · " + (media.title ?? "")
             HoverHandler { cursorShape: Qt.PointingHandCursor }
             onClicked: dock.island.session.mediaCommand("PlayPause")
+            MouseArea { anchors.fill: parent; z: 2; acceptedButtons: Qt.RightButton; onPressed: { dock.tipsBlocked = true; Qt.callLater(dock.openReadingMenu, music, "music", "") } }
             contentItem: Item {
                 Image {
                     id: musicCover
@@ -970,7 +982,7 @@ Window {
                 parent: music
                 floating: dock.floatingMenus
                 text: [music.media.title, music.media.artist].filter(Boolean).join(" · ")
-                visible: music.hovered && !music.down
+                visible: music.hovered && !music.down && !dock.tipsBlocked
             }
         }
         Item {
@@ -1015,7 +1027,7 @@ Window {
             objectName: "dockSound"
             spot: "sound"
             readonly property var session: dock.island.session
-            visible: dock.showsSystem && session.audioReady === true
+            visible: dock.showsSystem && !dock.hiddenParts.includes("sound") && session.audioReady === true
             tip: Language.text("Ses") + " " + (session.muted ? Language.text("Kapalı").toLowerCase() : session.volume + "%")
             onClicked: dock.island.toggle("mixer", true)
             WheelHandler {
@@ -1035,7 +1047,7 @@ Window {
         Reading {
             objectName: "dockBattery"
             spot: "battery"
-            visible: dock.showsSystem && dock.island.batteryPercent >= 0
+            visible: dock.showsSystem && !dock.hiddenParts.includes("battery") && dock.island.batteryPercent >= 0
             tip: Language.text("Pil") + " " + dock.island.batteryPercent + "%"
             onClicked: dock.island.toggle("battery", true)
             contentItem: Row {
@@ -1057,6 +1069,7 @@ Window {
         Reading {
             id: clockButton
             objectName: "dockClock"
+            part: "clock"
             visible: !dock.hiddenParts.includes("clock")
             Accessible.name: timeText.text + ", " + dateText.text
             onClicked: dock.island.toggle("calendar")
@@ -1089,22 +1102,37 @@ Window {
         objectName: "dockQuickPopup"
         parent: launcherButton
         Component.onCompleted: if (dock.floatingMenus) quick.popupType = Popup.Window
+        // Taller than the card, so the card can rise, grow and shrink without moving its window.
+        readonly property int room: Math.min(660, dock.screen.height - dock.trayHeight - 34)
         x: 0
-        y: -height - 10
+        y: -height - 14
         width: 306
-        height: quickCard.implicitHeight
+        height: room
         padding: 0
         focus: true
         closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
-        onAboutToShow: { quickCard.tray?.refresh(); dock.island.session.refreshDevices?.() }
-        onClosed: dock.menuClosedAt = Date.now()
+        onAboutToShow: { quickCard.begin(); dock.island.session.refreshDevices?.() }
+        onClosed: { dock.menuClosedAt = Date.now(); quickCard.rest() }
+        enter: Transition { NumberAnimation { target: quickCard; property: "reveal"; from: 0; to: 1; duration: dock.island.motionDisabled ? 0 : 380; easing.type: Easing.OutCubic } }
+        exit: Transition { NumberAnimation { target: quickCard; property: "reveal"; to: 0; duration: dock.island.motionDisabled ? 0 : 150; easing.type: Easing.InCubic } }
         background: Item { function popupPlace() { return quick.parent.mapToItem(null, 0, -quick.height - 14) } }
-        contentItem: QuickCard { id: quickCard; panel: dock.island; onFinished: quick.close() }
+        contentItem: Item {
+            MouseArea { anchors.fill: parent; onClicked: quick.close() }
+            QuickCard {
+                id: quickCard
+                anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
+                height: Math.min(parent.height, implicitHeight)
+                panel: dock.island
+                leaving: !quick.opened
+                onFinished: quick.close()
+            }
+        }
     }
 
     Popup {
         id: overflow
         objectName: "dockOverflowPopup"
+        enter: Appear {}
         parent: overflowButton
         Component.onCompleted: {
             if (dock.floatingMenus) overflow.popupType = Popup.Window
@@ -1230,6 +1258,7 @@ Window {
     Menu {
         id: projectChoices
         padding: 5
+        enter: Appear {}
         Component.onCompleted: if (dock.floatingMenus) projectChoices.popupType = Popup.Window
         background: Rectangle {
             function popupPlace() { return projectChoices.parent.mapToItem(null, 0, -projectChoices.implicitHeight - 8) }
@@ -1408,8 +1437,36 @@ Window {
             color: action.down ? "#38c9d4ff" : action.highlighted || action.activeFocus ? "#24c9d4ff" : "transparent"
         }
     }
+    component Appear: Transition { NumberAnimation { property: "opacity"; from: 0; to: 1; duration: dock.island.motionDisabled ? 0 : 130; easing.type: Easing.OutCubic } }
+    // For the readings on the right: take one away, or change how it looks.
+    Menu {
+        id: readingMenu
+        objectName: "dockReadingMenu"
+        property string part
+        property string spot
+        property Item anchor
+        padding: 5
+        enter: Appear {}
+        Component.onCompleted: if (dock.floatingMenus) readingMenu.popupType = Popup.Window
+        onClosed: { dock.menuClosedAt = Date.now(); dock.tipsBlocked = false }
+        background: Rectangle {
+            function popupPlace() { return readingMenu.parent.mapToItem(null, 0, -readingMenu.implicitHeight - 8) }
+            implicitWidth: 206; color: "#000000"; radius: 11; border.color: "#40ffffff"
+        }
+        EntryAction {
+            objectName: "dockRemoveReading"
+            text: Language.text("Alt bardan kaldır")
+            onTriggered: {
+                dock.island.setDockPart(readingMenu.part, false)
+                dock.island.flash("check", Language.text("Kaldırıldı. Geri getirmek için Ayarlar → Alt bar"), -1, "#a5edc5", 4000)
+            }
+        }
+        EntryAction { visible: readingMenu.spot !== ""; text: Language.text("İkonu değiştir"); onTriggered: dock.island.openIcons(readingMenu.spot) }
+        EntryAction { text: Language.text("Widget’ları düzenle"); onTriggered: dock.island.openSettings(2) }
+    }
     Menu {
         id: projectMenu
+        enter: Appear {}
         objectName: "dockProjectPinMenu"
         Component.onCompleted: {
             if (dock.floatingMenus) projectMenu.popupType = Popup.Window

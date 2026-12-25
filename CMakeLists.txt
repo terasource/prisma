@@ -54,6 +54,7 @@ qt_add_executable(prizma-preview
     src/project_tools.cpp src/project_tools.h
     src/icon_packs.cpp src/icon_packs.h
     src/tray_items.cpp src/tray_items.h
+    src/quick_actions.cpp src/quick_actions.h
     src/translator.cpp src/translator.h
     src/window_switcher.cpp src/window_switcher.h
     src/file_search.cpp src/file_search.h
@@ -199,7 +200,7 @@ if(BUILD_TESTING)
         src/live_jobs.cpp src/usage_limits.cpp src/cover_art.cpp src/approvals.cpp
         src/file_search.cpp src/exchange_rates.cpp src/game_mode.cpp src/media_source.cpp
         src/clip_images.cpp src/battery_info.cpp src/screen_tools.cpp src/notes.cpp src/screen_recorder.cpp src/recent_folder.cpp
-        src/project_tools.cpp src/translator.cpp src/window_switcher.cpp src/icon_packs.cpp src/tray_items.cpp)
+        src/project_tools.cpp src/translator.cpp src/window_switcher.cpp src/icon_packs.cpp src/tray_items.cpp src/quick_actions.cpp)
     qt_add_resources(live-sources-test test_addons PREFIX "/integration" BASE "integration"
         FILES integration/godot/plugin.cfg integration/godot/plugin.gd
             integration/switcher/metadata.json integration/switcher/contents/ui/main.qml)

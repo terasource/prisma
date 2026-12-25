@@ -9,7 +9,7 @@ os.environ.setdefault("QT_QUICK_BACKEND", "software")
 
 from PySide6.QtCore import QDateTime, QMetaObject, QObject, QPoint, QPointF, Property, Qt, QTimer, QUrl, Signal, Slot
 from PySide6.QtGui import QAccessible, QColor, QGuiApplication, QPixmap
-from PySide6.QtQml import QJSEngine, QQmlApplicationEngine, QQmlComponent
+from PySide6.QtQml import QJSEngine, QJSValue, QQmlApplicationEngine, QQmlComponent
 from PySide6.QtQuick import QQuickImageProvider
 from PySide6.QtTest import QTest
 
@@ -2403,16 +2403,57 @@ class PanelTest(unittest.TestCase):
         popup = dock.findChild(QObject, "dockQuickPopup")
         self.assertTrue(popup.property("visible"))
         self.assertEqual(tray.calls, ["refresh"])
+        QTest.qWait(250)
         card = popup.property("contentItem")
+
+        # Looked up inside QML: walking the items from Python trips over ones that were just replaced.
+        search = self.engine.evaluate("""(function find(item, name, verb) {
+            if (item.objectName === name) { if (verb === "click") item.click(); return verb === "visible" ? item.visible : verb === "count" ? item.count : true }
+            for (let i = 0; i < item.children.length; i++) { const found = find(item.children[i], name, verb); if (found !== undefined) return found }
+            if (item.contentItem && item.contentItem !== item) { for (let i = 0; i < item.contentItem.children.length; i++) {
+                const found = find(item.contentItem.children[i], name, verb); if (found !== undefined) return found } }
+        })""")
+
+        def named(name, verb="click"):
+            found = search.call([self.engine.newQObject(card), QJSValue(name), QJSValue(verb)])
+            self.assertFalse(found.isUndefined() or found.isError(), f"{name}: {found.toString()}")
+            return found.toVariant()
+        # A section is taken away and brought back; so is a program.
+        named("quickEdit")
+        named("quickRemove-volume")
+        self.assertEqual(self.window.property("quickHidden"), "volume")
+        QTest.qWait(50)
+        self.assertFalse(named("quickVolume", "visible"))
+        if folder := os.environ.get("PRIZMA_UI_CAPTURES"):
+            QTest.qWait(250)
+            card.window().grabWindow().save(f"{folder}/quickedit.png")
+        named("quickAdd-volume")
+        QTest.qWait(50)
+        self.assertTrue(named("quickVolume", "visible"))
+        named("quickProgram2")
+        named("quickEdit")
+        self.assertEqual(self.window.property("quickHiddenPrograms").toVariant(), ["Steam"])
+        self.assertEqual(tray.calls, ["refresh"], "arranging opens nothing")
+        self.window.setProperty("quickHiddenPrograms", [])
+        named("quickPower")
+        QTest.qWait(300)
+        self.assertEqual(named("quickChoices", "count"), 4)
+        if folder := os.environ.get("PRIZMA_UI_CAPTURES"):
+            card.window().grabWindow().save(f"{folder}/quickpower.png")
+        named("quickBack")
+        QTest.qWait(250)
+        # The right-hand readings are removed one at a time.
+        self.window.setDockPart("sound", False)
+        self.assertFalse(dock.findChild(QObject, "dockSound").isVisible())
+        self.assertTrue(dock.findChild(QObject, "dockBattery").isVisible())
+        self.window.setProperty("dockHiddenParts", "system")
+        self.assertFalse(dock.findChild(QObject, "dockBattery").isVisible())
+        self.window.setProperty("dockHiddenParts", "")
         if folder := os.environ.get("PRIZMA_UI_CAPTURES"):
             card.window().grabWindow().save(f"{folder}/quick.png")
-        waiting = [card]
-        while waiting and waiting[0].objectName() != "quickProgram1":
-            waiting.extend(waiting.pop(0).childItems())
-        self.assertTrue(waiting, "the background programs are shown")
-        QMetaObject.invokeMethod(waiting[0], "click")
+        named("quickProgram1")
         self.assertEqual(tray.calls[-1], ":1.1/StatusNotifierItem")
-        QTest.qWait(200)
+        QTest.qWait(300)
         self.assertFalse(popup.property("visible"))
         dock.close()
         dock.deleteLater()

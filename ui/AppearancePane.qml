@@ -10,12 +10,13 @@ ColumnLayout {
     required property var panel
     spacing: 8
     property var trial: null
-    property int section: 0
+    property int section: panel.settingsSection
     property bool naming: false
     // The many sliders stay folded until they are wanted.
     property bool fine: false
     onSectionChanged: scroller.contentItem.contentY = 0
     Component.onCompleted: {
+        panel.settingsSection = 0
         if (!panel.pendingAppearanceTrial || panel.safeMode) return
         trial = Object.assign({}, panel.glassPreferences, panel.pendingAppearanceTrial)
         panel.pendingAppearanceTrial = null
@@ -685,11 +686,11 @@ ColumnLayout {
                         visible: appearance.panel.dockStatus
                         spacing: 6
                         Repeater {
-                            model: [["clock", Language.text("Saat")], ["music", Language.text("Müzik")], ["system", Language.text("Ses ve pil")], ["downloads", Language.text("İndirilenler")], ["notes", Language.text("Notlar")], ["memory", Language.text("Bellek")],
+                            model: [["clock", Language.text("Saat")], ["music", Language.text("Müzik")], ["sound", Language.text("Ses")], ["battery", Language.text("Pil")], ["downloads", Language.text("İndirilenler")], ["notes", Language.text("Notlar")], ["memory", Language.text("Bellek")],
                                 ["limits", Language.text("AI limitleri")], ["weather", Language.text("Hava durumu")]]
                             PanelButton {
                                 required property var modelData
-                                readonly property var hidden: appearance.panel.dockHiddenParts.split(",").filter(Boolean)
+                                readonly property var hidden: appearance.panel.dockHidden
                                 objectName: "dockPart-" + modelData[0]
                                 height: 27
                                 text: modelData[1]
@@ -697,15 +698,14 @@ ColumnLayout {
                                 selected: !hidden.includes(modelData[0])
                                 Accessible.checkable: true
                                 Accessible.checked: selected
-                                onClicked: appearance.panel.dockHiddenParts = (selected ? hidden.concat([modelData[0]])
-                                    : hidden.filter(part => part !== modelData[0])).join(",")
+                                onClicked: appearance.panel.setDockPart(modelData[0], !selected)
                             }
                         }
                     }
                     Flow {
                         Layout.fillWidth: true
                         readonly property var sources: Array.from(appearance.panel.limits).filter(row => row.windows?.length > 0).map(row => row.source)
-                        visible: appearance.panel.dockStatus && sources.length > 1 && !appearance.panel.dockHiddenParts.split(",").includes("limits")
+                        visible: appearance.panel.dockStatus && sources.length > 1 && !appearance.panel.dockHidden.includes("limits")
                         spacing: 6
                         Text {
                             height: 27

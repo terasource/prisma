@@ -23,7 +23,7 @@ Window {
         "softwareRendering", "rememberTab", "clearedHistoryAt", "notchMode", "notchOnAllOutputs", "coverGlow", "dockGrouping", "dockMagnify", "dockStatus", "dockSize", "dockHiddenParts", "dockLimitSource", "dockBadges", "systemWarnings", "dockAutoHide", "dockMinimize", "recordSound", "recordMicrophone", "recordOutput",
         "reserveTop", "focusQuietEnabled", "completionPopups", "focusApprovals", "focusCompletions", "focusBuildFailures",
         "focusObsStatus", "suggestOnSecondMonitor", "monitorSuggestionProfile", "adaptOnDisconnect", "dockProjectPins",
-        "activeProfile", "glassPreferences", "widgetRevision", "savedThemes", "lookBefore", "chosenProject", "tourSeen", "dockIconStyle", "tabIconStyle", "iconChoices", "appIconPack", "openMusic", "coverBackdrop"]
+        "activeProfile", "glassPreferences", "widgetRevision", "savedThemes", "lookBefore", "chosenProject", "tourSeen", "dockIconStyle", "tabIconStyle", "iconChoices", "appIconPack", "openMusic", "coverBackdrop", "quickHidden", "quickHiddenPrograms"]
     readonly property var followedKeys: ["timerMinutes", "pausedSeconds", "timerDeadline", "timerFinishedUntil",
         "focusProjectName", "focusSessionStarted"]
     property var links: []
@@ -92,6 +92,8 @@ Window {
         property string appIconPack: ""
         property bool openMusic: false
         property bool coverBackdrop: true
+        property string quickHidden: ""
+        property var quickHiddenPrograms: []
         property double noticesSeenAt: 0
     }
     Settings {
@@ -110,6 +112,19 @@ Window {
     property alias appIconPack: preferences.appIconPack
     property alias openMusic: preferences.openMusic
     property alias coverBackdrop: preferences.coverBackdrop
+    property alias quickHidden: preferences.quickHidden
+    property alias quickHiddenPrograms: preferences.quickHiddenPrograms
+    property int settingsSection: 0
+    function openSettings(section) { settingsSection = section; mode = "appearance" }
+    // Sound and battery once went together.
+    readonly property var dockHidden: {
+        const parts = dockHiddenParts.split(",").filter(Boolean)
+        return parts.includes("system") ? parts.filter(part => part !== "system").concat(["sound", "battery"]) : parts
+    }
+    function setDockPart(part, shown) {
+        const rest = dockHidden.filter(entry => entry !== part)
+        dockHiddenParts = (shown ? rest : rest.concat([part])).join(",")
+    }
     property alias noticesSeenAt: preferences.noticesSeenAt
     readonly property var iconPacks: typeof prizmaIconPacks === "undefined" ? null : prizmaIconPacks
     property bool iconSingle: false
@@ -1385,10 +1400,10 @@ Window {
             transform: Translate { id: paneEntrance }
             ParallelAnimation {
                 id: showPane
-                NumberAnimation { target: pane; property: "opacity"; from: 0; to: 1; duration: 160 }
+                NumberAnimation { target: pane; property: "opacity"; from: 0; to: 1; duration: 210; easing.type: Easing.OutCubic }
                 NumberAnimation {
                     target: paneEntrance; property: "y"
-                    from: -4; to: 0; duration: 160; easing.type: Easing.OutCubic
+                    from: -16; to: 0; duration: 290; easing.type: Easing.OutCubic
                 }
             }
             sourceComponent: {
