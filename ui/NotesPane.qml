@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import "."
 import "Language.js" as Language
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -59,7 +60,7 @@ ColumnLayout {
                 placeholderTextColor: "#8e8b93"
                 color: page.panel.ink
                 selectionColor: Qt.alpha(page.panel.accent, 0.45)
-                font { family: page.panel.typeface; pixelSize: 13 }
+                font { family: page.panel.typeface; pixelSize: Look.type(13) }
                 background: null
                 padding: 11
                 Keys.onPressed: event => {
@@ -127,7 +128,7 @@ ColumnLayout {
                         maximumLineCount: 4
                         elide: Text.ElideRight
                         color: page.panel.ink
-                        font { family: page.panel.typeface; pixelSize: 12 }
+                        font { family: page.panel.typeface; pixelSize: Look.type(12) }
                     }
                     Row {
                         id: buttons
@@ -183,6 +184,6 @@ ColumnLayout {
         Layout.fillWidth: true
         text: Language.text("Enter kaydeder · Shift+Enter alt satıra geçer")
         color: page.panel.muted
-        font { family: page.panel.typeface; pixelSize: 10 }
+        font { family: page.panel.typeface; pixelSize: Look.type(10) }
     }
 }

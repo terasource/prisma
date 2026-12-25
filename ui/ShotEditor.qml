@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import "."
 import QtQuick.Controls
 import QtQuick.Window
 import Prizma
@@ -47,9 +48,9 @@ Window {
         transformOrigin: Item.Top
         scale: Math.min(1, (parent.width - 16) / width)
         radius: 18
-        color: "#000000"
-        border { width: 1; color: "#2c2c2e" }
-        component Gap: Rectangle { anchors.verticalCenter: parent?.verticalCenter; width: 1; height: 20; color: "#3a3a3d" }
+        color: Look.ground
+        border { width: 1; color: Look.raised }
+        component Gap: Rectangle { anchors.verticalCenter: parent?.verticalCenter; width: 1; height: 20; color: Look.pressed }
         Row {
             id: tools
             anchors.centerIn: parent
@@ -158,7 +159,7 @@ Window {
                 x: atX * desk.fit; y: atY * desk.fit
                 padding: 0
                 color: editor.ink
-                font { family: "Inter Variable"; pixelSize: Math.max(8, Math.round(editor.stroke * 5) * desk.fit); weight: Font.Bold }
+                font { family: Look.family; pixelSize: Math.max(8, Math.round(editor.stroke * 5) * desk.fit); weight: Font.Bold }
                 background: Rectangle { anchors { fill: parent; margins: -6 } radius: 8; color: "#40000000"; border { width: 1; color: "#80ffffff" } }
                 Keys.onReturnPressed: event => { if (event.modifiers & Qt.ShiftModifier) event.accepted = false; else finish() }
             }

@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import "."
 import "Language.js" as Language
 import "Reminders.js" as Reminders
 import QtQuick.Controls
@@ -196,18 +197,18 @@ ColumnLayout {
                     + (who ? ", " + who.charAt(0).toLocaleUpperCase() + who.slice(1) : "")
                 elide: Text.ElideRight
                 color: page.panel.ink
-                font { family: page.panel.typeface; pixelSize: 17; weight: Font.Bold; letterSpacing: -0.2 }
+                font { family: page.panel.typeface; pixelSize: Look.type(17); weight: Font.Bold; letterSpacing: -0.2 }
             }
             Text {
                 text: Language.locale().toString(page.panel.clock, "d MMMM dddd")
                 color: "#8e8e93"
-                font { family: page.panel.typeface; pixelSize: 11; weight: Font.Medium }
+                font { family: page.panel.typeface; pixelSize: Look.type(11); weight: Font.Medium }
             }
         }
         Text {
-            text: Qt.formatTime(page.panel.clock, "HH:mm")
+            text: page.panel.timeText()
             color: page.panel.ink
-            font { family: page.panel.typeface; pixelSize: 27; weight: Font.Bold; letterSpacing: -0.6; features: ({ "tnum": 1 }) }
+            font { family: page.panel.typeface; pixelSize: Look.type(27); weight: Font.Bold; letterSpacing: -0.6; features: ({ "tnum": 1 }) }
         }
     }
     WidgetGrid {
@@ -237,8 +238,8 @@ ColumnLayout {
         Column {
             anchors { left: art.right; leftMargin: 12; right: buttons.left; rightMargin: 8; verticalCenter: parent.verticalCenter }
             spacing: 2
-            Text { width: parent.width; text: playing.media.title ?? ""; textFormat: Text.PlainText; elide: Text.ElideRight; color: page.panel.ink; font { family: page.panel.typeface; pixelSize: 13; weight: Font.DemiBold } }
-            Text { width: parent.width; text: playing.media.artist || page.panel.mediaSource; textFormat: Text.PlainText; elide: Text.ElideRight; color: "#a5a5aa"; font { family: page.panel.typeface; pixelSize: 11 } }
+            Text { width: parent.width; text: playing.media.title ?? ""; textFormat: Text.PlainText; elide: Text.ElideRight; color: page.panel.ink; font { family: page.panel.typeface; pixelSize: Look.type(13); weight: Font.DemiBold } }
+            Text { width: parent.width; text: playing.media.artist || page.panel.mediaSource; textFormat: Text.PlainText; elide: Text.ElideRight; color: "#a5a5aa"; font { family: page.panel.typeface; pixelSize: Look.type(11) } }
         }
         Row {
             id: buttons
@@ -321,12 +322,12 @@ ColumnLayout {
                         textFormat: Text.PlainText
                         text: jobCard.modelData.title + (jobCard.modelData.detail ? " · " + jobCard.modelData.detail : "")
                         color: page.panel.ink
-                        font { family: page.panel.typeface; pixelSize: 12; weight: Font.DemiBold }
+                        font { family: page.panel.typeface; pixelSize: Look.type(12); weight: Font.DemiBold }
                     }
                     Text {
                         text: jobCard.modelData.progress >= 0 ? jobCard.modelData.progress + "%" : Language.text("sürüyor")
                         color: page.panel.muted
-                        font { family: page.panel.typeface; pixelSize: 11 }
+                        font { family: page.panel.typeface; pixelSize: Look.type(11) }
                     }
                 }
                 GlowBar {
@@ -371,7 +372,7 @@ ColumnLayout {
         textFormat: Text.PlainText
         wrapMode: Text.WordWrap
         color: page.panel.ink
-        font.pixelSize: 11
+        font.pixelSize: Look.type(11)
     }
     Repeater {
         model: page.isPresentation ? [] : page.buildResults
@@ -398,7 +399,7 @@ ColumnLayout {
         textFormat: Text.PlainText
         wrapMode: Text.WordWrap
         color: page.panel.ink
-        font.pixelSize: 11
+        font.pixelSize: Look.type(11)
     }
     SummaryCard {
         visible: !!page.projectPath && !page.isPresentation
@@ -497,7 +498,7 @@ ColumnLayout {
             textFormat: Text.PlainText
             wrapMode: Text.WordWrap
             color: page.panel.muted
-            font.pixelSize: 11
+            font.pixelSize: Look.type(11)
             text: {
                 const browsers = page.projectTabs.browsers
                 if (!browsers) return ""
@@ -600,7 +601,7 @@ ColumnLayout {
         text: page.panel.overview?.weatherStatus ?? ""
         visible: text !== ""
         color: page.panel.muted
-        font { family: page.panel.typeface; pixelSize: 11 }
+        font { family: page.panel.typeface; pixelSize: Look.type(11) }
         wrapMode: Text.WordWrap
     }
 
@@ -617,7 +618,7 @@ ColumnLayout {
             height: 28
             text: modelData.label
             onClicked: page.panel.overview.selectCity(index)
-            contentItem: Text { text: modelData.label; color: page.panel.ink; font.pixelSize: 11 }
+            contentItem: Text { text: modelData.label; color: page.panel.ink; font.pixelSize: Look.type(11) }
             background: Rectangle { radius: 7; color: parent.hovered ? "#30ffffff" : "#16ffffff" }
         }
     }
@@ -663,7 +664,7 @@ ColumnLayout {
                     textFormat: Text.PlainText
                     elide: Text.ElideRight
                     color: page.panel.ink
-                    font { family: page.panel.typeface; pixelSize: 13; weight: Font.DemiBold }
+                    font { family: page.panel.typeface; pixelSize: Look.type(13); weight: Font.DemiBold }
                 }
                 Text {
                     Layout.fillWidth: true
@@ -671,7 +672,7 @@ ColumnLayout {
                     textFormat: Text.PlainText
                     elide: Text.ElideRight
                     color: page.panel.muted
-                    font { family: page.panel.typeface; pixelSize: 10 }
+                    font { family: page.panel.typeface; pixelSize: Look.type(10) }
                 }
             }
         }

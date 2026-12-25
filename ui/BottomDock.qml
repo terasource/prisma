@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import "."
 import "Language.js" as Language
 import QtQuick.Controls
 import QtQuick.Window
@@ -53,11 +54,15 @@ Window {
     function px(size) { return Math.max(1, Math.round(size * unit)) }
     function type(size) { return Math.max(8, Math.round(size * unit)) }
     readonly property var hiddenParts: island.dockHidden ?? []
-    readonly property int buttonWidth: px(42)
+    readonly property int buttonWidth: px(Math.max(42, Look.get("dockIcon") + 10))
     readonly property int buttonHeight: px(38)
     // The tray floats inside a larger window that leaves room for its glow and for growing icons.
     readonly property int trayHeight: px(46)
-    readonly property int bottomGap: 5
+    readonly property int bottomGap: Look.get("dockBottom")
+    readonly property int iconRoom: Look.get("dockGap")
+    readonly property int iconPixels: px(Look.get("dockIcon"))
+    // Read by the window's owner, which fastens it to that side.
+    readonly property string place: Look.get("dockPlace")
     // While the dividing line is dragged the window keeps one height with room for the largest size. The pointer
     // is reported relative to the window, so a window that grew along would make the size tremble.
     property bool resizing: false
@@ -71,7 +76,7 @@ Window {
     Binding on heldHeight { when: !dock.resizing; value: dock.hides ? 0 : dock.reservedHeight; restoreMode: Binding.RestoreNone }
     // When asked to, the dock makes way for windows and returns while the pointer rests on the lower edge.
     readonly property bool hides: island.dockAutoHide === true
-    readonly property bool inTheWay: hides && Array.from(prizmaLayouts.dockOutputs ?? []).includes(screen.name)
+    readonly property bool inTheWay: hides && Array.from(prizmaLayouts.dockOutputs ?? []).includes(screen.name + (place === "left" ? ":left" : place === "right" ? ":right" : ""))
     property bool summoned: false
     readonly property bool occupied: resizing || pressing || dragFrom >= 0 || projectMenu.visible || projectChoices.visible
         || overflow.visible || quick.visible || readingMenu.visible || partMenu.visible || preview.visible || folder.visible || folderMenu.visible
@@ -81,14 +86,14 @@ Window {
     Timer { id: summoning; interval: 110; onTriggered: dock.summoned = true }
     Timer { id: retreating; interval: 520; onTriggered: dock.summoned = false }
     property real slide: tucked ? 1 : 0
-    Behavior on slide { NumberAnimation { duration: dock.island.motionDisabled ? 0 : 210; easing.type: Easing.OutCubic } }
+    Behavior on slide { NumberAnimation { duration: dock.island.motionDisabled ? 0 : Look.time(210); easing.type: Easing.OutCubic } }
     // Tucked away it leaves a thin strip that notices the pointer.
     readonly property rect inputArea: tucked ? Qt.rect(sideRoom, height - 3, Math.max(1, width - 2 * sideRoom), 3)
         : Qt.rect(sideRoom, headroom, Math.max(1, width - 2 * sideRoom), reservedHeight)
     readonly property bool magnifies: island.dockMagnify !== false && !island.motionDisabled
     readonly property bool showsStatus: island.dockStatus !== false
     readonly property int tailWidth: showsStatus ? Math.ceil(statusRow.implicitWidth) + px(11) + 3 : 0
-    readonly property int buttonStride: buttonWidth + 2
+    readonly property int buttonStride: buttonWidth + iconRoom
     property int availableWidth: Math.max(12, screen.width - 24)
     readonly property int preferredWidth: 14 + 2 * sideRoom + tailWidth + buttonWidth + leadWidth + groupGap + (pins.length + windows.length) * buttonStride
     // Extra readings appear while the icons leave room for them, the most useful first.
@@ -150,7 +155,9 @@ Window {
     }
     // Room for the line between pinned applications and open windows.
     readonly property var projects: inPresentation ? [] : prizmaLayouts.profiles ?? []
-    readonly property int leadWidth: buttonStride + (projects.length > 0 ? buttonStride : 0) + leadGap
+    readonly property bool showsApps: Look.get("dockApps")
+    readonly property bool showsProjects: projects.length > 0 && Look.get("dockProjects")
+    readonly property int leadWidth: (showsApps ? buttonStride : 0) + (showsProjects ? buttonStride : 0) + leadGap
     readonly property int leadGap: px(11)
     readonly property int groupGap: pins.length > 0 && windows.length > 0 ? px(11) : 0
     readonly property int splitIndex: packed.shown.findIndex(entry => entry.kind === "window")
@@ -170,7 +177,7 @@ Window {
     Timer { id: resting; onTriggered: if (dock.dragFrom >= 0 && dock.dragOver >= 0) { dock.folding = true; dock.dragged(dock.dragOffset) } }
     width: Math.min(availableWidth, preferredWidth)
     height: headroom + reservedHeight
-    x: screen.virtualX + (screen.width - width) / 2
+    x: screen.virtualX + (place === "left" ? 0 : place === "right" ? screen.width - width : (screen.width - width) / 2)
     y: screen.virtualY + screen.desktopAvailableHeight - height
 
     function mergePins(globalPins, projectIds, findApp) {
@@ -544,14 +551,14 @@ Window {
         radius: dock.px(11)
         color: button.down ? "#2effffff" : lit ? "#21ffffff" : button.hovered ? "#12ffffff" : "transparent"
         border.color: button.visualFocus ? dock.accent : lit ? "#14ffffff" : "transparent"
-        Behavior on color { ColorAnimation { duration: 140 } }
+        Behavior on color { ColorAnimation { duration: Look.time(140) } }
     }
     // Up to four small icons on one tile.
     component FolderFace: Rectangle {
         id: face
         property var apps: []
         radius: width * 0.26
-        color: "#333336"
+        color: Look.chip
         border { width: 1; color: "#1fffffff" }
         Grid {
             anchors.centerIn: parent
@@ -608,10 +615,12 @@ Window {
         color: "#f5f3f1"
         textFormat: Text.PlainText
         elide: Text.ElideRight
-        font { family: "Inter Variable"; pixelSize: dock.type(11); weight: Font.DemiBold; features: ({ "tnum": 1 }) }
+        font { family: Look.family; pixelSize: dock.type(11); weight: Font.DemiBold; features: ({ "tnum": 1 }) }
     }
     // Also the handle for the dock's size, as on a Mac: hold it and move up or down. A double click resets it.
     component Divider: Rectangle {
+        // Still there to be pulled when it is not drawn.
+        opacity: Look.get("dockLines") || grip.containsMouse || grip.pressed ? 1 : 0
         width: 1
         height: dock.px(24)
         gradient: Gradient {
@@ -681,19 +690,21 @@ Window {
         y: dock.headroom + Math.round(dock.slide * (dock.reservedHeight + 24))
         width: dock.width - 2 * dock.sideRoom
         height: dock.trayHeight
-        radius: dock.px(16)
+        radius: dock.px(Look.get("dockRadius"))
         // The rim: lit from above, gone at the bottom.
         gradient: Gradient {
-            GradientStop { position: 0; color: Qt.tint("#4a4a4e", Qt.alpha(dock.glowTone, 0.22 * Math.min(1.4, dock.glow))) }
-            GradientStop { position: 0.5; color: "#26262a" }
-            GradientStop { position: 1; color: "#161618" }
+            GradientStop { position: 0; color: Qt.alpha(Qt.tint("#4a4a4e", Qt.alpha(dock.glowTone, 0.22 * Math.min(1.4, dock.glow))), tray.cover) }
+            GradientStop { position: 0.5; color: Qt.alpha("#26262a", tray.cover) }
+            GradientStop { position: 1; color: Qt.alpha("#161618", tray.cover) }
         }
-        GlassShadow { cornerRadius: tray.radius; floating: true; strength: 0.85 }
+        // A rim below a clear bar would shine through it.
+        readonly property real cover: Look.get("dockOpacity") < 100 ? 0 : 1
+        GlassShadow { cornerRadius: tray.radius; floating: true; strength: tray.cover * 0.85 }
         Rectangle {
             anchors.fill: parent
             anchors.margins: 1
             radius: tray.radius - 1
-            color: "#000000"
+            color: Qt.alpha(Look.ground, Look.get("dockOpacity") / 100)
         }
         HoverHandler { id: trayHover }
         // The bare ground of the bar offers what could stand on it.
@@ -711,7 +722,7 @@ Window {
             if (!waving || dock.resizing) return 1
             const centre = item.mapToItem(tray, item.width / 2, 0).x
             const distance = Math.abs(trayHover.point.position.x - centre) / (dock.buttonStride * 1.9)
-            return distance >= 1 ? 1 : 1 + 0.3 * (0.5 + 0.5 * Math.cos(Math.PI * distance))
+            return distance >= 1 ? 1 : 1 + Look.get("dockGrow") / 100 * (0.5 + 0.5 * Math.cos(Math.PI * distance))
         }
         Flickable {
             id: stripViewport
@@ -733,7 +744,7 @@ Window {
                 id: strip
                 x: Math.max(0, (stripViewport.width - implicitWidth - dock.splitOffset) / 2)
                 y: (stripViewport.height - implicitHeight) / 2
-                spacing: 2
+                spacing: dock.iconRoom
                 PanelButton {
                     id: launcherButton
                     objectName: "dockStart"
@@ -758,7 +769,7 @@ Window {
                         tint: dock.accent
                         transformOrigin: Item.Bottom
                         scale: tray.growth(launcherButton) * (launcherButton.down ? 0.92 : 1)
-                        Behavior on scale { enabled: dock.magnifies; NumberAnimation { duration: 110; easing.type: Easing.OutCubic } }
+                        Behavior on scale { enabled: dock.magnifies; NumberAnimation { duration: Look.time(110); easing.type: Easing.OutCubic } }
                     }
                     floatingTip: dock.floatingMenus
                     tipEnabled: !quick.visible && !dock.tipsBlocked
@@ -775,12 +786,13 @@ Window {
                 PanelButton {
                     id: appsButton
                     objectName: "dockApps"
+                    visible: dock.showsApps
                     text: Language.text("Uygulamalar")
                     iconOnly: true
                     iconSize: dock.px(20)
                     width: dock.buttonWidth; height: dock.buttonHeight
                     magnify: tray.growth(appsButton)
-                    Behavior on magnify { enabled: dock.magnifies; NumberAnimation { duration: 110; easing.type: Easing.OutCubic } }
+                    Behavior on magnify { enabled: dock.magnifies; NumberAnimation { duration: Look.time(110); easing.type: Easing.OutCubic } }
                     background: Plate { button: appsButton }
                     ReadingIcon { anchors.centerIn: parent; width: dock.px(20); scale: appsButton.magnify > 0 ? appsButton.magnify : 1; spot: "apps"; name: "apps" }
                     floatingTip: dock.floatingMenus
@@ -789,7 +801,7 @@ Window {
                 PanelButton {
                     id: projectButton
                     objectName: "dockProjects"
-                    visible: dock.projects.length > 0
+                    visible: dock.showsProjects
                     text: dock.projects.length === 1 ? Language.text("Projeyi aç · ") + dock.projects[0].name : Language.text("Projeler")
                     iconOnly: true
                     iconSize: dock.px(20)
@@ -797,7 +809,7 @@ Window {
                     magnify: tray.growth(projectButton)
                     background: Plate { button: projectButton }
                     ReadingIcon { anchors.centerIn: parent; width: dock.px(20); scale: projectButton.magnify > 0 ? projectButton.magnify : 1; spot: "projects"; name: "layouts" }
-                    Behavior on magnify { enabled: dock.magnifies; NumberAnimation { duration: 110; easing.type: Easing.OutCubic } }
+                    Behavior on magnify { enabled: dock.magnifies; NumberAnimation { duration: Look.time(110); easing.type: Easing.OutCubic } }
                     enabled: !prizmaLayouts.busy || projectChoices.visible
                     opacity: 1
                     floatingTip: dock.floatingMenus
@@ -810,7 +822,7 @@ Window {
                     }
                 }
                 Item {
-                    width: dock.leadGap - 2; height: dock.buttonHeight
+                    width: Math.max(1, dock.leadGap - dock.iconRoom); height: dock.buttonHeight
                     Divider { anchors.centerIn: parent }
                 }
                 Repeater {
@@ -827,7 +839,7 @@ Window {
                         width: dock.buttonWidth; height: dock.buttonHeight
                         z: dragged ? 1 : 0
                         magnify: fileTarget.containsDrag ? 1.3 : index === dock.dragOver && dock.folding ? 1.12 : tray.growth(dockEntry)
-                        Behavior on magnify { enabled: dock.magnifies; NumberAnimation { duration: 110; easing.type: Easing.OutCubic } }
+                        Behavior on magnify { enabled: dock.magnifies; NumberAnimation { duration: Look.time(110); easing.type: Easing.OutCubic } }
                         // The icon stands free; only the program in front rests on a faint plate.
                         readonly property bool inFront: entryGroup.some(dock.isActive)
                         background: Plate { button: dockEntry; lit: dockEntry.inFront || dockEntry.index === dock.dragOver && dock.folding }
@@ -835,7 +847,7 @@ Window {
                         FolderFace {
                             visible: dockEntry.folded
                             anchors.centerIn: parent
-                            width: dock.px(30); height: width
+                            width: dock.iconPixels; height: width
                             apps: dockEntry.folded ? dockEntry.item.apps : []
                             transformOrigin: Item.Bottom
                             scale: (dockEntry.magnify > 0 ? dockEntry.magnify : 1) * (dockEntry.down ? 0.92 : 1)
@@ -866,13 +878,13 @@ Window {
                             width: Math.max(height, badgeText.implicitWidth + dock.px(8))
                             radius: height / 2
                             color: "#ff4d4f"
-                            border { width: 1.5; color: "#000000" }
+                            border { width: 1.5; color: Look.ground }
                             Text {
                                 id: badgeText
                                 anchors.centerIn: parent
                                 text: dockEntry.unread > 99 ? "99+" : dockEntry.unread
                                 color: "#ffffff"
-                                font { family: "Inter Variable"; pixelSize: dock.type(10); weight: Font.Bold }
+                                font { family: Look.family; pixelSize: dock.type(10); weight: Font.Bold }
                             }
                         }
                         Rectangle {
@@ -892,8 +904,8 @@ Window {
                         SequentialAnimation {
                             id: hopping
                             loops: 2
-                            NumberAnimation { target: dockEntry; property: "hop"; to: dock.px(13); duration: 190; easing.type: Easing.OutQuad }
-                            NumberAnimation { target: dockEntry; property: "hop"; to: 0; duration: 230; easing.type: Easing.InQuad }
+                            NumberAnimation { target: dockEntry; property: "hop"; to: dock.px(13); duration: Look.time(190); easing.type: Easing.OutQuad }
+                            NumberAnimation { target: dockEntry; property: "hop"; to: 0; duration: Look.time(230); easing.type: Easing.InQuad }
                         }
                         text: dock.entryName(modelData) + (unread > 0 ? " · " + Language.text("%1 bildirim").arg(unread) : "")
                         glyph: dock.chosenIcon(dock.entryApp(modelData))
@@ -907,7 +919,7 @@ Window {
                                 : dockEntry.index < dock.dragFrom && dockEntry.index >= dock.dragTo ? dock.buttonStride : 0)
                             Behavior on x {
                                 enabled: dock.dragFrom >= 0 && !dockEntry.dragged && !dock.island.motionDisabled
-                                NumberAnimation { duration: 130; easing.type: Easing.OutCubic }
+                                NumberAnimation { duration: Look.time(130); easing.type: Easing.OutCubic }
                             }
                         }
                         DragHandler {
@@ -929,7 +941,7 @@ Window {
                         initial: folded ? "" : (dock.entryApp(modelData).name || modelData.item.app || dock.entryName(modelData) || "?").trim().charAt(0).toLocaleUpperCase()
                         iconShelf: "dock/"
                         appIcon: true; iconOnly: true
-                        iconSize: dock.px(30)
+                        iconSize: dock.iconPixels
                         accent: dock.accent
                         floatingTip: dock.floatingMenus
                         tipEnabled: (!entryGroup.length || folded) && !folder.visible && !dock.tipsBlocked && dock.dragFrom < 0 && !projectMenu.visible && !overflow.visible
@@ -963,7 +975,7 @@ Window {
                             dismissal = false
                             if (ignored) return
                             if (folded) { if (folder.visible) folder.close(); else dock.openFolder(item, dockEntry); return }
-                            if (!entryGroup.length && !dock.island.motionDisabled) hopping.restart()
+                            if (!entryGroup.length && !dock.island.motionDisabled && Look.get("dockHop")) hopping.restart()
                             dock.activate(modelData)
                         }
                         Keys.onPressed: event => {
@@ -996,7 +1008,7 @@ Window {
                                     width: dock.px(leading ? 14 : 4); height: dock.px(leading ? 3 : 4); radius: height / 2
                                     anchors.verticalCenter: parent?.verticalCenter
                                     color: leading ? Qt.lighter(dock.glowTone, 1.15) : "#9cffffff"
-                                    Behavior on width { NumberAnimation { duration: dock.island.motionDisabled ? 0 : 160; easing.type: Easing.OutCubic } }
+                                    Behavior on width { NumberAnimation { duration: dock.island.motionDisabled ? 0 : Look.time(160); easing.type: Easing.OutCubic } }
                                     Halo { tone: dock.glowTone; cornerRadius: 1.25; strength: parent.leading ? 1.5 * dock.glow : 0; spread: 7 }
                                 }
                             }
@@ -1195,7 +1207,7 @@ Window {
                 Rectangle {
                     anchors.verticalCenter: parent.verticalCenter
                     width: dock.px(24); height: dock.px(5); radius: height / 2
-                    color: "#333336"
+                    color: Look.chip
                     Rectangle { width: Math.max(height, parent.width * dock.island.memoryPercent / 100); height: parent.height; radius: height / 2; color: dock.island.memoryPercent > 90 ? "#ff453a" : "#ff9f0a" }
                 }
             }
@@ -1256,7 +1268,7 @@ Window {
                     radius: dock.px(6)
                     color: "#a6000000"
                     opacity: music.hovered || music.activeFocus || !music.media.playing ? 1 : 0
-                    Behavior on opacity { NumberAnimation { duration: 130 } }
+                    Behavior on opacity { NumberAnimation { duration: Look.time(130) } }
                     SymbolIcon { anchors.centerIn: parent; width: dock.px(14); height: dock.px(14); name: music.media.playing ? "pause" : "play"; ink: "#f5f3f1" }
                 }
             }
@@ -1356,23 +1368,24 @@ Window {
             Accessible.name: timeText.text + ", " + dateText.text
             onClicked: dock.island.toggle("calendar")
             contentItem: Item {
-                implicitWidth: Math.max(timeText.implicitWidth, dateText.implicitWidth)
+                implicitWidth: Math.max(timeText.implicitWidth, dateText.visible ? dateText.implicitWidth : 0)
                 Column {
                     anchors.centerIn: parent
                     spacing: dock.px(1)
                     Text {
                         id: timeText
                         anchors.right: parent.right
-                        text: Qt.formatTime(dock.island.clock, "HH:mm")
+                        text: dock.island.timeText()
                         color: "#f5f3f1"
-                        font { family: "Inter Variable"; pixelSize: dock.type(13); weight: Font.DemiBold; features: ({ "tnum": 1 }) }
+                        font { family: Look.family; pixelSize: dock.type(13); weight: Font.DemiBold; features: ({ "tnum": 1 }) }
                     }
                     Text {
                         id: dateText
+                        visible: Look.get("dockDate")
                         anchors.right: parent.right
                         text: Language.locale().toString(dock.island.clock, "d MMM ddd")
                         color: "#a8a5ad"
-                        font { family: "Inter Variable"; pixelSize: dock.type(10) }
+                        font { family: Look.family; pixelSize: dock.type(10) }
                     }
                 }
             }
@@ -1395,8 +1408,8 @@ Window {
         closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
         onAboutToShow: { quickCard.begin(); dock.island.session.refreshDevices?.() }
         onClosed: { dock.menuClosedAt = Date.now(); quickCard.rest() }
-        enter: Transition { NumberAnimation { target: quickCard; property: "reveal"; from: 0; to: 1; duration: dock.island.motionDisabled ? 0 : 380; easing.type: Easing.OutCubic } }
-        exit: Transition { NumberAnimation { target: quickCard; property: "reveal"; to: 0; duration: dock.island.motionDisabled ? 0 : 150; easing.type: Easing.InCubic } }
+        enter: Transition { NumberAnimation { target: quickCard; property: "reveal"; from: 0; to: 1; duration: dock.island.motionDisabled ? 0 : Look.time(380); easing.type: Easing.OutCubic } }
+        exit: Transition { NumberAnimation { target: quickCard; property: "reveal"; to: 0; duration: dock.island.motionDisabled ? 0 : Look.time(150); easing.type: Easing.InCubic } }
         background: Item { function popupPlace() { return quick.parent.mapToItem(null, 0, -quick.height - 14) } }
         contentItem: Item {
             MouseArea { anchors.fill: parent; onClicked: quick.close() }
@@ -1449,7 +1462,7 @@ Window {
         background: Rectangle {
             function popupPlace() { return folder.parent.mapToItem(null, (folder.parent.width - folder.width) / 2, -folder.height - 10) }
             radius: 20
-            color: "#000000"
+            color: Look.ground
             border.color: "#33ffffff"
         }
         contentItem: Item {
@@ -1464,7 +1477,7 @@ Window {
                 selectByMouse: true
                 clip: true
                 maximumLength: 28
-                font { family: "Inter Variable"; pixelSize: 14; weight: Font.Bold }
+                font { family: Look.family; pixelSize: Look.type(14); weight: Font.Bold }
                 Accessible.name: Language.text("Klasör adı")
                 onAccepted: { folder.keepName(); focus = false }
                 HoverHandler { cursorShape: Qt.IBeamCursor }
@@ -1487,7 +1500,7 @@ Window {
                     hoverEnabled: true
                     Accessible.name: modelData.name
                     HoverHandler { cursorShape: Qt.PointingHandCursor }
-                    background: Rectangle { anchors { fill: parent; margins: 2 } radius: 14; color: member.down ? "#2b2b2e" : member.hovered || member.visualFocus ? "#1c1c1e" : "transparent" }
+                    background: Rectangle { anchors { fill: parent; margins: 2 } radius: 14; color: member.down ? Look.raised : member.hovered || member.visualFocus ? Look.card : "transparent" }
                     contentItem: Item {
                         AppIcon { x: (parent.width - width) / 2; y: 11; width: 38; height: 38; icon: dock.chosenIcon(member.modelData); name: member.modelData.name }
                         Text {
@@ -1497,7 +1510,7 @@ Window {
                             textFormat: Text.PlainText
                             elide: Text.ElideRight
                             color: "#d5d5d9"
-                            font { family: "Inter Variable"; pixelSize: 11; weight: Font.Medium }
+                            font { family: Look.family; pixelSize: Look.type(11); weight: Font.Medium }
                         }
                         Rectangle { x: (parent.width - width) / 2; y: 72; width: member.running.some(dock.isActive) ? 12 : 4; height: 3; radius: 2; visible: member.running.length > 0; color: "#9cffffff" }
                     }
@@ -1508,7 +1521,7 @@ Window {
                         anchors { right: parent.right; top: parent.top; margins: 4 }
                         width: 20; height: 20
                         visible: member.hovered
-                        iconOnly: true; quiet: false; ground: "#333336"
+                        iconOnly: true; quiet: false; ground: Look.chip
                         iconSize: 9
                         symbol: "close"
                         tipEnabled: false
@@ -1530,7 +1543,7 @@ Window {
         onClosed: { dock.menuClosedAt = Date.now(); dock.tipsBlocked = false }
         background: Rectangle {
             function popupPlace() { return folderMenu.parent.mapToItem(null, 0, -folderMenu.implicitHeight - 8) }
-            implicitWidth: 206; color: "#000000"; radius: 11; border.color: "#40ffffff"
+            implicitWidth: 206; color: Look.ground; radius: 11; border.color: "#40ffffff"
         }
         EntryAction { text: Language.text("Adını değiştir"); onTriggered: Qt.callLater(dock.openFolder, folderMenu.place, folderMenu.anchor, true) }
         EntryAction { objectName: "dockDissolve"; text: Language.text("Klasörü dağıt"); onTriggered: dock.dissolve(folderMenu.place.id) }
@@ -1570,7 +1583,7 @@ Window {
         background: Rectangle {
             function popupPlace() { return overflow.parent.mapToItem(null, overflow.parent.width - overflow.width, -overflow.height - 8) }
            
-            color: "#000000"
+            color: Look.ground
             radius: 13
             border.color: "#40ffffff"
         }
@@ -1651,7 +1664,7 @@ Window {
                         color: "#f2f0ee"
                         elide: Text.ElideRight
                         verticalAlignment: Text.AlignVCenter
-                        font { family: "Inter Variable"; pixelSize: 12 }
+                        font { family: Look.family; pixelSize: Look.type(12) }
                     }
                     PanelButton {
                         id: closeEntry
@@ -1676,7 +1689,7 @@ Window {
         Component.onCompleted: if (dock.floatingMenus) projectChoices.popupType = Popup.Window
         background: Rectangle {
             function popupPlace() { return projectChoices.parent.mapToItem(null, 0, -projectChoices.implicitHeight - 8) }
-            implicitWidth: 206; color: "#000000"; radius: 11; border.color: "#40ffffff" }
+            implicitWidth: 206; color: Look.ground; radius: 11; border.color: "#40ffffff" }
         onClosed: dock.menuClosedAt = Date.now()
         Instantiator {
             model: dock.projects
@@ -1719,7 +1732,7 @@ Window {
             if (visible && anchorItem === item) return
             pending.entry = entry
             pending.item = item
-            pending.interval = visible ? 90 : 380
+            pending.interval = visible ? 90 : Look.get("previewDelay")
             pending.restart()
         }
         function leave() { pending.stop(); leaving.restart() }
@@ -1743,7 +1756,7 @@ Window {
             function popupPlace() { return preview.parent.mapToItem(null, (preview.parent.width - preview.boxWidth) / 2, -preview.height - 10) }
            
             radius: 13
-            color: "#000000"
+            color: Look.ground
             border.color: Qt.tint("#36ffffff", Qt.alpha(dock.glowTone, 0.25 * Math.min(1.4, dock.glow)))
             HoverHandler {
                 id: frameHover
@@ -1787,7 +1800,7 @@ Window {
                                 textFormat: Text.PlainText
                                 text: dock.entryName({ kind: "window", item: card.modelData })
                                 color: "#f2f0ee"
-                                font { family: "Inter Variable"; pixelSize: 11; weight: Font.Medium }
+                                font { family: Look.family; pixelSize: Look.type(11); weight: Font.Medium }
                             }
                             PanelButton {
                                 anchors.right: parent.right
@@ -1844,14 +1857,14 @@ Window {
             color: "#f2f0ee"
             elide: Text.ElideRight
             verticalAlignment: Text.AlignVCenter
-            font { family: "Inter Variable"; pixelSize: 12 }
+            font { family: Look.family; pixelSize: Look.type(12) }
         }
         background: Rectangle {
             radius: 7
             color: action.down ? "#38c9d4ff" : action.highlighted || action.activeFocus ? "#24c9d4ff" : "transparent"
         }
     }
-    component Appear: Transition { NumberAnimation { property: "opacity"; from: 0; to: 1; duration: dock.island.motionDisabled ? 0 : 130; easing.type: Easing.OutCubic } }
+    component Appear: Transition { NumberAnimation { property: "opacity"; from: 0; to: 1; duration: dock.island.motionDisabled ? 0 : Look.time(130); easing.type: Easing.OutCubic } }
     // For the readings on the right: take one away, or change how it looks.
     Menu {
         id: readingMenu
@@ -1865,7 +1878,7 @@ Window {
         onClosed: { dock.menuClosedAt = Date.now(); dock.tipsBlocked = false }
         background: Rectangle {
             function popupPlace() { return readingMenu.parent.mapToItem(null, 0, -readingMenu.implicitHeight - 8) }
-            implicitWidth: 206; color: "#000000"; radius: 11; border.color: "#40ffffff"
+            implicitWidth: 206; color: Look.ground; radius: 11; border.color: "#40ffffff"
         }
         EntryAction {
             objectName: "dockRemoveReading"
@@ -1889,7 +1902,7 @@ Window {
         onClosed: { dock.menuClosedAt = Date.now(); dock.tipsBlocked = false }
         background: Rectangle {
             function popupPlace() { return partMenu.parent.mapToItem(null, 0, -partMenu.implicitHeight - 8) }
-            implicitWidth: 206; color: "#000000"; radius: 11; border.color: "#40ffffff"
+            implicitWidth: 206; color: Look.ground; radius: 11; border.color: "#40ffffff"
         }
         Instantiator {
             model: dock.island.dockCatalog ?? []
@@ -1929,7 +1942,7 @@ Window {
             function popupPlace() { return projectMenu.parent.mapToItem(null, 0, -projectMenu.implicitHeight - 8) }
            
             implicitWidth: 206
-            color: "#000000"
+            color: Look.ground
             radius: 11
             border.color: "#40ffffff"
         }

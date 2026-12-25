@@ -1,4 +1,5 @@
 import QtQuick
+import "."
 import "Language.js" as Language
 import "Tones.js" as Tones
 import QtQuick.Controls
@@ -121,7 +122,7 @@ ColumnLayout {
                     onClicked: { finder.clear(); appearance.section = index }
                     background: Rectangle {
                         radius: 11
-                        color: entry.current ? "#2c2c2e" : entry.hovered ? "#1c1c1e" : "transparent"
+                        color: entry.current ? Look.raised : entry.hovered ? Look.card : "transparent"
                         border { width: entry.visualFocus ? 1.5 : 0; color: "#f0efea" }
                     }
                     contentItem: Item {
@@ -138,7 +139,7 @@ ColumnLayout {
                             text: entry.modelData[0] ?? ""
                             elide: Text.ElideRight
                             color: entry.current ? "#ffffff" : "#a5a5aa"
-                            font { family: appearance.panel.typeface; pixelSize: 12; weight: Font.DemiBold }
+                            font { family: appearance.panel.typeface; pixelSize: Look.type(12); weight: Font.DemiBold }
                         }
                     }
                 }
@@ -169,7 +170,7 @@ ColumnLayout {
                         Text {
                             text: Language.text("Renk")
                             color: "#8e8e93"
-                            font { family: appearance.panel.typeface; pixelSize: 11; weight: Font.DemiBold }
+                            font { family: appearance.panel.typeface; pixelSize: Look.type(11); weight: Font.DemiBold }
                         }
                         Repeater {
                             id: presetDots
@@ -202,7 +203,7 @@ ColumnLayout {
                                     Rectangle {
                                         anchors.centerIn: parent
                                         width: card.selected ? 18 : card.hovered ? 23 : 21; height: width; radius: width / 2
-                                        Behavior on width { NumberAnimation { duration: 110 } }
+                                        Behavior on width { NumberAnimation { duration: Look.time(110) } }
                                         // The automatic choice takes its colours from the wallpaper.
                                         gradient: Gradient {
                                             orientation: card.automatic ? Gradient.Horizontal : Gradient.Vertical
@@ -220,7 +221,7 @@ ColumnLayout {
                             elide: Text.ElideRight
                             text: appearance.panel.presets.find(entry => entry.id === (appearance.trial?.preset ?? appearance.panel.activeProfile))?.name ?? ""
                             color: appearance.panel.ink
-                            font { family: appearance.panel.typeface; pixelSize: 12; weight: Font.DemiBold }
+                            font { family: appearance.panel.typeface; pixelSize: Look.type(12); weight: Font.DemiBold }
                         }
                     }
                     ColumnLayout {
@@ -234,7 +235,7 @@ ColumnLayout {
                                 Layout.fillWidth: true
                                 text: Language.text("Temalar")
                                 color: appearance.panel.ink
-                                font { family: appearance.panel.typeface; pixelSize: 12; weight: Font.DemiBold }
+                                font { family: appearance.panel.typeface; pixelSize: Look.type(12); weight: Font.DemiBold }
                             }
                             PanelButton {
                                 objectName: "themeUndo"
@@ -396,7 +397,7 @@ ColumnLayout {
                             Layout.fillWidth: true
                             text: Language.text("Örnek arka plan. Canlı panel ancak uyguladığında değişir.")
                             color: appearance.panel.muted
-                            font.pixelSize: 10
+                            font.pixelSize: Look.type(10)
                             wrapMode: Text.WordWrap
                         }
                     }
@@ -469,7 +470,7 @@ ColumnLayout {
                                     text: Language.text("Kenar rengi")
                                     color: appearance.panel.ink
                                     elide: Text.ElideRight
-                                    font { family: appearance.panel.typeface; pixelSize: 11; weight: Font.Medium }
+                                    font { family: appearance.panel.typeface; pixelSize: Look.type(11); weight: Font.Medium }
                                 }
 
                                 Repeater {
@@ -523,6 +524,29 @@ ColumnLayout {
                     index: 0
                     open: !appearance.trial
                     Group {
+                        title: Language.text("Renk ve yazı")
+                        Colour { key: "accent"; text: Language.text("Vurgu rengi"); hint: Language.text("Boşsa seçili tema rengi"); choices: ["#0a84ff", "#30d158", "#ff9f0a", "#ff453a", "#bf5af2", "#ff2d92", "#f0efea"] }
+                        Colour { key: "ground"; text: Language.text("Zemin rengi"); hint: Language.text("Koyu kalır, yazılar okunsun diye"); choices: ["#000000", "#121214", "#0b1220", "#0d1a14", "#1a0f1f", "#1f140d", "#1c1c1e"] }
+                        Line {
+                            text: Language.text("Yazı tipi")
+                            PanelComboBox {
+                                id: fontChoice
+                                objectName: "fontChoice"
+                                readonly property var families: ["Inter Variable"].concat(Qt.fontFamilies().filter(name => name && name !== "Inter Variable"))
+                                Layout.preferredWidth: 190
+                                Accessible.name: Language.text("Yazı tipi")
+                                model: families
+                                currentIndex: Math.max(0, families.indexOf(Look.family))
+                                onActivated: index => appearance.panel.customize("family", index ? families[index] : "")
+                            }
+                        }
+                        Slide { key: "textSize"; text: Language.text("Yazı boyutu"); unit: "%" }
+                    }
+                    Group {
+                        title: Language.text("Hareket")
+                        Slide { key: "pace"; text: Language.text("Animasyon hızı"); unit: "%"; hint: Language.text("Küçükse daha yavaş"); step: 5 }
+                    }
+                    Group {
                         title: Language.text("Diğer sayfalar")
                         Link { objectName: "settingsPage-icons"; text: Language.text("İkonlar"); hint: Language.text("İkon paketleri, tek tek değiştirme"); symbol: "picture"; onClicked: appearance.panel.openIcons("") }
                         Link { objectName: "settingsPage-wallpapers"; text: Language.text("Duvar kâğıtları"); hint: Language.text("Canlı sahneler ve kilit ekranı da burada"); symbol: "sun"; onClicked: appearance.panel.toggle("wallpapers", true) }
@@ -543,7 +567,7 @@ ColumnLayout {
                             SegmentRow {
                                 Layout.preferredWidth: 218
                                 implicitHeight: 32
-                                color: "#2b2b2e"
+                                color: Look.raised
                                 options: [{ value: "today", name: "openToday", label: Language.text("Bugün") }, { value: "music", name: "openMusic", label: Language.text("Müzik") },
                                     { value: "last", name: "openLast", label: Language.text("Son sekme") }]
                                 chosen: appearance.panel.rememberTab ? "last" : appearance.panel.openMusic ? "music" : "today"
@@ -580,6 +604,56 @@ ColumnLayout {
                             }
                         }
                     }
+                    Group {
+                        title: Language.text("Sekmeler")
+                        Line {
+                            id: tabLine
+                            property string chosen: "activity"
+                            readonly property bool away: Look.list("tabsHidden").includes(chosen)
+                            text: Language.text("Sekmeler")
+                            hint: appearance.panel.allTabs.find(tab => tab.mode === chosen)?.name ?? ""
+                            words: appearance.panel.allTabs.map(tab => tab.name).join(" ")
+                            PanelButton { objectName: "tabLeft"; Layout.preferredWidth: 30; Layout.preferredHeight: 28; iconOnly: true; symbol: "back"; iconSize: 12; text: Language.text("Sola al"); onClicked: appearance.panel.moveTab(tabLine.chosen, -1) }
+                            PanelButton { objectName: "tabRight"; Layout.preferredWidth: 30; Layout.preferredHeight: 28; iconOnly: true; symbol: "forward"; iconSize: 12; text: Language.text("Sağa al"); onClicked: appearance.panel.moveTab(tabLine.chosen, 1) }
+                            PanelButton { objectName: "tabHide"; Layout.preferredHeight: 28; fontSize: 11; ground: Look.raised; text: tabLine.away ? Language.text("Göster") : Language.text("Gizle"); onClicked: appearance.panel.customizeEntry("tabsHidden", tabLine.chosen, !tabLine.away) }
+                        }
+                        Row {
+                            readonly property bool wanted: tabLine.wanted
+                            visible: wanted
+                            Layout.bottomMargin: 6
+                            spacing: 3
+                            Repeater {
+                                model: appearance.panel.orderedTabs
+                                PanelButton {
+                                    required property var modelData
+                                    objectName: "tabPick-" + modelData.mode
+                                    width: 32; height: 30
+                                    iconOnly: true; quiet: false; iconSize: 16
+                                    ground: Look.raised
+                                    symbol: modelData.glyph
+                                    text: modelData.name
+                                    opacity: Look.list("tabsHidden").includes(modelData.mode) ? 0.35 : 1
+                                    selected: tabLine.chosen === modelData.mode
+                                    onClicked: tabLine.chosen = modelData.mode
+                                }
+                            }
+                        }
+                    }
+                    Group {
+                        title: Language.text("Saat ve sakin hal")
+                        Pick { key: "idle"; text: Language.text("Boştayken görünen"); room: 200; options: [{ value: "clock", name: "pick-idle-clock", label: Language.text("Saat") }, { value: "date", name: "pick-idle-date", label: Language.text("Tarih") }, { value: "weather", name: "pick-idle-weather", label: Language.text("Hava") }] }
+                        Option { key: "clock12"; text: Language.text("12 saatlik gösterim") }
+                        Option { key: "clockSeconds"; text: Language.text("Saniyeler") }
+                    }
+                    Group {
+                        title: Language.text("Davranış ve ölçü")
+                        Slide { key: "pageSize"; text: Language.text("Sayfa boyutu"); unit: "%" }
+                        Slide { key: "peekDelay"; text: Language.text("İnmeden önce bekleme"); unit: " ms"; step: 10 }
+                        Slide { key: "leaveDelay"; text: Language.text("Fare çekilince bekleme"); unit: " ms"; step: 20 }
+                        Slide { key: "messages"; text: Language.text("Mesajların kalma süresi"); unit: "%"; step: 10 }
+                        Option { key: "lip"; text: Language.text("Gizliyken üstteki ince çizgi") }
+                        Slide { key: "lipWidth"; text: Language.text("İnce çizginin genişliği"); unit: " px" }
+                    }
                 }
                 Section {
                     index: 2
@@ -598,7 +672,7 @@ ColumnLayout {
                                 Accessible.name: Language.text("Alt bar boyutu")
                                 onMoved: appearance.panel.dockSize = value
                             }
-                            Text { Layout.preferredWidth: 36; horizontalAlignment: Text.AlignRight; text: appearance.panel.dockSize + "%"; color: "#d5d5d9"; font { family: appearance.panel.typeface; pixelSize: 11 } }
+                            Text { Layout.preferredWidth: 36; horizontalAlignment: Text.AlignRight; text: appearance.panel.dockSize + "%"; color: "#d5d5d9"; font { family: appearance.panel.typeface; pixelSize: Look.type(11) } }
                         }
                         Toggle { objectName: "dockAutoHide"; text: Language.text("Pencere üstüne gelince alt bar gizlensin"); hint: Language.text("Fareyi alt kenara götürünce döner"); checked: appearance.panel.dockAutoHide; onToggled: appearance.panel.dockAutoHide = checked }
                         Toggle { text: Language.text("Her ekranda ayrı alt bar"); checked: appearance.panel.dockOnAllOutputs; onToggled: appearance.panel.dockOnAllOutputs = checked }
@@ -629,7 +703,7 @@ ColumnLayout {
                                     objectName: "dockPart-" + modelData[0]
                                     height: 26
                                     fontSize: 11
-                                    ground: "#2b2b2e"
+                                    ground: Look.raised
                                     text: modelData[1]
                                     accent: appearance.panel.accent
                                     selected: !hidden.includes(modelData[0])
@@ -651,7 +725,7 @@ ColumnLayout {
                                     objectName: "dockLimit-" + modelData
                                     Layout.preferredHeight: 26
                                     fontSize: 11
-                                    ground: "#2b2b2e"
+                                    ground: Look.raised
                                     text: modelData || Language.text("En çok kalan")
                                     accent: appearance.panel.accent
                                     selected: appearance.panel.dockLimitSource === modelData
@@ -659,6 +733,25 @@ ColumnLayout {
                                 }
                             }
                         }
+                    }
+                    Group {
+                        title: Language.text("Ölçüler")
+                        Pick { key: "dockPlace"; text: Language.text("Ekrandaki yeri"); room: 200; options: [{ value: "left", name: "pick-dockPlace-left", label: Language.text("Sol") }, { value: "centre", name: "pick-dockPlace-centre", label: Language.text("Orta") }, { value: "right", name: "pick-dockPlace-right", label: Language.text("Sağ") }] }
+                        Slide { key: "dockIcon"; text: Language.text("İkon boyutu"); unit: "" }
+                        Slide { key: "dockGap"; text: Language.text("İkon aralığı"); unit: " px" }
+                        Slide { key: "dockRadius"; text: Language.text("Köşe yuvarlaklığı"); unit: " px" }
+                        Slide { key: "dockBottom"; text: Language.text("Alttan boşluk"); unit: " px" }
+                        Slide { key: "dockOpacity"; text: Language.text("Zemin doluluğu"); unit: "%"; hint: Language.text("0 olunca yalnız ikonlar kalır") }
+                        Slide { key: "dockGrow"; text: Language.text("Büyüme miktarı"); unit: "%" }
+                        Slide { key: "previewDelay"; text: Language.text("Önizleme beklemesi"); unit: " ms"; step: 20 }
+                    }
+                    Group {
+                        title: Language.text("Parçalar")
+                        Option { key: "dockApps"; text: Language.text("Uygulamalar düğmesi") }
+                        Option { key: "dockProjects"; text: Language.text("Projeler düğmesi") }
+                        Option { key: "dockLines"; text: Language.text("Ayırıcı çizgiler") }
+                        Option { key: "dockHop"; text: Language.text("Açılan uygulama zıplasın") }
+                        Option { key: "dockDate"; text: Language.text("Saatin altında tarih") }
                     }
                 }
                 Section {
@@ -713,7 +806,7 @@ ColumnLayout {
                                 objectName: "backupCreate"
                                 Layout.preferredHeight: 28
                                 fontSize: 11
-                                ground: "#2b2b2e"
+                                ground: Look.raised
                                 text: Language.text("Yedek al")
                                 onClicked: {
                                     backups.chosen = ""
@@ -722,7 +815,7 @@ ColumnLayout {
                                         : Language.text("Yedek alınamadı.")
                                 }
                             }
-                            PanelButton { objectName: "backupChoose"; Layout.preferredHeight: 28; fontSize: 11; ground: "#2b2b2e"; text: Language.text("Yükle…"); onClicked: backupDialog.open() }
+                            PanelButton { objectName: "backupChoose"; Layout.preferredHeight: 28; fontSize: 11; ground: Look.raised; text: Language.text("Yükle…"); onClicked: backupDialog.open() }
                         }
                         Text {
                             readonly property bool wanted: text !== "" && appearance.query === ""
@@ -733,7 +826,7 @@ ColumnLayout {
                             textFormat: Text.PlainText
                             wrapMode: Text.WordWrap
                             color: "#d5d5d9"
-                            font { family: appearance.panel.typeface; pixelSize: 11 }
+                            font { family: appearance.panel.typeface; pixelSize: Look.type(11) }
                         }
                         PanelButton {
                             readonly property bool wanted: String(backups.chosen) !== "" && appearance.query === ""
@@ -751,6 +844,23 @@ ColumnLayout {
                     }
                     Group {
                         title: Language.text("Bakım")
+                        Line {
+                            id: resetLine
+                            property bool certain: false
+                            readonly property int count: Object.keys(appearance.panel.customized).length
+                            text: Language.text("Özelleştirmeleri sıfırla")
+                            hint: count ? Language.text("%1 değer değiştirilmiş").arg(count) : Language.text("Hepsi ilk halinde")
+                            Timer { running: resetLine.certain; interval: 5000; onTriggered: resetLine.certain = false }
+                            PanelButton {
+                                objectName: "customReset"
+                                Layout.preferredHeight: 28
+                                fontSize: 11
+                                ground: Look.raised
+                                enabled: resetLine.count > 0
+                                text: resetLine.certain ? Language.text("Emin misin?") : Language.text("Sıfırla")
+                                onClicked: { if (resetLine.certain) appearance.panel.custom = "{}"; resetLine.certain = !resetLine.certain }
+                            }
+                        }
                         Link { offered: !!appearance.panel.disk; text: Language.text("Disk temizliği"); hint: Language.text("Büyük dosyalar, eski indirilenler, çöp"); symbol: "trash"; onClicked: appearance.panel.toggle("disk", true) }
                         Link { offered: appearance.panel.updates?.available === true; text: Language.text("Güncellemeler"); hint: Language.text("%1 güncelleme bekliyor").arg(appearance.panel.updates?.count ?? 0); symbol: "refresh"; onClicked: appearance.panel.toggle("updates", true) }
                         Link { objectName: "showTour"; text: Language.text("Tanıtımı göster"); symbol: "spark"; onClicked: appearance.panel.mode = "tour" }
@@ -761,6 +871,42 @@ ColumnLayout {
                     Group {
                         title: Language.text("Pencereler")
                         Toggle { objectName: "snapChoice"; offered: !!appearance.panel.snap; text: Language.text("Yerleşim kutuları"); hint: Language.text("Pencereyi ekranın üst ortasına sürükleyince çıkar"); checked: appearance.panel.snap?.enabled ?? false; onToggled: appearance.panel.snap.enabled = checked }
+                        Flow {
+                            readonly property bool wanted: appearance.panel.snap?.enabled === true && appearance.fits(Language.text("Yerleşim kutuları"))
+                            visible: wanted
+                            Layout.fillWidth: true
+                            Layout.topMargin: 3
+                            Layout.bottomMargin: 6
+                            spacing: 6
+                            Repeater {
+                                model: [[[0, 0, 0.5, 1], [0.5, 0, 0.5, 1]], [[0, 0, 0.66, 1], [0.66, 0, 0.34, 1]], [[0, 0, 0.33, 1], [0.33, 0, 0.34, 1], [0.67, 0, 0.33, 1]],
+                                    [[0, 0, 0.5, 1], [0.5, 0, 0.5, 0.5], [0.5, 0.5, 0.5, 0.5]], [[0, 0, 0.5, 0.5], [0.5, 0, 0.5, 0.5], [0, 0.5, 0.5, 0.5], [0.5, 0.5, 0.5, 0.5]]]
+                                Button {
+                                    id: layoutPick
+                                    required property var modelData
+                                    required property int index
+                                    readonly property bool shown: !Look.list("snapHidden").includes(String(index))
+                                    objectName: "snapLayout" + index
+                                    width: 58; height: 38
+                                    padding: 5
+                                    hoverEnabled: true
+                                    Accessible.name: Language.text("Yerleşim kutuları") + " " + (index + 1)
+                                    Accessible.checkable: true
+                                    Accessible.checked: shown
+                                    HoverHandler { cursorShape: Qt.PointingHandCursor }
+                                    onClicked: if (!shown || Look.list("snapHidden").length < 4) appearance.panel.customizeEntry("snapHidden", index, shown)
+                                    background: Rectangle { radius: 10; color: layoutPick.hovered ? Look.chip : Look.raised; border { width: layoutPick.shown ? 1.5 : 0; color: "#f0efea" } }
+                                    contentItem: Item {
+                                        opacity: layoutPick.shown ? 1 : 0.35
+                                        Repeater {
+                                            model: layoutPick.modelData
+                                            Rectangle { required property var modelData; x: modelData[0] * parent.width + 1; y: modelData[1] * parent.height + 1; width: modelData[2] * parent.width - 2; height: modelData[3] * parent.height - 2; radius: 3; color: "#a5a5aa" }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        Slide { key: "snapGap"; offered: appearance.panel.snap?.enabled === true; text: Language.text("Pencereler arası boşluk"); unit: " px" }
                         Toggle {
                             objectName: "switcherChoice"
                             readonly property var source: typeof prizmaSwitcher === "undefined" ? null : prizmaSwitcher
@@ -798,6 +944,14 @@ ColumnLayout {
                         }
                         Toggle { text: Language.text("Bilgisayarın sesi"); checked: appearance.panel.recordSound; onToggled: appearance.panel.recordSound = checked }
                         Toggle { text: Language.text("Mikrofon"); hint: Language.text("Son saniyeler ve ekran kaydı için geçerli"); checked: appearance.panel.recordMicrophone; onToggled: appearance.panel.recordMicrophone = checked }
+                        Pick { key: "recordFps"; text: Language.text("Saniyedeki kare"); room: 170; options: [{ value: 30, name: "pick-recordFps-30", label: "30" }, { value: 60, name: "pick-recordFps-60", label: "60" }, { value: 120, name: "pick-recordFps-120", label: "120" }] }
+                        Pick { key: "recordQuality"; text: Language.text("Kalite"); room: 230; options: [{ value: "medium", name: "pick-recordQuality-medium", label: Language.text("Orta") }, { value: "high", name: "pick-recordQuality-high", label: Language.text("İyi") }, { value: "very_high", name: "pick-recordQuality-very_high", label: Language.text("Yüksek") }, { value: "ultra", name: "pick-recordQuality-ultra", label: Language.text("En iyi") }] }
+                        Line {
+                            text: Language.text("Kayıt klasörü")
+                            hint: Look.get("recordFolder") || Language.text("Videolar/Screencasts")
+                            PanelButton { visible: Look.get("recordFolder") !== ""; Layout.preferredWidth: 28; Layout.preferredHeight: 28; iconOnly: true; symbol: "undo"; iconSize: 13; text: Language.text("Eski haline getir"); onClicked: appearance.panel.customize("recordFolder", "") }
+                            PanelButton { Layout.preferredHeight: 28; fontSize: 11; ground: Look.raised; text: Language.text("Seç…"); onClicked: appearance.panel.pickRecordFolder() }
+                        }
                     }
                     Group {
                         title: Language.text("Son saniyeler")
@@ -807,7 +961,7 @@ ColumnLayout {
                             SegmentRow {
                                 Layout.preferredWidth: 200
                                 implicitHeight: 32
-                                color: "#2b2b2e"
+                                color: Look.raised
                                 options: [{ value: "off", name: "settingsMoment-off", label: Language.text("Kapalı") }, { value: "games", name: "settingsMoment-games", label: Language.text("Oyunda") }, { value: "always", name: "settingsMoment-always", label: Language.text("Hep") }]
                                 chosen: appearance.panel.momentMode
                                 onPicked: value => appearance.panel.momentMode = value
@@ -819,7 +973,7 @@ ColumnLayout {
                             SegmentRow {
                                 Layout.preferredWidth: 200
                                 implicitHeight: 32
-                                color: "#2b2b2e"
+                                color: Look.raised
                                 options: [15, 30, 60, 120].map(seconds => ({ value: seconds, name: "settingsSeconds-" + seconds, label: Language.text("%1 sn").arg(seconds) }))
                                 chosen: appearance.panel.momentSeconds
                                 onPicked: value => appearance.panel.momentSeconds = value
@@ -829,6 +983,38 @@ ColumnLayout {
                     Group {
                         title: Language.text("Araçlar")
                         Link { text: Language.text("Yakalama ve kısayollar"); hint: Language.text("Görüntü, GIF, karekod, renk, yazı kopyalama"); symbol: "camera"; onClicked: appearance.panel.toggle("record", true) }
+                    }
+                    Group {
+                        title: Language.text("GIF")
+                        Slide { key: "gifSeconds"; text: Language.text("En uzun süre"); unit: " sn" }
+                        Slide { key: "gifFps"; text: Language.text("GIF kare hızı"); unit: "" }
+                        Slide { key: "gifWidth"; text: Language.text("En çok genişlik"); unit: " px"; hint: Language.text("Büyüdükçe dosya da büyür"); step: 20 }
+                    }
+                    Group {
+                        title: Language.text("Yakalama sayfasındaki düğmeler")
+                        Flow {
+                            readonly property bool wanted: appearance.fits(Language.text("Yakalama sayfasındaki düğmeler"))
+                            visible: wanted
+                            Layout.fillWidth: true
+                            Layout.topMargin: 3
+                            Layout.bottomMargin: 6
+                            spacing: 5
+                            Repeater {
+                                model: appearance.panel.deckCatalog.filter(entry => entry[0] !== "dictate" || appearance.speech?.ready === true)
+                                PanelButton {
+                                    required property var modelData
+                                    objectName: "deckPart-" + modelData[0]
+                                    height: 26
+                                    fontSize: 11
+                                    ground: Look.raised
+                                    text: modelData[1]
+                                    selected: !Look.list("deckHidden").includes(modelData[0])
+                                    Accessible.checkable: true
+                                    Accessible.checked: selected
+                                    onClicked: appearance.panel.customizeEntry("deckHidden", modelData[0], selected)
+                                }
+                            }
+                        }
                     }
                 }
                 Section {
@@ -847,7 +1033,7 @@ ColumnLayout {
                                 : Language.text("İsteğe bağlı. Kullanmak için bir dil modeli indir. İndirmezsen hiçbir yerde görünmez.")
                             color: "#d5d5d9"
                             lineHeight: 1.15
-                            font { family: appearance.panel.typeface; pixelSize: 12 }
+                            font { family: appearance.panel.typeface; pixelSize: Look.type(12) }
                         }
                         Repeater {
                             model: 2
@@ -865,7 +1051,7 @@ ColumnLayout {
                                     visible: !speechLine.entry.has
                                     Layout.preferredHeight: 28
                                     fontSize: 11
-                                    ground: "#2b2b2e"
+                                    ground: Look.raised
                                     enabled: speechLine.entry.fetching === true || !speechLine.busy
                                     selected: speechLine.entry.fetching !== true && speechLine.entry.suggested === true && !appearance.speech.ready
                                     text: speechLine.entry.fetching ? Language.text("İptal et") + " · %" + appearance.speech.fetched : Language.text("İndir")
@@ -876,7 +1062,7 @@ ColumnLayout {
                                     visible: speechLine.entry.has === true
                                     Layout.preferredHeight: 28
                                     fontSize: 11
-                                    ground: "#2b2b2e"
+                                    ground: Look.raised
                                     selected: speechLine.entry.chosen === true
                                     text: selected ? Language.text("Kullanılıyor") : Language.text("Kullan")
                                     onClicked: appearance.speech.choose(speechLine.entry.id)
@@ -940,8 +1126,8 @@ ColumnLayout {
                                         Layout.preferredWidth: Math.max(20, cap.implicitWidth + 12)
                                         Layout.preferredHeight: 20
                                         radius: 6
-                                        color: "#333336"
-                                        Text { id: cap; anchors.centerIn: parent; text: parent.modelData; color: "#f5f5f7"; font { family: appearance.panel.typeface; pixelSize: 10; weight: Font.DemiBold } }
+                                        color: Look.chip
+                                        Text { id: cap; anchors.centerIn: parent; text: parent.modelData; color: "#f5f5f7"; font { family: appearance.panel.typeface; pixelSize: Look.type(10); weight: Font.DemiBold } }
                                     }
                                 }
                             }
@@ -957,7 +1143,7 @@ ColumnLayout {
                     horizontalAlignment: Text.AlignHCenter
                     text: Language.text("Böyle bir ayar yok.")
                     color: "#8e8e93"
-                    font { family: appearance.panel.typeface; pixelSize: 12 }
+                    font { family: appearance.panel.typeface; pixelSize: Look.type(12) }
                 }
             }
         }
@@ -991,13 +1177,13 @@ ColumnLayout {
                 Layout.leftMargin: 4
                 text: group.title
                 color: "#8e8e93"
-                font { family: appearance.panel.typeface; pixelSize: 11; weight: Font.DemiBold }
+                font { family: appearance.panel.typeface; pixelSize: Look.type(11); weight: Font.DemiBold }
             }
             Rectangle {
                 Layout.fillWidth: true
                 Layout.preferredHeight: stack.implicitHeight + 8
                 radius: 14
-                color: "#1c1c1e"
+                color: Look.card
                 ColumnLayout {
                     id: stack
                     anchors { fill: parent; leftMargin: 11; rightMargin: 9; topMargin: 4; bottomMargin: 4 }
@@ -1025,10 +1211,91 @@ ColumnLayout {
             Column {
                 anchors { left: parent.left; leftMargin: 2; right: holder.left; rightMargin: 8; verticalCenter: parent.verticalCenter }
                 spacing: 1
-                Text { width: parent.width; text: line.text; textFormat: Text.PlainText; elide: Text.ElideRight; color: appearance.panel.ink; font { family: appearance.panel.typeface; pixelSize: 12 } }
-                Text { width: parent.width; visible: text !== ""; text: line.hint; textFormat: Text.PlainText; elide: Text.ElideRight; color: "#8e8e93"; font { family: appearance.panel.typeface; pixelSize: 10 } }
+                Text { width: parent.width; text: line.text; textFormat: Text.PlainText; elide: Text.ElideRight; color: appearance.panel.ink; font { family: appearance.panel.typeface; pixelSize: Look.type(12) } }
+                Text { width: parent.width; visible: text !== ""; text: line.hint; textFormat: Text.PlainText; elide: Text.ElideRight; color: "#8e8e93"; font { family: appearance.panel.typeface; pixelSize: Look.type(10) } }
             }
             RowLayout { id: holder; anchors { right: parent.right; verticalCenter: parent.verticalCenter } spacing: 5 }
+        }
+        // Puts one value back; there only once it was changed.
+        component Undo: PanelButton {
+            required property string key
+            visible: appearance.panel.customized[key] !== undefined
+            Layout.preferredWidth: 24; Layout.preferredHeight: 24
+            iconOnly: true; symbol: "undo"; iconSize: 12; iconInk: "#8e8e93"
+            text: Language.text("Eski haline getir")
+            onClicked: appearance.panel.customize(key, undefined)
+        }
+        component Slide: Line {
+            id: slide
+            required property string key
+            property string unit: ""
+            property int step: 1
+            implicitHeight: hint ? 42 : 32
+            Undo { key: slide.key }
+            PanelSlider {
+                objectName: "custom-" + slide.key
+                Layout.preferredWidth: 126
+                Layout.preferredHeight: 24
+                accent: appearance.panel.accent
+                from: Look.bounds[slide.key][0]; to: Look.bounds[slide.key][1]; stepSize: slide.step
+                value: Look.get(slide.key)
+                Accessible.name: slide.text
+                onMoved: appearance.panel.customize(slide.key, Math.round(value))
+            }
+            Text { Layout.preferredWidth: 46; horizontalAlignment: Text.AlignRight; text: Look.get(slide.key) + slide.unit; color: "#d5d5d9"; font { family: appearance.panel.typeface; pixelSize: Look.type(11); features: ({ "tnum": 1 }) } }
+        }
+        component Option: Toggle {
+            required property string key
+            objectName: "custom-" + key
+            checked: Look.get(key)
+            onToggled: appearance.panel.customize(key, checked)
+        }
+        component Pick: Line {
+            id: pick
+            required property string key
+            property var options: []
+            property int room: 200
+            SegmentRow {
+                Layout.preferredWidth: pick.room
+                implicitHeight: 32
+                color: Look.raised
+                options: pick.options
+                chosen: Look.get(pick.key)
+                onPicked: value => appearance.panel.customize(pick.key, value)
+            }
+        }
+        component Colour: Line {
+            id: colour
+            required property string key
+            property var choices: []
+            Undo { key: colour.key }
+            Repeater {
+                model: colour.choices
+                Button {
+                    id: dab
+                    required property string modelData
+                    required property int index
+                    objectName: "colour-" + colour.key + "-" + index
+                    Layout.preferredWidth: 20; Layout.preferredHeight: 20
+                    padding: 0
+                    Accessible.name: colour.text + " " + modelData
+                    HoverHandler { cursorShape: Qt.PointingHandCursor }
+                    onClicked: appearance.panel.customize(colour.key, modelData)
+                    background: Rectangle { radius: 10; color: dab.modelData; border { width: Look.get(colour.key) === dab.modelData ? 2 : 1; color: Look.get(colour.key) === dab.modelData ? "#f5f5f7" : "#4a4a4e" } }
+                }
+            }
+            PanelTextField {
+                objectName: "colourText-" + colour.key
+                Layout.preferredWidth: 72
+                Layout.preferredHeight: 26
+                leftPadding: 7; rightPadding: 4
+                maximumLength: 7
+                text: Look.get(colour.key)
+                placeholderText: "#rrggbb"
+                Accessible.name: colour.text
+                font.pixelSize: Look.type(11)
+                onTextEdited: { const typed = text.trim(); const full = typed.startsWith("#") ? typed : "#" + typed; if (Look.hex(full)) appearance.panel.customize(colour.key, full.toLowerCase()) }
+            }
         }
         // Leads to a page of its own.
         component Link: Button {
@@ -1048,14 +1315,14 @@ ColumnLayout {
             Accessible.name: text
             Accessible.description: hint
             HoverHandler { cursorShape: Qt.PointingHandCursor }
-            background: Rectangle { radius: 11; color: link.down ? "#333336" : link.hovered ? "#2b2b2e" : "transparent"; border { width: link.visualFocus ? 1.5 : 0; color: "#f0efea" } }
+            background: Rectangle { radius: 11; color: link.down ? Look.chip : link.hovered ? Look.raised : "transparent"; border { width: link.visualFocus ? 1.5 : 0; color: "#f0efea" } }
             contentItem: Item {
                 SymbolIcon { id: mark; anchors { left: parent.left; leftMargin: 8; verticalCenter: parent.verticalCenter } width: 16; height: 16; name: link.symbol; ink: Tones.of(link.symbol) }
                 Column {
                     anchors { left: mark.right; leftMargin: 10; right: chevron.left; rightMargin: 8; verticalCenter: parent.verticalCenter }
                     spacing: 1
-                    Text { width: parent.width; text: link.text; elide: Text.ElideRight; color: appearance.panel.ink; font { family: appearance.panel.typeface; pixelSize: 12 } }
-                    Text { width: parent.width; visible: text !== ""; text: link.hint; elide: Text.ElideRight; color: "#8e8e93"; font { family: appearance.panel.typeface; pixelSize: 10 } }
+                    Text { width: parent.width; text: link.text; elide: Text.ElideRight; color: appearance.panel.ink; font { family: appearance.panel.typeface; pixelSize: Look.type(12) } }
+                    Text { width: parent.width; visible: text !== ""; text: link.hint; elide: Text.ElideRight; color: "#8e8e93"; font { family: appearance.panel.typeface; pixelSize: Look.type(10) } }
                 }
                 SymbolIcon { id: chevron; anchors { right: parent.right; rightMargin: 6; verticalCenter: parent.verticalCenter } width: 12; height: 12; name: "forward"; ink: "#6b6b70" }
             }
@@ -1076,7 +1343,7 @@ ColumnLayout {
                 elide: Text.ElideRight
                 text: setting.label
                 color: setting.panel.ink
-                font { family: setting.panel.typeface; pixelSize: 11; weight: Font.Medium }
+                font { family: setting.panel.typeface; pixelSize: Look.type(11); weight: Font.Medium }
             }
             PanelSlider {
                 id: slider
@@ -1096,7 +1363,7 @@ ColumnLayout {
                 horizontalAlignment: Text.AlignRight
                 text: Math.round(slider.value) + setting.unit
                 color: setting.panel.muted
-                font { family: setting.panel.typeface; pixelSize: 11 }
+                font { family: setting.panel.typeface; pixelSize: Look.type(11) }
             }
         }
     }

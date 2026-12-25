@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import "."
 import "Language.js" as Language
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -50,7 +51,7 @@ Rectangle {
     function leave(action) { finished(); action() }
     implicitWidth: 306
     implicitHeight: (detail ? Math.max(330, Math.min(430, body.implicitHeight)) : body.implicitHeight) + 28
-    Behavior on implicitHeight { enabled: card.reveal === 1 && !card.panel.motionDisabled; NumberAnimation { duration: 210; easing.type: Easing.OutCubic } }
+    Behavior on implicitHeight { enabled: card.reveal === 1 && !card.panel.motionDisabled; NumberAnimation { duration: Look.time(210); easing.type: Easing.OutCubic } }
     clip: true
     radius: 24
     gradient: Gradient {
@@ -64,7 +65,7 @@ Rectangle {
         color: "#fbf4ec"
         textFormat: Text.PlainText
         elide: Text.ElideRight
-        font { family: card.panel.typeface; pixelSize: 12; weight: Font.DemiBold }
+        font { family: card.panel.typeface; pixelSize: Look.type(12); weight: Font.DemiBold }
     }
     component Round: Button {
         id: round
@@ -96,7 +97,7 @@ Rectangle {
             radius: 17
             color: link.on ? (link.hovered ? "#e5ad74" : "#d99f63") : link.hovered ? "#30ffe4c8" : "#1fffe4c8"
             border { width: link.visualFocus ? 1.5 : 0; color: "#fbf4ec" }
-            Behavior on color { ColorAnimation { duration: 130 } }
+            Behavior on color { ColorAnimation { duration: Look.time(130) } }
         }
         contentItem: Item {
             Rectangle {
@@ -121,8 +122,8 @@ Rectangle {
             }
             Column {
                 anchors { left: parent.left; right: parent.right; bottom: parent.bottom; leftMargin: 13; rightMargin: 8; bottomMargin: 9 }
-                Words { width: parent.width; text: link.text; font.pixelSize: 13; color: link.on ? "#1c120b" : "#fbf4ec" }
-                Words { width: parent.width; text: link.detail; font.pixelSize: 11; font.weight: Font.Medium; color: link.on ? "#5c3d1f" : "#b8a797" }
+                Words { width: parent.width; text: link.text; font.pixelSize: Look.type(13); color: link.on ? "#1c120b" : "#fbf4ec" }
+                Words { width: parent.width; text: link.detail; font.pixelSize: Look.type(11); font.weight: Font.Medium; color: link.on ? "#5c3d1f" : "#b8a797" }
             }
         }
     }
@@ -183,7 +184,7 @@ Rectangle {
         background: Rectangle { radius: 14; color: small.on ? "#d99f63" : small.hovered ? "#30ffe4c8" : "#1fffe4c8"; border { width: small.visualFocus ? 1.5 : 0; color: "#fbf4ec" } }
         contentItem: Item {
             SymbolIcon { anchors { horizontalCenter: parent.horizontalCenter; top: parent.top; topMargin: 10 } width: 18; height: 18; name: small.symbol; ink: small.on ? "#1c120b" : "#fbf4ec" }
-            Words { anchors { left: parent.left; right: parent.right; bottom: parent.bottom; bottomMargin: 7 } horizontalAlignment: Text.AlignHCenter; text: small.text; font.pixelSize: 10; color: small.on ? "#1c120b" : "#cbbbab" }
+            Words { anchors { left: parent.left; right: parent.right; bottom: parent.bottom; bottomMargin: 7 } horizontalAlignment: Text.AlignHCenter; text: small.text; font.pixelSize: Look.type(10); color: small.on ? "#1c120b" : "#cbbbab" }
         }
     }
 
@@ -227,8 +228,8 @@ Rectangle {
         clip: interactive
         visible: opacity > 0
         opacity: card.detail ? 0 : 1
-        transform: Translate { x: card.detail ? -36 : 0; Behavior on x { NumberAnimation { duration: 190; easing.type: Easing.OutCubic } } }
-        Behavior on opacity { NumberAnimation { duration: 150 } }
+        transform: Translate { x: card.detail ? -36 : 0; Behavior on x { NumberAnimation { duration: Look.time(190); easing.type: Easing.OutCubic } } }
+        Behavior on opacity { NumberAnimation { duration: Look.time(150) } }
     ColumnLayout {
         id: body
         x: 6; y: 6
@@ -244,14 +245,14 @@ Rectangle {
                 Layout.preferredWidth: 38; Layout.preferredHeight: 34
                 radius: 13
                 gradient: Gradient { GradientStop { position: 0; color: "#ffc48a" } GradientStop { position: 1; color: "#d98a4a" } }
-                Words { anchors.centerIn: parent; text: (desktop.accountName ?? "").charAt(0).toLocaleUpperCase() || "P"; color: "#2a1508"; font.pixelSize: 17; font.weight: Font.Bold }
+                Words { anchors.centerIn: parent; text: (desktop.accountName ?? "").charAt(0).toLocaleUpperCase() || "P"; color: "#2a1508"; font.pixelSize: Look.type(17); font.weight: Font.Bold }
             }
             ColumnLayout {
                 Layout.fillWidth: true
                 Layout.leftMargin: 4
                 spacing: 0
-                Words { Layout.fillWidth: true; text: desktop.accountName || "Prizma"; font.pixelSize: 14; font.weight: Font.Bold }
-                Words { Layout.fillWidth: true; text: Language.locale().toString(card.panel.clock, "d MMM dddd"); font.pixelSize: 11; font.weight: Font.Medium; color: "#b8a797" }
+                Words { Layout.fillWidth: true; text: desktop.accountName || "Prizma"; font.pixelSize: Look.type(14); font.weight: Font.Bold }
+                Words { Layout.fillWidth: true; text: Language.locale().toString(card.panel.clock, "d MMM dddd"); font.pixelSize: Look.type(11); font.weight: Font.Medium; color: "#b8a797" }
             }
             Round { objectName: "quickQuiet"; text: Language.text("Oyun modu"); symbol: on ? "bell-off" : "gamepad"; on: card.panel.gameMode; enabled: !!card.panel.game; onClicked: card.panel.game.manual = !card.panel.game.manual }
             Round { objectName: "quickEdit"; text: card.editing ? Language.text("Bitti") : Language.text("Paneli düzenle"); symbol: card.editing ? "check" : "pencil"; on: card.editing; onClicked: card.editing = !card.editing }
@@ -324,7 +325,7 @@ Rectangle {
                 Column {
                     anchors { left: art.right; leftMargin: 11; right: keys.left; rightMargin: 6; verticalCenter: parent.verticalCenter }
                     Words { width: parent.width; text: playing.media.title ?? "" }
-                    Words { width: parent.width; text: playing.media.artist || card.panel.mediaSource; font.pixelSize: 10; font.weight: Font.Medium; color: "#b8a797" }
+                    Words { width: parent.width; text: playing.media.artist || card.panel.mediaSource; font.pixelSize: Look.type(10); font.weight: Font.Medium; color: "#b8a797" }
                 }
                 Row {
                     id: keys
@@ -348,8 +349,8 @@ Rectangle {
                     spacing: 12
                     ColumnLayout {
                         spacing: 0
-                        Words { text: card.panel.batteryPercent + "%"; font.pixelSize: 16; font.weight: Font.Bold }
-                        Words { text: card.panel.charging ? Language.text("Şarj oluyor") : card.panel.metrics.full ? Language.text("Dolu") : card.panel.metrics.plugged ? Language.text("Fişe takılı") : Language.text("Pilde"); font.pixelSize: 11; color: card.panel.charging || card.panel.metrics.full || card.panel.metrics.plugged ? "#30d158" : "#b8a797" }
+                        Words { text: card.panel.batteryPercent + "%"; font.pixelSize: Look.type(16); font.weight: Font.Bold }
+                        Words { text: card.panel.charging ? Language.text("Şarj oluyor") : card.panel.metrics.full ? Language.text("Dolu") : card.panel.metrics.plugged ? Language.text("Fişe takılı") : Language.text("Pilde"); font.pixelSize: Look.type(11); color: card.panel.charging || card.panel.metrics.full || card.panel.metrics.plugged ? "#30d158" : "#b8a797" }
                     }
                     Rectangle {
                         Layout.fillWidth: true
@@ -396,7 +397,7 @@ Rectangle {
                 radius: 15
                 color: "#1fffe4c8"
                 property string pointed: ""
-                Words { x: 14; y: 10; width: parent.width - 28; text: card.editing ? Language.text("Göstermek istemediğine tıkla") : background.pointed || Language.text("Arka planda"); font.pixelSize: 11; color: background.pointed ? "#fbf4ec" : "#cbbbab" }
+                Words { x: 14; y: 10; width: parent.width - 28; text: card.editing ? Language.text("Göstermek istemediğine tıkla") : background.pointed || Language.text("Arka planda"); font.pixelSize: Look.type(11); color: background.pointed ? "#fbf4ec" : "#cbbbab" }
                 Flow {
                     id: programs
                     anchors { left: parent.left; right: parent.right; top: parent.top; leftMargin: 9; rightMargin: 9; topMargin: 31 }
@@ -434,7 +435,7 @@ Rectangle {
                                     source: program.known ? "image://desktop-icons/app/" + program.known : program.modelData.picture
                                         || (program.modelData.icon ? "image://desktop-icons/" + (program.thin ? "symbol/" : "app/") + program.modelData.icon : "")
                                 }
-                                Words { anchors.centerIn: parent; visible: picture.status !== Image.Ready; text: program.modelData.name.charAt(0).toLocaleUpperCase(); font.pixelSize: 14 }
+                                Words { anchors.centerIn: parent; visible: picture.status !== Image.Ready; text: program.modelData.name.charAt(0).toLocaleUpperCase(); font.pixelSize: Look.type(14) }
                             }
                         }
                     }
@@ -459,7 +460,7 @@ Rectangle {
                     HoverHandler { cursorShape: Qt.PointingHandCursor }
                     onClicked: card.showSection(modelData, true)
                     background: Rectangle { radius: 11; color: adder.hovered ? "#3dffe4c8" : "#1fffe4c8" }
-                    contentItem: Words { text: adder.text; font.pixelSize: 11; verticalAlignment: Text.AlignVCenter }
+                    contentItem: Words { text: adder.text; font.pixelSize: Look.type(11); verticalAlignment: Text.AlignVCenter }
                 }
             }
         }
@@ -473,8 +474,8 @@ Rectangle {
         anchors { fill: parent; margins: 14 }
         visible: opacity > 0
         opacity: card.detail ? 1 : 0
-        transform: Translate { x: card.detail ? 0 : 44; Behavior on x { NumberAnimation { duration: 210; easing.type: Easing.OutCubic } } }
-        Behavior on opacity { NumberAnimation { duration: 160 } }
+        transform: Translate { x: card.detail ? 0 : 44; Behavior on x { NumberAnimation { duration: Look.time(210); easing.type: Easing.OutCubic } } }
+        Behavior on opacity { NumberAnimation { duration: Look.time(160) } }
         property string shown: ""
         Connections { target: card; function onDetailChanged() { if (card.detail) lists.shown = card.detail } }
         readonly property var rows: shown === "wifi" ? Array.from(card.actions?.networks ?? []).map(row => ({ id: row.name, name: row.name, on: row.active, symbol: "wifi", strength: row.signal,
@@ -496,7 +497,7 @@ Rectangle {
             height: 34
             spacing: 10
             Round { objectName: "quickBack"; text: Language.text("Geri"); symbol: "back"; onClicked: card.detail = "" }
-            Words { Layout.fillWidth: true; font.pixelSize: 15; font.weight: Font.Bold; text: lists.shown === "wifi" ? "Wi-Fi" : lists.shown === "bluetooth" ? "Bluetooth" : Language.text("Oturum") }
+            Words { Layout.fillWidth: true; font.pixelSize: Look.type(15); font.weight: Font.Bold; text: lists.shown === "wifi" ? "Wi-Fi" : lists.shown === "bluetooth" ? "Bluetooth" : Language.text("Oturum") }
             Round { visible: lists.shown !== "power"; text: Language.text("Ağ ve cihaz ayarları"); symbol: "gear"; onClicked: card.leave(() => card.panel.launch(lists.shown === "wifi" ? "kcm_networkmanagement.desktop" : "kcm_bluetooth.desktop")) }
         }
         ListView {
@@ -525,8 +526,8 @@ Rectangle {
                     SymbolIcon { id: sign; x: 14; anchors.verticalCenter: parent.verticalCenter; width: 18; height: 18; name: choice.modelData.symbol; opacity: 0.35 + 0.65 * choice.modelData.strength / 100; ink: choice.modelData.on ? "#1c120b" : "#fbf4ec" }
                     Column {
                         anchors { left: sign.right; leftMargin: 13; right: parent.right; rightMargin: 12; verticalCenter: parent.verticalCenter }
-                        Words { width: parent.width; text: choice.modelData.name; font.pixelSize: 13; color: choice.modelData.on ? "#1c120b" : "#fbf4ec" }
-                        Words { width: parent.width; visible: text !== ""; text: choice.busy ? Language.text("Bağlanıyor…") : choice.modelData.detail; font.pixelSize: 10; font.weight: Font.Medium; color: choice.modelData.on ? "#5c3d1f" : "#b8a797" }
+                        Words { width: parent.width; text: choice.modelData.name; font.pixelSize: Look.type(13); color: choice.modelData.on ? "#1c120b" : "#fbf4ec" }
+                        Words { width: parent.width; visible: text !== ""; text: choice.busy ? Language.text("Bağlanıyor…") : choice.modelData.detail; font.pixelSize: Look.type(10); font.weight: Font.Medium; color: choice.modelData.on ? "#5c3d1f" : "#b8a797" }
                     }
                 }
             }

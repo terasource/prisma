@@ -58,9 +58,11 @@ ScreenRecorder::~ScreenRecorder()
     }
 }
 
-QStringList ScreenRecorder::arguments(const QString &output, bool sound, bool microphone, const QString &file)
+QStringList ScreenRecorder::arguments(const QString &output, bool sound, bool microphone, const QString &file, int fps, const QString &quality)
 {
-    QStringList arguments{QStringLiteral("-w"), output, QStringLiteral("-f"), QStringLiteral("60")};
+    QStringList arguments{QStringLiteral("-w"), output, QStringLiteral("-f"), QString::number(fps)};
+    if (!quality.isEmpty() && quality != u"very_high")
+        arguments << QStringLiteral("-q") << quality;
     QStringList sources;
     if (sound)
         sources.append(QStringLiteral("default_output"));
@@ -72,9 +74,9 @@ QStringList ScreenRecorder::arguments(const QString &output, bool sound, bool mi
     return arguments << QStringLiteral("-o") << file;
 }
 
-QStringList ScreenRecorder::memoryArguments(const QString &output, bool sound, bool microphone, int seconds, const QString &folder)
+QStringList ScreenRecorder::memoryArguments(const QString &output, bool sound, bool microphone, int seconds, const QString &folder, int fps, const QString &quality)
 {
-    auto list = arguments(output, sound, microphone, folder);
+    auto list = arguments(output, sound, microphone, folder, fps, quality);
     list.insert(list.size() - 2, QStringLiteral("-c"));
     list.insert(list.size() - 2, QStringLiteral("mp4"));
     list.insert(list.size() - 2, QStringLiteral("-r"));
@@ -82,8 +84,19 @@ QStringList ScreenRecorder::memoryArguments(const QString &output, bool sound, b
     return list;
 }
 
-QString ScreenRecorder::folder()
+void ScreenRecorder::tune(int fps, const QString &quality, const QString &folder)
 {
+    static const QStringList known{QStringLiteral("medium"), QStringLiteral("high"), QStringLiteral("very_high"), QStringLiteral("ultra")};
+    m_fps = std::clamp(fps, 30, 120);
+    m_quality = known.contains(quality) ? quality : QString();
+    m_folder = QDir::isAbsolutePath(folder) ? folder : QString();
+}
+
+QString ScreenRecorder::folder() const
+{
+    // One that is gone, such as on an unplugged disk, must not cost the recording.
+    if (!m_folder.isEmpty() && QFileInfo(m_folder).isDir() && QFileInfo(m_folder).isWritable())
+        return m_folder;
     const auto videos = QStandardPaths::writableLocation(QStandardPaths::MoviesLocation);
     const QDir folder((videos.isEmpty() ? QDir::homePath() : videos) + QStringLiteral("/Screencasts"));
     return folder.mkpath(QStringLiteral(".")) ? folder.path() : QString();
@@ -95,7 +108,7 @@ void ScreenRecorder::remember(const QString &output, bool sound, bool microphone
     QStringList wanted;
     const auto place = folder();
     if (available() && !place.isEmpty() && display.match(output).hasMatch())
-        wanted = memoryArguments(output, sound, microphone, seconds, place);
+        wanted = memoryArguments(output, sound, microphone, seconds, place, m_fps, m_quality);
     if (wanted == m_wanted)
         return;
     m_wanted = wanted;
@@ -139,15 +152,15 @@ void ScreenRecorder::start(const QString &output, bool sound, bool microphone)
     static const QRegularExpression display(QStringLiteral("^[A-Za-z0-9-]{2,40}$"));
     if (!available() || m_process.state() != QProcess::NotRunning)
         return;
-    const QDir folder(ScreenRecorder::folder());
-    if (!display.match(output).hasMatch() || ScreenRecorder::folder().isEmpty()) {
+    const QDir folder(this->folder());
+    if (!display.match(output).hasMatch() || this->folder().isEmpty()) {
         Q_EMIT failed(output);
         return;
     }
     m_file = folder.filePath(QStringLiteral("Prizma_") + QDateTime::currentDateTime().toString(QStringLiteral("yyyyMMdd_HHmmss"))
                              + QStringLiteral(".mp4"));
     m_startedAt = QDateTime::currentMSecsSinceEpoch();
-    m_process.start(m_program, arguments(output, sound, microphone, m_file));
+    m_process.start(m_program, arguments(output, sound, microphone, m_file, m_fps, m_quality));
     Q_EMIT recordingChanged();
 }
 

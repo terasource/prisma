@@ -1,4 +1,5 @@
 import QtQuick
+import "."
 import QtQuick.Layouts
 
 RowLayout {
@@ -6,7 +7,7 @@ RowLayout {
     required property int value
     required property string symbol
     required property color tint
-    property string family: "Inter Variable"
+    property string family: Look.family
     spacing: 3
 
     SymbolIcon {
@@ -19,6 +20,6 @@ RowLayout {
         text: reading.value < 0 ? "—" : reading.value + "%"
         horizontalAlignment: Text.AlignRight
         color: "#f4f2ef"
-        font { family: reading.family; pixelSize: 11; weight: Font.DemiBold }
+        font { family: reading.family; pixelSize: Look.type(11); weight: Font.DemiBold }
     }
 }

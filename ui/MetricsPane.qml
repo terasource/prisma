@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import "."
 import "Language.js" as Language
 import QtQuick.Layouts
 import QtQuick.Controls
@@ -18,7 +19,7 @@ ColumnLayout {
         color: "#f5f5f7"
         textFormat: Text.PlainText
         elide: Text.ElideRight
-        font { family: pane.panel.typeface; pixelSize: 12; weight: Font.DemiBold; features: ({ "tnum": 1 }) }
+        font { family: pane.panel.typeface; pixelSize: Look.type(12); weight: Font.DemiBold; features: ({ "tnum": 1 }) }
     }
 
     RowLayout {
@@ -36,19 +37,19 @@ ColumnLayout {
                 Rectangle {
                     required property int index
                     width: 8; height: 17; radius: 2.5
-                    color: index < Math.round(pane.panel.memoryPercent / 5) ? (pane.panel.memoryPercent > 90 ? "#ff453a" : "#ff9f0a") : "#2c2c2e"
+                    color: index < Math.round(pane.panel.memoryPercent / 5) ? (pane.panel.memoryPercent > 90 ? "#ff453a" : "#ff9f0a") : Look.raised
                 }
             }
         }
         ColumnLayout {
             Layout.fillWidth: true
             spacing: 0
-            Words { text: pane.panel.memoryPercent + "%"; font.pixelSize: 24; font.weight: Font.Bold }
-            Words { visible: pane.m.totalKiB > 0; text: pane.size(pane.m.usedKiB ?? 0) + " / " + pane.size(pane.m.totalKiB ?? 0); color: "#8e8e93"; font.pixelSize: 11 }
+            Words { text: pane.panel.memoryPercent + "%"; font.pixelSize: Look.type(24); font.weight: Font.Bold }
+            Words { visible: pane.m.totalKiB > 0; text: pane.size(pane.m.usedKiB ?? 0) + " / " + pane.size(pane.m.totalKiB ?? 0); color: "#8e8e93"; font.pixelSize: Look.type(11) }
         }
         PanelButton { Layout.alignment: Qt.AlignTop; Layout.preferredWidth: 29; Layout.preferredHeight: 29; iconOnly: true; symbol: "close"; text: Language.text("Kapat"); onClicked: pane.panel.mode = "" }
     }
-    Words { visible: pane.m.swapTotalKiB > 0; text: Language.text("Takas") + "  " + pane.size(pane.m.swapTotalKiB - pane.m.swapFreeKiB) + " / " + pane.size(pane.m.swapTotalKiB); color: "#8e8e93"; font.pixelSize: 11 }
+    Words { visible: pane.m.swapTotalKiB > 0; text: Language.text("Takas") + "  " + pane.size(pane.m.swapTotalKiB - pane.m.swapFreeKiB) + " / " + pane.size(pane.m.swapTotalKiB); color: "#8e8e93"; font.pixelSize: Look.type(11) }
     RowLayout {
         Layout.fillWidth: true
         spacing: 7
@@ -67,19 +68,19 @@ ColumnLayout {
                 Layout.fillWidth: true
                 Layout.preferredWidth: 80
                 Layout.preferredHeight: 66
-                Words { anchors { left: parent.left; right: heat.left; leftMargin: 11 } y: 9; text: tile.modelData.label; color: "#a5a5aa"; font.pixelSize: 11 }
-                Words { id: heat; anchors { right: parent.right; rightMargin: 11 } y: 9; text: tile.modelData.heat >= 0 ? Math.round(tile.modelData.heat) + "°" : ""; color: tile.modelData.heat > 85 ? "#ff453a" : "#8e8e93"; font.pixelSize: 11 }
-                Words { x: 11; y: 25; text: tile.value + "%"; font.pixelSize: 16 }
+                Words { anchors { left: parent.left; right: heat.left; leftMargin: 11 } y: 9; text: tile.modelData.label; color: "#a5a5aa"; font.pixelSize: Look.type(11) }
+                Words { id: heat; anchors { right: parent.right; rightMargin: 11 } y: 9; text: tile.modelData.heat >= 0 ? Math.round(tile.modelData.heat) + "°" : ""; color: tile.modelData.heat > 85 ? "#ff453a" : "#8e8e93"; font.pixelSize: Look.type(11) }
+                Words { x: 11; y: 25; text: tile.value + "%"; font.pixelSize: Look.type(16) }
                 Rectangle {
                     anchors { left: parent.left; right: parent.right; bottom: parent.bottom; leftMargin: 11; rightMargin: 11; bottomMargin: 9 }
-                    height: 4; radius: 2; color: "#333336"
+                    height: 4; radius: 2; color: Look.chip
                     Rectangle { width: parent.width * Math.min(100, tile.value) / 100; height: 4; radius: 2; color: tile.modelData.tint }
                 }
             }
         }
     }
     Words { visible: !pane.panel.hasMetrics; text: Language.text("Sistem verileri henüz hazır değil."); color: "#8e8e93" }
-    Words { text: Language.text("En çok bellek kullananlar"); color: "#8e8e93"; font.pixelSize: 11; Layout.topMargin: 2 }
+    Words { text: Language.text("En çok bellek kullananlar"); color: "#8e8e93"; font.pixelSize: Look.type(11); Layout.topMargin: 2 }
     Component.onCompleted: pane.panel.session.refreshMemoryApps?.()
     Timer { interval: 5000; running: pane.visible; repeat: true; onTriggered: pane.panel.session.refreshMemoryApps?.() }
     ListView {
@@ -98,11 +99,11 @@ ColumnLayout {
             spacing: 10
             AppBadge { Layout.preferredWidth: 22; Layout.preferredHeight: 22; app: row.modelData.name; symbol: "windows"; tone: "#8e8e93" }
             Words { Layout.fillWidth: true; Layout.minimumWidth: 0; text: row.modelData.name; elide: Text.ElideMiddle }
-            Words { text: row.modelData.processes > 1 ? row.modelData.processes + Language.text(" süreç") : ""; color: "#77777c"; font.pixelSize: 10 }
+            Words { text: row.modelData.processes > 1 ? row.modelData.processes + Language.text(" süreç") : ""; color: "#77777c"; font.pixelSize: Look.type(10) }
             Words { Layout.preferredWidth: 62; horizontalAlignment: Text.AlignRight; text: pane.size(row.modelData.kib) }
             Rectangle {
                 Layout.preferredWidth: 46; Layout.preferredHeight: 4
-                radius: 2; color: "#2c2c2e"
+                radius: 2; color: Look.raised
                 Rectangle { width: Math.max(4, parent.width * row.modelData.kib / pane.heaviest); height: 4; radius: 2; color: "#ff9f0a" }
             }
         }

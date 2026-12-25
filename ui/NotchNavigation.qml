@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import "."
 import "Language.js" as Language
 
 // The band at the top of an open island: plain icons, the open one white with a dot below it.
@@ -24,20 +25,7 @@ Item {
         y: 9
         spacing: nav.tight ? 0 : 3
         Repeater {
-            model: [
-                {mode: "activity", name: Language.text("Müzik"), glyph: "music"},
-                {mode: "sites", name: Language.text("Siteler"), glyph: "globe"},
-                {mode: "sessions", name: Language.text("Oturumlar ve bildirimler"), glyph: "bell"},
-                {mode: "tools", name: Language.text("Dosya rafı"), glyph: "folder"},
-                {mode: "clipboard", name: Language.text("Pano geçmişi"), glyph: "clipboard"},
-                {mode: "overview", name: Language.text("Bugün"), glyph: "grid"},
-                {mode: "controls", name: Language.text("Hızlı ayarlar"), glyph: "sliders"},
-                {mode: "record", name: Language.text("Yakalama ve kısayollar"), glyph: "dots"},
-                {mode: "phone", name: Language.text("Telefon"), glyph: "phone"},
-                {mode: "call", name: Language.text("Görüşme"), glyph: "headphones"},
-                {mode: "", name: "", glyph: ""},
-                {mode: "appearance", name: Language.text("Ayarlar"), glyph: "gear"}
-            ]
+            model: nav.panel.shownTabs
             delegate: Item {
                 id: tab
                 required property var modelData
@@ -45,7 +33,7 @@ Item {
                 readonly property bool current: !divider && nav.panel.mode === modelData.mode
                 width: divider ? 11 : nav.tight ? 26 : 30
                 height: 30
-                Rectangle { anchors.centerIn: parent; visible: tab.divider; width: 1; height: 12; color: "#3a3a3d" }
+                Rectangle { anchors.centerIn: parent; visible: tab.divider; width: 1; height: 12; color: Look.pressed }
                 PanelButton {
                     id: tabButton
                     objectName: tab.divider ? "" : "notchTab-" + tab.modelData.mode

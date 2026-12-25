@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import "."
 import "Language.js" as Language
 import QtQuick.Controls
 import QtQuick.Dialogs
@@ -9,7 +10,7 @@ import QtMultimedia
 ColumnLayout {
     id: page
     required property var panel
-    palette.window: "#000000"
+    palette.window: Look.ground
     palette.base: "#0e0e10"
     palette.button: "#303035"
     palette.text: "#efedf1"
@@ -229,7 +230,7 @@ ColumnLayout {
                     Layout.bottomMargin: 10
                     spacing: 7
                     IconBadge { Layout.preferredWidth: 46; Layout.preferredHeight: 46; symbol: "phone" }
-                    LabelText { text: Language.text("Telefonun bu bilgisayarın kumandası"); font.pixelSize: 17; font.weight: Font.Bold }
+                    LabelText { text: Language.text("Telefonun bu bilgisayarın kumandası"); font.pixelSize: Look.type(17); font.weight: Font.Bold }
                     LabelText {
                         color: "#a5a5aa"
                         text: Language.text("Dokunmatik yüzey, müzik, sunum ve uygulama kısayolları telefonundan çalışır; dosyalar iki yöne de gider. Telefona ücretsiz KDE Connect’i kur, aynı Wi-Fi’ye bağlan ve aşağıdan eşleştir.")
@@ -323,6 +324,6 @@ ColumnLayout {
     component LabelText: Text {
         Layout.fillWidth: true
         textFormat: Text.PlainText; wrapMode: Text.WordWrap
-        color: page.panel.ink; font.pixelSize: 12
+        color: page.panel.ink; font.pixelSize: Look.type(12)
     }
 }

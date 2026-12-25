@@ -1,4 +1,5 @@
 import QtQuick
+import "."
 import QtQuick.Controls
 
 Slider {
@@ -47,6 +48,6 @@ Slider {
         color: slider.enabled || slider.showsWhenDisabled ? "#ffffff" : "#626168"
         border.width: 0
         scale: slider.pressed ? 1.2 : slider.hovered || slider.visualFocus ? 1.1 : 1
-        Behavior on scale { NumberAnimation { duration: 110 } }
+        Behavior on scale { NumberAnimation { duration: Look.time(110) } }
     }
 }

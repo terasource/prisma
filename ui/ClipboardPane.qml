@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import "."
 import "Language.js" as Language
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -120,7 +121,7 @@ ColumnLayout {
             onHoveredChanged: if (hovered) list.currentIndex = index
             onClicked: page.use(modelData, true)
             HoverHandler { cursorShape: Qt.PointingHandCursor }
-            background: Rectangle { radius: 16; color: "#1c1c1e" }
+            background: Rectangle { radius: 16; color: Look.card }
             contentItem: Item {
                 Rectangle {
                     id: strip
@@ -135,14 +136,14 @@ ColumnLayout {
                         anchors.verticalCenter: parent.verticalCenter
                         text: row.style.name
                         color: Qt.lighter(row.tone, 1.2)
-                        font { family: page.panel.typeface; pixelSize: 11; weight: Font.DemiBold }
+                        font { family: page.panel.typeface; pixelSize: Look.type(11); weight: Font.DemiBold }
                     }
                     Text {
                         anchors { right: parent.right; rightMargin: 10; verticalCenter: parent.verticalCenter }
                         visible: row.index < 9
                         text: row.index + 1
                         color: "#a5a5aa"
-                        font { family: page.panel.typeface; pixelSize: 10; weight: Font.DemiBold }
+                        font { family: page.panel.typeface; pixelSize: Look.type(10); weight: Font.DemiBold }
                     }
                 }
                 Image {
@@ -169,7 +170,7 @@ ColumnLayout {
                     wrapMode: Text.Wrap
                     elide: Text.ElideRight
                     color: "#e5e5ea"
-                    font { family: row.modelData.kind === "code" ? "monospace" : page.panel.typeface; pixelSize: 11 }
+                    font { family: row.modelData.kind === "code" ? "monospace" : page.panel.typeface; pixelSize: Look.type(11) }
                 }
                 Text {
                     id: foot
@@ -178,7 +179,7 @@ ColumnLayout {
                         : row.modelData.lines > 1 ? Language.text("%1 satır").arg(row.modelData.lines) : Language.text("%1 karakter").arg(row.modelData.length ?? row.modelData.text.length)
                     elide: Text.ElideRight
                     color: "#8e8e93"
-                    font { family: page.panel.typeface; pixelSize: 11; weight: Font.Medium }
+                    font { family: page.panel.typeface; pixelSize: Look.type(11); weight: Font.Medium }
                 }
                 PanelButton {
                     anchors { right: parent.right; bottom: parent.bottom; margins: 4 }
@@ -207,6 +208,6 @@ ColumnLayout {
         horizontalAlignment: Text.AlignHCenter
         text: Language.text("Enter yapıştırır · Ctrl+Enter yalnızca kopyalar")
         color: "#8e8e93"
-        font { family: page.panel.typeface; pixelSize: 10; weight: Font.Medium }
+        font { family: page.panel.typeface; pixelSize: Look.type(10); weight: Font.Medium }
     }
 }

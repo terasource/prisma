@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import "."
 import "Language.js" as Language
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -39,10 +40,10 @@ ColumnLayout {
                 objectName: "diskFree"
                 text: page.known ? Language.text("%1 boş, toplam %2").arg(page.size(page.state.free)).arg(page.size(page.state.total)) : Language.text("Bakılıyor…")
                 color: page.panel.ink
-                font { family: page.panel.typeface; pixelSize: 13; weight: Font.DemiBold }
+                font { family: page.panel.typeface; pixelSize: Look.type(13); weight: Font.DemiBold }
             }
             Rectangle {
-                width: parent.width; height: 6; radius: 3; color: "#333336"
+                width: parent.width; height: 6; radius: 3; color: Look.chip
                 Rectangle { height: 6; radius: 3; width: page.known ? parent.width * (1 - page.state.free / page.state.total) : 0; color: page.known && page.state.free / page.state.total < 0.08 ? "#ff453a" : "#0a84ff" }
             }
         }
@@ -102,21 +103,21 @@ ColumnLayout {
                 width: ListView.view.width
                 height: 44
                 radius: 13
-                color: rowHover.hovered ? "#2b2b2e" : "#1c1c1e"
+                color: rowHover.hovered ? Look.raised : Look.card
                 HoverHandler { id: rowHover; cursorShape: Qt.PointingHandCursor }
                 TapHandler { onTapped: page.source.reveal(row.modelData.path) }
                 Column {
                     anchors { left: parent.left; leftMargin: 13; right: amount.left; rightMargin: 10; verticalCenter: parent.verticalCenter }
                     spacing: 1
-                    Text { width: parent.width; text: row.modelData.name; textFormat: Text.PlainText; elide: Text.ElideMiddle; color: page.panel.ink; font { family: page.panel.typeface; pixelSize: 12; weight: Font.DemiBold } }
-                    Text { width: parent.width; text: row.modelData.place + " · " + Language.locale().toString(new Date(row.modelData.at), "d MMM yyyy"); textFormat: Text.PlainText; elide: Text.ElideMiddle; color: "#8e8e93"; font { family: page.panel.typeface; pixelSize: 10 } }
+                    Text { width: parent.width; text: row.modelData.name; textFormat: Text.PlainText; elide: Text.ElideMiddle; color: page.panel.ink; font { family: page.panel.typeface; pixelSize: Look.type(12); weight: Font.DemiBold } }
+                    Text { width: parent.width; text: row.modelData.place + " · " + Language.locale().toString(new Date(row.modelData.at), "d MMM yyyy"); textFormat: Text.PlainText; elide: Text.ElideMiddle; color: "#8e8e93"; font { family: page.panel.typeface; pixelSize: Look.type(10) } }
                 }
                 Text {
                     id: amount
                     anchors { right: bin.visible ? bin.left : parent.right; rightMargin: bin.visible ? 4 : 13; verticalCenter: parent.verticalCenter }
                     text: page.size(row.modelData.size)
                     color: "#d5d5d9"
-                    font { family: page.panel.typeface; pixelSize: 12; weight: Font.DemiBold; features: ({ "tnum": 1 }) }
+                    font { family: page.panel.typeface; pixelSize: Look.type(12); weight: Font.DemiBold; features: ({ "tnum": 1 }) }
                 }
                 PanelButton {
                     id: bin
@@ -144,6 +145,6 @@ ColumnLayout {
         text: page.tab === "caches" ? Language.text("Programlar bunları yeniden oluşturur. Tıklayınca klasör açılır, silmek sana kalır.")
             : Language.text("Çöpe atılan dosya, çöp boşalınca yer açar.")
         color: "#8e8e93"
-        font { family: page.panel.typeface; pixelSize: 10 }
+        font { family: page.panel.typeface; pixelSize: Look.type(10) }
     }
 }

@@ -1,4 +1,5 @@
 import QtQuick
+import "."
 import QtQuick.Layouts
 
 ColumnLayout {
@@ -23,14 +24,14 @@ ColumnLayout {
             Layout.fillWidth: true
             text: swatch.label
             color: swatch.ink
-            font.pixelSize: 12
+            font.pixelSize: Look.type(12)
             font.weight: Font.DemiBold
             elide: Text.ElideRight
         }
         Text {
             text: swatch.effectLabel
             color: swatch.muted
-            font.pixelSize: 10
+            font.pixelSize: Look.type(10)
         }
     }
 

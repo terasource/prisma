@@ -1,4 +1,5 @@
 import QtQuick
+import "."
 import "Language.js" as Language
 import "WorkspaceRules.js" as WorkspaceRules
 import "Tones.js" as Tones
@@ -20,7 +21,7 @@ Window {
     property var primary: null
     readonly property bool mirror: primary !== null
     readonly property var sharedKeys: ["language", "reducedMotion", "lowEffects", "dockOnAllOutputs", "slimWhenMaximized",
-        "softwareRendering", "rememberTab", "clearedHistoryAt", "notchMode", "notchOnAllOutputs", "coverGlow", "dockGrouping", "dockMagnify", "dockStatus", "dockSize", "dockHiddenParts", "dockAddedParts", "lyricsShown", "lyricsInIsland", "dockLimitSource", "dockBadges", "systemWarnings", "dockAutoHide", "dockMinimize", "recordSound", "recordMicrophone", "recordOutput", "momentMode", "momentSeconds", "dockFolders",
+        "softwareRendering", "rememberTab", "clearedHistoryAt", "notchMode", "notchOnAllOutputs", "coverGlow", "dockGrouping", "dockMagnify", "dockStatus", "dockSize", "dockHiddenParts", "dockAddedParts", "lyricsShown", "lyricsInIsland", "dockLimitSource", "dockBadges", "systemWarnings", "dockAutoHide", "dockMinimize", "recordSound", "recordMicrophone", "recordOutput", "momentMode", "momentSeconds", "dockFolders", "custom",
         "reserveTop", "focusQuietEnabled", "completionPopups", "focusApprovals", "focusCompletions", "focusBuildFailures",
         "focusObsStatus", "suggestOnSecondMonitor", "monitorSuggestionProfile", "adaptOnDisconnect", "dockProjectPins",
         "activeProfile", "glassPreferences", "widgetRevision", "savedThemes", "lookBefore", "chosenProject", "tourSeen", "dockIconStyle", "tabIconStyle", "iconChoices", "appIconPack", "openMusic", "coverBackdrop", "quickHidden", "quickHiddenPrograms"]
@@ -72,6 +73,7 @@ Window {
         property string momentMode: "games"
         property int momentSeconds: 30
         property var dockFolders: []
+        property string custom: "{}"
         property bool dockMinimize: true
         property bool softwareRendering: false
         property bool lowEffects: false
@@ -190,6 +192,33 @@ Window {
         { spot: "weather", name: Language.text("Hava durumu"), symbol: "weather" }, { spot: "search", name: Language.text("Başlat"), symbol: "search" },
         { spot: "projects", name: Language.text("Projeler"), symbol: "layouts" },
         { spot: "memory", name: Language.text("Bellek"), symbol: "memory" }, { spot: "apps", name: Language.text("Uygulamalar"), symbol: "apps" }]
+    readonly property var allTabs: [
+                {mode: "activity", name: Language.text("Müzik"), glyph: "music"},
+                {mode: "sites", name: Language.text("Siteler"), glyph: "globe"},
+                {mode: "sessions", name: Language.text("Oturumlar ve bildirimler"), glyph: "bell"},
+                {mode: "tools", name: Language.text("Dosya rafı"), glyph: "folder"},
+                {mode: "clipboard", name: Language.text("Pano geçmişi"), glyph: "clipboard"},
+                {mode: "overview", name: Language.text("Bugün"), glyph: "grid"},
+                {mode: "controls", name: Language.text("Hızlı ayarlar"), glyph: "sliders"},
+                {mode: "record", name: Language.text("Yakalama ve kısayollar"), glyph: "dots"},
+                {mode: "phone", name: Language.text("Telefon"), glyph: "phone"},
+                {mode: "call", name: Language.text("Görüşme"), glyph: "headphones"}
+    ]
+    readonly property var orderedTabs: {
+        const order = Look.list("tabOrder")
+        const place = tab => { const at = order.indexOf(tab.mode); return at < 0 ? 100 + allTabs.indexOf(tab) : at }
+        return allTabs.slice().sort((a, b) => place(a) - place(b))
+    }
+    // The settings always stay within reach.
+    readonly property var shownTabs: orderedTabs.filter(tab => !Look.list("tabsHidden").includes(tab.mode))
+        .concat([{ mode: "", name: "", glyph: "" }, { mode: "appearance", name: Language.text("Ayarlar"), glyph: "gear" }])
+    function moveTab(mode, step) {
+        const order = orderedTabs.map(tab => tab.mode)
+        const from = order.indexOf(mode), to = from + step
+        if (from < 0 || to < 0 || to >= order.length) return
+        order.splice(to, 0, order.splice(from, 1)[0])
+        customize("tabOrder", order.join(","))
+    }
     readonly property var tabIcons: [
         { spot: "tab-activity", name: Language.text("Müzik"), symbol: "music" }, { spot: "tab-sites", name: Language.text("Siteler"), symbol: "globe" },
         { spot: "tab-sessions", name: Language.text("Oturumlar ve bildirimler"), symbol: "bell" }, { spot: "tab-tools", name: Language.text("Dosya rafı"), symbol: "folder" },
@@ -460,6 +489,48 @@ Window {
     property alias momentSeconds: preferences.momentSeconds
     // Pinned programs that share one place: [{ id, name, apps }].
     property alias dockFolders: preferences.dockFolders
+    // What was changed of the values in Look.qml, as JSON; all else keeps its usual value.
+    property alias custom: preferences.custom
+    readonly property var customized: { try { const read = JSON.parse(custom); return read && typeof read === "object" && !Array.isArray(read) ? read : {} } catch (broken) { return {} } }
+    Binding { target: Look; property: "values"; value: shell.safeMode ? ({}) : shell.customized; when: !shell.mirror }
+    function customize(key, value) {
+        if (safeMode || !(key in Look.usual)) return
+        const changed = Object.assign({}, customized)
+        if (value === undefined || Look.sound(key, value) === Look.usual[key]) delete changed[key]
+        else changed[key] = Look.sound(key, value)
+        custom = JSON.stringify(changed)
+    }
+    function customizeEntry(key, entry, listed) {
+        const others = Look.list(key).filter(other => other !== String(entry))
+        customize(key, (listed ? others.concat([String(entry)]) : others).join(","))
+    }
+    readonly property string timeFormat: (Look.get("clock12") ? "h:mm" : "HH:mm") + (Look.get("clockSeconds") ? ":ss" : "") + (Look.get("clock12") ? " AP" : "")
+    function timeText(at) { return Qt.formatTime(at ?? clock, timeFormat) }
+    // The quiet island: the time, with the date or the weather if that is wanted.
+    readonly property string quietText: {
+        const extra = Look.get("idle") === "date" ? Language.locale().toString(clock, "d MMM ddd")
+            : Look.get("idle") === "weather" && overview?.weather?.temperature !== undefined ? Math.round(overview.weather.temperature) + "°" : ""
+        return timeText() + (extra ? " · " + extra : "")
+    }
+    readonly property string recordSetup: [Look.get("recordFps"), Look.get("recordQuality"), Look.get("recordFolder")].join("|")
+    onRecordSetupChanged: tuneTools()
+    readonly property string gifSetup: [Look.get("gifSeconds"), Look.get("gifFps"), Look.get("gifWidth"), !!gif].join("|")
+    onGifSetupChanged: tuneTools()
+    readonly property string snapSetup: [Look.get("snapGap"), Look.get("snapHidden"), !!snap].join("|")
+    onSnapSetupChanged: tuneTools()
+    function tuneTools() {
+        if (mirror) return
+        recorder?.tune?.(Look.get("recordFps"), Look.get("recordQuality"), Look.get("recordFolder"))
+        gif?.tune?.(Look.get("gifSeconds"), Look.get("gifFps"), Look.get("gifWidth"))
+        snap?.tune?.(Look.get("snapGap"), Look.list("snapHidden").map(Number))
+        momentSettle.restart()
+    }
+    function pickRecordFolder() { recordFolders.open() }
+    FolderDialog {
+        id: recordFolders
+        title: Language.text("Kayıt klasörü")
+        onAccepted: { shell.customize("recordFolder", decodeURIComponent(String(selectedFolder).replace(/^file:\/\//, ""))); shell.openSettings(5) }
+    }
     property alias dockMinimize: preferences.dockMinimize
     property alias reserveTop: preferences.reserveTop
 
@@ -468,7 +539,7 @@ Window {
     readonly property bool covered: overlaid || notchMode && Array.from(layouts?.coveredOutputs ?? []).includes(outputName)
     readonly property bool wingsShown: !covered
     property real wings: wingsShown ? 1 : 0
-    Behavior on wings { NumberAnimation { duration: shell.motionDisabled ? 0 : 190; easing.type: Easing.OutCubic } }
+    Behavior on wings { NumberAnimation { duration: shell.motionDisabled ? 0 : Look.time(190); easing.type: Easing.OutCubic } }
     onWingsShownChanged: Qt.callLater(refreshRegions)
     property bool peeking: false
     property bool openedByPush: false
@@ -521,12 +592,13 @@ Window {
         readonly property bool shown: shell.notched && !shell.islandShown
         x: Math.round((shell.width - width) / 2)
         y: shown ? -1 : -height - 2
-        width: 124
+        width: Look.get("lipWidth")
         height: 7
+        opacity: Look.get("lip") ? 1 : 0
         radius: 5
         topLeftRadius: 0
         topRightRadius: 0
-        color: "#000000"
+        color: Look.ground
         border.color: Qt.tint("#5cffffff", Qt.alpha(tone, 0.55 * Math.min(1, shell.glow)))
         readonly property color tone: activityGlass.glowColor
         Halo {
@@ -537,7 +609,7 @@ Window {
             spread: 9
         }
         visible: y > -height - 1
-        Behavior on y { NumberAnimation { duration: shell.motionDisabled ? 0 : 170; easing.type: Easing.OutCubic } }
+        Behavior on y { NumberAnimation { duration: shell.motionDisabled ? 0 : Look.time(170); easing.type: Easing.OutCubic } }
     }
     readonly property bool onLip: tracker.hovered && notched && tracker.point.position.y < lip.height
         && Math.abs(tracker.point.position.x - width / 2) <= lip.width / 2
@@ -554,7 +626,7 @@ Window {
         }
     }
     Timer {
-        interval: 110
+        interval: Look.get("peekDelay")
         running: shell.notched && (shell.atEdge || shell.onLip) && !shell.peeking
         onTriggered: shell.peeking = true
     }
@@ -572,7 +644,7 @@ Window {
     }
     Timer {
         id: leaveTimer
-        interval: 420
+        interval: Look.get("leaveDelay")
         onTriggered: {
             shell.peeking = false
             if (shell.openedByPush) {
@@ -589,7 +661,7 @@ Window {
         // Nothing covers the sign that the microphone is on.
         if (dictation?.stage === "listening" && extra?.target !== "dictation") return
         flashed = Object.assign({ symbol, text: String(text ?? "").replace(/\s+/g, " ").trim(), value: value ?? -1, tone: tone ?? "" }, extra ?? {})
-        flashTimer.interval = duration ?? 2600
+        flashTimer.interval = extra?.target === "dictation" ? duration : Math.round((duration ?? 2600) * Look.get("messages") / 100)
         flashTimer.restart()
     }
     Timer {
@@ -853,8 +925,8 @@ Window {
     }
     function momentText(at) {
         const days = Math.round((new Date(at).setHours(0, 0, 0, 0) - new Date(clock).setHours(0, 0, 0, 0)) / 86400000)
-        const time = Qt.formatTime(new Date(at), "HH:mm")
-        return days === 0 ? time : days === 1 ? Language.text("Yarın %1").arg(time) : Language.locale().toString(new Date(at), "d MMM ddd HH:mm")
+        const time = timeText(new Date(at))
+        return days === 0 ? time : days === 1 ? Language.text("Yarın %1").arg(time) : Language.locale().toString(new Date(at), "d MMM ddd ") + time
     }
 
     // Each trouble is announced once and again only after it has clearly passed.
@@ -914,6 +986,12 @@ Window {
         mode = ""
         recordStart.restart()
     }
+    readonly property var deckCatalog: [["shot", Language.text("Görüntü al"), "camera"], ["snip", Language.text("Alan seç"), "scissors"], ["record", Language.text("Kaydet"), "dot"],
+        ["color", Language.text("Renk seç"), "dropper"], ["text", Language.text("Yazı kopyala"), "scan"], ["note", Language.text("Not al"), "note"],
+        ["emoji", Language.text("Emoji"), "smile"], ["game", Language.text("Oyun paneli"), "gamepad"], ["updates", Language.text("Güncellemeler"), "refresh"],
+        ["gif", "GIF", "picture"], ["code", Language.text("Karekod oku"), "scan"], ["makecode", Language.text("Karekod yap"), "grid"],
+        ["disk", Language.text("Disk temizliği"), "trash"], ["limits", Language.text("Süre sınırları"), "timer"], ["dictate", Language.text("Konuş, yaz"), "microphone"]]
+    readonly property var deckShown: deckCatalog.map(entry => entry[0]).filter(key => !Look.list("deckHidden").includes(key) && (key !== "dictate" || dictation?.ready === true))
     function toggleGif() {
         if (gifRecording) { gif.stop(); return }
         if (presentationMode || !gif?.available || gif.making) return
@@ -1088,12 +1166,12 @@ Window {
         { id: 0, name: Language.text("İris"), description: Language.text("Soğuk lavanta"), tint: "#cac6ff", glass: "#22232e" },
         { id: 1, name: Language.text("Kehribar"), description: Language.text("Sıcak altın"), tint: "#ffcc9c", glass: "#2c2421" },
         { id: 2, name: Language.text("Camgöbeği"), description: Language.text("Derin yeşil"), tint: "#9be8cf", glass: "#1b2c2a" },
-        { id: 3, name: Language.text("Beyaz"), description: Language.text("Sade siyah beyaz"), tint: "#f0efea", glass: "#1c1c1e" },
+        { id: 3, name: Language.text("Beyaz"), description: Language.text("Sade siyah beyaz"), tint: "#f0efea", glass: Look.card },
         { id: -1, name: Language.text("Otomatik"), description: Language.text("Duvar kâğıdı"), tint: wallpaper.accent ?? "#ddd3c9",
           glass: wallpaper.center ?? "#2b2825" }
     ]
     readonly property var appearance: presets.find(entry => entry.id === activeProfile) ?? presets[3]
-    readonly property color accent: appearance.tint
+    readonly property color accent: Look.accent || appearance.tint
     readonly property color glass: appearance.glass
     // Accents are pale so text stays readable; light needs a purer version of the same hue.
     readonly property real glow: lightAppearance ? 0 : (glassPreferences.glowStrength ?? 60) / 60
@@ -1120,17 +1198,17 @@ Window {
     readonly property color rightGlass: usesWallpaper ? wallpaper.right ?? glass : glass
     readonly property color ink: "#f5f5f7"
     readonly property color muted: "#a5a5aa"
-    readonly property string typeface: "Inter Variable"
+    readonly property string typeface: Look.family
     readonly property bool narrow: width < 460
     readonly property bool mediaPlaying: !!session.media.playing
     readonly property string activityTitle: timerFinished ? Language.text("Süre doldu") : timerRunning ? timerText
-        : !presentationMode && mediaPlaying && session.media.title ? session.media.title : Qt.formatTime(clock, "HH:mm")
+        : !presentationMode && mediaPlaying && session.media.title ? session.media.title : quietText
     readonly property var paneSizes: ({
         search: [508, 535], windows: [650, Math.min(430, 200 + Math.ceil(Math.max(1, openWindowCount) / 3) * 123)],
         activity: [436, lyricsShown && song && !!lyrics ? 390 : 188], emoji: [452, 420], code: [400, 440], disk: [450, 520], limits: [400, 420], updates: [420, 400], game: [470, 262 + 30 * Math.min(2, (studio?.audio?.players ?? []).length)], focus: [400, 250], phone: [436, 330], call: [436, 214], approval: [420, 268], clipboard: [470, 250], controls: [436, 280],
         calendar: [360, 350], appearance: [568, 452], rules: [385, 274], profiles: [374, 314],
         sessions: [436, 330], widgets: [384, 283],
-        sites: [436, 250], chat: [422, 395], studio: [440, 405], overview: [436, 430], day: [388, 440], mixer: [388, 420], battery: [388, 392], notes: [400, 440], record: [436, 436], downloads: [420, 452], tools: [436, 360], wallpapers: [470, 500],
+        sites: [436, 250], chat: [422, 395], studio: [440, 405], overview: [436, 430], day: [388, 440], mixer: [388, 420], battery: [388, 392], notes: [400, 440], record: [436, 206 + 46 * Math.ceil(deckShown.length / 3)], downloads: [420, 452], tools: [436, 360], wallpapers: [470, 500],
         metrics: [392, 430], project: [436, 440], icons: [450, 510], translate: [436, 330], tour: [436, 330],
         // The list keeps room for at least four rows whatever stands above it.
         tokens: [400, 118 + (promptActivity ? 58 : 0)
@@ -1259,6 +1337,7 @@ Window {
     function selectAppearance(index) {
         if (safeMode) return
         activeProfile = index
+        customize("accent", "")
         desktop.saveAppearance(index)
     }
 
@@ -1295,15 +1374,16 @@ Window {
     }
     property var lookBefore: null
     function currentLook(name) {
-        return { name, preset: activeProfile, values: Object.assign({}, glassPreferences) }
+        return { name, preset: activeProfile, values: Object.assign({}, glassPreferences), look: { accent: Look.get("accent"), ground: Look.get("ground") } }
     }
     function wearsTheme(theme) {
-        return theme.preset === activeProfile && Object.keys(theme.values).every(key => glassPreferences[key] === theme.values[key])
+        return theme.preset === activeProfile && (theme.look?.accent ?? "") === Look.get("accent") && (theme.look?.ground ?? "") === Look.get("ground") && Object.keys(theme.values).every(key => glassPreferences[key] === theme.values[key])
     }
     function applyTheme(theme, undoing) {
         if (safeMode) return
         lookBefore = undoing ? null : currentLook("")
         selectAppearance(theme.preset)
+        for (const key of ["accent", "ground"]) customize(key, theme.look?.[key] ?? "")
         for (const key of Object.keys(theme.values)) {
             if (Number.isInteger(theme.values[key])) setGlassPreference(key, theme.values[key])
         }
@@ -1544,8 +1624,8 @@ Window {
         readonly property bool opened: !!shell.paneSizes[shell.mode]
         property string displayMode: ""
         property real reveal: opened ? 1 : 0
-        readonly property real pageWidth: Math.min((shell.paneSizes[displayMode]?.[0] ?? 0) + 44, shell.width - 16)
-        readonly property real pageHeight: Math.min(shell.paneSizes[displayMode]?.[1] ?? 0,
+        readonly property real pageWidth: Math.min((shell.paneSizes[displayMode]?.[0] ?? 0) * Look.get("pageSize") / 100 + 44, shell.width - 16)
+        readonly property real pageHeight: Math.min((shell.paneSizes[displayMode]?.[1] ?? 0) * Look.get("pageSize") / 100,
             Math.max(0, shell.height - rail.y - rail.height - 23))
         readonly property real radius: shell.glassRadius(13, 20)
         // Every page unfolds from the island, in the middle of the display.
@@ -1558,7 +1638,7 @@ Window {
         clip: true
         opacity: reveal
         Behavior on reveal {
-            NumberAnimation { duration: shell.motionDisabled ? 0 : 275; easing.type: Easing.BezierSpline; easing.bezierCurve: [0.32, 0, 0.18, 1, 1, 1] }
+            NumberAnimation { duration: shell.motionDisabled ? 0 : Look.time(275); easing.type: Easing.BezierSpline; easing.bezierCurve: [0.32, 0, 0.18, 1, 1, 1] }
         }
         onRevealChanged: if (visible) Qt.callLater(shell.refreshRegions)
         onVisibleChanged: if (!visible && !opened) displayMode = ""
@@ -1585,10 +1665,10 @@ Window {
             transform: Translate { id: paneEntrance }
             ParallelAnimation {
                 id: showPane
-                NumberAnimation { target: pane; property: "opacity"; from: 0; to: 1; duration: 210; easing.type: Easing.OutCubic }
+                NumberAnimation { target: pane; property: "opacity"; from: 0; to: 1; duration: Look.time(210); easing.type: Easing.OutCubic }
                 NumberAnimation {
                     target: paneEntrance; property: "y"
-                    from: -16; to: 0; duration: 290; easing.type: Easing.OutCubic
+                    from: -16; to: 0; duration: Look.time(290); easing.type: Easing.OutCubic
                 }
             }
             sourceComponent: {
@@ -1859,7 +1939,7 @@ Window {
             y: shell.islandShown ? (shell.notched ? -rail.y : 0) : -rail.y - compactHeight - 30
             attached: shell.notched
             visible: y > -rail.y - compactHeight - 29
-            Behavior on y { NumberAnimation { duration: shell.motionDisabled ? 0 : 210; easing.type: Easing.OutCubic } }
+            Behavior on y { NumberAnimation { duration: shell.motionDisabled ? 0 : Look.time(210); easing.type: Easing.OutCubic } }
             onYChanged: Qt.callLater(shell.refreshRegions)
             anchors.horizontalCenter: parent.horizontalCenter
             onWidthChanged: Qt.callLater(shell.refreshRegions)
@@ -1988,7 +2068,7 @@ Window {
                     verticalAlignment: Text.AlignVCenter
                     text: Language.locale().toString(shell.clock, "d MMM")
                     color: shell.ink
-                    font { family: shell.typeface; pixelSize: 10; weight: Font.Medium }
+                    font { family: shell.typeface; pixelSize: Look.type(10); weight: Font.Medium }
                 }
             }
         }
@@ -2062,7 +2142,7 @@ Window {
                             text: shell.measuredTokens.length ? shell.shortTokens(shell.tokenCount) : shell.usageBrand.title
                             color: shell.ink
                             anchors.verticalCenter: parent.verticalCenter
-                            font { family: shell.typeface; pixelSize: 11; weight: Font.DemiBold }
+                            font { family: shell.typeface; pixelSize: Look.type(11); weight: Font.DemiBold }
                         }
                     }
                 }

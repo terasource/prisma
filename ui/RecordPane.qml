@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import "."
 import QtCore
 import "Language.js" as Language
 import "Tones.js" as Tones
@@ -19,65 +20,54 @@ ColumnLayout {
     spacing: 9
 
     component Wide: PanelButton {
+        // Its name in the settings, where it can be taken away.
+        required property string key
+        visible: page.panel.deckShown.includes(key)
         Layout.fillWidth: true
         Layout.preferredWidth: 100
-        Layout.preferredHeight: 44
-        iconSize: 18
-        fontSize: 13
+        Layout.preferredHeight: 38
+        iconSize: 17
         iconInk: Tones.of(symbol)
     }
-    RowLayout {
+    GridLayout {
         Layout.fillWidth: true
-        spacing: 8
+        columns: 3
+        columnSpacing: 8
+        rowSpacing: 8
+        uniformCellWidths: true
         Wide {
-            objectName: "deckScreenshot"
+            key: "shot"; objectName: "deckScreenshot"
             text: Language.text("Görüntü al")
             symbol: "camera"
             enabled: page.tools?.captureAvailable === true && !page.tools.captureBusy
             onClicked: { page.panel.mode = ""; page.tools.captureScreenshot(false) }
         }
         Wide {
-            objectName: "deckSnip"
+            key: "snip"; objectName: "deckSnip"
             text: Language.text("Alan seç")
             symbol: "scissors"
             enabled: page.tools?.captureAvailable === true && !page.tools.captureBusy
             onClicked: { page.panel.mode = ""; page.tools.captureScreenshot(true) }
         }
         Wide {
-            objectName: "recordToggle"
+            key: "record"; objectName: "recordToggle"
             text: page.running ? Language.text("Durdur") + " " + page.panel.recordTime : Language.text("Kaydet")
             symbol: page.running ? "stop" : "dot"
             enabled: page.recorder?.available ?? false
             onClicked: page.panel.toggleRecording()
         }
-    }
-    RowLayout {
-        Layout.fillWidth: true
-        spacing: 8
-        Wide { objectName: "deckColor"; text: Language.text("Renk seç"); symbol: "dropper"; Layout.preferredHeight: 38; fontSize: 12; enabled: !!page.panel.screenTools; onClicked: page.panel.pickColor() }
-        Wide { text: Language.text("Yazı kopyala"); symbol: "scan"; Layout.preferredHeight: 38; fontSize: 12; enabled: !!page.panel.screenTools; onClicked: page.panel.copyScreenText() }
-        Wide { text: Language.text("Not al"); symbol: "note"; Layout.preferredHeight: 38; fontSize: 12; enabled: !!page.panel.notes; onClicked: page.panel.openNotes() }
-    }
-    RowLayout {
-        Layout.fillWidth: true
-        spacing: 8
-        Wide { objectName: "deckEmoji"; text: Language.text("Emoji"); symbol: "smile"; Layout.preferredHeight: 38; fontSize: 12; enabled: !!page.panel.emoji; onClicked: page.panel.openEmoji() }
-        Wide { objectName: "deckGame"; text: Language.text("Oyun paneli"); symbol: "gamepad"; Layout.preferredHeight: 38; fontSize: 12; enabled: !!page.panel.game; onClicked: page.panel.openGame() }
-        Wide { objectName: "deckUpdates"; text: Language.text("Güncellemeler"); symbol: "refresh"; Layout.preferredHeight: 38; fontSize: 12; enabled: page.panel.updates?.available === true; onClicked: page.panel.toggle("updates", true) }
-    }
-    RowLayout {
-        Layout.fillWidth: true
-        spacing: 8
-        Wide { objectName: "deckGif"; text: "GIF"; symbol: "picture"; Layout.preferredHeight: 38; fontSize: 12; enabled: page.panel.gif?.available === true && !page.panel.gif.making; onClicked: page.panel.toggleGif() }
-        Wide { objectName: "deckCode"; text: Language.text("Karekod oku"); symbol: "scan"; Layout.preferredHeight: 38; fontSize: 12; enabled: !!page.panel.screenTools; onClicked: page.panel.readCode() }
-        Wide { objectName: "deckMakeCode"; text: Language.text("Karekod yap"); symbol: "grid"; Layout.preferredHeight: 38; fontSize: 12; enabled: !!page.panel.screenTools; onClicked: page.panel.openCode("") }
-    }
-    RowLayout {
-        Layout.fillWidth: true
-        spacing: 8
-        Wide { objectName: "deckDictate"; text: Language.text("Konuş, yaz"); symbol: "microphone"; Layout.preferredHeight: 38; fontSize: 12; visible: page.panel.dictation?.ready === true; onClicked: page.panel.dictate() }
-        Wide { objectName: "deckDisk"; text: Language.text("Disk temizliği"); symbol: "trash"; Layout.preferredHeight: 38; fontSize: 12; enabled: !!page.panel.disk; onClicked: page.panel.toggle("disk", true) }
-        Wide { objectName: "deckLimits"; text: Language.text("Süre sınırları"); symbol: "timer"; Layout.preferredHeight: 38; fontSize: 12; enabled: !!page.panel.timeLimits; onClicked: page.panel.toggle("limits", true) }
+        Wide { key: "color"; objectName: "deckColor"; text: Language.text("Renk seç"); symbol: "dropper"; enabled: !!page.panel.screenTools; onClicked: page.panel.pickColor() }
+        Wide { key: "text"; text: Language.text("Yazı kopyala"); symbol: "scan"; enabled: !!page.panel.screenTools; onClicked: page.panel.copyScreenText() }
+        Wide { key: "note"; text: Language.text("Not al"); symbol: "note"; enabled: !!page.panel.notes; onClicked: page.panel.openNotes() }
+        Wide { key: "emoji"; objectName: "deckEmoji"; text: Language.text("Emoji"); symbol: "smile"; enabled: !!page.panel.emoji; onClicked: page.panel.openEmoji() }
+        Wide { key: "game"; objectName: "deckGame"; text: Language.text("Oyun paneli"); symbol: "gamepad"; enabled: !!page.panel.game; onClicked: page.panel.openGame() }
+        Wide { key: "updates"; objectName: "deckUpdates"; text: Language.text("Güncellemeler"); symbol: "refresh"; enabled: page.panel.updates?.available === true; onClicked: page.panel.toggle("updates", true) }
+        Wide { key: "gif"; objectName: "deckGif"; text: "GIF"; symbol: "picture"; enabled: page.panel.gif?.available === true && !page.panel.gif.making; onClicked: page.panel.toggleGif() }
+        Wide { key: "code"; objectName: "deckCode"; text: Language.text("Karekod oku"); symbol: "scan"; enabled: !!page.panel.screenTools; onClicked: page.panel.readCode() }
+        Wide { key: "makecode"; objectName: "deckMakeCode"; text: Language.text("Karekod yap"); symbol: "grid"; enabled: !!page.panel.screenTools; onClicked: page.panel.openCode("") }
+        Wide { key: "dictate"; objectName: "deckDictate"; text: Language.text("Konuş, yaz"); symbol: "microphone"; onClicked: page.panel.dictate() }
+        Wide { key: "disk"; objectName: "deckDisk"; text: Language.text("Disk temizliği"); symbol: "trash"; enabled: !!page.panel.disk; onClicked: page.panel.toggle("disk", true) }
+        Wide { key: "limits"; objectName: "deckLimits"; text: Language.text("Süre sınırları"); symbol: "timer"; enabled: !!page.panel.timeLimits; onClicked: page.panel.toggle("limits", true) }
     }
     RowLayout {
         Layout.fillWidth: true
@@ -85,7 +75,7 @@ ColumnLayout {
         Text {
             text: Language.text("Kayıtta")
             color: "#8e8e93"
-            font { family: page.panel.typeface; pixelSize: 11; weight: Font.Medium }
+            font { family: page.panel.typeface; pixelSize: Look.type(11); weight: Font.Medium }
         }
         Repeater {
             model: page.outputs.length > 1 ? page.outputs : []
@@ -134,7 +124,7 @@ ColumnLayout {
             elide: Text.ElideRight
             text: Language.text("Son anı sakla")
             color: "#8e8e93"
-            font { family: page.panel.typeface; pixelSize: 11; weight: Font.Medium }
+            font { family: page.panel.typeface; pixelSize: Look.type(11); weight: Font.Medium }
         }
         Repeater {
             model: [["off", Language.text("Kapalı")], ["games", Language.text("Oyunda")], ["always", Language.text("Hep")]]
@@ -198,7 +188,7 @@ ColumnLayout {
                     TapHandler { acceptedButtons: Qt.RightButton; onTapped: page.editing = slot.index }
                     background: Item {
                         DashedBox { anchors.fill: parent; visible: !slot.entry; lit: key.hovered; corner: 15 }
-                        Rectangle { anchors.fill: parent; visible: !!slot.entry; radius: 15; color: key.hovered ? "#2b2b2e" : "#1c1c1e" }
+                        Rectangle { anchors.fill: parent; visible: !!slot.entry; radius: 15; color: key.hovered ? Look.raised : Look.card }
                     }
                     contentItem: Item {
                         AppIcon { anchors.centerIn: parent; width: 32; height: 32; visible: !!slot.entry; icon: slot.entry?.icon ?? ""; name: slot.entry?.name ?? "" }
@@ -212,7 +202,7 @@ ColumnLayout {
                     textFormat: Text.PlainText
                     elide: Text.ElideRight
                     color: slot.entry ? "#d5d5d9" : "#8e8e93"
-                    font { family: page.panel.typeface; pixelSize: 11; weight: Font.Medium }
+                    font { family: page.panel.typeface; pixelSize: Look.type(11); weight: Font.Medium }
                 }
             }
         }

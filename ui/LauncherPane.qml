@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import "."
 import "Language.js" as Language
 import "Tones.js" as Tones
 import "QuickAnswers.js" as Answers
@@ -332,20 +333,20 @@ ColumnLayout {
 
     component ShelfLabel: Text {
         color: launcher.panel.ink
-        font { family: launcher.panel.typeface; pixelSize: 13; weight: Font.DemiBold }
+        font { family: launcher.panel.typeface; pixelSize: Look.type(13); weight: Font.DemiBold }
         elide: Text.ElideRight
     }
 
     component ShelfHint: Text {
         color: launcher.panel.muted
-        font { family: launcher.panel.typeface; pixelSize: 12 }
+        font { family: launcher.panel.typeface; pixelSize: Look.type(12) }
         wrapMode: Text.WordWrap
     }
 
     component SiteField: PanelTextField {
         implicitHeight: 40
         Accessible.name: placeholderText
-        font.pixelSize: 13
+        font.pixelSize: Look.type(13)
     }
 
 
@@ -363,7 +364,7 @@ ColumnLayout {
         placeholderTextColor: launcher.panel.muted
         color: launcher.panel.ink
         selectByMouse: true
-        font { family: launcher.panel.typeface; pixelSize: 16; weight: Font.Medium }
+        font { family: launcher.panel.typeface; pixelSize: Look.type(16); weight: Font.Medium }
         SymbolIcon {
             anchors.left: parent.left
             anchors.leftMargin: 13
@@ -389,13 +390,13 @@ ColumnLayout {
                 else launcher.library.startVoiceSearch()
             }
         }
-        background: Rectangle { radius: 14; color: query.text ? "#1c1c1e" : "transparent" }
+        background: Rectangle { radius: 14; color: query.text ? Look.card : "transparent" }
         PanelButton {
             anchors.right: parent.right
             anchors.rightMargin: 4
             anchors.verticalCenter: parent.verticalCenter
             width: 38; height: 26
-            ground: "#333336"
+            ground: Look.chip
             fontSize: 11
             tipEnabled: false
             Accessible.name: query.text !== "" ? "Aramayı temizle" : "Menüyü kapat"
@@ -477,7 +478,7 @@ ColumnLayout {
                             opacity: pin.hovered || pin.activeFocus ? 1 : 0
                             hovered: pin.hovered
                             focused: pin.activeFocus
-                            Behavior on opacity { NumberAnimation { duration: 130 } }
+                            Behavior on opacity { NumberAnimation { duration: Look.time(130) } }
                         }
                         contentItem: ColumnLayout {
                             spacing: 2
@@ -494,7 +495,7 @@ ColumnLayout {
                                 elide: Text.ElideRight
                                 text: pin.text
                                 color: launcher.panel.ink
-                                font { family: launcher.panel.typeface; pixelSize: 11 }
+                                font { family: launcher.panel.typeface; pixelSize: Look.type(11) }
                             }
                         }
                     }
@@ -548,7 +549,7 @@ ColumnLayout {
                                 onClicked: launcher.activate(modelData)
                                 background: Rectangle {
                                     radius: 13
-                                    color: shortcut.hovered || shortcut.visualFocus ? "#262628" : "#141416"
+                                    color: shortcut.hovered || shortcut.visualFocus ? Look.raised : "#141416"
                                 }
                                 contentItem: RowLayout {
                                     spacing: 9
@@ -569,14 +570,14 @@ ColumnLayout {
                                     ColumnLayout {
                                         Layout.fillWidth: true
                                         spacing: 1
-                                        ShelfLabel { Layout.fillWidth: true; Layout.minimumWidth: 0; text: shortcut.text; font.pixelSize: 12 }
+                                        ShelfLabel { Layout.fillWidth: true; Layout.minimumWidth: 0; text: shortcut.text; font.pixelSize: Look.type(12) }
                                         Text {
                                             Layout.fillWidth: true
                                             Layout.minimumWidth: 0
                                             text: shortcut.modelData.detail ?? ""
                                             color: launcher.panel.muted
                                             elide: shortcut.modelData.action === "file" ? Text.ElideLeft : Text.ElideRight
-                                            font { family: launcher.panel.typeface; pixelSize: 10 }
+                                            font { family: launcher.panel.typeface; pixelSize: Look.type(10) }
                                         }
                                     }
                                 }
@@ -744,7 +745,7 @@ ColumnLayout {
                         elide: Text.ElideRight
                         text: result.modelData.detail ?? ""
                         color: launcher.panel.muted
-                        font { family: launcher.panel.typeface; pixelSize: 11 }
+                        font { family: launcher.panel.typeface; pixelSize: Look.type(11) }
                     }
                 }
                 PanelButton {
@@ -788,7 +789,7 @@ ColumnLayout {
                     Layout.rightMargin: 7
                     text: "↵"
                     color: launcher.panel.accent
-                    font.pixelSize: 15
+                    font.pixelSize: Look.type(15)
                 }
             }
         }
@@ -809,14 +810,14 @@ ColumnLayout {
         wrapMode: Text.WordWrap
         text: launcher.panel.statusText
         color: "#ffd0bc"
-        font { family: launcher.panel.typeface; pixelSize: 12 }
+        font { family: launcher.panel.typeface; pixelSize: Look.type(12) }
     }
     Rectangle {
         Layout.fillWidth: true
         Layout.preferredHeight: 52
         visible: !launcher.searching && launcher.page === "home"
         radius: 18
-        color: "#1c1c1e"
+        color: Look.card
         RowLayout {
             anchors.fill: parent
             anchors.margins: 9
@@ -833,7 +834,7 @@ ColumnLayout {
                 background: Rectangle {
                     radius: 12
                     gradient: Gradient { GradientStop { position: 0; color: "#ffb36b" } GradientStop { position: 1; color: "#e8734a" } }
-                    Text { anchors.centerIn: parent; text: (desktop.accountName ?? "").charAt(0).toLocaleUpperCase() || "P"; color: "#2a1208"; font { family: launcher.panel.typeface; pixelSize: 16; weight: Font.Bold } }
+                    Text { anchors.centerIn: parent; text: (desktop.accountName ?? "").charAt(0).toLocaleUpperCase() || "P"; color: "#2a1208"; font { family: launcher.panel.typeface; pixelSize: Look.type(16); weight: Font.Bold } }
                 }
             }
             ShelfLabel {

@@ -1,4 +1,5 @@
 import QtQuick
+import "."
 import QtQuick.Shapes
 
 // An empty place that waits for something.
@@ -13,7 +14,7 @@ Shape {
         strokeColor: box.lit ? "#f0efea" : box.tone
         strokeStyle: ShapePath.DashLine
         dashPattern: [4, 3.2]
-        fillColor: box.lit ? "#1c1c1e" : "transparent"
+        fillColor: box.lit ? Look.card : "transparent"
         PathRectangle { x: 1; y: 1; width: Math.max(1, box.width - 2); height: Math.max(1, box.height - 2); radius: box.corner }
     }
 }

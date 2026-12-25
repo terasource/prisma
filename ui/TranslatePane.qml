@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import "."
 import "Language.js" as Language
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -32,7 +33,7 @@ ColumnLayout {
         Layout.fillHeight: true
         Layout.preferredHeight: 100
         radius: 18
-        color: "#1c1c1e"
+        color: Look.card
         ScrollView {
             id: scroll
             anchors.fill: parent
@@ -50,7 +51,7 @@ ColumnLayout {
         selectByMouse: true
         background: null
         padding: 11
-        font { family: page.panel.typeface; pixelSize: 13 }
+        font { family: page.panel.typeface; pixelSize: Look.type(13) }
     }
 
     Sheet {
@@ -72,7 +73,7 @@ ColumnLayout {
         Words {
             objectName: "translateResult"
             readOnly: true
-            font.pixelSize: 15
+            font.pixelSize: Look.type(15)
             color: page.source?.failed || !page.ready ? "#ff9f0a" : page.source?.busy ? "#8e8e93" : page.panel.ink
             Accessible.name: Language.text("Çeviri")
             text: !page.ready ? Language.text("Çeviri için translate-shell kurulu olmalı.")
@@ -87,7 +88,7 @@ ColumnLayout {
             text: Language.text("Metin çeviri için Google’a gönderilir.")
             color: "#8e8e93"
             wrapMode: Text.WordWrap
-            font { family: page.panel.typeface; pixelSize: 10 }
+            font { family: page.panel.typeface; pixelSize: Look.type(10) }
         }
         PanelButton {
             objectName: "translateCopy"

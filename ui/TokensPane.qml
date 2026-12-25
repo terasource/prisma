@@ -1,4 +1,5 @@
 import QtQuick
+import "."
 import "Language.js" as Language
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -57,7 +58,7 @@ ColumnLayout {
                     textFormat: Text.PlainText
                     text: [activity.status?.source, activity.status?.project, activity.status?.model].filter(Boolean).join(" · ")
                     color: pane.panel.ink
-                    font { family: pane.panel.typeface; pixelSize: 12; weight: Font.DemiBold }
+                    font { family: pane.panel.typeface; pixelSize: Look.type(12); weight: Font.DemiBold }
                 }
                 Text {
                     objectName: "promptStatusLabel"
@@ -68,7 +69,7 @@ ColumnLayout {
                             + activity.status.planTotal + Language.text(" plan adımı")
                             : activity.status.tools > 0 ? " · " + activity.status.tools + Language.text(" tamamlanan araç adımı") : "")
                     color: pane.panel.muted
-                    font { family: pane.panel.typeface; pixelSize: 10 }
+                    font { family: pane.panel.typeface; pixelSize: Look.type(10) }
                 }
             }
             PanelButton {
@@ -90,7 +91,7 @@ ColumnLayout {
             Text {
                 text: activity.status ? pane.panel.promptElapsed(activity.status) : ""
                 color: pane.panel.ink
-                font { family: pane.panel.typeface; pixelSize: 12; weight: Font.DemiBold }
+                font { family: pane.panel.typeface; pixelSize: Look.type(12); weight: Font.DemiBold }
             }
         }
     }
@@ -107,7 +108,7 @@ ColumnLayout {
             Text {
                 text: Language.text("Plan limitleri")
                 color: pane.panel.ink
-                font { family: pane.panel.typeface; pixelSize: 12; weight: Font.DemiBold }
+                font { family: pane.panel.typeface; pixelSize: Look.type(12); weight: Font.DemiBold }
             }
             Repeater {
                 // One line per assistant: the window that runs out first.
@@ -132,17 +133,17 @@ ColumnLayout {
                             elide: Text.ElideRight
                             text: limit.modelData.source + " · " + pane.panel.limitName(limit.modelData.tight)
                             color: pane.panel.ink
-                            font { family: pane.panel.typeface; pixelSize: 11 }
+                            font { family: pane.panel.typeface; pixelSize: Look.type(11) }
                         }
                         Text {
                             text: pane.panel.resetText(limit.modelData.tight.resetsAt)
                             color: pane.panel.muted
-                            font { family: pane.panel.typeface; pixelSize: 10 }
+                            font { family: pane.panel.typeface; pixelSize: Look.type(10) }
                         }
                         Text {
                             text: Language.text("%1% kaldı").arg(limit.remaining)
                             color: limit.remaining <= 20 ? limit.tone : pane.panel.ink
-                            font { family: pane.panel.typeface; pixelSize: 11; weight: Font.DemiBold }
+                            font { family: pane.panel.typeface; pixelSize: Look.type(11); weight: Font.DemiBold }
                         }
                     }
                     GlowBar { Layout.fillWidth: true; tone: limit.tone; progress: limit.remaining / 100 }
@@ -155,7 +156,7 @@ ColumnLayout {
                 visible: silent.length > 0
                 text: silent.join(", ") + ": " + Language.text("T3 Code şu an okuyamıyor")
                 color: pane.panel.muted
-                font { family: pane.panel.typeface; pixelSize: 10 }
+                font { family: pane.panel.typeface; pixelSize: Look.type(10) }
             }
         }
     }
@@ -273,12 +274,12 @@ ColumnLayout {
                         textFormat: Text.PlainText
                         elide: Text.ElideRight
                         color: pane.panel.ink
-                        font { family: pane.panel.typeface; pixelSize: 12; weight: Font.DemiBold }
+                        font { family: pane.panel.typeface; pixelSize: Look.type(12); weight: Font.DemiBold }
                     }
                     Text {
                         text: provider.countReady ? pane.panel.shortTokens(provider.modelData.input + provider.modelData.output) : "—"
                         color: pane.panel.ink
-                        font { family: pane.panel.typeface; pixelSize: 13; weight: Font.DemiBold }
+                        font { family: pane.panel.typeface; pixelSize: Look.type(13); weight: Font.DemiBold }
                     }
                 }
                 RowLayout {
@@ -292,7 +293,7 @@ ColumnLayout {
                         text: (pane.projectView ? Language.text("Proje toplamı") + " · " : provider.modelData.source + " · ") + Language.text("Giriş ") + Language.locale().toString(provider.modelData.input, "f", 0)
                             + Language.text(" · Çıkış ") + Language.locale().toString(provider.modelData.output, "f", 0)
                         color: pane.panel.muted
-                        font { family: pane.panel.typeface; pixelSize: 10 }
+                        font { family: pane.panel.typeface; pixelSize: Look.type(10) }
                     }
                     PanelButton {
                         visible: pane.projectView && !provider.searchingSessions && provider.modelData.attributed && (provider.modelData.sessions?.length ?? 0) > 0
@@ -314,7 +315,7 @@ ColumnLayout {
                         textFormat: Text.PlainText
                         elide: Text.ElideRight
                         color: pane.panel.muted
-                        font { family: pane.panel.typeface; pixelSize: 10 }
+                        font { family: pane.panel.typeface; pixelSize: Look.type(10) }
                         text: (modelData.source ? modelData.source + " #" + modelData.name
                               : Language.text("Diğer / oturum ayrıntısı yok")) + " · "
                               + pane.panel.shortTokens(modelData.input + modelData.output)
@@ -327,14 +328,14 @@ ColumnLayout {
                     wrapMode: Text.WordWrap
                     text: provider.modelData.error ?? ""
                     color: "#f4beb0"
-                    font { family: pane.panel.typeface; pixelSize: 10 }
+                    font { family: pane.panel.typeface; pixelSize: Look.type(10) }
                 }
                 Text {
                     Layout.fillWidth: true
                     visible: !provider.countReady && provider.modelData.pending
                     text: Language.text("Rapor alınıyor…")
                     color: pane.panel.muted
-                    font { family: pane.panel.typeface; pixelSize: 10 }
+                    font { family: pane.panel.typeface; pixelSize: Look.type(10) }
                 }
             }
         }
@@ -354,7 +355,7 @@ ColumnLayout {
                     : Language.text("Bugün için Codex veya Claude Code token kaydı bulunamadı.")
                 wrapMode: Text.WordWrap
                 color: pane.panel.muted
-                font { family: pane.panel.typeface; pixelSize: 11 }
+                font { family: pane.panel.typeface; pixelSize: Look.type(11) }
             }
             TextEdit {
                 visible: pane.panel.apiTokens
@@ -365,7 +366,7 @@ ColumnLayout {
                 selectByMouse: true
                 wrapMode: TextEdit.Wrap
                 color: pane.panel.ink
-                font { family: "monospace"; pixelSize: 10 }
+                font { family: "monospace"; pixelSize: Look.type(10) }
             }
             Item { Layout.fillHeight: true }
         }

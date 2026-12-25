@@ -392,3 +392,11 @@ Temiz derlemede 11 CTest, 28 JavaScript, 43 Qt arayüz ve 6 Python testi (88 top
 - **Disk temizliği:** Büyük dosyalar, eski indirilenler ve önbellekler listelenir. Yalnız listelenen dosya çöpe gider; çöp ikinci tıklamayla boşalır, paketler terminalde `paccache -rk2` ile temizlenir.
 - **Süre sınırları:** `limits.json`; adı yazılan site tarayıcı başlığından tanınır. Beş dakika kala ve dolunca ada haber verir.
 - **Ayarlar:** Dokuz bölüm, gruplu kartlar (`Section`, `Group`, `Toggle`, `Line`, `Link`) ve bütün bölümlerde arama. Kısayollar `desktop.shortcuts()` ile KDE'deki güncel halinden okunur.
+
+## Özelleştirme: 25 Aralık
+
+- `ui/Look.qml` tek kaynaktır: renkler, yazı tipi, yazı boyutu, animasyon hızı ve bütün ayarlanabilir ölçüler olağan değerleri ve sınırlarıyla burada durur. Dosyalara sabit renk ya da süre yazma; `Look.card`, `Look.type()`, `Look.time()` kullan.
+- Değişenler `custom` tercihinde JSON olarak saklanır; yalnız olağandan farklı olanlar yazılır, `Look.sound()` sınır dışını düzeltir. `shell.customize(ad, değer)` yazar, `undefined` geri alır.
+- Zemin rengi koyu tutulur. Vurgu ve zemin temalarla birlikte kaydedilir.
+- Alt bar sola, ortaya ya da sağa yaslanır (`dockPlace`); gizlenme için gözlemci `EKRAN:left` ve `EKRAN:right` bölgelerini de bildirir.
+- Kayıt karesi, kalitesi, klasörü; GIF süresi, hızı, genişliği; yerleşim kutuları ve pencere boşluğu `tune()` ile C++ tarafına gider.

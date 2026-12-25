@@ -22,6 +22,8 @@
 #include <QTemporaryFile>
 #include <QUuid>
 
+#include <algorithm>
+
 namespace {
 const auto kwin = QStringLiteral("org.kde.KWin");
 const auto objectPath = QStringLiteral("/Prizma/Snap");
@@ -53,9 +55,11 @@ constexpr auto observer = R"JS(
     function place(output, window) {
         const area = workspace.clientArea(KWin.MaximizeArea, output, workspace.currentDesktop);
         const f = zones[zone].frame;
-        const x = Math.round(area.x + f[0] * area.width), y = Math.round(area.y + f[1] * area.height);
-        return { x, y, width: Math.round(area.x + (f[0] + f[2]) * area.width) - x,
-                 height: Math.round(area.y + (f[1] + f[3]) * area.height) - y };
+        // As much room between two windows as at the rim.
+        const g = request.gap;
+        const x = Math.round(area.x + g + f[0] * (area.width - g)), y = Math.round(area.y + g + f[1] * (area.height - g));
+        return { x, y, width: Math.round(area.x + g + (f[0] + f[2]) * (area.width - g)) - x - g,
+                 height: Math.round(area.y + g + (f[1] + f[3]) * (area.height - g)) - y - g };
     }
     function step(window) {
         if (window !== moving || !window.move)
@@ -131,17 +135,20 @@ constexpr auto observer = R"JS(
 )JS";
 }
 
-QRectF SnapZones::box()
+QRectF SnapZones::box(const QList<int> &hidden)
 {
-    const auto count = layouts().size();
+    const auto count = std::max<qsizetype>(1, layouts().size() - hidden.size());
     return {0, 44, 2 * padding + count * cardWidth + (count - 1) * cardGap, 2 * padding + cardHeight};
 }
 
-QVariantList SnapZones::zones()
+QVariantList SnapZones::zones(const QList<int> &hidden)
 {
     QVariantList list;
+    int column = -1;
     for (int group = 0; group < layouts().size(); ++group) {
-        const qreal left = padding + group * (cardWidth + cardGap);
+        if (hidden.contains(group))
+            continue;
+        const qreal left = padding + ++column * (cardWidth + cardGap);
         for (const auto &part : layouts().at(group)) {
             // A seam between neighbours, none towards the rim of the card.
             const qreal x = part.x() * cardWidth + (part.x() > 0 ? seam / 2 : 0);
@@ -179,6 +186,25 @@ SnapZones::~SnapZones()
         delete window.data();
 }
 
+void SnapZones::tune(int gap, const QVariantList &hidden)
+{
+    QList<int> groups;
+    for (const auto &value : hidden) {
+        if (const int group = value.toInt(); group >= 0 && group < layouts().size() && !groups.contains(group))
+            groups.append(group);
+    }
+    if (groups.size() == layouts().size())
+        groups.clear(); // Without any there would be an empty card.
+    gap = std::clamp(gap, 0, 32);
+    if (gap == m_gap && groups == m_hidden)
+        return;
+    stop();
+    m_gap = gap;
+    m_hidden = groups;
+    Q_EMIT tuned();
+    start();
+}
+
 void SnapZones::setEnabled(bool enabled)
 {
     if (enabled == m_enabled)
@@ -200,8 +226,8 @@ void SnapZones::start()
     const auto runtime = QStandardPaths::writableLocation(QStandardPaths::RuntimeLocation);
     auto script = std::make_unique<QTemporaryFile>(QDir(runtime.isEmpty() ? QDir::tempPath() : runtime).filePath(QStringLiteral("prizma-snap-XXXXXX.js")));
     const auto token = QUuid::createUuid().toString(QUuid::WithoutBraces);
-    const auto place = box();
-    const QJsonObject request{{"token", token}, {"service", bus.baseService()}, {"scale", m_scale}, {"zones", QJsonArray::fromVariantList(zones())},
+    const auto place = shownBox();
+    const QJsonObject request{{"token", token}, {"service", bus.baseService()}, {"scale", m_scale}, {"zones", QJsonArray::fromVariantList(shownZones())}, {"gap", m_gap},
                               {"box", QJsonObject{{"y", place.y()}, {"width", place.width()}, {"height", place.height()}}}};
     const auto bytes = "const request = " + QJsonDocument(request).toJson(QJsonDocument::Compact) + ";\n" + observer;
     if (!script->open() || script->write(bytes) != bytes.size() || !script->flush())

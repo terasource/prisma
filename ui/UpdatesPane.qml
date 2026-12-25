@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import "."
 import "Language.js" as Language
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -36,7 +37,7 @@ ColumnLayout {
             text: Language.text("Çekirdek güncellendi. Bilgisayarı yeniden başlatman gerekiyor.")
             elide: Text.ElideRight
             color: "#f2c583"
-            font { family: page.panel.typeface; pixelSize: 12; weight: Font.DemiBold }
+            font { family: page.panel.typeface; pixelSize: Look.type(12); weight: Font.DemiBold }
         }
     }
     ListView {
@@ -55,18 +56,18 @@ ColumnLayout {
             width: ListView.view.width
             height: 40
             radius: 12
-            color: "#1c1c1e"
+            color: Look.card
             Column {
                 anchors { left: parent.left; leftMargin: 12; right: parent.right; rightMargin: row.modelData.aur ? 50 : 12; verticalCenter: parent.verticalCenter }
-                Text { width: parent.width; text: row.modelData.name; textFormat: Text.PlainText; elide: Text.ElideRight; color: page.panel.ink; font { family: page.panel.typeface; pixelSize: 12; weight: Font.DemiBold } }
-                Text { width: parent.width; text: row.modelData.from + "  →  " + row.modelData.to; textFormat: Text.PlainText; elide: Text.ElideRight; color: "#8e8e93"; font { family: page.panel.typeface; pixelSize: 10 } }
+                Text { width: parent.width; text: row.modelData.name; textFormat: Text.PlainText; elide: Text.ElideRight; color: page.panel.ink; font { family: page.panel.typeface; pixelSize: Look.type(12); weight: Font.DemiBold } }
+                Text { width: parent.width; text: row.modelData.from + "  →  " + row.modelData.to; textFormat: Text.PlainText; elide: Text.ElideRight; color: "#8e8e93"; font { family: page.panel.typeface; pixelSize: Look.type(10) } }
             }
             Rectangle {
                 visible: row.modelData.aur === true
                 anchors { right: parent.right; rightMargin: 10; verticalCenter: parent.verticalCenter }
                 width: 34; height: 18; radius: 7
-                color: "#333336"
-                Text { anchors.centerIn: parent; text: "AUR"; color: "#a5a5aa"; font { family: page.panel.typeface; pixelSize: 9; weight: Font.Bold } }
+                color: Look.chip
+                Text { anchors.centerIn: parent; text: "AUR"; color: "#a5a5aa"; font { family: page.panel.typeface; pixelSize: Look.type(9); weight: Font.Bold } }
             }
         }
         EmptyState {

@@ -1,4 +1,5 @@
 import QtQuick
+import "."
 
 // A program's picture at the same size and shape as its neighbours, or its initial when it has none.
 Item {
@@ -28,7 +29,7 @@ Item {
             anchors.centerIn: parent
             text: (tile.name || "?").trim().charAt(0).toLocaleUpperCase()
             color: "#ffffff"
-            font { family: "Inter Variable"; pixelSize: Math.max(8, tile.width * 0.48); weight: Font.DemiBold }
+            font { family: Look.family; pixelSize: Math.max(8, tile.width * 0.48); weight: Font.DemiBold }
         }
     }
 }

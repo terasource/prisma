@@ -67,6 +67,7 @@ private Q_SLOTS:
                 // first click on it. Its menus still receive the keyboard through their own popup grab.
                 surface->setKeyboardInteractivity(LayerShellQt::Window::KeyboardInteractivityNone);
             }
+            connect(dock, SIGNAL(placeChanged()), this, SLOT(syncSender()));
             connect(dock, SIGNAL(fullscreenHiddenChanged()), this, SLOT(syncSender()));
             connect(dock, &QWindow::heightChanged, this, [this, dock] { sync(dock); });
             connect(dock, SIGNAL(inputAreaChanged()), this, SLOT(syncSender()));
@@ -86,6 +87,16 @@ private:
     void sync(QQuickWindow *dock) const
     {
         const bool hidden = dock->property("fullscreenHidden").toBool();
+        if (m_native) {
+            const auto place = dock->property("place").toString();
+            LayerShellQt::Window::Anchors edges = LayerShellQt::Window::AnchorBottom;
+            if (place == u"left" || place == u"right")
+                edges |= place == u"left" ? LayerShellQt::Window::AnchorLeft : LayerShellQt::Window::AnchorRight;
+            auto *surface = LayerShellQt::Window::get(dock);
+            surface->setAnchors(edges);
+            // At a corner the space belongs to the lower edge alone.
+            surface->setExclusiveEdge(LayerShellQt::Window::AnchorBottom);
+        }
         if (m_native)
             LayerShellQt::Window::get(dock)->setExclusiveZone(hidden ? 0 : qRound(dock->property("heldHeight").toInt() * m_scale));
         // The glow around the tray must not catch clicks meant for the windows behind it. Qt scales a mask only

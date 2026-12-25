@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import "."
 import "Language.js" as Language
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -94,7 +95,7 @@ ColumnLayout {
                     visible: column.modelData.seconds >= 60
                     text: column.modelData.seconds >= 3600 ? Language.locale().toString(column.modelData.seconds / 3600, "f", 1) : "<1"
                     color: column.today || columnHover.hovered ? day.panel.ink : day.panel.muted
-                    font { family: day.panel.typeface; pixelSize: 10; weight: Font.DemiBold }
+                    font { family: day.panel.typeface; pixelSize: Look.type(10); weight: Font.DemiBold }
                 }
                 Rectangle {
                     id: stick
@@ -109,7 +110,7 @@ ColumnLayout {
                     anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom }
                     text: Language.locale().toString(new Date(column.modelData.date + "T12:00:00"), "ddd")
                     color: column.today ? day.panel.ink : day.panel.muted
-                    font { family: day.panel.typeface; pixelSize: 10 }
+                    font { family: day.panel.typeface; pixelSize: Look.type(10) }
                 }
             }
         }
@@ -145,14 +146,14 @@ ColumnLayout {
                             elide: Text.ElideRight
                             text: tile.modelData.value
                             color: day.panel.ink
-                            font { family: day.panel.typeface; pixelSize: 16; weight: Font.DemiBold }
+                            font { family: day.panel.typeface; pixelSize: Look.type(16); weight: Font.DemiBold }
                         }
                         Text {
                             Layout.fillWidth: true
                             elide: Text.ElideRight
                             text: tile.modelData.label
                             color: day.panel.muted
-                            font { family: day.panel.typeface; pixelSize: 10 }
+                            font { family: day.panel.typeface; pixelSize: Look.type(10) }
                         }
                     }
                 }
@@ -195,18 +196,18 @@ ColumnLayout {
                             textFormat: Text.PlainText
                             text: row.modelData.name || desktop.windowApp?.("", row.modelData.app)?.name || row.modelData.app
                             color: day.panel.ink
-                            font { family: day.panel.typeface; pixelSize: 12; weight: Font.DemiBold }
+                            font { family: day.panel.typeface; pixelSize: Look.type(12); weight: Font.DemiBold }
                         }
                         Text {
                             visible: row.tokens > 0
                             text: day.panel.shortTokens(row.tokens) + " token"
                             color: day.panel.muted
-                            font { family: day.panel.typeface; pixelSize: 10 }
+                            font { family: day.panel.typeface; pixelSize: Look.type(10) }
                         }
                         Text {
                             text: day.panel.durationText(row.modelData.seconds)
                             color: day.panel.ink
-                            font { family: day.panel.typeface; pixelSize: 11 }
+                            font { family: day.panel.typeface; pixelSize: Look.type(11) }
                         }
                     }
                     GlowBar {
@@ -232,7 +233,7 @@ ColumnLayout {
             wrapMode: Text.WordWrap
             text: Language.text("Yalnız proje ve uygulama adı ile süre, bu bilgisayarda, son yedi gün için tutulur.")
             color: day.panel.muted
-            font { family: day.panel.typeface; pixelSize: 10 }
+            font { family: day.panel.typeface; pixelSize: Look.type(10) }
         }
         PanelSwitch {
             objectName: "dayLogSwitch"

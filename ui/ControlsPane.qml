@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import "."
 import "Language.js" as Language
 import "Tones.js" as Tones
 import QtQuick.Controls
@@ -37,10 +38,10 @@ ColumnLayout {
         background: Rectangle {
             radius: 18
             color: tile.active ? Qt.rgba(tile.hue.r * 0.3 + 0.03, tile.hue.g * 0.3 + 0.03, tile.hue.b * 0.3 + 0.03, 1)
-                : tile.down ? "#333336" : tile.hovered ? "#262628" : "#1c1c1e"
+                : tile.down ? Look.chip : tile.hovered ? Look.raised : Look.card
             border.width: tile.visualFocus ? 1.5 : 0
             border.color: "#f2f1ec"
-            Behavior on color { ColorAnimation { duration: 130 } }
+            Behavior on color { ColorAnimation { duration: Look.time(130) } }
         }
         contentItem: Item {
             Rectangle {
@@ -48,7 +49,7 @@ ColumnLayout {
                 x: 9; y: 8
                 width: 26; height: 26
                 radius: 13
-                color: tile.active ? tile.hue : "#333336"
+                color: tile.active ? tile.hue : Look.chip
                 SymbolIcon { anchors.centerIn: parent; width: 15; height: 15; name: tile.glyph; ink: "#ffffff" }
             }
             Column {
@@ -58,14 +59,14 @@ ColumnLayout {
                     text: tile.text
                     elide: Text.ElideRight
                     color: "#f5f5f7"
-                    font { family: controls.panel.typeface; pixelSize: 12; weight: Font.DemiBold }
+                    font { family: controls.panel.typeface; pixelSize: Look.type(12); weight: Font.DemiBold }
                 }
                 Text {
                     width: parent.width
                     text: tile.detail
                     elide: Text.ElideRight
                     color: tile.active ? "#c5c5ca" : "#8e8e93"
-                    font { family: controls.panel.typeface; pixelSize: 11; weight: Font.Medium }
+                    font { family: controls.panel.typeface; pixelSize: Look.type(11); weight: Font.Medium }
                 }
             }
         }
@@ -213,7 +214,7 @@ ColumnLayout {
         text: controls.panel.statusText
         elide: Text.ElideRight
         color: "#ffd0bc"
-        font { family: controls.panel.typeface; pixelSize: 11 }
+        font { family: controls.panel.typeface; pixelSize: Look.type(11) }
     }
     Item { Layout.fillHeight: true }
 }

@@ -1,4 +1,5 @@
 import QtQuick
+import "."
 import "Language.js" as Language
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -98,7 +99,7 @@ ColumnLayout {
                             leftPadding: tabChoice.indicator.width + tabChoice.spacing
                             text: tabChoice.text
                             color: layouts.panel.ink
-                            font.pixelSize: 11
+                            font.pixelSize: Look.type(11)
                             verticalAlignment: Text.AlignVCenter
                             textFormat: Text.PlainText
                             elide: Text.ElideMiddle
@@ -115,7 +116,7 @@ ColumnLayout {
                         textFormat: Text.PlainText
                         text: tabRow.modelData.browser + " · " + (tabRow.modelData.state === "open" ? Language.text("Açık")
                             : tabRow.modelData.state === "unknown" ? Language.text("Kontrol edilemedi") : Language.text("Açık görünmüyor"))
-                        font.pixelSize: 10
+                        font.pixelSize: Look.type(10)
                     }
                 }
             }
@@ -437,7 +438,7 @@ ColumnLayout {
             maximumLength: 48
             selectByMouse: true
             leftPadding: 12
-            font { family: layouts.panel.typeface; pixelSize: 13 }
+            font { family: layouts.panel.typeface; pixelSize: Look.type(13) }
             onAccepted: layouts.saveLayout()
         }
         PanelButton {
@@ -508,15 +509,15 @@ ColumnLayout {
         width: Math.min(420, layouts.width)
         height: Math.min(330, layouts.height)
         modal: true
-        palette.window: "#000000"
+        palette.window: Look.ground
         palette.windowText: layouts.panel.ink
-        palette.base: "#000000"
+        palette.base: Look.ground
         palette.text: layouts.panel.ink
         palette.button: "#323644"
         palette.buttonText: layouts.panel.ink
         background: Rectangle {
             radius: 12
-            color: "#000000"
+            color: Look.ground
             border.color: Qt.alpha(layouts.panel.accent, 0.32)
         }
         title: layouts.showingMappedPreview && layouts.showingPreview ? Language.text("Monitör eşleştirme planı")
@@ -765,7 +766,7 @@ ColumnLayout {
                             text: applyLayout.text + (row.modelData.mode ? " · " + row.modelData.mode : "")
                             elide: Text.ElideRight
                             color: layouts.panel.ink
-                            font { family: layouts.panel.typeface; pixelSize: 13; weight: Font.DemiBold }
+                            font { family: layouts.panel.typeface; pixelSize: Look.type(13); weight: Font.DemiBold }
                         }
                         Text {
                             Layout.fillWidth: true
@@ -773,7 +774,7 @@ ColumnLayout {
                                 + (row.modelData.content ? " · " + row.modelData.content : "")
                             elide: Text.ElideRight
                             color: layouts.panel.muted
-                            font { family: layouts.panel.typeface; pixelSize: 11 }
+                            font { family: layouts.panel.typeface; pixelSize: Look.type(11) }
                         }
                     }
                     Image {
@@ -911,7 +912,7 @@ ColumnLayout {
             wrapMode: Text.WordWrap
             text: layouts.api.available ? Language.text("Pencerelerini yerleştirip ilk profilini kaydet.") : Language.text("Pencere profilleri için KDE Plasma oturumu gerekli.")
             color: layouts.panel.muted
-            font { family: layouts.panel.typeface; pixelSize: 12 }
+            font { family: layouts.panel.typeface; pixelSize: Look.type(12) }
         }
     }
 
@@ -921,6 +922,6 @@ ColumnLayout {
         text: layouts.api.status
         wrapMode: Text.WordWrap
         color: layouts.api.busy ? layouts.panel.accent : layouts.panel.ink
-        font { family: layouts.panel.typeface; pixelSize: 12 }
+        font { family: layouts.panel.typeface; pixelSize: Look.type(12) }
     }
 }

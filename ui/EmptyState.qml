@@ -1,4 +1,5 @@
 import QtQuick
+import "."
 
 // Shown in place of an empty list: what is missing and, when useful, how to fill it.
 Column {
@@ -23,7 +24,7 @@ Column {
         wrapMode: Text.WordWrap
         text: empty.title
         color: "#e9e6e4"
-        font { family: "Inter Variable"; pixelSize: 13; weight: Font.DemiBold }
+        font { family: Look.family; pixelSize: Look.type(13); weight: Font.DemiBold }
     }
     Text {
         width: parent.width
@@ -33,6 +34,6 @@ Column {
         text: empty.hint
         color: "#a19da4"
         lineHeight: 1.15
-        font { family: "Inter Variable"; pixelSize: 11 }
+        font { family: Look.family; pixelSize: Look.type(11) }
     }
 }

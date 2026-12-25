@@ -118,7 +118,7 @@ qt_add_resources(prizma-preview panel
     PREFIX "/panel"
     BASE "ui"
     FILES
-        ui/DeviceStudioPane.qml ui/PhoneShortcuts.qml ui/SitesPane.qml ui/IslandChatPane.qml
+        ui/qmldir ui/Look.qml ui/DeviceStudioPane.qml ui/PhoneShortcuts.qml ui/SitesPane.qml ui/IslandChatPane.qml
         ui/Language.js ui/WorkspaceRules.js ui/WorkspaceRulesPane.qml ui/Main.qml ui/PanelWidgetSurface.qml ui/RailWidget.qml ui/CompactCheckBox.qml ui/PanelComboBox.qml ui/PanelToolTip.qml ui/Halo.qml ui/PanelCard.qml ui/GlowBar.qml ui/PanelSlider.qml ui/PanelTextField.qml ui/PanelSwitch.qml ui/PanelMenu.qml ui/PanelMenuItem.qml ui/IconBadge.qml ui/EmptyState.qml ui/WaveBars.qml ui/ApprovalPane.qml ui/ClipboardPane.qml ui/DayPane.qml ui/AppIcon.qml ui/ListFade.qml ui/MixerPane.qml ui/BatteryPane.qml ui/NotesPane.qml ui/RecordPane.qml ui/DownloadsPane.qml ui/Reminders.js ui/AppBadge.qml ui/QuickAnswers.js
         ui/assets/brands/youtube.svg ui/assets/brands/youtubemusic.svg ui/assets/brands/twitch.svg ui/assets/brands/soundcloud.svg ui/assets/brands/netflix.svg ui/BottomDock.qml ui/GlassSurface.qml ui/GlassShadow.qml ui/GlassTrialSwatch.qml
         ui/assets/live-aurora.jpg ui/assets/live-waves.jpg ui/assets/live-stars.jpg ui/assets/live-silk.jpg ui/assets/glass-sample.png ui/assets/glass-sample-blur.png ui/PanelButton.qml ui/PrismMark.qml ui/SectionHeading.qml

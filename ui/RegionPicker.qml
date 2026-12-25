@@ -1,4 +1,5 @@
 import QtQuick
+import "."
 import QtQuick.Window
 import "Language.js" as Language
 
@@ -33,14 +34,14 @@ Window {
         visible: !picker.framing && !hand.pressed
         anchors { horizontalCenter: parent.horizontalCenter; top: parent.top; topMargin: 70 }
         width: hint.implicitWidth + 32; height: 38; radius: 19
-        color: "#000000"
-        border { width: 1; color: "#333336" }
+        color: Look.ground
+        border { width: 1; color: Look.chip }
         Text {
             id: hint
             anchors.centerIn: parent
             text: Language.text("GIF olacak alanı çiz, vazgeçmek için Esc")
             color: "#f5f5f7"
-            font { family: "Inter Variable"; pixelSize: 13; weight: Font.DemiBold }
+            font { family: Look.family; pixelSize: Look.type(13); weight: Font.DemiBold }
         }
     }
     Text {
@@ -48,7 +49,7 @@ Window {
         x: picker.area.x; y: Math.max(4, picker.area.y - 26)
         text: Math.round(picker.area.width * Screen.devicePixelRatio) + " × " + Math.round(picker.area.height * Screen.devicePixelRatio)
         color: "#f5f5f7"
-        font { family: "Inter Variable"; pixelSize: 12; weight: Font.DemiBold }
+        font { family: Look.family; pixelSize: Look.type(12); weight: Font.DemiBold }
     }
     MouseArea {
         id: hand

@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import "."
 import "Language.js" as Language
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -49,12 +50,12 @@ ColumnLayout {
                     textFormat: Text.PlainText
                     elide: Text.ElideRight
                     color: mixer.panel.ink
-                    font { family: mixer.panel.typeface; pixelSize: 12; weight: Font.DemiBold }
+                    font { family: mixer.panel.typeface; pixelSize: Look.type(12); weight: Font.DemiBold }
                 }
                 Text {
                     text: level.silent ? Language.text("Sessiz") : Math.round(slider.pressed ? slider.value : level.reading) + "%"
                     color: mixer.panel.muted
-                    font { family: mixer.panel.typeface; pixelSize: 11 }
+                    font { family: mixer.panel.typeface; pixelSize: Look.type(11) }
                 }
             }
             PanelSlider {

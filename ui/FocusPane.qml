@@ -1,4 +1,5 @@
 import QtQuick
+import "."
 import "Language.js" as Language
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -15,13 +16,13 @@ ColumnLayout {
             Layout.fillWidth: true
             text: activity.panel?.focusProjectName ? Language.text("Odak · %1").arg(activity.panel.focusProjectName) : Language.text("Odak sayacı")
             color: activity.panel.muted
-            font { family: activity.panel.typeface; pixelSize: 11; weight: Font.DemiBold }
+            font { family: activity.panel.typeface; pixelSize: Look.type(11); weight: Font.DemiBold }
         }
         Text {
             visible: activity.panel.timerFinished
             text: Language.text("Süre doldu")
             color: activity.panel.accent
-            font { family: activity.panel.typeface; pixelSize: 11; weight: Font.DemiBold }
+            font { family: activity.panel.typeface; pixelSize: Look.type(11); weight: Font.DemiBold }
         }
     }
     RowLayout {
@@ -76,7 +77,7 @@ ColumnLayout {
                     Layout.fillWidth: true
                     text: activity.panel.timerText
                     color: activity.panel.ink
-                    font { family: activity.panel.typeface; pixelSize: 33; weight: Font.DemiBold; letterSpacing: -1.7 }
+                    font { family: activity.panel.typeface; pixelSize: Look.type(33); weight: Font.DemiBold; letterSpacing: -1.7 }
                     Accessible.name: activity.panel.timerFinished ? Language.text("Odak süresi doldu") : Language.text("Kalan süre ") + text
                 }
                 PanelButton {
@@ -126,7 +127,7 @@ ColumnLayout {
                             color: activity.panel.ink
                             horizontalAlignment: Text.AlignHCenter
                             verticalAlignment: Text.AlignVCenter
-                            font { family: activity.panel.typeface; pixelSize: 12; weight: Font.Medium }
+                            font { family: activity.panel.typeface; pixelSize: Look.type(12); weight: Font.Medium }
                         }
                     }
                 }

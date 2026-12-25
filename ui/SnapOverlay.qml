@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import "."
 import QtQuick.Window
 
 // Layouts to drop a dragged window on. KWin moves the window; nothing here takes the pointer.
@@ -22,10 +23,10 @@ Window {
         radius: 18
         color: "#33f0efea"
         border { width: 1.5; color: "#b3f0efea" }
-        Behavior on x { enabled: overlay.snap.zone >= 0; NumberAnimation { duration: 130; easing.type: Easing.OutCubic } }
-        Behavior on y { enabled: overlay.snap.zone >= 0; NumberAnimation { duration: 130; easing.type: Easing.OutCubic } }
-        Behavior on width { enabled: overlay.snap.zone >= 0; NumberAnimation { duration: 130; easing.type: Easing.OutCubic } }
-        Behavior on height { enabled: overlay.snap.zone >= 0; NumberAnimation { duration: 130; easing.type: Easing.OutCubic } }
+        Behavior on x { enabled: overlay.snap.zone >= 0; NumberAnimation { duration: Look.time(130); easing.type: Easing.OutCubic } }
+        Behavior on y { enabled: overlay.snap.zone >= 0; NumberAnimation { duration: Look.time(130); easing.type: Easing.OutCubic } }
+        Behavior on width { enabled: overlay.snap.zone >= 0; NumberAnimation { duration: Look.time(130); easing.type: Easing.OutCubic } }
+        Behavior on height { enabled: overlay.snap.zone >= 0; NumberAnimation { duration: Look.time(130); easing.type: Easing.OutCubic } }
     }
     Rectangle {
         id: card
@@ -35,13 +36,13 @@ Window {
         y: box.y
         width: box.width; height: box.height
         radius: 26
-        color: "#000000"
-        border { width: 1; color: "#333336" }
+        color: Look.ground
+        border { width: 1; color: Look.chip }
         transform: Translate { id: shift }
         ParallelAnimation {
             id: arriving
-            NumberAnimation { target: shift; property: "y"; from: -26; to: 0; duration: 220; easing.type: Easing.OutCubic }
-            NumberAnimation { target: card; property: "opacity"; from: 0; to: 1; duration: 150 }
+            NumberAnimation { target: shift; property: "y"; from: -26; to: 0; duration: Look.time(220); easing.type: Easing.OutCubic }
+            NumberAnimation { target: card; property: "opacity"; from: 0; to: 1; duration: Look.time(150) }
         }
         Repeater {
             model: overlay.snap.zones
@@ -52,8 +53,8 @@ Window {
                 x: modelData.x; y: modelData.y
                 width: modelData.width; height: modelData.height
                 radius: 8
-                color: aimed ? "#f0efea" : "#333336"
-                Behavior on color { ColorAnimation { duration: 90 } }
+                color: aimed ? "#f0efea" : Look.chip
+                Behavior on color { ColorAnimation { duration: Look.time(90) } }
             }
         }
     }

@@ -316,6 +316,8 @@ int main(int argc, char *argv[])
         check(ScreenRecorder::arguments("DP-1", true, true, "/v/a.mp4") == QStringList({"-w", "DP-1", "-f", "60", "-a", "default_output|default_input", "-o", "/v/a.mp4"})
               && !ScreenRecorder::arguments("DP-1", false, false, "/v/a.mp4").contains("-a"), "recording sources");
         check(ScreenRecorder::memoryArguments("DP-1", false, false, 30, "/v") == QStringList({"-w", "DP-1", "-f", "60", "-c", "mp4", "-r", "30", "-o", "/v"}), "the last moments");
+        const auto tuned = ScreenRecorder::arguments("DP-1", false, false, "/v/a.mp4", 120, "ultra");
+        check(tuned.contains("120") && tuned.indexOf("ultra") == tuned.indexOf("-q") + 1, "frames and quality can be chosen");
         QDir(folder.path()).mkpath("a");
         QDir(folder.path()).mkpath("b");
         for (const auto *name : {"a/eng.traineddata", "b/eng.traineddata", "b/tur.traineddata"}) {
@@ -336,6 +338,7 @@ int main(int argc, char *argv[])
             const QRectF place(zone.value("x").toDouble(), zone.value("y").toDouble(), zone.value("width").toDouble(), zone.value("height").toDouble());
             inside = inside && QRectF(0, 0, box.width(), box.height()).contains(place) && place.width() > 20;
         }
+        check(SnapZones::zones({0, 4}).size() == 8 && SnapZones::box({0, 4}).width() < box.width(), "layouts can be left out");
         check(inside, "every layout zone lies within its box");
         check(GifRecorder::desktopArea({10, 20, 101, 51.5}, {1920, 0}, 1.5) == QRect(1935, 30, 150, 76), "areas in whole pixels with even sides");
         check(GifRecorder::recordArguments({1935, 30, 150, 76}, "/a.mp4").contains("150x76+1935+30"), "the area for the recorder");

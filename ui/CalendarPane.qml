@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import "."
 import "Language.js" as Language
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -7,7 +8,7 @@ import QtQuick.Layouts
 ColumnLayout {
     id: calendar
     required property var panel
-    palette.window: "#000000"
+    palette.window: Look.ground
     palette.base: "#0e0e10"
     palette.button: "#303035"
     palette.text: "#efedf1"
@@ -58,7 +59,7 @@ ColumnLayout {
 
     component Field: PanelTextField {
         Layout.preferredHeight: 34
-        font.pixelSize: 13
+        font.pixelSize: Look.type(13)
     }
 
     RowLayout {
@@ -78,7 +79,7 @@ ColumnLayout {
             Layout.fillWidth: true
             text: Language.locale().toString(new Date(calendar.panel.calendarYear, calendar.panel.calendarMonth, 1), "MMMM yyyy")
             color: calendar.panel.ink
-            font { family: calendar.panel.typeface; pixelSize: 15; weight: Font.DemiBold }
+            font { family: calendar.panel.typeface; pixelSize: Look.type(15); weight: Font.DemiBold }
         }
         PanelButton {
             Layout.preferredHeight: 30; Layout.preferredWidth: 32
@@ -109,7 +110,7 @@ ColumnLayout {
                 text: modelData
                 color: calendar.panel.muted
                 horizontalAlignment: Text.AlignHCenter
-                font { family: calendar.panel.typeface; pixelSize: 11; weight: Font.Medium }
+                font { family: calendar.panel.typeface; pixelSize: Look.type(11); weight: Font.Medium }
             }
         }
         Repeater {
@@ -152,7 +153,7 @@ ColumnLayout {
                     verticalAlignment: Text.AlignVCenter
                     text: cell.text
                     color: cell.today ? "#171322" : calendar.panel.ink
-                    font { family: calendar.panel.typeface; pixelSize: 12; weight: cell.today ? Font.Bold : Font.Medium }
+                    font { family: calendar.panel.typeface; pixelSize: Look.type(12); weight: cell.today ? Font.Bold : Font.Medium }
                 }
                 onClicked: {
                     calendar.selectedDay = day
@@ -235,7 +236,7 @@ ColumnLayout {
                 visible: calendar.page === "day"
                 text: entry.modelData.time ?? ""
                 color: calendar.panel.accent
-                font { family: calendar.panel.typeface; pixelSize: 12 }
+                font { family: calendar.panel.typeface; pixelSize: Look.type(12) }
             }
             Text {
                 Layout.fillWidth: true
@@ -243,7 +244,7 @@ ColumnLayout {
                 textFormat: Text.PlainText
                 elide: Text.ElideRight
                 color: entry.modelData.completed ? calendar.panel.muted : calendar.panel.ink
-                font { family: calendar.panel.typeface; pixelSize: 13; strikeout: entry.modelData.completed ?? false }
+                font { family: calendar.panel.typeface; pixelSize: Look.type(13); strikeout: entry.modelData.completed ?? false }
             }
             PanelButton {
                 objectName: "plannerJoin"

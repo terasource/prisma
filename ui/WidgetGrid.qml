@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import "."
 import QtQuick.Shapes
 import "Language.js" as Language
 import QtQuick.Controls
@@ -21,12 +22,12 @@ Item {
         padding: 0
         hoverEnabled: true
         HoverHandler { cursorShape: Qt.PointingHandCursor }
-        background: Rectangle { radius: 18; color: card.hovered ? "#232325" : "#1c1c1e"; border.width: card.visualFocus ? 1.5 : 0; border.color: "#f2f1ec" }
+        background: Rectangle { radius: 18; color: card.hovered ? "#232325" : Look.card; border.width: card.visualFocus ? 1.5 : 0; border.color: "#f2f1ec" }
     }
     component Label: Text {
         color: "#f5f5f7"
         elide: Text.ElideRight
-        font { family: grid.panel.typeface; pixelSize: 12; weight: Font.DemiBold }
+        font { family: grid.panel.typeface; pixelSize: Look.type(12); weight: Font.DemiBold }
     }
 
     Card {
@@ -37,16 +38,16 @@ Item {
             readonly property var today: grid.panel.clock
             readonly property int weekday: (today.getDay() + 6) % 7
             id: dates
-            Label { id: dayNumber; x: 14; y: 8; text: dates.today.getDate(); font.pixelSize: 27; font.weight: Font.Bold }
+            Label { id: dayNumber; x: 14; y: 8; text: dates.today.getDate(); font.pixelSize: Look.type(27); font.weight: Font.Bold }
             Column {
                 anchors { left: dayNumber.right; leftMargin: 8; verticalCenter: dayNumber.verticalCenter }
-                Label { text: Language.locale().toString(dates.today, "ddd").toLocaleUpperCase(); font.pixelSize: 11; font.weight: Font.Bold; color: "#ff6961" }
-                Label { text: Language.locale().toString(dates.today, "MMM").toLocaleUpperCase(); font.pixelSize: 11; color: "#8e8e93" }
+                Label { text: Language.locale().toString(dates.today, "ddd").toLocaleUpperCase(); font.pixelSize: Look.type(11); font.weight: Font.Bold; color: "#ff6961" }
+                Label { text: Language.locale().toString(dates.today, "MMM").toLocaleUpperCase(); font.pixelSize: Look.type(11); color: "#8e8e93" }
             }
             Label {
                 anchors { right: parent.right; rightMargin: 14; top: parent.top; topMargin: 14 }
                 color: "#8e8e93"
-                font.pixelSize: 11
+                font.pixelSize: Look.type(11)
                 text: {
                     const day = new Date(dates.today)
                     day.setHours(0, 0, 0, 0)
@@ -71,8 +72,8 @@ Item {
                         Column {
                             anchors.centerIn: parent
                             spacing: 2
-                            Label { anchors.horizontalCenter: parent.horizontalCenter; text: Language.locale().toString(column.day, "ddd").charAt(0); font.pixelSize: 10; color: column.now ? "#ffffff" : "#77777c" }
-                            Label { anchors.horizontalCenter: parent.horizontalCenter; text: column.day.getDate(); font.pixelSize: 11; color: column.index > 4 && !column.now ? "#8e8e93" : "#ffffff" }
+                            Label { anchors.horizontalCenter: parent.horizontalCenter; text: Language.locale().toString(column.day, "ddd").charAt(0); font.pixelSize: Look.type(10); color: column.now ? "#ffffff" : "#77777c" }
+                            Label { anchors.horizontalCenter: parent.horizontalCenter; text: column.day.getDate(); font.pixelSize: Look.type(11); color: column.index > 4 && !column.now ? "#8e8e93" : "#ffffff" }
                         }
                     }
                 }
@@ -101,18 +102,18 @@ Item {
                     strokeWidth: 5; strokeColor: grid.panel.timerRunning ? "#ff9f0a" : "#66ff9f0a"; fillColor: "transparent"; capStyle: ShapePath.RoundCap
                     PathAngleArc { centerX: 35; centerY: 35; radiusX: 31; radiusY: 31; startAngle: -90; sweepAngle: Math.max(0.1, 360 * Math.min(1, ring.share)) }
                 }
-                Label { anchors.centerIn: parent; text: grid.panel.timerText; font.pixelSize: 13; font.weight: Font.Bold; font.features: ({ "tnum": 1 }) }
+                Label { anchors.centerIn: parent; text: grid.panel.timerText; font.pixelSize: Look.type(13); font.weight: Font.Bold; font.features: ({ "tnum": 1 }) }
             }
             Column {
                 anchors { left: ring.right; leftMargin: 13; right: parent.right; rightMargin: 8; top: parent.top; topMargin: 13 }
                 spacing: 1
-                Label { width: parent.width; text: Language.text("Odak"); font.pixelSize: 13 }
+                Label { width: parent.width; text: Language.text("Odak"); font.pixelSize: Look.type(13) }
                 Label { width: parent.width; text: grid.panel.timerMinutes + Language.text(" dk"); color: "#8e8e93" }
             }
             Row {
                 anchors { left: ring.right; leftMargin: 11; bottom: parent.bottom; bottomMargin: 13 }
                 spacing: 6
-                component Round: PanelButton { width: 29; height: 29; iconOnly: true; quiet: false; iconSize: 14; ground: "#333336" }
+                component Round: PanelButton { width: 29; height: 29; iconOnly: true; quiet: false; iconSize: 14; ground: Look.chip }
                 Round {
                     objectName: "widgetTimerToggle"
                     text: grid.panel.timerRunning ? Language.text("Duraklat") : Language.text("Başlat")
@@ -145,7 +146,7 @@ Item {
         }
         onClicked: grid.cityWanted()
         contentItem: Item {
-            Label { x: 14; y: 10; text: grid.weather.temperature !== undefined ? grid.weather.temperature + "°" : "—"; font.pixelSize: 26; font.weight: Font.Bold }
+            Label { x: 14; y: 10; text: grid.weather.temperature !== undefined ? grid.weather.temperature + "°" : "—"; font.pixelSize: Look.type(26); font.weight: Font.Bold }
             WeatherArt { anchors { right: parent.right; rightMargin: 12; top: parent.top; topMargin: 9 } width: 40; height: 40; condition: grid.weather.condition ?? ""; night: grid.night }
             Rectangle { anchors { left: parent.left; right: parent.right; bottom: parent.bottom; leftMargin: 14; rightMargin: 14; bottomMargin: 34 } height: 1; color: "#33ffffff" }
             Label {
@@ -158,7 +159,7 @@ Item {
                 anchors { right: parent.right; rightMargin: 14; bottom: parent.bottom; bottomMargin: 11 }
                 visible: grid.weather.high !== undefined
                 text: grid.weather.high === undefined ? "" : "↑" + grid.weather.high + "°  ↓" + grid.weather.low + "°"
-                font.pixelSize: 11
+                font.pixelSize: Look.type(11)
             }
         }
     }
@@ -188,7 +189,7 @@ Item {
                         readonly property int value: load.m[modelData.key] ?? -1
                         width: parent.width
                         height: 18
-                        Label { anchors.verticalCenter: parent.verticalCenter; text: line.modelData.name; font.pixelSize: 11; color: "#a5a5aa" }
+                        Label { anchors.verticalCenter: parent.verticalCenter; text: line.modelData.name; font.pixelSize: Look.type(11); color: "#a5a5aa" }
                         Shape {
                             x: 36
                             width: parent.width - 36 - 76
@@ -207,12 +208,12 @@ Item {
                                 }
                             }
                         }
-                        Label { anchors { right: heat.left; verticalCenter: parent.verticalCenter } text: line.value >= 0 ? line.value + "%" : "—"; font.pixelSize: 11; font.features: ({ "tnum": 1 }) }
-                        Label { id: heat; anchors { right: parent.right; verticalCenter: parent.verticalCenter } width: 32; horizontalAlignment: Text.AlignRight; text: line.modelData.heat >= 0 ? Math.round(line.modelData.heat) + "°" : ""; font.pixelSize: 11; font.features: ({ "tnum": 1 }) }
+                        Label { anchors { right: heat.left; verticalCenter: parent.verticalCenter } text: line.value >= 0 ? line.value + "%" : "—"; font.pixelSize: Look.type(11); font.features: ({ "tnum": 1 }) }
+                        Label { id: heat; anchors { right: parent.right; verticalCenter: parent.verticalCenter } width: 32; horizontalAlignment: Text.AlignRight; text: line.modelData.heat >= 0 ? Math.round(line.modelData.heat) + "°" : ""; font.pixelSize: Look.type(11); font.features: ({ "tnum": 1 }) }
                     }
                 }
             }
-            component Speed: Label { color: "#a5a5aa"; font.pixelSize: 10; font.features: ({ "tnum": 1 }) }
+            component Speed: Label { color: "#a5a5aa"; font.pixelSize: Look.type(10); font.features: ({ "tnum": 1 }) }
             Speed { anchors { left: parent.left; leftMargin: 13; bottom: parent.bottom; bottomMargin: 8 } text: "↓ " + Language.locale().formattedDataSize(Math.max(0, load.m.rxBytesPerSecond ?? 0), 0) + "/s" }
             Speed { anchors { right: parent.right; rightMargin: 13; bottom: parent.bottom; bottomMargin: 8 } text: "↑ " + Language.locale().formattedDataSize(Math.max(0, load.m.txBytesPerSecond ?? 0), 0) + "/s" }
         }
@@ -228,7 +229,7 @@ Item {
         Accessible.name: Language.text("Bildirimler")
         HoverHandler { cursorShape: Qt.PointingHandCursor }
         onClicked: { grid.panel.sessionHistory = true; grid.panel.toggle("sessions", true) }
-        background: Rectangle { radius: 22; color: bell.hovered ? "#3a3a3d" : "#2c2c2e"; border.width: 4; border.color: "#000000" }
+        background: Rectangle { radius: 22; color: bell.hovered ? Look.pressed : Look.raised; border.width: 4; border.color: Look.ground }
         contentItem: Item { SymbolIcon { anchors.centerIn: parent; width: 17; height: 17; name: "bell"; ink: "#ff6961" } }
     }
 }

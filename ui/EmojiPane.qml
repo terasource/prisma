@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import "."
 import "Language.js" as Language
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -52,8 +53,8 @@ ColumnLayout {
                 Accessible.name: modelData[2]
                 HoverHandler { cursorShape: Qt.PointingHandCursor }
                 onClicked: { filter.clear(); page.group = modelData[0]; filter.forceActiveFocus() }
-                background: Rectangle { radius: 11; color: tab.current ? "#333336" : tab.hovered ? "#1c1c1e" : "transparent" }
-                contentItem: Text { text: tab.modelData[1]; opacity: tab.enabled ? tab.current ? 1 : 0.7 : 0.25; color: "#ffffff"; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter; font.pixelSize: 16 }
+                background: Rectangle { radius: 11; color: tab.current ? Look.chip : tab.hovered ? Look.card : "transparent" }
+                contentItem: Text { text: tab.modelData[1]; opacity: tab.enabled ? tab.current ? 1 : 0.7 : 0.25; color: "#ffffff"; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter; font.pixelSize: Look.type(16) }
             }
         }
     }
@@ -79,7 +80,7 @@ ColumnLayout {
             height: grid.cellHeight
             Accessible.name: modelData.name
             Accessible.role: Accessible.Button
-            Rectangle { anchors { fill: parent; margins: 2 } radius: 12; color: cell.GridView.isCurrentItem ? "#333336" : "transparent" }
+            Rectangle { anchors { fill: parent; margins: 2 } radius: 12; color: cell.GridView.isCurrentItem ? Look.chip : "transparent" }
             Text {
                 anchors.centerIn: parent
                 width: Math.min(implicitWidth, parent.width - 6)
@@ -110,6 +111,6 @@ ColumnLayout {
         textFormat: Text.PlainText
         elide: Text.ElideRight
         color: "#8e8e93"
-        font { family: page.panel.typeface; pixelSize: 11; weight: Font.Medium }
+        font { family: page.panel.typeface; pixelSize: Look.type(11); weight: Font.Medium }
     }
 }

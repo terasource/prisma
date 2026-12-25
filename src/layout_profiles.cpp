@@ -111,6 +111,13 @@ constexpr auto projectObserver = R"JS(
                 if (frame.x < centre + reach && frame.x + frame.width > centre - reach
                     && frame.y < area.y + area.height && frame.y + frame.height > area.y + area.height - 60)
                     below.add(String(output.name));
+                // It can also stand at one of the ends.
+                if (frame.y < area.y + area.height && frame.y + frame.height > area.y + area.height - 60) {
+                    if (frame.x < area.x + 2 * reach && frame.x + frame.width > area.x)
+                        below.add(String(output.name) + ":left");
+                    if (frame.x < area.x + area.width && frame.x + frame.width > area.x + area.width - 2 * reach)
+                        below.add(String(output.name) + ":right");
+                }
             }
         }
         // A game left with Alt+Tab usually stays full screen underneath, so it counts only while it has the focus.

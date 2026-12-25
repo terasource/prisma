@@ -1,4 +1,5 @@
 import QtQuick
+import "."
 import "Language.js" as Language
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -54,8 +55,9 @@ PanelWidgetSurface {
     readonly property real contentWidth: showsPrompt
         ? (panel.narrow ? 218 : panel.width < 880 ? 248 : 288) + (otherActive > 0 ? 28 : 0)
         : (showsCapture ? 229 : showsJob ? 236 : showsMusic ? (panel.width < 1000 ? 158 : panel.lyricsInIsland && panel.lyricsTimed ? 340 : 256) : showsMicrophone ? 180 : panel.mediaPlaying && !panel.timerRunning ? (panel.narrow ? 106 : 146)
-            : panel.timerRunning || panel.timerFinished ? 108 : 98) + (historyButton.visible ? 29 : 0)
+            : panel.timerRunning || panel.timerFinished ? 108 : Math.max(98, quietWidth.advanceWidth + 58)) + (historyButton.visible ? 29 : 0)
 
+    TextMetrics { id: quietWidth; text: island.panel.quietText ?? ""; font { family: Look.family; pixelSize: Look.type(12); weight: Font.DemiBold } }
     property bool expanded: false
     property real expandedWidth: compactWidth
     property real expandedHeight: compactHeight
@@ -98,10 +100,10 @@ PanelWidgetSurface {
         || historyButton.hovered || historyButton.activeFocus
         || panel.mode === "activity" || panel.mode === "sessions" ? 1 : 0
 
-    Behavior on width { NumberAnimation { duration: island.panel.motionDisabled ? 0 : 225; easing.type: Easing.InOutCubic } }
-    Behavior on height { NumberAnimation { duration: island.panel.motionDisabled ? 0 : 225; easing.type: Easing.InOutCubic } }
-    Behavior on radius { NumberAnimation { duration: island.panel.motionDisabled ? 0 : 225; easing.type: Easing.InOutCubic } }
-    Behavior on signalColor { ColorAnimation { duration: island.panel.motionDisabled ? 0 : 180 } }
+    Behavior on width { NumberAnimation { duration: island.panel.motionDisabled ? 0 : Look.time(225); easing.type: Easing.InOutCubic } }
+    Behavior on height { NumberAnimation { duration: island.panel.motionDisabled ? 0 : Look.time(225); easing.type: Easing.InOutCubic } }
+    Behavior on radius { NumberAnimation { duration: island.panel.motionDisabled ? 0 : Look.time(225); easing.type: Easing.InOutCubic } }
+    Behavior on signalColor { ColorAnimation { duration: island.panel.motionDisabled ? 0 : Look.time(180) } }
 
     function activate() {
         if (panel.flashed?.target === "reminder") {
@@ -199,7 +201,7 @@ PanelWidgetSurface {
         visible: opacity > 0
         enabled: island.banded
         opacity: island.banded ? 1 : 0
-        Behavior on opacity { NumberAnimation { duration: island.panel.motionDisabled ? 0 : 150 } }
+        Behavior on opacity { NumberAnimation { duration: island.panel.motionDisabled ? 0 : Look.time(150) } }
     }
 
     Item {
@@ -207,7 +209,7 @@ PanelWidgetSurface {
         visible: !island.strip && opacity > 0
         opacity: island.headed ? 1 : 0
         enabled: island.headed
-        Behavior on opacity { NumberAnimation { duration: island.panel.motionDisabled ? 0 : 120 } }
+        Behavior on opacity { NumberAnimation { duration: island.panel.motionDisabled ? 0 : Look.time(120) } }
         anchors.top: parent.top
         anchors.horizontalCenter: parent.horizontalCenter
         width: island.compactWidth
@@ -219,7 +221,7 @@ PanelWidgetSurface {
             anchors.rightMargin: (focusButton.visible ? 32 : historyButton.visible ? 28 : 0) + (micButton.visible ? 27 : 0) + (recordButton.visible ? recordButton.width + 4 : 0)
             // A message that leads somewhere stays clickable.
             opacity: island.flashed ? 0 : 1
-            Behavior on opacity { NumberAnimation { duration: 110 } }
+            Behavior on opacity { NumberAnimation { duration: Look.time(110) } }
             Accessible.name: island.showsPrompt ? Language.text("Oturumlar · ") + island.prompt.source + " · " + island.stateText
                 : island.showsCapture ? Language.text("Ekran görüntüsünü aç") : island.showsMicrophone ? Language.text("Mikrofon · ") + island.microphoneApps.join(", ") : Language.text("Odak ve medya")
             padding: 0
@@ -233,7 +235,7 @@ PanelWidgetSurface {
                 RowLayout {
                     opacity: island.showsPrompt || island.showsMusic ? 0 : 1
                     visible: opacity > 0
-                    Behavior on opacity { NumberAnimation { duration: 120 } }
+                    Behavior on opacity { NumberAnimation { duration: Look.time(120) } }
                     anchors.fill: parent
                     anchors.leftMargin: 9
                     anchors.rightMargin: 9
@@ -283,7 +285,7 @@ PanelWidgetSurface {
                         color: island.panel.ink
                         elide: Text.ElideRight
                         maximumLineCount: 1
-                        font { family: island.panel.typeface; pixelSize: 12; weight: Font.DemiBold }
+                        font { family: island.panel.typeface; pixelSize: Look.type(12); weight: Font.DemiBold }
                     }
 
                     SymbolIcon {
@@ -292,7 +294,7 @@ PanelWidgetSurface {
                         name: island.showsCapture ? "check" : "down"
                         opacity: island.showsCapture || primary.hovered || island.expanded ? 0.75 : 0
                         rotation: island.expanded ? 180 : 0
-                        Behavior on rotation { NumberAnimation { duration: 230; easing.type: Easing.InOutCubic } }
+                        Behavior on rotation { NumberAnimation { duration: Look.time(230); easing.type: Easing.InOutCubic } }
                     }
                 }
 
@@ -300,7 +302,7 @@ PanelWidgetSurface {
                     objectName: "islandMusic"
                     opacity: island.showsMusic ? 1 : 0
                     visible: opacity > 0
-                    Behavior on opacity { NumberAnimation { duration: 150 } }
+                    Behavior on opacity { NumberAnimation { duration: Look.time(150) } }
                     anchors.fill: parent
                     anchors.bottomMargin: island.showsSeek ? 9 : 0
                     anchors.leftMargin: 6
@@ -339,7 +341,7 @@ PanelWidgetSurface {
                             elide: Text.ElideRight
                             maximumLineCount: 1
                             color: island.panel.ink
-                            font { family: island.panel.typeface; pixelSize: 11; weight: Font.DemiBold }
+                            font { family: island.panel.typeface; pixelSize: Look.type(11); weight: Font.DemiBold }
                         }
                         Text {
                             Layout.fillWidth: true
@@ -350,7 +352,7 @@ PanelWidgetSurface {
                             elide: Text.ElideRight
                             maximumLineCount: 1
                             color: island.panel.muted
-                            font { family: island.panel.typeface; pixelSize: 9 }
+                            font { family: island.panel.typeface; pixelSize: Look.type(9) }
                         }
                     }
                     WaveBars {
@@ -364,7 +366,7 @@ PanelWidgetSurface {
                 RowLayout {
                     opacity: island.showsPrompt ? 1 : 0
                     visible: opacity > 0
-                    Behavior on opacity { NumberAnimation { duration: 165 } }
+                    Behavior on opacity { NumberAnimation { duration: Look.time(165) } }
                     anchors.fill: parent
                     anchors.leftMargin: 8
                     anchors.rightMargin: 5
@@ -399,7 +401,7 @@ PanelWidgetSurface {
                                 elide: Text.ElideRight
                                 maximumLineCount: 1
                                 color: island.panel.ink
-                                font { family: island.panel.typeface; pixelSize: 11; weight: Font.DemiBold }
+                                font { family: island.panel.typeface; pixelSize: Look.type(11); weight: Font.DemiBold }
                             }
                             Rectangle {
                                 visible: project.visible
@@ -418,7 +420,7 @@ PanelWidgetSurface {
                                 elide: Text.ElideRight
                                 maximumLineCount: 1
                                 color: "#bdbbc8"
-                                font { family: island.panel.typeface; pixelSize: 10 }
+                                font { family: island.panel.typeface; pixelSize: Look.type(10) }
                             }
                         }
 
@@ -458,7 +460,7 @@ PanelWidgetSurface {
                                 color: island.signalColor
                                 elide: Text.ElideRight
                                 maximumLineCount: 1
-                                font { family: island.panel.typeface; pixelSize: 10; weight: Font.Medium }
+                                font { family: island.panel.typeface; pixelSize: Look.type(10); weight: Font.Medium }
                             }
                         }
                     }
@@ -479,7 +481,7 @@ PanelWidgetSurface {
                                 Layout.alignment: Qt.AlignHCenter
                                 text: island.prompt ? island.panel.promptElapsed(island.prompt) : ""
                                 color: island.panel.ink
-                                font { family: "monospace"; pixelSize: 11; weight: Font.Medium }
+                                font { family: "monospace"; pixelSize: Look.type(11); weight: Font.Medium }
                             }
                             ProgressBar {
                                 id: progress
@@ -498,7 +500,7 @@ PanelWidgetSurface {
                                         height: parent.height
                                         radius: height / 2
                                         color: island.signalColor
-                                        Behavior on width { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+                                        Behavior on width { NumberAnimation { duration: Look.time(180); easing.type: Easing.OutCubic } }
                                     }
                                 }
                             }
@@ -540,7 +542,7 @@ PanelWidgetSurface {
                 color: focusButton.down ? Qt.alpha(island.panel.accent, 0.26)
                     : focusButton.hovered || focusButton.selected ? Qt.alpha(island.panel.accent, 0.13) : "#0cecedff"
                 border.color: focusButton.activeFocus ? island.panel.accent : "#20ecedff"
-                Behavior on color { ColorAnimation { duration: 150 } }
+                Behavior on color { ColorAnimation { duration: Look.time(150) } }
             }
         }
 
@@ -575,7 +577,7 @@ PanelWidgetSurface {
                     anchors { right: parent.right; rightMargin: 8; verticalCenter: parent.verticalCenter }
                     text: island.panel.recordTime
                     color: "#ffffff"
-                    font { family: island.panel.typeface; pixelSize: 11; weight: Font.DemiBold; features: ({ "tnum": 1 }) }
+                    font { family: island.panel.typeface; pixelSize: Look.type(11); weight: Font.DemiBold; features: ({ "tnum": 1 }) }
                 }
             }
             PanelToolTip { parent: recordButton; text: Language.text("Durdur ve kaydet"); visible: recordButton.hovered && !recordButton.down }
@@ -610,7 +612,7 @@ PanelWidgetSurface {
             spacing: 9
             visible: opacity > 0
             opacity: island.flashed && !island.showsTrackCard ? 1 : 0
-            Behavior on opacity { NumberAnimation { duration: 130 } }
+            Behavior on opacity { NumberAnimation { duration: Look.time(130) } }
             // Keep the last message while it fades.
             property var shown: ({ symbol: "spark", text: "", value: -1, tone: "" })
             Connections {
@@ -636,7 +638,7 @@ PanelWidgetSurface {
                 elide: Text.ElideRight
                 maximumLineCount: 1
                 color: island.panel.ink
-                font { family: island.panel.typeface; pixelSize: 12; weight: Font.DemiBold }
+                font { family: island.panel.typeface; pixelSize: Look.type(12); weight: Font.DemiBold }
             }
             Rectangle {
                 id: flashAction
@@ -651,7 +653,7 @@ PanelWidgetSurface {
                     anchors.centerIn: parent
                     text: flashRow.shown.action ?? ""
                     color: "#1a1a20"
-                    font { family: island.panel.typeface; pixelSize: 11; weight: Font.Bold }
+                    font { family: island.panel.typeface; pixelSize: Look.type(11); weight: Font.Bold }
                 }
             }
             GlowBar {
@@ -667,7 +669,7 @@ PanelWidgetSurface {
                 horizontalAlignment: Text.AlignRight
                 text: Math.round(flashRow.shown.value)
                 color: island.panel.ink
-                font { family: island.panel.typeface; pixelSize: 12; weight: Font.DemiBold }
+                font { family: island.panel.typeface; pixelSize: Look.type(12); weight: Font.DemiBold }
             }
         }
 
@@ -684,7 +686,7 @@ PanelWidgetSurface {
             visible: opacity > 0
             enabled: island.showsTrackCard
             opacity: island.showsTrackCard ? 1 : 0
-            Behavior on opacity { NumberAnimation { duration: 150 } }
+            Behavior on opacity { NumberAnimation { duration: Look.time(150) } }
             component MediaButton: PanelButton {
                 property string command
                 Layout.preferredWidth: 30
@@ -726,7 +728,7 @@ PanelWidgetSurface {
                     elide: Text.ElideRight
                     maximumLineCount: 1
                     color: island.panel.ink
-                    font { family: island.panel.typeface; pixelSize: 13; weight: Font.DemiBold }
+                    font { family: island.panel.typeface; pixelSize: Look.type(13); weight: Font.DemiBold }
                 }
                 Text {
                     Layout.fillWidth: true
@@ -736,7 +738,7 @@ PanelWidgetSurface {
                     elide: Text.ElideRight
                     maximumLineCount: 1
                     color: island.panel.muted
-                    font { family: island.panel.typeface; pixelSize: 11 }
+                    font { family: island.panel.typeface; pixelSize: Look.type(11) }
                 }
             }
             RowLayout {
@@ -774,14 +776,14 @@ PanelWidgetSurface {
             visible: opacity > 0
             enabled: island.showsTrackTime
             opacity: island.showsTrackTime ? 1 : 0
-            Behavior on opacity { NumberAnimation { duration: 150 } }
+            Behavior on opacity { NumberAnimation { duration: Look.time(150) } }
             readonly property real duration: island.panel.session.media?.duration ?? 0
             component TimeText: Text {
                 property real at
                 readonly property int seconds: Math.floor(Math.max(0, at) / 1000)
                 text: Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0")
                 color: island.panel.muted
-                font { family: island.panel.typeface; pixelSize: 10; features: ({ "tnum": 1 }) }
+                font { family: island.panel.typeface; pixelSize: Look.type(10); features: ({ "tnum": 1 }) }
             }
             TimeText { objectName: "islandElapsed"; at: Math.max(0, island.panel.mediaProgress) * trackTime.duration }
             PanelSlider {

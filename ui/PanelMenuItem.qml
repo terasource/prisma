@@ -1,4 +1,5 @@
 import QtQuick
+import "."
 import QtQuick.Controls
 
 MenuItem {
@@ -13,7 +14,7 @@ MenuItem {
         elide: Text.ElideRight
         verticalAlignment: Text.AlignVCenter
         color: item.enabled ? "#f5f3f1" : "#77747c"
-        font { family: "Inter Variable"; pixelSize: 12 }
+        font { family: Look.family; pixelSize: Look.type(12) }
     }
     background: Rectangle {
         radius: 7

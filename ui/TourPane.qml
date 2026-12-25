@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import "."
 import "Language.js" as Language
 import QtQuick.Layouts
 
@@ -52,7 +53,7 @@ Item {
             wrapMode: Text.WordWrap
             text: tour.current.title
             color: "#f5f5f7"
-            font { family: tour.panel.typeface; pixelSize: 21; weight: Font.Bold; letterSpacing: -0.4 }
+            font { family: tour.panel.typeface; pixelSize: Look.type(21); weight: Font.Bold; letterSpacing: -0.4 }
         }
         Text {
             Layout.fillWidth: true
@@ -63,7 +64,7 @@ Item {
             text: tour.current.text
             color: "#a5a5aa"
             lineHeight: 1.2
-            font { family: tour.panel.typeface; pixelSize: 13 }
+            font { family: tour.panel.typeface; pixelSize: Look.type(13) }
         }
         GridLayout {
             Layout.alignment: Qt.AlignHCenter
@@ -82,10 +83,10 @@ Item {
                         Layout.preferredWidth: Math.max(27, key.implicitWidth + 16)
                         Layout.preferredHeight: 27
                         radius: 8
-                        color: "#333336"
-                        Text { id: key; anchors.centerIn: parent; text: shortcut.modelData[0]; color: "#f5f5f7"; font { family: tour.panel.typeface; pixelSize: 12; weight: Font.DemiBold } }
+                        color: Look.chip
+                        Text { id: key; anchors.centerIn: parent; text: shortcut.modelData[0]; color: "#f5f5f7"; font { family: tour.panel.typeface; pixelSize: Look.type(12); weight: Font.DemiBold } }
                     }
-                    Text { Layout.fillWidth: true; text: shortcut.modelData[1]; color: "#f5f5f7"; font { family: tour.panel.typeface; pixelSize: 12 } }
+                    Text { Layout.fillWidth: true; text: shortcut.modelData[1]; color: "#f5f5f7"; font { family: tour.panel.typeface; pixelSize: Look.type(12) } }
                 }
             }
         }

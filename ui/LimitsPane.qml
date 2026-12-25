@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import "."
 import "Language.js" as Language
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -68,24 +69,24 @@ ColumnLayout {
                 width: ListView.view.width
                 height: 62
                 radius: 15
-                color: "#1c1c1e"
+                color: Look.card
                 function change(amount) { page.source.set(modelData.name, modelData.app, Math.max(5, modelData.minutes + amount)) }
                 RowLayout {
                     anchors { left: parent.left; right: parent.right; top: parent.top; leftMargin: 13; rightMargin: 7; topMargin: 7 }
                     spacing: 2
                     Column {
                         Layout.fillWidth: true
-                        Text { width: parent.width; text: row.modelData.name; textFormat: Text.PlainText; elide: Text.ElideRight; color: page.panel.ink; font { family: page.panel.typeface; pixelSize: 13; weight: Font.DemiBold } }
-                        Text { width: parent.width; elide: Text.ElideRight; text: Language.text("%1 kullanıldı").arg(page.panel.durationText(row.modelData.seconds)); color: "#8e8e93"; font { family: page.panel.typeface; pixelSize: 10 } }
+                        Text { width: parent.width; text: row.modelData.name; textFormat: Text.PlainText; elide: Text.ElideRight; color: page.panel.ink; font { family: page.panel.typeface; pixelSize: Look.type(13); weight: Font.DemiBold } }
+                        Text { width: parent.width; elide: Text.ElideRight; text: Language.text("%1 kullanıldı").arg(page.panel.durationText(row.modelData.seconds)); color: "#8e8e93"; font { family: page.panel.typeface; pixelSize: Look.type(10) } }
                     }
                     PanelButton { objectName: "limitLess"; Layout.preferredWidth: 28; Layout.preferredHeight: 28; iconOnly: true; symbol: "minus"; iconSize: 13; tipEnabled: false; text: Language.text("Azalt"); onClicked: row.change(row.modelData.minutes > 60 ? -30 : -15) }
-                    Text { objectName: "limitMinutes"; Layout.preferredWidth: 74; horizontalAlignment: Text.AlignHCenter; text: page.panel.durationText(row.modelData.minutes * 60); color: page.panel.ink; font { family: page.panel.typeface; pixelSize: 12; weight: Font.DemiBold } }
+                    Text { objectName: "limitMinutes"; Layout.preferredWidth: 74; horizontalAlignment: Text.AlignHCenter; text: page.panel.durationText(row.modelData.minutes * 60); color: page.panel.ink; font { family: page.panel.typeface; pixelSize: Look.type(12); weight: Font.DemiBold } }
                     PanelButton { objectName: "limitMore"; Layout.preferredWidth: 28; Layout.preferredHeight: 28; iconOnly: true; symbol: "plus"; iconSize: 13; tipEnabled: false; text: Language.text("Artır"); onClicked: row.change(row.modelData.minutes >= 60 ? 30 : 15) }
                     PanelButton { objectName: "limitDrop"; Layout.preferredWidth: 28; Layout.preferredHeight: 28; iconOnly: true; symbol: "trash"; iconSize: 14; iconInk: "#ff6961"; text: Language.text("Kaldır"); onClicked: page.source.set(row.modelData.name, row.modelData.app, 0) }
                 }
                 Rectangle {
                     anchors { left: parent.left; right: parent.right; bottom: parent.bottom; leftMargin: 13; rightMargin: 13; bottomMargin: 9 }
-                    height: 4; radius: 2; color: "#333336"
+                    height: 4; radius: 2; color: Look.chip
                     Rectangle { height: 4; radius: 2; width: parent.width * Math.min(1, row.share); color: row.share >= 1 ? "#ff453a" : row.share >= 0.8 ? "#ff9f0a" : "#30d158" }
                 }
             }

@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import "."
 import "Language.js" as Language
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -128,7 +129,7 @@ Item {
                 elide: Text.ElideRight
                 maximumLineCount: 1
                 color: "#ffffff"
-                font { family: activity.panel.typeface; pixelSize: 17; weight: Font.Bold; letterSpacing: -0.2 }
+                font { family: activity.panel.typeface; pixelSize: Look.type(17); weight: Font.Bold; letterSpacing: -0.2 }
             }
             Text {
                 width: parent.width
@@ -137,7 +138,7 @@ Item {
                 elide: Text.ElideRight
                 maximumLineCount: 1
                 color: "#d5d5d9"
-                font { family: activity.panel.typeface; pixelSize: 13; weight: Font.Medium }
+                font { family: activity.panel.typeface; pixelSize: Look.type(13); weight: Font.Medium }
             }
         }
         Row {
@@ -184,7 +185,7 @@ Item {
         }
         component Clock: Text {
             color: "#d5d5d9"
-            font { family: activity.panel.typeface; pixelSize: 12; weight: Font.Medium; features: ({ "tnum": 1 }) }
+            font { family: activity.panel.typeface; pixelSize: Look.type(12); weight: Font.Medium; features: ({ "tnum": 1 }) }
         }
         Clock {
             objectName: "mediaElapsed"

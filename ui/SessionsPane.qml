@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import "."
 import "Language.js" as Language
 import "Tones.js" as Tones
 import QtQuick.Controls
@@ -146,7 +147,7 @@ ColumnLayout {
                     Layout.preferredHeight: 38
                     radius: 12
                     readonly property color hue: row.desktop ? Tones.media("", "", row.modelData.source) : row.brand.color
-                    color: appIcon.status === Image.Ready ? "#2b2b2e" : Qt.rgba(hue.r * 0.3 + 0.05, hue.g * 0.3 + 0.05, hue.b * 0.3 + 0.05, 1)
+                    color: appIcon.status === Image.Ready ? Look.raised : Qt.rgba(hue.r * 0.3 + 0.05, hue.g * 0.3 + 0.05, hue.b * 0.3 + 0.05, 1)
                     SymbolIcon {
                         anchors.centerIn: parent
                         width: 19
@@ -167,7 +168,7 @@ ColumnLayout {
                         anchors { right: parent.right; top: parent.top; margins: -3 }
                         width: 10; height: 10; radius: 5
                         color: "#ffffff"
-                        border { width: 2; color: "#1c1c1e" }
+                        border { width: 2; color: Look.card }
                     }
                 }
                 ColumnLayout {
@@ -179,7 +180,7 @@ ColumnLayout {
                         textFormat: Text.PlainText
                         elide: Text.ElideRight
                         color: pane.panel.ink
-                        font { family: pane.panel.typeface; pixelSize: 13; weight: Font.DemiBold }
+                        font { family: pane.panel.typeface; pixelSize: Look.type(13); weight: Font.DemiBold }
                     }
                     Text {
                         Layout.fillWidth: true
@@ -187,7 +188,7 @@ ColumnLayout {
                         textFormat: Text.PlainText
                         elide: Text.ElideRight
                         color: row.approval ? "#f2c583" : pane.panel.muted
-                        font { family: pane.panel.typeface; pixelSize: 10 }
+                        font { family: pane.panel.typeface; pixelSize: Look.type(10) }
                     }
                 }
                 ColumnLayout {
@@ -198,7 +199,7 @@ ColumnLayout {
                         text: pane.showingHistory ? pane.panel.agoText(row.modelData.at ?? 0)
                             : pane.panel.promptElapsed(row.modelData)
                         color: pane.panel.muted
-                        font { family: pane.panel.typeface; pixelSize: 10 }
+                        font { family: pane.panel.typeface; pixelSize: Look.type(10) }
                     }
                     PanelButton {
                         objectName: "noticeGroup"
@@ -206,7 +207,7 @@ ColumnLayout {
                         Layout.alignment: Qt.AlignRight
                         Layout.preferredWidth: Math.max(28, implicitWidth - 10)
                         Layout.preferredHeight: 20
-                        ground: "#333336"
+                        ground: Look.chip
                         fontSize: 11
                         text: row.modelData.head ? "–" : "+" + (row.modelData.more ?? 0)
                         tipEnabled: false
@@ -230,7 +231,7 @@ ColumnLayout {
         visible: pane.showingHistory && rows.count > 0
         Layout.alignment: Qt.AlignHCenter
         spacing: 12
-        Text { text: pane.history.length + Language.text(" bildirim"); color: "#8e8e93"; font { family: pane.panel.typeface; pixelSize: 11; weight: Font.Medium } }
+        Text { text: pane.history.length + Language.text(" bildirim"); color: "#8e8e93"; font { family: pane.panel.typeface; pixelSize: Look.type(11); weight: Font.Medium } }
         PanelButton { Layout.preferredHeight: 26; quiet: true; fontSize: 11; text: Language.text("Geçmişi temizle"); onClicked: pane.panel.clearedHistoryAt = Date.now() }
     }
     Text {
@@ -239,6 +240,6 @@ ColumnLayout {
         text: pane.routeError
         textFormat: Text.PlainText
         color: "#f4beb0"
-        font { family: pane.panel.typeface; pixelSize: 11 }
+        font { family: pane.panel.typeface; pixelSize: Look.type(11) }
     }
 }

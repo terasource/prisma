@@ -1,4 +1,5 @@
 import QtQuick
+import "."
 import QtQuick.Controls
 import QtQuick.Layouts
 
@@ -16,7 +17,7 @@ CheckBox {
     leftPadding: 2
     rightPadding: 2
     hoverEnabled: true
-    font.pixelSize: 12
+    font.pixelSize: Look.type(12)
     HoverHandler { cursorShape: Qt.PointingHandCursor }
 
     indicator: Rectangle {
@@ -28,14 +29,14 @@ CheckBox {
         color: control.checked ? control.accent : control.hovered ? "#4a4a4e" : "#39393c"
         border.width: control.visualFocus ? 1.5 : 0
         border.color: "#f0efea"
-        Behavior on color { ColorAnimation { duration: 130 } }
+        Behavior on color { ColorAnimation { duration: Look.time(130) } }
         opacity: control.enabled ? 1 : 0.5
         Rectangle {
             x: control.checked ? parent.width - width - 2.5 : 2.5
             anchors.verticalCenter: parent.verticalCenter
             width: 11; height: 11; radius: 5.5
             color: control.checked ? "#141416" : "#f0efea"
-            Behavior on x { NumberAnimation { duration: 130; easing.type: Easing.OutCubic } }
+            Behavior on x { NumberAnimation { duration: Look.time(130); easing.type: Easing.OutCubic } }
         }
     }
 
@@ -60,7 +61,7 @@ CheckBox {
                 textFormat: Text.PlainText
                 color: "#8e8e93"
                 elide: Text.ElideRight
-                font { family: control.font.family; pixelSize: 10 }
+                font { family: control.font.family; pixelSize: Look.type(10) }
             }
         }
     }

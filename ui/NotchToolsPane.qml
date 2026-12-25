@@ -1,4 +1,5 @@
 import QtQuick
+import "."
 import "Language.js" as Language
 import QtCore
 import QtQuick.Controls
@@ -36,7 +37,7 @@ ColumnLayout {
     readonly property color ink: panel ? panel.ink : "#f4f4fd"
     readonly property color muted: panel ? panel.muted : "#b0b2c5"
     readonly property color accent: panel ? panel.accent : "#afbdfb"
-    readonly property string typeface: panel ? panel.typeface : "Inter Variable"
+    readonly property string typeface: panel ? panel.typeface : Look.family
     signal hideRequested()
 
     objectName: "notchToolsPane"
@@ -59,7 +60,7 @@ ColumnLayout {
     component ToolText: Text {
         color: pane.ink
         font.family: pane.typeface
-        font.pixelSize: 12
+        font.pixelSize: Look.type(12)
         textFormat: Text.PlainText
         elide: Text.ElideRight
     }
@@ -94,7 +95,7 @@ ColumnLayout {
         signal activated()
         signal removed()
 
-        color: primary.hovered ? "#262628" : "#1c1c1e"
+        color: primary.hovered ? Look.raised : Look.card
         border.width: primary.visualFocus || remove.visualFocus ? 1.5 : 0
         border.color: pane.accent
         radius: 15
@@ -140,7 +141,7 @@ ColumnLayout {
                         visible: text !== ""
                         text: row.subtitle
                         color: pane.muted
-                        font.pixelSize: 10
+                        font.pixelSize: Look.type(10)
                         elide: Text.ElideMiddle
                     }
                 }
@@ -181,7 +182,7 @@ ColumnLayout {
             Layout.fillWidth: true
             text: pane.currentTab === 1 ? Language.text("Kayıtlı parçalar") : Language.text("Dosya rafı")
             color: "#f5f5f7"
-            font { family: pane.typeface; pixelSize: 15; weight: Font.DemiBold }
+            font { family: pane.typeface; pixelSize: Look.type(15); weight: Font.DemiBold }
         }
         PanelButton {
             objectName: "shelfSnippets"
@@ -275,7 +276,7 @@ ColumnLayout {
                             Layout.fillWidth: true
                             text: Language.text("Dosya ve klasörleri konumlarıyla sakla.")
                             color: pane.muted
-                            font.pixelSize: 11
+                            font.pixelSize: Look.type(11)
                         }
                     }
                 }
@@ -398,7 +399,7 @@ ColumnLayout {
                 Layout.fillWidth: true
                 wrapMode: Text.WordWrap
                 color: pane.muted
-                font.pixelSize: 11
+                font.pixelSize: Look.type(11)
                 text: pane.tools && pane.tools.wayland
                     ? Language.text("Geçmiş bu oturumda tutulur. Wayland’da pano erişimi pencere odağına bağlıdır. Gerekirse panoyu elle oku.")
                     : Language.text("Metinler, bağlantılar ve görseller bu oturumda tutulur.")
@@ -596,7 +597,7 @@ ColumnLayout {
         Layout.fillWidth: true
         visible: text !== ""
         color: pane.muted
-        font.pixelSize: 11
+        font.pixelSize: Look.type(11)
         text: pane.tools ? pane.tools.status : ""
     }
 }

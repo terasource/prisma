@@ -1,4 +1,5 @@
 import QtQuick
+import "."
 import "Language.js" as Language
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -32,7 +33,7 @@ ColumnLayout {
                 textFormat: Text.PlainText
                 text: Language.text("Claude izin istiyor · %1").arg(page.request?.tool ?? "")
                 color: page.panel.ink
-                font { family: page.panel.typeface; pixelSize: 14; weight: Font.DemiBold }
+                font { family: page.panel.typeface; pixelSize: Look.type(14); weight: Font.DemiBold }
             }
             Text {
                 Layout.fillWidth: true
@@ -40,14 +41,14 @@ ColumnLayout {
                 textFormat: Text.PlainText
                 text: [page.request?.project, page.request?.note].filter(Boolean).join(" · ")
                 color: page.panel.muted
-                font { family: page.panel.typeface; pixelSize: 11 }
+                font { family: page.panel.typeface; pixelSize: Look.type(11) }
             }
         }
         Text {
             visible: page.panel.approvals.length > 1
             text: "1/" + page.panel.approvals.length
             color: page.panel.muted
-            font { family: page.panel.typeface; pixelSize: 11 }
+            font { family: page.panel.typeface; pixelSize: Look.type(11) }
         }
     }
 
@@ -72,7 +73,7 @@ ColumnLayout {
                 wrapMode: TextEdit.WrapAnywhere
                 text: page.request?.detail ?? ""
                 color: "#eceaf0"
-                font { family: "monospace"; pixelSize: 11 }
+                font { family: "monospace"; pixelSize: Look.type(11) }
             }
         }
     }
@@ -82,7 +83,7 @@ ColumnLayout {
         wrapMode: Text.WordWrap
         text: Language.text("Tamamı gösterilemeyecek kadar uzun. İzin vermek için oturumu aç.")
         color: "#f2c583"
-        font { family: page.panel.typeface; pixelSize: 11 }
+        font { family: page.panel.typeface; pixelSize: Look.type(11) }
     }
     RowLayout {
         Layout.fillWidth: true

@@ -1,4 +1,5 @@
 import QtQuick
+import "."
 import QtQuick.Controls
 
 // One choice out of a few: a grey track with a white pill on the chosen one.
@@ -9,7 +10,7 @@ Rectangle {
     signal picked(var value)
     implicitHeight: 38
     radius: 14
-    color: "#1c1c1e"
+    color: Look.card
     Row {
         anchors.fill: parent
         anchors.margins: 4
@@ -31,7 +32,7 @@ Rectangle {
                 onClicked: if (!current) segments.picked(modelData.value)
                 background: Rectangle {
                     radius: 10.5
-                    color: option.current ? "#f0efea" : option.hovered ? "#2b2b2e" : "transparent"
+                    color: option.current ? "#f0efea" : option.hovered ? Look.raised : "transparent"
                     border.width: option.visualFocus ? 1.5 : 0
                     border.color: option.current ? "#6b6b70" : "#f0efea"
                 }
@@ -41,7 +42,7 @@ Rectangle {
                     horizontalAlignment: Text.AlignHCenter
                     verticalAlignment: Text.AlignVCenter
                     elide: Text.ElideRight
-                    font { family: "Inter Variable"; pixelSize: 12; weight: Font.DemiBold }
+                    font { family: Look.family; pixelSize: Look.type(12); weight: Font.DemiBold }
                 }
             }
         }

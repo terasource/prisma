@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import "."
 import "Language.js" as Language
 
 // The words of the song. The line being sung is white and stays in the middle; a click goes to a line.
@@ -21,7 +22,7 @@ Item {
         text: view.status === "loading" ? Language.text("Sözler aranıyor…") : view.status === "offline" ? Language.text("Söz servisine ulaşılamadı.")
             : view.status === "none" ? Language.text("Bu şarkının sözleri bulunamadı.") : ""
         color: "#c8ffffff"
-        font { family: view.panel.typeface; pixelSize: 13; weight: Font.Medium }
+        font { family: view.panel.typeface; pixelSize: Look.type(13); weight: Font.Medium }
     }
     ListView {
         id: list
@@ -45,7 +46,7 @@ Item {
             glide.from = from; glide.to = to
             glide.restart()
         }
-        NumberAnimation { id: glide; target: list; property: "contentY"; duration: 320; easing.type: Easing.OutCubic }
+        NumberAnimation { id: glide; target: list; property: "contentY"; duration: Look.time(320); easing.type: Easing.OutCubic }
         Connections { target: view.panel; function onLyricIndexChanged() { list.follow() } }
         onCountChanged: { reading = false; Qt.callLater(follow) }
         delegate: Text {
@@ -62,9 +63,9 @@ Item {
             horizontalAlignment: Text.AlignHCenter
             color: !view.timed ? "#e6ffffff" : current ? "#ffffff" : index < view.panel.lyricIndex ? "#66ffffff" : "#8cffffff"
             scale: current ? 1 : 0.9
-            font { family: view.panel.typeface; pixelSize: 17; weight: Font.Bold; letterSpacing: -0.2 }
-            Behavior on scale { enabled: !view.panel.motionDisabled; NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
-            Behavior on color { enabled: !view.panel.motionDisabled; ColorAnimation { duration: 220 } }
+            font { family: view.panel.typeface; pixelSize: Look.type(17); weight: Font.Bold; letterSpacing: -0.2 }
+            Behavior on scale { enabled: !view.panel.motionDisabled; NumberAnimation { duration: Look.time(220); easing.type: Easing.OutCubic } }
+            Behavior on color { enabled: !view.panel.motionDisabled; ColorAnimation { duration: Look.time(220) } }
             TapHandler { enabled: view.timed && view.panel.session.media?.canSeek === true; onTapped: { list.reading = false; view.panel.session.seekMedia(line.modelData.at) } }
             HoverHandler { enabled: view.timed && view.panel.session.media?.canSeek === true; cursorShape: Qt.PointingHandCursor }
         }

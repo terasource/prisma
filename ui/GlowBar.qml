@@ -1,4 +1,5 @@
 import QtQuick
+import "."
 
 // A level or progress line.
 Rectangle {
@@ -22,7 +23,7 @@ Rectangle {
         color: bar.tone
         Behavior on width {
             enabled: bar.animated
-            NumberAnimation { duration: 180; easing.type: Easing.OutCubic }
+            NumberAnimation { duration: Look.time(180); easing.type: Easing.OutCubic }
         }
     }
 }

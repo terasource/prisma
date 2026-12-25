@@ -1,4 +1,5 @@
 import QtQuick
+import "."
 import QtQuick.Controls
 
 // A label beside its button, never over it: a popup under the pointer would swallow the next click.
@@ -27,12 +28,12 @@ ToolTip {
         textFormat: Text.PlainText
         elide: Text.ElideRight
         color: "#f2f0ee"
-        font { family: "Inter Variable"; pixelSize: 11 }
+        font { family: Look.family; pixelSize: Look.type(11) }
     }
     background: Rectangle {
         function popupPlace() { return tip.parent.mapToItem(null, (tip.parent.width - tip.implicitWidth) / 2, -tip.implicitHeight - 10) }
         radius: 7
-        color: "#000000"
+        color: Look.ground
         border.color: "#40ffffff"
     }
     implicitWidth: Math.min(280, contentItem.implicitWidth)

@@ -32,8 +32,9 @@ public:
     qint64 startedAt() const { return m_startedAt; }
     Q_INVOKABLE void pick();
     Q_INVOKABLE void stop();
+    Q_INVOKABLE void tune(int seconds, int fps, int width);
     static QStringList recordArguments(const QRect &area, const QString &file);
-    static QStringList convertArguments(const QString &video, const QString &picture);
+    static QStringList convertArguments(const QString &video, const QString &picture, int fps = 15, int width = 800);
     // In the whole pixels of the desktop, with even sides as encoders want them.
     static QRect desktopArea(const QRectF &area, const QPoint &origin, qreal scale);
 
@@ -60,4 +61,5 @@ private:
     std::unique_ptr<QTemporaryDir> m_folder;
     qint64 m_startedAt = 0;
     bool m_making = false;
+    int m_fps = 15, m_width = 800;
 };

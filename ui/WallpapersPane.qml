@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import "."
 import "Language.js" as Language
 import QtQuick.Controls
 import QtCore
@@ -113,7 +114,7 @@ ColumnLayout {
             HoverHandler { cursorShape: Qt.PointingHandCursor }
             onClicked: gallery.choose(modelData)
             onDoubleClicked: { gallery.choose(modelData); apply.click() }
-            background: Rectangle { radius: 14; color: "#1c1c1e" }
+            background: Rectangle { radius: 14; color: Look.card }
             contentItem: Item {
                 Image {
                     anchors.fill: parent
@@ -125,7 +126,7 @@ ColumnLayout {
                     scale: 1
                 }
                 // The frame has the page's black and rounds the picture's corners.
-                Rectangle { anchors { fill: parent; margins: -8 } radius: 22; color: "transparent"; border { width: 8; color: "#000000" } }
+                Rectangle { anchors { fill: parent; margins: -8 } radius: 22; color: "transparent"; border { width: 8; color: Look.ground } }
                 Rectangle {
                     anchors.fill: parent
                     radius: 14
@@ -147,7 +148,7 @@ ColumnLayout {
             visible: grid.count === 0 && gallery.online
             text: Language.text(gallery.api?.wallpaperStatus ?? "")
             color: "#8e8e93"
-            font { family: gallery.panel.typeface; pixelSize: 13; weight: Font.Medium }
+            font { family: gallery.panel.typeface; pixelSize: Look.type(13); weight: Font.Medium }
         }
     }
 
@@ -173,17 +174,17 @@ ColumnLayout {
                 Accessible.name: modelData[1]
                 HoverHandler { cursorShape: Qt.PointingHandCursor }
                 onClicked: gallery.live.apply(modelData[0])
-                background: Rectangle { radius: 14; color: "#1c1c1e" }
+                background: Rectangle { radius: 14; color: Look.card }
                 contentItem: Item {
                     Image { anchors.fill: parent; source: "assets/live-" + scene.modelData[0] + ".jpg"; fillMode: Image.PreserveAspectCrop; clip: true; asynchronous: true }
-                    Rectangle { anchors { fill: parent; margins: -8 } radius: 22; color: "transparent"; border { width: 8; color: "#000000" } }
+                    Rectangle { anchors { fill: parent; margins: -8 } radius: 22; color: "transparent"; border { width: 8; color: Look.ground } }
                     Rectangle { anchors.fill: parent; radius: 14; color: scene.hovered && !scene.worn ? "#1affffff" : "transparent"; border { width: scene.worn ? 2.5 : scene.visualFocus ? 1.5 : 0; color: "#f0efea" } }
                     Text {
                         anchors { left: parent.left; bottom: parent.bottom; margins: 11 }
                         text: scene.modelData[1]
                         color: "#ffffff"
                         style: Text.Outline; styleColor: "#66000000"
-                        font { family: gallery.panel.typeface; pixelSize: 13; weight: Font.Bold }
+                        font { family: gallery.panel.typeface; pixelSize: Look.type(13); weight: Font.Bold }
                     }
                 }
             }
@@ -195,7 +196,7 @@ ColumnLayout {
         text: Language.text("Oyunda, pildeyken ve tam ekran pencerenin arkasında durur. Video seslerini çalmaz.")
         wrapMode: Text.WordWrap
         color: "#8e8e93"
-        font { family: gallery.panel.typeface; pixelSize: 11 }
+        font { family: gallery.panel.typeface; pixelSize: Look.type(11) }
     }
     CompactCheckBox {
         objectName: "lockFaceChoice"
@@ -214,7 +215,7 @@ ColumnLayout {
             elide: Text.ElideMiddle
             textFormat: Text.PlainText
             color: "#8e8e93"
-            font { family: gallery.panel.typeface; pixelSize: 11 }
+            font { family: gallery.panel.typeface; pixelSize: Look.type(11) }
         }
         PanelButton { objectName: "liveVideo"; Layout.preferredHeight: 34; text: Language.text("Video seç"); symbol: "plus"; iconSize: 14; selected: gallery.live?.scene === "video"; onClicked: filmChooser.open() }
         PanelButton { objectName: "liveOff"; Layout.preferredHeight: 34; enabled: !!gallery.live?.scene; text: Language.text("Eski duvar kâğıdına dön"); onClicked: gallery.live.remove() }
@@ -235,7 +236,7 @@ ColumnLayout {
                 : gallery.online ? (["earth", "nebula", "mars"].includes(gallery.shelf) ? "images.nasa.gov" : "wallhaven.cc") : ""
             elide: Text.ElideRight
             color: "#8e8e93"
-            font { family: gallery.panel.typeface; pixelSize: 10 }
+            font { family: gallery.panel.typeface; pixelSize: Look.type(10) }
         }
         PanelButton {
             visible: !gallery.online

@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import "."
 import "Language.js" as Language
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -43,7 +44,7 @@ ColumnLayout {
             anchors.centerIn: parent
             width: Math.min(parent.width, parent.height); height: width
             radius: 22
-            color: page.image ? "#ffffff" : "#1c1c1e"
+            color: page.image ? "#ffffff" : Look.card
             Image {
                 objectName: "codeImage"
                 anchors { fill: parent; margins: 12 }
@@ -59,7 +60,7 @@ ColumnLayout {
                 wrapMode: Text.WordWrap
                 text: Language.text("Yazdığın ya da kopyaladığın şey burada karekod olur. Telefonunla okut.")
                 color: "#8e8e93"
-                font { family: page.panel.typeface; pixelSize: 12; weight: Font.Medium }
+                font { family: page.panel.typeface; pixelSize: Look.type(12); weight: Font.Medium }
             }
         }
     }

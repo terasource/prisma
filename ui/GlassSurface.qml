@@ -1,4 +1,5 @@
 import QtQuick
+import "."
 
 Rectangle {
     id: surface
@@ -19,7 +20,7 @@ Rectangle {
     property real aura: (deep ? 0.62 : polished ? 0.5 : 0.2) + (reflecting && !deep ? 0.55 : 0) + glowBoost
     Behavior on aura {
         enabled: surface.glowBoost === 0
-        NumberAnimation { duration: 220; easing.type: Easing.OutCubic }
+        NumberAnimation { duration: Look.time(220); easing.type: Easing.OutCubic }
     }
     readonly property bool simple: material?.simple ?? false
     readonly property real transparency: material ? material.transparency : 0.07
@@ -30,7 +31,7 @@ Rectangle {
     readonly property bool reflecting: pointer.hovered || emphasis > 0
     // Panes and rails are pure black; only the light on their edges has a colour.
     readonly property bool black: slim || deep
-    readonly property color body: black ? "#000000" : shade
+    readonly property color body: black ? Look.ground : shade
 
     radius: 24
     topLeftRadius: attached ? 0 : radius
@@ -133,6 +134,6 @@ Rectangle {
         color: Qt.alpha(surface.tint, surface.slim ? 0.035 : 0.065)
         // Small bars answer the pointer; a whole page changing colour under it only looks like a stain.
         opacity: surface.reflecting && !surface.deep && surface.height < 100 ? 1 : 0
-        Behavior on opacity { NumberAnimation { duration: 185; easing.type: Easing.OutCubic } }
+        Behavior on opacity { NumberAnimation { duration: Look.time(185); easing.type: Easing.OutCubic } }
     }
 }

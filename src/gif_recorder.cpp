@@ -65,11 +65,18 @@ QStringList GifRecorder::recordArguments(const QRect &area, const QString &file)
             QStringLiteral("-f"), QStringLiteral("30"), QStringLiteral("-o"), file};
 }
 
-QStringList GifRecorder::convertArguments(const QString &video, const QString &picture)
+void GifRecorder::tune(int seconds, int fps, int width)
+{
+    m_limit.setInterval(std::clamp(seconds, 5, 40) * 1000);
+    m_fps = std::clamp(fps, 8, 25);
+    m_width = std::clamp(width, 320, 1200);
+}
+
+QStringList GifRecorder::convertArguments(const QString &video, const QString &picture, int fps, int width)
 {
     // One palette made for these very pictures, and only the part that changed is stored for each.
     return {QStringLiteral("-v"), QStringLiteral("error"), QStringLiteral("-y"), QStringLiteral("-i"), video, QStringLiteral("-vf"),
-            QStringLiteral("fps=15,scale='min(800,iw)':-2:flags=lanczos,split[a][b];[a]palettegen=stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=4:diff_mode=rectangle"),
+            QStringLiteral("fps=%1,scale='min(%2,iw)':-2:flags=lanczos,split[a][b];[a]palettegen=stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=4:diff_mode=rectangle").arg(fps).arg(width),
             QStringLiteral("-loop"), QStringLiteral("0"), picture};
 }
 
@@ -201,5 +208,5 @@ void GifRecorder::recorded()
     });
     converter->setStandardOutputFile(QProcess::nullDevice());
     converter->setStandardErrorFile(QProcess::nullDevice());
-    converter->start(m_converter, convertArguments(clip, file));
+    converter->start(m_converter, convertArguments(clip, file, m_fps, m_width));
 }

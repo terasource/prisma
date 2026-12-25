@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import "."
 import "Language.js" as Language
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -49,7 +50,7 @@ ColumnLayout {
                     objectName: "batteryPercent"
                     text: page.percent + "%"
                     color: page.panel.ink
-                    font { family: page.panel.typeface; pixelSize: 30; weight: Font.DemiBold; letterSpacing: -0.8 }
+                    font { family: page.panel.typeface; pixelSize: Look.type(30); weight: Font.DemiBold; letterSpacing: -0.8 }
                 }
                 Text {
                     objectName: "batteryState"
@@ -57,7 +58,7 @@ ColumnLayout {
                     text: page.stateText
                     elide: Text.ElideRight
                     color: page.panel.muted
-                    font { family: page.panel.typeface; pixelSize: 12 }
+                    font { family: page.panel.typeface; pixelSize: Look.type(12) }
                 }
                 SymbolIcon {
                     Layout.preferredWidth: 26; Layout.preferredHeight: 26
@@ -93,13 +94,13 @@ ColumnLayout {
                         Layout.alignment: Qt.AlignHCenter
                         text: fact.modelData.value
                         color: page.panel.ink
-                        font { family: page.panel.typeface; pixelSize: 15; weight: Font.DemiBold }
+                        font { family: page.panel.typeface; pixelSize: Look.type(15); weight: Font.DemiBold }
                     }
                     Text {
                         Layout.alignment: Qt.AlignHCenter
                         text: fact.modelData.label
                         color: page.panel.muted
-                        font { family: page.panel.typeface; pixelSize: 10 }
+                        font { family: page.panel.typeface; pixelSize: Look.type(10) }
                     }
                 }
             }
@@ -117,14 +118,14 @@ ColumnLayout {
                 Layout.fillWidth: true
                 text: page.battery.limit > 0 ? Language.text("%%1 dolunca dur").arg(page.battery.limit) : Language.text("Şarjı sınırla")
                 color: page.panel.ink
-                font { family: page.panel.typeface; pixelSize: 12; weight: Font.DemiBold }
+                font { family: page.panel.typeface; pixelSize: Look.type(12); weight: Font.DemiBold }
             }
             Text {
                 Layout.fillWidth: true
                 wrapMode: Text.WordWrap
                 text: Language.text("Hep prizdeysen pilin daha yavaş yaşlanır.")
                 color: page.panel.muted
-                font { family: page.panel.typeface; pixelSize: 10 }
+                font { family: page.panel.typeface; pixelSize: Look.type(10) }
             }
         }
         PanelSwitch {
@@ -168,7 +169,7 @@ ColumnLayout {
         textFormat: Text.PlainText
         wrapMode: Text.WordWrap
         color: "#ffd0bc"
-        font { family: page.panel.typeface; pixelSize: 10 }
+        font { family: page.panel.typeface; pixelSize: Look.type(10) }
     }
     Item { Layout.fillHeight: true }
 }

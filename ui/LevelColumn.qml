@@ -1,4 +1,5 @@
 import QtQuick
+import "."
 import QtQuick.Controls
 
 // A tall level that fills with white from below.
@@ -20,7 +21,7 @@ Slider {
     WheelHandler { onWheel: event => level.adjusted(Math.max(level.from, Math.min(100, level.reading + (event.angleDelta.y > 0 ? 5 : -5)))) }
     background: Rectangle {
         radius: 18
-        color: level.hovered ? "#262628" : "#1c1c1e"
+        color: level.hovered ? Look.raised : Look.card
         border.width: level.visualFocus ? 1.5 : 0
         border.color: "#f2f1ec"
         Item {
@@ -39,7 +40,7 @@ Slider {
             anchors { horizontalCenter: parent.horizontalCenter; top: parent.top; topMargin: 11 }
             text: Math.round(level.value) + "%"
             color: level.share > 0.88 ? "#1a1a1c" : "#f2f1ec"
-            font { family: "Inter Variable"; pixelSize: 11; weight: Font.Medium; features: ({ "tnum": 1 }) }
+            font { family: Look.family; pixelSize: Look.type(11); weight: Font.Medium; features: ({ "tnum": 1 }) }
         }
         SymbolIcon {
             anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom; bottomMargin: 12 }

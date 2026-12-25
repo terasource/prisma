@@ -1,4 +1,5 @@
 import QtQuick
+import "."
 import "Language.js" as Language
 import QtQuick.Layouts
 
@@ -15,7 +16,7 @@ RowLayout {
         text: heading.title
         color: heading.panel.ink
         elide: Text.ElideRight
-        font { family: heading.panel.typeface; pixelSize: 18; weight: Font.DemiBold; letterSpacing: -0.3 }
+        font { family: heading.panel.typeface; pixelSize: Look.type(18); weight: Font.DemiBold; letterSpacing: -0.3 }
     }
     RowLayout { id: extra; spacing: 6 }
     PanelButton {

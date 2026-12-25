@@ -1,4 +1,5 @@
 import QtQuick
+import "."
 import QtQuick.Window
 import "Language.js" as Language
 
@@ -21,20 +22,20 @@ Window {
         id: sheet
         anchors.fill: parent
         radius: 22
-        color: "#000000"
-        border { width: 1; color: "#333336" }
+        color: Look.ground
+        border { width: 1; color: Look.chip }
         Component.onCompleted: if (!card.panel.motionDisabled) arriving.start()
         transform: Translate { id: shift }
         ParallelAnimation {
             id: arriving
-            NumberAnimation { target: shift; property: "x"; from: 60; to: 0; duration: 320; easing.type: Easing.OutCubic }
-            NumberAnimation { target: sheet; property: "opacity"; from: 0; to: 1; duration: 220 }
+            NumberAnimation { target: shift; property: "x"; from: 60; to: 0; duration: Look.time(320); easing.type: Easing.OutCubic }
+            NumberAnimation { target: sheet; property: "opacity"; from: 0; to: 1; duration: Look.time(220) }
         }
         SequentialAnimation {
             id: leaving
             ParallelAnimation {
-                NumberAnimation { target: shift; property: "x"; to: 60; duration: 180; easing.type: Easing.InCubic }
-                NumberAnimation { target: sheet; property: "opacity"; to: 0; duration: 180 }
+                NumberAnimation { target: shift; property: "x"; to: 60; duration: Look.time(180); easing.type: Easing.InCubic }
+                NumberAnimation { target: sheet; property: "opacity"; to: 0; duration: Look.time(180) }
             }
             ScriptAction { script: card.hide() }
         }

@@ -28,8 +28,10 @@ public:
     Q_INVOKABLE void saveMoment();
     // False when the file has been moved or deleted meanwhile.
     Q_INVOKABLE bool open(const QUrl &file) const;
-    static QStringList arguments(const QString &output, bool sound, bool microphone, const QString &file);
-    static QStringList memoryArguments(const QString &output, bool sound, bool microphone, int seconds, const QString &folder);
+    // An empty folder means the usual one below Videos.
+    Q_INVOKABLE void tune(int fps, const QString &quality, const QString &folder);
+    static QStringList arguments(const QString &output, bool sound, bool microphone, const QString &file, int fps = 60, const QString &quality = {});
+    static QStringList memoryArguments(const QString &output, bool sound, bool microphone, int seconds, const QString &folder, int fps = 60, const QString &quality = {});
 
 Q_SIGNALS:
     void recordingChanged();
@@ -43,10 +45,12 @@ private:
     void ended();
     void memoryEnded();
     void beginMemory();
-    static QString folder();
+    QString folder() const;
     QString m_program, m_file;
     QProcess m_process, m_memory;
     QStringList m_wanted; // What the memory should run with.
     bool m_saving = false;
+    int m_fps = 60;
+    QString m_quality, m_folder;
     qint64 m_startedAt = 0;
 };

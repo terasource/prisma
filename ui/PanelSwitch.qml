@@ -1,4 +1,5 @@
 import QtQuick
+import "."
 import QtQuick.Controls
 
 Switch {
@@ -17,7 +18,7 @@ Switch {
         color: control.checked ? control.accent : control.hovered ? "#38ffffff" : "#28ffffff"
         border.width: control.activeFocus ? 1.5 : 0
         border.color: "#f5f3f1"
-        Behavior on color { ColorAnimation { duration: 150 } }
+        Behavior on color { ColorAnimation { duration: Look.time(150) } }
         Rectangle {
             x: control.checked ? parent.width - width - 3 : 3
             y: 3
@@ -25,7 +26,7 @@ Switch {
             height: 14
             radius: 7
             color: control.checked ? "#1a1a20" : "#f5f3f1"
-            Behavior on x { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
+            Behavior on x { NumberAnimation { duration: Look.time(150); easing.type: Easing.OutCubic } }
         }
     }
     contentItem: Item {}

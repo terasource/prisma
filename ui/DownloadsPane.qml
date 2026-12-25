@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import "."
 import "Language.js" as Language
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -101,14 +102,14 @@ ColumnLayout {
                             elide: Text.ElideMiddle
                             maximumLineCount: 1
                             color: page.panel.ink
-                            font { family: page.panel.typeface; pixelSize: 11; weight: Font.Medium }
+                            font { family: page.panel.typeface; pixelSize: Look.type(11); weight: Font.Medium }
                         }
                         Text {
                             anchors { left: parent.left; right: parent.right; top: name.bottom; topMargin: 2 }
                             horizontalAlignment: Text.AlignHCenter
                             text: page.describe(cell.modelData)
                             color: page.panel.muted
-                            font { family: page.panel.typeface; pixelSize: 9 }
+                            font { family: page.panel.typeface; pixelSize: Look.type(9) }
                         }
                     }
                 }
@@ -140,6 +141,6 @@ ColumnLayout {
         elide: Text.ElideRight
         text: page.panel.statusText || Language.text("Dosyayı sürükleyip bir pencereye ya da alt bar ikonuna bırakabilirsin.")
         color: page.panel.statusText ? "#ffd0bc" : page.panel.muted
-        font { family: page.panel.typeface; pixelSize: 10 }
+        font { family: page.panel.typeface; pixelSize: Look.type(10) }
     }
 }

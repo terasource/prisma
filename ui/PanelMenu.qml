@@ -1,4 +1,5 @@
 import QtQuick
+import "."
 import QtQuick.Controls
 
 Menu {
@@ -6,7 +7,7 @@ Menu {
     background: Rectangle {
         implicitWidth: 230
         radius: 11
-        color: "#000000"
+        color: Look.ground
         border.color: "#30ffffff"
         GlassShadow { cornerRadius: parent.radius; floating: true }
     }

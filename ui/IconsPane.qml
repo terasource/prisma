@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import "."
 import "Language.js" as Language
 import "Tones.js" as Tones
 import "Packs.js" as Packs
@@ -29,7 +30,7 @@ ColumnLayout {
 
     component Label: Text {
         color: "#8e8e93"
-        font { family: page.panel.typeface; pixelSize: 11; weight: Font.Medium }
+        font { family: page.panel.typeface; pixelSize: Look.type(11); weight: Font.Medium }
     }
     // "packs" dresses all icons of a place at once, "single" changes one.
     property bool single: panel.iconSingle
@@ -105,7 +106,7 @@ ColumnLayout {
                 onClicked: page.wear(modelData.id)
                 background: Rectangle {
                     radius: 16
-                    color: pack.worn ? "#333336" : pack.hovered ? "#262628" : "#1c1c1e"
+                    color: pack.worn ? Look.chip : pack.hovered ? Look.raised : Look.card
                     border { width: pack.worn || pack.visualFocus ? 1.8 : 0; color: "#f0efea" }
                 }
                 contentItem: Item {
@@ -198,7 +199,7 @@ ColumnLayout {
                 onClicked: page.panel.iconSpot = modelData.spot
                 background: Rectangle {
                     radius: 14
-                    color: cell.chosen ? "#333336" : cell.hovered ? "#262628" : "#1c1c1e"
+                    color: cell.chosen ? Look.chip : cell.hovered ? Look.raised : Look.card
                     border { width: cell.chosen || cell.visualFocus ? 1.5 : 0; color: "#f0efea" }
                 }
                 contentItem: Item {
@@ -221,7 +222,7 @@ ColumnLayout {
                         anchors { left: parent.left; right: parent.right; bottom: parent.bottom; leftMargin: 4; rightMargin: 4; bottomMargin: 6 }
                         horizontalAlignment: Text.AlignHCenter
                         elide: Text.ElideRight
-                        font.pixelSize: 9
+                        font.pixelSize: Look.type(9)
                         color: cell.chosen ? "#f5f5f7" : "#8e8e93"
                         text: cell.modelData.name
                     }
@@ -243,11 +244,11 @@ ColumnLayout {
             RowLayout {
                 Layout.fillWidth: true
                 spacing: 6
-                Label { objectName: "iconName"; Layout.fillWidth: true; text: page.current.name; color: "#f5f5f7"; font.pixelSize: 13; font.weight: Font.DemiBold; elide: Text.ElideRight }
+                Label { objectName: "iconName"; Layout.fillWidth: true; text: page.current.name; color: "#f5f5f7"; font.pixelSize: Look.type(13); font.weight: Font.DemiBold; elide: Text.ElideRight }
                 PanelButton {
                     objectName: "iconReset"
                     Layout.preferredHeight: 27
-                    ground: "#333336"
+                    ground: Look.chip
                     fontSize: 11
                     enabled: Object.keys(page.choice).length > 0
                     text: Language.text("İlk hali")
@@ -268,7 +269,7 @@ ColumnLayout {
                     Accessible.name: Language.text(modelData[1])
                     HoverHandler { cursorShape: Qt.PointingHandCursor }
                     onClicked: page.change({ style: modelData[0], picture: undefined })
-                    background: Rectangle { radius: 11; color: page.choice.style === style.modelData[0] ? "#4a4a4e" : style.hovered ? "#333336" : "transparent" }
+                    background: Rectangle { radius: 11; color: page.choice.style === style.modelData[0] ? "#4a4a4e" : style.hovered ? Look.chip : "transparent" }
                     contentItem: Item { Glyph { anchors.centerIn: parent; width: 18; height: 18; panel: page.panel; worn: style.modelData[0]; name: page.choice.symbol ?? page.current.symbol ?? "" } }
                 }
             }
@@ -330,7 +331,7 @@ ColumnLayout {
                 PanelButton {
                     objectName: "iconPicture"
                     Layout.preferredHeight: 32
-                    ground: "#333336"
+                    ground: Look.chip
                     symbol: "picture"
                     iconSize: 15
                     iconInk: Tones.of("picture")
@@ -348,7 +349,7 @@ ColumnLayout {
                         Accessible.name: modelData
                         HoverHandler { cursorShape: Qt.PointingHandCursor }
                         onClicked: page.change({ picture: modelData })
-                        background: Rectangle { radius: 10; color: page.choice.picture === ready.modelData ? "#4a4a4e" : ready.hovered ? "#333336" : "transparent" }
+                        background: Rectangle { radius: 10; color: page.choice.picture === ready.modelData ? "#4a4a4e" : ready.hovered ? Look.chip : "transparent" }
                         contentItem: Image { sourceSize: Qt.size(84, 84); fillMode: Image.PreserveAspectFit; source: "image://desktop-icons/app/" + ready.modelData }
                     }
                 }

@@ -682,6 +682,14 @@ class PanelTest(unittest.TestCase):
     def click(self, name, old_text=None):
         item = self.find_item(name, old_text)
         self.assertTrue(item.isVisible() and item.isEnabled(), name)
+        view = item.parentItem()
+        while view is not None and view.property("contentY") is None:
+            view = view.parentItem()
+        if view is not None and view.property("contentHeight") > view.height():  # Scrolled to, as a hand would.
+            top = item.mapToItem(view, QPointF(0, 0)).y()
+            if top < 0 or top + item.height() > view.height():
+                room = view.property("contentHeight") - view.height()
+                view.setProperty("contentY", max(0, min(room, view.property("contentY") + top - view.height() / 2)))
         pos = item.mapToScene(QPointF(item.width() / 2, item.height() / 2))
         for _ in range(20):  # Pages unfold from the island; nobody clicks a button that is still on its way.
             QTest.qWait(30)
@@ -2611,6 +2619,54 @@ class PanelTest(unittest.TestCase):
         QTest.qWait(150)
         self.assertEqual(names()[:4], self.desktop.pins, "one program alone needs no folder")
         self.window.setProperty("dockFolders", [])
+
+    def look(self, key):
+        return self.window.property("customized").toVariant().get(key)
+
+    def test_values_can_be_customized_and_put_back(self):
+        self.window.setProperty("custom", "{}")
+        self.window.setProperty("mode", "appearance")
+        QTest.qWait(450)
+        self.click("colour-accent-1")
+        self.assertEqual(self.window.property("accent").name(), "#30d158")
+        self.click("colour-ground-2")
+        self.capture("custom0")
+        self.click("settingsSection1")
+        self.click("tabPick-sites")
+        self.click("tabHide")
+        self.assertEqual(self.look("tabsHidden"), "sites")
+        self.click("tabPick-phone")
+        self.click("tabLeft")
+        order = [tab["mode"] for tab in self.window.property("shownTabs").toVariant()]
+        self.assertNotIn("sites", order)
+        self.assertLess(order.index("phone"), order.index("record"))
+        self.assertEqual(order[-1], "appearance")
+        self.capture("custom1")
+        QMetaObject.invokeMethod(self.window, "customize", Q_ARG("QVariant", "clock12"), Q_ARG("QVariant", True))
+        self.assertIn("M", str(self.window.timeText(None)))
+        QMetaObject.invokeMethod(self.window, "customize", Q_ARG("QVariant", "leaveDelay"), Q_ARG("QVariant", 999999))
+        self.assertEqual(self.look("leaveDelay"), 3000, "values stay within reason")
+        QMetaObject.invokeMethod(self.window, "customize", Q_ARG("QVariant", "nonsense"), Q_ARG("QVariant", 1))
+        self.assertIsNone(self.look("nonsense"))
+        dock = self.dock_window()
+        dock.show()
+        QTest.qWait(150)
+        wide = dock.width()
+        for key, value in (("dockGap", 14), ("dockPlace", "left"), ("dockApps", False), ("dockOpacity", 40), ("dockIcon", 36)):
+            QMetaObject.invokeMethod(self.window, "customize", Q_ARG("QVariant", key), Q_ARG("QVariant", value))
+        QTest.qWait(250)
+        self.grab(dock, "customdock")
+        self.assertNotEqual(dock.width(), wide)
+        self.assertEqual(dock.property("place"), "left")
+        self.assertFalse(dock.findChild(QObject, "dockApps").property("visible"))
+        for index in (2, 4, 5):
+            self.click(f"settingsSection{index}")
+            QTest.qWait(80)
+            self.capture(f"custom{index}")
+        self.window.setProperty("custom", "broken")
+        QTest.qWait(100)
+        self.assertEqual(self.window.property("customized").toVariant(), {})
+        self.window.setProperty("custom", "{}")
 
     def test_settings_open_on_the_section_asked_for(self):
         QMetaObject.invokeMethod(self.window, "openSettings", Q_ARG("QVariant", 2))

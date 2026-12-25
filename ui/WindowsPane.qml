@@ -1,4 +1,5 @@
 import QtQuick
+import "."
 import "Language.js" as Language
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -159,7 +160,7 @@ ColumnLayout {
                 horizontalAlignment: Text.AlignHCenter
                 verticalAlignment: Text.AlignVCenter
                 color: selector.modelData.current ? pane.panel.ink : pane.panel.muted
-                font { family: pane.panel.typeface; pixelSize: 11; weight: Font.DemiBold }
+                font { family: pane.panel.typeface; pixelSize: Look.type(11); weight: Font.DemiBold }
             }
         }
     }
@@ -181,7 +182,7 @@ ColumnLayout {
         color: pane.panel.ink
         selectByMouse: true
         enabled: pane.api.available
-        font { family: pane.panel.typeface; pixelSize: 12 }
+        font { family: pane.panel.typeface; pixelSize: Look.type(12) }
         onTextChanged: Qt.callLater(() => {
             windows.currentIndex = windows.count > 0 ? 0 : -1
         })
@@ -369,7 +370,7 @@ ColumnLayout {
                         textFormat: Text.PlainText
                         elide: Text.ElideRight
                         color: pane.panel.ink
-                        font { family: pane.panel.typeface; pixelSize: 11; weight: Font.DemiBold }
+                        font { family: pane.panel.typeface; pixelSize: Look.type(11); weight: Font.DemiBold }
                     }
                     Text {
                         Layout.fillWidth: true
@@ -379,7 +380,7 @@ ColumnLayout {
                         textFormat: Text.PlainText
                         elide: Text.ElideRight
                         color: pane.panel.muted
-                        font { family: pane.panel.typeface; pixelSize: 10 }
+                        font { family: pane.panel.typeface; pixelSize: Look.type(10) }
                     }
                 }
             }
@@ -392,7 +393,7 @@ ColumnLayout {
                 : pane.menu.windows === undefined ? Language.text("Açık pencereler okunuyor…")
                 : search.text.trim() ? Language.text("Eşleşen pencere yok.") : Language.text("Açık pencere yok.")
             color: pane.panel.muted
-            font { family: pane.panel.typeface; pixelSize: 12 }
+            font { family: pane.panel.typeface; pixelSize: Look.type(12) }
         }
     }
 
@@ -402,6 +403,6 @@ ColumnLayout {
         text: pane.api.windowStatus
         wrapMode: Text.WordWrap
         color: pane.panel.muted
-        font { family: pane.panel.typeface; pixelSize: 11 }
+        font { family: pane.panel.typeface; pixelSize: Look.type(11) }
     }
 }

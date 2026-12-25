@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import "."
 import "Language.js" as Language
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -76,7 +77,7 @@ ColumnLayout {
                     gradient: Gradient {
                         orientation: Gradient.Horizontal
                         GradientStop { position: 0; color: Qt.rgba(tile.tone.r * 0.36 + 0.04, tile.tone.g * 0.36 + 0.04, tile.tone.b * 0.36 + 0.04, 1) }
-                        GradientStop { position: 1; color: tile.hovered ? "#2b2b2e" : "#1c1c1e" }
+                        GradientStop { position: 1; color: tile.hovered ? Look.raised : Look.card }
                     }
                     border.width: tile.visualFocus ? 1.5 : 0
                     border.color: "#f2f1ec"
@@ -88,7 +89,7 @@ ColumnLayout {
                     anchors.centerIn: parent
                     spacing: 8
                     SymbolIcon { anchors.verticalCenter: parent.verticalCenter; width: 14; height: 14; name: "plus"; ink: "#a5a5aa" }
-                    Text { text: Language.text("Site ekle"); color: "#a5a5aa"; font { family: page.panel.typeface; pixelSize: 12; weight: Font.DemiBold } }
+                    Text { text: Language.text("Site ekle"); color: "#a5a5aa"; font { family: page.panel.typeface; pixelSize: Look.type(12); weight: Font.DemiBold } }
                 }
                 Rectangle {
                     id: mark
@@ -104,15 +105,15 @@ ColumnLayout {
                         visible: !logo.known
                         text: String(tile.modelData?.name ?? "?").charAt(0).toLocaleUpperCase()
                         color: Qt.lighter(tile.tone, 1.25)
-                        font { family: page.panel.typeface; pixelSize: 17; weight: Font.Bold }
+                        font { family: page.panel.typeface; pixelSize: Look.type(17); weight: Font.Bold }
                     }
                 }
                 Column {
                     visible: !tile.adds
                     anchors { left: mark.right; leftMargin: 10; right: parent.right; rightMargin: 8; verticalCenter: parent.verticalCenter }
                     spacing: 1
-                    Text { width: parent.width; elide: Text.ElideRight; textFormat: Text.PlainText; text: tile.modelData?.name ?? ""; color: "#f5f5f7"; font { family: page.panel.typeface; pixelSize: 12; weight: Font.DemiBold } }
-                    Text { width: parent.width; elide: Text.ElideRight; textFormat: Text.PlainText; text: tile.modelData?.detail ?? ""; color: "#a5a5aa"; font { family: page.panel.typeface; pixelSize: 11 } }
+                    Text { width: parent.width; elide: Text.ElideRight; textFormat: Text.PlainText; text: tile.modelData?.name ?? ""; color: "#f5f5f7"; font { family: page.panel.typeface; pixelSize: Look.type(12); weight: Font.DemiBold } }
+                    Text { width: parent.width; elide: Text.ElideRight; textFormat: Text.PlainText; text: tile.modelData?.detail ?? ""; color: "#a5a5aa"; font { family: page.panel.typeface; pixelSize: Look.type(11) } }
                 }
                 PanelButton {
                     anchors { right: parent.right; top: parent.top; margins: 4 }
@@ -133,6 +134,6 @@ ColumnLayout {
         text: Language.text("Sık açtığın siteleri ekle, buradan tek tıkla aç.")
         elide: Text.ElideRight
         color: "#8e8e93"
-        font { family: page.panel.typeface; pixelSize: 11; weight: Font.Medium }
+        font { family: page.panel.typeface; pixelSize: Look.type(11); weight: Font.Medium }
     }
 }

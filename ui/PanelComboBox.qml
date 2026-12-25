@@ -1,4 +1,5 @@
 import QtQuick
+import "."
 import QtQuick.Controls
 
 // Drawn explicitly so the list stays readable whatever palette the desktop supplies.
@@ -7,14 +8,14 @@ ComboBox {
     property color ink: "#f5f3f1"
     property color accent: Window.window?.accent ?? "#f0efea"
     implicitHeight: 31
-    font { family: "Inter Variable"; pixelSize: 12 }
+    font { family: Look.family; pixelSize: Look.type(12) }
     hoverEnabled: true
     opacity: enabled ? 1 : 0.5
     HoverHandler { cursorShape: Qt.PointingHandCursor }
 
     background: Rectangle {
         radius: 12
-        color: control.down || control.popup.visible ? "#333336" : control.hovered ? "#2b2b2e" : control.flat ? "transparent" : "#1c1c1e"
+        color: control.down || control.popup.visible ? Look.chip : control.hovered ? Look.raised : control.flat ? "transparent" : Look.card
         border.width: control.visualFocus ? 1.5 : 0
         border.color: control.accent
     }
@@ -51,7 +52,7 @@ ComboBox {
             textFormat: Text.PlainText
             color: control.ink
             elide: Text.ElideRight
-            font { family: control.font.family; pixelSize: 12; weight: option.chosen ? Font.DemiBold : Font.Normal }
+            font { family: control.font.family; pixelSize: Look.type(12); weight: option.chosen ? Font.DemiBold : Font.Normal }
         }
         background: Rectangle {
             radius: 6
@@ -75,7 +76,7 @@ ComboBox {
         }
         background: Rectangle {
             radius: 9
-            color: "#000000"
+            color: Look.ground
             border.color: "#45ffffff"
         }
         contentItem: ListView {

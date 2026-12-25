@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import "."
 import "Language.js" as Language
 import "Tones.js" as Tones
 import QtQuick.Controls
@@ -35,14 +36,14 @@ ColumnLayout {
             spacing: 3
             Row {
                 width: parent.width
-                Text { width: parent.width - amount.width; text: gauge.name; elide: Text.ElideRight; color: "#a5a5aa"; font { family: page.panel.typeface; pixelSize: 11; weight: Font.DemiBold } }
-                Text { id: amount; text: gauge.detail; color: "#a5a5aa"; font { family: page.panel.typeface; pixelSize: 11; weight: Font.Medium } }
+                Text { width: parent.width - amount.width; text: gauge.name; elide: Text.ElideRight; color: "#a5a5aa"; font { family: page.panel.typeface; pixelSize: Look.type(11); weight: Font.DemiBold } }
+                Text { id: amount; text: gauge.detail; color: "#a5a5aa"; font { family: page.panel.typeface; pixelSize: Look.type(11); weight: Font.Medium } }
             }
-            Text { text: gauge.value >= 0 ? gauge.value + "%" : "–"; color: page.panel.ink; font { family: page.panel.typeface; pixelSize: 21; weight: Font.Bold; features: ({ "tnum": 1 }) } }
+            Text { text: gauge.value >= 0 ? gauge.value + "%" : "–"; color: page.panel.ink; font { family: page.panel.typeface; pixelSize: Look.type(21); weight: Font.Bold; features: ({ "tnum": 1 }) } }
             Rectangle {
                 width: parent.width; height: 4; radius: 2
-                color: "#333336"
-                Rectangle { height: 4; radius: 2; width: parent.width * Math.max(0, Math.min(100, gauge.value)) / 100; color: gauge.value >= 95 ? "#ff453a" : gauge.tone; Behavior on width { NumberAnimation { duration: 300 } } }
+                color: Look.chip
+                Rectangle { height: 4; radius: 2; width: parent.width * Math.max(0, Math.min(100, gauge.value)) / 100; color: gauge.value >= 95 ? "#ff453a" : gauge.tone; Behavior on width { NumberAnimation { duration: Look.time(300) } } }
             }
         }
     }
@@ -54,7 +55,7 @@ ColumnLayout {
         signal adjusted(int percent)
         spacing: 10
         AppBadge { Layout.preferredWidth: 22; Layout.preferredHeight: 22; app: level.app; symbol: "volume" }
-        Text { Layout.preferredWidth: 104; text: level.label; textFormat: Text.PlainText; elide: Text.ElideRight; color: page.panel.ink; font { family: page.panel.typeface; pixelSize: 12; weight: Font.DemiBold } }
+        Text { Layout.preferredWidth: 104; text: level.label; textFormat: Text.PlainText; elide: Text.ElideRight; color: page.panel.ink; font { family: page.panel.typeface; pixelSize: Look.type(12); weight: Font.DemiBold } }
         PanelSlider {
             id: slider
             Layout.fillWidth: true
