@@ -75,7 +75,7 @@ ColumnLayout {
     RowLayout {
         Layout.fillWidth: true
         spacing: 8
-        Wide { objectName: "deckDictate"; text: Language.text("Konuş, yaz"); symbol: "microphone"; Layout.preferredHeight: 38; fontSize: 12; enabled: !!page.panel.dictation; onClicked: page.panel.dictate() }
+        Wide { objectName: "deckDictate"; text: Language.text("Konuş, yaz"); symbol: "microphone"; Layout.preferredHeight: 38; fontSize: 12; visible: page.panel.dictation?.ready === true; onClicked: page.panel.dictate() }
         Wide { objectName: "deckDisk"; text: Language.text("Disk temizliği"); symbol: "trash"; Layout.preferredHeight: 38; fontSize: 12; enabled: !!page.panel.disk; onClicked: page.panel.toggle("disk", true) }
         Wide { objectName: "deckLimits"; text: Language.text("Süre sınırları"); symbol: "timer"; Layout.preferredHeight: 38; fontSize: 12; enabled: !!page.panel.timeLimits; onClicked: page.panel.toggle("limits", true) }
     }

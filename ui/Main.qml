@@ -936,7 +936,7 @@ Window {
     readonly property var timeLimits: typeof prizmaTimeLimits === "undefined" ? null : prizmaTimeLimits
     function dictate() {
         if (!dictation || presentationMode) return
-        if (!dictation.ready) { if (mode !== "dictation") toggle("dictation", true); return }
+        if (!dictation.ready) { openSettings(6); return }
         if (dictation.stage === "") mode = ""
         dictation.toggle(language)
     }
@@ -1127,8 +1127,8 @@ Window {
         : !presentationMode && mediaPlaying && session.media.title ? session.media.title : Qt.formatTime(clock, "HH:mm")
     readonly property var paneSizes: ({
         search: [508, 535], windows: [650, Math.min(430, 200 + Math.ceil(Math.max(1, openWindowCount) / 3) * 123)],
-        activity: [436, lyricsShown && song && !!lyrics ? 390 : 188], emoji: [452, 420], code: [400, 440], dictation: [400, 250], disk: [450, 520], limits: [400, 420], updates: [420, 400], game: [470, 262 + 30 * Math.min(2, (studio?.audio?.players ?? []).length)], focus: [400, 250], phone: [436, 330], call: [436, 214], approval: [420, 268], clipboard: [470, 250], controls: [436, 280],
-        calendar: [360, 350], appearance: [532, 408], rules: [385, 274], profiles: [374, 314],
+        activity: [436, lyricsShown && song && !!lyrics ? 390 : 188], emoji: [452, 420], code: [400, 440], disk: [450, 520], limits: [400, 420], updates: [420, 400], game: [470, 262 + 30 * Math.min(2, (studio?.audio?.players ?? []).length)], focus: [400, 250], phone: [436, 330], call: [436, 214], approval: [420, 268], clipboard: [470, 250], controls: [436, 280],
+        calendar: [360, 350], appearance: [568, 452], rules: [385, 274], profiles: [374, 314],
         sessions: [436, 330], widgets: [384, 283],
         sites: [436, 250], chat: [422, 395], studio: [440, 405], overview: [436, 430], day: [388, 440], mixer: [388, 420], battery: [388, 392], notes: [400, 440], record: [436, 436], downloads: [420, 452], tools: [436, 360], wallpapers: [470, 500],
         metrics: [392, 430], project: [436, 440], icons: [450, 510], translate: [436, 330], tour: [436, 330],
@@ -1623,7 +1623,6 @@ Window {
                 case "translate": return translatePane
                 case "emoji": return emojiPane
                 case "code": return codePane
-                case "dictation": return dictationPane
                 case "disk": return diskPane
                 case "limits": return limitsPane
                 case "updates": return updatesPane
@@ -1668,7 +1667,6 @@ Window {
         Component { id: iconsPane; IconsPane { panel: shell } }
         Component { id: projectPane; ProjectPane { panel: shell } }
         Component { id: translatePane; TranslatePane { panel: shell } }
-        Component { id: dictationPane; DictationPane { panel: shell } }
         Component { id: diskPane; DiskPane { panel: shell } }
         Component { id: limitsPane; LimitsPane { panel: shell } }
         Component { id: codePane; QrPane { panel: shell } }

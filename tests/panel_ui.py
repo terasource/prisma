@@ -2612,6 +2612,11 @@ class PanelTest(unittest.TestCase):
         self.assertEqual(names()[:4], self.desktop.pins, "one program alone needs no folder")
         self.window.setProperty("dockFolders", [])
 
+    def test_settings_open_on_the_section_asked_for(self):
+        QMetaObject.invokeMethod(self.window, "openSettings", Q_ARG("QVariant", 2))
+        QTest.qWait(400)
+        self.assertTrue(self.find_item("dockSizeSlider").isVisible())
+
     def test_dictation_writes_where_the_user_was(self):
         class Dictation(QObject):
             changed = Signal()
@@ -2620,7 +2625,9 @@ class PanelTest(unittest.TestCase):
             failed = Signal(str)
             now, has, calls = "", False, []
             available = Property(bool, lambda self: True, constant=True)
-            modelSize = Property(int, lambda self: 574, constant=True)
+            models = Property("QVariantList", lambda self: [
+                {"id": "small", "size": 190, "has": False, "chosen": False, "fetching": False, "suggested": False},
+                {"id": "large", "size": 574, "has": self.has, "chosen": self.has, "fetching": self.now == "fetching", "suggested": True}], notify=changed)
             fetched = Property(int, lambda self: 40, notify=changed)
             ready = Property(bool, lambda self: self.has, notify=changed)
             stage = Property(str, lambda self: self.now, notify=changed)
@@ -2634,9 +2641,13 @@ class PanelTest(unittest.TestCase):
                 self.calls.append(language)
                 self.become("writing" if self.now else "listening")
 
-            @Slot()
-            def fetch(self):
-                self.calls.append("fetch")
+            @Slot(str)
+            def remove(self, model):
+                self.become("", False)
+
+            @Slot(str)
+            def fetch(self, model):
+                self.calls.append(model)
                 self.become("fetching", False)
 
             @Slot()
@@ -2655,10 +2666,16 @@ class PanelTest(unittest.TestCase):
         self.engine.rootContext().setContextProperty("prizmaDictation", source)
         QMetaObject.invokeMethod(self.window, "dictate")
         QTest.qWait(500)
-        self.assertEqual(self.window.property("mode"), "dictation", "without a model there is something to read first")
+        self.assertEqual(self.window.property("mode"), "appearance", "without a model the settings offer one")
         self.capture("dictation")
-        self.click("dictationFetch")
-        self.assertEqual(source.calls, ["fetch"])
+        self.click("speechGet-large")
+        self.assertEqual(source.calls, ["large"])
+        QTest.qWait(80)
+        self.capture("dictationfetch")
+        source.become("")
+        QTest.qWait(80)
+        self.click("speechDrop-large")
+        self.assertFalse(source.has)
         source.become("")
         QMetaObject.invokeMethod(self.window, "dictate")
         QTest.qWait(300)
@@ -3018,6 +3035,23 @@ class PanelTest(unittest.TestCase):
         self.assertFalse(self.window.property("openMusic"))
         if folder := os.environ.get("PRIZMA_UI_CAPTURES"):
             self.window.grabWindow().save(f"{folder}/settings.png")
+        self.find_item("settingsFinder").setProperty("text", "sagdaki hicbir sey")
+        QTest.qWait(80)
+        self.assertTrue(self.find_item("settingsNothing").isVisible())
+        self.find_item("settingsFinder").setProperty("text", "gizlensin")
+        QTest.qWait(80)
+        self.assertTrue(self.find_item("dockAutoHide").isVisible(), "found from another section")
+        self.assertFalse(self.find_item("notchModeChoice").isVisible())
+        self.capture("settingsfound")
+        self.click("dockAutoHide")
+        self.assertTrue(self.window.property("dockAutoHide"))
+        self.window.setProperty("dockAutoHide", False)
+        for index in range(9):
+            self.click(f"settingsSection{index}")
+            self.assertFalse(self.find_item("settingsNothing").isVisible())
+            QTest.qWait(60)
+            self.capture(f"settings{index}")
+        self.click("settingsSection0")
         self.click("settingsPage-wallpapers")
         self.assertEqual(self.window.property("mode"), "wallpapers")
 
@@ -3316,6 +3350,7 @@ class PanelTest(unittest.TestCase):
     def test_widget_can_be_dragged_to_the_other_side_and_saved_by_monitor(self):
         self.window.setWidth(952)
         self.click("appearanceButton")
+        self.click("settingsSection1")
         self.click("settingsPage-widgets")
         tile = self.find_item("widgetTile-battery")
         target = self.find_item("widgetTile-resources")

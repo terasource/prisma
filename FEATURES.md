@@ -388,6 +388,7 @@ Temiz derlemede 11 CTest, 28 JavaScript, 43 Qt arayüz ve 6 Python testi (88 top
 - **Yerleşim kutuları:** `SnapZones` KWin'e kendi betiğini yükler; pencere üst ortaya sürüklenince on dört bölge çıkar. Bölgeyi betik seçer ve pencereyi o yerleştirir, `SnapOverlay` yalnız çizer. `tests/kwin_snap_smoke.py` gerçek işaretçiyle sınar.
 - **GIF** (Meta+Shift+F): Seçilen alan en çok 20 saniye kaydedilir, `ffmpeg` ile GIF olur ve dosya olarak panoya konur.
 - **Karekod** (Meta+Shift+Q): `zbarimg` ekrandan okur, `qrencode` çizer. Okunan bağlantı kendiliğinden açılmaz.
-- **Konuşarak yazma** (Meta+Shift+Boşluk): `pw-record`, `ffmpeg` ve `whisper-cli`; hepsi bu bilgisayarda. `…/Prizma/Prizma/speech` içinde kendi `whisper-cli` varsa (Vulkan ile derlenmiş) büyük model, yoksa küçük model kullanılır. Ses, okununca silinir.
+- **Konuşarak yazma** (Meta+Shift+Boşluk): `pw-record`, `ffmpeg` ve `whisper-cli`; hepsi bu bilgisayarda. `…/Prizma/Prizma/speech` içinde kendi `whisper-cli` varsa (Vulkan ile derlenmiş) o çalışır. Model Prizma ile gelmez: Ayarlar → Konuşma'dan küçüğü (190 MB) ya da büyüğü (574 MB) indirilir ve silinir; model yoksa özellik görünmez. Ses, okununca silinir.
 - **Disk temizliği:** Büyük dosyalar, eski indirilenler ve önbellekler listelenir. Yalnız listelenen dosya çöpe gider; çöp ikinci tıklamayla boşalır, paketler terminalde `paccache -rk2` ile temizlenir.
 - **Süre sınırları:** `limits.json`; adı yazılan site tarayıcı başlığından tanınır. Beş dakika kala ve dolunca ada haber verir.
+- **Ayarlar:** Dokuz bölüm, gruplu kartlar (`Section`, `Group`, `Toggle`, `Line`, `Link`) ve bütün bölümlerde arama. Kısayollar `desktop.shortcuts()` ile KDE'deki güncel halinden okunur.

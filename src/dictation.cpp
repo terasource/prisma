@@ -5,11 +5,13 @@
 #include <QNetworkReply>
 #include <QNetworkRequest>
 #include <QRegularExpression>
+#include <QSettings>
 #include <QStandardPaths>
 #include <QTemporaryDir>
 
 #include <algorithm>
 #include <csignal>
+#include <utility>
 
 namespace {
 constexpr int longest = 120000;
@@ -28,6 +30,8 @@ Dictation::Dictation(const QString &folder, QObject *parent) : QObject(parent), 
         m_microphone = QStandardPaths::findExecutable(QStringLiteral("pw-record"));
     }
     m_limit.setSingleShot(true);
+    if (!folder.isEmpty())
+        m_choice = QSettings().value(QStringLiteral("panel/speechModel")).toString();
 }
 
 Dictation::~Dictation()
@@ -39,13 +43,67 @@ Dictation::~Dictation()
     }
 }
 
-const Dictation::Model &Dictation::model() const
+const QList<Dictation::Model> &Dictation::known()
 {
-    static const Model large{"ggml-large-v3-turbo-q5_0.bin", "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3-turbo-q5_0.bin",
-                             "394221709cd5ad1f40c46e6031ca61bce88931e6e088c188294c6d5a55ffa7e2", 574041195};
-    static const Model small{"ggml-small-q5_1.bin", "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-small-q5_1.bin",
-                             "ae85e4a935d7a567bd102fe55afc16bb595bdb618e11b2fc7591bc08120411bb", 190085487};
-    return m_ownEngine ? large : small;
+    static const QList<Model> list{
+        {"small", "ggml-small-q5_1.bin", "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-small-q5_1.bin",
+         "ae85e4a935d7a567bd102fe55afc16bb595bdb618e11b2fc7591bc08120411bb", 190085487},
+        {"large", "ggml-large-v3-turbo-q5_0.bin", "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3-turbo-q5_0.bin",
+         "394221709cd5ad1f40c46e6031ca61bce88931e6e088c188294c6d5a55ffa7e2", 574041195}};
+    return list;
+}
+
+const Dictation::Model *Dictation::find(const QString &id)
+{
+    for (const auto &entry : known()) {
+        if (id == QLatin1String(entry.id))
+            return &entry;
+    }
+    return nullptr;
+}
+
+const Dictation::Model *Dictation::model() const
+{
+    if (m_folder.isEmpty())
+        return nullptr;
+    if (const auto *chosen = find(m_choice); chosen && QFile::exists(pathOf(*chosen)))
+        return chosen;
+    for (const auto &entry : known()) {
+        if (QFile::exists(pathOf(entry)))
+            return &entry;
+    }
+    return nullptr;
+}
+
+QVariantList Dictation::models() const
+{
+    QVariantList list;
+    const auto *current = model();
+    for (const auto &entry : known()) {
+        const auto id = QString::fromLatin1(entry.id);
+        list.append(QVariantMap{{"id", id}, {"size", int(entry.size / 1000000)}, {"has", !m_folder.isEmpty() && QFile::exists(pathOf(entry))},
+                                {"chosen", current == &entry}, {"fetching", m_fetching == id}, {"suggested", (id == u"large") == m_ownEngine}});
+    }
+    return list;
+}
+
+void Dictation::choose(const QString &id)
+{
+    if (!find(id) || id == m_choice)
+        return;
+    m_choice = id;
+    QSettings().setValue(QStringLiteral("panel/speechModel"), id);
+    Q_EMIT changed();
+}
+
+bool Dictation::remove(const QString &id)
+{
+    const auto *entry = find(id);
+    // Not while it is being read.
+    if (!entry || m_folder.isEmpty() || !m_stage.isEmpty() || !QFile::remove(pathOf(*entry)))
+        return false;
+    Q_EMIT changed();
+    return true;
 }
 
 namespace {
@@ -56,10 +114,8 @@ QString Dictation::pathOf(const Model &model) const { return QDir(m_folder).file
 
 bool Dictation::ready() const
 {
-    return available() && QFile::exists(pathOf(model())) && QFile::exists(QDir(m_folder).filePath(QLatin1String(voiceName)));
+    return available() && model() && QFile::exists(QDir(m_folder).filePath(QLatin1String(voiceName)));
 }
-
-int Dictation::modelSize() const { return int(model().size / 1000000); }
 
 void Dictation::setStage(const QString &stage)
 {
@@ -156,7 +212,13 @@ void Dictation::recognise()
         setStage({});
         Q_EMIT failed(reason);
     };
-    const auto read = [this, stop](const QString &sound) {
+    // Taken now; the choice may change while it reads.
+    const auto *chosen = model();
+    if (!chosen) {
+        stop(QStringLiteral("read"));
+        return;
+    }
+    const auto read = [this, stop, path = pathOf(*chosen)](const QString &sound) {
         m_process.disconnect(this);
         connect(&m_process, &QProcess::finished, this, [this, stop](int code, QProcess::ExitStatus status) {
             const auto text = tidy(QString::fromUtf8(m_process.readAllStandardOutput()));
@@ -175,7 +237,7 @@ void Dictation::recognise()
             if (error == QProcess::FailedToStart)
                 stop(QStringLiteral("read"));
         });
-        m_process.start(m_engine, {QStringLiteral("-m"), pathOf(model()), QStringLiteral("--vad"), QStringLiteral("-vm"), QDir(m_folder).filePath(QLatin1String(voiceName)),
+        m_process.start(m_engine, {QStringLiteral("-m"), path, QStringLiteral("--vad"), QStringLiteral("-vm"), QDir(m_folder).filePath(QLatin1String(voiceName)),
                                    QStringLiteral("-l"), m_language, QStringLiteral("-t"), QStringLiteral("8"), QStringLiteral("-nt"), QStringLiteral("-np"),
                                    QStringLiteral("-f"), sound});
     };
@@ -209,20 +271,24 @@ void Dictation::recognise()
     });
 }
 
-void Dictation::fetch()
+void Dictation::fetch(const QString &id)
 {
-    if (!available() || ready() || !m_stage.isEmpty() || !QDir().mkpath(m_folder))
+    const auto *wanted = find(id);
+    if (!wanted || !available() || !m_stage.isEmpty() || !QDir().mkpath(m_folder))
         return;
     m_percent = 0;
+    m_fetching = id;
     setStage(QStringLiteral("fetching"));
-    fetchNext({model(), {voiceName, "https://huggingface.co/ggml-org/whisper-vad/resolve/main/ggml-silero-v5.1.2.bin",
+    fetchNext({*wanted, {"voice", voiceName, "https://huggingface.co/ggml-org/whisper-vad/resolve/main/ggml-silero-v5.1.2.bin",
                          "29940d98d42b91fbd05ce489f3ecf7c72f0a42f027e4875919a28fb4c04ea2cf", 885098}});
 }
 
 void Dictation::fetchNext(const QList<Model> &wanted)
 {
     if (wanted.isEmpty()) {
+        const auto got = std::exchange(m_fetching, {});
         setStage({});
+        choose(got);
         return;
     }
     const auto next = wanted.constFirst();
@@ -233,6 +299,7 @@ void Dictation::fetchNext(const QList<Model> &wanted)
     auto file = std::make_shared<QFile>(pathOf(next) + QStringLiteral(".part"));
     auto digest = std::make_shared<QCryptographicHash>(QCryptographicHash::Sha256);
     if (!file->open(QIODevice::WriteOnly)) {
+        m_fetching.clear();
         setStage({});
         Q_EMIT failed(QStringLiteral("fetch"));
         return;
@@ -257,14 +324,17 @@ void Dictation::fetchNext(const QList<Model> &wanted)
     });
     connect(reply, &QNetworkReply::finished, this, [this, reply, file, digest, take, next, wanted] {
         take();
+        const bool stopped = reply->error() == QNetworkReply::OperationCanceledError;
         const bool whole = reply->error() == QNetworkReply::NoError && file->size() == next.size && digest->result().toHex() == next.digest;
         reply->deleteLater();
         m_reply.clear();
         file->close();
         if (!whole || !file->rename(pathOf(next))) {
             file->remove();
+            m_fetching.clear();
             setStage({});
-            Q_EMIT failed(QStringLiteral("fetch"));
+            if (!stopped)
+                Q_EMIT failed(QStringLiteral("fetch"));
             return;
         }
         fetchNext(wanted.mid(1));

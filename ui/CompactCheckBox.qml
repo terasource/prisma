@@ -7,8 +7,11 @@ CheckBox {
     id: control
     property color ink: "#f5f3f1"
     property color accent: Window.window?.accent ?? "#c9c5ff"
+    // What the switch changes, in one small line below the words.
+    property string hint: ""
     Layout.fillWidth: true
-    implicitHeight: 28
+    implicitHeight: hint ? 42 : 28
+    Accessible.description: hint
     padding: 0
     leftPadding: 2
     rightPadding: 2
@@ -36,13 +39,29 @@ CheckBox {
         }
     }
 
-    contentItem: Text {
-        rightPadding: control.indicator.width + 10
-        text: control.text
-        textFormat: Text.PlainText
-        font: control.font
-        color: control.enabled ? control.ink : Qt.alpha(control.ink, 0.57)
-        verticalAlignment: Text.AlignVCenter
-        elide: Text.ElideRight
+    contentItem: Item {
+        implicitWidth: words.implicitWidth + control.indicator.width + 10
+        Column {
+            anchors { left: parent.left; right: parent.right; rightMargin: control.indicator.width + 10; verticalCenter: parent.verticalCenter }
+            spacing: 1
+            Text {
+                id: words
+                width: parent.width
+                text: control.text
+                textFormat: Text.PlainText
+                font: control.font
+                color: control.enabled ? control.ink : Qt.alpha(control.ink, 0.57)
+                elide: Text.ElideRight
+            }
+            Text {
+                width: parent.width
+                visible: control.hint !== ""
+                text: control.hint
+                textFormat: Text.PlainText
+                color: "#8e8e93"
+                elide: Text.ElideRight
+                font { family: control.font.family; pixelSize: 10 }
+            }
+        }
     }
 }

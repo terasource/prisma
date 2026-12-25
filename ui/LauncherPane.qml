@@ -141,7 +141,7 @@ ColumnLayout {
         if (["sinir", "sinirlar", "sure siniri", "sure sinirlari", "limit", "limits"].includes(queryText) && panel.timeLimits)
             actions.push({ action: "panel", mode: "limits", name: Language.text("Süre sınırları"), icon: "timer" })
         if (["dikte", "konusarak yaz", "sesle yaz", "dictation"].includes(queryText) && panel.dictation)
-            actions.push({ action: "panel", mode: "dictation", name: Language.text("Konuşarak yazma"), detail: "Meta+Shift+Space", icon: "microphone" })
+            actions.push({ action: "settings", section: 6, name: Language.text("Konuşarak yazma"), detail: Language.text("Ayarlar"), icon: "microphone" })
         if (["karekod", "qr", "qr kod", "qr code"].includes(queryText) && panel.screenTools)
             actions.push({ action: "panel", mode: "code", name: Language.text("Karekod"), icon: "scan" })
         if (["guncelleme", "guncellemeler", "guncelle", "update", "updates"].includes(queryText) && panel.updates?.available)
@@ -268,6 +268,9 @@ ColumnLayout {
         case "found":
             if (files.open(selection.path, false)) panel.mode = ""
             else panel.report(Language.text("Dosya açılamadı."))
+            break
+        case "settings":
+            panel.openSettings(selection.section)
             break
         case "panel":
             panel.toggle(selection.mode, true)

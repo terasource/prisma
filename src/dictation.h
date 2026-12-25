@@ -7,6 +7,7 @@
 #include <QPointer>
 #include <QProcess>
 #include <QTimer>
+#include <QVariantList>
 
 #include <memory>
 
@@ -19,12 +20,13 @@ class Dictation final : public QObject
     Q_OBJECT
     // Programs to record and recognise with are there.
     Q_PROPERTY(bool available READ available CONSTANT)
-    // The language model has been fetched.
+    // A language model is there. None comes with Prizma; it is fetched from the settings if wanted.
     Q_PROPERTY(bool ready READ ready NOTIFY changed)
     // "", "listening", "writing" or "fetching".
     Q_PROPERTY(QString stage READ stage NOTIFY changed)
     Q_PROPERTY(int fetched READ fetched NOTIFY changed) // Percent.
-    Q_PROPERTY(int modelSize READ modelSize CONSTANT) // Megabytes.
+    // { id, size in megabytes, has, chosen, fetching, suggested }
+    Q_PROPERTY(QVariantList models READ models NOTIFY changed)
 
 public:
     // Without a folder nothing is ever recorded.
@@ -34,10 +36,12 @@ public:
     bool ready() const;
     QString stage() const { return m_stage; }
     int fetched() const { return m_percent; }
-    int modelSize() const;
+    QVariantList models() const;
+    Q_INVOKABLE void choose(const QString &id);
+    Q_INVOKABLE bool remove(const QString &id);
     Q_INVOKABLE void toggle(const QString &language);
     Q_INVOKABLE void cancel();
-    Q_INVOKABLE void fetch();
+    Q_INVOKABLE void fetch(const QString &id);
     static QString tidy(const QString &text);
 
 Q_SIGNALS:
@@ -47,14 +51,16 @@ Q_SIGNALS:
     void failed(const QString &reason);
 
 private:
-    struct Model { const char *name, *address, *digest; qint64 size; };
-    const Model &model() const;
+    struct Model { const char *id, *name, *address, *digest; qint64 size; };
+    static const QList<Model> &known();
+    const Model *model() const; // The chosen one if it is there, or else any that is.
+    static const Model *find(const QString &id);
     QString pathOf(const Model &model) const;
     void setStage(const QString &stage);
     void clean();
     void recognise();
     void fetchNext(const QList<Model> &wanted);
-    QString m_folder, m_engine, m_microphone, m_language, m_stage;
+    QString m_folder, m_engine, m_microphone, m_language, m_stage, m_choice, m_fetching;
     bool m_ownEngine = false;
     int m_percent = 0;
     QProcess m_process;

@@ -565,6 +565,25 @@ public:
         return {};
     }
 
+    // The shortcuts as they are now; Plasma's settings may have changed them.
+    Q_INVOKABLE QVariantList shortcuts() const
+    {
+        if (m_owner)
+            return m_owner->shortcuts();
+        QVariantList list;
+        for (const auto *action : findChildren<QAction *>()) {
+            if (!action->objectName().startsWith(u"prizma-"))
+                continue;
+            const auto keys = KGlobalAccel::self()->shortcut(action);
+            list.append(QVariantMap{{"id", action->objectName().mid(7)}, {"keys", keys.isEmpty() ? QString() : keys.constFirst().toString(QKeySequence::PortableText)}});
+        }
+        return list;
+    }
+    Q_INVOKABLE bool openShortcutSettings() const
+    {
+        return QProcess::startDetached(QStringLiteral("systemsettings"), {QStringLiteral("kcm_keys")});
+    }
+
     Q_INVOKABLE QStringList knownIcons(const QStringList &names) const
     {
         QStringList known;
