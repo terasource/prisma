@@ -2534,6 +2534,307 @@ class PanelTest(unittest.TestCase):
         self.assertEqual(self.window.property("dockHiddenParts"), "", "added ones are kept apart from removed ones")
         dock.close()
 
+    def test_dock_icons_form_a_folder(self):
+        self.window.setProperty("dockFolders", [])
+        self.desktop.pins = ["a.desktop", "b.desktop", "c.desktop", "d.desktop"]
+        self.layouts.extra_windows = [{"id": "w1", "app": "b", "title": "Bir", "output": "DP-1"}]
+        dock = self.dock_window()
+        dock.show()
+        QTest.qWait(250)
+
+        def entries():
+            found = []
+
+            def walk(item):
+                for child in item.childItems():
+                    if child.objectName().startswith("dockEntry-"):
+                        found.append(child)
+                    walk(child)
+            walk(dock.contentItem())
+            return sorted(found, key=lambda item: item.mapToScene(QPointF(0, 0)).x())
+
+        def names():
+            return [item.objectName().removeprefix("dockEntry-") for item in entries()]
+
+        def drag(index, steps, rest):
+            item = entries()[index]
+            start = item.mapToScene(QPointF(item.width() / 2, item.height() / 2)).toPoint()
+            distance = round(steps * dock.property("buttonStride"))
+            QTest.mousePress(dock, Qt.LeftButton, Qt.NoModifier, start)
+            for step in range(1, 9):
+                QTest.mouseMove(dock, start + QPoint(round(distance * step / 8), 0), 12)
+            QTest.qWait(rest)
+            if rest:
+                self.grab(dock, "folding")
+            QTest.mouseRelease(dock, Qt.LeftButton, Qt.NoModifier, start + QPoint(distance, 0))
+            QTest.qWait(200)
+        self.assertEqual(names()[:4], self.desktop.pins)
+        self.assertEqual(len(names()), len(set(names())))
+        drag(0, 1, 0)
+        self.assertEqual(names()[:3], ["b.desktop", "a.desktop", "c.desktop"], "a quick drag still sorts")
+        drag(0, 1, 900)
+        folder = names()[0]
+        self.assertTrue(folder.startswith("folder-"), names())
+        self.assertEqual(names()[1:3], ["c.desktop", "d.desktop"])
+        self.assertEqual(self.desktop.pins, ["a.desktop", "b.desktop", "c.desktop", "d.desktop"])
+        self.assertNotIn("b", names()[3:], "the window of a program in a folder has no icon of its own")
+        drag(1, -0.5, 500)
+        self.assertEqual(names()[:2], [folder, "d.desktop"])
+        drag(0, 1, 0)
+        self.assertEqual(names()[:2], ["d.desktop", folder], "a folder moves as a whole")
+        self.assertEqual(self.desktop.pins, ["d.desktop", "a.desktop", "b.desktop", "c.desktop"])
+        self.grab(dock, "folderbar")
+        item = entries()[1]
+        QTest.mouseClick(dock, Qt.LeftButton, Qt.NoModifier, item.mapToScene(QPointF(item.width() / 2, item.height() / 2)).toPoint())
+        QTest.qWait(350)
+        popup = dock.findChild(QObject, "dockFolder")
+        self.assertTrue(popup.property("visible"))
+        content = popup.property("contentItem")
+        self.grab(content.window(), "folder")
+
+        def member(name):
+            def walk(item):
+                for child in item.childItems():
+                    yield child
+                    yield from walk(child)
+            return next(child for child in walk(content) if child.objectName() == name)
+        title = member("dockFolderName")
+        title.setProperty("text", "Oyunlar")
+        target = member("dockFolderApp-a.desktop")
+        QTest.mouseClick(content.window(), Qt.LeftButton, Qt.NoModifier, target.mapToScene(QPointF(20, 40)).toPoint())
+        QTest.qWait(250)
+        self.assertEqual(self.desktop.launched, ["a.desktop"])
+        self.assertFalse(popup.property("visible"))
+        self.assertEqual(entries()[1].property("text"), "Oyunlar")
+        for app in ("a.desktop", "b.desktop"):
+            QMetaObject.invokeMethod(dock, "takeOut", Q_ARG("QVariant", folder), Q_ARG("QVariant", app))
+        QTest.qWait(150)
+        self.assertEqual(names()[:4], self.desktop.pins, "one program alone needs no folder")
+        self.window.setProperty("dockFolders", [])
+
+    def test_dictation_writes_where_the_user_was(self):
+        class Dictation(QObject):
+            changed = Signal()
+            heard = Signal(str)
+            silent = Signal()
+            failed = Signal(str)
+            now, has, calls = "", False, []
+            available = Property(bool, lambda self: True, constant=True)
+            modelSize = Property(int, lambda self: 574, constant=True)
+            fetched = Property(int, lambda self: 40, notify=changed)
+            ready = Property(bool, lambda self: self.has, notify=changed)
+            stage = Property(str, lambda self: self.now, notify=changed)
+
+            def become(self, stage, has=True):
+                self.now, self.has = stage, has
+                self.changed.emit()
+
+            @Slot(str)
+            def toggle(self, language):
+                self.calls.append(language)
+                self.become("writing" if self.now else "listening")
+
+            @Slot()
+            def fetch(self):
+                self.calls.append("fetch")
+                self.become("fetching", False)
+
+            @Slot()
+            def cancel(self):
+                self.become("", False)
+        source = self.keep = Dictation()
+
+        class Clips(QObject):
+            written = []
+
+            @Slot(str)
+            def insert(self, text):
+                self.written.append(text)
+        clips = self.clips = Clips()
+        self.engine.rootContext().setContextProperty("prizmaClips", clips)
+        self.engine.rootContext().setContextProperty("prizmaDictation", source)
+        QMetaObject.invokeMethod(self.window, "dictate")
+        QTest.qWait(500)
+        self.assertEqual(self.window.property("mode"), "dictation", "without a model there is something to read first")
+        self.capture("dictation")
+        self.click("dictationFetch")
+        self.assertEqual(source.calls, ["fetch"])
+        source.become("")
+        QMetaObject.invokeMethod(self.window, "dictate")
+        QTest.qWait(300)
+        self.assertEqual((self.window.property("mode"), source.now), ("", "listening"))
+        QMetaObject.invokeMethod(self.window, "flash", Q_ARG("QVariant", "disc"), Q_ARG("QVariant", "Şarkı"), Q_ARG("QVariant", -1), Q_ARG("QVariant", ""),
+                                 Q_ARG("QVariant", 1000), Q_ARG("QVariant", None))
+        self.assertEqual(self.window.property("flashed").toVariant()["text"], "Dinliyorum…", "nothing hides that the microphone is on")
+        QTest.qWait(300)
+        self.capture("listening")
+        self.click("activityIsland")
+        self.assertEqual(source.now, "writing")
+        source.become("")
+        source.heard.emit("Merhaba dünya.")
+        self.assertEqual(clips.written, ["Merhaba dünya."])
+
+    def test_disk_page_empties_the_trash_only_when_sure(self):
+        class Disk(QObject):
+            changed = Signal()
+            failed = Signal()
+            calls = []
+            busy = Property(bool, lambda self: False, notify=changed)
+            state = Property("QVariantMap", lambda self: {"total": 5e11, "free": 9e10, "trash": 4.2e9, "packages": 1.3e10,
+                "large": [{"path": "/h/video/tatil.mkv", "name": "tatil.mkv", "place": "~/video", "size": 8.4e9, "at": 1.75e12},
+                          {"path": "/h/oyun.iso", "name": "oyun.iso", "place": "~", "size": 3.1e9, "at": 1.7e12}],
+                "old": [], "caches": [{"path": "/h/.cache/paru", "name": "paru", "place": "~/.cache", "size": 6e9, "at": 1.75e12}]}, notify=changed)
+
+            @Slot()
+            def look(self):
+                self.calls.append("look")
+
+            @Slot()
+            def emptyTrash(self):
+                self.calls.append("empty")
+
+            @Slot(str, result=bool)
+            def discard(self, path):
+                self.calls.append(path)
+                return True
+
+            @Slot(str, result=bool)
+            def reveal(self, path):
+                self.calls.append(("open", path))
+                return True
+        disk = self.keep = Disk()
+        self.engine.rootContext().setContextProperty("prizmaDisk", disk)
+        self.window.setProperty("mode", "disk")
+        QTest.qWait(500)
+        self.capture("disk")
+        self.assertIn("500", self.find_item("diskFree").property("text"))
+        self.click("diskTrash")
+        self.assertNotIn("empty", disk.calls, "one click only asks")
+        self.click("diskTrash")
+        self.assertEqual(disk.calls[-1], "empty")
+        self.click("diskBin")
+        self.assertEqual(disk.calls[-1], "/h/video/tatil.mkv")
+        self.assertNotIn(("open", "/h/video/tatil.mkv"), disk.calls)
+        self.click("diskTab-caches")
+        self.assertFalse(self.find_item("diskBin").isVisible())
+
+    def test_time_limits_page(self):
+        class Limits(QObject):
+            changed = Signal()
+            reached = Signal(str, int, int)
+            rows = []
+            rules = Property("QVariantList", lambda self: self.rows, notify=changed)
+
+            @Slot(str, str, int)
+            def set(self, name, app, minutes):
+                self.rows = [row for row in self.rows if row["name"] != name]
+                if minutes > 0:
+                    self.rows = self.rows + [{"name": name, "app": app, "minutes": minutes, "seconds": 3000}]
+                self.changed.emit()
+
+            @Slot()
+            def refresh(self):
+                pass
+        limits = self.keep = Limits()
+        self.engine.rootContext().setContextProperty("prizmaTimeLimits", limits)
+        self.window.setProperty("mode", "limits")
+        QTest.qWait(500)
+        self.find_item("limitName").setProperty("text", "YouTube")
+        self.click("limitAdd")
+        self.assertEqual((limits.rows[0]["name"], limits.rows[0]["minutes"]), ("YouTube", 60))
+        self.click("limitMore")
+        self.assertEqual(limits.rows[0]["minutes"], 90)
+        self.capture("limits")
+        self.click("limitDrop")
+        self.assertEqual(limits.rows, [])
+        self.window.setProperty("mode", "")
+        limits.reached.emit("YouTube", 60, 0)
+        QTest.qWait(200)
+        self.assertIn("YouTube", self.window.property("flashed").toVariant()["text"])
+        self.click("activityIsland")
+        self.assertEqual(self.window.property("mode"), "limits")
+
+    def test_code_page_draws_and_opens(self):
+        class Tools(QObject):
+            codeDrawn = Signal(str, str)
+            codeRead = Signal(str)
+            colorCopied = Signal(str)
+            textCopied = Signal(str)
+            failed = Signal(str)
+            drawn = []
+
+            @Slot(str)
+            def drawCode(self, text):
+                self.drawn.append(text)
+                self.codeDrawn.emit(text, "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAAAAAA6fptVAAAACklEQVR4nGNgAAAAAgABSK+kcQAAAABJRU5ErkJggg==")
+
+            @Slot(result=str)
+            def clipboardText(self):
+                return "https://example.com/a"
+        tools = self.keep = Tools()
+        self.engine.rootContext().setContextProperty("prizmaScreenTools", tools)
+        self.window.setProperty("mode", "code")
+        QTest.qWait(700)
+        self.assertEqual(tools.drawn[-1], "https://example.com/a")
+        self.assertTrue(self.find_item("codeOpen").isEnabled())
+        self.capture("code")
+        tools.codeRead.emit("WIFI:S:ev;;")
+        QTest.qWait(400)
+        self.assertEqual((self.window.property("mode"), self.find_item("codeText").property("text")), ("code", "WIFI:S:ev;;"))
+        self.assertFalse(self.find_item("codeOpen").isEnabled(), "only web links are opened")
+
+    def grab(self, window, name):
+        if folder := os.environ.get("PRIZMA_UI_CAPTURES"):
+            window.grabWindow().save(f"{folder}/{name}.png")
+
+    def test_the_last_moments_are_kept_in_games(self):
+        class Recorder(QObject):
+            recordingChanged = Signal()
+            rememberingChanged = Signal()
+            momentSaved = Signal(str)
+            calls, on = [], False
+            available = Property(bool, lambda self: True, constant=True)
+            recording = Property(bool, lambda self: False, notify=recordingChanged)
+            startedAt = Property("qlonglong", lambda self: 0, notify=recordingChanged)
+            remembering = Property(bool, lambda self: self.on, notify=rememberingChanged)
+
+            @Slot(str, bool, bool, int)
+            def remember(self, output, sound, microphone, seconds):
+                self.calls.append((bool(output), seconds))
+                self.on = bool(output)
+                self.rememberingChanged.emit()
+
+            @Slot()
+            def saveMoment(self):
+                self.calls.append("save")
+        recorder = self.keep = Recorder()
+        self.desktop.set_outputs(["DP-1", "DP-2"])
+        self.window.setProperty("recordOutput", "DP-1")
+        self.engine.rootContext().setContextProperty("prizmaRecorder", recorder)
+        self.window.setProperty("momentMode", "games")
+        self.window.setProperty("mode", "record")
+        QTest.qWait(1700)
+        self.assertNotIn((True, 30), recorder.calls, "outside a game nothing is kept")
+        QMetaObject.invokeMethod(self.window, "saveMoment")
+        self.assertNotIn("save", recorder.calls)
+        self.click("moment-always")
+        self.click("momentSeconds")
+        QTest.qWait(1700)
+        self.assertEqual(recorder.calls[-1], (True, 60))
+        self.capture("moment")
+        self.click("momentSave")
+        self.assertEqual(recorder.calls[-1], "save")
+        self.window.setProperty("mode", "")
+        recorder.momentSaved.emit("file:///an.mp4")
+        QTest.qWait(300)
+        self.assertIn("60", self.window.property("flashed").toVariant()["text"])
+        self.capture("momentsaved")
+        self.window.setProperty("momentMode", "off")
+        QTest.qWait(1700)
+        self.assertEqual(recorder.calls[-1][0], False)
+        self.window.setProperty("momentMode", "games")
+        self.window.setProperty("momentSeconds", 30)
+
     def test_live_wallpapers_and_the_lock_screen(self):
         class Live(QObject):
             changed = Signal()

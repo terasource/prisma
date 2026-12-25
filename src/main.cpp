@@ -27,6 +27,11 @@
 #include "system_updates.h"
 #include "live_wallpaper.h"
 #include "shot_editor.h"
+#include "snap_zones.h"
+#include "gif_recorder.h"
+#include "dictation.h"
+#include "disk_space.h"
+#include "time_limits.h"
 #include "window_switcher.h"
 #include "panel_performance_scenario.h"
 #include "desktop_feed.h"
@@ -535,6 +540,29 @@ public:
         for (const auto &app : m_apps)
             result.append(app);
         return result;
+    }
+
+    // What the programs have in common, as one of a few plain kinds, or nothing.
+    Q_INVOKABLE QString sharedKind(const QStringList &ids) const
+    {
+        static const QList<QPair<QString, QStringList>> kinds{{"games", {"Game"}}, {"code", {"Development"}}, {"office", {"Office"}},
+            {"pictures", {"Graphics", "Photography"}}, {"media", {"AudioVideo", "Audio", "Video"}}, {"internet", {"Network", "WebBrowser"}},
+            {"system", {"System", "Settings", "Utility"}}};
+        QList<QStringList> categories;
+        for (const auto &id : ids) {
+            GDesktopAppInfo *application = g_desktop_app_info_new(id.toUtf8().constData());
+            if (!application)
+                return {};
+            categories.append(QString::fromUtf8(g_desktop_app_info_get_categories(application)).split(u';', Qt::SkipEmptyParts));
+            g_object_unref(application);
+        }
+        for (const auto &[kind, names] : kinds) {
+            if (!categories.isEmpty() && std::all_of(categories.cbegin(), categories.cend(), [&names](const QStringList &own) {
+                    return std::any_of(names.cbegin(), names.cend(), [&own](const QString &name) { return own.contains(name); });
+                }))
+                return kind;
+        }
+        return {};
     }
 
     Q_INVOKABLE QStringList knownIcons(const QStringList &names) const
@@ -1190,6 +1218,10 @@ int main(int argc, char *argv[])
     const bool logging = desktopSession && !liveProbe;
     DayLog day(logging ? QDir(QStandardPaths::writableLocation(QStandardPaths::AppDataLocation)).filePath(QStringLiteral("day.json")) : QString(),
                QSettings().value("panel/dayLog", true).toBool());
+    TimeLimits timeLimits(logging ? QDir(QStandardPaths::writableLocation(QStandardPaths::AppDataLocation)).filePath(QStringLiteral("limits.json")) : QString());
+    QObject::connect(&profiles, &LayoutProfiles::foregroundChanged, &timeLimits, [&] { timeLimits.setForeground(profiles.foregroundApp(), profiles.foregroundTitle()); });
+    Dictation dictation(logging ? QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + QStringLiteral("/speech") : QString());
+    DiskSpace disk(logging ? QDir::homePath() : QString());
     QObject::connect(&day, &DayLog::enabledChanged, &day, [](bool enabled) { QSettings().setValue("panel/dayLog", enabled); });
     QObject::connect(&profiles, &LayoutProfiles::foregroundChanged, &day,
                      [&] { day.setForeground(profiles.foregroundApp(), profiles.foregroundProject()); });
@@ -1197,13 +1229,16 @@ int main(int argc, char *argv[])
         // Five minutes without a key or the pointer; a playing video keeps the computer awake and still counts.
         auto *idle = KIdleTime::instance();
         idle->addIdleTimeout(std::chrono::minutes(5));
-        QObject::connect(idle, &KIdleTime::timeoutReached, &day, [&day, idle] {
+        QObject::connect(idle, &KIdleTime::timeoutReached, &day, [&day, &timeLimits, idle] {
             day.setIdle(true);
+            timeLimits.setIdle(true);
             idle->catchNextResumeEvent();
         });
-        QObject::connect(idle, &KIdleTime::resumingFromIdle, &day, [&day] { day.setIdle(false); });
+        QObject::connect(idle, &KIdleTime::resumingFromIdle, &day, [&day, &timeLimits] { day.setIdle(false); timeLimits.setIdle(false); });
         QDBusConnection::sessionBus().connect(QStringLiteral("org.freedesktop.ScreenSaver"), QStringLiteral("/ScreenSaver"),
             QStringLiteral("org.freedesktop.ScreenSaver"), QStringLiteral("ActiveChanged"), &day, SLOT(setLocked(bool)));
+        QDBusConnection::sessionBus().connect(QStringLiteral("org.freedesktop.ScreenSaver"), QStringLiteral("/ScreenSaver"),
+            QStringLiteral("org.freedesktop.ScreenSaver"), QStringLiteral("ActiveChanged"), &timeLimits, SLOT(setLocked(bool)));
     }
     QObject::connect(&tokens, &TokenUsage::activityChanged, &profiles, [&] {
         profiles.setPromptActivities(tokens.activities());
@@ -1222,6 +1257,9 @@ int main(int argc, char *argv[])
     engine.rootContext()->setContextProperty("prizmaRates", &rates);
     engine.rootContext()->setContextProperty("prizmaGame", &game);
     engine.rootContext()->setContextProperty("prizmaDay", &day);
+    engine.rootContext()->setContextProperty("prizmaTimeLimits", &timeLimits);
+    engine.rootContext()->setContextProperty("prizmaDictation", &dictation);
+    engine.rootContext()->setContextProperty("prizmaDisk", &disk);
     engine.rootContext()->setContextProperty("prizmaBattery", &battery);
     engine.rootContext()->setContextProperty("prizmaScreenTools", &screenTools);
     engine.rootContext()->setContextProperty("prizmaNotes", &notes);
@@ -1239,6 +1277,8 @@ int main(int argc, char *argv[])
     engine.rootContext()->setContextProperty("prizmaUpdates", &updates);
     engine.rootContext()->setContextProperty("prizmaLive", desktopSession && !liveProbe && !safeMode ? &live : nullptr);
     engine.rootContext()->setContextProperty("prizmaShots", nullptr);
+    engine.rootContext()->setContextProperty("prizmaSnap", nullptr);
+    engine.rootContext()->setContextProperty("prizmaGif", nullptr);
     engine.rootContext()->setContextProperty("prizmaSwitcher", desktopSession && !liveProbe && !safeMode ? &switcher : nullptr);
     engine.rootContext()->setContextProperty(QStringLiteral("prizmaChat"), &chat);
     engine.rootContext()->setContextProperty(QStringLiteral("desktop"), &desktop);
@@ -1264,6 +1304,9 @@ int main(int argc, char *argv[])
     desktop.attach(window);
     if (native && desktopSession && !liveProbe) {
         engine.rootContext()->setContextProperty("prizmaShots", new ShotEditor(engine, window, interfaceScale, window));
+        if (!safeMode)
+            engine.rootContext()->setContextProperty("prizmaSnap", new SnapZones(&engine, interfaceScale, window));
+        engine.rootContext()->setContextProperty("prizmaGif", new GifRecorder(&engine, interfaceScale, window));
         // Nobody sees the wallpaper behind a game or a window that fills the display, and on battery it only costs.
         const auto rest = [&live, &profiles, &session, &game] {
             QStringList corners;
@@ -1342,9 +1385,13 @@ int main(int argc, char *argv[])
             {"prizma-copy-text", QT_TRANSLATE_NOOP("Prizma", "Prizma ekrandaki yazıyı kopyala"), "copyScreenText", Qt::Key_T},
             {"prizma-notes", QT_TRANSLATE_NOOP("Prizma", "Prizma notlar"), "openNotes", Qt::Key_N},
             {"prizma-record", QT_TRANSLATE_NOOP("Prizma", "Prizma ekran kaydı"), "toggleRecording", Qt::Key_R},
+            {"prizma-moment", QT_TRANSLATE_NOOP("Prizma", "Prizma son anı kaydet"), "saveMoment", Qt::Key_B},
             {"prizma-emoji", QT_TRANSLATE_NOOP("Prizma", "Prizma emoji ve simgeler"), "openEmoji", Qt::Key_E},
             {"prizma-game", QT_TRANSLATE_NOOP("Prizma", "Prizma oyun paneli"), "openGame", Qt::Key_G},
             {"prizma-snip", QT_TRANSLATE_NOOP("Prizma", "Prizma alan yakala ve düzenle"), "snip", Qt::Key_X},
+            {"prizma-dictate", QT_TRANSLATE_NOOP("Prizma", "Prizma konuşarak yaz"), "dictate", Qt::Key_Space},
+            {"prizma-code", QT_TRANSLATE_NOOP("Prizma", "Prizma karekod oku"), "readCode", Qt::Key_Q},
+            {"prizma-gif", QT_TRANSLATE_NOOP("Prizma", "Prizma GIF kaydı"), "toggleGif", Qt::Key_F},
             {"prizma-translate", QT_TRANSLATE_NOOP("Prizma", "Prizma seçili metni çevir"), "openTranslate", Qt::Key_D}};
         for (const auto &extra : extras) {
             auto *action = new QAction(QCoreApplication::translate("Prizma", extra.label), &desktop);

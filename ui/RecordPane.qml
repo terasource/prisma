@@ -67,6 +67,20 @@ ColumnLayout {
     }
     RowLayout {
         Layout.fillWidth: true
+        spacing: 8
+        Wide { objectName: "deckGif"; text: "GIF"; symbol: "picture"; Layout.preferredHeight: 38; fontSize: 12; enabled: page.panel.gif?.available === true && !page.panel.gif.making; onClicked: page.panel.toggleGif() }
+        Wide { objectName: "deckCode"; text: Language.text("Karekod oku"); symbol: "scan"; Layout.preferredHeight: 38; fontSize: 12; enabled: !!page.panel.screenTools; onClicked: page.panel.readCode() }
+        Wide { objectName: "deckMakeCode"; text: Language.text("Karekod yap"); symbol: "grid"; Layout.preferredHeight: 38; fontSize: 12; enabled: !!page.panel.screenTools; onClicked: page.panel.openCode("") }
+    }
+    RowLayout {
+        Layout.fillWidth: true
+        spacing: 8
+        Wide { objectName: "deckDictate"; text: Language.text("Konuş, yaz"); symbol: "microphone"; Layout.preferredHeight: 38; fontSize: 12; enabled: !!page.panel.dictation; onClicked: page.panel.dictate() }
+        Wide { objectName: "deckDisk"; text: Language.text("Disk temizliği"); symbol: "trash"; Layout.preferredHeight: 38; fontSize: 12; enabled: !!page.panel.disk; onClicked: page.panel.toggle("disk", true) }
+        Wide { objectName: "deckLimits"; text: Language.text("Süre sınırları"); symbol: "timer"; Layout.preferredHeight: 38; fontSize: 12; enabled: !!page.panel.timeLimits; onClicked: page.panel.toggle("limits", true) }
+    }
+    RowLayout {
+        Layout.fillWidth: true
         spacing: 6
         Text {
             text: Language.text("Kayıtta")
@@ -108,6 +122,53 @@ ColumnLayout {
             symbol: page.panel.recordMicrophone ? "microphone" : "mic-muted"
             selected: page.panel.recordMicrophone
             onClicked: page.panel.recordMicrophone = !page.panel.recordMicrophone
+        }
+    }
+    // The seconds that have just passed, for when something happened before anyone pressed record.
+    RowLayout {
+        Layout.fillWidth: true
+        spacing: 6
+        Text {
+            Layout.fillWidth: true
+            Layout.minimumWidth: 0
+            elide: Text.ElideRight
+            text: Language.text("Son anı sakla")
+            color: "#8e8e93"
+            font { family: page.panel.typeface; pixelSize: 11; weight: Font.Medium }
+        }
+        Repeater {
+            model: [["off", Language.text("Kapalı")], ["games", Language.text("Oyunda")], ["always", Language.text("Hep")]]
+            PanelButton {
+                required property var modelData
+                objectName: "moment-" + modelData[0]
+                Layout.preferredHeight: 27
+                Layout.preferredWidth: 62
+                enabled: page.recorder?.available ?? false
+                fontSize: 11
+                text: modelData[1]
+                selected: page.panel.momentMode === modelData[0]
+                onClicked: page.panel.momentMode = modelData[0]
+            }
+        }
+        PanelButton {
+            objectName: "momentSeconds"
+            Layout.preferredHeight: 27
+            Layout.preferredWidth: 58
+            enabled: page.panel.momentMode !== "off"
+            fontSize: 11
+            text: Language.text("%1 sn").arg(page.panel.momentSeconds)
+            tipEnabled: true
+            tipText: Language.text("Ne kadarı saklansın")
+            onClicked: { const steps = [15, 30, 60, 120]; page.panel.momentSeconds = steps[(steps.indexOf(page.panel.momentSeconds) + 1) % steps.length] }
+        }
+        PanelButton {
+            objectName: "momentSave"
+            Layout.preferredWidth: 40; Layout.preferredHeight: 27
+            iconOnly: true; quiet: false; iconSize: 14
+            enabled: page.panel.remembering
+            symbol: "download"
+            text: Language.text("Son %1 saniyeyi kaydet").arg(page.panel.momentSeconds)
+            onClicked: page.panel.saveMoment()
         }
     }
     RowLayout {

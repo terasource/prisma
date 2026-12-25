@@ -7,7 +7,9 @@
 #include <QRegularExpression>
 #include <QStandardPaths>
 
+#include <algorithm>
 #include <csignal>
+#include <utility>
 
 ScreenRecorder::ScreenRecorder(bool live, QObject *parent)
     : QObject(parent), m_program(live ? QStandardPaths::findExecutable(QStringLiteral("gpu-screen-recorder")) : QString())
@@ -18,10 +20,35 @@ ScreenRecorder::ScreenRecorder(bool live, QObject *parent)
         if (error == QProcess::FailedToStart)
             ended();
     });
+    // Only paths of finished files are written there.
+    m_memory.setProcessChannelMode(QProcess::SeparateChannels);
+    m_memory.setStandardErrorFile(QProcess::nullDevice());
+    connect(&m_memory, &QProcess::started, this, &ScreenRecorder::rememberingChanged);
+    connect(&m_memory, &QProcess::finished, this, &ScreenRecorder::memoryEnded);
+    connect(&m_memory, &QProcess::errorOccurred, this, [this](QProcess::ProcessError error) {
+        if (error == QProcess::FailedToStart)
+            memoryEnded();
+    });
+    connect(&m_memory, &QProcess::readyReadStandardOutput, this, [this] {
+        while (m_memory.canReadLine()) {
+            const auto file = QString::fromUtf8(m_memory.readLine()).trimmed();
+            if (!file.startsWith(u'/') || !QFileInfo::exists(file))
+                continue;
+            m_saving = false;
+            Q_EMIT momentSaved(QUrl::fromLocalFile(file));
+        }
+    });
 }
 
 ScreenRecorder::~ScreenRecorder()
 {
+    m_memory.disconnect(this);
+    if (m_memory.state() != QProcess::NotRunning) {
+        ::kill(pid_t(m_memory.processId()), SIGINT);
+        if (!m_memory.waitForFinished(2000))
+            m_memory.kill();
+        m_memory.waitForFinished(500);
+    }
     m_process.disconnect(this);
     if (m_process.state() != QProcess::NotRunning) {
         ::kill(pid_t(m_process.processId()), SIGINT);
@@ -45,14 +72,75 @@ QStringList ScreenRecorder::arguments(const QString &output, bool sound, bool mi
     return arguments << QStringLiteral("-o") << file;
 }
 
+QStringList ScreenRecorder::memoryArguments(const QString &output, bool sound, bool microphone, int seconds, const QString &folder)
+{
+    auto list = arguments(output, sound, microphone, folder);
+    list.insert(list.size() - 2, QStringLiteral("-c"));
+    list.insert(list.size() - 2, QStringLiteral("mp4"));
+    list.insert(list.size() - 2, QStringLiteral("-r"));
+    list.insert(list.size() - 2, QString::number(std::clamp(seconds, 10, 300)));
+    return list;
+}
+
+QString ScreenRecorder::folder()
+{
+    const auto videos = QStandardPaths::writableLocation(QStandardPaths::MoviesLocation);
+    const QDir folder((videos.isEmpty() ? QDir::homePath() : videos) + QStringLiteral("/Screencasts"));
+    return folder.mkpath(QStringLiteral(".")) ? folder.path() : QString();
+}
+
+void ScreenRecorder::remember(const QString &output, bool sound, bool microphone, int seconds)
+{
+    static const QRegularExpression display(QStringLiteral("^[A-Za-z0-9-]{2,40}$"));
+    QStringList wanted;
+    const auto place = folder();
+    if (available() && !place.isEmpty() && display.match(output).hasMatch())
+        wanted = memoryArguments(output, sound, microphone, seconds, place);
+    if (wanted == m_wanted)
+        return;
+    m_wanted = wanted;
+    if (m_memory.state() == QProcess::NotRunning)
+        beginMemory();
+    else
+        ::kill(pid_t(m_memory.processId()), SIGINT); // The next one begins once this has gone.
+    Q_EMIT rememberingChanged();
+}
+
+void ScreenRecorder::beginMemory()
+{
+    if (!m_wanted.isEmpty())
+        m_memory.start(m_program, m_wanted);
+}
+
+void ScreenRecorder::memoryEnded()
+{
+    if (std::exchange(m_saving, false))
+        Q_EMIT momentFailed();
+    // One that ends by itself is not tried again until something is asked anew.
+    if (!m_wanted.isEmpty() && m_memory.arguments() == m_wanted) {
+        m_wanted.clear();
+        Q_EMIT momentFailed();
+    } else {
+        beginMemory();
+    }
+    Q_EMIT rememberingChanged();
+}
+
+void ScreenRecorder::saveMoment()
+{
+    if (!remembering() || m_memory.state() != QProcess::Running || m_saving)
+        return;
+    m_saving = true;
+    ::kill(pid_t(m_memory.processId()), SIGUSR1);
+}
+
 void ScreenRecorder::start(const QString &output, bool sound, bool microphone)
 {
     static const QRegularExpression display(QStringLiteral("^[A-Za-z0-9-]{2,40}$"));
     if (!available() || m_process.state() != QProcess::NotRunning)
         return;
-    const auto videos = QStandardPaths::writableLocation(QStandardPaths::MoviesLocation);
-    const QDir folder((videos.isEmpty() ? QDir::homePath() : videos) + QStringLiteral("/Screencasts"));
-    if (!display.match(output).hasMatch() || !folder.mkpath(QStringLiteral("."))) {
+    const QDir folder(ScreenRecorder::folder());
+    if (!display.match(output).hasMatch() || ScreenRecorder::folder().isEmpty()) {
         Q_EMIT failed(output);
         return;
     }

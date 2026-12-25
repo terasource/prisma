@@ -11,6 +11,8 @@ class ScreenRecorder final : public QObject
     Q_PROPERTY(bool available READ available CONSTANT)
     Q_PROPERTY(bool recording READ recording NOTIFY recordingChanged)
     Q_PROPERTY(qint64 startedAt READ startedAt NOTIFY recordingChanged)
+    // The last seconds are held in memory only; nothing reaches the disk before saveMoment().
+    Q_PROPERTY(bool remembering READ remembering NOTIFY rememberingChanged)
 
 public:
     explicit ScreenRecorder(bool live, QObject *parent = nullptr);
@@ -20,18 +22,31 @@ public:
     qint64 startedAt() const { return m_startedAt; }
     Q_INVOKABLE void start(const QString &output, bool sound, bool microphone);
     Q_INVOKABLE void stop();
+    bool remembering() const { return !m_wanted.isEmpty() && m_memory.state() != QProcess::NotRunning; }
+    // Keeps the last seconds of a display at hand. An empty output ends it.
+    Q_INVOKABLE void remember(const QString &output, bool sound, bool microphone, int seconds);
+    Q_INVOKABLE void saveMoment();
     // False when the file has been moved or deleted meanwhile.
     Q_INVOKABLE bool open(const QUrl &file) const;
     static QStringList arguments(const QString &output, bool sound, bool microphone, const QString &file);
+    static QStringList memoryArguments(const QString &output, bool sound, bool microphone, int seconds, const QString &folder);
 
 Q_SIGNALS:
     void recordingChanged();
     void saved(const QUrl &file);
+    void rememberingChanged();
+    void momentSaved(const QUrl &file);
+    void momentFailed();
     void failed(const QString &reason);
 
 private:
     void ended();
+    void memoryEnded();
+    void beginMemory();
+    static QString folder();
     QString m_program, m_file;
-    QProcess m_process;
+    QProcess m_process, m_memory;
+    QStringList m_wanted; // What the memory should run with.
+    bool m_saving = false;
     qint64 m_startedAt = 0;
 };

@@ -20,7 +20,7 @@ Window {
     property var primary: null
     readonly property bool mirror: primary !== null
     readonly property var sharedKeys: ["language", "reducedMotion", "lowEffects", "dockOnAllOutputs", "slimWhenMaximized",
-        "softwareRendering", "rememberTab", "clearedHistoryAt", "notchMode", "notchOnAllOutputs", "coverGlow", "dockGrouping", "dockMagnify", "dockStatus", "dockSize", "dockHiddenParts", "dockAddedParts", "lyricsShown", "lyricsInIsland", "dockLimitSource", "dockBadges", "systemWarnings", "dockAutoHide", "dockMinimize", "recordSound", "recordMicrophone", "recordOutput",
+        "softwareRendering", "rememberTab", "clearedHistoryAt", "notchMode", "notchOnAllOutputs", "coverGlow", "dockGrouping", "dockMagnify", "dockStatus", "dockSize", "dockHiddenParts", "dockAddedParts", "lyricsShown", "lyricsInIsland", "dockLimitSource", "dockBadges", "systemWarnings", "dockAutoHide", "dockMinimize", "recordSound", "recordMicrophone", "recordOutput", "momentMode", "momentSeconds", "dockFolders",
         "reserveTop", "focusQuietEnabled", "completionPopups", "focusApprovals", "focusCompletions", "focusBuildFailures",
         "focusObsStatus", "suggestOnSecondMonitor", "monitorSuggestionProfile", "adaptOnDisconnect", "dockProjectPins",
         "activeProfile", "glassPreferences", "widgetRevision", "savedThemes", "lookBefore", "chosenProject", "tourSeen", "dockIconStyle", "tabIconStyle", "iconChoices", "appIconPack", "openMusic", "coverBackdrop", "quickHidden", "quickHiddenPrograms"]
@@ -69,6 +69,9 @@ Window {
         property bool recordSound: true
         property bool recordMicrophone: false
         property string recordOutput: ""
+        property string momentMode: "games"
+        property int momentSeconds: 30
+        property var dockFolders: []
         property bool dockMinimize: true
         property bool softwareRendering: false
         property bool lowEffects: false
@@ -453,6 +456,10 @@ Window {
     property alias recordSound: preferences.recordSound
     property alias recordMicrophone: preferences.recordMicrophone
     property alias recordOutput: preferences.recordOutput
+    property alias momentMode: preferences.momentMode
+    property alias momentSeconds: preferences.momentSeconds
+    // Pinned programs that share one place: [{ id, name, apps }].
+    property alias dockFolders: preferences.dockFolders
     property alias dockMinimize: preferences.dockMinimize
     property alias reserveTop: preferences.reserveTop
 
@@ -579,6 +586,8 @@ Window {
     function flash(symbol, text, value, tone, duration, extra) {
         // In a game only what the player just did, such as turning the volume, is worth the space.
         if (!(value >= 0) && (presentationMode || gameMode && !extra?.urgent)) return
+        // Nothing covers the sign that the microphone is on.
+        if (dictation?.stage === "listening" && extra?.target !== "dictation") return
         flashed = Object.assign({ symbol, text: String(text ?? "").replace(/\s+/g, " ").trim(), value: value ?? -1, tone: tone ?? "" }, extra ?? {})
         flashTimer.interval = duration ?? 2600
         flashTimer.restart()
@@ -770,17 +779,22 @@ Window {
         id: screenAction
         property string what: ""
         interval: 380
-        onTriggered: if (what === "color") shell.screenTools?.pickColor(); else shell.screenTools?.copyText()
+        onTriggered: if (what === "color") shell.screenTools?.pickColor(); else if (what === "code") shell.screenTools?.readCode(); else shell.screenTools?.copyText()
     }
     Connections {
         target: shell.screenTools
         ignoreUnknownSignals: true
         function onColorCopied(color) { shell.flash("dropper", Language.text("%1 kopyalandı").arg(color), -1, color, 4000, { urgent: true }) }
+        function onCodeRead(text) {
+            if (shell.mirror) return
+            shell.flash("scan", text, -1, "#a5edc5", 4000, { urgent: true })
+            shell.openCode(text)
+        }
         function onTextCopied(text) {
             shell.flash("scan", Language.text("Yazı kopyalandı") + " · " + text, -1, "#a5edc5", 4000, { urgent: true })
         }
         function onFailed(reason) {
-            shell.flash("scan", reason === "empty" ? Language.text("Orada yazı bulunamadı") : reason === "language"
+            shell.flash("scan", reason === "code" ? Language.text("Orada karekod bulunamadı") : reason === "empty" ? Language.text("Orada yazı bulunamadı") : reason === "language"
                 ? Language.text("Yazı tanıma dil dosyaları eksik") : Language.text("Yazı okunamadı"), -1, "#ffad9d", 4000, { urgent: true })
         }
     }
@@ -882,19 +896,108 @@ Window {
 
     readonly property var backup: typeof prizmaBackup === "undefined" ? null : prizmaBackup
     readonly property var recorder: typeof prizmaRecorder === "undefined" ? null : prizmaRecorder
-    readonly property bool recording: recorder?.recording ?? false
+    readonly property var gif: typeof prizmaGif === "undefined" ? null : prizmaGif
+    readonly property var snap: typeof prizmaSnap === "undefined" ? null : prizmaSnap
+    readonly property bool gifRecording: gif?.recording ?? false
+    readonly property bool recording: gifRecording || (recorder?.recording ?? false)
     readonly property string recordTarget: Array.from(desktop.panelOutputs ?? []).includes(recordOutput) ? recordOutput : outputName
     readonly property string recordTime: {
         if (!recording) return ""
-        const seconds = Math.max(0, Math.floor((clock.getTime() - recorder.startedAt) / 1000))
+        const seconds = Math.max(0, Math.floor((clock.getTime() - (gifRecording ? gif : recorder).startedAt) / 1000))
         const pad = value => String(value).padStart(2, "0")
         return (seconds >= 3600 ? Math.floor(seconds / 3600) + ":" + pad(Math.floor(seconds / 60) % 60) : Math.floor(seconds / 60)) + ":" + pad(seconds % 60)
     }
     function toggleRecording() {
+        if (gifRecording) { gif.stop(); return }
         if (recording) { recorder.stop(); return }
         if (!recorder?.available) { mode = "record"; return }
         mode = ""
         recordStart.restart()
+    }
+    function toggleGif() {
+        if (gifRecording) { gif.stop(); return }
+        if (presentationMode || !gif?.available || gif.making) return
+        mode = ""
+        gifStart.restart()
+    }
+    Timer { id: gifStart; interval: 380; onTriggered: shell.gif?.pick() }
+    Connections {
+        target: shell.gif
+        ignoreUnknownSignals: true
+        function onChanged() { if (shell.gif.making) shell.flash("picture", Language.text("GIF hazırlanıyor…"), -1, "", 20000, { urgent: true }) }
+        function onSaved(file) {
+            shell.flash("picture", Language.text("GIF kopyalandı, yapıştırabilirsin"), -1, "#a5edc5", 9000, { target: "file", file: String(file), urgent: true, action: Language.text("Aç") })
+        }
+        function onFailed() { shell.flash("picture", Language.text("GIF yapılamadı"), -1, "#ffad9d", 5000, { urgent: true }) }
+    }
+    readonly property var dictation: typeof prizmaDictation === "undefined" ? null : prizmaDictation
+    readonly property var disk: typeof prizmaDisk === "undefined" ? null : prizmaDisk
+    readonly property var dayLog: typeof prizmaDay === "undefined" ? null : prizmaDay
+    readonly property var timeLimits: typeof prizmaTimeLimits === "undefined" ? null : prizmaTimeLimits
+    function dictate() {
+        if (!dictation || presentationMode) return
+        if (!dictation.ready) { if (mode !== "dictation") toggle("dictation", true); return }
+        if (dictation.stage === "") mode = ""
+        dictation.toggle(language)
+    }
+    readonly property string dictationStage: dictation?.stage ?? ""
+    onDictationStageChanged: {
+        if (dictationStage === "listening")
+            flash("microphone", Language.text("Dinliyorum…"), -1, "#ff9f0a", 125000, { target: "dictation", urgent: true, action: Language.text("Bitir") })
+        else if (dictationStage === "writing") flash("text", Language.text("Yazıya çevriliyor…"), -1, "", 95000, { target: "dictation", urgent: true })
+        else if (flashed?.target === "dictation") flashed = null
+    }
+    Connections {
+        target: shell.dictation
+        ignoreUnknownSignals: true
+        function onHeard(text) {
+            shell.flash("check", text, -1, "#a5edc5", 3500, { urgent: true })
+            if (!shell.mirror) shell.clips?.insert(text)
+        }
+        function onSilent() { shell.flash("mic-muted", Language.text("Konuşma duyulmadı"), -1, "#ffad9d", 4000, { urgent: true }) }
+        function onFailed(reason) {
+            shell.flash("microphone", reason === "fetch" ? Language.text("Dil modeli indirilemedi") : reason === "record" ? Language.text("Mikrofon açılamadı")
+                : Language.text("Yazıya çevrilemedi"), -1, "#ffad9d", 5000, { urgent: true })
+        }
+    }
+    Connections {
+        target: shell.disk
+        ignoreUnknownSignals: true
+        function onFailed() { shell.report(Language.text("Çöp boşaltılamadı.")) }
+    }
+    Connections {
+        target: shell.timeLimits
+        ignoreUnknownSignals: true
+        function onReached(name, minutes, left) {
+            shell.flash("timer", left > 0 ? Language.text("%1 için %2 dk kaldı").arg(name).arg(left) : left === 0 ? Language.text("%1 süresi doldu · %2").arg(name).arg(shell.durationText(minutes * 60))
+                : Language.text("%1 süresi %2 dk aşıldı").arg(name).arg(-left), -1, left > 0 ? "#ffd39a" : "#ffad9d", left > 0 ? 7000 : 12000, { target: "limits", urgent: true })
+        }
+    }
+    property string codeText: ""
+    function openCode(text) { if (presentationMode || !screenTools) return; codeText = text ?? ""; mode = ""; mode = "code" }
+    function readCode() { if (presentationMode) return; mode = ""; screenAction.what = "code"; screenAction.restart() }
+
+    // The last moments, kept in memory: during games, always or not at all.
+    readonly property bool momentWanted: !mirror && !presentationMode && (recorder?.available ?? false)
+        && (momentMode === "always" || momentMode === "games" && gameMode)
+    readonly property string momentTarget: {
+        const full = Array.from(layouts?.fullscreenOutputs ?? [])
+        return gameMode && full.length && !full.includes(recordTarget) ? full[0] : recordTarget
+    }
+    readonly property bool remembering: recorder?.remembering ?? false
+    readonly property string momentSetup: momentWanted ? [momentTarget, recordSound, recordMicrophone, momentSeconds].join("|") : ""
+    onMomentSetupChanged: momentSettle.restart()
+    // Displays and focus flicker for a moment while a game takes the screen.
+    Timer {
+        id: momentSettle
+        running: true
+        interval: 1500
+        onTriggered: if (!shell.mirror) shell.recorder?.remember?.(shell.momentWanted ? shell.momentTarget : "", shell.recordSound, shell.recordMicrophone, shell.momentSeconds)
+    }
+    function saveMoment() {
+        if (remembering) { recorder.saveMoment(); return }
+        flash("history", momentMode === "off" ? Language.text("Son anı saklama kapalı") : momentMode === "games"
+            ? Language.text("Son an yalnız oyundayken saklanıyor") : Language.text("Kayıt yapılamadı"), -1, "#ffad9d", 4000, { urgent: true })
     }
     // The page folds away before the first frame.
     Timer { id: recordStart; interval: 420; onTriggered: if (!shell.recording) shell.recorder.start(shell.recordTarget, shell.recordSound, shell.recordMicrophone) }
@@ -904,6 +1007,10 @@ Window {
         function onSaved(file) {
             shell.flash("record", Language.text("Kayıt hazır"), -1, "#a5edc5", 9000, { target: "file", file: String(file), urgent: true, action: Language.text("Aç") })
         }
+        function onMomentSaved(file) {
+            shell.flash("history", Language.text("Son %1 saniye kaydedildi").arg(shell.momentSeconds), -1, "#a5edc5", 7000, { target: "file", file: String(file), urgent: true, action: Language.text("Aç") })
+        }
+        function onMomentFailed() { shell.flash("history", Language.text("Son an kaydedilemedi"), -1, "#ffad9d", 5000, { urgent: true }) }
         function onFailed() { shell.flash("record", Language.text("Kayıt yapılamadı"), -1, "#ffad9d", 5000, { urgent: true }) }
     }
 
@@ -1020,10 +1127,10 @@ Window {
         : !presentationMode && mediaPlaying && session.media.title ? session.media.title : Qt.formatTime(clock, "HH:mm")
     readonly property var paneSizes: ({
         search: [508, 535], windows: [650, Math.min(430, 200 + Math.ceil(Math.max(1, openWindowCount) / 3) * 123)],
-        activity: [436, lyricsShown && song && !!lyrics ? 390 : 188], emoji: [452, 420], updates: [420, 400], game: [470, 262 + 30 * Math.min(2, (studio?.audio?.players ?? []).length)], focus: [400, 250], phone: [436, 330], call: [436, 214], approval: [420, 268], clipboard: [470, 250], controls: [436, 280],
+        activity: [436, lyricsShown && song && !!lyrics ? 390 : 188], emoji: [452, 420], code: [400, 440], dictation: [400, 250], disk: [450, 520], limits: [400, 420], updates: [420, 400], game: [470, 262 + 30 * Math.min(2, (studio?.audio?.players ?? []).length)], focus: [400, 250], phone: [436, 330], call: [436, 214], approval: [420, 268], clipboard: [470, 250], controls: [436, 280],
         calendar: [360, 350], appearance: [532, 408], rules: [385, 274], profiles: [374, 314],
         sessions: [436, 330], widgets: [384, 283],
-        sites: [436, 250], chat: [422, 395], studio: [440, 405], overview: [436, 430], day: [388, 440], mixer: [388, 420], battery: [388, 392], notes: [400, 440], record: [436, 316], downloads: [420, 452], tools: [436, 360], wallpapers: [470, 500],
+        sites: [436, 250], chat: [422, 395], studio: [440, 405], overview: [436, 430], day: [388, 440], mixer: [388, 420], battery: [388, 392], notes: [400, 440], record: [436, 436], downloads: [420, 452], tools: [436, 360], wallpapers: [470, 500],
         metrics: [392, 430], project: [436, 440], icons: [450, 510], translate: [436, 330], tour: [436, 330],
         // The list keeps room for at least four rows whatever stands above it.
         tokens: [400, 118 + (promptActivity ? 58 : 0)
@@ -1515,6 +1622,10 @@ Window {
                 case "icons": return iconsPane
                 case "translate": return translatePane
                 case "emoji": return emojiPane
+                case "code": return codePane
+                case "dictation": return dictationPane
+                case "disk": return diskPane
+                case "limits": return limitsPane
                 case "updates": return updatesPane
                 case "game": return gamePane
                 case "tour": return tourPane
@@ -1528,7 +1639,7 @@ Window {
             }
             onLoaded: {
                 if (!shell.motionDisabled) showPane.restart()
-                if (["search", "windows", "clipboard", "notes", "translate", "emoji"].includes(shell.mode))
+                if (["search", "windows", "clipboard", "notes", "translate", "emoji", "code", "limits"].includes(shell.mode))
                     Qt.callLater(item.focusSearch)
             }
         }
@@ -1557,6 +1668,10 @@ Window {
         Component { id: iconsPane; IconsPane { panel: shell } }
         Component { id: projectPane; ProjectPane { panel: shell } }
         Component { id: translatePane; TranslatePane { panel: shell } }
+        Component { id: dictationPane; DictationPane { panel: shell } }
+        Component { id: diskPane; DiskPane { panel: shell } }
+        Component { id: limitsPane; LimitsPane { panel: shell } }
+        Component { id: codePane; QrPane { panel: shell } }
         Component { id: emojiPane; EmojiPane { panel: shell } }
         Component { id: updatesPane; UpdatesPane { panel: shell } }
         Component { id: gamePane; GamePane { panel: shell } }

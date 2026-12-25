@@ -101,12 +101,70 @@ QString ScreenTools::tidy(const QString &text)
     return lines.join(u'\n');
 }
 
-void ScreenTools::copyText()
+void ScreenTools::copyText() { capture(false); }
+void ScreenTools::readCode() { capture(true); }
+
+QString ScreenTools::clipboardText() const
+{
+    const auto text = m_live ? KSystemClipboard::instance()->text(QClipboard::Clipboard).trimmed() : QString();
+    return text.size() <= 1000 ? text : QString();
+}
+
+void ScreenTools::drawCode(const QString &text)
+{
+    const auto program = QStandardPaths::findExecutable(QStringLiteral("qrencode"));
+    if (!m_live || text.isEmpty() || program.isEmpty())
+        return;
+    auto *process = new QProcess(this);
+    connect(process, &QProcess::finished, this, [this, process, text](int code, QProcess::ExitStatus status) {
+        process->deleteLater();
+        const auto png = process->readAllStandardOutput();
+        if (status == QProcess::NormalExit && code == 0 && !png.isEmpty())
+            Q_EMIT codeDrawn(text, QStringLiteral("data:image/png;base64,") + QString::fromLatin1(png.toBase64()));
+    });
+    connect(process, &QProcess::errorOccurred, process, [process](QProcess::ProcessError error) {
+        if (error == QProcess::FailedToStart)
+            process->deleteLater();
+    });
+    // The text goes in by the pipe, where no list of processes shows it.
+    process->start(program, {QStringLiteral("-t"), QStringLiteral("PNG"), QStringLiteral("-s"), QStringLiteral("12"),
+                             QStringLiteral("-m"), QStringLiteral("1"), QStringLiteral("-l"), QStringLiteral("M"), QStringLiteral("-o"), QStringLiteral("-")});
+    process->write(text.toUtf8());
+    process->closeWriteChannel();
+}
+
+void ScreenTools::decode(const std::shared_ptr<QTemporaryDir> &folder)
+{
+    auto *reader = new QProcess(this);
+    const auto finish = [this, reader, folder](bool started) {
+        reader->deleteLater();
+        setBusy(false);
+        const auto bytes = reader->readAllStandardOutput();
+        const auto utf8 = QString::fromUtf8(bytes);
+        const auto text = (utf8.contains(QChar::ReplacementCharacter) ? QString::fromLatin1(bytes) : utf8).trimmed().left(4000);
+        if (!started || text.isEmpty()) {
+            Q_EMIT failed(started ? QStringLiteral("code") : QStringLiteral("program"));
+            return;
+        }
+        copy(text);
+        Q_EMIT codeRead(text);
+    };
+    connect(reader, &QProcess::finished, this, [finish] { finish(true); });
+    connect(reader, &QProcess::errorOccurred, this, [finish](QProcess::ProcessError error) {
+        if (error == QProcess::FailedToStart)
+            finish(false);
+    });
+    // As plain bytes; left to itself it takes accented letters for Chinese.
+    reader->start(QStringLiteral("zbarimg"), {QStringLiteral("--quiet"), QStringLiteral("-Sbinary"), QStringLiteral("--raw"), QStringLiteral("--oneshot"),
+                                              folder->filePath(QStringLiteral("shot.png"))});
+}
+
+void ScreenTools::capture(bool code)
 {
     if (!m_live || m_busy)
         return;
     if (QStandardPaths::findExecutable(QStringLiteral("spectacle")).isEmpty()
-        || QStandardPaths::findExecutable(QStringLiteral("tesseract")).isEmpty()) {
+        || QStandardPaths::findExecutable(code ? QStringLiteral("zbarimg") : QStringLiteral("tesseract")).isEmpty()) {
         Q_EMIT failed(QStringLiteral("program"));
         return;
     }
@@ -119,11 +177,11 @@ void ScreenTools::copyText()
     }
     setBusy(true);
     auto *capture = new QProcess(this);
-    const auto finish = [this, capture, folder] {
+    const auto finish = [this, capture, folder, code] {
         capture->deleteLater();
         // No file means that the selection was cancelled.
         if (QFile::exists(folder->filePath(QStringLiteral("shot.png"))))
-            read(folder);
+            code ? decode(folder) : read(folder);
         else
             setBusy(false);
     };

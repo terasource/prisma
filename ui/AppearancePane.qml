@@ -791,6 +791,13 @@ ColumnLayout {
                         onToggled: appearance.panel.game.automatic = checked
                     }
                     CompactCheckBox {
+                        objectName: "snapChoice"
+                        visible: !!appearance.panel.snap
+                        text: Language.text("Pencere yukarı sürüklenince yerleşim kutuları")
+                        checked: appearance.panel.snap?.enabled ?? false
+                        onToggled: appearance.panel.snap.enabled = checked
+                    }
+                    CompactCheckBox {
                         text: Language.text("Disk, bellek ve sıcaklık uyarıları")
                         checked: appearance.panel.systemWarnings
                         onToggled: appearance.panel.systemWarnings = checked

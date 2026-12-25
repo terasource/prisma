@@ -31,7 +31,7 @@ Window {
         }
         return groups
     }
-    readonly property var windows: grouping ? groupLeaders(openWindows, windowGroups, pins.map(pin => pin.id)) : openWindows
+    readonly property var windows: grouping ? groupLeaders(openWindows, windowGroups, pinnedApps.map(pin => pin.id)) : openWindows
     onLocalWindowsChanged: {
         const ids = arrangeWindows(localWindows, windowOrder).map(window => window.id)
         if (ids.join() !== windowOrder.join())
@@ -44,8 +44,10 @@ Window {
     readonly property bool inPresentation: island.presentationMode
     readonly property string projectPath: prizmaLayouts.projectContext?.path ?? ""
     readonly property var projectPinIds: island.dockProjectPins[projectPath] ?? []
-    readonly property var pins: mergePins(desktop.launcherPins ?? desktop.favorites(), projectPinIds,
-                                          id => desktop.windowApp(id, ""))
+    readonly property var pinnedApps: mergePins(desktop.launcherPins ?? desktop.favorites(), projectPinIds,
+                                                id => desktop.windowApp(id, ""))
+    // Several pinned programs can share one place, as a folder.
+    readonly property var pins: foldPins(pinnedApps, island.dockFolders)
     // Every drawn size follows one setting, in percent.
     readonly property real unit: Math.max(smallestSize, Math.min(largestSize, island.dockSize ?? 80)) / 100
     function px(size) { return Math.max(1, Math.round(size * unit)) }
@@ -72,7 +74,7 @@ Window {
     readonly property bool inTheWay: hides && Array.from(prizmaLayouts.dockOutputs ?? []).includes(screen.name)
     property bool summoned: false
     readonly property bool occupied: resizing || pressing || dragFrom >= 0 || projectMenu.visible || projectChoices.visible
-        || overflow.visible || quick.visible || readingMenu.visible || partMenu.visible || preview.visible
+        || overflow.visible || quick.visible || readingMenu.visible || partMenu.visible || preview.visible || folder.visible || folderMenu.visible
     readonly property bool tucked: inTheWay && !summoned && !occupied
     readonly property bool pointed: edge.hovered || fileOver.containsDrag
     onPointedChanged: { summoning.stop(); retreating.stop(); if (pointed) summoning.start(); else retreating.start() }
@@ -158,10 +160,14 @@ Window {
     property double menuClosedAt: 0
     // The press that closes a menu must not also activate the icon beneath it.
     function dismissingMenu() {
-        return projectMenu.visible || overflow.visible || quick.visible || readingMenu.visible || partMenu.visible || Date.now() - menuClosedAt < 100
+        return projectMenu.visible || overflow.visible || quick.visible || readingMenu.visible || partMenu.visible || folder.visible || folderMenu.visible || Date.now() - menuClosedAt < 100
     }
     property int dragFrom: -1
     property int dragTo: -1
+    // The icon that the dragged one rests on. Letting go there puts both into a folder.
+    property int dragOver: -1
+    property bool folding: false
+    Timer { id: resting; onTriggered: if (dock.dragFrom >= 0 && dock.dragOver >= 0) { dock.folding = true; dock.dragged(dock.dragOffset) } }
     width: Math.min(availableWidth, preferredWidth)
     height: headroom + reservedHeight
     x: screen.virtualX + (screen.width - width) / 2
@@ -182,6 +188,54 @@ Window {
         return pins
     }
 
+    function foldPins(apps, folders) {
+        const global = Array.from(desktop.launcherPins ?? []).map(app => app.id)
+        const home = {}
+        for (const folder of Array.from(folders ?? [])) {
+            const members = Array.from(folder.apps ?? []).filter(id => global.includes(id) && !home[id]).map(id => apps.find(app => app.id === id)).filter(Boolean)
+            if (members.length < 2) continue
+            const place = { id: folder.id, name: folder.name, icon: "", folder: true, apps: members }
+            for (const app of members) home[app.id] = place
+        }
+        const seen = new Set()
+        const row = []
+        for (const app of apps) {
+            const place = home[app.id]
+            if (!place) row.push(app)
+            else if (!seen.has(place.id)) { seen.add(place.id); row.push(place) }
+        }
+        return row
+    }
+    function memberIds(pin) { return pin.folder ? Array.from(pin.apps, app => app.id) : [pin.id] }
+    // Only what is pinned everywhere can be kept in a folder; the pins of a project come and go.
+    function foldable(entry) {
+        return entry?.kind === "pin" && Array.from(desktop.launcherPins ?? []).some(app => memberIds(entry.item).includes(app.id))
+    }
+    function kindName(ids) {
+        const names = { games: Language.text("Oyunlar"), code: Language.text("Geliştirme"), office: Language.text("Ofis"), pictures: Language.text("Grafik"),
+            media: Language.text("Medya"), internet: Language.text("İnternet"), system: Language.text("Araçlar") }
+        return names[desktop.sharedKind?.(ids) ?? ""] ?? Language.text("Klasör")
+    }
+    function putTogether(target, dragged) {
+        const ids = memberIds(target).concat(memberIds(dragged))
+        const kept = target.folder ? target : dragged.folder ? dragged : null
+        const others = Array.from(island.dockFolders ?? []).filter(folder => folder.id !== target.id && folder.id !== dragged.id)
+        const order = Array.from(desktop.launcherPins ?? []).map(app => app.id)
+        const anchor = order.indexOf(memberIds(target)[0])
+        const before = order.slice(0, anchor).filter(id => !ids.includes(id))
+        island.dockFolders = others.concat([{ id: kept?.id ?? "folder-" + Date.now(), name: kept?.name ?? kindName(ids), apps: ids }])
+        desktop.setLauncherPinOrder(before.concat(ids, order.filter(id => !ids.includes(id) && !before.includes(id))))
+    }
+    function editFolder(id, change) {
+        island.dockFolders = Array.from(island.dockFolders ?? []).map(folder => folder.id === id ? Object.assign({}, folder, change) : folder)
+            .filter(folder => Array.from(folder.apps).length > 1)
+    }
+    function takeOut(id, app) {
+        const folder = Array.from(island.dockFolders ?? []).find(entry => entry.id === id)
+        if (folder) editFolder(id, { apps: Array.from(folder.apps).filter(entry => entry !== app) })
+    }
+    function dissolve(id) { island.dockFolders = Array.from(island.dockFolders ?? []).filter(folder => folder.id !== id) }
+
     function windowKey(win) {
         return desktop.windowApp(win.desktopId ?? "", win.app ?? "").id || win.app || win.id
     }
@@ -199,6 +253,7 @@ Window {
 
     function entryWindows(entry) {
         if (!grouping) return entry.kind === "window" ? [entry.item] : []
+        if (entry.item.folder) return Array.from(entry.item.apps).reduce((all, app) => all.concat(windowGroups[app.id] ?? []), [])
         return windowGroups[entry.kind === "pin" ? entry.item.id : windowKey(entry.item)] ?? []
     }
 
@@ -249,6 +304,7 @@ Window {
     function plainId(id) { return String(id ?? "").toLowerCase().replace(/\.desktop$/, "") }
     function unread(entry) {
         if (inPresentation || island.dockBadges === false || !entryWindows(entry).length) return 0
+        if (entry.item.folder) return Array.from(entry.item.apps).reduce((sum, app) => sum + unread({ kind: "pin", item: app }), 0)
         const app = entryApp(entry)
         const own = announced[plainId(app.id)]
         if (own !== undefined) return own
@@ -260,6 +316,7 @@ Window {
     }
     // Between 0 and 1 while the program reports or is found working, otherwise -1.
     function working(entry) {
+        if (entry.item.folder) return Math.max(...Array.from(entry.item.apps, app => working({ kind: "pin", item: app })))
         const id = plainId(entryApp(entry).id)
         const job = id ? Array.from(island.jobs ?? []).find(job => job.progress >= 0 && plainId(island.jobApp(job)) === id) : null
         return job ? job.progress / 100 : -1
@@ -297,12 +354,45 @@ Window {
         return Math.max(first, Math.min(last, from + Math.round(offset / buttonStride)))
     }
 
+    // Icons make way for the dragged one. When it rests on one of them a moment, a folder is meant.
+    function dragged(offset) {
+        dragOffset = offset
+        const step = offset / buttonStride
+        const count = step < 0 ? Math.ceil(-step - 0.25) : Math.ceil(step - 0.25)
+        const over = dragFrom + (step < 0 ? -count : count)
+        const gap = count - Math.abs(step)
+        const able = count > 0 && foldable(packed.shown[over]) && foldable(packed.shown[dragFrom])
+        // Before the middle of its neighbour the icon lies on it; beyond, the neighbour has already moved aside.
+        const early = able && gap > 0.2 && gap <= 0.62
+        if (!able || over !== dragOver) { folding = false; dragOver = able ? over : -1; restedAt = NaN }
+        if (!able) resting.stop()
+        else if (!folding && !(Math.abs(step - restedAt) < 0.08)) {
+            restedAt = step
+            resting.interval = early ? 240 : 650
+            resting.restart()
+        }
+        dropTo = dropIndex(dragFrom, offset)
+        dragTo = folding || early ? dropIndex(dragFrom, Math.sign(step) * (count - 1) * buttonStride) : dropTo
+    }
+    property real dragOffset: 0
+    property real restedAt: NaN
+    property int dropTo: -1
+
     function finishDrag() {
         const from = dragFrom
-        const to = dragTo
+        const to = dropTo
         const shown = packed.shown
+        const target = folding ? shown[dragOver] : null
         dragFrom = -1
         dragTo = -1
+        dropTo = -1
+        dragOver = -1
+        folding = false
+        resting.stop()
+        if (from >= 0 && target) {
+            putTogether(target.item, shown[from].item)
+            return
+        }
         if (from < 0 || to < 0 || from === to)
             return
         const id = shown[from].item.id
@@ -312,10 +402,12 @@ Window {
             return
         }
         const globalPins = Array.from(desktop.launcherPins ?? []).map(app => app.id)
-        if (globalPins.includes(id)) {
-            // Project pins follow the global ones, so dropping among them means last.
-            const target = globalPins.includes(neighbor) ? neighbor : globalPins[globalPins.length - 1]
-            desktop.setLauncherPinOrder(moveId(globalPins, id, target, to > from))
+        if (foldable(shown[from])) {
+            // Project pins follow the global ones, so dropping among them means last. A folder moves as a whole.
+            const places = pins.filter(pin => memberIds(pin).some(member => globalPins.includes(member)))
+            const names = places.map(pin => pin.id)
+            const target = names.includes(neighbor) ? neighbor : names[names.length - 1]
+            desktop.setLauncherPinOrder(moveId(names, id, target, to > from).reduce((all, name) => all.concat(memberIds(places.find(pin => pin.id === name))), []))
         } else if (projectPinIds.includes(neighbor)) {
             const updated = Object.assign({}, island.dockProjectPins)
             updated[projectPath] = moveId(Array.from(projectPinIds), id, neighbor, to > from)
@@ -356,6 +448,14 @@ Window {
     function openEntryMenu(entry, anchor, fromOverflow = false, keyboard = false) {
         if (!floatingMenus)
             return false
+        if (entry.item.folder) {
+            preview.dismiss()
+            folderMenu.place = entry.item
+            folderMenu.anchor = anchor
+            Qt.callLater(() => folderMenu.popup(anchor, 0, -folderMenu.implicitHeight - 8))
+            if (fromOverflow) overflow.close()
+            return true
+        }
         const app = entryApp(entry).id ?? ""
         const windowIds = entryWindows(entry).map(win => win.id)
         const projectAllowed = !!projectPath && !!app && !inPresentation
@@ -384,6 +484,7 @@ Window {
     function activateOverflow(entry) {
         overflow.returnFocus = false
         overflow.close()
+        if (entry.item.folder) { Qt.callLater(openFolder, entry.item, overflowButton); return }
         activate(entry)
     }
 
@@ -411,6 +512,14 @@ Window {
                  hidden: originalOrder.filter(entry => !chosen.has(entry)) }
     }
 
+    function openFolder(place, anchor, renaming = false) {
+        preview.dismiss()
+        folder.placeId = place.id
+        folder.anchor = anchor
+        folder.renaming = renaming
+        folder.open()
+    }
+
     function activate(entry) {
         if (entryWindows(entry).length) {
             const group = entryWindows(entry)
@@ -436,6 +545,28 @@ Window {
         color: button.down ? "#2effffff" : lit ? "#21ffffff" : button.hovered ? "#12ffffff" : "transparent"
         border.color: button.visualFocus ? dock.accent : lit ? "#14ffffff" : "transparent"
         Behavior on color { ColorAnimation { duration: 140 } }
+    }
+    // Up to four small icons on one tile.
+    component FolderFace: Rectangle {
+        id: face
+        property var apps: []
+        radius: width * 0.26
+        color: "#333336"
+        border { width: 1; color: "#1fffffff" }
+        Grid {
+            anchors.centerIn: parent
+            columns: 2
+            spacing: face.width * 0.07
+            Repeater {
+                model: Array.from(face.apps).slice(0, 4)
+                AppIcon {
+                    required property var modelData
+                    width: face.width * 0.36; height: width
+                    icon: dock.chosenIcon(modelData)
+                    name: modelData.name
+                }
+            }
+        }
     }
     component Reading: Button {
         id: reading
@@ -574,7 +705,7 @@ Window {
         }
         // Where the pointer is along the row, for icons to grow around it.
         readonly property bool waving: dock.magnifies && trayHover.hovered && dock.dragFrom < 0
-            && !projectMenu.visible && !overflow.visible && !projectChoices.visible && !quick.visible
+            && !projectMenu.visible && !overflow.visible && !projectChoices.visible && !quick.visible && !folder.visible
         function growth(item) {
             if (!dock.magnifies) return 1
             if (!waving || dock.resizing) return 1
@@ -695,17 +826,26 @@ Window {
                         objectName: "dockEntry-" + item.id
                         width: dock.buttonWidth; height: dock.buttonHeight
                         z: dragged ? 1 : 0
-                        magnify: fileTarget.containsDrag ? 1.3 : tray.growth(dockEntry)
+                        magnify: fileTarget.containsDrag ? 1.3 : index === dock.dragOver && dock.folding ? 1.12 : tray.growth(dockEntry)
                         Behavior on magnify { enabled: dock.magnifies; NumberAnimation { duration: 110; easing.type: Easing.OutCubic } }
                         // The icon stands free; only the program in front rests on a faint plate.
                         readonly property bool inFront: entryGroup.some(dock.isActive)
-                        background: Plate { button: dockEntry; lit: dockEntry.inFront }
+                        background: Plate { button: dockEntry; lit: dockEntry.inFront || dockEntry.index === dock.dragOver && dock.folding }
+                        readonly property bool folded: item.folder === true
+                        FolderFace {
+                            visible: dockEntry.folded
+                            anchors.centerIn: parent
+                            width: dock.px(30); height: width
+                            apps: dockEntry.folded ? dockEntry.item.apps : []
+                            transformOrigin: Item.Bottom
+                            scale: (dockEntry.magnify > 0 ? dockEntry.magnify : 1) * (dockEntry.down ? 0.92 : 1)
+                        }
                         // Files dropped on an icon open in that program.
                         DropArea {
                             id: fileTarget
                             objectName: "dockDrop"
                             anchors.fill: parent
-                            onEntered: drag => { drag.accepted = drag.hasUrls && !!dock.entryApp(dockEntry.modelData).id }
+                            onEntered: drag => { drag.accepted = drag.hasUrls && !dockEntry.folded && !!dock.entryApp(dockEntry.modelData).id }
                             onDropped: drop => {
                                 const id = dock.entryApp(dockEntry.modelData).id
                                 if (drop.hasUrls && id && desktop.openWith(id, drop.urls)) {
@@ -778,26 +918,26 @@ Window {
                             grabPermissions: PointerHandler.CanTakeOverFromAnything
                             onActiveChanged: {
                                 if (active) {
-                                    dock.dragTo = dockEntry.index
+                                    dock.dragTo = dock.dropTo = dockEntry.index
                                     dock.dragFrom = dockEntry.index
                                 } else if (dockEntry.dragged) {
                                     dock.finishDrag()
                                 }
                             }
-                            onActiveTranslationChanged: if (active) dock.dragTo = dock.dropIndex(dockEntry.index, activeTranslation.x)
+                            onActiveTranslationChanged: if (active && dockEntry.dragged) dock.dragged(activeTranslation.x)
                         }
-                        initial: (dock.entryApp(modelData).name || modelData.item.app || dock.entryName(modelData) || "?").trim().charAt(0).toLocaleUpperCase()
+                        initial: folded ? "" : (dock.entryApp(modelData).name || modelData.item.app || dock.entryName(modelData) || "?").trim().charAt(0).toLocaleUpperCase()
                         iconShelf: "dock/"
                         appIcon: true; iconOnly: true
                         iconSize: dock.px(30)
                         accent: dock.accent
                         floatingTip: dock.floatingMenus
-                        tipEnabled: !entryGroup.length && !dock.tipsBlocked && dock.dragFrom < 0 && !projectMenu.visible && !overflow.visible
+                        tipEnabled: (!entryGroup.length || folded) && !folder.visible && !dock.tipsBlocked && dock.dragFrom < 0 && !projectMenu.visible && !overflow.visible
                         focusPolicy: Qt.TabFocus
                         property bool dismissal: false
                         onHoveredChanged: {
                             if (!hovered) dock.tipsBlocked = false
-                            if (hovered && entryGroup.length && !dock.tipsBlocked) preview.offer(modelData, dockEntry)
+                            if (hovered && entryGroup.length && !dockEntry.folded && !dock.tipsBlocked) preview.offer(modelData, dockEntry)
                             else preview.leave()
                         }
                         WheelHandler {
@@ -822,6 +962,7 @@ Window {
                             const ignored = dismissal
                             dismissal = false
                             if (ignored) return
+                            if (folded) { if (folder.visible) folder.close(); else dock.openFolder(item, dockEntry); return }
                             if (!entryGroup.length && !dock.island.motionDisabled) hopping.restart()
                             dock.activate(modelData)
                         }
@@ -913,6 +1054,17 @@ Window {
                 spacing: dock.px(6)
                 Rectangle { anchors.verticalCenter: parent.verticalCenter; width: dock.px(9); height: width; radius: width / 2; color: "#ff5c5c" }
                 ReadingText { anchors.verticalCenter: parent.verticalCenter; color: "#ffb3b3"; text: dock.island.recordTime }
+            }
+        }
+        Reading {
+            objectName: "dockMoment"
+            visible: dock.island.remembering === true && !dock.inPresentation
+            tip: Language.text("Son %1 saniyeyi kaydet").arg(dock.island.momentSeconds) + " (Meta+Shift+B)"
+            onClicked: dock.island.saveMoment()
+            contentItem: Row {
+                spacing: dock.px(5)
+                Item { anchors.verticalCenter: parent.verticalCenter; width: dock.px(17); height: width; SymbolIcon { anchors.fill: parent; name: "history"; ink: "#ff9f0a" } }
+                ReadingText { anchors.verticalCenter: parent.verticalCenter; text: Language.text("%1 sn").arg(dock.island.momentSeconds) }
             }
         }
         Reading {
@@ -1259,6 +1411,137 @@ Window {
         }
     }
 
+    // The programs of a folder, above its icon.
+    Popup {
+        id: folder
+        objectName: "dockFolder"
+        property string placeId
+        property Item anchor: launcherButton
+        property bool renaming: false
+        readonly property var place: dock.pins.find(pin => pin.id === placeId) ?? null
+        readonly property var apps: Array.from(place?.apps ?? [])
+        // Its window keeps one size while it is open, whatever is taken out.
+        property int columns: 3
+        property int rows: 1
+        parent: anchor?.parent ? anchor : launcherButton
+        Component.onCompleted: if (dock.floatingMenus) folder.popupType = Popup.Window
+        onPlaceChanged: if (!place && visible) close()
+        onAboutToShow: {
+            columns = Math.max(3, Math.min(4, Math.ceil(Math.sqrt(apps.length))))
+            rows = Math.max(1, Math.min(4, Math.ceil(apps.length / columns)))
+            folderName.text = place?.name ?? ""
+        }
+        onOpened: if (renaming) { folderName.forceActiveFocus(); folderName.selectAll() }
+        onClosed: { dock.menuClosedAt = Date.now(); keepName(); renaming = false }
+        function keepName() {
+            const name = folderName.text.trim()
+            if (place && name && name !== place.name) dock.editFolder(placeId, { name })
+        }
+        width: columns * 78 + 2 * padding
+        height: 40 + rows * 82 + 2 * padding
+        x: Math.round((parent.width - width) / 2)
+        y: -height - 10
+        padding: 10
+        margins: -1
+        focus: true
+        closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
+        enter: Appear {}
+        background: Rectangle {
+            function popupPlace() { return folder.parent.mapToItem(null, (folder.parent.width - folder.width) / 2, -folder.height - 10) }
+            radius: 20
+            color: "#000000"
+            border.color: "#33ffffff"
+        }
+        contentItem: Item {
+            TextInput {
+                id: folderName
+                objectName: "dockFolderName"
+                x: 8; width: parent.width - 16; height: 30
+                verticalAlignment: Text.AlignVCenter
+                color: "#f5f5f7"
+                selectionColor: "#f0efea"
+                selectedTextColor: "#141416"
+                selectByMouse: true
+                clip: true
+                maximumLength: 28
+                font { family: "Inter Variable"; pixelSize: 14; weight: Font.Bold }
+                Accessible.name: Language.text("Klasör adı")
+                onAccepted: { folder.keepName(); focus = false }
+                HoverHandler { cursorShape: Qt.IBeamCursor }
+            }
+            GridView {
+                id: folderGrid
+                anchors { fill: parent; topMargin: 40 }
+                clip: true
+                boundsBehavior: Flickable.StopAtBounds
+                cellWidth: 78; cellHeight: 82
+                model: folder.apps
+                delegate: Button {
+                    id: member
+                    required property var modelData
+                    readonly property var entry: ({ kind: "pin", item: modelData })
+                    readonly property var running: dock.entryWindows(entry)
+                    objectName: "dockFolderApp-" + modelData.id
+                    width: 78; height: 82
+                    padding: 0
+                    hoverEnabled: true
+                    Accessible.name: modelData.name
+                    HoverHandler { cursorShape: Qt.PointingHandCursor }
+                    background: Rectangle { anchors { fill: parent; margins: 2 } radius: 14; color: member.down ? "#2b2b2e" : member.hovered || member.visualFocus ? "#1c1c1e" : "transparent" }
+                    contentItem: Item {
+                        AppIcon { x: (parent.width - width) / 2; y: 11; width: 38; height: 38; icon: dock.chosenIcon(member.modelData); name: member.modelData.name }
+                        Text {
+                            x: 5; y: 54; width: parent.width - 10
+                            horizontalAlignment: Text.AlignHCenter
+                            text: member.modelData.name
+                            textFormat: Text.PlainText
+                            elide: Text.ElideRight
+                            color: "#d5d5d9"
+                            font { family: "Inter Variable"; pixelSize: 11; weight: Font.Medium }
+                        }
+                        Rectangle { x: (parent.width - width) / 2; y: 72; width: member.running.some(dock.isActive) ? 12 : 4; height: 3; radius: 2; visible: member.running.length > 0; color: "#9cffffff" }
+                    }
+                    onClicked: { folder.close(); dock.activate(entry) }
+                    // On hover a small cross takes the program out of the folder; it stays on the bar.
+                    PanelButton {
+                        objectName: "dockTakeOut-" + member.modelData.id
+                        anchors { right: parent.right; top: parent.top; margins: 4 }
+                        width: 20; height: 20
+                        visible: member.hovered
+                        iconOnly: true; quiet: false; ground: "#333336"
+                        iconSize: 9
+                        symbol: "close"
+                        tipEnabled: false
+                        text: Language.text("Klasörden çıkar")
+                        onClicked: dock.takeOut(folder.placeId, member.modelData.id)
+                    }
+                }
+            }
+        }
+    }
+    Menu {
+        id: folderMenu
+        objectName: "dockFolderMenu"
+        property var place: null
+        property Item anchor
+        padding: 5
+        enter: Appear {}
+        Component.onCompleted: if (dock.floatingMenus) folderMenu.popupType = Popup.Window
+        onClosed: { dock.menuClosedAt = Date.now(); dock.tipsBlocked = false }
+        background: Rectangle {
+            function popupPlace() { return folderMenu.parent.mapToItem(null, 0, -folderMenu.implicitHeight - 8) }
+            implicitWidth: 206; color: "#000000"; radius: 11; border.color: "#40ffffff"
+        }
+        EntryAction { text: Language.text("Adını değiştir"); onTriggered: Qt.callLater(dock.openFolder, folderMenu.place, folderMenu.anchor, true) }
+        EntryAction { objectName: "dockDissolve"; text: Language.text("Klasörü dağıt"); onTriggered: dock.dissolve(folderMenu.place.id) }
+        EntryAction {
+            readonly property var windowIds: folderMenu.place ? dock.entryWindows({ kind: "pin", item: folderMenu.place }).map(win => win.id) : []
+            visible: windowIds.length > 0
+            text: Language.text("%1 pencereyi kapat").arg(windowIds.length)
+            onTriggered: dock.closeEntry(windowIds)
+        }
+    }
+
     Popup {
         id: overflow
         objectName: "dockOverflowPopup"
@@ -1344,6 +1627,7 @@ Window {
                     spacing: 9
                     Item {
                         width: 20; height: parent.height
+                        FolderFace { anchors.fill: parent; visible: overflowEntry.entry.item.folder === true; apps: visible ? overflowEntry.entry.item.apps : [] }
                         Image {
                             id: overflowIcon
                             anchors.centerIn: parent
@@ -1355,7 +1639,7 @@ Window {
                         SymbolIcon {
                             anchors.centerIn: parent
                             width: 16; height: 16
-                            visible: overflowIcon.status !== Image.Ready
+                            visible: overflowIcon.status !== Image.Ready && !overflowEntry.entry.item.folder
                             name: "windows"
                         }
                     }
@@ -1735,11 +2019,12 @@ Window {
             onTriggered: dock.closeEntry(projectMenu.windowIds)
         }
     }
-    onInPresentationChanged: if (inPresentation) { projectMenu.close(); quick.close() }
+    onInPresentationChanged: if (inPresentation) { projectMenu.close(); quick.close(); folder.close() }
     onOverflowingChanged: if (!overflowing) overflow.close()
     onFullscreenHiddenChanged: if (fullscreenHidden) {
         overflow.close()
         quick.close()
+        folder.close()
         projectMenu.close()
     }
     Timer {

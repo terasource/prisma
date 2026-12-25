@@ -127,6 +127,15 @@ ColumnLayout {
             enabled: page.panel.recorder?.available ?? false
             onClicked: page.panel.toggleRecording()
         }
+        Action {
+            objectName: "gameMoment"
+            text: Language.text("Son %1 sn").arg(page.panel.momentSeconds)
+            symbol: "history"
+            enabled: page.panel.remembering
+            tipEnabled: true
+            tipText: enabled ? Language.text("Son anı kaydet") + " (Meta+Shift+B)" : Language.text("Son an saklanmıyor")
+            onClicked: { page.panel.mode = ""; page.panel.saveMoment() }
+        }
         Action { objectName: "gameShot"; text: Language.text("Görüntü"); symbol: "camera"; enabled: page.panel.tools?.captureAvailable === true; onClicked: { page.panel.mode = ""; page.panel.tools.captureScreenshot(false) } }
         Action { objectName: "gameQuiet"; text: Language.text("Sessiz"); symbol: "bell-off"; selected: page.game?.manual ?? false; tipText: Language.text("Oyun modunu elle aç"); tipEnabled: true; onClicked: page.game.manual = !page.game.manual }
     }

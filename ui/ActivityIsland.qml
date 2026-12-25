@@ -108,6 +108,15 @@ PanelWidgetSurface {
             panel.flashed = null
             return
         }
+        if (panel.flashed?.target === "dictation") {
+            if (panel.dictation?.stage === "listening") panel.dictate()
+            return
+        }
+        if (panel.flashed?.target === "limits") {
+            panel.flashed = null
+            panel.toggle("limits", true)
+            return
+        }
         if (panel.flashed?.target === "metrics") {
             panel.flashed = null
             panel.showMetrics("resources")

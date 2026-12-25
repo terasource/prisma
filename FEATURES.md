@@ -380,3 +380,14 @@ Temiz derlemede 11 CTest, 28 JavaScript, 43 Qt arayüz ve 6 Python testi (88 top
 - **Emoji ve simgeler** (Meta+Shift+E): Plasma’nın Türkçe ve İngilizce sözlükleri; seçilen yazılan yere pano üzerinden yapıştırılır.
 - **Güncellemeler:** `checkupdates` ve varsa paru/yay ile dört saatte bir bakılır. Kurulum Konsole’da, kendi kapsamında çalışır.
 - **Oyun paneli** (Meta+Shift+G): İşlemci, ekran kartı, ses, kayıt, görüntü ve FPS. FPS, KWin’in kendi sayacıdır (ekrana çizilen kare, oyunun ürettiği değil). `nvidia-smi` yalnız sayfa açıkken çalışır.
+
+## Son saniyeler, klasörler, yerleşim kutuları, konuşma: 25 Aralık
+
+- **Son saniyeler** (Meta+Shift+B): `gpu-screen-recorder -r` son 15–120 saniyeyi yalnız bellekte tutar, kısayolla diske yazar. Varsayılan yalnız oyunda; **Hep** ya da **Kapalı** seçilebilir. Çalışırken alt barda görünür.
+- **Alt bar klasörleri:** Bir ikon diğerinin üstünde bekletilince klasör olur (`foldPins`, `dockFolders`); hızlı sürükleme yine sıralar. Yalnız her projede duran sabitlenenler klasöre girer.
+- **Yerleşim kutuları:** `SnapZones` KWin'e kendi betiğini yükler; pencere üst ortaya sürüklenince on dört bölge çıkar. Bölgeyi betik seçer ve pencereyi o yerleştirir, `SnapOverlay` yalnız çizer. `tests/kwin_snap_smoke.py` gerçek işaretçiyle sınar.
+- **GIF** (Meta+Shift+F): Seçilen alan en çok 20 saniye kaydedilir, `ffmpeg` ile GIF olur ve dosya olarak panoya konur.
+- **Karekod** (Meta+Shift+Q): `zbarimg` ekrandan okur, `qrencode` çizer. Okunan bağlantı kendiliğinden açılmaz.
+- **Konuşarak yazma** (Meta+Shift+Boşluk): `pw-record`, `ffmpeg` ve `whisper-cli`; hepsi bu bilgisayarda. `…/Prizma/Prizma/speech` içinde kendi `whisper-cli` varsa (Vulkan ile derlenmiş) büyük model, yoksa küçük model kullanılır. Ses, okununca silinir.
+- **Disk temizliği:** Büyük dosyalar, eski indirilenler ve önbellekler listelenir. Yalnız listelenen dosya çöpe gider; çöp ikinci tıklamayla boşalır, paketler terminalde `paccache -rk2` ile temizlenir.
+- **Süre sınırları:** `limits.json`; adı yazılan site tarayıcı başlığından tanınır. Beş dakika kala ve dolunca ada haber verir.

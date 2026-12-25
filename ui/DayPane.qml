@@ -46,6 +46,13 @@ ColumnLayout {
             onClicked: day.weekly = !day.weekly
         }
         PanelButton {
+            objectName: "dayLimits"
+            visible: !!day.panel.timeLimits
+            Layout.preferredHeight: 27
+            text: Language.text("Sınırlar")
+            onClicked: day.panel.mode = "limits"
+        }
+        PanelButton {
             objectName: "dayClear"
             visible: day.entries.length > 0
             Layout.preferredHeight: 27

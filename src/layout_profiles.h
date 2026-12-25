@@ -49,6 +49,7 @@ public:
     QString fullscreenApp() const { return m_showingDesktop ? QString() : m_fullscreenApp; }
     QString activeWindowId() const { return m_projectWindow.value("id").toString(); }
     QString foregroundApp() const { return m_projectWindow.value("app").toString(); }
+    QString foregroundTitle() const { return m_projectWindow.value("title").toString(); }
     QString pointerZone() const { return m_pointerZone; }
     // Displays where a window reaches the place of the dock.
     QStringList dockOutputs() const { return m_showingDesktop ? QStringList() : m_dockOutputs; }

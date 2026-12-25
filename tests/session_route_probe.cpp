@@ -111,6 +111,11 @@ int main(int argc, char **argv)
                 pause(1300);
                 continue;
             }
+            if (step == "press" || step == "release") { // Holds the button over the steps in between.
+                input.button(0x110, step == "press" ? 1 : 0);
+                pause(200);
+                continue;
+            }
             if (step == "drag") { // From wherever the pointer is, with the button held.
                 input.button(0x110, 1);
                 pause(130);

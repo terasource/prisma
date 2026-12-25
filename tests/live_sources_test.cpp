@@ -6,6 +6,11 @@
 #include "system_updates.h"
 #include "live_wallpaper.h"
 #include "shot_editor.h"
+#include "snap_zones.h"
+#include "gif_recorder.h"
+#include "dictation.h"
+#include "disk_space.h"
+#include "time_limits.h"
 #include "icon_packs.h"
 #include "tray_items.h"
 #include "quick_actions.h"
@@ -310,6 +315,7 @@ int main(int argc, char *argv[])
         check(!downloads.trash(folder.filePath("down/eski.png")) && QFile::exists(folder.filePath("down/eski.png")), "only listed files can be trashed");
         check(ScreenRecorder::arguments("DP-1", true, true, "/v/a.mp4") == QStringList({"-w", "DP-1", "-f", "60", "-a", "default_output|default_input", "-o", "/v/a.mp4"})
               && !ScreenRecorder::arguments("DP-1", false, false, "/v/a.mp4").contains("-a"), "recording sources");
+        check(ScreenRecorder::memoryArguments("DP-1", false, false, 30, "/v") == QStringList({"-w", "DP-1", "-f", "60", "-c", "mp4", "-r", "30", "-o", "/v"}), "the last moments");
         QDir(folder.path()).mkpath("a");
         QDir(folder.path()).mkpath("b");
         for (const auto *name : {"a/eng.traineddata", "b/eng.traineddata", "b/tur.traineddata"}) {
@@ -320,6 +326,75 @@ int main(int argc, char *argv[])
               && ScreenTools::languages({folder.path()}).second.isEmpty(), "the folder with both languages is used");
         check(ScreenTools::tidy("\n bir  \n\n\niki\n\f\n") == QStringLiteral(" bir\n\niki"), "recognised text is tidied");
         check(ScreenTools::readable(QImage(100, 40, QImage::Format_RGB32)).size() == QSize(200, 80), "small text is enlarged");
+    }
+    {
+        const auto zones = SnapZones::zones();
+        const auto box = SnapZones::box();
+        bool inside = zones.size() == 14;
+        for (const auto &value : zones) {
+            const auto zone = value.toMap();
+            const QRectF place(zone.value("x").toDouble(), zone.value("y").toDouble(), zone.value("width").toDouble(), zone.value("height").toDouble());
+            inside = inside && QRectF(0, 0, box.width(), box.height()).contains(place) && place.width() > 20;
+        }
+        check(inside, "every layout zone lies within its box");
+        check(GifRecorder::desktopArea({10, 20, 101, 51.5}, {1920, 0}, 1.5) == QRect(1935, 30, 150, 76), "areas in whole pixels with even sides");
+        check(GifRecorder::recordArguments({1935, 30, 150, 76}, "/a.mp4").contains("150x76+1935+30"), "the area for the recorder");
+        check(Dictation::tidy("  [Müzik] Merhaba,  nasılsın?\n") == QStringLiteral("Merhaba, nasılsın?") && Dictation::tidy("Altyazı M.K.").isEmpty()
+              && Dictation::tidy("İzlediğiniz için teşekkür ederim.").isEmpty() && Dictation::tidy("Altyazı ekle") == QStringLiteral("Altyazı ekle"), "invented words are left out");
+        check(!Dictation({}).available(), "no folder, no recording");
+        auto now = QDateTime(QDate(2026, 3, 4), QTime(10, 0));
+        QTemporaryDir folder;
+        QStringList told;
+        {
+            TimeLimits limits(folder.filePath("limits.json"), nullptr, [&now] { return now; });
+            QObject::connect(&limits, &TimeLimits::reached, [&told](const QString &name, int, int left) { told.append(name + QString::number(left)); });
+            limits.set("YouTube", {}, 15);
+            const auto spend = [&](int minutes) { for (int i = 0; i < minutes * 2; ++i) { now = now.addSecs(30); limits.refresh(); } };
+            limits.setForeground("firefox", "Kedi - YouTube");
+            spend(9);
+            limits.setForeground("org.kde.kate", "YouTube notları");
+            spend(30);
+            check(told.isEmpty() && limits.rules().first().toMap().value("seconds").toInt() == 540, "only a browser's title counts as a site");
+            limits.setForeground("firefox", "Kedi - YouTube");
+            spend(2);
+            check(told == QStringList{"YouTube5"}, "five minutes before the end");
+            spend(4);
+            limits.setIdle(true);
+            spend(30);
+            limits.setIdle(false);
+            check(told == QStringList({"YouTube5", "YouTube0"}), "once when the time is up, and nothing while idle");
+        }
+        {
+            TimeLimits limits(folder.filePath("limits.json"), nullptr, [&now] { return now; });
+            QObject::connect(&limits, &TimeLimits::reached, [&told](const QString &name, int, int left) { told.append(name + QString::number(left)); });
+            limits.setForeground("firefox", "Kedi - YouTube");
+            now = now.addSecs(30);
+            limits.refresh();
+            check(told.size() == 2 && limits.rules().first().toMap().value("seconds").toInt() == 930, "a restart does not tell it again");
+            now = QDateTime(QDate(2026, 3, 5), QTime(9, 0));
+            limits.refresh();
+            check(limits.rules().first().toMap().value("seconds").toInt() == 0, "a new day begins at nothing");
+            limits.set("youtube", {}, 0);
+            check(limits.rules().isEmpty(), "limits can be removed");
+        }
+        QTemporaryDir home;
+        const auto fill = [&home](const QString &name, int bytes) {
+            QDir(home.path()).mkpath(QFileInfo(name).path());
+            QFile file(home.filePath(name));
+            return file.open(QIODevice::WriteOnly) && file.write(QByteArray(bytes, 'x')) == bytes && file.flush();
+        };
+        check(fill("video/film.mkv", 900000) && fill(".gizli/film.mkv", 900000) && fill("indirilen/eski.zip", 50000) && fill("indirilen/yeni.zip", 50000)
+              && fill("onbellek/tarayici/a", 300000) && fill("cop/b", 40000), "fixture");
+        QFile old(home.filePath("indirilen/eski.zip"));
+        const auto past = QDateTime::currentDateTime().addDays(-200);
+        check(old.open(QIODevice::ReadWrite) && old.setFileTime(past, QFileDevice::FileModificationTime) && old.setFileTime(past, QFileDevice::FileAccessTime), "fixture");
+        old.close();
+        const std::atomic_bool stop{false};
+        const auto state = DiskSpace::measure({home.path(), home.filePath("indirilen"), home.filePath("onbellek"), home.filePath("cop"), home.filePath("yok")}, stop, 500000);
+        check(state.value("large").toList().size() == 1 && state.value("large").toList().first().toMap().value("place") == QStringLiteral("~/video"), "large files outside hidden folders");
+        check(state.value("old").toList().size() == 1 && state.value("old").toList().first().toMap().value("name") == QStringLiteral("eski.zip"), "old downloads");
+        check(state.value("caches").toList().size() == 1 && state.value("trash").toDouble() >= 40000 && state.value("packages").toDouble() == 0, "caches and trash");
+        check(!DiskSpace({}).discard(home.filePath("video/film.mkv")) && QFile::exists(home.filePath("video/film.mkv")), "only listed files can go");
     }
     check(mediaTrackPath(QStringLiteral("/com/spotify/track/2RMyIcHiOcNMLGTjHwkQH2")).endsWith("QH2")
           && mediaTrackPath(QVariant::fromValue(QDBusObjectPath("/org/kde/a/1"))) == u"/org/kde/a/1"
