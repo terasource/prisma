@@ -1048,7 +1048,7 @@ class PanelTest(unittest.TestCase):
         dock = component.createWithInitialProperties({"island": self.window})
         self.assertIsNotNone(dock, component.errorString())
         try:
-            dock.setWidth(277)
+            dock.setWidth(378 + dock.property("tailWidth"))  # Room for five entries.
             dock.show()
             dock.requestActivate()
             QTest.qWait(160)
@@ -1459,6 +1459,55 @@ class PanelTest(unittest.TestCase):
                 self.assertEqual(self.window.property("mode"), "", page + " " + button)
                 QTest.qWait(300)
         self.assertEqual(self.find_item("activityIsland").height(), idle_height)
+
+    def test_dock_icons_grow_under_the_pointer_and_status_can_be_hidden(self):
+        self.window.setProperty("dockMagnify", True)
+        self.window.setProperty("dockStatus", True)
+        component = QQmlComponent(self.engine, QUrl.fromLocalFile(
+            str(Path(__file__).resolve().parents[1] / "ui/BottomDock.qml")))
+        dock = component.createWithInitialProperties({"island": self.window})
+        self.assertIsNotNone(dock, component.errorString())
+
+        def item(name):
+            def walk(parent):
+                for child in parent.childItems():
+                    yield child
+                    yield from walk(child)
+            return next(child for child in walk(dock.contentItem()) if child.objectName() == name)
+
+        def center(target):
+            return target.mapToScene(QPointF(target.width() / 2, target.height() / 2)).toPoint()
+        try:
+            dock.show()
+            QTest.qWait(160)
+            area = dock.property("inputArea")
+            self.assertGreater(area.y(), 0, "the glow above the tray lets clicks through")
+            self.assertEqual(area.bottom(), dock.height())
+            first, last = item("dockEntry-browser.desktop"), item("dockEntry-terminal")
+            self.assertEqual(first.property("magnify"), 1)
+            place = center(first)
+            QTest.mouseMove(dock, place - QPoint(3, 0))
+            QTest.mouseMove(dock, place)
+            QTest.qWait(250)
+            self.assertAlmostEqual(first.property("magnify"), 1.3, delta=0.02)
+            self.assertEqual(last.property("magnify"), 1)
+            self.assertEqual(center(first), place, "growing never moves the target")
+            QTest.mouseClick(dock, Qt.LeftButton, Qt.NoModifier, center(item("dockMusic")))
+            self.assertEqual(self.session.media_requests, ["PlayPause"])
+            QTest.mouseClick(dock, Qt.LeftButton, Qt.NoModifier, center(item("dockClock")))
+            self.assertEqual(self.window.property("mode"), "calendar")
+            wide = dock.width()
+            self.window.setProperty("dockStatus", False)
+            self.window.setProperty("dockMagnify", False)
+            QTest.qWait(200)
+            self.assertLess(dock.width(), wide)
+            self.assertFalse(item("dockStatus").isVisible())
+            self.assertEqual(first.property("magnify"), 1)
+        finally:
+            self.window.setProperty("dockStatus", True)
+            self.window.setProperty("dockMagnify", True)
+            dock.close()
+            dock.deleteLater()
 
     def test_dock_items_can_be_dragged_unpinned_and_closed(self):
         self.window.setProperty("reducedMotion", True)

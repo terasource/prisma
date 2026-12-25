@@ -260,3 +260,10 @@ Temiz derlemede 11 CTest, 28 JavaScript, 43 Qt arayüz ve 6 Python testi (88 top
 
 - Şarkı değişince ada altı saniye kapak, ad, sanatçı ve önceki/duraklat/sonraki düğmelerini gösterir; işaretçi üzerindeyken kapanmaz, duraklatınca da kalır. Karta tıklamak medya sayfasını açar. Başka bir sayfa açıkken yalnız şarkı adı yazılır. Kapak için **Kapak rengi** seçeneği açık olmalıdır (yerel kapaklar her durumda görünür).
 - Paneller, ada, dock ve menüler saf siyahtır (#000000), renk yalnız kenar ışığından gelir. **Cam şeffaflığı** varsayılan değerde tam opaktır; yükseltilince arkası görünür.
+
+## Yeni dock: 25 Aralık
+
+- Görünüş için OpenTaskbar (MIT) incelendi; kod alınmadı. İkonlar kutusuz ve daha büyüktür (28), yalnız öndeki uygulama hafif bir zemin alır. Gruplar ince çizgilerle ayrılır.
+- İşaretçinin altındaki ikon ve komşuları büyür; tıklama alanları yerinden oynamaz. Açılan uygulamanın ikonu iki kez zıplar. **Hareketi azalt** ve oyun modu ikisini de durdurur.
+- Sağda müzik kapağı (tıklayınca duraklatır), saat ve tarih (takvimi açar) vardır. Büyüme ve sağ bölüm Ayarlar → Dock’tan ayrı ayrı kapatılır.
+- Pencere, ışıma ve büyüme payı için tepsiden büyüktür; tıklamalar `inputArea` ile yalnız tepside tutulur, pencerelere ayrılan alan `reservedHeight` kadardır.

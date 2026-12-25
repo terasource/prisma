@@ -21,7 +21,7 @@ def isolated_run(root, binary, probe):
     for name in "abc":  # A known number of pins fixes where the dock's search button is.
         (applications / f"pin{name}.desktop").write_text(
             f"[Desktop Entry]\nType=Application\nName=Pin {name}\nExec=true\nIcon=kate\n")
-    (root / "config/Prizma/Prizma.conf").write_text("[launcher]\npinnedApps=pina.desktop, pinb.desktop, pinc.desktop\n[notch]\nnotchOnAllOutputs=false\n")
+    (root / "config/Prizma/Prizma.conf").write_text("[launcher]\npinnedApps=pina.desktop, pinb.desktop, pinc.desktop\n[notch]\nnotchOnAllOutputs=false\ndockStatus=false\n")
     children = []
     try:
         with virtual_kwin(root, root / "kwin.log", socket="prizma-notch-smoke") as client:
@@ -81,7 +81,7 @@ def isolated_run(root, binary, probe):
             expect("a clicked page stays open", page)
             pointer("tap", "120", "400").wait(timeout=15)
             expect("a click in another window closes the page", hidden)
-            moves = pointer("tap", "407", "715", "glide", "407", "690", *away, "tap", "950", "640")
+            moves = pointer("tap", "368", "708", "glide", "368", "690", *away, "tap", "950", "640")
             expect("the dock opens the search with its rail", lambda left, top, right, bottom: right > 1060 and bottom > 300)
             moves.wait(timeout=15)
             expect("a click elsewhere closes a page opened from the dock", hidden)

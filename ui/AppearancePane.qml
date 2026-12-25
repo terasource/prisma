@@ -532,6 +532,16 @@ ColumnLayout {
                     onToggled: appearance.panel.dockGrouping = checked
                 }
                 CompactCheckBox {
+                    text: Language.text("İkonlar işaretçinin altında büyüsün")
+                    checked: appearance.panel.dockMagnify
+                    onToggled: appearance.panel.dockMagnify = checked
+                }
+                CompactCheckBox {
+                    text: Language.text("Dock’ta saat ve müzik")
+                    checked: appearance.panel.dockStatus
+                    onToggled: appearance.panel.dockStatus = checked
+                }
+                CompactCheckBox {
                     text: Language.text("Her ekranda ayrı dock")
                     checked: appearance.panel.dockOnAllOutputs
                     onToggled: appearance.panel.dockOnAllOutputs = checked

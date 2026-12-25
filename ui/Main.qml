@@ -18,7 +18,7 @@ Window {
     property var primary: null
     readonly property bool mirror: primary !== null
     readonly property var sharedKeys: ["language", "reducedMotion", "lowEffects", "dockOnAllOutputs", "slimWhenMaximized",
-        "softwareRendering", "rememberTab", "clearedHistoryAt", "notchMode", "notchOnAllOutputs", "coverGlow", "dockGrouping",
+        "softwareRendering", "rememberTab", "clearedHistoryAt", "notchMode", "notchOnAllOutputs", "coverGlow", "dockGrouping", "dockMagnify", "dockStatus",
         "reserveTop", "focusQuietEnabled", "completionPopups", "focusApprovals", "focusCompletions", "focusBuildFailures",
         "focusObsStatus", "suggestOnSecondMonitor", "monitorSuggestionProfile", "adaptOnDisconnect", "dockProjectPins",
         "activeProfile", "glassPreferences", "widgetRevision", "savedThemes", "lookBefore"]
@@ -52,6 +52,8 @@ Window {
         property bool notchOnAllOutputs: true
         property bool coverGlow: true
         property bool dockGrouping: true
+        property bool dockMagnify: true
+        property bool dockStatus: true
         property bool softwareRendering: false
         property bool lowEffects: false
         property bool dockOnAllOutputs: false
@@ -285,6 +287,8 @@ Window {
     property alias coverGlow: preferences.coverGlow
     property alias savedThemes: preferences.savedThemes
     property alias dockGrouping: preferences.dockGrouping
+    property alias dockMagnify: preferences.dockMagnify
+    property alias dockStatus: preferences.dockStatus
     property alias reserveTop: preferences.reserveTop
 
     // Over the desktop the whole rail is visible. Once a window reaches the top edge it retreats,

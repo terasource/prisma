@@ -620,6 +620,8 @@ const english = {
     "Önceki görünüme dön": "Back to the previous look",
     "Temayı sil": "Delete theme",
     "Şimdiki görünüme ad ver": "Name the current look",
+    "İkonlar işaretçinin altında büyüsün": "Icons grow under the pointer",
+    "Dock’ta saat ve müzik": "Clock and music in the dock",
     "Dil": "Language"
 }
 

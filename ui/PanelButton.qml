@@ -8,6 +8,8 @@ Button {
     property color iconInk: "#eeeae5"
     property bool appIcon: false
     property bool iconOnly: false
+    // Set by the dock, where icons grow under the pointer. Zero leaves the size to the button.
+    property real magnify: 0
     property int iconSize: appIcon ? 27 : 18
     property color accent: Window.window?.accent ?? "#a2b7ff"
     readonly property color tone: Window.window?.glowTone ?? accent
@@ -65,7 +67,8 @@ Button {
                 visible: button.iconOnly || button.symbol !== "" || button.glyph !== ""
                 width: Math.max(0, Math.min(button.iconSize, button.width - (button.appIcon ? 3 : 5)))
                 height: width
-                scale: button.down ? 0.93 : button.appIcon && button.hovered ? 1.1 : 1
+                transformOrigin: button.magnify > 0 ? Item.Bottom : Item.Center
+                scale: button.magnify > 0 ? button.magnify * (button.down ? 0.92 : 1) : button.down ? 0.93 : button.appIcon && button.hovered ? 1.1 : 1
                 Behavior on scale { NumberAnimation { duration: 155; easing.type: Easing.OutCubic } }
                 anchors.verticalCenter: parent.verticalCenter
                 SymbolIcon {
@@ -78,7 +81,8 @@ Button {
                     id: graphic
                     anchors.fill: parent
                     visible: status === Image.Ready
-                    sourceSize: Qt.size(48, 48)
+                    sourceSize: button.appIcon ? Qt.size(96, 96) : Qt.size(48, 48)
+                    mipmap: button.appIcon
                     source: button.glyph && (button.appIcon || button.symbol === "")
                         ? "image://desktop-icons/" + (button.appIcon ? "app/" : "symbol/") + button.glyph : ""
                 }

@@ -67,6 +67,7 @@ private Q_SLOTS:
             }
             connect(dock, SIGNAL(fullscreenHiddenChanged()), this, SLOT(syncSender()));
             connect(dock, &QWindow::heightChanged, this, [this, dock] { sync(dock); });
+            connect(dock, SIGNAL(inputAreaChanged()), this, SLOT(syncSender()));
             m_docks.insert(screen, dock);
             sync(dock);
         }
@@ -83,8 +84,14 @@ private:
     {
         const bool hidden = dock->property("fullscreenHidden").toBool();
         if (m_native)
-            LayerShellQt::Window::get(dock)->setExclusiveZone(hidden ? 0 : qRound(dock->height() * m_scale));
+            LayerShellQt::Window::get(dock)->setExclusiveZone(hidden ? 0 : qRound(dock->property("reservedHeight").toInt() * m_scale));
+        // The glow around the tray must not catch clicks meant for the windows behind it. Qt scales a mask only
+        // when the surface already exists, so an earlier one would cover just part of the dock.
+        if (m_native)
+            dock->setMask({});
         dock->setVisible(!hidden);
+        if (m_native && !hidden)
+            dock->setMask(dock->property("inputArea").toRectF().toAlignedRect());
     }
 
     QQuickWindow &m_island;
