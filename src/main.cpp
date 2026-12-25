@@ -22,6 +22,7 @@
 #include "usage_limits.h"
 #include "osd_feed.h"
 #include "cover_art.h"
+#include "approvals.h"
 
 #include <sessionmanagement.h>
 #include <QDBusConnection>
@@ -960,6 +961,11 @@ int main(int argc, char *argv[])
     UsageLimits limits(!rendering);
     OsdFeed osd(desktopSession && !liveProbe);
     CoverArt cover;
+    const auto runtimeFolder = QStandardPaths::writableLocation(QStandardPaths::RuntimeLocation);
+    Approvals approvals(desktopSession && !runtimeFolder.isEmpty() ? QDir(runtimeFolder).filePath(QStringLiteral("prizma-approvals")) : QString(),
+                        QSettings().value("panel/answerApprovals", true).toBool());
+    QObject::connect(&approvals, &Approvals::enabledChanged, &approvals,
+                     [](bool enabled) { QSettings().setValue("panel/answerApprovals", enabled); });
     DesktopFeed feed(!rendering);
     Planner planner;
     NotchOverview overview;
@@ -981,6 +987,7 @@ int main(int argc, char *argv[])
     engine.rootContext()->setContextProperty("prizmaLimits", &limits);
     engine.rootContext()->setContextProperty("prizmaOsd", &osd);
     engine.rootContext()->setContextProperty("prizmaCover", &cover);
+    engine.rootContext()->setContextProperty("prizmaApprovals", &approvals);
     engine.rootContext()->setContextProperty(QStringLiteral("prizmaChat"), &chat);
     engine.rootContext()->setContextProperty(QStringLiteral("desktop"), &desktop);
     engine.rootContext()->setContextProperty(QStringLiteral("prizmaWorkspaceLibrary"), &library);

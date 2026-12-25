@@ -4,6 +4,7 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 
 HOOK = Path(__file__).resolve().parents[1] / "integration/prompt_hook.py"
@@ -66,6 +67,47 @@ class PromptHookTest(unittest.TestCase):
             self.assertGreater(event.pop("at"), 0)
             self.assertEqual(event, {"provider": "claude", "session": SESSION, "cwd": "/tmp",
                                      "service": ":1.123", "tab": "/Sessions/8"})
+
+    def ask(self, directory, tool, values, reply):
+        folder = Path(directory) / "prizma-approvals"
+        folder.mkdir(mode=0o700, exist_ok=True)
+        (folder / "listener").write_text(str(os.getpid()))
+        payload = {"session_id": SESSION, "cwd": "/tmp", "hook_event_name": "PermissionRequest",
+                   "tool_name": tool, "tool_input": values}
+        process = subprocess.Popen([sys.executable, HOOK, "claude"], env=dict(os.environ, XDG_RUNTIME_DIR=directory),
+                                   stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+        process.stdin.write(json.dumps(payload).encode())
+        process.stdin.close()
+        request = None
+        for _ in range(100):
+            found = list(folder.glob("request-*.json"))
+            if found or process.poll() is not None:
+                break
+            time.sleep(0.05)
+        if found:
+            request = json.loads(found[0].read_text())
+            self.assertEqual(found[0].stat().st_mode & 0o777, 0o600)
+            reply(process, folder, found[0].stem.removeprefix("request-"))
+        output = process.stdout.read()
+        process.stdout.close()
+        process.wait(timeout=5)
+        self.assertEqual([path.name for path in folder.iterdir()], ["listener"], "nothing is left behind")
+        return request, json.loads(output)["hookSpecificOutput"]["decision"]["behavior"] if output else None
+
+    def test_permission_is_answered_only_by_an_explicit_reply(self):
+        def say(allow):
+            return lambda _process, folder, name: (folder / f"answer-{name}.json").write_text(json.dumps({"allow": allow}))
+        with tempfile.TemporaryDirectory() as directory:
+            request, decision = self.ask(directory, "Bash", {"command": "make all", "description": "Build"}, say(True))
+            self.assertEqual((request["detail"], request["complete"], request["note"], decision), ("make all", True, "Build", "allow"))
+            request, decision = self.ask(directory, "Write", {"file_path": "/a", "content": "x" * 70000}, say(False))
+            self.assertEqual((request["complete"], decision), (False, "deny"))
+            self.assertIsNone(self.ask(directory, "Bash", {"command": "ls"}, say("yes"))[1], "only true or false decides")
+            stopped = self.ask(directory, "Bash", {"command": "ls"}, lambda process, *_: process.terminate())
+            self.assertIsNone(stopped[1], "answered elsewhere")
+            left = self.ask(directory, "Bash", {"command": "ls"}, lambda _process, folder, _name: (folder / "listener").write_text("999999999"))
+            self.assertIsNone(left[1], "Prizma closed while waiting")
+            self.assertEqual(self.ask(directory, "AskUserQuestion", {"questions": []}, say(True)), (None, None))
 
     def test_hook_configuration_preserves_existing_commands(self):
         with tempfile.TemporaryDirectory() as directory:

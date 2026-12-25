@@ -1,6 +1,17 @@
 .pragma library
 
 const english = {
+    "Işık ve renk": "Light and colour",
+    "Ada": "Island",
+    "Dock": "Dock",
+    "Genel": "General",
+    "Ayarlar": "Settings",
+    "Claude’un izin isteklerini adada cevapla": "Answer Claude's permission requests in the island",
+    "Claude izin istiyor · %1": "Claude asks for permission · %1",
+    "Cevap iletilemedi; oturumdan cevapla.": "The answer was not delivered; answer in the session.",
+    "Tamamı gösterilemeyecek kadar uzun. İzin vermek için oturumu aç.": "Too long to show in full. Open the session to allow it.",
+    "Reddet": "Deny",
+    "Bu sefer izin ver": "Allow once",
     "bitti": "finished",
     "tamamlanamadı": "did not finish",
     "sürüyor": "running",

@@ -30,7 +30,7 @@ Q_SIGNALS:
     void toneChanged();
 
 private:
-    void use(const QImage &image, const QUrl &file);
+    void use(const QImage &image);
     QNetworkAccessManager m_network;
     QUrl m_source, m_image;
     QColor m_tone;

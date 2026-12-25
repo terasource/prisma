@@ -98,6 +98,9 @@ PanelSession::PanelSession(bool live)
             refreshMetrics();
         });
         refresh->start(2000);
+        // Track changes and pauses show at once; the timer covers players that do not announce them.
+        QDBusConnection::sessionBus().connect({}, playerPath, propertiesInterface, QStringLiteral("PropertiesChanged"),
+                                              this, SLOT(playerChanged()));
         QTimer::singleShot(0, this, [this] {
             startAudio(getVolume);
             refreshMedia();
@@ -506,6 +509,11 @@ void PanelSession::refreshMedia()
             });
         }
     });
+}
+
+void PanelSession::playerChanged()
+{
+    QTimer::singleShot(60, this, &PanelSession::refreshMedia);
 }
 
 void PanelSession::seekMedia(qint64 milliseconds)

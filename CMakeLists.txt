@@ -38,6 +38,7 @@ qt_add_executable(prizma-preview
     src/live_jobs.cpp src/live_jobs.h
     src/usage_limits.cpp src/usage_limits.h
     src/osd_feed.cpp src/osd_feed.h
+    src/approvals.cpp src/approvals.h
     src/cover_art.cpp src/cover_art.h
     src/prompt_notifications.cpp src/prompt_notifications.h
     src/window_previews.cpp src/window_previews.h
@@ -74,7 +75,7 @@ qt_add_resources(prizma-preview panel
     BASE "ui"
     FILES
         ui/DeviceStudioPane.qml ui/PhoneShortcuts.qml ui/SitesPane.qml ui/IslandChatPane.qml
-        ui/Language.js ui/WorkspaceRules.js ui/WorkspaceRulesPane.qml ui/Main.qml ui/PanelWidgetSurface.qml ui/RailWidget.qml ui/CompactCheckBox.qml ui/PanelComboBox.qml ui/PanelToolTip.qml ui/Halo.qml ui/PanelCard.qml ui/GlowBar.qml ui/PanelSlider.qml ui/PanelTextField.qml ui/PanelSwitch.qml ui/PanelMenu.qml ui/PanelMenuItem.qml ui/IconBadge.qml ui/EmptyState.qml ui/WaveBars.qml ui/BottomDock.qml ui/GlassSurface.qml ui/GlassShadow.qml ui/GlassTrialSwatch.qml
+        ui/Language.js ui/WorkspaceRules.js ui/WorkspaceRulesPane.qml ui/Main.qml ui/PanelWidgetSurface.qml ui/RailWidget.qml ui/CompactCheckBox.qml ui/PanelComboBox.qml ui/PanelToolTip.qml ui/Halo.qml ui/PanelCard.qml ui/GlowBar.qml ui/PanelSlider.qml ui/PanelTextField.qml ui/PanelSwitch.qml ui/PanelMenu.qml ui/PanelMenuItem.qml ui/IconBadge.qml ui/EmptyState.qml ui/WaveBars.qml ui/ApprovalPane.qml ui/BottomDock.qml ui/GlassSurface.qml ui/GlassShadow.qml ui/GlassTrialSwatch.qml
         ui/assets/glass-sample.png ui/assets/glass-sample-blur.png ui/PanelButton.qml ui/PrismMark.qml ui/SectionHeading.qml
         ui/LauncherPane.qml ui/ActivityPane.qml ui/ActivityIsland.qml ui/ControlsPane.qml ui/CalendarPane.qml ui/AppearancePane.qml
         ui/ProfilesPane.qml ui/WindowsPane.qml ui/SessionsPane.qml ui/WidgetArrangementPane.qml
@@ -164,7 +165,7 @@ if(BUILD_TESTING)
     target_link_libraries(session-origin-test PRIVATE Qt6::Core Qt6::Sql)
     add_test(NAME session-origin COMMAND session-origin-test)
     add_executable(live-sources-test tests/live_sources_test.cpp
-        src/live_jobs.cpp src/usage_limits.cpp src/cover_art.cpp)
+        src/live_jobs.cpp src/usage_limits.cpp src/cover_art.cpp src/approvals.cpp)
     target_include_directories(live-sources-test PRIVATE src)
     target_link_libraries(live-sources-test PRIVATE Qt6::Gui Qt6::Network)
     add_test(NAME live-sources COMMAND live-sources-test)

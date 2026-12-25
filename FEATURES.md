@@ -235,3 +235,9 @@ Temiz derlemede 11 CTest, 28 JavaScript, 43 Qt arayüz ve 6 Python testi (88 top
 - **Kapak rengi:** Çalan şarkının kapağı yerel dosyadan ya da oynatıcının verdiği HTTPS adresinden okunur; seçenek kapalıyken indirilmez.
 - **Diğer ekranlar:** Her ekranda aynı ayarları ve sayacı paylaşan bir üst çubuk açılır.
 - Açılır pencerelerin yeri `PopupPlacement` ile ölçeklenir; Qt bunu `QT_SCALE_FACTOR` altında yapmaz.
+
+## Müzik ve izinler: 25 Aralık
+
+- Çalan şarkı, mikrofon kullanılırken bile adada görünür; bir AI oturumu varken kapağı küçük düğmede kalır, şarkı değişince adı kısa süre çıkar. Bilgi MPRIS üzerinden her oynatıcıdan gelir.
+- **İzinler:** Claude Code’un `PermissionRequest` kancası soruyu `$XDG_RUNTIME_DIR/prizma-approvals` klasörüne yazar ve bekler; oturumun kendi penceresi aynı anda açıktır, ilk cevap geçerlidir. Prizma çalışmıyorsa kanca beklemez. Kesilmiş metne izin verilemez, gizli karakterler görünür yazılır, soru başına tek seferlik cevap verilir. `AskUserQuestion` ve `ExitPlanMode` oturumda cevaplanır.
+- Ayarlar dört bölümdür: Işık ve renk, Ada, Dock, Genel.

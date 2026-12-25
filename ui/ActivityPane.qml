@@ -46,7 +46,7 @@ ColumnLayout {
                     Image {
                         id: cover
                         anchors.fill: parent
-                        source: (activity.media.artwork ?? "").toString() || (activity.panel.cover?.image ?? "")
+                        source: activity.panel.cover?.image?.toString() || (activity.media.artwork ?? "")
                         asynchronous: true
                         fillMode: Image.PreserveAspectCrop
                         sourceSize: Qt.size(96, 96)

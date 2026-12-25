@@ -8,6 +8,8 @@ ColumnLayout {
     required property var panel
     spacing: 8
     property var trial: null
+    property int section: 0
+    onSectionChanged: scroller.contentItem.contentY = 0
     Component.onCompleted: {
         if (!panel.pendingAppearanceTrial || panel.safeMode) return
         trial = Object.assign({}, panel.glassPreferences, panel.pendingAppearanceTrial)
@@ -38,10 +40,11 @@ ColumnLayout {
 
     SectionHeading {
         panel: appearance.panel
-        title: Language.text("Görünüm")
+        title: Language.text("Ayarlar")
         Layout.fillWidth: true
         PanelButton {
             objectName: "appearancePreviewButton"
+            visible: appearance.section === 0
             text: Language.text("Dene")
             enabled: !appearance.trial && !appearance.panel.safeMode
             accent: appearance.panel.accent
@@ -55,6 +58,28 @@ ColumnLayout {
             accent: appearance.panel.accent
             Layout.preferredHeight: 27
             onClicked: appearance.panel.toggle("widgets")
+        }
+    }
+
+    RowLayout {
+        Layout.fillWidth: true
+        spacing: 5
+        Repeater {
+            model: [[Language.text("Işık ve renk"), "appearance"], [Language.text("Ada"), "spark"], [Language.text("Dock"), "windows"], [Language.text("Genel"), "cpu"]]
+            PanelButton {
+                required property var modelData
+                required property int index
+                objectName: "settingsSection" + index
+                Layout.fillWidth: true
+                Layout.preferredWidth: 70
+                Layout.preferredHeight: 29
+                text: modelData[0]
+                symbol: modelData[1]
+                iconSize: 13
+                accent: appearance.panel.accent
+                selected: appearance.section === index
+                onClicked: appearance.section = index
+            }
         }
     }
 
@@ -72,404 +97,423 @@ ColumnLayout {
             width: scroller.availableWidth
             spacing: 8
 
-            RowLayout {
-                Layout.fillWidth: true
-                Text {
-                    text: Language.text("Dil")
-                    color: appearance.panel.ink
-                    font { family: appearance.panel.typeface; pixelSize: 13 }
-                }
-                PanelComboBox {
-                    objectName: "languageChoice"
-                    Accessible.name: Language.text("Dil")
-                    model: ["Türkçe", "English"]
-                    currentIndex: appearance.panel.language === "en" ? 1 : 0
-                    Layout.preferredWidth: 96
-                    onActivated: index => appearance.panel.language = index === 1 ? "en" : "tr"
-                }
-                Text {
-                    visible: panelOutput.visible
-                    Layout.leftMargin: 6
-                    text: Language.text("Ekran")
-                    color: appearance.panel.ink
-                    font { family: appearance.panel.typeface; pixelSize: 13 }
-                }
-                PanelComboBox {
-                    id: panelOutput
-                    objectName: "panelOutputChoice"
-                    readonly property var outputs: [""].concat(Array.from(desktop.panelOutputs ?? []))
-                    readonly property int chosen: Math.max(0, outputs.indexOf(desktop.panelOutputChoice ?? ""))
-                    visible: outputs.length > 2
-                    Accessible.name: Language.text("Panelin açılacağı ekran")
-                    Layout.fillWidth: true
-                    Layout.minimumWidth: 0
-                    model: outputs.map(name => name ? desktop.outputLabel?.(name) ?? name : Language.text("Ana ekran (otomatik)"))
-                    currentIndex: chosen
-                    onActivated: index => {
-                        desktop.movePanel(outputs[index])
-                        currentIndex = Qt.binding(() => chosen)
-                    }
-                }
-            }
-            RowLayout {
-                Layout.fillWidth: true
-                CompactCheckBox { text: Language.text("Son ada sekmesini aç"); checked: appearance.panel.rememberTab; onToggled: appearance.panel.rememberTab = checked }
-                CompactCheckBox { text: Language.text("Hareketi azalt"); checked: appearance.panel.reducedMotion; onToggled: appearance.panel.reducedMotion = checked }
-            }
-            RowLayout {
-                CompactCheckBox { text: Language.text("Oturum açılışında çalıştır"); checked: desktop.startsAtLogin?.() ?? false
-                    onToggled: if (!desktop.setStartsAtLogin(checked)) { checked = !checked; appearance.panel.report(Language.text("Başlangıç ayarı kaydedilemedi.")) } }
-                CompactCheckBox { text: Language.text("İnce ada"); checked: appearance.panel.slimWhenMaximized; onToggled: appearance.panel.slimWhenMaximized = checked }
-            }
-            RowLayout {
-                Layout.fillWidth: true
-                Layout.preferredHeight: 80
-                spacing: 7
-                Repeater {
-                    model: appearance.panel.presets
-                    delegate: Button {
-                        id: card
-                        required property var modelData
-                        required property int index
-                        readonly property bool selected: (appearance.trial?.preset ?? appearance.panel.activeProfile) === modelData.id
-                        objectName: "appearanceChoice" + index
-                        Layout.fillHeight: true
-                        Layout.fillWidth: true
-                        Layout.preferredWidth: 90
-                        Layout.minimumWidth: 43
-                        Accessible.name: modelData.name
-                        hoverEnabled: true
-                        padding: 7
-                        onClicked: {
-                            if (appearance.trial)
-                                appearance.updateGlass("preset", modelData.id)
-                            else
-                                appearance.panel.selectAppearance(modelData.id)
-                        }
-                        background: Rectangle {
-                            radius: 12
-                            border.color: card.selected || card.activeFocus ? card.modelData.tint : "#32ffffff"
-                            gradient: Gradient {
-                                GradientStop { position: 0; color: Qt.alpha(card.modelData.tint, card.hovered ? 0.32 : 0.22) }
-                                GradientStop { position: 1; color: card.modelData.glass }
-                            }
-                        }
-                        contentItem: ColumnLayout {
-                            spacing: 4
-                            GlassSurface {
-                                Layout.fillHeight: true
-                                Layout.fillWidth: true
-                                Layout.minimumHeight: 31
-                                radius: appearance.panel.glassRadius(10, 16)
-                                material: appearance.panel.glassMaterial
-                                luminous: true
-                                tint: card.modelData.tint
-                                shade: card.modelData.glass
-                                Rectangle {
-                                    anchors.centerIn: parent
-                                    width: 18; height: 18
-                                    rotation: 45
-                                    radius: 4
-                                    color: Qt.alpha(card.modelData.tint, 0.62)
-                                    border.color: Qt.alpha("#ffffff", 0.5)
-                                }
-                            }
-                            Text {
-                                Layout.fillWidth: true
-                                elide: Text.ElideRight
-                                text: card.modelData.name
-                                color: appearance.panel.ink
-                                font { family: appearance.panel.typeface; pixelSize: 11; weight: Font.DemiBold }
-                            }
-                            Text {
-                                Layout.fillWidth: true
-                                elide: Text.ElideRight
-                                text: card.modelData.description
-                                color: appearance.panel.muted
-                                font { family: appearance.panel.typeface; pixelSize: 10 }
-                            }
-                        }
-                    }
-                }
-            }
-
-            RowLayout {
-                visible: !!appearance.trial
-                Layout.fillWidth: true
-                PanelButton {
-                    Layout.preferredHeight: 30
-                    objectName: "appearanceTrialPlain"
-                    text: Language.text("Sade")
-                    enabled: !appearance.panel.safeMode
-                    onClicked: appearance.trial = Object.assign({}, appearance.trial, {
-                        cornerRoundness: 20, glassTransparency: 0, shadowStrength: 0,
-                        rimThickness: 0, rimTransparency: 100, rimColor: 0, blurBehind: 0, widgetSpacing: 6
-                    })
-                }
-                PanelButton {
-                    Layout.preferredHeight: 30
-                    objectName: "appearanceTrialApply"
-                    text: Language.text("Uygula")
-                    enabled: !!appearance.trial
-                    onClicked: {
-                        const preset = appearance.trial.preset
-                        if (Number.isInteger(preset) && preset >= -1 && preset <= 2)
-                            appearance.panel.selectAppearance(preset)
-                        for (const key of Object.keys(appearance.trial)) {
-                            if (key !== "preset") appearance.panel.setGlassPreference(key, appearance.trial[key])
-                        }
-                        appearance.trial = null
-                    }
-                }
-                PanelButton {
-                    Layout.preferredHeight: 30
-                    objectName: "appearanceTrialCancel"
-                    text: Language.text("Vazgeç")
-                    enabled: !!appearance.trial
-                    onClicked: appearance.trial = null
-                }
-            }
             ColumnLayout {
-                visible: !!appearance.trial
+                visible: appearance.section === 0
                 Layout.fillWidth: true
-                spacing: 4
-
+                spacing: 8
                 RowLayout {
                     Layout.fillWidth: true
+                    Layout.preferredHeight: 80
                     spacing: 7
                     Repeater {
-                        model: appearance.trial ? 2 : 0
-                        delegate: GlassTrialSwatch {
-                            required property int index
-                            readonly property var values: index === 0 ? appearance.panel.glassPreferences
-                                : appearance.trial ?? appearance.panel.glassPreferences
-                            readonly property var colors: appearance.trialPreset(values)
-                            Layout.fillWidth: true
-                            Layout.preferredWidth: 140
-                            Layout.minimumWidth: 0
-                            label: index === 0 ? Language.text("Mevcut") : Language.text("Deneme")
-                            effectLabel: blurred ? Language.text("Bulanık") : Language.text("Keskin")
-                            imageName: "appearanceBackdrop" + index
-                            widgetSpacing: values.widgetSpacing ?? 8
-                            blurred: (values.blurBehind ?? 1) > 0
-                            glassRadius: 3 + values.cornerRoundness * 0.15
-                            material: appearance.trialMaterial(values)
-                            shade: colors.glass
-                            tint: colors.tint
-                            ink: appearance.panel.ink
-                            muted: appearance.panel.muted
-                        }
-                    }
-                }
-                CompactCheckBox {
-                    objectName: "appearanceTrialBlur"
-                    text: Language.text("Arka plan bulanıklığı")
-                    checked: (appearance.trial?.blurBehind ?? 1) > 0
-                    onToggled: if (appearance.trial) appearance.updateGlass("blurBehind", checked ? 1 : 0)
-                }
-                Text {
-                    Layout.fillWidth: true
-                    text: Language.text("Örnek arka plan. Canlı panel ancak uyguladığında değişir.")
-                    color: appearance.panel.muted
-                    font.pixelSize: 10
-                    wrapMode: Text.WordWrap
-                }
-            }
-            ColumnLayout {
-                id: stagedSpacingSlot
-                Layout.fillWidth: true
-                visible: !!appearance.trial
-            }
-            PreferenceSlider {
-                Layout.fillWidth: true
-                panel: appearance.panel
-                parent: appearance.trial ? stagedSpacingSlot : normalSpacingSlot
-                preference: "widgetSpacing"
-                label: Language.text("Widget boşluğu")
-                maximum: 20
-                unit: " px"
-                fallback: 8
-            }
-            Rectangle {
-                Layout.fillWidth: true
-                Layout.preferredHeight: sliders.implicitHeight + 12
-                radius: 11
-                color: "#0dffffff"
-                border.color: "#16ffffff"
-
-                ColumnLayout {
-                    id: sliders
-                    anchors.fill: parent
-                    anchors.margins: 6
-                    spacing: 1
-                    Repeater {
-                        model: [
-                            { key: "cornerRoundness", title: Language.text("Köşe yuvarlaklığı"), maximum: 100 },
-                            { key: "glassTransparency", title: Language.text("Cam şeffaflığı"), maximum: 65 },
-                            { key: "shadowStrength", title: Language.text("Gölge şiddeti"), maximum: 100 },
-                            { key: "glowStrength", title: Language.text("Parlama"), maximum: 100, fallback: 60 },
-                            { key: "rimThickness", title: Language.text("Kenar kalınlığı"), maximum: 100 },
-                            { key: "rimTransparency", title: Language.text("Kenar saydamlığı"), maximum: 100 }
-                        ]
-                        delegate: PreferenceSlider {
+                        model: appearance.panel.presets
+                        delegate: Button {
+                            id: card
                             required property var modelData
+                            required property int index
+                            readonly property bool selected: (appearance.trial?.preset ?? appearance.panel.activeProfile) === modelData.id
+                            objectName: "appearanceChoice" + index
+                            Layout.fillHeight: true
                             Layout.fillWidth: true
-                            panel: appearance.panel
-                            preference: modelData.key
-                            label: modelData.title
-                            maximum: modelData.maximum
-                            fallback: modelData.fallback ?? 0
-                        }
-                    }
-                    RowLayout {
-                        Layout.fillWidth: true
-                        spacing: 5
-
-                        Text {
-                            Layout.preferredWidth: 116
-                            Layout.minimumWidth: 60
-                            text: Language.text("Kenar rengi")
-                            color: appearance.panel.ink
-                            elide: Text.ElideRight
-                            font { family: appearance.panel.typeface; pixelSize: 11; weight: Font.Medium }
-                        }
-
-                        Repeater {
-                            model: appearance.panel.rimColors
-                            delegate: Button {
-                                id: swatch
-                                required property int index
-                                required property var modelData
-                                readonly property bool selected: (appearance.trial ?? appearance.panel.glassPreferences).rimColor === index
-                                objectName: "rimColorChoice" + index
-                                Accessible.name: modelData.name
-                                Accessible.checkable: true
-                                Accessible.checked: selected
-                                Layout.fillWidth: true
-                                Layout.preferredWidth: 23
-                                Layout.maximumWidth: 28
-                                Layout.preferredHeight: 27
-                                padding: 0
-                                hoverEnabled: true
-                                ToolTip.text: modelData.name
-                                ToolTip.visible: hovered
-                                ToolTip.delay: 450
-                                onClicked: appearance.updateGlass("rimColor", index)
-                                background: Rectangle {
-                                    radius: 6
-                                    color: swatch.hovered || swatch.selected ? "#20ffffff" : "transparent"
-                                    border.color: swatch.activeFocus || swatch.selected ? swatch.modelData.tone : "transparent"
+                            Layout.preferredWidth: 90
+                            Layout.minimumWidth: 43
+                            Accessible.name: modelData.name
+                            hoverEnabled: true
+                            padding: 7
+                            onClicked: {
+                                if (appearance.trial)
+                                    appearance.updateGlass("preset", modelData.id)
+                                else
+                                    appearance.panel.selectAppearance(modelData.id)
+                            }
+                            background: Rectangle {
+                                radius: 12
+                                border.color: card.selected || card.activeFocus ? card.modelData.tint : "#32ffffff"
+                                gradient: Gradient {
+                                    GradientStop { position: 0; color: Qt.alpha(card.modelData.tint, card.hovered ? 0.32 : 0.22) }
+                                    GradientStop { position: 1; color: card.modelData.glass }
                                 }
-                                contentItem: Item {
+                            }
+                            contentItem: ColumnLayout {
+                                spacing: 4
+                                GlassSurface {
+                                    Layout.fillHeight: true
+                                    Layout.fillWidth: true
+                                    Layout.minimumHeight: 31
+                                    radius: appearance.panel.glassRadius(10, 16)
+                                    material: appearance.panel.glassMaterial
+                                    luminous: true
+                                    tint: card.modelData.tint
+                                    shade: card.modelData.glass
                                     Rectangle {
                                         anchors.centerIn: parent
-                                        width: 12
-                                        height: width
-                                        radius: 3
-                                        color: swatch.modelData.tone
+                                        width: 18; height: 18
+                                        rotation: 45
+                                        radius: 4
+                                        color: Qt.alpha(card.modelData.tint, 0.62)
+                                        border.color: Qt.alpha("#ffffff", 0.5)
+                                    }
+                                }
+                                Text {
+                                    Layout.fillWidth: true
+                                    elide: Text.ElideRight
+                                    text: card.modelData.name
+                                    color: appearance.panel.ink
+                                    font { family: appearance.panel.typeface; pixelSize: 11; weight: Font.DemiBold }
+                                }
+                                Text {
+                                    Layout.fillWidth: true
+                                    elide: Text.ElideRight
+                                    text: card.modelData.description
+                                    color: appearance.panel.muted
+                                    font { family: appearance.panel.typeface; pixelSize: 10 }
+                                }
+                            }
+                        }
+                    }
+                }
+                RowLayout {
+                    visible: !!appearance.trial
+                    Layout.fillWidth: true
+                    PanelButton {
+                        Layout.preferredHeight: 30
+                        objectName: "appearanceTrialPlain"
+                        text: Language.text("Sade")
+                        enabled: !appearance.panel.safeMode
+                        onClicked: appearance.trial = Object.assign({}, appearance.trial, {
+                            cornerRoundness: 20, glassTransparency: 0, shadowStrength: 0,
+                            rimThickness: 0, rimTransparency: 100, rimColor: 0, blurBehind: 0, widgetSpacing: 6
+                        })
+                    }
+                    PanelButton {
+                        Layout.preferredHeight: 30
+                        objectName: "appearanceTrialApply"
+                        text: Language.text("Uygula")
+                        enabled: !!appearance.trial
+                        onClicked: {
+                            const preset = appearance.trial.preset
+                            if (Number.isInteger(preset) && preset >= -1 && preset <= 2)
+                                appearance.panel.selectAppearance(preset)
+                            for (const key of Object.keys(appearance.trial)) {
+                                if (key !== "preset") appearance.panel.setGlassPreference(key, appearance.trial[key])
+                            }
+                            appearance.trial = null
+                        }
+                    }
+                    PanelButton {
+                        Layout.preferredHeight: 30
+                        objectName: "appearanceTrialCancel"
+                        text: Language.text("Vazgeç")
+                        enabled: !!appearance.trial
+                        onClicked: appearance.trial = null
+                    }
+                }
+                ColumnLayout {
+                    visible: !!appearance.trial
+                    Layout.fillWidth: true
+                    spacing: 4
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 7
+                        Repeater {
+                            model: appearance.trial ? 2 : 0
+                            delegate: GlassTrialSwatch {
+                                required property int index
+                                readonly property var values: index === 0 ? appearance.panel.glassPreferences
+                                    : appearance.trial ?? appearance.panel.glassPreferences
+                                readonly property var colors: appearance.trialPreset(values)
+                                Layout.fillWidth: true
+                                Layout.preferredWidth: 140
+                                Layout.minimumWidth: 0
+                                label: index === 0 ? Language.text("Mevcut") : Language.text("Deneme")
+                                effectLabel: blurred ? Language.text("Bulanık") : Language.text("Keskin")
+                                imageName: "appearanceBackdrop" + index
+                                widgetSpacing: values.widgetSpacing ?? 8
+                                blurred: (values.blurBehind ?? 1) > 0
+                                glassRadius: 3 + values.cornerRoundness * 0.15
+                                material: appearance.trialMaterial(values)
+                                shade: colors.glass
+                                tint: colors.tint
+                                ink: appearance.panel.ink
+                                muted: appearance.panel.muted
+                            }
+                        }
+                    }
+                    CompactCheckBox {
+                        objectName: "appearanceTrialBlur"
+                        text: Language.text("Arka plan bulanıklığı")
+                        checked: (appearance.trial?.blurBehind ?? 1) > 0
+                        onToggled: if (appearance.trial) appearance.updateGlass("blurBehind", checked ? 1 : 0)
+                    }
+                    Text {
+                        Layout.fillWidth: true
+                        text: Language.text("Örnek arka plan. Canlı panel ancak uyguladığında değişir.")
+                        color: appearance.panel.muted
+                        font.pixelSize: 10
+                        wrapMode: Text.WordWrap
+                    }
+                }
+                ColumnLayout {
+                    id: stagedSpacingSlot
+                    Layout.fillWidth: true
+                    visible: !!appearance.trial
+                }
+                PreferenceSlider {
+                    Layout.fillWidth: true
+                    panel: appearance.panel
+                    parent: appearance.trial ? stagedSpacingSlot : normalSpacingSlot
+                    preference: "widgetSpacing"
+                    label: Language.text("Widget boşluğu")
+                    maximum: 20
+                    unit: " px"
+                    fallback: 8
+                }
+                Rectangle {
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: sliders.implicitHeight + 12
+                    radius: 11
+                    color: "#0dffffff"
+                    border.color: "#16ffffff"
+
+                    ColumnLayout {
+                        id: sliders
+                        anchors.fill: parent
+                        anchors.margins: 6
+                        spacing: 1
+                        Repeater {
+                            model: [
+                                { key: "cornerRoundness", title: Language.text("Köşe yuvarlaklığı"), maximum: 100 },
+                                { key: "glassTransparency", title: Language.text("Cam şeffaflığı"), maximum: 65 },
+                                { key: "shadowStrength", title: Language.text("Gölge şiddeti"), maximum: 100 },
+                                { key: "glowStrength", title: Language.text("Parlama"), maximum: 100, fallback: 60 },
+                                { key: "rimThickness", title: Language.text("Kenar kalınlığı"), maximum: 100 },
+                                { key: "rimTransparency", title: Language.text("Kenar saydamlığı"), maximum: 100 }
+                            ]
+                            delegate: PreferenceSlider {
+                                required property var modelData
+                                Layout.fillWidth: true
+                                panel: appearance.panel
+                                preference: modelData.key
+                                label: modelData.title
+                                maximum: modelData.maximum
+                                fallback: modelData.fallback ?? 0
+                            }
+                        }
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 5
+
+                            Text {
+                                Layout.preferredWidth: 116
+                                Layout.minimumWidth: 60
+                                text: Language.text("Kenar rengi")
+                                color: appearance.panel.ink
+                                elide: Text.ElideRight
+                                font { family: appearance.panel.typeface; pixelSize: 11; weight: Font.Medium }
+                            }
+
+                            Repeater {
+                                model: appearance.panel.rimColors
+                                delegate: Button {
+                                    id: swatch
+                                    required property int index
+                                    required property var modelData
+                                    readonly property bool selected: (appearance.trial ?? appearance.panel.glassPreferences).rimColor === index
+                                    objectName: "rimColorChoice" + index
+                                    Accessible.name: modelData.name
+                                    Accessible.checkable: true
+                                    Accessible.checked: selected
+                                    Layout.fillWidth: true
+                                    Layout.preferredWidth: 23
+                                    Layout.maximumWidth: 28
+                                    Layout.preferredHeight: 27
+                                    padding: 0
+                                    hoverEnabled: true
+                                    ToolTip.text: modelData.name
+                                    ToolTip.visible: hovered
+                                    ToolTip.delay: 450
+                                    onClicked: appearance.updateGlass("rimColor", index)
+                                    background: Rectangle {
+                                        radius: 6
+                                        color: swatch.hovered || swatch.selected ? "#20ffffff" : "transparent"
+                                        border.color: swatch.activeFocus || swatch.selected ? swatch.modelData.tone : "transparent"
+                                    }
+                                    contentItem: Item {
+                                        Rectangle {
+                                            anchors.centerIn: parent
+                                            width: 12
+                                            height: width
+                                            radius: 3
+                                            color: swatch.modelData.tone
+                                        }
                                     }
                                 }
                             }
+                            Item { Layout.fillWidth: true }
                         }
-                        Item { Layout.fillWidth: true }
                     }
                 }
-            }
-            PanelButton {
-                objectName: "workspaceRulesButton"
-                text: Language.text("Ekran kuralları")
-                symbol: "layouts"
-                accent: appearance.panel.accent
-                onClicked: appearance.panel.toggle("rules")
-            }
-            CompactCheckBox { text: Language.text("Yazılımsal çizim (sonraki açılışta)"); checked: appearance.panel.softwareRendering; onToggled: appearance.panel.softwareRendering = checked }
-            CompactCheckBox {
-                objectName: "notchModeChoice"
-                text: Language.text("Pencere üstteyken çentiğe dönüş")
-                checked: appearance.panel.notchMode
-                onToggled: appearance.panel.notchMode = checked
-            }
-            CompactCheckBox {
-                text: Language.text("Her ekranda üst çubuk ve çentik")
-                checked: appearance.panel.notchOnAllOutputs
-                onToggled: appearance.panel.notchOnAllOutputs = checked
-            }
-            CompactCheckBox {
-                objectName: "replaceOsdChoice"
-                visible: !!appearance.panel.osd
-                text: Language.text("Ses ve parlaklık KDE kutusu yerine adada")
-                checked: appearance.panel.osd?.replacesDesktop ?? false
-                onToggled: appearance.panel.osd.replacesDesktop = checked
-            }
-            CompactCheckBox {
-                text: Language.text("Işıma çalan şarkının kapağına uysun")
-                checked: appearance.panel.coverGlow
-                onToggled: appearance.panel.coverGlow = checked
-            }
-            CompactCheckBox {
-                text: Language.text("Dock’ta aynı uygulamanın pencerelerini birleştir")
-                checked: appearance.panel.dockGrouping
-                onToggled: appearance.panel.dockGrouping = checked
-            }
-            CompactCheckBox {
-                visible: desktop.blenderInstalled?.() ?? false
-                text: Language.text("Blender render’larını izle (Blender’ı yeniden başlat)")
-                checked: desktop.blenderWatched?.() ?? false
-                onToggled: if (!desktop.setBlenderWatched(checked)) { checked = !checked; appearance.panel.report(Language.text("Blender betiği yazılamadı.")) }
-            }
-            CompactCheckBox {
-                objectName: "reserveTopChoice"
-                text: Language.text("Pencereler üst çubuğun altından başlasın")
-                checked: appearance.panel.reserveTop
-                onToggled: appearance.panel.reserveTop = checked
-            }
-            CompactCheckBox {
-                text: Language.text("Her ekranda ayrı dock")
-                checked: appearance.panel.dockOnAllOutputs
-                onToggled: appearance.panel.dockOnAllOutputs = checked
-            }
-            CompactCheckBox {
-                text: Language.text("Tamamlanan AI işleri için bildirim")
-                checked: appearance.panel.completionPopups
-                onToggled: appearance.panel.completionPopups = checked
-            }
-            CompactCheckBox {
-                text: Language.text("Hafif görünüm")
-                checked: appearance.panel.lowEffects || appearance.panel.safeMode
-                enabled: !appearance.panel.safeMode
-                onToggled: appearance.panel.lowEffects = checked
-            }
-            GridLayout {
-                Layout.fillWidth: true
-                columns: 2
-                Label { Layout.columnSpan: 2; text: Language.text("Sunumda göster"); color: appearance.panel.ink }
-                Repeater {
-                    model: ["battery", "resources", "tokens", "calendar"]
-                    delegate: CompactCheckBox {
-                        required property string modelData
-                        text: appearance.panel.widgetCatalog[modelData].name
-                        checked: appearance.panel.presentationWidgets.includes(modelData)
-                        onToggled: appearance.panel.setPresentationWidget(modelData, checked)
+                RowLayout {
+                    visible: !appearance.trial
+                    Layout.fillWidth: true
+                    CompactCheckBox {
+                        text: Language.text("Arka plan bulanıklığı")
+                        checked: (appearance.panel.glassPreferences.blurBehind ?? 1) > 0
+                        enabled: !appearance.panel.safeMode
+                        onToggled: appearance.updateGlass("blurBehind", checked ? 1 : 0)
                     }
                 }
-            }
-            RowLayout {
-                visible: !appearance.trial
-                Layout.fillWidth: true
-                CompactCheckBox {
-                    text: Language.text("Arka plan bulanıklığı")
-                    checked: (appearance.panel.glassPreferences.blurBehind ?? 1) > 0
-                    enabled: !appearance.panel.safeMode
-                    onToggled: appearance.updateGlass("blurBehind", checked ? 1 : 0)
+                ColumnLayout {
+                    id: normalSpacingSlot
+                    Layout.fillWidth: true
+                    visible: !appearance.trial
                 }
             }
-
             ColumnLayout {
-                id: normalSpacingSlot
+                visible: appearance.section === 1
                 Layout.fillWidth: true
-                visible: !appearance.trial
+                spacing: 8
+                CompactCheckBox { text: Language.text("Son ada sekmesini aç"); checked: appearance.panel.rememberTab; onToggled: appearance.panel.rememberTab = checked }
+                CompactCheckBox {
+                    objectName: "notchModeChoice"
+                    text: Language.text("Pencere üstteyken çentiğe dönüş")
+                    checked: appearance.panel.notchMode
+                    onToggled: appearance.panel.notchMode = checked
+                }
+                CompactCheckBox {
+                    text: Language.text("Her ekranda üst çubuk ve çentik")
+                    checked: appearance.panel.notchOnAllOutputs
+                    onToggled: appearance.panel.notchOnAllOutputs = checked
+                }
+                CompactCheckBox {
+                    objectName: "reserveTopChoice"
+                    text: Language.text("Pencereler üst çubuğun altından başlasın")
+                    checked: appearance.panel.reserveTop
+                    onToggled: appearance.panel.reserveTop = checked
+                }
+                CompactCheckBox { text: Language.text("İnce ada"); visible: !appearance.panel.notchMode; checked: appearance.panel.slimWhenMaximized; onToggled: appearance.panel.slimWhenMaximized = checked }
+                CompactCheckBox {
+                    objectName: "replaceOsdChoice"
+                    visible: !!appearance.panel.osd
+                    text: Language.text("Ses ve parlaklık KDE kutusu yerine adada")
+                    checked: appearance.panel.osd?.replacesDesktop ?? false
+                    onToggled: appearance.panel.osd.replacesDesktop = checked
+                }
+                CompactCheckBox {
+                    text: Language.text("Işıma çalan şarkının kapağına uysun")
+                    checked: appearance.panel.coverGlow
+                    onToggled: appearance.panel.coverGlow = checked
+                }
+                CompactCheckBox {
+                    objectName: "answerApprovalsChoice"
+                    visible: !!appearance.panel.approvalSource
+                    text: Language.text("Claude’un izin isteklerini adada cevapla")
+                    checked: appearance.panel.approvalSource?.enabled ?? false
+                    onToggled: appearance.panel.approvalSource.enabled = checked
+                }
+                CompactCheckBox {
+                    text: Language.text("Tamamlanan AI işleri için bildirim")
+                    checked: appearance.panel.completionPopups
+                    onToggled: appearance.panel.completionPopups = checked
+                }
+                CompactCheckBox {
+                    visible: desktop.blenderInstalled?.() ?? false
+                    text: Language.text("Blender render’larını izle (Blender’ı yeniden başlat)")
+                    checked: desktop.blenderWatched?.() ?? false
+                    onToggled: if (!desktop.setBlenderWatched(checked)) { checked = !checked; appearance.panel.report(Language.text("Blender betiği yazılamadı.")) }
+                }
+                GridLayout {
+                    Layout.fillWidth: true
+                    columns: 2
+                    Label { Layout.columnSpan: 2; text: Language.text("Sunumda göster"); color: appearance.panel.ink; font { pixelSize: 12; weight: Font.DemiBold } }
+                    Repeater {
+                        model: ["battery", "resources", "tokens", "calendar"]
+                        delegate: CompactCheckBox {
+                            required property string modelData
+                            text: appearance.panel.widgetCatalog[modelData].name
+                            checked: appearance.panel.presentationWidgets.includes(modelData)
+                            onToggled: appearance.panel.setPresentationWidget(modelData, checked)
+                        }
+                    }
+                }
             }
-
+            ColumnLayout {
+                visible: appearance.section === 2
+                Layout.fillWidth: true
+                spacing: 8
+                CompactCheckBox {
+                    text: Language.text("Dock’ta aynı uygulamanın pencerelerini birleştir")
+                    checked: appearance.panel.dockGrouping
+                    onToggled: appearance.panel.dockGrouping = checked
+                }
+                CompactCheckBox {
+                    text: Language.text("Her ekranda ayrı dock")
+                    checked: appearance.panel.dockOnAllOutputs
+                    onToggled: appearance.panel.dockOnAllOutputs = checked
+                }
+            }
+            ColumnLayout {
+                visible: appearance.section === 3
+                Layout.fillWidth: true
+                spacing: 8
+                RowLayout {
+                    Layout.fillWidth: true
+                    Text {
+                        text: Language.text("Dil")
+                        color: appearance.panel.ink
+                        font { family: appearance.panel.typeface; pixelSize: 13 }
+                    }
+                    PanelComboBox {
+                        objectName: "languageChoice"
+                        Accessible.name: Language.text("Dil")
+                        model: ["Türkçe", "English"]
+                        currentIndex: appearance.panel.language === "en" ? 1 : 0
+                        Layout.preferredWidth: 96
+                        onActivated: index => appearance.panel.language = index === 1 ? "en" : "tr"
+                    }
+                    Text {
+                        visible: panelOutput.visible
+                        Layout.leftMargin: 6
+                        text: Language.text("Ekran")
+                        color: appearance.panel.ink
+                        font { family: appearance.panel.typeface; pixelSize: 13 }
+                    }
+                    PanelComboBox {
+                        id: panelOutput
+                        objectName: "panelOutputChoice"
+                        readonly property var outputs: [""].concat(Array.from(desktop.panelOutputs ?? []))
+                        readonly property int chosen: Math.max(0, outputs.indexOf(desktop.panelOutputChoice ?? ""))
+                        visible: outputs.length > 2
+                        Accessible.name: Language.text("Panelin açılacağı ekran")
+                        Layout.fillWidth: true
+                        Layout.minimumWidth: 0
+                        model: outputs.map(name => name ? desktop.outputLabel?.(name) ?? name : Language.text("Ana ekran (otomatik)"))
+                        currentIndex: chosen
+                        onActivated: index => {
+                            desktop.movePanel(outputs[index])
+                            currentIndex = Qt.binding(() => chosen)
+                        }
+                    }
+                }
+                CompactCheckBox { text: Language.text("Oturum açılışında çalıştır"); checked: desktop.startsAtLogin?.() ?? false
+                    onToggled: if (!desktop.setStartsAtLogin(checked)) { checked = !checked; appearance.panel.report(Language.text("Başlangıç ayarı kaydedilemedi.")) } }
+                CompactCheckBox { text: Language.text("Hareketi azalt"); checked: appearance.panel.reducedMotion; onToggled: appearance.panel.reducedMotion = checked }
+                CompactCheckBox {
+                    text: Language.text("Hafif görünüm")
+                    checked: appearance.panel.lowEffects || appearance.panel.safeMode
+                    enabled: !appearance.panel.safeMode
+                    onToggled: appearance.panel.lowEffects = checked
+                }
+                CompactCheckBox { text: Language.text("Yazılımsal çizim (sonraki açılışta)"); checked: appearance.panel.softwareRendering; onToggled: appearance.panel.softwareRendering = checked }
+                PanelButton {
+                    objectName: "workspaceRulesButton"
+                    text: Language.text("Ekran kuralları")
+                    symbol: "layouts"
+                    accent: appearance.panel.accent
+                    onClicked: appearance.panel.toggle("rules")
+                }
+            }
         }
     }
 

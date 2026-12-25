@@ -101,6 +101,7 @@ QVariantMap readAudio()
     }
     QStringList names = pipewireMicrophones();
     QVariantList streams;
+    QStringList engines;
     for (const auto &item : all.value("source_outputs").toArray()) {
         const auto stream = item.toObject();
         if (stream.value("corked").toBool() || !microphoneIds.contains(stream.value("source").toInt(-1)))
@@ -109,8 +110,17 @@ QVariantMap readAudio()
         const auto binary = properties.value("application.process.binary").toString();
         streams.append(QVariantMap{{"index", stream.value("index").toInt()}, {"muted", stream.value("mute").toBool()},
             {"name", binary.isEmpty() ? properties.value("application.name").toString() : binary}});
+        const auto label = properties.value("application.name").toString();
+        // Chromium-based programs all introduce themselves as their audio engine.
+        if (label.startsWith("WEBRTC") && !binary.isEmpty()) {
+            engines.append(label);
+            names.append(binary);
+            continue;
+        }
         names.append(properties.value("application.name").toString(properties.value("media.name").toString("Ses istemcisi")));
     }
+    for (const auto &engine : engines)
+        names.removeAll(engine);
     names.removeDuplicates();
     names.sort(Qt::CaseInsensitive);
     result.insert("apps", names);

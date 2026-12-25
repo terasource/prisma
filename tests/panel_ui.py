@@ -432,6 +432,27 @@ class StudioBoundary(QObject):
         self.muted.append((index, muted))
 
 
+class ApprovalsBoundary(QObject):
+    pendingChanged = Signal()
+
+    def __init__(self):
+        super().__init__()
+        self.rows = []
+        self.answers = []
+
+    pending = Property("QVariantList", lambda self: self.rows, notify=pendingChanged)
+
+    def show(self, rows):
+        self.rows = rows
+        self.pendingChanged.emit()
+
+    @Slot(str, bool, result=bool)
+    def answer(self, identifier, allow):
+        self.answers.append((identifier, allow))
+        self.show(self.rows[1:])
+        return True
+
+
 class PanelTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -1082,6 +1103,35 @@ class PanelTest(unittest.TestCase):
         self.assertEqual(studio.muted, [(7, True)])
         self.assertEqual(self.window.property("mode"), "")
 
+    def test_permission_request_opens_and_waits_for_a_deliberate_click(self):
+        approvals = ApprovalsBoundary()
+        self.engine.rootContext().setContextProperty("prizmaApprovals", approvals)
+        QTest.qWait(60)
+        request = {"id": "one", "tool": "Bash", "detail": "make install", "note": "", "complete": True,
+                   "session": "s", "cwd": "/work", "project": "work"}
+        approvals.show([request, {**request, "id": "two", "detail": "long", "complete": False}])
+        QTest.qWait(330)
+        self.assertEqual(self.window.property("mode"), "approval")
+        self.assertEqual(self.find_item("approvalDetail").property("text"), "make install")
+        self.assertFalse(self.find_item("approvalAllow").isEnabled(), "a click already under way must not count")
+        QTest.qWait(600)
+        self.click("approvalAllow")
+        self.assertEqual(approvals.answers, [("one", True)])
+        self.assertFalse(self.find_item("approvalAllow").isVisible(), "a shortened request cannot be allowed")
+        QTest.qWait(750)
+        self.click("approvalDeny")
+        self.assertEqual(approvals.answers[-1], ("two", False))
+        self.assertEqual(self.window.property("mode"), "")
+
+    def test_playing_music_has_the_island_even_during_a_call(self):
+        studio = StudioBoundary()
+        studio.state = {"apps": ["Discord"], "streams": [{"index": 7, "name": "Discord", "muted": False}]}
+        self.engine.rootContext().setContextProperty("prizmaDeviceStudio", studio)
+        QTest.qWait(300)
+        self.assertEqual(self.find_item("islandTrack").property("text"), "Audio fixture")
+        self.assertEqual(self.find_item("islandMusic").opacity(), 1)
+        self.assertTrue(self.find_item("islandMicButton").isVisible())
+
     def test_second_display_shares_settings_and_the_timer(self):
         component = QQmlComponent(self.engine, QUrl.fromLocalFile(
             str(Path(__file__).resolve().parents[1] / "ui/Main.qml")))
@@ -1106,6 +1156,7 @@ class PanelTest(unittest.TestCase):
         self.window.setProperty("reducedMotion", False)
 
     def test_island_header_and_close_button_fold_every_page(self):
+        idle_height = self.find_item("activityIsland").height()
         for page in ("studio", "overview", "sites", "sessions", "tools", "wallpapers", "activity"):
             closes = ("islandCloseButton",) if page in ("studio", "sessions", "tools") else ()
             for button in ("activityButton", *closes):
@@ -1115,8 +1166,7 @@ class PanelTest(unittest.TestCase):
                 self.click(button)
                 self.assertEqual(self.window.property("mode"), "", page + " " + button)
                 QTest.qWait(300)
-        island = self.find_item("activityIsland")
-        self.assertEqual(island.height(), 28)
+        self.assertEqual(self.find_item("activityIsland").height(), idle_height)
 
     def test_dock_items_can_be_dragged_unpinned_and_closed(self):
         self.window.setProperty("reducedMotion", True)
@@ -1211,6 +1261,7 @@ class PanelTest(unittest.TestCase):
             self.window.grabWindow().save(f"{folder}/{page}.png")
         self.window.setProperty("mode", "appearance")
         QTest.qWait(400)
+        self.click("settingsSection3")
         self.click("panelOutputChoice")
         QTest.qWait(200)
         self.window.grabWindow().save(f"{folder}/combo.png")
@@ -1314,7 +1365,7 @@ class PanelTest(unittest.TestCase):
                                 "active": True, "started": now - 20000, "updated": now, "planTotal": 4, "planDone": 2}]
         self.tokens.activityChanged.emit()
         QTest.qWait(250)
-        self.assertGreater(island.width(), idle_width + 100)
+        self.assertGreater(island.width(), idle_width + 60)
         self.assertEqual(self.find_item("islandState").property("text"), "Araç adımı")
         self.assertEqual(self.find_item("islandProgress").property("value"), 0.5)
         self.assertEqual(self.find_item("tokenWidgetReading").property("text"), "127")
@@ -1590,6 +1641,7 @@ class PanelTest(unittest.TestCase):
     def test_panel_display_can_be_chosen_and_returned_to_automatic(self):
         self.desktop.set_outputs(["HDMI-A-1", "DP-1"])
         self.click("appearanceButton")
+        self.click("settingsSection3")
         choice = self.find_item("panelOutputChoice")
         self.assertTrue(choice.isVisible())
         self.assertEqual(choice.property("displayText"), "Ana ekran (otomatik)")

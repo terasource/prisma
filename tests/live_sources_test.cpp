@@ -1,3 +1,4 @@
+#include "approvals.h"
 #include "cover_art.h"
 #include "live_jobs.h"
 #include "usage_limits.h"
@@ -83,5 +84,30 @@ int main(int argc, char *argv[])
     QImage gray(64, 64, QImage::Format_RGB32);
     gray.fill(QColor(90, 90, 90));
     check(!CoverArt::vividTone(gray).isValid(), "a grey cover has no tone");
+
+    QTemporaryDir runtime;
+    const auto folder = runtime.filePath("approvals");
+    {
+        Approvals approvals(folder, true);
+        check(QFile::exists(folder + "/listener"), "the hook can see that someone listens");
+        const auto request = [&folder](const QByteArray &id, bool complete, qint64 pid) {
+            write(folder + "/request-" + id + ".json", "{\"pid\":" + QByteArray::number(pid)
+                + ",\"tool\":\"Bash\",\"detail\":\"rm x\",\"complete\":" + (complete ? "true" : "false") + "}");
+        };
+        const QByteArray whole(32, 'a'), cut(32, 'b'), gone(32, 'c');
+        request(whole, true, QCoreApplication::applicationPid());
+        request(cut, false, QCoreApplication::applicationPid());
+        request(gone, true, 999999999);
+        approvals.refresh();
+        check(approvals.pending().size() == 2 && !QFile::exists(folder + "/request-" + gone + ".json"), "a settled question disappears");
+        check(!approvals.answer(QString::fromLatin1(cut), true), "a shortened command cannot be allowed");
+        check(!approvals.answer(QString::fromLatin1(gone), true), "an unknown question cannot be answered");
+        check(approvals.answer(QString::fromLatin1(whole), true) && approvals.pending().size() == 1, "an answer settles its question");
+        check(approvals.answer(QString::fromLatin1(cut), false), "a shortened command can be refused");
+        QFile answer(folder + "/answer-" + whole + ".json");
+        check(answer.open(QIODevice::ReadOnly) && answer.readAll().contains("true"), "the answer reaches the hook");
+    }
+    check(!QFile::exists(folder + "/listener"), "nobody listens after closing");
+    check(Approvals::visibleText(QString::fromUtf8("a\u202eb\nc")) == QString::fromUtf8("a⟨U+202E⟩b\nc"), "hidden characters are shown");
     return failures;
 }

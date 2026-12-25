@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import re
 import shlex
+import signal
 import stat
 import sys
 import tempfile
@@ -53,6 +54,71 @@ def write_event(provider, payload):
     atomic_json(destination / (uuid.uuid4().hex + ".json"), event, 0o600)
 
 
+# These need more than a yes or no, so only the assistant's own dialog can answer them.
+OWN_DIALOG = {"AskUserQuestion", "ExitPlanMode"}
+LONGEST_DETAIL = 60_000
+WAIT_SECONDS = 280
+
+
+def describe(tool, values):
+    """The full text of what would happen, and whether it is complete."""
+    if tool == "Bash" and isinstance(values.get("command"), str):
+        rest = {key: value for key, value in values.items() if key not in ("command", "description")}
+        detail = values["command"] + (f"\n\n{json.dumps(rest, ensure_ascii=False, indent=2)}" if rest else "")
+    else:
+        detail = "\n".join(f"{key}: {value if isinstance(value, str) else json.dumps(value, ensure_ascii=False, indent=2)}"
+                           for key, value in values.items())
+    return detail[:LONGEST_DETAIL], len(detail) <= LONGEST_DETAIL
+
+
+def ask_prizma(payload):
+    """Wait for an answer from the island. None means the assistant's own dialog decides alone."""
+    tool = payload.get("tool_name")
+    values = payload.get("tool_input")
+    if not isinstance(tool, str) or tool in OWN_DIALOG or not isinstance(values, dict):
+        return None
+    folder = Path(os.environ["XDG_RUNTIME_DIR"]) / "prizma-approvals"
+    info = folder.lstat()
+    if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o077:
+        return None
+
+    def listening():
+        try:
+            return Path("/proc", str(int((folder / "listener").read_text()))).exists()
+        except (OSError, ValueError):
+            return False
+
+    if not listening():
+        return None
+    identifier = uuid.uuid4().hex
+    request, answer = folder / f"request-{identifier}.json", folder / f"answer-{identifier}.json"
+    detail, complete = describe(tool, values)
+    note = values.get("description")
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
+    try:
+        atomic_json(request, {
+            "pid": os.getpid(), "session": str(payload.get("session_id", "")), "cwd": str(payload.get("cwd", "")),
+            "tool": tool, "detail": detail, "complete": complete, "note": note if isinstance(note, str) else "",
+        }, 0o600)
+        deadline = time.monotonic() + WAIT_SECONDS
+        while time.monotonic() < deadline and listening():
+            try:
+                allow = json.loads(answer.read_text()).get("allow")
+            except FileNotFoundError:
+                time.sleep(0.12)
+                continue
+            return allow if isinstance(allow, bool) else None
+        return None
+    finally:
+        request.unlink(missing_ok=True)
+        answer.unlink(missing_ok=True)
+
+
+def decision(allow):
+    verdict = {"behavior": "allow"} if allow else {"behavior": "deny", "message": "The user refused this in Prizma."}
+    return {"hookSpecificOutput": {"hookEventName": "PermissionRequest", "decision": verdict}}
+
+
 def atomic_json(path, data, mode):
     with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent,
                                      prefix=".prizma-", delete=False) as pending:
@@ -88,9 +154,16 @@ def install_hooks(selected):
         changed = False
         for name in events:
             groups = settings.setdefault("hooks", {}).setdefault(name, [])
-            if not any(hook.get("command") == command for group in groups for hook in group["hooks"]):
-                groups.append({"hooks": [{"type": "command", "command": command, "timeout": timeout}]})
+            # Claude Code runs this hook beside its own dialog, so it may wait for an answer from the island.
+            limit = WAIT_SECONDS + 20 if (provider, name) == ("claude", "PermissionRequest") else timeout
+            ours = [hook for group in groups for hook in group["hooks"] if hook.get("command") == command]
+            if not ours:
+                groups.append({"hooks": [{"type": "command", "command": command, "timeout": limit}]})
                 changed = True
+            for hook in ours:
+                if hook.get("timeout") != limit:
+                    hook["timeout"] = limit
+                    changed = True
         if changed:
             configs.append((path, settings, mode))
     for path, settings, mode in configs:
@@ -106,6 +179,10 @@ if __name__ == "__main__":
         try:
             payload = json.load(sys.stdin)
             write_event(sys.argv[1], payload)
+            if sys.argv[1] == "claude" and payload["hook_event_name"] == "PermissionRequest":
+                allow = ask_prizma(payload)
+                if allow is not None:
+                    print(json.dumps(decision(allow)))
         except (OSError, KeyError, ValueError, TypeError, AttributeError):
             # A notification must never interrupt a prompt or influence a permission decision.
             pass

@@ -5,6 +5,8 @@
 #include <QImageReader>
 #include <QNetworkReply>
 #include <QNetworkRequest>
+#include <QPainter>
+#include <QPainterPath>
 
 #include <array>
 
@@ -31,10 +33,10 @@ void CoverArt::setSource(const QUrl &source)
     Q_EMIT sourceChanged();
     if (source.isLocalFile()) {
         QFile file(source.toLocalFile());
-        use(file.open(QIODevice::ReadOnly) ? smallImage(&file) : QImage(), source);
+        use(file.open(QIODevice::ReadOnly) ? smallImage(&file) : QImage());
         return;
     }
-    use({}, {});
+    use({});
     if (source.scheme() != u"https")
         return;
     QNetworkRequest request(source);
@@ -52,18 +54,31 @@ void CoverArt::setSource(const QUrl &source)
         auto bytes = reply->readAll();
         QBuffer buffer(&bytes);
         buffer.open(QIODevice::ReadOnly);
-        const auto image = smallImage(&buffer);
-        QByteArray png;
-        QBuffer output(&png);
-        output.open(QIODevice::WriteOnly);
-        if (!image.isNull() && image.save(&output, "PNG"))
-            use(image, QUrl(QStringLiteral("data:image/png;base64,") + QString::fromLatin1(png.toBase64())));
+        use(smallImage(&buffer));
     });
 }
 
-void CoverArt::use(const QImage &image, const QUrl &file)
+void CoverArt::use(const QImage &image)
 {
-    m_image = image.isNull() ? QUrl() : file;
+    m_image.clear();
+    if (!image.isNull()) {
+        // Rounded here once, so the interface can draw it as a plain picture.
+        const int side = qMin(image.width(), image.height());
+        QImage cover(side, side, QImage::Format_ARGB32_Premultiplied);
+        cover.fill(Qt::transparent);
+        QPainter painter(&cover);
+        painter.setRenderHint(QPainter::Antialiasing);
+        QPainterPath shape;
+        shape.addRoundedRect(cover.rect(), side * 0.17, side * 0.17);
+        painter.setClipPath(shape);
+        painter.drawImage((side - image.width()) / 2, (side - image.height()) / 2, image);
+        painter.end();
+        QByteArray png;
+        QBuffer output(&png);
+        output.open(QIODevice::WriteOnly);
+        if (cover.save(&output, "PNG"))
+            m_image = QUrl(QStringLiteral("data:image/png;base64,") + QString::fromLatin1(png.toBase64()));
+    }
     m_tone = vividTone(image);
     Q_EMIT toneChanged();
 }

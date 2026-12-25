@@ -26,7 +26,9 @@ PanelWidgetSurface {
         panel.flash(mute ? "mic-muted" : "microphone", voiceStreams.map(stream => stream.name).join(", ") + " · "
             + (mute ? Language.text("mikrofon kapalı") : Language.text("mikrofon açık")), -1, mute ? "#ffad9d" : "#a5edc5", 1800)
     }
-    readonly property bool showsMicrophone: microphoneApps.length > 0 && !showsPrompt && !showsCapture && !showsJob
+    readonly property bool showsMusic: panel.track !== "" && !panel.presentationMode && !showsPrompt && !showsCapture && !showsJob
+        && !panel.timerRunning && !panel.timerFinished
+    readonly property bool showsMicrophone: microphoneApps.length > 0 && !showsMusic && !showsPrompt && !showsCapture && !showsJob
         && !panel.timerRunning && !panel.timerFinished
     readonly property var brand: panel.providerBrand(prompt?.source)
     readonly property bool waiting: prompt?.phase === "approval" || panel.awaitingPromptEvent
@@ -44,7 +46,7 @@ PanelWidgetSurface {
         : contentWidth + (micButton.visible ? 27 : 0)
     readonly property real contentWidth: showsPrompt
         ? (panel.narrow ? 218 : panel.width < 880 ? 248 : 288) + (otherActive > 0 ? 28 : 0)
-        : (showsCapture ? 229 : showsJob ? 236 : showsMicrophone ? 180 : panel.mediaPlaying && !panel.timerRunning ? (panel.narrow ? 106 : 146)
+        : (showsCapture ? 229 : showsJob ? 236 : showsMusic ? (panel.width < 1000 ? 158 : 256) : showsMicrophone ? 180 : panel.mediaPlaying && !panel.timerRunning ? (panel.narrow ? 106 : 146)
             : panel.timerRunning || panel.timerFinished ? 108 : 98) + (historyButton.visible ? 29 : 0)
 
     property bool expanded: false
@@ -54,7 +56,7 @@ PanelWidgetSurface {
     HoverHandler { id: revealStrip }
     readonly property bool strip: !panel.notchMode && panel.slimWhenMaximized && panel.layouts.maximizedOutput === panel.outputName
         && panel.outputName !== "" && !panel.mode && !revealStrip.hovered && !showsPrompt && !showsMicrophone && !showsCapture
-    property real compactHeight: strip ? 6 : showsPrompt ? 40 : 28
+    property real compactHeight: strip ? 6 : showsPrompt ? 40 : showsMusic ? 34 : 28
     width: expanded ? expandedWidth : compactWidth
     height: expanded ? expandedHeight : compactHeight
     radius: panel.glassRadius((showsPrompt ? 12 : 9) + (expanded ? 6 : 0), height / 2)
@@ -90,6 +92,11 @@ PanelWidgetSurface {
     Behavior on signalColor { ColorAnimation { duration: island.panel.motionDisabled ? 0 : 180 } }
 
     function activate() {
+        // An open question comes before everything else the header could lead to.
+        if (panel.approvalId && panel.mode !== "approval") {
+            panel.mode = "approval"
+            return
+        }
         // The header is the island's handle: while it is open, a click folds it back.
         // A running session shown there is a destination of its own, so other pages lead to it first.
         const onSessions = island.panel.mode === "sessions" && !island.panel.sessionHistory
@@ -137,7 +144,7 @@ PanelWidgetSurface {
             contentItem: Item {
                 clip: true
                 RowLayout {
-                    opacity: island.showsPrompt ? 0 : 1
+                    opacity: island.showsPrompt || island.showsMusic ? 0 : 1
                     visible: opacity > 0
                     Behavior on opacity { NumberAnimation { duration: 120 } }
                     anchors.fill: parent
@@ -160,7 +167,7 @@ PanelWidgetSurface {
                             width: 12
                             height: 12
                             tint: island.panel.accent
-                            visible: !island.showsJob && !island.showsMicrophone && !island.showsCapture && !island.panel.timerRunning && !island.panel.mediaPlaying
+                            visible: !island.showsJob && !island.showsMicrophone && !island.showsCapture && !island.panel.timerRunning
                         }
                         SymbolIcon {
                             anchors.centerIn: parent
@@ -172,16 +179,6 @@ PanelWidgetSurface {
                         }
                     }
 
-                    WaveBars {
-                        // Sits over the icon slot while music plays and nothing else claims it.
-                        Layout.preferredWidth: 14
-                        Layout.preferredHeight: 14
-                        Layout.leftMargin: -21
-                        visible: island.panel.mediaPlaying && !island.showsJob && !island.showsMicrophone && !island.showsCapture
-                            && !island.panel.timerRunning
-                        running: visible && !island.panel.motionDisabled && !island.showsPrompt
-                        tone: island.panel.coverLit ? island.panel.glowTone : island.panel.ink
-                    }
                     Text {
                         Layout.fillWidth: true
                         horizontalAlignment: Text.AlignHCenter
@@ -201,6 +198,58 @@ PanelWidgetSurface {
                         opacity: island.showsCapture || primary.hovered || island.expanded ? 0.75 : 0
                         rotation: island.expanded ? 180 : 0
                         Behavior on rotation { NumberAnimation { duration: 230; easing.type: Easing.InOutCubic } }
+                    }
+                }
+
+                RowLayout {
+                    objectName: "islandMusic"
+                    opacity: island.showsMusic ? 1 : 0
+                    visible: opacity > 0
+                    Behavior on opacity { NumberAnimation { duration: 150 } }
+                    anchors.fill: parent
+                    anchors.leftMargin: 6
+                    anchors.rightMargin: 7
+                    spacing: 8
+                    Item {
+                        Layout.preferredWidth: 24
+                        Layout.preferredHeight: 24
+                        Image {
+                            id: coverThumb
+                            anchors.fill: parent
+                            source: island.panel.cover?.image ?? ""
+                            sourceSize: Qt.size(72, 72)
+                            fillMode: Image.PreserveAspectFit
+                            visible: status === Image.Ready
+                        }
+                        IconBadge { anchors.fill: parent; visible: !coverThumb.visible; symbol: "disc"; tone: island.panel.glowTone }
+                    }
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        spacing: 0
+                        Text {
+                            objectName: "islandTrack"
+                            Layout.fillWidth: true
+                            text: island.panel.session.media?.title ?? ""
+                            textFormat: Text.PlainText
+                            elide: Text.ElideRight
+                            color: island.panel.ink
+                            font { family: island.panel.typeface; pixelSize: 11; weight: Font.DemiBold }
+                        }
+                        Text {
+                            Layout.fillWidth: true
+                            visible: text !== ""
+                            text: island.panel.session.media?.artist ?? ""
+                            textFormat: Text.PlainText
+                            elide: Text.ElideRight
+                            color: island.panel.muted
+                            font { family: island.panel.typeface; pixelSize: 9 }
+                        }
+                    }
+                    WaveBars {
+                        Layout.preferredWidth: 13
+                        Layout.preferredHeight: 14
+                        running: island.showsMusic && island.visible && !island.panel.motionDisabled
+                        tone: island.panel.coverLit ? island.panel.glowTone : island.panel.accent
                     }
                 }
 
@@ -364,6 +413,17 @@ PanelWidgetSurface {
             accent: island.panel.accent
             selected: island.panel.mode === "activity"
             onClicked: island.panel.toggle("activity")
+            // While a session has the header, the music keeps its place here.
+            Image {
+                anchors.centerIn: parent
+                width: 19
+                height: 19
+                source: island.panel.mediaPlaying && !island.panel.timerRunning && !island.panel.presentationMode
+                    ? (island.panel.cover?.image ?? "") : ""
+                sourceSize: Qt.size(60, 60)
+                visible: status === Image.Ready
+                z: 2
+            }
             background: Rectangle {
                 radius: island.panel.glassRadius(8, height / 2)
                 color: focusButton.down ? Qt.alpha(island.panel.accent, 0.26)
@@ -445,12 +505,20 @@ PanelWidgetSurface {
 
         // Work in progress stays visible as a line even while a session has the header.
         GlowBar {
+            id: jobLine
             objectName: "islandJobLine"
             anchors { left: parent.left; right: parent.right; bottom: parent.bottom; leftMargin: 14; rightMargin: 14; bottomMargin: 1.5 }
             height: 2
             visible: (island.job?.progress ?? -1) >= 0 && !island.flashed
             tone: island.panel.accent
             progress: Math.max(0, island.job?.progress ?? 0) / 100
+        }
+
+        GlowBar {
+            anchors.fill: jobLine
+            visible: island.showsMusic && island.panel.mediaProgress >= 0 && !island.flashed
+            tone: island.panel.glowTone
+            progress: Math.max(0, island.panel.mediaProgress)
         }
 
         WheelHandler {

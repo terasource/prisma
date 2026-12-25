@@ -53,6 +53,9 @@ Q_SIGNALS:
     void devicesChanged();
     void actionFailed(const QString &message);
 
+private Q_SLOTS:
+    void playerChanged();
+
 private:
     using ProcessResult = std::function<void(bool, const QString &)>;
     void startAudio(const QStringList &arguments, bool updating = false);

@@ -294,7 +294,7 @@ Window {
     property bool pushArmed: true
     property double noticeUntil: 0
     readonly property bool notched: covered && !wingsShown
-    readonly property bool islandShown: !notched || peeking || noticeUntil > 0 || !!flashed || (popover.opened && popover.inIsland)
+    readonly property bool islandShown: !notched || peeking || noticeUntil > 0 || !!flashed || approvalId !== "" || (popover.opened && popover.inIsland)
     onCoveredChanged: if (!covered) { peeking = false; openedByPush = false; noticeUntil = 0 }
 
     HoverHandler { id: tracker }
@@ -485,6 +485,36 @@ Window {
             : Language.locale().toString(new Date(at), "ddd d MMM HH:mm")
     }
 
+    readonly property var approvalSource: typeof prizmaApprovals === "undefined" ? null : prizmaApprovals
+    readonly property var approvals: presentationMode || (focusQuiet && !focusApprovals) ? [] : approvalSource?.pending ?? []
+    readonly property string approvalId: approvals[0]?.id ?? ""
+    onApprovalIdChanged: {
+        if (!approvalId) {
+            if (mode === "approval") mode = ""
+        } else if (mode === "") {
+            // Opened like a push on the edge: the keyboard stays with whatever the user is typing in.
+            openedByPush = true
+            mode = "approval"
+        }
+    }
+
+    readonly property real mediaProgress: {
+        const media = session.media ?? {}
+        if (!(media.duration > 0) || !(media.position >= 0)) return -1
+        const since = media.playing && media.sampledAt ? Math.max(0, clock.getTime() - media.sampledAt) * (media.rate ?? 1) : 0
+        return Math.min(1, (media.position + since) / media.duration)
+    }
+    readonly property string track: mediaPlaying && session.media.title
+        ? [session.media.title, session.media.artist].filter(Boolean).join(" · ") : ""
+    property string lastTrack: ""
+    onTrackChanged: {
+        if (!track) return
+        // The first track after a start is no news, and a visible music header needs no announcement.
+        if (lastTrack && track !== lastTrack && (notched || !activityGlass.showsMusic))
+            flash("disc", track, -1, "", 3800)
+        lastTrack = track
+    }
+
     // A hidden island still announces what needs attention.
     readonly property string notice: timerFinished ? "timer" : promptActivity?.phase === "approval"
         || activityGlass.recentFinish ? promptActivity.phase + promptActivity.session : ""
@@ -527,7 +557,7 @@ Window {
         : !presentationMode && mediaPlaying && session.media.title ? session.media.title : Qt.formatTime(clock, "HH:mm")
     readonly property var paneSizes: ({
         search: [508, 535], windows: [650, Math.min(430, 200 + Math.ceil(Math.max(1, openWindowCount) / 3) * 123)],
-        activity: [368, 384], controls: [396, 362],
+        activity: [368, mediaProgress >= 0 ? 412 : 384], approval: [420, 268], controls: [396, 362],
         calendar: [336, 360], appearance: [438, 545], rules: [385, 274], profiles: [374, 314],
         sessions: [396, 370], widgets: [384, 283],
         sites: [414, 310], chat: [422, 395], studio: [440, 405], overview: [388, 382], tools: [425, 387], wallpapers: [422, 385],
@@ -870,7 +900,7 @@ Window {
         property real reveal: opened ? 1 : 0
         readonly property bool hasNotchNavigation: ["overview", "activity", "sessions", "tools", "controls",
             "calendar", "wallpapers", "chat", "studio", "sites"].includes(displayMode)
-        readonly property bool inIsland: hasNotchNavigation && (shell.notchTabSelected
+        readonly property bool inIsland: displayMode === "approval" || hasNotchNavigation && (shell.notchTabSelected
             || ["activity", "sessions", "overview", "tools", "wallpapers", "chat", "studio", "sites"].includes(displayMode))
         readonly property real pageWidth: Math.min((shell.paneSizes[displayMode]?.[0] ?? 0) + 44, shell.width - 16)
         readonly property real pageHeight: Math.min(shell.paneSizes[displayMode]?.[1] ?? 0,
@@ -958,6 +988,7 @@ Window {
                 case "windows": return windowsPane
                 case "activity": return activityPane
                 case "controls": return controlsPane
+                case "approval": return approvalPane
                 case "calendar": return calendarPane
                 case "appearance": return appearancePane
                 case "rules": return workspaceRulesPane
@@ -984,6 +1015,7 @@ Window {
         Component { id: launcherPane; LauncherPane { panel: shell } }
         Component { id: windowsPane; WindowsPane { panel: shell } }
         Component { id: activityPane; ActivityPane { panel: shell } }
+        Component { id: approvalPane; ApprovalPane { panel: shell } }
         Component { id: controlsPane; ControlsPane { panel: shell } }
         Component { id: calendarPane; CalendarPane { panel: shell } }
         Component { id: appearancePane; AppearancePane { panel: shell } }
