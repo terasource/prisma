@@ -65,6 +65,7 @@ qt_add_executable(prizma-preview
     src/gif_recorder.cpp src/gif_recorder.h
     src/dictation.cpp src/dictation.h
     src/disk_space.cpp src/disk_space.h
+    src/app_removal.cpp src/app_removal.h
     src/time_limits.cpp src/time_limits.h
     src/window_switcher.cpp src/window_switcher.h
     src/file_search.cpp src/file_search.h
@@ -122,7 +123,7 @@ qt_add_resources(prizma-preview panel
         ui/Language.js ui/WorkspaceRules.js ui/WorkspaceRulesPane.qml ui/Main.qml ui/PanelWidgetSurface.qml ui/RailWidget.qml ui/CompactCheckBox.qml ui/PanelComboBox.qml ui/PanelToolTip.qml ui/Halo.qml ui/PanelCard.qml ui/GlowBar.qml ui/PanelSlider.qml ui/PanelTextField.qml ui/PanelSwitch.qml ui/PanelMenu.qml ui/PanelMenuItem.qml ui/IconBadge.qml ui/EmptyState.qml ui/WaveBars.qml ui/ApprovalPane.qml ui/ClipboardPane.qml ui/DayPane.qml ui/AppIcon.qml ui/ListFade.qml ui/MixerPane.qml ui/BatteryPane.qml ui/NotesPane.qml ui/RecordPane.qml ui/DownloadsPane.qml ui/Reminders.js ui/AppBadge.qml ui/QuickAnswers.js
         ui/assets/brands/youtube.svg ui/assets/brands/youtubemusic.svg ui/assets/brands/twitch.svg ui/assets/brands/soundcloud.svg ui/assets/brands/netflix.svg ui/BottomDock.qml ui/GlassSurface.qml ui/GlassShadow.qml ui/GlassTrialSwatch.qml
         ui/assets/live-aurora.jpg ui/assets/live-waves.jpg ui/assets/live-stars.jpg ui/assets/live-silk.jpg ui/assets/glass-sample.png ui/assets/glass-sample-blur.png ui/PanelButton.qml ui/PrismMark.qml ui/SectionHeading.qml
-        ui/LauncherPane.qml ui/ActivityPane.qml ui/FocusPane.qml ui/CoverBackdrop.qml ui/LevelColumn.qml ui/SegmentRow.qml ui/DashedBox.qml ui/WidgetGrid.qml ui/CallPane.qml ui/PhonePane.qml ui/EmojiPane.qml ui/QrPane.qml ui/DiskPane.qml ui/LimitsPane.qml ui/SnapOverlay.qml ui/RegionPicker.qml ui/UpdatesPane.qml ui/GamePane.qml ui/LyricsView.qml ui/ShotCard.qml ui/ShotEditor.qml ui/ProjectPane.qml ui/Tones.js ui/Packs.js ui/QuickCard.qml ui/Glyph.qml ui/CoverStandIn.qml ui/WeatherArt.qml ui/IconsPane.qml ui/TranslatePane.qml ui/TourPane.qml ui/ActivityIsland.qml ui/ControlsPane.qml ui/CalendarPane.qml ui/AppearancePane.qml
+        ui/LauncherPane.qml ui/ActivityPane.qml ui/FocusPane.qml ui/CoverBackdrop.qml ui/LevelColumn.qml ui/SegmentRow.qml ui/DashedBox.qml ui/WidgetGrid.qml ui/CallPane.qml ui/PhonePane.qml ui/EmojiPane.qml ui/QrPane.qml ui/DiskPane.qml ui/AppRemovalPane.qml ui/LimitsPane.qml ui/SnapOverlay.qml ui/RegionPicker.qml ui/UpdatesPane.qml ui/GamePane.qml ui/LyricsView.qml ui/ShotCard.qml ui/ShotEditor.qml ui/ProjectPane.qml ui/Tones.js ui/Packs.js ui/QuickCard.qml ui/Glyph.qml ui/CoverStandIn.qml ui/WeatherArt.qml ui/IconsPane.qml ui/TranslatePane.qml ui/TourPane.qml ui/ActivityIsland.qml ui/ControlsPane.qml ui/CalendarPane.qml ui/AppearancePane.qml
         ui/ProfilesPane.qml ui/WindowsPane.qml ui/SessionsPane.qml ui/WidgetArrangementPane.qml
         ui/NotchNavigation.qml ui/NotchOverviewPane.qml ui/NotchToolsPane.qml ui/WallpapersPane.qml
         ui/SymbolIcon.qml ui/MetricReading.qml ui/MetricsPane.qml ui/TokensPane.qml
@@ -220,7 +221,7 @@ if(BUILD_TESTING)
         src/clip_images.cpp src/battery_info.cpp src/screen_tools.cpp src/notes.cpp src/screen_recorder.cpp src/recent_folder.cpp
         src/project_tools.cpp src/translator.cpp src/window_switcher.cpp src/icon_packs.cpp src/tray_items.cpp src/quick_actions.cpp
         src/lyrics.cpp src/emoji_book.cpp src/system_updates.cpp src/live_wallpaper.cpp src/shot_editor.cpp src/snap_zones.cpp src/gif_recorder.cpp
-        src/dictation.cpp src/disk_space.cpp src/time_limits.cpp)
+        src/dictation.cpp src/disk_space.cpp src/app_removal.cpp src/time_limits.cpp)
     qt_add_resources(live-sources-test test_addons PREFIX "/integration" BASE "integration"
         FILES integration/godot/plugin.cfg integration/godot/plugin.gd
             integration/switcher/metadata.json integration/switcher/contents/ui/main.qml)

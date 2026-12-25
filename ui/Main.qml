@@ -1010,6 +1010,26 @@ Window {
     }
     readonly property var dictation: typeof prizmaDictation === "undefined" ? null : prizmaDictation
     readonly property var disk: typeof prizmaDisk === "undefined" ? null : prizmaDisk
+    readonly property var removal: typeof prizmaRemoval === "undefined" ? null : prizmaRemoval
+    // The name of the program being taken off the computer.
+    property string removing: ""
+    Connections {
+        target: shell.removal
+        ignoreUnknownSignals: true
+        function onRemoved() {
+            if (!shell.removing) return
+            shell.flash("check", Language.text("%1 kaldırıldı").arg(shell.removing), -1, "#a5edc5", 4000, { urgent: true })
+            shell.removing = ""
+        }
+        function onFailed(id, why) {
+            if (!shell.removing) return
+            const words = why === "cancelled" ? "" : why === "busy" ? Language.text("Başka bir paket işlemi sürüyor. Bitince yeniden dene.")
+                : why === "refused" ? Language.text("İzin verilmedi, hiçbir şey kaldırılmadı.") : Language.text("%1 kaldırılamadı.").arg(shell.removing)
+            if (words && shell.mode === "search") shell.report(words)
+            else if (words) shell.flash("close", words, -1, "#ffad9d", 5000, { urgent: true })
+            shell.removing = ""
+        }
+    }
     readonly property var dayLog: typeof prizmaDay === "undefined" ? null : prizmaDay
     readonly property var timeLimits: typeof prizmaTimeLimits === "undefined" ? null : prizmaTimeLimits
     function dictate() {

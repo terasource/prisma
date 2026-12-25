@@ -1410,7 +1410,7 @@ Window {
         onAboutToShow: { handing = false; quickCard.begin(); dock.island.session.refreshDevices?.() }
         onClosed: { handover.stop(); dock.menuClosedAt = Date.now(); quickCard.rest() }
         enter: Transition { NumberAnimation { target: quickCard; property: "reveal"; from: 0; to: 1; duration: dock.island.motionDisabled ? 0 : Look.time(380); easing.type: Easing.OutCubic } }
-        exit: Transition { NumberAnimation { target: quickCard; property: "reveal"; to: 0; duration: dock.island.motionDisabled ? 0 : Look.time(150); easing.type: Easing.InCubic } }
+        exit: Transition { NumberAnimation { target: quickCard; property: "reveal"; to: 0; duration: dock.island.motionDisabled || quick.handing ? 0 : Look.time(150); easing.type: Easing.InCubic } }
         background: Item { function popupPlace() { return quick.parent.mapToItem(null, 0, -quick.height - 14) } }
         contentItem: Item {
             focus: true
@@ -1424,7 +1424,8 @@ Window {
                 dock.island.searchFor(event.text)
                 handover.start()
             }
-            // The card keeps catching letters until the search has the keyboard, so a fast word stays whole.
+            // The card keeps catching letters until the search has the keyboard, then goes without an animation:
+            // Qt still sends it the keys while it fades, and they would be lost.
             Timer { id: handover; interval: 400; onTriggered: quick.close() }
             Connections {
                 target: dock.island

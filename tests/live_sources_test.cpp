@@ -10,6 +10,7 @@
 #include "gif_recorder.h"
 #include "dictation.h"
 #include "disk_space.h"
+#include "app_removal.h"
 #include "time_limits.h"
 #include "icon_packs.h"
 #include "tray_items.h"
@@ -398,6 +399,81 @@ int main(int argc, char *argv[])
         check(state.value("old").toList().size() == 1 && state.value("old").toList().first().toMap().value("name") == QStringLiteral("eski.zip"), "old downloads");
         check(state.value("caches").toList().size() == 1 && state.value("trash").toDouble() >= 40000 && state.value("packages").toDouble() == 0, "caches and trash");
         check(!DiskSpace({}).discard(home.filePath("video/film.mkv")) && QFile::exists(home.filePath("video/film.mkv")), "only listed files can go");
+    }
+    {
+        // Fake tools: nothing here can reach the real package manager.
+        QTemporaryDir box(QDir::homePath() + QStringLiteral("/prizma-removal-XXXXXX"));
+        const auto write = [&box](const QString &name, const QByteArray &text, bool runs = false) {
+            QDir(box.path()).mkpath(QFileInfo(name).path());
+            QFile file(box.filePath(name));
+            const bool worked = file.open(QIODevice::WriteOnly) && file.write(text) == text.size();
+            return worked && (!runs || file.setPermissions(QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner));
+        };
+        QTemporaryDir system(QStringLiteral("/tmp/prizma-system-XXXXXX"));
+        const auto packaged = system.filePath("suite.desktop");
+        const auto second = system.path() + QStringLiteral("/share/applications/draw.desktop");
+        QDir(system.path()).mkpath("share/applications");
+        for (const auto &path : {packaged, second}) {
+            QFile file(path);
+            check(file.open(QIODevice::WriteOnly) && file.write("[Desktop Entry]\nName=Draw\nExec=suite\n") > 0, "fixture");
+        }
+        const auto log = box.filePath("log").toUtf8();
+        check(write("bin/pacman", "#!/bin/sh\ncase \"$1 $2\" in\n'-Qqo '*) case $2 in *needed*) echo needed;; *) echo suite;; esac;;\n"
+                    "'-R --print') if [ $5 = needed ]; then echo \":: removing needed breaks dependency 'needed' required by shell\" >&2; exit 1; fi; echo 'suite|1000';;\n"
+                    "'-Rs --print') echo 'suite|1000'; echo 'libdraw|50';;\n'-Qlq suite') echo " + second.toUtf8() + ";;\n"
+                    "'-R --noconfirm') echo \"$@\" >> " + log + "; [ -e " + box.path().toUtf8() + "/locked ] && { echo 'error: unable to lock database' >&2; exit 1; }; exit 0;;\n*) exit 9;; esac\n", true)
+              && write("bin/pkexec", "#!/bin/sh\n[ -e " + box.path().toUtf8() + "/no ] && exit 126\nexec \"$@\"\n", true)
+              && write("bin/systemd-run", "#!/bin/sh\nwhile [ \"${1#--}\" != \"$1\" ]; do shift; done\nexec \"$@\"\n", true)
+              && write("own.desktop", "[Desktop Entry]\nName=Own\nExec=/usr/bin/true\n")
+              && write("needed.desktop", "[Desktop Entry]\nName=N\nExec=n\n"), "fixture");
+        AppRemoval removal(true, box.filePath("bin"));
+        QString gone, trouble;
+        QObject::connect(&removal, &AppRemoval::removed, [&](const QString &id) { gone = id; });
+        QObject::connect(&removal, &AppRemoval::failed, [&](const QString &, const QString &why) { trouble = why; });
+        const auto settle = [&](const auto &done) {
+            for (int i = 0; i < 300 && !done(); ++i) { QCoreApplication::processEvents(); QThread::msleep(10); }
+        };
+        const auto look = [&](const QString &id, const QString &file) {
+            removal.lookAt(id, file);
+            settle([&] { return removal.stage() == u"ready"; });
+            return removal.plan();
+        };
+        auto plan = look("suite.desktop", packaged);
+        check(plan.value("kind") == QStringLiteral("package") && plan.value("package") == QStringLiteral("suite") && plan.value("size").toDouble() == 1000
+              && plan.value("extras").toList().size() == 1 && plan.value("extraSize").toDouble() == 50 && plan.value("others").toStringList() == QStringList{"Draw"}, "what a package takes along");
+        const auto attempt = [&](bool extras) {
+            gone.clear(); trouble.clear();
+            const bool begun = removal.remove(extras);
+            settle([&] { return !gone.isEmpty() || !trouble.isEmpty(); });
+            return begun;
+        };
+        write("no", "x");
+        check(attempt(false) && trouble == u"cancelled" && removal.stage() == u"ready" && !QFile::exists(box.filePath("log")), "no password, no removal");
+        QFile::remove(box.filePath("no"));
+        write("locked", "x");
+        check(attempt(false) && trouble == u"busy", "a busy package manager is told");
+        QFile::remove(box.filePath("locked"));
+        QFile::remove(box.filePath("log"));
+        check(attempt(false) && gone == u"suite.desktop" && removal.stage().isEmpty() && !removal.remove(false), "removed once");
+        look("suite.desktop", packaged);
+        check(attempt(true), "removed with extras");
+        QFile written(box.filePath("log"));
+        check(written.open(QIODevice::ReadOnly) && written.readAll() == "-R --noconfirm -- suite\n-R --noconfirm -- suite libdraw\n", "only what was listed goes");
+        const auto needed = system.filePath("needed.desktop");
+        QFile::copy(box.filePath("needed.desktop"), needed);
+        plan = look("needed.desktop", needed);
+        check(plan.value("kind") == QStringLiteral("none") && plan.value("neededBy").toStringList() == QStringList{"shell"} && !removal.remove(true), "a needed package stays");
+        check(look("prizma-preview.desktop", packaged).value("kind") == QStringLiteral("none"), "never itself");
+        plan = look("own.desktop", box.filePath("own.desktop"));
+        check(plan.value("kind") == QStringLiteral("shortcut") && !plan.contains("program"), "an own entry is a shortcut");
+        check(attempt(false) && gone == u"own.desktop" && !QFile::exists(box.filePath("own.desktop")) && QFile::exists("/usr/bin/true"), "only the shortcut goes");
+        write("Tool.AppImage", "abc");
+        write("tool.desktop", "[Desktop Entry]\nName=Tool\nExec=env A=1 \"" + box.filePath("Tool.AppImage").toUtf8() + "\" %U\n");
+        check(look("tool.desktop", box.filePath("tool.desktop")).value("program").toString().endsWith("Tool.AppImage") && attempt(false)
+              && !QFile::exists(box.filePath("Tool.AppImage")), "an AppImage goes with its shortcut");
+        write("game.desktop", "[Desktop Entry]\nName=G\nExec=steam steam://rungameid/570\n");
+        check(look("game.desktop", box.filePath("game.desktop")).value("package") == QStringLiteral("570"), "Steam games are left to Steam");
+        check(!AppRemoval(false).remove(true), "off means off");
     }
     check(mediaTrackPath(QStringLiteral("/com/spotify/track/2RMyIcHiOcNMLGTjHwkQH2")).endsWith("QH2")
           && mediaTrackPath(QVariant::fromValue(QDBusObjectPath("/org/kde/a/1"))) == u"/org/kde/a/1"

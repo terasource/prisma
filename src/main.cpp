@@ -31,6 +31,7 @@
 #include "gif_recorder.h"
 #include "dictation.h"
 #include "disk_space.h"
+#include "app_removal.h"
 #include "time_limits.h"
 #include "window_switcher.h"
 #include "panel_performance_scenario.h"
@@ -263,6 +264,8 @@ class Desktop final : public QObject
 {
     Q_OBJECT
     Q_PROPERTY(QVariantList launcherPins READ launcherPins NOTIFY launcherPinsChanged)
+    // Goes up whenever a program was installed or removed.
+    Q_PROPERTY(int appsRevision READ appsRevision NOTIFY appsChanged)
     Q_PROPERTY(QString accountName READ accountName CONSTANT)
     Q_PROPERTY(QObject *sessionActions READ sessionActions CONSTANT)
     Q_PROPERTY(QStringList panelOutputs READ panelOutputs NOTIFY panelOutputsChanged)
@@ -273,6 +276,35 @@ public:
     {
         connect(qGuiApp, &QGuiApplication::screenAdded, this, &Desktop::panelOutputsChanged);
         connect(qGuiApp, &QGuiApplication::screenRemoved, this, &Desktop::panelOutputsChanged);
+        // Programs come and go in bursts while packages are changed.
+        m_appSettle.setSingleShot(true);
+        m_appSettle.setInterval(700);
+        connect(&m_appSettle, &QTimer::timeout, this, [this] {
+            readApps();
+            ++m_appsRevision;
+            Q_EMIT appsChanged();
+            Q_EMIT launcherPinsChanged();
+        });
+        m_appMonitor = g_app_info_monitor_get();
+        m_appSignal = g_signal_connect(m_appMonitor, "changed", G_CALLBACK(+[](GAppInfoMonitor *, gpointer self) {
+            static_cast<Desktop *>(self)->m_appSettle.start();
+        }), this);
+        readApps();
+    }
+
+    ~Desktop() override
+    {
+        g_signal_handler_disconnect(m_appMonitor, m_appSignal);
+        g_object_unref(m_appMonitor);
+    }
+
+    int appsRevision() const { return m_appsRevision; }
+
+    void readApps()
+    {
+        m_apps.clear();
+        m_hiddenApps.clear();
+        m_windowClasses.clear();
         GList *applications = g_app_info_get_all();
         for (GList *item = applications; item; item = item->next) {
             auto *app = G_APP_INFO(item->data);
@@ -812,6 +844,7 @@ Q_SIGNALS:
     void panelOutputsChanged();
     void panelOutputChoiceChanged();
     void launcherPinsChanged();
+    void appsChanged();
 
 private:
     static QStringList blenderFolders()
@@ -930,6 +963,10 @@ private:
     Desktop *m_owner = nullptr;
     QList<QVariantMap> m_apps;
     QList<QVariantMap> m_hiddenApps;
+    QTimer m_appSettle;
+    GAppInfoMonitor *m_appMonitor = nullptr;
+    gulong m_appSignal = 0;
+    int m_appsRevision = 0;
     QHash<QString, QVariantMap> m_windowClasses;
     QSettings m_settings;
     SessionManagement m_sessionManagement;
@@ -1241,6 +1278,7 @@ int main(int argc, char *argv[])
     QObject::connect(&profiles, &LayoutProfiles::foregroundChanged, &timeLimits, [&] { timeLimits.setForeground(profiles.foregroundApp(), profiles.foregroundTitle()); });
     Dictation dictation(logging ? QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + QStringLiteral("/speech") : QString());
     DiskSpace disk(logging ? QDir::homePath() : QString());
+    AppRemoval removal(logging);
     QObject::connect(&day, &DayLog::enabledChanged, &day, [](bool enabled) { QSettings().setValue("panel/dayLog", enabled); });
     QObject::connect(&profiles, &LayoutProfiles::foregroundChanged, &day,
                      [&] { day.setForeground(profiles.foregroundApp(), profiles.foregroundProject()); });
@@ -1279,6 +1317,7 @@ int main(int argc, char *argv[])
     engine.rootContext()->setContextProperty("prizmaTimeLimits", &timeLimits);
     engine.rootContext()->setContextProperty("prizmaDictation", &dictation);
     engine.rootContext()->setContextProperty("prizmaDisk", &disk);
+    engine.rootContext()->setContextProperty("prizmaRemoval", &removal);
     engine.rootContext()->setContextProperty("prizmaBattery", &battery);
     engine.rootContext()->setContextProperty("prizmaScreenTools", &screenTools);
     engine.rootContext()->setContextProperty("prizmaNotes", &notes);

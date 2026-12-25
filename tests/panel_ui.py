@@ -2791,6 +2791,84 @@ class PanelTest(unittest.TestCase):
         self.click("diskTab-caches")
         self.assertFalse(self.find_item("diskBin").isVisible())
 
+    def test_removing_and_hiding_apps_from_the_list(self):
+        class Removal(QObject):
+            changed = Signal()
+            removed = Signal(str)
+            failed = Signal(str, str)
+            calls = []
+            now = ""
+            what = {}
+            stage = Property(str, lambda self: self.now, notify=changed)
+            plan = Property("QVariantMap", lambda self: self.what, notify=changed)
+
+            @Slot(str)
+            def look(self, app):
+                self.calls.append(app)
+                self.now, self.what = "ready", {"id": app, "kind": "package", "package": "firefox", "size": 3.2e8, "others": ["Firefox Ayarları"],
+                                                "extras": [{"name": "libfoo", "size": 1e6}, {"name": "libbar", "size": 2e6}], "extraSize": 3e6}
+                self.changed.emit()
+
+            @Slot()
+            def forget(self):
+                self.now, self.what = "", {}
+                self.changed.emit()
+
+            @Slot(bool, result=bool)
+            def remove(self, extras):
+                self.calls.append(extras)
+                self.now = "removing"
+                self.changed.emit()
+                return True
+        removal = self.keep = Removal()
+        self.engine.rootContext().setContextProperty("prizmaRemoval", removal)
+        self.window.setProperty("mode", "search")
+        QTest.qWait(500)
+
+        def right_click(name):
+            item = self.find_item(name)
+            QTest.mouseClick(self.window, Qt.MouseButton.RightButton, Qt.KeyboardModifier.NoModifier,
+                             item.mapToScene(QPointF(item.width() / 2, item.height() / 2)).toPoint())
+            QTest.qWait(300)
+            return self.window.findChild(QObject, "launcherAppMenu")
+        self.assertTrue(right_click("launcherPinnedApp").property("visible"))
+        self.capture("appmenu")
+        self.assertEqual(self.desktop.launched, [], "a right click opens nothing")
+        self.click("appMenuHide")
+        QTest.qWait(300)
+        self.click("launcherAllApps")
+        QTest.qWait(200)
+        self.assertEqual(self.find_item("launcherHidden").property("text"), "Gizlenenler · 1")
+        self.capture("appslist")
+        # The visible button opens the same menu.
+        self.click("launcherAppMore")
+        QTest.qWait(300)
+        self.click("appMenuRemove")
+        QTest.qWait(300)
+        self.capture("appremove")
+        self.assertEqual(len(removal.calls), 1)
+        self.assertIn("Firefox Ayarları", self.find_item("removalOthers").property("text"))
+        self.click("removalCancel")
+        QTest.qWait(200)
+        self.assertEqual(removal.calls[1:], [], "going back removes nothing")
+        self.click("launcherAppMore")
+        QTest.qWait(300)
+        self.click("appMenuRemove")
+        QTest.qWait(300)
+        self.assertFalse(self.find_item("removalExtras").property("checked"), "extras only on request")
+        self.click("removalExtras")
+        self.click("removalConfirm")
+        self.assertIs(removal.calls[-1], True)
+        self.assertFalse(self.find_item("removalConfirm").isEnabled())
+        removal.now = "ready"
+        removal.changed.emit()
+        removal.failed.emit("x", "busy")
+        self.assertIn("paket işlemi", self.window.property("statusText"))
+        self.click("removalConfirm")
+        removal.removed.emit("x")
+        QTest.qWait(200)
+        self.assertTrue(self.find_item("launcherResults").isVisible(), "back in the list")
+
     def test_time_limits_page(self):
         class Limits(QObject):
             changed = Signal()

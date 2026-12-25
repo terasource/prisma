@@ -37,8 +37,52 @@ ColumnLayout {
     readonly property var answer: presentation ? null : Answers.answer(query.text, rates?.rates, panel.language)
     readonly property var results: withExtras(buildResults(query.text), answer, files?.results ?? [])
     readonly property bool searching: query.text.trim() !== ""
+    // Read by the lists below, so that they follow an installed or removed program.
+    readonly property int appsRevision: desktop.appsRevision ?? 0
+    readonly property var hiddenApps: Look.list("appsHidden")
+    readonly property bool plain: page !== "editor" && page !== "remove"
+    property var leavingApp: null
+    function unhidden(apps) { return appsRevision < 0 || !hiddenApps.length ? apps : Array.from(apps).filter(app => !hiddenApps.includes(app.id)) }
+    function hideApp(app, hidden) { panel.customizeEntry("appsHidden", app.id, hidden) }
+    function askRemoval(app) { leavingApp = app; panel.statusText = ""; navigate("remove") }
+    function openMenu(app, item, x, y) {
+        if (presentation || !app || app.action) return
+        appMenu.app = app
+        const spot = item.mapToItem(launcher, x, y)
+        appMenu.popup(launcher, Math.max(0, Math.min(spot.x, width - appMenu.width)), Math.max(0, Math.min(spot.y, height - appMenu.implicitHeight)))
+    }
+    PanelMenu {
+        id: appMenu
+        objectName: "launcherAppMenu"
+        property var app: null
+        readonly property bool pinned: launcher.pinnedApps.some(entry => entry.id === app?.id)
+        readonly property bool hidden: launcher.hiddenApps.includes(app?.id)
+        PanelMenuItem { text: Language.text("Aç"); onTriggered: launcher.activate(appMenu.app) }
+        PanelMenuItem {
+            objectName: "appMenuPin"
+            text: appMenu.pinned ? Language.text("Sabitlemeyi kaldır") : Language.text("Başlata sabitle")
+            onTriggered: desktop.setLauncherPinned(appMenu.app.id, !appMenu.pinned)
+        }
+        PanelMenuItem {
+            objectName: "appMenuHide"
+            text: appMenu.hidden ? Language.text("Listede göster") : Language.text("Listeden gizle")
+            onTriggered: launcher.hideApp(appMenu.app, !appMenu.hidden)
+        }
+        PanelMenuItem {
+            objectName: "appMenuRemove"
+            text: Language.text("Bilgisayardan kaldır…")
+            enabled: !!launcher.panel.removal && launcher.panel.removal.stage !== "removing"
+            onTriggered: launcher.askRemoval(appMenu.app)
+        }
+    }
+    Connections {
+        target: launcher.panel?.removal ?? null
+        ignoreUnknownSignals: true
+        function onRemoved() { if (launcher.page === "remove") launcher.navigate("apps") }
+    }
     readonly property var displayedResults: searching ? results
-        : page === "apps" ? (typeof desktop.allApps === "function" ? desktop.allApps() : desktop.search(""))
+        : page === "apps" ? unhidden(typeof desktop.allApps === "function" ? desktop.allApps() : desktop.search(""))
+        : page === "hidden" ? desktop.allApps().filter(app => hiddenApps.includes(app.id))
         : page === "files" ? fileResults()
         : page === "sites" ? siteResults()
         : []
@@ -244,7 +288,7 @@ ColumnLayout {
                 actions.push({action: "sessions", history: queryText !== "oturumlar", icon: "terminal",
                               name: queryText === "oturumlar" ? Language.text("Oturumlar") : Language.text("Bildirim geçmişi")})
         }
-        const apps = desktop.search(input)
+        const apps = unhidden(desktop.search(input))
         if (!queryText)
             return apps.concat(actions)
         const related = fileResults().concat(siteResults()).filter(entry =>
@@ -364,7 +408,7 @@ ColumnLayout {
     PanelTextField {
         id: query
         objectName: "commandQuery"
-        visible: launcher.page !== "editor"
+        visible: launcher.plain
         Layout.fillWidth: true
         Layout.preferredHeight: 45
         leftPadding: 38
@@ -480,6 +524,8 @@ ColumnLayout {
                         Accessible.name: text
                         hoverEnabled: true
                         onClicked: launcher.activate(modelData)
+                        Keys.onMenuPressed: launcher.openMenu(modelData, pin, width / 2, height / 2)
+                        TapHandler { acceptedButtons: Qt.RightButton; onTapped: point => launcher.openMenu(pin.modelData, pin, point.position.x, point.position.y) }
                         ToolTip.visible: hovered
                         ToolTip.delay: 600
                         ToolTip.text: text
@@ -604,20 +650,30 @@ ColumnLayout {
         Layout.fillWidth: true
         spacing: 8
         PanelButton {
-            text: launcher.page === "editor" ? Language.text("Sitelere dön") : Language.text("Başlata dön")
+            text: launcher.page === "editor" ? Language.text("Sitelere dön") : launcher.page === "remove" || launcher.page === "hidden" ? Language.text("Geri dön") : Language.text("Başlata dön")
             symbol: "back"
             iconOnly: true
             accent: launcher.panel.accent
             Layout.preferredWidth: 33
             Layout.preferredHeight: 32
-            onClicked: launcher.navigate(launcher.page === "editor" ? "sites" : "home")
+            onClicked: launcher.navigate(launcher.page === "editor" ? "sites" : launcher.page === "remove" || launcher.page === "hidden" ? "apps" : "home")
         }
         ShelfLabel {
             Layout.fillWidth: true
             text: launcher.page === "apps" ? Language.text("Tüm uygulamalar")
+                : launcher.page === "hidden" ? Language.text("Gizlenen uygulamalar")
+                : launcher.page === "remove" ? Language.text("Uygulamayı kaldır")
                 : launcher.page === "files" ? Language.text("Son dosyalar")
                 : launcher.page === "sites" ? Language.text("Sabitlenen siteler")
                 : launcher.editingSite < 0 ? Language.text("Site ekle") : Language.text("Siteyi düzenle")
+        }
+        PanelButton {
+            objectName: "launcherHidden"
+            visible: launcher.page === "apps" && launcher.hiddenApps.length > 0
+            text: Language.text("Gizlenenler · %1").arg(launcher.hiddenApps.length)
+            quiet: true
+            Layout.preferredHeight: 32
+            onClicked: launcher.navigate("hidden")
         }
         PanelButton {
             objectName: "launcherAddSite"
@@ -628,6 +684,18 @@ ColumnLayout {
             accent: launcher.panel.accent
             Layout.preferredHeight: 32
             onClicked: launcher.editSite(-1)
+        }
+    }
+
+    Loader {
+        Layout.fillWidth: true
+        Layout.fillHeight: true
+        active: launcher.page === "remove"
+        visible: active
+        sourceComponent: AppRemovalPane {
+            panel: launcher.panel
+            app: launcher.leavingApp
+            onFinished: { launcher.panel.statusText = ""; launcher.navigate("apps") }
         }
     }
 
@@ -688,7 +756,7 @@ ColumnLayout {
     ListView {
         id: appList
         objectName: "launcherResults"
-        visible: launcher.searching || (launcher.page !== "home" && launcher.page !== "editor")
+        visible: launcher.plain && (launcher.searching || launcher.page !== "home")
         model: visible ? launcher.displayedResults : []
         Layout.fillHeight: true
         Layout.fillWidth: true
@@ -699,6 +767,7 @@ ColumnLayout {
         Keys.onReturnPressed: launcher.activate(launcher.displayedResults[currentIndex])
         Keys.onEnterPressed: launcher.activate(launcher.displayedResults[currentIndex])
         Keys.onEscapePressed: launcher.panel.mode = ""
+        Keys.onMenuPressed: launcher.openMenu(launcher.displayedResults[currentIndex], currentItem ?? appList, 60, 20)
 
         delegate: ItemDelegate {
             id: result
@@ -709,6 +778,7 @@ ColumnLayout {
             hoverEnabled: true
             highlighted: ListView.isCurrentItem
             onClicked: launcher.activate(modelData)
+            TapHandler { acceptedButtons: Qt.RightButton; onTapped: point => launcher.openMenu(result.modelData, result, point.position.x, point.position.y) }
             // The style's own padding is taller than the row and pushed the text off its plate.
             padding: 0
             leftPadding: 9
@@ -772,6 +842,18 @@ ColumnLayout {
                     Layout.preferredWidth: 30
                     Layout.preferredHeight: 30
                     onClicked: desktop.setLauncherPinned(result.modelData.id, !pinned)
+                }
+                PanelButton {
+                    id: moreButton
+                    objectName: "launcherAppMore"
+                    visible: !result.modelData.action && !launcher.presentation && (result.hovered || result.highlighted)
+                    text: "⋯"
+                    tipText: Language.text("Diğer işlemler")
+                    Accessible.name: tipText
+                    fontSize: 15
+                    Layout.preferredWidth: 30
+                    Layout.preferredHeight: 30
+                    onClicked: launcher.openMenu(result.modelData, moreButton, 0, height)
                 }
                 PanelButton {
                     visible: result.modelData.action === "found"
