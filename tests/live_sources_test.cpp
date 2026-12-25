@@ -171,6 +171,10 @@ int main(int argc, char *argv[])
     const auto other = ProjectTools::enableAddon(plain + "\n[editor_plugins]\n\nenabled=PackedStringArray(\"res://addons/b/plugin.cfg\")\n\n[input]\n");
     check(other.contains("PackedStringArray(\"res://addons/b/plugin.cfg\", \"" + plugin + "\")\n\n[input]"), "other add-ons stay on");
     check(ProjectTools::enableAddon(plain + "\n[editor_plugins]\n\nenabled=[\"x\"]\n").isEmpty() && ProjectTools::enableAddon("x").isEmpty(), "an unknown file is left alone");
+    check(Translator::languageCode("Türkçe\nName                  Turkish\nCode                  tr\nISO 639-3             tur") == u"tr"
+          && Translator::languageCode("").isEmpty(), "the service names the language");
+    check(mediaPicture("https://www.youtube.com/watch?list=a&v=VgIwbQw4X2o&t=3") == QUrl("https://i.ytimg.com/vi/VgIwbQw4X2o/mqdefault.jpg")
+          && mediaPicture("https://evil.example/watch?v=VgIwbQw4X2o").isEmpty() && mediaPicture("https://www.youtube.com/").isEmpty(), "a video's picture is found from its address");
     check(Translator::turkish(QString::fromUtf8("Işığı kapat")) && Translator::turkish("bu ne") && !Translator::turkish("How are you doing today?"), "the language of a text");
 
     write(temp.filePath("codex.json"), R"({"usageLimits":{"checkedAt":"2026-12-01T00:00:00.000Z","windows":[{"usedPercent":10,"windowDurationMins":300,"resetsAt":"2030-01-01T00:00:00.000Z"}]}})");

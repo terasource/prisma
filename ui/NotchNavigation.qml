@@ -47,6 +47,7 @@ Item {
                 height: 30
                 Rectangle { anchors.centerIn: parent; visible: tab.divider; width: 1; height: 12; color: "#3a3a3d" }
                 PanelButton {
+                    id: tabButton
                     objectName: tab.divider ? "" : "notchTab-" + tab.modelData.mode
                     anchors.fill: parent
                     visible: !tab.divider
@@ -54,8 +55,21 @@ Item {
                     plain: true
                     iconSize: 17
                     text: tab.modelData.name
-                    symbol: tab.modelData.glyph
-                    iconInk: tab.current ? "#ffffff" : hovered || visualFocus ? "#c8c8cc" : "#77777c"
+                    Glyph {
+                        anchors.centerIn: parent
+                        width: 17; height: 17
+                        opacity: parent.enabled ? 1 : 0.38
+                        panel: nav.panel
+                        spot: "tab-" + tab.modelData.mode
+                        name: tab.modelData.glyph
+                        strong: tab.current || tabButton.hovered
+                        ink: tab.current ? "#ffffff" : tabButton.hovered || tabButton.visualFocus ? "#c8c8cc" : "#77777c"
+                    }
+                    TapHandler {
+                        acceptedButtons: Qt.RightButton
+                        gesturePolicy: TapHandler.ReleaseWithinBounds
+                        onTapped: nav.panel.openIcons("tab-" + tab.modelData.mode)
+                    }
                     enabled: (tab.modelData.mode !== "tools" || !!nav.panel.tools)
                         && (!nav.panel.presentationMode || nav.panel.allowedInPresentation(tab.modelData.mode))
                     onClicked: if (tab.current) nav.panel.mode = ""; else nav.panel.toggle(tab.modelData.mode, true)

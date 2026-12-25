@@ -23,7 +23,7 @@ class Window(QLabel):
             print("active", name, flush=True)
 app = QApplication([])
 window = Window(name)
-window.setWindowTitle("Pencere " + name)
+window.setWindowTitle("Pencere " + name + " - Deneme")
 window.setStyleSheet(f"background: {colour}; color: white; font-size: 60px")
 window.resize(700, 420)
 window.show()

@@ -329,3 +329,10 @@ Temiz derlemede 11 CTest, 28 JavaScript, 43 Qt arayüz ve 6 Python testi (88 top
 - **Alt+Tab** (Ayarlar → Genel): KWin’in pencere değiştiricisine Prizma çizimi (`integration/switcher`). Tuşlar ve sıra KWin’de kalır; kapatınca önceki düzen döner. KWin rakam tuşlarını iletmediği için numara yoktur.
 - **Çeviri** (Meta+Shift+D): Seçili metin `translate-shell` ile Google’a gönderilir; Türkçe metin İngilizceye, ötekiler Türkçeye. Panodaki metin kendiliğinden gönderilmez.
 - **Tanıtım:** İlk açılışta bir kez; Ayarlar → Genel ya da aramada `tur` ile yeniden.
+
+## Renkli ikonlar, kapak, Alt+Tab, çeviri düzeltmesi: 25 Aralık
+
+- **İkonlar** (Ayarlar → Dock → “İkonları değiştir”, ya da dock bilgisine veya sekmeye sağ tık): Çizgi, renkli, kutu. Her ikonun rengi, sembolü ya da resmi ayrıca seçilir; uygulama ikonları dock menüsünden değişir ve yalnız dock’ta geçerlidir. Seçilen resmin kopyası uygulama verisinde saklanır. Çizim `Glyph`, renkler `Tones.js`.
+- **Kapak:** Tarayıcının kendi oynatıcısında resim yoksa Plasma eklentisininki, o da yoksa YouTube’un küçük resmi kullanılır. Yazılması süren dosya yeniden okunur. Hiçbiri yoksa sitenin renginde kapak çizilir (`CoverStandIn`).
+- **Alt+Tab** adadan açılır gibi üst kenardan iner; seçilen kart beyazdır, arka plan uygulamanın ikonundan renk alır.
+- **Çeviri:** Metnin dili önce çeviri servisine sorulur; özel harfsiz yazılmış Türkçe artık İngilizceye çevrilir.

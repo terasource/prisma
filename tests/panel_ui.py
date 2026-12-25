@@ -2322,6 +2322,48 @@ class PanelTest(unittest.TestCase):
         self.window.offerTour()
         self.assertEqual(self.window.property("mode"), "")
 
+    def test_icons_change_together_and_one_by_one(self):
+        self.window.setProperty("mode", "icons")
+        QTest.qWait(450)
+        self.assertEqual(self.window.property("dockIconStyle"), "tile")
+        self.click("dockStyle-color")
+        self.assertEqual(self.window.property("dockIconStyle"), "color")
+        self.click("tabStyle-tile")
+        self.assertEqual(self.window.property("tabIconStyle"), "tile")
+        self.click("iconSpot-notes")
+        self.click("iconTone3")
+        self.click("iconSymbol-bell")
+        chosen = self.window.property("iconChoices").toVariant()
+        self.assertEqual(chosen, {"notes": {"tone": "#30d158", "symbol": "bell"}})
+        if folder := os.environ.get("PRIZMA_UI_CAPTURES"):
+            self.window.grabWindow().save(f"{folder}/icons.png")
+        component = QQmlComponent(self.engine, QUrl.fromLocalFile(
+            str(Path(__file__).resolve().parents[1] / "ui/BottomDock.qml")))
+        self.engine.rootContext().setContextProperty("prizmaNotes", QObject(self.window))
+        self.window.setProperty("dockIconStyle", "tile")
+        dock = component.createWithInitialProperties({"island": self.window})
+        dock.show()
+        QTest.qWait(150)
+        if folder := os.environ.get("PRIZMA_UI_CAPTURES"):
+            dock.grabWindow().save(f"{folder}/dockicons.png")
+        dock.close()
+        dock.deleteLater()
+        self.click("iconReset")
+        self.assertEqual(self.window.property("iconChoices").toVariant(), {})
+        self.window.openIcons("app:gimp", "GIMP", "gimp")
+        self.assertEqual(self.find_item("iconName").property("text"), "GIMP")
+        self.assertFalse(self.find_item("iconSymbols").isVisible(), "programs only take pictures")
+
+    def test_track_without_a_picture_gets_a_coloured_cover(self):
+        self.session.play(title="Şarkı", artist="", duration=182000, position=7000, brand="youtube")
+        self.window.setProperty("mode", "activity")
+        QTest.qWait(450)
+        stand = self.find_item("coverStandIn")
+        self.assertTrue(stand.isVisible())
+        self.assertEqual(stand.property("tone").name(), "#ff0033")
+        if folder := os.environ.get("PRIZMA_UI_CAPTURES"):
+            self.window.grabWindow().save(f"{folder}/cover.png")
+
     def test_capture_every_page(self):
         folder = os.environ["PRIZMA_UI_CAPTURES"]
         self.desktop.set_outputs(["HDMI-A-1", "DP-1"])

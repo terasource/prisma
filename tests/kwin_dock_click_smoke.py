@@ -16,7 +16,7 @@ from kwin_dock_smoke import named, run_in_isolated_session, tail, terminate, vir
 # The clock is off: its width follows the font.
 A, B, C = (("525", "708"), ("591", "708"), ("657", "708"))
 OTHER = ("550", "400")  # Inside the fixture window.
-MENU = ("600", "636")  # The first menu entry above pin A.
+MENU = ("600", "588")  # The first menu entry above pin A.
 
 
 def isolated_run(root, binary, probe):
@@ -96,7 +96,7 @@ def isolated_run(root, binary, probe):
                 other = subprocess.Popen([str(probe), "--window", "other"], stdout=out, stderr=out, cwd=project,
                                          env=dict(env, PRIZMA_KWIN_LAYOUT_SMOKE="private", WAYLAND_DEBUG="0"))
             time.sleep(4.5)  # The dock notices the window on its next poll and makes room for it.
-            for name, spot, entry in (("b", ("517", "708"), ("590", "636")), ("c", ("550", "708"), ("617", "636"))):
+            for name, spot, entry in (("b", ("517", "708"), ("590", "588")), ("c", ("550", "708"), ("617", "588"))):
                 expect("focusing another window", pointer(("left", OTHER), ("right", spot), ("left", entry))[1], set())
                 try:
                     wait_for("", lambda: f"pin{name}.desktop" not in config.read_text(), timeout=3, process=panel)

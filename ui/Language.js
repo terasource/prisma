@@ -804,6 +804,18 @@ const english = {
     "Tanıtım ve kısayollar": "Tour and shortcuts",
     "Tanıtımı göster": "Show the tour",
     "Alt+Tab Prizma görünümünde, canlı önizlemeyle": "Alt+Tab in Prizma’s look, with live previews",
+    "Çizgi": "Line",
+    "Renkli": "Colour",
+    "Kutu": "Tile",
+    "İkonlar": "Icons",
+    "Hepsini sıfırla": "Reset all",
+    "Sekmeler": "Tabs",
+    "İlk hali": "Original",
+    "Resim seç": "Choose picture",
+    "İkon için resim seç": "Choose a picture for the icon",
+    "Bu resim okunamadı": "This picture could not be read",
+    "İkonları değiştir": "Change icons",
+    "İkonu değiştir": "Change icon",
     "Dil": "Language"
 }
 

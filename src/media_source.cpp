@@ -23,6 +23,14 @@ QString mediaBrand(const QString &address, const QString &title)
     return {};
 }
 
+QUrl mediaPicture(const QString &address)
+{
+    static const QRegularExpression video(QStringLiteral(
+        "^https://(?:(?:www\\.|m\\.|music\\.)?youtube\\.com/(?:watch\\?(?:[^#]*&)?v=|shorts/|live/|embed/)|youtu\\.be/)([A-Za-z0-9_-]{11})(?:[^A-Za-z0-9_-]|$)"));
+    const auto match = video.match(address);
+    return match.hasMatch() ? QUrl(QStringLiteral("https://i.ytimg.com/vi/%1/mqdefault.jpg").arg(match.captured(1))) : QUrl();
+}
+
 QString mediaTrackPath(const QVariant &id)
 {
     const auto path = id.canConvert<QDBusObjectPath>() ? id.value<QDBusObjectPath>().path() : id.toString();

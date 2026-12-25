@@ -36,6 +36,7 @@ Q_SIGNALS:
 
 private:
     void use(const QImage &image);
+    void readFile(int tries);
     QNetworkAccessManager m_network;
     QUrl m_source, m_image;
     QColor m_tone;

@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import "Language.js" as Language
+import "Tones.js" as Tones
 import QtQuick.Controls
 import QtQuick.Layouts
 
@@ -128,14 +129,15 @@ ColumnLayout {
                     Layout.preferredWidth: 38
                     Layout.preferredHeight: 38
                     radius: 12
-                    color: appIcon.status === Image.Ready ? "#2b2b2e" : Qt.rgba(row.brand.color.r * 0.22 + 0.05, row.brand.color.g * 0.22 + 0.05, row.brand.color.b * 0.22 + 0.05, 1)
+                    readonly property color hue: row.desktop ? Tones.media("", "", row.modelData.source) : row.brand.color
+                    color: appIcon.status === Image.Ready ? "#2b2b2e" : Qt.rgba(hue.r * 0.3 + 0.05, hue.g * 0.3 + 0.05, hue.b * 0.3 + 0.05, 1)
                     SymbolIcon {
                         anchors.centerIn: parent
                         width: 19
                         height: 19
                         visible: appIcon.status !== Image.Ready
                         name: row.brand.icon
-                        ink: row.brand.color
+                        ink: Qt.lighter(parent.hue, 1.25)
                     }
                     Image {
                         id: appIcon

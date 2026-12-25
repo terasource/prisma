@@ -43,8 +43,6 @@ Item {
             Layout.preferredWidth: 58
             Layout.preferredHeight: 58
             symbol: tour.current.symbol
-            color: "#1c1c1e"
-            tone: "#f5f5f7"
         }
         Text {
             objectName: "tourTitle"

@@ -71,7 +71,7 @@ Item {
                 sourceSize: Qt.size(264, 264)
                 visible: status === Image.Ready
             }
-            IconBadge { anchors.fill: parent; visible: !cover.visible; symbol: "disc" }
+            CoverStandIn { objectName: "coverStandIn"; anchors.fill: parent; visible: !cover.visible; media: activity.media }
             Rectangle {
                 anchors { right: parent.right; bottom: parent.bottom; rightMargin: -9; bottomMargin: -8 }
                 width: 30; height: 30

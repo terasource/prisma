@@ -1,20 +1,24 @@
 import QtQuick
+import "Tones.js" as Tones
 
-// A symbol on a small tinted tile. It gives lists and cards one steady left edge.
+// A white symbol on a small coloured tile. It gives lists and cards one steady left edge.
 Rectangle {
     id: badge
     property string symbol: ""
-    property color tone: Window.window?.accent ?? "#c9c5ff"
+    property color tone: Tones.of(symbol)
     property real symbolSize: Math.round(width * 0.54)
     implicitWidth: 28
     implicitHeight: 28
     radius: width * 0.34
-    color: Qt.rgba(tone.r * 0.2 + 0.06, tone.g * 0.2 + 0.06, tone.b * 0.2 + 0.06, 1)
+    gradient: Gradient {
+        GradientStop { position: 0; color: Qt.lighter(badge.tone, 1.2) }
+        GradientStop { position: 1; color: Qt.darker(badge.tone, 1.16) }
+    }
     SymbolIcon {
         anchors.centerIn: parent
         width: badge.symbolSize
         height: width
         name: badge.symbol
-        ink: badge.tone
+        ink: badge.tone.hslLightness > 0.8 ? "#141416" : "#ffffff"
     }
 }

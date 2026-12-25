@@ -1,5 +1,6 @@
 import QtQuick
 import "Language.js" as Language
+import "Tones.js" as Tones
 import QtQuick.Controls
 import QtQuick.Dialogs
 import QtQuick.Layouts
@@ -83,6 +84,7 @@ ColumnLayout {
                 Layout.preferredHeight: 29
                 text: modelData[0]
                 symbol: modelData[1]
+                iconInk: selected ? "#eeeae5" : Tones.of(symbol)
                 iconSize: 13
                 accent: appearance.panel.accent
                 selected: appearance.section === index
@@ -591,6 +593,14 @@ ColumnLayout {
                     text: Language.text("İkonlar işaretçinin altında büyüsün")
                     checked: appearance.panel.dockMagnify
                     onToggled: appearance.panel.dockMagnify = checked
+                }
+                PanelButton {
+                    objectName: "openIcons"
+                    text: Language.text("İkonları değiştir")
+                    symbol: "picture"
+                    iconSize: 14
+                    iconInk: Tones.of("picture")
+                    onClicked: appearance.panel.openIcons(appearance.panel.iconSpot)
                 }
                 CompactCheckBox {
                     objectName: "dockAutoHide"

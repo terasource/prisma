@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtCore
 import "Language.js" as Language
+import "Tones.js" as Tones
 import QtQuick.Controls
 import QtQuick.Layouts
 
@@ -23,6 +24,7 @@ ColumnLayout {
         Layout.preferredHeight: 44
         iconSize: 18
         fontSize: 13
+        iconInk: Tones.of(symbol)
     }
     RowLayout {
         Layout.fillWidth: true
@@ -45,7 +47,6 @@ ColumnLayout {
             objectName: "recordToggle"
             text: page.running ? Language.text("Durdur") + " " + page.panel.recordTime : Language.text("Kaydet")
             symbol: page.running ? "stop" : "dot"
-            iconInk: "#ff453a"
             enabled: page.recorder?.available ?? false
             onClicked: page.panel.toggleRecording()
         }

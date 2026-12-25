@@ -172,10 +172,10 @@ PanelWidgetSurface {
     // The music page lets the cover colour the whole island.
     Loader {
         anchors.fill: parent
-        active: island.expanded && island.panel.mode === "activity" && (island.panel.cover?.colors ?? []).length === 4 && island.panel.session.media?.available === true
+        active: island.expanded && island.panel.mode === "activity" && island.panel.session.media?.available === true
         opacity: active ? 1 : 0
         sourceComponent: CoverBackdrop {
-            colors: Array.from(island.panel.cover.colors)
+            colors: island.panel.coverColors
             cornerRadius: island.radius
             attached: island.attached
         }
@@ -307,7 +307,7 @@ PanelWidgetSurface {
                             fillMode: Image.PreserveAspectFit
                             visible: status === Image.Ready
                         }
-                        IconBadge { anchors.fill: parent; visible: !coverThumb.visible; symbol: "disc"; tone: island.panel.glowTone }
+                        CoverStandIn { anchors.fill: parent; visible: !coverThumb.visible; media: island.panel.session.media ?? ({}) }
                         // Where it is playing: the program, or the site inside a browser.
                         AppBadge {
                             objectName: "islandMediaSource"
@@ -695,7 +695,7 @@ PanelWidgetSurface {
                     fillMode: Image.PreserveAspectFit
                     visible: status === Image.Ready
                 }
-                IconBadge { anchors.fill: parent; visible: !cardCover.visible; symbol: "disc"; tone: island.panel.glowTone }
+                CoverStandIn { anchors.fill: parent; visible: !cardCover.visible; media: trackCard.media ?? ({}) }
                 AppBadge {
                     anchors { right: parent.right; bottom: parent.bottom; rightMargin: -4; bottomMargin: -3 }
                     width: 16

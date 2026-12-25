@@ -11,6 +11,7 @@ Item {
     readonly property var weather: panel.overview?.weather ?? ({})
     readonly property real cell: (width - 9) / 2
     signal cityWanted()
+    readonly property bool night: panel.clock.getHours() < 7 || panel.clock.getHours() >= 20
     implicitHeight: 218
 
     component Card: Button {
@@ -39,7 +40,7 @@ Item {
             Label { id: dayNumber; x: 14; y: 8; text: dates.today.getDate(); font.pixelSize: 27; font.weight: Font.Bold }
             Column {
                 anchors { left: dayNumber.right; leftMargin: 8; verticalCenter: dayNumber.verticalCenter }
-                Label { text: Language.locale().toString(dates.today, "ddd").toLocaleUpperCase(); font.pixelSize: 11; font.weight: Font.Bold }
+                Label { text: Language.locale().toString(dates.today, "ddd").toLocaleUpperCase(); font.pixelSize: 11; font.weight: Font.Bold; color: "#ff6961" }
                 Label { text: Language.locale().toString(dates.today, "MMM").toLocaleUpperCase(); font.pixelSize: 11; color: "#8e8e93" }
             }
             Label {
@@ -66,7 +67,7 @@ Item {
                         width: parent.width / 7
                         height: 38
                         radius: 10
-                        color: now ? "#6e6e73" : "transparent"
+                        color: now ? "#ff453a" : "transparent"
                         Column {
                             anchors.centerIn: parent
                             spacing: 2
@@ -97,7 +98,7 @@ Item {
                     PathAngleArc { centerX: 35; centerY: 35; radiusX: 31; radiusY: 31; startAngle: 0; sweepAngle: 360 }
                 }
                 ShapePath {
-                    strokeWidth: 5; strokeColor: grid.panel.timerRunning ? "#f0efea" : "transparent"; fillColor: "transparent"; capStyle: ShapePath.RoundCap
+                    strokeWidth: 5; strokeColor: grid.panel.timerRunning ? "#ff9f0a" : "#66ff9f0a"; fillColor: "transparent"; capStyle: ShapePath.RoundCap
                     PathAngleArc { centerX: 35; centerY: 35; radiusX: 31; radiusY: 31; startAngle: -90; sweepAngle: Math.max(0.1, 360 * Math.min(1, ring.share)) }
                 }
                 Label { anchors.centerIn: parent; text: grid.panel.timerText; font.pixelSize: 13; font.weight: Font.Bold; font.features: ({ "tnum": 1 }) }
@@ -131,15 +132,26 @@ Item {
         objectName: "widgetWeather"
         readonly property bool known: grid.weather.temperature !== undefined
         Accessible.name: Language.text("Hava durumu")
+        background: Rectangle {
+            id: sky
+            readonly property bool dull: /Yağ|Sağanak|Gök|Sis|rain|storm|fog/i.test(grid.weather.condition ?? "")
+            radius: 18
+            gradient: Gradient {
+                GradientStop { position: 0; color: grid.night ? "#1b2350" : sky.dull ? "#3d5068" : "#1f6fc4" }
+                GradientStop { position: 1; color: grid.night ? "#3a2f6b" : sky.dull ? "#263445" : "#4aa3df" }
+            }
+            border.width: parent?.visualFocus ? 1.5 : 0
+            border.color: "#f2f1ec"
+        }
         onClicked: grid.cityWanted()
         contentItem: Item {
             Label { x: 14; y: 10; text: grid.weather.temperature !== undefined ? grid.weather.temperature + "°" : "—"; font.pixelSize: 26; font.weight: Font.Bold }
-            SymbolIcon { anchors { right: parent.right; rightMargin: 15; top: parent.top; topMargin: 15 } width: 26; height: 26; name: "weather"; ink: "#e5e5ea" }
-            Rectangle { anchors { left: parent.left; right: parent.right; bottom: parent.bottom; leftMargin: 14; rightMargin: 14; bottomMargin: 34 } height: 1; color: "#333336" }
+            WeatherArt { anchors { right: parent.right; rightMargin: 12; top: parent.top; topMargin: 9 } width: 40; height: 40; condition: grid.weather.condition ?? ""; night: grid.night }
+            Rectangle { anchors { left: parent.left; right: parent.right; bottom: parent.bottom; leftMargin: 14; rightMargin: 14; bottomMargin: 34 } height: 1; color: "#33ffffff" }
             Label {
                 anchors { left: parent.left; leftMargin: 14; right: highLow.left; rightMargin: 6; bottom: parent.bottom; bottomMargin: 11 }
                 text: grid.weather.condition || grid.weather.city || Language.text("Şehir seç")
-                color: "#a5a5aa"
+                color: "#d8e2f2"
             }
             Label {
                 id: highLow
@@ -165,7 +177,7 @@ Item {
                 spacing: 3
                 Repeater {
                     model: [
-                        { key: "cpu", name: "CPU", tone: "#f0efea", heat: load.m.cpuTemp ?? -1 },
+                        { key: "cpu", name: "CPU", tone: "#32ade6", heat: load.m.cpuTemp ?? -1 },
                         { key: "gpu", name: "GPU", tone: "#a970ff", heat: load.m.gpuTemp ?? -1 },
                         { key: "memory", name: "RAM", tone: "#ff9f0a", heat: -1 }
                     ]
@@ -217,6 +229,6 @@ Item {
         HoverHandler { cursorShape: Qt.PointingHandCursor }
         onClicked: { grid.panel.sessionHistory = true; grid.panel.toggle("sessions", true) }
         background: Rectangle { radius: 22; color: bell.hovered ? "#3a3a3d" : "#2c2c2e"; border.width: 4; border.color: "#000000" }
-        contentItem: Item { SymbolIcon { anchors.centerIn: parent; width: 17; height: 17; name: "bell"; ink: "#f0efea" } }
+        contentItem: Item { SymbolIcon { anchors.centerIn: parent; width: 17; height: 17; name: "bell"; ink: "#ff6961" } }
     }
 }

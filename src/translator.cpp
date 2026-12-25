@@ -12,7 +12,18 @@ Translator::Translator(bool live, QObject *parent)
     const auto end = [this](bool worked) {
         if (!m_busy)
             return;
-        m_result = QString::fromUtf8(m_process.readAllStandardOutput()).trimmed();
+        const auto output = QString::fromUtf8(m_process.readAllStandardOutput()).trimmed();
+        if (m_asking) {
+            const auto language = languageCode(output);
+            if (!language.isEmpty())
+                m_target = language == u"tr" ? QStringLiteral("en") : QStringLiteral("tr");
+            m_asking = false;
+            Q_EMIT changed();
+            // Not from inside the signal of the process that is started again.
+            QTimer::singleShot(0, this, [this] { if (m_busy && !m_asking && m_process.state() == QProcess::NotRunning) run(); });
+            return;
+        }
+        m_result = output;
         m_busy = false;
         m_failed = !worked || m_result.isEmpty();
         Q_EMIT changed();
@@ -29,6 +40,12 @@ Translator::~Translator()
     m_process.disconnect(this);
     m_process.kill();
     m_process.waitForFinished(300);
+}
+
+QString Translator::languageCode(const QString &description)
+{
+    static const QRegularExpression line(QStringLiteral("^Code\\s+([a-z]{2,3})\\b"), QRegularExpression::MultilineOption);
+    return line.match(description).captured(1);
 }
 
 bool Translator::turkish(const QString &text)
@@ -68,15 +85,27 @@ void Translator::translate(const QString &text, const QString &target)
     m_failed = false;
     static const QRegularExpression code(QStringLiteral("^[a-z]{2}$"));
     m_target = code.match(target).hasMatch() ? target : turkish(wanted) ? QStringLiteral("en") : QStringLiteral("tr");
+    // Short or hurried Turkish looks like any other language, so the service is asked which one it is.
+    m_asking = !code.match(target).hasMatch();
     m_busy = true;
-    m_process.start(m_program, {QStringLiteral("-brief"), QStringLiteral("-no-ansi"), QStringLiteral("-no-autocorrect"), QStringLiteral("-no-init"),
-                                QStringLiteral("-target"), m_target, QStringLiteral("--"), wanted});
-    m_process.closeWriteChannel();
+    run();
     QTimer::singleShot(15000, this, [this, wanted] {
         if (m_busy && m_source == wanted)
             m_process.kill();
     });
     Q_EMIT changed();
+}
+
+void Translator::run()
+{
+    if (m_asking) {
+        m_process.start(m_program, {QStringLiteral("-identify"), QStringLiteral("-no-ansi"), QStringLiteral("-no-init"), QStringLiteral("--"), m_source.left(300)});
+        m_process.closeWriteChannel();
+        return;
+    }
+    m_process.start(m_program, {QStringLiteral("-brief"), QStringLiteral("-no-ansi"), QStringLiteral("-no-autocorrect"), QStringLiteral("-no-init"),
+                                QStringLiteral("-target"), m_target, QStringLiteral("--"), m_source});
+    m_process.closeWriteChannel();
 }
 
 void Translator::copyResult()

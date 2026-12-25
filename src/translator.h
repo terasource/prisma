@@ -28,6 +28,7 @@ public:
     Q_INVOKABLE void translate(const QString &text, const QString &target = {});
     Q_INVOKABLE void copyResult();
     Q_INVOKABLE void forget();
+    static QString languageCode(const QString &description);
     static bool turkish(const QString &text);
 
 Q_SIGNALS:
@@ -36,5 +37,6 @@ Q_SIGNALS:
 private:
     QString m_program, m_source, m_result, m_target;
     QProcess m_process;
-    bool m_busy = false, m_failed = false;
+    void run();
+    bool m_busy = false, m_failed = false, m_asking = false;
 };

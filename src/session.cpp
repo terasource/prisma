@@ -491,7 +491,7 @@ void PanelSession::refreshMedia()
                         {QStringLiteral("artist"), mediaLine(metadata.value(QStringLiteral("xesam:artist")).toStringList().join(QStringLiteral(", ")))},
                         {QStringLiteral("album"), mediaLine(metadata.value(QStringLiteral("xesam:album")).toString())},
                         {QStringLiteral("artwork"), art.isLocalFile() && QFileInfo(art.toLocalFile()).isFile() ? art : QUrl()},
-                        {"cover", art.isLocalFile() || art.scheme() == u"https" ? art : QUrl()},
+                        {"cover", (art.isLocalFile() && QFileInfo(art.toLocalFile()).isFile()) || art.scheme() == u"https" ? art : mediaPicture(address)},
                         {QStringLiteral("duration"), metadata.value(QStringLiteral("mpris:length")).toLongLong() / 1000},
                         {"canSeek", properties.value("CanSeek").toBool()},
                         {"trackPath", mediaTrackPath(metadata.value("mpris:trackid"))},
@@ -511,6 +511,17 @@ void PanelSession::refreshMedia()
                 m_mediaRefreshing = false;
                 // Chromium answers for itself and through Plasma's extension; only the latter knows the page.
                 const auto extension = QStringLiteral("org.mpris.MediaPlayer2.plasma-browser-integration");
+                // The browser's own player has no picture. Take the extension's, if that one means the same video.
+                const auto known = batch->players.value(extension);
+                const auto knownTitle = known.value("title").toString();
+                for (auto &player : batch->players) {
+                    if (player.value("cover").toUrl().isEmpty() && !knownTitle.isEmpty() && player.value("title").toString().startsWith(knownTitle)) {
+                        for (const auto *key : {"cover", "artwork", "address", "brand"})
+                            player.insert(QLatin1String(key), known.value(QLatin1String(key)));
+                        if (player.value("artist").toString().isEmpty())
+                            player.insert("artist", known.value("artist"));
+                    }
+                }
                 if (batch->players.value(extension).value(QStringLiteral("playing")).toBool()) {
                     batch->players.removeIf([](auto player) {
                         return player.key().contains(u".chromium.") || player.key().contains(u".firefox.") || player.key().contains(u".chrome.");

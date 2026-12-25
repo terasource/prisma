@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import "Language.js" as Language
+import "Tones.js" as Tones
 import QtQuick.Controls
 import QtQuick.Layouts
 
@@ -182,6 +183,7 @@ ColumnLayout {
             iconOnly: true
             quiet: false
             iconSize: 16
+            iconInk: Tones.of(symbol)
         }
         Small { objectName: "openMixer"; text: Language.text("Ses karıştırıcısı"); symbol: "sliders"; onClicked: controls.panel.toggle("mixer", true) }
         Small {

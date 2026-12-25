@@ -207,6 +207,7 @@ Window {
     function ownIcon(icon) {
         return ["application-x-executable", "application-default-icon", "wayland", "xorg", "unknown"].includes(icon) ? "" : icon ?? ""
     }
+    function chosenIcon(app) { return island.iconChoices?.["app:" + plainId(app.id)]?.picture ?? ownIcon(app.icon) }
     function plainId(id) { return String(id ?? "").toLowerCase().replace(/\.desktop$/, "") }
     function unread(entry) {
         if (inPresentation || island.dockBadges === false || !entryWindows(entry).length) return 0
@@ -401,6 +402,14 @@ Window {
     component Reading: Button {
         id: reading
         property string tip: ""
+        // The place whose icon a right click changes.
+        property string spot: ""
+        TapHandler {
+            acceptedButtons: Qt.RightButton
+            enabled: reading.spot !== ""
+            gesturePolicy: TapHandler.ReleaseWithinBounds
+            onTapped: dock.island.openIcons(reading.spot)
+        }
         anchors.verticalCenter: parent?.verticalCenter
         padding: 0
         leftPadding: dock.px(7)
@@ -417,6 +426,11 @@ Window {
             text: reading.tip
             visible: reading.hovered && !reading.down && text !== ""
         }
+    }
+    component ReadingIcon: Glyph {
+        width: dock.px(17); height: width
+        panel: dock.island
+        tileScale: 1.32
     }
     component ReadingText: Text {
         maximumLineCount: 1
@@ -535,7 +549,18 @@ Window {
                     iconOnly: true
                     width: dock.buttonWidth; height: dock.buttonHeight
                     background: Plate { button: launcherButton }
+                    readonly property bool changed: Object.keys(dock.island.iconChoices?.search ?? {}).length > 0
+                    ReadingIcon {
+                        anchors.centerIn: parent
+                        width: dock.px(21)
+                        visible: launcherButton.changed
+                        transformOrigin: Item.Bottom
+                        scale: tray.growth(launcherButton)
+                        spot: "search"
+                        name: "search"
+                    }
                     PrismMark {
+                        visible: !launcherButton.changed
                         anchors.centerIn: parent
                         width: dock.px(23); height: width
                         tint: dock.accent
@@ -552,11 +577,11 @@ Window {
                     visible: dock.projects.length > 0
                     text: dock.projects.length === 1 ? Language.text("Projeyi aç · ") + dock.projects[0].name : Language.text("Projeler")
                     iconOnly: true
-                    symbol: "layouts"
                     iconSize: dock.px(20)
                     width: dock.buttonWidth; height: dock.buttonHeight
                     magnify: tray.growth(projectButton)
                     background: Plate { button: projectButton }
+                    ReadingIcon { anchors.centerIn: parent; width: dock.px(20); scale: projectButton.magnify > 0 ? projectButton.magnify : 1; spot: "projects"; name: "layouts" }
                     Behavior on magnify { enabled: dock.magnifies; NumberAnimation { duration: 110; easing.type: Easing.OutCubic } }
                     enabled: !prizmaLayouts.busy || projectChoices.visible
                     opacity: 1
@@ -647,7 +672,7 @@ Window {
                             NumberAnimation { target: dockEntry; property: "hop"; to: 0; duration: 230; easing.type: Easing.InQuad }
                         }
                         text: dock.entryName(modelData) + (unread > 0 ? " · " + Language.text("%1 bildirim").arg(unread) : "")
-                        glyph: dock.ownIcon(dock.entryApp(modelData).icon)
+                        glyph: dock.chosenIcon(dock.entryApp(modelData))
                         // Neighbours step aside to show where the item will land.
                         transform: Translate {
                             y: -dockEntry.hop
@@ -840,12 +865,19 @@ Window {
         }
         Reading {
             objectName: "dockWeather"
+            spot: "weather"
             visible: dock.showsWeather
             tip: [dock.weather.city, dock.weather.condition].filter(Boolean).join(" · ")
             onClicked: dock.island.toggle("overview", true)
             contentItem: Row {
                 spacing: dock.px(7)
-                SymbolIcon { anchors.verticalCenter: parent.verticalCenter; width: dock.px(17); height: dock.px(17); name: "weather"; ink: "#ffd39a" }
+                Item {
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: dock.px(20); height: width
+                    readonly property bool own: Object.keys(dock.island.iconChoices?.weather ?? {}).length > 0 || dock.island.dockIconStyle === "line"
+                    WeatherArt { anchors.fill: parent; visible: !parent.own; condition: dock.weather.condition ?? ""; night: dock.island.clock.getHours() < 7 || dock.island.clock.getHours() >= 20 }
+                    ReadingIcon { anchors.centerIn: parent; visible: parent.own; spot: "weather"; name: "weather"; ink: "#ffd39a" }
+                }
                 ReadingText { anchors.verticalCenter: parent.verticalCenter; font.pixelSize: dock.type(14); text: Math.round(dock.weather.temperature ?? 0) + "°" }
                 ReadingText {
                     anchors.verticalCenter: parent.verticalCenter
@@ -880,7 +912,7 @@ Window {
                     fillMode: Image.PreserveAspectFit
                     visible: status === Image.Ready
                 }
-                IconBadge { anchors.fill: parent; visible: !musicCover.visible; symbol: "disc"; tone: dock.glowTone }
+                CoverStandIn { anchors.fill: parent; visible: !musicCover.visible; media: music.media }
                 Rectangle {
                     anchors.fill: parent
                     radius: dock.px(6)
@@ -914,27 +946,30 @@ Window {
         }
         Reading {
             objectName: "dockDownloads"
+            spot: "downloads"
             visible: !dock.hiddenParts.includes("downloads") && !dock.inPresentation && !!dock.island.downloads
             tip: Language.text("İndirilenler")
             onClicked: dock.island.toggle("downloads", true)
             contentItem: Item {
-                implicitWidth: dock.px(16)
-                SymbolIcon { anchors.centerIn: parent; width: dock.px(17); height: width; name: "download"; ink: "#e9e7ec" }
+                implicitWidth: dock.px(20)
+                ReadingIcon { anchors.centerIn: parent; spot: "downloads"; name: "download" }
             }
         }
         Reading {
             objectName: "dockNotes"
+            spot: "notes"
             visible: !dock.hiddenParts.includes("notes") && !dock.inPresentation && !!dock.island.notes
             tip: Language.text("Notlar")
             onClicked: dock.island.openNotes()
             contentItem: Item {
-                implicitWidth: dock.px(16)
-                SymbolIcon { anchors.centerIn: parent; width: dock.px(16); height: width; name: "note"; ink: "#e9e7ec" }
+                implicitWidth: dock.px(20)
+                ReadingIcon { anchors.centerIn: parent; spot: "notes"; name: "note" }
             }
         }
         Reading {
             id: sound
             objectName: "dockSound"
+            spot: "sound"
             readonly property var session: dock.island.session
             visible: dock.showsSystem && session.audioReady === true
             tip: Language.text("Ses") + " " + (session.muted ? Language.text("Kapalı").toLowerCase() : session.volume + "%")
@@ -944,27 +979,33 @@ Window {
                 onWheel: event => sound.session.setVolume(Math.max(0, Math.min(100, sound.session.volume + (event.angleDelta.y > 0 ? 4 : -4))))
             }
             contentItem: Item {
-                implicitWidth: dock.px(16)
-                SymbolIcon {
+                implicitWidth: dock.px(20)
+                ReadingIcon {
                     anchors.centerIn: parent
-                    width: dock.px(16); height: width
+                    spot: "sound"
                     name: sound.session.muted ? "muted" : "volume"
-                    ink: sound.session.muted ? "#ff9d8f" : "#e9e7ec"
+                    alert: sound.session.muted ? "#ff453a" : "transparent"
                 }
             }
         }
         Reading {
             objectName: "dockBattery"
+            spot: "battery"
             visible: dock.showsSystem && dock.island.batteryPercent >= 0
             tip: Language.text("Pil") + " " + dock.island.batteryPercent + "%"
             onClicked: dock.island.toggle("battery", true)
             contentItem: Row {
                 spacing: dock.px(5)
-                SymbolIcon {
+                Item {
                     anchors.verticalCenter: parent.verticalCenter
-                    width: dock.px(17); height: width
-                    name: dock.island.charging ? "charging" : "battery"
-                    ink: dock.island.charging ? "#a5edc5" : dock.island.batteryPercent <= 20 ? "#ff9d8f" : "#e9e7ec"
+                    width: dock.px(20); height: width
+                    ReadingIcon {
+                        anchors.centerIn: parent
+                        spot: "battery"
+                        name: dock.island.charging ? "charging" : "battery"
+                        ink: dock.island.charging ? "#a5edc5" : "#e9e7ec"
+                        alert: !dock.island.charging && dock.island.batteryPercent <= 20 ? "#ff453a" : "transparent"
+                    }
                 }
                 ReadingText { anchors.verticalCenter: parent.verticalCenter; text: dock.island.batteryPercent + "%" }
             }
@@ -1088,7 +1129,7 @@ Window {
                             anchors.centerIn: parent
                             width: 20; height: 20
                             sourceSize: Qt.size(48, 48)
-                            readonly property string icon: dock.entryApp(overflowEntry.entry).icon ?? ""
+                            readonly property string icon: dock.chosenIcon(dock.entryApp(overflowEntry.entry))
                             source: icon ? "image://desktop-icons/app/" + icon : ""
                         }
                         SymbolIcon {
@@ -1384,6 +1425,15 @@ Window {
             visible: projectMenu.appId !== ""
             text: projectMenu.pinned ? Language.text("Dock’tan kaldır") : Language.text("Dock’a sabitle")
             onTriggered: desktop.setLauncherPinned(projectMenu.appId, !projectMenu.pinned)
+        }
+        EntryAction {
+            objectName: "dockIconAction"
+            visible: projectMenu.appId !== ""
+            text: Language.text("İkonu değiştir")
+            onTriggered: {
+                const app = desktop.windowApp(projectMenu.appId, "")
+                dock.island.openIcons("app:" + dock.plainId(projectMenu.appId), app.name ?? "", app.icon ?? "")
+            }
         }
         Instantiator {
             model: projectMenu.windowIds.length > 0 ? Array.from(desktop.panelOutputs ?? []).filter(name => name !== projectMenu.windowOutput) : []

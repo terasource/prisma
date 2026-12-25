@@ -7,6 +7,7 @@
 #include <QNetworkRequest>
 #include <QPainter>
 #include <QPainterPath>
+#include <QTimer>
 
 #include <algorithm>
 #include <array>
@@ -33,8 +34,7 @@ void CoverArt::setSource(const QUrl &source)
     m_source = source;
     Q_EMIT sourceChanged();
     if (source.isLocalFile()) {
-        QFile file(source.toLocalFile());
-        use(file.open(QIODevice::ReadOnly) ? smallImage(&file) : QImage());
+        readFile(5);
         return;
     }
     use({});
@@ -57,6 +57,20 @@ void CoverArt::setSource(const QUrl &source)
         buffer.open(QIODevice::ReadOnly);
         use(smallImage(&buffer));
     });
+}
+
+void CoverArt::readFile(int tries)
+{
+    QFile file(m_source.toLocalFile());
+    const auto image = file.open(QIODevice::ReadOnly) ? smallImage(&file) : QImage();
+    use(image);
+    // A browser announces the picture before it has written it.
+    if (image.isNull() && tries > 1) {
+        QTimer::singleShot(500, this, [this, tries, source = m_source] {
+            if (source == m_source)
+                readFile(tries - 1);
+        });
+    }
 }
 
 void CoverArt::use(const QImage &image)

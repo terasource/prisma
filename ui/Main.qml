@@ -1,8 +1,10 @@
 import QtQuick
 import "Language.js" as Language
 import "WorkspaceRules.js" as WorkspaceRules
+import "Tones.js" as Tones
 import QtCore
 import QtQuick.Controls
+import QtQuick.Dialogs
 import QtQuick.Layouts
 
 Window {
@@ -21,7 +23,7 @@ Window {
         "softwareRendering", "rememberTab", "clearedHistoryAt", "notchMode", "notchOnAllOutputs", "coverGlow", "dockGrouping", "dockMagnify", "dockStatus", "dockSize", "dockHiddenParts", "dockLimitSource", "dockBadges", "systemWarnings", "dockAutoHide", "dockMinimize", "recordSound", "recordMicrophone", "recordOutput",
         "reserveTop", "focusQuietEnabled", "completionPopups", "focusApprovals", "focusCompletions", "focusBuildFailures",
         "focusObsStatus", "suggestOnSecondMonitor", "monitorSuggestionProfile", "adaptOnDisconnect", "dockProjectPins",
-        "activeProfile", "glassPreferences", "widgetRevision", "savedThemes", "lookBefore", "chosenProject", "tourSeen"]
+        "activeProfile", "glassPreferences", "widgetRevision", "savedThemes", "lookBefore", "chosenProject", "tourSeen", "dockIconStyle", "tabIconStyle", "iconChoices"]
     readonly property var followedKeys: ["timerMinutes", "pausedSeconds", "timerDeadline", "timerFinishedUntil",
         "focusProjectName", "focusSessionStarted"]
     property var links: []
@@ -84,6 +86,9 @@ Window {
         property double clearedHistoryAt: 0
         property string chosenProject: ""
         property bool tourSeen: false
+        property string dockIconStyle: "tile"
+        property string tabIconStyle: "line"
+        property var iconChoices: ({})
     }
     Settings {
         id: dockPreferences
@@ -94,6 +99,55 @@ Window {
     property alias language: preferences.language
     property alias chosenProject: preferences.chosenProject
     property alias tourSeen: preferences.tourSeen
+    property alias dockIconStyle: preferences.dockIconStyle
+    property alias tabIconStyle: preferences.tabIconStyle
+    // What the user changed about single icons: { place: { style, tone, symbol, picture } }.
+    property alias iconChoices: preferences.iconChoices
+    readonly property var dockIcons: [
+        { spot: "downloads", name: Language.text("İndirilenler"), symbol: "download" }, { spot: "notes", name: Language.text("Notlar"), symbol: "note" },
+        { spot: "sound", name: Language.text("Ses"), symbol: "volume" }, { spot: "battery", name: Language.text("Pil"), symbol: "battery" },
+        { spot: "weather", name: Language.text("Hava durumu"), symbol: "weather" }, { spot: "search", name: Language.text("Başlat"), symbol: "search" },
+        { spot: "projects", name: Language.text("Projeler"), symbol: "layouts" }]
+    readonly property var tabIcons: [
+        { spot: "tab-activity", name: Language.text("Müzik"), symbol: "music" }, { spot: "tab-sites", name: Language.text("Siteler"), symbol: "globe" },
+        { spot: "tab-sessions", name: Language.text("Oturumlar ve bildirimler"), symbol: "bell" }, { spot: "tab-tools", name: Language.text("Dosya rafı"), symbol: "folder" },
+        { spot: "tab-clipboard", name: Language.text("Pano geçmişi"), symbol: "clipboard" }, { spot: "tab-overview", name: Language.text("Bugün"), symbol: "grid" },
+        { spot: "tab-controls", name: Language.text("Hızlı ayarlar"), symbol: "sliders" }, { spot: "tab-record", name: Language.text("Yakalama ve kısayollar"), symbol: "dots" },
+        { spot: "tab-phone", name: Language.text("Telefon"), symbol: "phone" }, { spot: "tab-call", name: Language.text("Görüşme"), symbol: "headphones" },
+        { spot: "tab-appearance", name: Language.text("Ayarlar"), symbol: "gear" }]
+    property string iconSpot: "downloads"
+    property string iconSpotName: ""
+    property string iconSpotIcon: ""
+    function plainAppId(id) { return String(id ?? "").toLowerCase().replace(/\.desktop$/, "") }
+    function setIcon(spot, choice) {
+        const changed = Object.assign({}, iconChoices)
+        const kept = {}
+        for (const key in choice ?? {}) if (choice[key] !== undefined) kept[key] = choice[key]
+        if (Object.keys(kept).length) changed[spot] = kept
+        else delete changed[spot]
+        iconChoices = changed
+    }
+    function openIcons(spot, name, icon) {
+        if (presentationMode) return
+        iconSpot = spot
+        iconSpotName = name ?? ""
+        iconSpotIcon = icon ?? ""
+        mode = "icons"
+    }
+    // The dialog outlives the page, which folds away when the pointer goes elsewhere.
+    function pickIcon(spot) { iconDialog.spot = spot; iconDialog.open() }
+    FileDialog {
+        id: iconDialog
+        property string spot: ""
+        title: Language.text("İkon için resim seç")
+        nameFilters: [Language.text("Görseller") + " (*.png *.svg *.jpg *.jpeg *.webp *.ico)"]
+        onAccepted: {
+            const kept = desktop.keepIcon(selectedFile)
+            if (kept) shell.setIcon(spot, { picture: kept })
+            else shell.flash("close", Language.text("Bu resim okunamadı"), -1, "#ffad9d", 4000)
+            shell.mode = "icons"
+        }
+    }
     Binding { target: Qt; property: "uiLanguage"; value: shell.language }
     property alias reducedMotion: preferences.reducedMotion
     readonly property bool safeMode: typeof prizmaSafeMode !== "undefined" && prizmaSafeMode
@@ -797,6 +851,15 @@ Window {
     // Accents are pale so text stays readable; light needs a purer version of the same hue.
     readonly property real glow: lightAppearance ? 0 : (glassPreferences.glowStrength ?? 60) / 60
     readonly property var cover: typeof prizmaCover === "undefined" ? null : prizmaCover
+    // Without a picture the page takes the colour of the site or program that plays.
+    readonly property var coverColors: {
+        const found = Array.from(cover?.colors ?? [])
+        if (found.length === 4) return found
+        const media = session.media ?? {}
+        const base = Qt.color(Tones.media(media.brand, media.app, media.title))
+        return [[0, 0.3], [0.04, 0.22], [0.96, 0.17], [0.92, 0.26]].map(shift =>
+            Qt.hsla((base.hslHue + shift[0]) % 1, Math.min(0.8, base.hslSaturation), shift[1], 1))
+    }
     readonly property bool coverLit: coverGlow && !presentationMode && mediaPlaying && !!cover?.ready
     Binding {
         target: shell.cover
@@ -821,7 +884,7 @@ Window {
         calendar: [360, 350], appearance: [438, 545], rules: [385, 274], profiles: [374, 314],
         sessions: [436, 330], widgets: [384, 283],
         sites: [436, 250], chat: [422, 395], studio: [440, 405], overview: [436, 392], day: [388, 440], mixer: [388, 420], battery: [388, 392], notes: [400, 440], record: [436, 268], downloads: [420, 452], tools: [436, 360], wallpapers: [422, 385],
-        metrics: [360, 400], project: [436, 440], translate: [436, 330], tour: [436, 330],
+        metrics: [360, 400], project: [436, 440], icons: [436, 520], translate: [436, 330], tour: [436, 330],
         // The list keeps room for at least four rows whatever stands above it.
         tokens: [400, 118 + (promptActivity ? 58 : 0)
             + (limits.length ? 40 + limits.filter(row => row.windows.length).length * 31 + (limits.some(row => row.unavailable) ? 20 : 0) : 0)
@@ -1307,6 +1370,7 @@ Window {
                 case "battery": return batteryPane
                 case "notes": return notesPane
                 case "project": return projectPane
+                case "icons": return iconsPane
                 case "translate": return translatePane
                 case "tour": return tourPane
                 case "record": return recordPane
@@ -1345,6 +1409,7 @@ Window {
         Component { id: downloadsPane; DownloadsPane { panel: shell } }
         Component { id: recordPane; RecordPane { panel: shell } }
         Component { id: notesPane; NotesPane { panel: shell } }
+        Component { id: iconsPane; IconsPane { panel: shell } }
         Component { id: projectPane; ProjectPane { panel: shell } }
         Component { id: translatePane; TranslatePane { panel: shell } }
         Component { id: tourPane; TourPane { panel: shell } }
