@@ -670,7 +670,7 @@ ColumnLayout {
                         visible: appearance.panel.dockStatus
                         spacing: 6
                         Repeater {
-                            model: [["clock", Language.text("Saat")], ["music", Language.text("Müzik")], ["system", Language.text("Ses ve pil")], ["downloads", Language.text("İndirilenler")], ["notes", Language.text("Notlar")],
+                            model: [["clock", Language.text("Saat")], ["music", Language.text("Müzik")], ["system", Language.text("Ses ve pil")], ["downloads", Language.text("İndirilenler")], ["notes", Language.text("Notlar")], ["memory", Language.text("Bellek")], ["quick", Language.text("Hızlı panel")],
                                 ["limits", Language.text("AI limitleri")], ["weather", Language.text("Hava durumu")]]
                             PanelButton {
                                 required property var modelData

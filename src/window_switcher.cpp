@@ -15,6 +15,7 @@
 
 namespace {
 const QString previous = QStringLiteral("panel/switcherBefore");
+const QString highlightBefore = QStringLiteral("panel/switcherHighlightBefore");
 
 QString shelf()
 {
@@ -54,6 +55,18 @@ WindowSwitcher::WindowSwitcher(bool live, QObject *parent) : QObject(parent), m_
     // A new version brings its own drawing.
     if (live && enabled() && chosen() != layoutName() && install(shelf() + layoutName()))
         choose();
+    if (live && enabled() && !QSettings().contains(highlightBefore)) {
+        keepWindowsVisible();
+        announce();
+    }
+}
+
+// KWin would fade every window but the chosen one, and a display without it would show the bare desktop.
+void WindowSwitcher::keepWindowsVisible()
+{
+    auto group = KSharedConfig::openConfig(QStringLiteral("kwinrc"), KConfig::NoGlobals)->group(QStringLiteral("TabBox"));
+    QSettings().setValue(highlightBefore, group.readEntry("HighlightWindows", true));
+    group.writeEntry("HighlightWindows", false);
 }
 
 bool WindowSwitcher::install(const QString &folder)
@@ -88,6 +101,7 @@ void WindowSwitcher::setEnabled(bool wanted)
     QSettings settings;
     if (wanted) {
         settings.setValue(previous, group.readEntry("LayoutName"));
+        keepWindowsVisible();
         choose();
         Q_EMIT enabledChanged();
         return;
@@ -97,7 +111,9 @@ void WindowSwitcher::setEnabled(bool wanted)
             group.deleteEntry("LayoutName");
         else
             group.writeEntry("LayoutName", before);
+        group.writeEntry("HighlightWindows", settings.value(highlightBefore, true).toBool());
         settings.remove(previous);
+        settings.remove(highlightBefore);
     }
     announce();
     Q_EMIT enabledChanged();

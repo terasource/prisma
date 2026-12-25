@@ -21,5 +21,6 @@ Q_SIGNALS:
 
 private:
     void choose();
+    void keepWindowsVisible();
     bool m_live;
 };

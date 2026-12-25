@@ -58,6 +58,18 @@ Item {
     Item {
         anchors.fill: parent
         visible: activity.present
+        PanelButton {
+            objectName: "coverBackdropToggle"
+            z: 2
+            anchors { right: parent.right; top: parent.top; topMargin: -8; rightMargin: -6 }
+            width: 28; height: 28
+            iconOnly: true
+            iconSize: 15
+            symbol: "appearance"
+            opacity: activity.panel.coverBackdrop ? 1 : 0.55
+            text: activity.panel.coverBackdrop ? Language.text("Kapak renklerini kapat") : Language.text("Kapak renklerini aç")
+            onClicked: activity.panel.coverBackdrop = !activity.panel.coverBackdrop
+        }
         Item {
             id: art
             x: 10; y: 6

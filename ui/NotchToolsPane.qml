@@ -260,7 +260,9 @@ ColumnLayout {
                 RowLayout {
                     anchors.fill: parent
                     anchors.margins: 8
-                    spacing: 8
+                    anchors.leftMargin: 18
+                    spacing: 16
+                    SymbolIcon { Layout.preferredWidth: 28; Layout.preferredHeight: 28; name: "download"; ink: shelfDrop.containsDrag ? "#32ade6" : "#8e8e93" }
                     ColumnLayout {
                         Layout.fillWidth: true
                         spacing: 5

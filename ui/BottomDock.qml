@@ -72,7 +72,7 @@ Window {
     readonly property bool inTheWay: hides && Array.from(prizmaLayouts.dockOutputs ?? []).includes(screen.name)
     property bool summoned: false
     readonly property bool occupied: resizing || pressing || dragFrom >= 0 || projectMenu.visible || projectChoices.visible
-        || overflow.visible || preview.visible
+        || overflow.visible || quick.visible || preview.visible
     readonly property bool tucked: inTheWay && !summoned && !occupied
     readonly property bool pointed: edge.hovered || fileOver.containsDrag
     onPointedChanged: { summoning.stop(); retreating.stop(); if (pointed) summoning.start(); else retreating.start() }
@@ -108,7 +108,9 @@ Window {
     readonly property bool showsLimits: limitRoom > 0 && spare >= systemRoom + limitRoom
     readonly property bool showsWeather: !hiddenParts.includes("weather") && weather.temperature !== undefined
         && spare >= systemRoom + limitRoom + 125
-    readonly property bool showsSong: !hiddenParts.includes("music") && spare >= systemRoom + limitRoom + (showsWeather ? 125 : 0) + 140
+    readonly property bool showsMemory: !hiddenParts.includes("memory") && !inPresentation && (island.memoryPercent ?? -1) >= 0
+        && spare >= systemRoom + limitRoom + (showsWeather ? 125 : 0) + 100
+    readonly property bool showsSong: !hiddenParts.includes("music") && spare >= systemRoom + limitRoom + (showsWeather ? 125 : 0) + (showsMemory ? 100 : 0) + 140
     readonly property int entrySlots: Math.max(0, Math.floor((width - 14 - 2 * sideRoom - tailWidth - buttonWidth - leadWidth - groupGap) / buttonStride))
     // Popup.Window was added in Qt 6.8. Older Qt keeps the dock usable by scrolling.
     readonly property bool floatingMenus: typeof overflow.popupType !== "undefined"
@@ -133,7 +135,7 @@ Window {
     property double menuClosedAt: 0
     // The press that closes a menu must not also activate the icon beneath it.
     function dismissingMenu() {
-        return projectMenu.visible || overflow.visible || Date.now() - menuClosedAt < 100
+        return projectMenu.visible || overflow.visible || quick.visible || Date.now() - menuClosedAt < 100
     }
     property int dragFrom: -1
     property int dragTo: -1
@@ -514,7 +516,7 @@ Window {
         HoverHandler { id: trayHover }
         // Where the pointer is along the row, for icons to grow around it.
         readonly property bool waving: dock.magnifies && trayHover.hovered && dock.dragFrom < 0
-            && !projectMenu.visible && !overflow.visible && !projectChoices.visible
+            && !projectMenu.visible && !overflow.visible && !projectChoices.visible && !quick.visible
         function growth(item) {
             if (!dock.magnifies) return 1
             if (!waving || dock.resizing) return 1
@@ -864,6 +866,24 @@ Window {
             }
         }
         Reading {
+            objectName: "dockMemory"
+            spot: "memory"
+            visible: dock.showsMemory
+            tip: Language.text("Bellek") + " " + dock.island.memoryPercent + "%"
+            onClicked: dock.island.showMetrics("dock")
+            contentItem: Row {
+                spacing: dock.px(6)
+                Item { anchors.verticalCenter: parent.verticalCenter; width: dock.px(20); height: width; ReadingIcon { anchors.centerIn: parent; spot: "memory"; name: "memory" } }
+                ReadingText { anchors.verticalCenter: parent.verticalCenter; text: dock.island.memoryPercent + "%" }
+                Rectangle {
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: dock.px(24); height: dock.px(5); radius: height / 2
+                    color: "#333336"
+                    Rectangle { width: Math.max(height, parent.width * dock.island.memoryPercent / 100); height: parent.height; radius: height / 2; color: dock.island.memoryPercent > 90 ? "#ff453a" : "#ff9f0a" }
+                }
+            }
+        }
+        Reading {
             objectName: "dockWeather"
             spot: "weather"
             visible: dock.showsWeather
@@ -1011,6 +1031,25 @@ Window {
             }
         }
         Reading {
+            id: quickButton
+            objectName: "dockQuick"
+            spot: "quick"
+            visible: !dock.hiddenParts.includes("quick") && !dock.inPresentation
+            tip: quick.visible ? "" : Language.text("Hızlı panel ve arka plandaki uygulamalar")
+            property bool dismissal: false
+            onPressed: dismissal = dock.dismissingMenu()
+            onClicked: {
+                const ignored = dismissal
+                dismissal = false
+                if (quick.visible) quick.close()
+                else if (!ignored) quick.open()
+            }
+            contentItem: Item {
+                implicitWidth: dock.px(20)
+                ReadingIcon { anchors.centerIn: parent; spot: "quick"; name: "sliders" }
+            }
+        }
+        Reading {
             id: clockButton
             objectName: "dockClock"
             visible: !dock.hiddenParts.includes("clock")
@@ -1038,6 +1077,24 @@ Window {
                 }
             }
         }
+    }
+
+    Popup {
+        id: quick
+        objectName: "dockQuickPopup"
+        parent: quickButton
+        Component.onCompleted: if (dock.floatingMenus) quick.popupType = Popup.Window
+        x: (quickButton.width - width) / 2
+        y: -height - 10
+        width: 306
+        height: quickCard.implicitHeight
+        padding: 0
+        focus: true
+        closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
+        onAboutToShow: { quickCard.tray?.refresh(); dock.island.session.refreshDevices?.() }
+        onClosed: dock.menuClosedAt = Date.now()
+        background: Item { function popupPlace() { return quick.parent.mapToItem(null, (quick.parent.width - quick.width) / 2, -quick.height - 10) } }
+        contentItem: QuickCard { id: quickCard; panel: dock.island; onFinished: quick.close() }
     }
 
     Popup {
@@ -1455,10 +1512,11 @@ Window {
             onTriggered: dock.closeEntry(projectMenu.windowIds)
         }
     }
-    onInPresentationChanged: if (inPresentation) projectMenu.close()
+    onInPresentationChanged: if (inPresentation) { projectMenu.close(); quick.close() }
     onOverflowingChanged: if (!overflowing) overflow.close()
     onFullscreenHiddenChanged: if (fullscreenHidden) {
         overflow.close()
+        quick.close()
         projectMenu.close()
     }
     Timer {

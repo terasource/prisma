@@ -171,7 +171,7 @@ PanelWidgetSurface {
     // The music page lets the cover colour the whole island.
     Loader {
         anchors.fill: parent
-        active: island.expanded && island.panel.mode === "activity" && island.panel.session.media?.available === true
+        active: island.expanded && island.panel.mode === "activity" && island.panel.coverBackdrop && island.panel.session.media?.available === true
         opacity: active ? 1 : 0
         sourceComponent: CoverBackdrop {
             colors: island.panel.coverColors

@@ -2,6 +2,7 @@
 #include "project_tools.h"
 #include "translator.h"
 #include "icon_packs.h"
+#include "tray_items.h"
 #include <KTar>
 #include "window_switcher.h"
 #include <KConfigGroup>
@@ -168,6 +169,11 @@ int main(int argc, char *argv[])
         check(layout() == WindowSwitcher::layoutName() && !QFile::exists(shelf + "prizma"), "a new drawing gets a new name");
         switcher.setEnabled(false);
         check(layout() == "compact", "the earlier switcher comes back");
+        const auto highlight = [] { return KSharedConfig::openConfig("kwinrc", KConfig::NoGlobals)->group("TabBox").readEntry("HighlightWindows", true); };
+        check(highlight(), "and so does the highlighting of windows");
+        switcher.setEnabled(true);
+        check(!highlight(), "other windows stay visible while choosing");
+        switcher.setEnabled(false);
         QStandardPaths::setTestModeEnabled(false);
     }
     {
@@ -192,6 +198,8 @@ int main(int argc, char *argv[])
         check(QDir(own).entryList(QDir::Dirs | QDir::Hidden | QDir::NoDotAndDotDot).size() == 2, "nothing is left behind");
         check(!IconPacks::safeLink("a", "b/../../c") && !IconPacks::safeLink("a", "../../c") && IconPacks::safeLink("a/b", "../../c"), "links stay inside");
     }
+    check(TrayItems::programName("Notion_status_icon_1", "") == u"Notion" && TrayItems::programName("spotify-client", "spotify") == u"spotify"
+          && TrayItems::programName("ghelper", "CPU: 70°C GPU: 65°C and much more") == u"ghelper", "a waiting program is named");
     check(ProjectTools::parseStatus("## main...origin/main [ahead 1]\n M a\n?? b\n") == QVariantMap{{"branch", "main"}, {"changes", 2}}, "git status");
     check(ProjectTools::parseStatus("## No commits yet on ilk\n") == QVariantMap{{"branch", "ilk"}, {"changes", 0}}, "a repository without commits");
     check(ProjectTools::parseStatus("").isEmpty(), "a folder without git");

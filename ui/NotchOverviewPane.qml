@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import "Language.js" as Language
+import "Reminders.js" as Reminders
 import QtQuick.Controls
 import QtQuick.Layouts
 
@@ -215,6 +216,59 @@ ColumnLayout {
         Layout.fillWidth: true
         Layout.preferredHeight: implicitHeight
         onCityWanted: citySearch.forceActiveFocus()
+    }
+    PanelCard {
+        id: playing
+        objectName: "overviewMedia"
+        readonly property var media: page.panel.session.media ?? ({})
+        visible: !page.isPresentation && media.available === true && !!media.title
+        Layout.fillWidth: true
+        Layout.preferredHeight: 66
+        radius: 18
+        hovered: openMusicPage.containsMouse
+        MouseArea { id: openMusicPage; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: page.panel.toggle("activity", true) }
+        Item {
+            id: art
+            x: 9; anchors.verticalCenter: parent.verticalCenter
+            width: 48; height: 48
+            Image { id: cover; anchors.fill: parent; source: page.panel.cover?.image?.toString() || (playing.media.artwork ?? ""); sourceSize: Qt.size(144, 144); fillMode: Image.PreserveAspectCrop; visible: status === Image.Ready }
+            CoverStandIn { anchors.fill: parent; visible: !cover.visible; media: playing.media }
+        }
+        Column {
+            anchors { left: art.right; leftMargin: 12; right: buttons.left; rightMargin: 8; verticalCenter: parent.verticalCenter }
+            spacing: 2
+            Text { width: parent.width; text: playing.media.title ?? ""; textFormat: Text.PlainText; elide: Text.ElideRight; color: page.panel.ink; font { family: page.panel.typeface; pixelSize: 13; weight: Font.DemiBold } }
+            Text { width: parent.width; text: playing.media.artist || page.panel.mediaSource; textFormat: Text.PlainText; elide: Text.ElideRight; color: "#a5a5aa"; font { family: page.panel.typeface; pixelSize: 11 } }
+        }
+        Row {
+            id: buttons
+            anchors { right: parent.right; rightMargin: 9; verticalCenter: parent.verticalCenter }
+            component Key: PanelButton { width: 32; height: 32; iconOnly: true; iconSize: 17; tipEnabled: false }
+            Key { text: Language.text("Önceki parça"); symbol: "rewind"; enabled: playing.media.previous === true; onClicked: page.panel.session.mediaCommand("Previous") }
+            Key { objectName: "overviewPlay"; text: playing.media.playing ? Language.text("Duraklat") : Language.text("Oynat"); symbol: playing.media.playing ? "pause-filled" : "play-filled"; iconSize: 20; onClicked: page.panel.session.mediaCommand("PlayPause") }
+            Key { text: Language.text("Sonraki parça"); symbol: "fast-forward"; enabled: playing.media.next === true; onClicked: page.panel.session.mediaCommand("Next") }
+        }
+    }
+    PanelTextField {
+        id: quickAdd
+        objectName: "overviewQuickAdd"
+        visible: !page.isPresentation && !!page.planner
+        Layout.fillWidth: true
+        Layout.preferredHeight: 36
+        maximumLength: 240
+        placeholderText: Language.text("Bugüne ekle: “15:00 dişçi” ya da yapılacak bir şey")
+        Accessible.name: placeholderText
+        onAccepted: {
+            const words = text.trim()
+            if (!words) return
+            const reminder = Reminders.parse(words, Date.now())
+            if (reminder ? !page.planner.addReminder(reminder.at, reminder.text) : !page.planner.addTask(words)) {
+                page.panel.report(Language.text("Kaydedilemedi."))
+                return
+            }
+            clear()
+            page.panel.flash(reminder ? "timer" : "check", reminder ? page.panel.momentText(reminder.at) + " · " + reminder.text : Language.text("Görev eklendi"), -1, "#a5edc5", 2200)
+        }
     }
     SummaryCard {
         objectName: "overviewNextEvent"
@@ -472,15 +526,6 @@ ColumnLayout {
                 first ? first.name || desktop.windowApp?.("", first.app)?.name || first.app : ""].filter(Boolean).join(" · ")
             symbol: "timer"
             onClicked: page.panel.toggle("day", true)
-        }
-        SummaryCard {
-            Layout.fillWidth: true
-            title: page.panel.session.media?.title || Language.text("Medya")
-            detail: page.panel.session.media?.artist || Language.text("Oynatıcı denetimleri")
-            brand: page.panel.session.media?.brand ?? ""
-            app: page.panel.session.media?.app ?? ""
-            symbol: "play"
-            onClicked: page.panel.toggle("activity", true)
         }
         SummaryCard {
             Layout.fillWidth: true

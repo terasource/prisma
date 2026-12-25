@@ -221,6 +221,20 @@ ColumnLayout {
             }
             ColumnLayout {
                 visible: page.tab === 3; Layout.fillWidth: true
+                ColumnLayout {
+                    objectName: "phoneIntro"
+                    visible: page.phoneOnly && (page.studio?.phones ?? []).length === 0
+                    Layout.fillWidth: true
+                    Layout.topMargin: 6
+                    Layout.bottomMargin: 10
+                    spacing: 7
+                    IconBadge { Layout.preferredWidth: 46; Layout.preferredHeight: 46; symbol: "phone" }
+                    LabelText { text: Language.text("Telefonun bu bilgisayarın kumandası"); font.pixelSize: 17; font.weight: Font.Bold }
+                    LabelText {
+                        color: "#a5a5aa"
+                        text: Language.text("Dokunmatik yüzey, müzik, sunum ve uygulama kısayolları telefonundan çalışır; dosyalar iki yöne de gider. Telefona ücretsiz KDE Connect’i kur, aynı Wi-Fi’ye bağlan ve aşağıdan eşleştir.")
+                    }
+                }
                 LabelText { visible: text !== ""; text: page.studio?.phoneState ?? "" }
                 Repeater {
                     model: page.studio?.phones ?? []

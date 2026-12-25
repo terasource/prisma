@@ -346,3 +346,11 @@ Temiz derlemede 11 CTest, 28 JavaScript, 43 Qt arayüz ve 6 Python testi (88 top
 - **Ayarlar** soldan listelidir. **Arama** menüsü sade başlıklı, altta hesap satırı var. **Bugün** karşılamayla başlar.
 - **Bildirimler** uygulamaya göre toplanır (`+N` açar); son bakıştan sonra gelenlerde beyaz nokta.
 - **Duvar kâğıtları** konulara ayrıldı; kaynak wallhaven.cc (yalnız herkese uygun görseller) ve NASA. Konu ya da arama seçilmeden istek gitmez.
+
+## Hızlı panel, bellek, Alt+Tab iki ekranda: 25 Aralık
+
+- **Hızlı panel** (alt barda saatin solundaki ikon): Wi-Fi, Bluetooth, parlaklık, ses, pil ve tasarruf, mikrofon, alan yakalama, gece ışığı, ses çıkışı, kilit ve arka planda bekleyen uygulamalar (`QuickCard`, `TrayItems`; StatusNotifierItem). Sol tık uygulamayı açar; uygulamaların kendi sağ tık menüleri gösterilmez.
+- **Alt+Tab:** KWin’in “pencereyi vurgula” ayarı bizim görünüm açıkken kapatılır; yoksa seçilen pencerenin olmadığı ekranda masaüstü görünürdü. Görünüm kapatılınca eski değeri döner.
+- **Alt barda bellek** yüzdesi ve çubuğu; tıklayınca yenilenen Sistem sayfası, en çok bellek kullananlarla.
+- **Bugün** sayfasında müzik denetimleri ve tek satırda görev ya da saatli hatırlatma ekleme.
+- **Müzik** sayfasında kapak renklerini açıp kapatan düğme; **Telefon** sayfasında tanıtım metni.

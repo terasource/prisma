@@ -868,6 +868,21 @@ const english = {
     "İyi akşamlar": "Good evening",
     "Duvar kâğıtlarına erişilemedi.": "Wallpapers could not be reached.",
     "Sonuç yok.": "No results.",
+    "Pilde": "On battery",
+    "Çıkış": "Output",
+    "Kilitle": "Lock",
+    "Arka planda": "In the background",
+    "Hızlı panel ve arka plandaki uygulamalar": "Quick panel and background apps",
+    "Hızlı panel": "Quick panel",
+    "Ekran kartı": "Graphics",
+    "Takas": "Swap",
+    "En çok bellek kullananlar": "Using the most memory",
+    "Kapak renklerini kapat": "Turn cover colours off",
+    "Kapak renklerini aç": "Turn cover colours on",
+    "Telefonun bu bilgisayarın kumandası": "Your phone, a remote for this computer",
+    "Dokunmatik yüzey, müzik, sunum ve uygulama kısayolları telefonundan çalışır; dosyalar iki yöne de gider. Telefona ücretsiz KDE Connect’i kur, aynı Wi-Fi’ye bağlan ve aşağıdan eşleştir.": "A touchpad, music, slides and app shortcuts from your phone, and files both ways. Install the free KDE Connect app, join the same Wi-Fi and pair below.",
+    "Bugüne ekle: “15:00 dişçi” ya da yapılacak bir şey": "Add to today: “15:00 dentist” or a thing to do",
+    "Görev eklendi": "Task added",
     "Dil": "Language"
 }
 

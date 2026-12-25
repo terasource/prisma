@@ -52,6 +52,7 @@ const names = {
     charging: ["preferences-system-power-management", "preferences-system-power", "gnome-power-manager", "battery"],
     weather: ["indicator-weather", "weather", "org.gnome.Weather", "weather-clear"],
     search: ["start-here", "start-here-kde", "distributor-logo", "system-search"],
+    memory: ["ksysguard", "utilities-system-monitor", "org.kde.plasma-systemmonitor", "gnome-system-monitor"],
     layouts: ["preferences-system-windows", "folder-development", "applications-development", "kdevelop"]
 }
 function known(symbol) { return (names[symbol] ?? []).concat([symbol]) }

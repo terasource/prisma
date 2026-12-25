@@ -7,7 +7,7 @@ import unittest
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ.setdefault("QT_QUICK_BACKEND", "software")
 
-from PySide6.QtCore import QDateTime, QObject, QPoint, QPointF, Property, Qt, QTimer, QUrl, Signal, Slot
+from PySide6.QtCore import QDateTime, QMetaObject, QObject, QPoint, QPointF, Property, Qt, QTimer, QUrl, Signal, Slot
 from PySide6.QtGui import QAccessible, QColor, QGuiApplication, QPixmap
 from PySide6.QtQml import QJSEngine, QQmlApplicationEngine, QQmlComponent
 from PySide6.QtQuick import QQuickImageProvider
@@ -2374,6 +2374,70 @@ class PanelTest(unittest.TestCase):
         self.window.openIcons("app:gimp", "GIMP", "gimp")
         self.assertEqual(self.find_item("iconName").property("text"), "GIMP")
         self.assertFalse(self.find_item("iconSymbols").isVisible(), "programs only take pictures")
+
+    def test_quick_card_above_the_dock(self):
+        class Tray(QObject):
+            itemsChanged = Signal()
+            calls = []
+            items = Property("QVariantList", lambda self: [{"id": f":1.{i}/StatusNotifierItem", "name": name, "icon": "firefox", "picture": ""}
+                                                           for i, name in enumerate(("Discord", "Notion", "Steam", "Spotify"))], notify=itemsChanged)
+
+            @Slot()
+            def refresh(self):
+                self.calls.append("refresh")
+
+            @Slot(str)
+            def activate(self, identifier):
+                self.calls.append(identifier)
+        tray = Tray()
+        self.engine.rootContext().setContextProperty("prizmaTray", tray)
+        component = QQmlComponent(self.engine, QUrl.fromLocalFile(str(Path(__file__).resolve().parents[1] / "ui/BottomDock.qml")))
+        dock = component.createWithInitialProperties({"island": self.window})
+        dock.show()
+        QTest.qWait(150)
+        button = dock.findChild(QObject, "dockQuick")
+        self.assertTrue(button.isVisible())
+        QMetaObject.invokeMethod(button, "click")
+        QTest.qWait(300)
+        popup = dock.findChild(QObject, "dockQuickPopup")
+        self.assertTrue(popup.property("visible"))
+        self.assertEqual(tray.calls, ["refresh"])
+        card = popup.property("contentItem")
+        if folder := os.environ.get("PRIZMA_UI_CAPTURES"):
+            card.window().grabWindow().save(f"{folder}/quick.png")
+        waiting = [card]
+        while waiting and waiting[0].objectName() != "quickProgram1":
+            waiting.extend(waiting.pop(0).childItems())
+        self.assertTrue(waiting, "the background programs are shown")
+        QMetaObject.invokeMethod(waiting[0], "click")
+        self.assertEqual(tray.calls[-1], ":1.1/StatusNotifierItem")
+        QTest.qWait(200)
+        self.assertFalse(popup.property("visible"))
+        dock.close()
+        dock.deleteLater()
+
+    def test_today_takes_a_task_in_one_line(self):
+        class Planner(PlannerBoundary):
+            added = []
+
+            @Slot(str, result=bool)
+            def addTask(self, title):
+                self.added.append(title)
+                return True
+        planner = Planner()
+        self.engine.rootContext().setContextProperty("prizmaPlanner", planner)
+        self.window.setProperty("mode", "overview")
+        QTest.qWait(450)
+        if folder := os.environ.get("PRIZMA_UI_CAPTURES"):
+            self.window.grabWindow().save(f"{folder}/today.png")
+        field = self.find_item("overviewQuickAdd")
+        for words in ("çöpü at", "20 dk sonra çay"):
+            field.setProperty("text", words)
+            field.forceActiveFocus()
+            QTest.keyClick(self.window, Qt.Key_Return)
+        self.assertEqual(planner.added, ["çöpü at"])
+        self.assertEqual(planner.rows[0]["title"], "çay")
+        self.assertTrue(self.find_item("overviewMedia").isVisible())
 
     def test_notices_of_one_program_share_a_row(self):
         now = QDateTime.currentMSecsSinceEpoch()
