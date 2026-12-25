@@ -1231,6 +1231,15 @@ Window {
         }
     }
 
+    // Letters typed over the start card, until the search field takes them.
+    property string typedAhead: ""
+    function searchFor(letters) {
+        if (mode !== "search") toggle("search")
+        if (mode !== "search") return
+        openedByPush = false // The page has to take the keyboard, also when a push on the edge had opened it.
+        typedAhead += letters
+    }
+
     function launch(appId) {
         if (desktop.launch(appId)) {
             mode = ""
@@ -1539,6 +1548,7 @@ Window {
     }
 
     onModeChanged: {
+        if (mode !== "search") typedAhead = ""
         if (rememberTab && ["activity","overview","sites","sessions","tools","calendar","controls","studio","chat","wallpapers"].includes(mode)) preferences.lastTab = mode
         if (paneSizes[mode]) {
             // A second click can reopen the same page while its exit animation is running.

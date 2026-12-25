@@ -46,7 +46,17 @@ ColumnLayout {
     property int editingSite: -1
     spacing: 9
 
-    Component.onCompleted: library?.refreshRecentFiles()
+    Component.onCompleted: { library?.refreshRecentFiles(); takeTyped() }
+    readonly property string typedAhead: panel?.typedAhead ?? ""
+    onTypedAheadChanged: Qt.callLater(takeTyped)
+    function takeTyped() {
+        const letters = panel?.typedAhead ?? ""
+        if (!letters) return
+        panel.typedAhead = ""
+        query.insert(query.length, letters)
+        query.cursorPosition = query.length
+        query.forceActiveFocus()
+    }
 
     Component.onDestruction: { library?.cancelVoiceSearch?.(); files?.search("") }
     Connections {

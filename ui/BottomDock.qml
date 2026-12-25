@@ -1406,12 +1406,31 @@ Window {
         padding: 0
         focus: true
         closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
-        onAboutToShow: { quickCard.begin(); dock.island.session.refreshDevices?.() }
-        onClosed: { dock.menuClosedAt = Date.now(); quickCard.rest() }
+        property bool handing: false
+        onAboutToShow: { handing = false; quickCard.begin(); dock.island.session.refreshDevices?.() }
+        onClosed: { handover.stop(); dock.menuClosedAt = Date.now(); quickCard.rest() }
         enter: Transition { NumberAnimation { target: quickCard; property: "reveal"; from: 0; to: 1; duration: dock.island.motionDisabled ? 0 : Look.time(380); easing.type: Easing.OutCubic } }
         exit: Transition { NumberAnimation { target: quickCard; property: "reveal"; to: 0; duration: dock.island.motionDisabled ? 0 : Look.time(150); easing.type: Easing.InCubic } }
         background: Item { function popupPlace() { return quick.parent.mapToItem(null, 0, -quick.height - 14) } }
         contentItem: Item {
+            focus: true
+            // Typing over the card searches. A space counts only inside a word.
+            Keys.onPressed: event => {
+                if (event.modifiers & (Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier) && !(event.modifiers & Qt.GroupSwitchModifier)
+                        || !/^[^\x00-\x1f\x7f]+$/.test(event.text) || !quick.handing && !event.text.trim())
+                    return
+                event.accepted = true
+                quick.handing = true
+                dock.island.searchFor(event.text)
+                handover.start()
+            }
+            // The card keeps catching letters until the search has the keyboard, so a fast word stays whole.
+            Timer { id: handover; interval: 400; onTriggered: quick.close() }
+            Connections {
+                target: dock.island
+                enabled: quick.handing
+                function onActiveChanged() { if (dock.island.active) quick.close() }
+            }
             MouseArea { anchors.fill: parent; onClicked: quick.close() }
             QuickCard {
                 id: quickCard
