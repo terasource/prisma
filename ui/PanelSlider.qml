@@ -10,6 +10,8 @@ Slider {
     // For a position that moves by itself: it holds still while dragged, and only the final place is reported.
     // Without live updates `moved` arrives before the value does, so it cannot be used for this.
     property real follows: -1
+    // A hairline whose handle appears only under the pointer.
+    property bool slim: false
     signal chosen(real target)
     property real picked: -1
     Binding on value { when: slider.follows >= 0 && !slider.pressed; value: slider.follows; restoreMode: Binding.RestoreNone }
@@ -27,7 +29,8 @@ Slider {
         x: slider.leftPadding
         y: slider.topPadding + (slider.availableHeight - height) / 2
         width: slider.availableWidth
-        height: 4
+        height: slider.slim ? (slider.hovered || slider.pressed ? 4 : 2.5) : 4
+        shines: !slider.slim
         tone: slider.accent
         lit: slider.enabled || slider.showsWhenDisabled
         animated: false
@@ -36,7 +39,8 @@ Slider {
     handle: Rectangle {
         x: slider.leftPadding + slider.visualPosition * (slider.availableWidth - width)
         y: slider.topPadding + (slider.availableHeight - height) / 2
-        width: 13
+        width: slider.slim ? 10 : 13
+        visible: !slider.slim || slider.enabled && (slider.hovered || slider.pressed || slider.activeFocus)
         height: width
         radius: width / 2
         color: slider.enabled ? slider.ink : "#626168"

@@ -68,10 +68,15 @@ Window {
     readonly property real spare: (availableWidth - (14 + 2 * sideRoom + buttonWidth + leadWidth + groupGap
         + (pins.length + windows.length) * buttonStride)) / unit - 150
     // What is left of each assistant's plan. The tightest window decides, because that one stops the work.
-    readonly property var limitRows: inPresentation || hiddenParts.includes("limits") ? []
-        : Array.from(island.limits ?? []).filter(row => row.windows?.length > 0).map(row => Object.assign({}, row,
+    // One assistant only: the chosen one, or else the one with the most left.
+    readonly property var limitRows: {
+        if (inPresentation || hiddenParts.includes("limits")) return []
+        const rows = Array.from(island.limits ?? []).filter(row => row.windows?.length > 0).map(row => Object.assign({}, row,
             { left: 100 - Math.max(...Array.from(row.windows, window => window.used)) }))
-    readonly property int limitRoom: limitRows.length ? 14 + 58 * limitRows.length : 0
+        const chosen = rows.find(row => row.source === island.dockLimitSource)
+        return chosen ? [chosen] : rows.sort((a, b) => b.left - a.left).slice(0, 1)
+    }
+    readonly property int limitRoom: limitRows.length ? 125 : 0
     readonly property var weather: island.overview?.weather ?? ({})
     readonly property int systemRoom: hiddenParts.includes("system") ? 0 : 110
     readonly property bool showsSystem: systemRoom > 0 && spare >= systemRoom
@@ -651,14 +656,9 @@ Window {
                         SymbolIcon { anchors.verticalCenter: parent.verticalCenter; width: dock.px(16); height: width; name: plan.brand.icon; ink: plan.brand.color }
                         Column {
                             anchors.verticalCenter: parent.verticalCenter
-                            spacing: dock.px(3)
-                            ReadingText { objectName: "dockPlanLeft"; color: plan.tone; font.pixelSize: dock.type(12); text: plan.modelData.left + "%" }
-                            GlowBar {
-                                width: dock.px(28)
-                                height: Math.max(2, dock.px(3))
-                                tone: plan.modelData.left <= 20 ? plan.tone : plan.brand.color
-                                progress: plan.modelData.left / 100
-                            }
+                            spacing: dock.px(1)
+                            ReadingText { color: "#a8a5ad"; font { pixelSize: dock.type(10); weight: Font.Normal } text: plan.modelData.source }
+                            ReadingText { objectName: "dockPlanLeft"; color: plan.tone; text: Language.text("%1% kaldı").arg(plan.modelData.left) }
                         }
                     }
                 }
@@ -745,7 +745,7 @@ Window {
             visible: dock.showsSystem && (session.audioReady === true || dock.island.batteryPercent >= 0)
             tip: [session.audioReady ? Language.text("Ses") + " " + session.volume + "%" : "",
                   dock.island.batteryPercent >= 0 ? Language.text("Pil") + " " + dock.island.batteryPercent + "%" : ""].filter(Boolean).join(" · ")
-            onClicked: dock.island.toggle("controls")
+            onClicked: dock.island.toggle("mixer", true)
             WheelHandler {
                 enabled: system.session.audioReady === true
                 onWheel: event => system.session.setVolume(Math.max(0, Math.min(100, system.session.volume + (event.angleDelta.y > 0 ? 4 : -4))))

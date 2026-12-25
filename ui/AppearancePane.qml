@@ -591,6 +591,32 @@ ColumnLayout {
                         }
                     }
                 }
+                Flow {
+                    Layout.fillWidth: true
+                    Layout.leftMargin: 22
+                    readonly property var sources: Array.from(appearance.panel.limits).filter(row => row.windows?.length > 0).map(row => row.source)
+                    visible: appearance.panel.dockStatus && sources.length > 1 && !appearance.panel.dockHiddenParts.split(",").includes("limits")
+                    spacing: 6
+                    Text {
+                        height: 27
+                        verticalAlignment: Text.AlignVCenter
+                        text: Language.text("Gösterilen limit")
+                        color: appearance.panel.muted
+                        font { family: appearance.panel.typeface; pixelSize: 11 }
+                    }
+                    Repeater {
+                        model: [""].concat(parent.sources)
+                        PanelButton {
+                            required property string modelData
+                            objectName: "dockLimit-" + modelData
+                            height: 27
+                            text: modelData || Language.text("En çok kalan")
+                            accent: appearance.panel.accent
+                            selected: appearance.panel.dockLimitSource === modelData
+                            onClicked: appearance.panel.dockLimitSource = modelData
+                        }
+                    }
+                }
                 CompactCheckBox {
                     text: Language.text("Her ekranda ayrı dock")
                     checked: appearance.panel.dockOnAllOutputs

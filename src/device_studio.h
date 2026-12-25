@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QJsonArray>
 #include <QObject>
 #include <QProcess>
 #include <QTimer>
@@ -12,6 +13,8 @@ class DeviceStudio final : public QObject
 {
     Q_OBJECT
     Q_PROPERTY(QVariantMap audio READ audio NOTIFY audioChanged)
+    // True while the mixer is open; only then are changes of other programs followed at once.
+    Q_PROPERTY(bool mixing MEMBER m_mixing)
     Q_PROPERTY(QVariantList phones READ phones NOTIFY phonesChanged)
     Q_PROPERTY(QString phoneState READ phoneState NOTIFY phonesChanged)
     Q_PROPERTY(QString status READ status NOTIFY statusChanged)
@@ -54,6 +57,10 @@ public:
     Q_INVOKABLE void selectAudio(bool input, const QString &name);
     Q_INVOKABLE void muteAudio(bool input);
     Q_INVOKABLE void muteStream(int index, bool muted);
+    Q_INVOKABLE void setPlayerVolume(const QVariantList &indexes, int percent);
+    Q_INVOKABLE void mutePlayer(const QVariantList &indexes, bool muted);
+    // The programs that play sound, from pactl's list of streams; one entry per program.
+    static QVariantList players(const QJsonArray &streams);
     void followAudio();
     Q_INVOKABLE void startMeter();
     Q_INVOKABLE void stopMeter();
@@ -96,7 +103,7 @@ private:
     QVariantMap m_audio;
     QVariantList m_phones;
     QString m_phoneState, m_status;
-    bool m_audioBusy = false, m_phonesBusy = false;
+    bool m_mixing = false, m_audioBusy = false, m_phonesBusy = false;
     QProcess m_meter, m_audioEvents;
     QTimer m_audioSettle;
     qreal m_level = 0;

@@ -18,7 +18,7 @@ Window {
     property var primary: null
     readonly property bool mirror: primary !== null
     readonly property var sharedKeys: ["language", "reducedMotion", "lowEffects", "dockOnAllOutputs", "slimWhenMaximized",
-        "softwareRendering", "rememberTab", "clearedHistoryAt", "notchMode", "notchOnAllOutputs", "coverGlow", "dockGrouping", "dockMagnify", "dockStatus", "dockSize", "dockHiddenParts",
+        "softwareRendering", "rememberTab", "clearedHistoryAt", "notchMode", "notchOnAllOutputs", "coverGlow", "dockGrouping", "dockMagnify", "dockStatus", "dockSize", "dockHiddenParts", "dockLimitSource",
         "reserveTop", "focusQuietEnabled", "completionPopups", "focusApprovals", "focusCompletions", "focusBuildFailures",
         "focusObsStatus", "suggestOnSecondMonitor", "monitorSuggestionProfile", "adaptOnDisconnect", "dockProjectPins",
         "activeProfile", "glassPreferences", "widgetRevision", "savedThemes", "lookBefore"]
@@ -56,6 +56,7 @@ Window {
         property bool dockStatus: true
         property int dockSize: 80
         property string dockHiddenParts: ""
+        property string dockLimitSource: ""
         property bool softwareRendering: false
         property bool lowEffects: false
         property bool dockOnAllOutputs: false
@@ -102,7 +103,7 @@ Window {
         preferences.presentationWidgets = enabled ? current.concat([key]) : current
     }
     function allowedInPresentation(page) {
-        return ["", "controls", "tools", "appearance", "widgets"].includes(page)
+        return ["", "controls", "mixer", "tools", "appearance", "widgets"].includes(page)
     }
     onPresentationModeChanged: {
         if (presentationMode && !allowedInPresentation(mode))
@@ -293,6 +294,7 @@ Window {
     property alias dockStatus: preferences.dockStatus
     property alias dockSize: preferences.dockSize
     property alias dockHiddenParts: preferences.dockHiddenParts
+    property alias dockLimitSource: preferences.dockLimitSource
     property alias reserveTop: preferences.reserveTop
 
     // Over the desktop the whole rail is visible. Once a window reaches the top edge it retreats,
@@ -648,7 +650,7 @@ Window {
         activity: [368, mediaProgress >= 0 ? 412 : 384], approval: [420, 268], clipboard: [420, 430], controls: [396, 416],
         calendar: [336, 360], appearance: [438, 545], rules: [385, 274], profiles: [374, 314],
         sessions: [396, 370], widgets: [384, 283],
-        sites: [414, 310], chat: [422, 395], studio: [440, 405], overview: [388, 382], day: [388, 400], tools: [425, 387], wallpapers: [422, 385],
+        sites: [414, 310], chat: [422, 395], studio: [440, 405], overview: [388, 382], day: [388, 400], mixer: [388, 420], tools: [425, 387], wallpapers: [422, 385],
         metrics: [360, 400],
         tokens: [400, Math.min(520, 216 + (limits.length ? 34 + limits.reduce((rows, row) => rows + Math.max(1, row.windows.length), 0) * 27 : 0) + Math.max(0, tokenRows.length - 1) * 57 + (promptActivity ? 56 : 0))]
     })
@@ -1040,9 +1042,9 @@ Window {
         property string displayMode: ""
         property real reveal: opened ? 1 : 0
         readonly property bool hasNotchNavigation: ["overview", "activity", "sessions", "tools", "controls",
-            "calendar", "wallpapers", "chat", "studio", "sites", "day"].includes(displayMode)
+            "calendar", "wallpapers", "chat", "studio", "sites", "day", "mixer"].includes(displayMode)
         readonly property bool inIsland: ["approval", "clipboard"].includes(displayMode) || hasNotchNavigation && (shell.notchTabSelected
-            || ["activity", "sessions", "overview", "tools", "wallpapers", "chat", "studio", "sites", "day"].includes(displayMode))
+            || ["activity", "sessions", "overview", "tools", "wallpapers", "chat", "studio", "sites", "day", "mixer"].includes(displayMode))
         readonly property real pageWidth: Math.min((shell.paneSizes[displayMode]?.[0] ?? 0) + 44, shell.width - 16)
         readonly property real pageHeight: Math.min(shell.paneSizes[displayMode]?.[1] ?? 0,
             Math.max(0, shell.height - rail.y - rail.height - 23))
@@ -1143,6 +1145,7 @@ Window {
                 case "chat": return chatPane
                 case "overview": return overviewPane
                 case "day": return dayPane
+                case "mixer": return mixerPane
                 case "tools": return toolsPane
                 case "wallpapers": return wallpapersPane
                 case "widgets": return widgetsPane
@@ -1171,6 +1174,7 @@ Window {
         Component { id: studioPane; DeviceStudioPane { panel: shell } }
         Component { id: sitesPane; SitesPane { panel: shell } }
         Component { id: chatPane; IslandChatPane { panel: shell } }
+        Component { id: mixerPane; MixerPane { panel: shell } }
         Component { id: dayPane; DayPane { panel: shell } }
         Component { id: overviewPane; NotchOverviewPane { panel: shell } }
         Component { id: toolsPane; NotchToolsPane { tools: shell.tools; panel: shell; onHideRequested: shell.mode = "" } }

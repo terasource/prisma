@@ -1,4 +1,5 @@
 #include "device_studio.h"
+#include <algorithm>
 #include <QSignalBlocker>
 
 #include <QCryptographicHash>
@@ -125,6 +126,7 @@ QVariantMap readAudio()
     names.sort(Qt::CaseInsensitive);
     result.insert("apps", names);
     result.insert("streams", streams);
+    result.insert("players", DeviceStudio::players(all.value("sink_inputs").toArray()));
     return result;
 }
 
@@ -233,6 +235,54 @@ void DeviceStudio::muteStream(int index, bool muted)
     run("pactl", {"set-source-output-mute", QString::number(index), muted ? "1" : "0"}, {});
 }
 
+void DeviceStudio::setPlayerVolume(const QVariantList &indexes, int percent)
+{
+    for (const auto &index : indexes)
+        run("pactl", {"set-sink-input-volume", QString::number(index.toInt()), QString::number(qBound(0, percent, 100)) + "%"}, {});
+}
+
+void DeviceStudio::mutePlayer(const QVariantList &indexes, bool muted)
+{
+    for (const auto &index : indexes)
+        run("pactl", {"set-sink-input-mute", QString::number(index.toInt()), muted ? "1" : "0"}, {});
+}
+
+QVariantList DeviceStudio::players(const QJsonArray &streams)
+{
+    QVariantList rows;
+    for (const auto &item : streams) {
+        const auto stream = item.toObject();
+        const auto properties = stream.value("properties").toObject();
+        const auto binary = properties.value("application.process.binary").toString();
+        auto name = properties.value("application.name").toString(properties.value("node.name").toString());
+        // Chromium-based programs all introduce themselves as their audio engine.
+        if (name.isEmpty() || (name.startsWith("WEBRTC") && !binary.isEmpty()))
+            name = binary;
+        if (name.isEmpty() || properties.value("media.role").toString() == u"event")
+            continue;
+        int volume = 0;
+        for (const auto &channel : stream.value("volume").toObject())
+            volume = qMax(volume, qRound(channel.toObject().value("value").toDouble() * 100 / 65536));
+        const bool muted = stream.value("mute").toBool();
+        const auto key = name.toLower();
+        const auto known = std::find_if(rows.begin(), rows.end(), [&key](const QVariant &row) { return row.toMap().value("key") == key; });
+        if (known == rows.end()) {
+            rows.append(QVariantMap{{"key", key}, {"name", name}, {"app", name}, {"volume", volume}, {"muted", muted},
+                                    {"indexes", QVariantList{stream.value("index").toInt()}}});
+            continue;
+        }
+        auto row = known->toMap();
+        row["indexes"] = row.value("indexes").toList() << stream.value("index").toInt();
+        row["volume"] = qMax(row.value("volume").toInt(), volume);
+        row["muted"] = row.value("muted").toBool() && muted;
+        *known = row;
+    }
+    std::stable_sort(rows.begin(), rows.end(), [](const QVariant &a, const QVariant &b) {
+        return a.toMap().value("key").toString() < b.toMap().value("key").toString();
+    });
+    return rows;
+}
+
 // React when a device or a microphone stream appears instead of waiting for the next poll.
 void DeviceStudio::followAudio()
 {
@@ -241,7 +291,7 @@ void DeviceStudio::followAudio()
     connect(&m_audioSettle, &QTimer::timeout, this, &DeviceStudio::refreshAudio);
     connect(&m_audioEvents, &QProcess::readyReadStandardOutput, this, [this] {
         const auto events = m_audioEvents.readAllStandardOutput();
-        if (events.contains("source-output") || events.contains("server") || events.contains("card"))
+        if (events.contains("source-output") || (m_mixing && events.contains("sink-input")) || events.contains("server") || events.contains("card"))
             m_audioSettle.start();
     });
     m_audioEvents.start(QStringLiteral("pactl"), {QStringLiteral("subscribe")});

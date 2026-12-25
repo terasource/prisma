@@ -31,6 +31,8 @@ PanelWidgetSurface {
     }
     readonly property bool showsMusic: panel.track !== "" && !panel.presentationMode && !showsPrompt && !showsCapture && !showsJob
         && !panel.timerRunning && !panel.timerFinished
+    // The playing position under the small header. An open page has its own.
+    readonly property bool showsSeek: showsMusic && !expanded && !flashed && panel.mediaProgress >= 0
     readonly property bool showsMicrophone: microphoneApps.length > 0 && !showsMusic && !showsPrompt && !showsCapture && !showsJob
         && !panel.timerRunning && !panel.timerFinished
     readonly property var brand: panel.providerBrand(prompt?.source)
@@ -59,7 +61,7 @@ PanelWidgetSurface {
     HoverHandler { id: revealStrip }
     readonly property bool strip: !panel.notchMode && panel.slimWhenMaximized && panel.layouts.maximizedOutput === panel.outputName
         && panel.outputName !== "" && !panel.mode && !revealStrip.hovered && !showsPrompt && !showsMicrophone && !showsCapture
-    property real compactHeight: strip ? 6 : showsTrackCard ? (showsTrackTime ? 78 : 56) : showsPrompt ? 40 : showsMusic ? 34 : 28
+    property real compactHeight: strip ? 6 : showsTrackCard ? (showsTrackTime ? 78 : 56) : showsPrompt ? 40 : showsMusic ? (showsSeek ? 43 : 34) : 28
     width: expanded ? expandedWidth : compactWidth
     height: expanded ? expandedHeight : compactHeight
     radius: panel.glassRadius((showsPrompt ? 12 : 9) + (expanded ? 6 : 0), expanded || showsTrackCard ? 22 : height / 2) // An open page keeps its corners clear of the text.
@@ -237,6 +239,7 @@ PanelWidgetSurface {
                     visible: opacity > 0
                     Behavior on opacity { NumberAnimation { duration: 150 } }
                     anchors.fill: parent
+                    anchors.bottomMargin: island.showsSeek ? 9 : 0
                     anchors.leftMargin: 6
                     anchors.rightMargin: 7
                     spacing: 8
@@ -478,6 +481,7 @@ PanelWidgetSurface {
             anchors.right: focusButton.visible ? focusButton.left : historyButton.visible ? historyButton.left : parent.right
             anchors.rightMargin: 3
             anchors.verticalCenter: parent.verticalCenter
+            anchors.verticalCenterOffset: island.showsSeek ? -4 : 0
             width: 24
             height: 24
             visible: island.voiceStreams.length > 0 && !island.flashed
@@ -696,11 +700,22 @@ PanelWidgetSurface {
             progress: Math.max(0, island.job?.progress ?? 0) / 100
         }
 
-        GlowBar {
-            anchors.fill: jobLine
-            visible: island.showsMusic && !island.flashed && island.panel.mediaProgress >= 0
-            tone: island.panel.glowTone
-            progress: Math.max(0, island.panel.mediaProgress)
+        PanelSlider {
+            objectName: "islandCompactSeek"
+            anchors { left: parent.left; right: parent.right; bottom: parent.bottom; leftMargin: 10; rightMargin: 10; bottomMargin: 2 }
+            height: 13
+            visible: island.showsSeek
+            slim: true
+            focusPolicy: Qt.NoFocus
+            showsWhenDisabled: true
+            enabled: visible && island.panel.session.media?.canSeek === true
+            accent: island.panel.glowTone
+            readonly property real duration: Math.max(1, island.panel.session.media?.duration ?? 0)
+            from: 0; to: duration
+            follows: Math.max(0, island.panel.mediaProgress) * duration
+            live: false
+            Accessible.name: Language.text("Oynatma konumu")
+            onChosen: target => island.panel.session.seekMedia(target)
         }
 
         WheelHandler {
@@ -730,6 +745,7 @@ PanelWidgetSurface {
             anchors.right: parent.right
             anchors.rightMargin: 4
             anchors.verticalCenter: parent.verticalCenter
+            anchors.verticalCenterOffset: island.showsSeek ? -4 : 0
             width: 23
             height: 22
             visible: !island.panel.presentationMode && !island.flashed && !island.showsPrompt && !island.showsCapture && !!island.panel.promptNotifications

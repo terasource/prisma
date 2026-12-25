@@ -628,6 +628,12 @@ const english = {
     "Ses ve pil": "Sound and battery",
     "AI limitleri": "AI limits",
     "Dock’ın sağında bilgiler": "Readings on the right of the dock",
+    "%1% kaldı": "%1% left",
+    "Gösterilen limit": "Limit shown",
+    "En çok kalan": "Most left",
+    "Ses karıştırıcısı": "Volume mixer",
+    "Genel ses": "Overall volume",
+    "Şu an ses çıkaran uygulama yok.": "No program is playing sound right now.",
     "Dil": "Language"
 }
 

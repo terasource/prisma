@@ -106,6 +106,23 @@ private Q_SLOTS:
         QCOMPARE(reopened.seconds(), 0);
     }
 
+    void mixerListsEachProgramOnce()
+    {
+        const auto streams = QJsonDocument::fromJson(R"([
+            {"index":1,"mute":false,"volume":{"l":{"value":32768}},"properties":{"application.name":"Firefox"}},
+            {"index":2,"mute":true,"volume":{"l":{"value":65536}},"properties":{"application.name":"Firefox"}},
+            {"index":3,"mute":true,"volume":{"l":{"value":0}},"properties":{"application.name":"WEBRTC VoiceEngine","application.process.binary":"Discord"}},
+            {"index":4,"mute":false,"volume":{},"properties":{"application.name":"libcanberra","media.role":"event"}}])").array();
+        const auto players = DeviceStudio::players(streams);
+        QCOMPARE(players.size(), 2);
+        const auto call = players[0].toMap(), browser = players[1].toMap();
+        QCOMPARE(call.value("name").toString(), "Discord");
+        QVERIFY(call.value("muted").toBool());
+        QCOMPARE(browser.value("indexes").toList(), (QVariantList{1, 2}));
+        QCOMPARE(browser.value("volume").toInt(), 100);
+        QVERIFY(!browser.value("muted").toBool());
+    }
+
     void localChatRoundTrip()
     {
         QTcpServer server;

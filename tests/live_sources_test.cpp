@@ -1,3 +1,4 @@
+#include <QDBusObjectPath>
 #include "approvals.h"
 #include "cover_art.h"
 #include "exchange_rates.h"
@@ -109,6 +110,9 @@ int main(int argc, char *argv[])
     gray.fill(QColor(90, 90, 90));
     check(!CoverArt::vividTone(gray).isValid(), "a grey cover has no tone");
 
+    check(mediaTrackPath(QStringLiteral("/com/spotify/track/2RMyIcHiOcNMLGTjHwkQH2")).endsWith("QH2")
+          && mediaTrackPath(QVariant::fromValue(QDBusObjectPath("/org/kde/a/1"))) == u"/org/kde/a/1"
+          && mediaTrackPath(QStringLiteral("spotify:track:1")).isEmpty() && mediaTrackPath({}).isEmpty(), "tracks named by text or path can be seeked");
     check(mediaBrand("blob:https://www.youtube.com/1234", "Video") == u"youtube" && mediaBrand("https://music.youtube.com/watch", {}) == u"youtubemusic"
           && mediaBrand({}, "Video - YouTube") == u"youtube" && mediaBrand("https://notyoutube.com/", "x").isEmpty(), "the playing site is recognised");
     check(GameMode::isGame("steam_app_570", {}) && GameMode::isGame("0ad", {"Game", "StrategyGame"}) && GameMode::isGame("game.exe", {})

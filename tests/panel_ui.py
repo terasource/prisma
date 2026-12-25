@@ -432,8 +432,23 @@ class StudioBoundary(QObject):
         super().__init__()
         self.state = {"apps": [], "streams": []}
         self.muted = []
+        self.levels = []
+        self.open_mixer = False
 
     audio = Property("QVariantMap", lambda self: self.state, notify=audioChanged)
+    mixing = Property(bool, lambda self: self.open_mixer, lambda self, value: setattr(self, "open_mixer", value))
+
+    @Slot()
+    def refreshAudio(self):
+        pass
+
+    @Slot("QVariantList", int)
+    def setPlayerVolume(self, indexes, percent):
+        self.levels.append((list(indexes), percent))
+
+    @Slot("QVariantList", bool)
+    def mutePlayer(self, indexes, muted):
+        self.muted.append((list(indexes), muted))
 
     @Slot(int, bool)
     def muteStream(self, index, muted):
@@ -1364,6 +1379,55 @@ class PanelTest(unittest.TestCase):
         self.assertEqual(self.window.property("mode"), "activity")
         self.assertIsNone(self.window.property("flashed"))
 
+    def test_small_island_seeks_and_an_open_page_hides_the_line(self):
+        self.session.play(duration=200000, position=50000, canSeek=True, playing=True)
+        QTest.qWait(350)
+        self.assertTrue(self.find_item("islandCompactSeek").isVisible())
+        self.click("islandCompactSeek")
+        self.assertAlmostEqual(self.session.media_requests[-1], 100000, delta=3000)
+        self.assertEqual(self.window.property("mode"), "", "seeking does not open the page")
+        self.window.setProperty("mode", "overview")
+        QTest.qWait(350)
+        self.assertFalse(self.find_item("islandCompactSeek").isVisible())
+
+    def test_dock_shows_one_plan_limit(self):
+        limits = LimitsBoundary()
+        limits.rows = [{"source": source, "unavailable": False, "windows": [{"minutes": 300, "used": used, "resetsAt": 0, "label": ""}]}
+                       for source, used in (("Antigravity", 16), ("Codex", 100))]
+        self.engine.rootContext().setContextProperty("prizmaLimits", limits)
+        component = QQmlComponent(self.engine, QUrl.fromLocalFile(
+            str(Path(__file__).resolve().parents[1] / "ui/BottomDock.qml")))
+        dock = component.createWithInitialProperties({"island": self.window})
+        self.assertIsNotNone(dock, component.errorString())
+        try:
+            def shown():
+                return [row["source"] for row in dock.property("limitRows").toVariant()]
+            self.assertEqual(shown(), ["Antigravity"])
+            self.window.setProperty("dockLimitSource", "Codex")
+            self.assertEqual(shown(), ["Codex"])
+        finally:
+            self.window.setProperty("dockLimitSource", "")
+            dock.deleteLater()
+
+    def test_mixer_sets_and_mutes_each_program(self):
+        studio = StudioBoundary()
+        studio.state = {"apps": [], "streams": [], "outputs": [{"name": "a", "label": "Hoparlör"}, {"name": "b", "label": "Kulaklık"}], "output": "a",
+                        "players": [{"key": "spotify", "name": "Spotify", "app": "Spotify", "volume": 31, "muted": False, "indexes": [7, 9]}]}
+        self.engine.rootContext().setContextProperty("prizmaDeviceStudio", studio)
+        self.window.setProperty("mode", "mixer")
+        QTest.qWait(450)
+        self.assertTrue(studio.open_mixer)
+        self.assertEqual(self.find_item("mixer-spotify").property("value"), 31)
+        self.click("mixer-spotify")
+        QTest.qWait(150)
+        self.assertEqual(studio.levels[-1][0], [7, 9])
+        self.assertAlmostEqual(studio.levels[-1][1], 50, delta=2)
+        self.click("mixer-spotifyMute")
+        self.assertEqual(studio.muted[-1], ([7, 9], True))
+        self.window.setProperty("mode", "")
+        QTest.qWait(400)
+        self.assertFalse(studio.open_mixer, "changes are followed only while the page is open")
+
     def test_round_corners_never_reach_into_an_open_page(self):
         self.window.setGlassPreference("cornerRoundness", 100)
         self.window.setProperty("mode", "sessions")
@@ -1522,14 +1586,14 @@ class PanelTest(unittest.TestCase):
                 {"minutes": 300, "used": 42, "resetsAt": 0, "label": ""}, {"minutes": 10080, "used": 96, "resetsAt": 0, "label": ""}]}]
             limits.limitsChanged.emit()
             QTest.qWait(200)
-            self.assertEqual(item("dockPlanLeft").property("text"), "4%", "what is left, not what is used")
+            self.assertEqual(item("dockPlanLeft").property("text"), "4% kaldı", "what is left, not what is used")
             for name in ("dockLimits", "dockSystem", "dockSong", "dockClock"):
                 self.assertTrue(item(name).isVisible(), name)
             tray = item("dockTray")
             edge = item("dockClock")
             self.assertLess(edge.mapToScene(QPointF(edge.width(), 0)).x(), tray.x() + tray.width())
             QTest.mouseClick(dock, Qt.LeftButton, Qt.NoModifier, center(item("dockSystem")))
-            self.assertEqual(self.window.property("mode"), "controls")
+            self.assertEqual(self.window.property("mode"), "mixer")
             tall = dock.property("reservedHeight")
             self.window.setProperty("dockSize", 70)
             QTest.qWait(100)

@@ -155,7 +155,17 @@ ColumnLayout {
         }
     }
 
-    SectionHeading { panel: controls.panel; title: Language.text("Hızlı ayarlar"); Layout.fillWidth: true }
+    SectionHeading { panel: controls.panel; title: Language.text("Hızlı ayarlar"); Layout.fillWidth: true
+        PanelButton {
+            objectName: "openMixer"
+            Layout.preferredHeight: 28
+            text: Language.text("Ses karıştırıcısı")
+            symbol: "volume"
+            iconSize: 13
+            accent: controls.panel.accent
+            onClicked: controls.panel.toggle("mixer", true)
+        }
+    }
 
     PanelCard {
         Layout.fillWidth: true

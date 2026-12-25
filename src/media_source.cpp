@@ -1,5 +1,7 @@
 #include "media_source.h"
 
+#include <QDBusObjectPath>
+#include <QRegularExpression>
 #include <QUrl>
 
 QString mediaBrand(const QString &address, const QString &title)
@@ -19,4 +21,11 @@ QString mediaBrand(const QString &address, const QString &title)
     if (on(QLatin1StringView("netflix.com")))
         return QStringLiteral("netflix");
     return {};
+}
+
+QString mediaTrackPath(const QVariant &id)
+{
+    const auto path = id.canConvert<QDBusObjectPath>() ? id.value<QDBusObjectPath>().path() : id.toString();
+    static const QRegularExpression valid(QStringLiteral("^(?:/[A-Za-z0-9_]+)+$"));
+    return valid.match(path).hasMatch() ? path : QString();
 }

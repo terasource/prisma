@@ -494,7 +494,7 @@ void PanelSession::refreshMedia()
                         {"cover", art.isLocalFile() || art.scheme() == u"https" ? art : QUrl()},
                         {QStringLiteral("duration"), metadata.value(QStringLiteral("mpris:length")).toLongLong() / 1000},
                         {"canSeek", properties.value("CanSeek").toBool()},
-                        {"trackPath", metadata.value("mpris:trackid").value<QDBusObjectPath>().path()},
+                        {"trackPath", mediaTrackPath(metadata.value("mpris:trackid"))},
                         {QStringLiteral("position"), position.isValid() ? position.toLongLong() / 1000 : -1},
                         {QStringLiteral("sampledAt"), position.isValid() ? QDateTime::currentMSecsSinceEpoch() : 0},
                         {QStringLiteral("rate"), properties.value(QStringLiteral("Rate"), 1.0)},
@@ -549,13 +549,17 @@ void PanelSession::seekMedia(qint64 milliseconds)
     if (!m_media.value("canSeek").toBool() || path.isEmpty() || m_player.isEmpty())
         return;
     auto message = QDBusMessage::createMethodCall(m_player, playerPath, playerInterface, "SetPosition");
-    message << QVariant::fromValue(QDBusObjectPath(path))
-            << qBound<qint64>(0, milliseconds, m_media.value("duration").toLongLong()) * 1000;
+    const auto target = qBound<qint64>(0, milliseconds, m_media.value("duration").toLongLong());
+    message << QVariant::fromValue(QDBusObjectPath(path)) << target * 1000;
+    // Shown at once; players report the new place a moment later.
+    m_media.insert("position", target);
+    m_media.insert("sampledAt", QDateTime::currentMSecsSinceEpoch());
+    Q_EMIT mediaChanged();
     auto *watch = new QDBusPendingCallWatcher(QDBusConnection::sessionBus().asyncCall(message, 1200), this);
     connect(watch, &QDBusPendingCallWatcher::finished, this, [this, watch] {
         if (watch->isError()) Q_EMIT actionFailed(tr("Oynatma konumu değiştirilemedi."));
         watch->deleteLater();
-        refreshMedia();
+        QTimer::singleShot(350, this, &PanelSession::refreshMedia);
     });
 }
 

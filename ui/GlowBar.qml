@@ -7,6 +7,7 @@ Rectangle {
     property color tone: Window.window?.accent ?? "#c9c5ff"
     property bool lit: true
     property bool animated: true
+    property bool shines: true
     readonly property real glow: Window.window?.glow ?? 0
 
     implicitHeight: 4
@@ -28,6 +29,6 @@ Rectangle {
             enabled: bar.animated
             NumberAnimation { duration: 180; easing.type: Easing.OutCubic }
         }
-        Halo { tone: bar.tone; cornerRadius: bar.radius; strength: 0.95 * bar.glow; spread: 6; }
+        Halo { tone: bar.tone; cornerRadius: bar.radius; strength: bar.shines ? 0.95 * bar.glow : 0; spread: 6; }
     }
 }
