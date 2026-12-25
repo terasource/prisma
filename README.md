@@ -73,3 +73,10 @@ Bu isteğe bağlı kontroller için ilgili uygulamalar, Node.js, `ip`, `unshare`
 | Gerçek KDE performansı | Aynı ekran ve yenileme hızında `--perf-log` ile normal/hafif görünümü boşta ve sabit imleç hareketinde karşılaştır. Kare aralığı GPU çizim süresi değildir. |
 
 Herhangi bir üretim oturumuna kurmadan önce ayrı önizleme ve test komutlarını kullan.
+
+## İlham ve teşekkür
+
+- **[Oriel](https://tryoriel.app/)**, Windows 11 için ücretli bir görev çubuğu, Başlat menüsü ve Alt+Tab uygulaması. Prizma’nın adası, hızlı paneli, Alt+Tab ekranı ve genel görünümü tasarlanırken ekran görüntüleri örnek alındı. Oriel’in kodu ya da dosyaları kullanılmadı; Prizma’daki karşılıkları KDE Plasma için baştan yazıldı.
+- **[OpenTaskbar](https://github.com/alztrk/opentaskbar)** (MIT), Windows için macOS tarzı bir dock. Alt barın görünümü için incelendi, kodu alınmadı.
+
+Prizma bağımsız bir projedir; bu projelerle bir bağı yoktur ve onlar tarafından desteklenmez. Windows kullanıyorsan Oriel’e bakmanı öneririz.
