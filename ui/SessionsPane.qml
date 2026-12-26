@@ -103,7 +103,7 @@ ColumnLayout {
             required property var modelData
             readonly property bool desktop: modelData.desktop === true
             readonly property bool actionable: !desktop || modelData.actionable === true
-            readonly property var brand: { const found = desktop ? { icon: "bell", color: "#8e8e93" } : pane.panel.providerBrand(modelData.source)
+            readonly property var brand: { const found = desktop ? { icon: "bell", color: Look.quiet } : pane.panel.providerBrand(modelData.source)
                 return { icon: found.icon, color: Qt.color(found.color) } }
             readonly property string project: modelData.project || modelData.model || Language.text("Oturum")
             readonly property string identity: (modelData.session ?? "").slice(-8)
@@ -133,7 +133,7 @@ ColumnLayout {
             }
 
             background: PanelCard {
-                radius: 17
+                radius: Look.corner(17)
                 accent: row.desktop ? pane.panel.glowTone : row.brand.color
                 lit: row.approval
                 hovered: row.actionable && row.hovered
@@ -145,7 +145,7 @@ ColumnLayout {
                 Rectangle {
                     Layout.preferredWidth: 38
                     Layout.preferredHeight: 38
-                    radius: 12
+                    radius: Look.corner(12)
                     readonly property color hue: row.desktop ? Tones.media("", "", row.modelData.source) : row.brand.color
                     color: appIcon.status === Image.Ready ? Look.raised : Qt.rgba(hue.r * 0.3 + 0.05, hue.g * 0.3 + 0.05, hue.b * 0.3 + 0.05, 1)
                     SymbolIcon {
@@ -231,7 +231,7 @@ ColumnLayout {
         visible: pane.showingHistory && rows.count > 0
         Layout.alignment: Qt.AlignHCenter
         spacing: 12
-        Text { text: pane.history.length + Language.text(" bildirim"); color: "#8e8e93"; font { family: pane.panel.typeface; pixelSize: Look.type(11); weight: Font.Medium } }
+        Text { text: pane.history.length + Language.text(" bildirim"); color: Look.quiet; font { family: pane.panel.typeface; pixelSize: Look.type(11); weight: Font.Medium } }
         PanelButton { Layout.preferredHeight: 26; quiet: true; fontSize: 11; text: Language.text("Geçmişi temizle"); onClicked: pane.panel.clearedHistoryAt = Date.now() }
     }
     Text {

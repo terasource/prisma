@@ -53,16 +53,16 @@ Rectangle {
     implicitHeight: (detail ? Math.max(330, Math.min(430, body.implicitHeight)) : body.implicitHeight) + 28
     Behavior on implicitHeight { enabled: card.reveal === 1 && !card.panel.motionDisabled; NumberAnimation { duration: Look.time(210); easing.type: Easing.OutCubic } }
     clip: true
-    radius: 24
+    radius: Look.stained ? 18 : Look.corner(24)
     gradient: Gradient {
-        GradientStop { position: 0; color: "#1c120b" }
-        GradientStop { position: 0.55; color: "#24170d" }
-        GradientStop { position: 1; color: "#4a301a" }
+        GradientStop { position: 0; color: Look.warm("#1c120b") }
+        GradientStop { position: 0.55; color: Look.warm("#24170d") }
+        GradientStop { position: 1; color: Look.warm("#4a301a") }
     }
-    border { width: 1; color: "#1fffd9b0" }
+    border { width: 1; color: Look.warm("#1fffd9b0") }
 
     component Words: Text {
-        color: "#fbf4ec"
+        color: Look.warm("#fbf4ec")
         textFormat: Text.PlainText
         elide: Text.ElideRight
         font { family: card.panel.typeface; pixelSize: Look.type(12); weight: Font.DemiBold }
@@ -76,8 +76,8 @@ Rectangle {
         hoverEnabled: true
         Accessible.name: text
         HoverHandler { cursorShape: Qt.PointingHandCursor }
-        background: Rectangle { radius: 17; color: round.on ? "#d99f63" : round.hovered ? "#3dffe4c8" : "#1fffe4c8"; border { width: round.visualFocus ? 1.5 : 0; color: "#fbf4ec" } }
-        contentItem: Item { SymbolIcon { anchors.centerIn: parent; width: 17; height: 17; name: round.symbol; ink: round.on ? "#1c120b" : "#fbf4ec" } }
+        background: Rectangle { radius: Look.corner(17); color: round.on ? Look.warm("#d99f63") : round.hovered ? Look.warm("#3dffe4c8") : Look.warm("#1fffe4c8"); border { width: round.visualFocus ? 1.5 : 0; color: Look.warm("#fbf4ec") } }
+        contentItem: Item { SymbolIcon { anchors.centerIn: parent; width: 17; height: 17; name: round.symbol; ink: round.on ? Look.warm("#1c120b") : Look.warm("#fbf4ec") } }
     }
     component Link: Button {
         id: link
@@ -94,17 +94,17 @@ Rectangle {
         Accessible.name: text + ", " + detail
         HoverHandler { cursorShape: Qt.PointingHandCursor }
         background: Rectangle {
-            radius: 17
-            color: link.on ? (link.hovered ? "#e5ad74" : "#d99f63") : link.hovered ? "#30ffe4c8" : "#1fffe4c8"
-            border { width: link.visualFocus ? 1.5 : 0; color: "#fbf4ec" }
+            radius: Look.corner(17)
+            color: link.on ? (link.hovered ? Look.warm("#e5ad74") : Look.warm("#d99f63")) : link.hovered ? Look.warm("#30ffe4c8") : Look.warm("#1fffe4c8")
+            border { width: link.visualFocus ? 1.5 : 0; color: Look.warm("#fbf4ec") }
             Behavior on color { ColorAnimation { duration: Look.time(130) } }
         }
         contentItem: Item {
             Rectangle {
                 x: 12; y: 11
-                width: 34; height: 34; radius: 17
-                color: link.on ? "#150d07" : "#2bffe4c8"
-                SymbolIcon { anchors.centerIn: parent; width: 18; height: 18; name: link.symbol; ink: link.on ? "#e8ae74" : "#fbf4ec" }
+                width: 34; height: 34; radius: Look.round(17)
+                color: link.on ? Look.warm("#150d07") : Look.warm("#2bffe4c8")
+                SymbolIcon { anchors.centerIn: parent; width: 18; height: 18; name: link.symbol; ink: link.on ? Look.warm("#e8ae74") : Look.warm("#fbf4ec") }
             }
             Button {
                 id: further
@@ -117,13 +117,13 @@ Rectangle {
                 Accessible.name: Language.text("Listeyi aç")
                 HoverHandler { cursorShape: Qt.PointingHandCursor }
                 onClicked: card.openDetail(link.opens)
-                background: Rectangle { radius: 14; color: further.hovered ? "#331c120b" : "#1a1c120b" }
-                contentItem: Item { SymbolIcon { anchors.centerIn: parent; width: 14; height: 14; name: "forward"; ink: "#1c120b" } }
+                background: Rectangle { radius: Look.corner(14); color: further.hovered ? "#331c120b" : "#1a1c120b" }
+                contentItem: Item { SymbolIcon { anchors.centerIn: parent; width: 14; height: 14; name: "forward"; ink: Look.warm("#1c120b") } }
             }
             Column {
                 anchors { left: parent.left; right: parent.right; bottom: parent.bottom; leftMargin: 13; rightMargin: 8; bottomMargin: 9 }
-                Words { width: parent.width; text: link.text; font.pixelSize: Look.type(13); color: link.on ? "#1c120b" : "#fbf4ec" }
-                Words { width: parent.width; text: link.detail; font.pixelSize: Look.type(11); font.weight: Font.Medium; color: link.on ? "#5c3d1f" : "#b8a797" }
+                Words { width: parent.width; text: link.text; font.pixelSize: Look.type(13); color: link.on ? Look.warm("#1c120b") : Look.warm("#fbf4ec") }
+                Words { width: parent.width; text: link.detail; font.pixelSize: Look.type(11); font.weight: Font.Medium; color: link.on ? Look.warm("#5c3d1f") : Look.warm("#b8a797") }
             }
         }
     }
@@ -154,20 +154,20 @@ Rectangle {
             Timer { id: sending; interval: 110; onTriggered: row.adjusted(Math.round(level.value)) }
             WheelHandler { onWheel: event => row.adjusted(Math.max(row.least, Math.min(100, row.reading + (event.angleDelta.y > 0 ? 5 : -5)))) }
             background: Rectangle {
-                radius: 12
-                color: "#1fffe4c8"
-                border { width: level.visualFocus ? 1.5 : 0; color: "#fbf4ec" }
+                radius: Look.corner(12)
+                color: Look.warm("#1fffe4c8")
+                border { width: level.visualFocus ? 1.5 : 0; color: Look.warm("#fbf4ec") }
                 Item {
                     width: parent.width * level.value / 100 * row.fill
                     height: parent.height
                     clip: true
-                    Rectangle { width: level.width; height: level.height; radius: 12; color: row.tone }
+                    Rectangle { width: level.width; height: level.height; radius: Look.corner(12); color: row.tone }
                 }
-                SymbolIcon { x: 12; anchors.verticalCenter: parent.verticalCenter; width: 17; height: 17; name: row.symbol; ink: level.value > 12 ? "#1c120b" : "#fbf4ec" }
+                SymbolIcon { x: 12; anchors.verticalCenter: parent.verticalCenter; width: 17; height: 17; name: row.symbol; ink: level.value > 12 ? Look.warm("#1c120b") : Look.warm("#fbf4ec") }
             }
             handle: Item {}
         }
-        Words { Layout.preferredWidth: 25; horizontalAlignment: Text.AlignRight; text: Math.round(level.value); color: "#b8a797"; font.features: ({ "tnum": 1 }) }
+        Words { Layout.preferredWidth: 25; horizontalAlignment: Text.AlignRight; text: Math.round(level.value); color: Look.warm("#b8a797"); font.features: ({ "tnum": 1 }) }
     }
     component Small: Button {
         id: small
@@ -181,10 +181,10 @@ Rectangle {
         opacity: enabled ? 1 : 0.45
         Accessible.name: text
         HoverHandler { cursorShape: Qt.PointingHandCursor }
-        background: Rectangle { radius: 14; color: small.on ? "#d99f63" : small.hovered ? "#30ffe4c8" : "#1fffe4c8"; border { width: small.visualFocus ? 1.5 : 0; color: "#fbf4ec" } }
+        background: Rectangle { radius: Look.corner(14); color: small.on ? Look.warm("#d99f63") : small.hovered ? Look.warm("#30ffe4c8") : Look.warm("#1fffe4c8"); border { width: small.visualFocus ? 1.5 : 0; color: Look.warm("#fbf4ec") } }
         contentItem: Item {
-            SymbolIcon { anchors { horizontalCenter: parent.horizontalCenter; top: parent.top; topMargin: 10 } width: 18; height: 18; name: small.symbol; ink: small.on ? "#1c120b" : "#fbf4ec" }
-            Words { anchors { left: parent.left; right: parent.right; bottom: parent.bottom; bottomMargin: 7 } horizontalAlignment: Text.AlignHCenter; text: small.text; font.pixelSize: Look.type(10); color: small.on ? "#1c120b" : "#cbbbab" }
+            SymbolIcon { anchors { horizontalCenter: parent.horizontalCenter; top: parent.top; topMargin: 10 } width: 18; height: 18; name: small.symbol; ink: small.on ? Look.warm("#1c120b") : Look.warm("#fbf4ec") }
+            Words { anchors { left: parent.left; right: parent.right; bottom: parent.bottom; bottomMargin: 7 } horizontalAlignment: Text.AlignHCenter; text: small.text; font.pixelSize: Look.type(10); color: small.on ? Look.warm("#1c120b") : Look.warm("#cbbbab") }
         }
     }
 
@@ -201,7 +201,7 @@ Rectangle {
         Accessible.name: card.sections[section] + ", " + Language.text("Kaldır")
         HoverHandler { cursorShape: Qt.PointingHandCursor }
         onClicked: card.showSection(section, false)
-        background: Rectangle { radius: 11; color: "#ff453a"; border { width: 2; color: "#24170d" } Rectangle { anchors.centerIn: parent; width: 9; height: 2; radius: 1; color: "#ffffff" } }
+        background: Rectangle { radius: 11; color: "#ff453a"; border { width: 2; color: Look.warm("#24170d") } Rectangle { anchors.centerIn: parent; width: 9; height: 2; radius: 1; color: "#ffffff" } }
         contentItem: Item {}
     }
     component Section: Item {
@@ -243,16 +243,16 @@ Rectangle {
             opacity: card.stage(1)
             Rectangle {
                 Layout.preferredWidth: 38; Layout.preferredHeight: 34
-                radius: 13
-                gradient: Gradient { GradientStop { position: 0; color: "#ffc48a" } GradientStop { position: 1; color: "#d98a4a" } }
-                Words { anchors.centerIn: parent; text: (desktop.accountName ?? "").charAt(0).toLocaleUpperCase() || "P"; color: "#2a1508"; font.pixelSize: Look.type(17); font.weight: Font.Bold }
+                radius: Look.corner(13)
+                gradient: Gradient { GradientStop { position: 0; color: Look.warm("#ffc48a") } GradientStop { position: 1; color: Look.warm("#d98a4a") } }
+                Words { anchors.centerIn: parent; text: (desktop.accountName ?? "").charAt(0).toLocaleUpperCase() || "P"; color: Look.warm("#2a1508"); font.pixelSize: Look.type(17); font.weight: Look.heavy }
             }
             ColumnLayout {
                 Layout.fillWidth: true
                 Layout.leftMargin: 4
                 spacing: 0
                 Words { Layout.fillWidth: true; text: desktop.accountName || "Prizma"; font.pixelSize: Look.type(14); font.weight: Font.Bold }
-                Words { Layout.fillWidth: true; text: Language.locale().toString(card.panel.clock, "d MMM dddd"); font.pixelSize: Look.type(11); font.weight: Font.Medium; color: "#b8a797" }
+                Words { Layout.fillWidth: true; text: Language.locale().toString(card.panel.clock, "d MMM dddd"); font.pixelSize: Look.type(11); font.weight: Font.Medium; color: Look.warm("#b8a797") }
             }
             Round { objectName: "quickQuiet"; text: Language.text("Oyun modu"); symbol: on ? "bell-off" : "gamepad"; on: card.panel.gameMode; enabled: !!card.panel.game; onClicked: card.panel.game.manual = !card.panel.game.manual }
             Round { objectName: "quickEdit"; text: card.editing ? Language.text("Bitti") : Language.text("Paneli düzenle"); symbol: card.editing ? "check" : "pencil"; on: card.editing; onClicked: card.editing = !card.editing }
@@ -300,7 +300,7 @@ Rectangle {
                 width: parent.width
                 fill: card.stage(5)
                 name: "quickVolume"; label: Language.text("Ses çıkışı")
-                symbol: card.session.muted ? "muted" : "volume"; tone: "#f8e9dd"
+                symbol: card.session.muted ? "muted" : "volume"; tone: Look.warm("#f8e9dd")
                 enabled: card.session.audioReady === true
                 reading: card.session.volume ?? 0
                 onAdjusted: percent => card.session.setVolume(percent)
@@ -313,8 +313,8 @@ Rectangle {
             wanted: media.available === true && !!media.title
             Rectangle {
                 width: parent.width; height: 58
-                radius: 15
-                color: "#1fffe4c8"
+                radius: Look.corner(15)
+                color: Look.warm("#1fffe4c8")
                 Item {
                     id: art
                     x: 9; anchors.verticalCenter: parent.verticalCenter
@@ -325,7 +325,7 @@ Rectangle {
                 Column {
                     anchors { left: art.right; leftMargin: 11; right: keys.left; rightMargin: 6; verticalCenter: parent.verticalCenter }
                     Words { width: parent.width; text: playing.media.title ?? "" }
-                    Words { width: parent.width; text: playing.media.artist || card.panel.mediaSource; font.pixelSize: Look.type(10); font.weight: Font.Medium; color: "#b8a797" }
+                    Words { width: parent.width; text: playing.media.artist || card.panel.mediaSource; font.pixelSize: Look.type(10); font.weight: Font.Medium; color: Look.warm("#b8a797") }
                 }
                 Row {
                     id: keys
@@ -342,15 +342,15 @@ Rectangle {
             wanted: card.panel.batteryPercent >= 0
             Rectangle {
                 width: parent.width; height: 54
-                radius: 15
-                color: "#1fffe4c8"
+                radius: Look.corner(15)
+                color: Look.warm("#1fffe4c8")
                 RowLayout {
                     anchors { fill: parent; leftMargin: 14; rightMargin: 9 }
                     spacing: 12
                     ColumnLayout {
                         spacing: 0
-                        Words { text: card.panel.batteryPercent + "%"; font.pixelSize: Look.type(16); font.weight: Font.Bold }
-                        Words { text: card.panel.charging ? Language.text("Şarj oluyor") : card.panel.metrics.full ? Language.text("Dolu") : card.panel.metrics.plugged ? Language.text("Fişe takılı") : Language.text("Pilde"); font.pixelSize: Look.type(11); color: card.panel.charging || card.panel.metrics.full || card.panel.metrics.plugged ? "#30d158" : "#b8a797" }
+                        Words { text: card.panel.batteryPercent + "%"; font.pixelSize: Look.type(16); font.weight: Look.heavy }
+                        Words { text: card.panel.charging ? Language.text("Şarj oluyor") : card.panel.metrics.full ? Language.text("Dolu") : card.panel.metrics.plugged ? Language.text("Fişe takılı") : Language.text("Pilde"); font.pixelSize: Look.type(11); color: card.panel.charging || card.panel.metrics.full || card.panel.metrics.plugged ? "#30d158" : Look.warm("#b8a797") }
                     }
                     Rectangle {
                         Layout.fillWidth: true
@@ -369,8 +369,8 @@ Rectangle {
                         text: Language.text("Tasarruf")
                         HoverHandler { cursorShape: Qt.PointingHandCursor }
                         onClicked: card.session.setPowerProfile(card.saving ? "balanced" : "power-saver")
-                        background: Rectangle { radius: 12; color: card.saving ? "#30d158" : saver.hovered ? "#3dffe4c8" : "#26ffe4c8" }
-                        contentItem: Words { text: saver.text; verticalAlignment: Text.AlignVCenter; color: card.saving ? "#0b2412" : "#fbf4ec" }
+                        background: Rectangle { radius: Look.corner(12); color: card.saving ? "#30d158" : saver.hovered ? Look.warm("#3dffe4c8") : "#26ffe4c8" }
+                        contentItem: Words { text: saver.text; verticalAlignment: Text.AlignVCenter; color: card.saving ? "#0b2412" : Look.warm("#fbf4ec") }
                     }
                 }
             }
@@ -394,10 +394,10 @@ Rectangle {
                 id: background
                 objectName: "quickBackground"
                 width: parent.width; height: programs.implicitHeight + 40
-                radius: 15
-                color: "#1fffe4c8"
+                radius: Look.corner(15)
+                color: Look.warm("#1fffe4c8")
                 property string pointed: ""
-                Words { x: 14; y: 10; width: parent.width - 28; text: card.editing ? Language.text("Göstermek istemediğine tıkla") : background.pointed || Language.text("Arka planda"); font.pixelSize: Look.type(11); color: background.pointed ? "#fbf4ec" : "#cbbbab" }
+                Words { x: 14; y: 10; width: parent.width - 28; text: card.editing ? Language.text("Göstermek istemediğine tıkla") : background.pointed || Language.text("Arka planda"); font.pixelSize: Look.type(11); color: background.pointed ? Look.warm("#fbf4ec") : Look.warm("#cbbbab") }
                 Flow {
                     id: programs
                     anchors { left: parent.left; right: parent.right; top: parent.top; leftMargin: 9; rightMargin: 9; topMargin: 31 }
@@ -424,7 +424,7 @@ Rectangle {
                                 if (!card.editing) card.leave(() => card.tray.activate(modelData.id))
                                 else card.panel.quickHiddenPrograms = silent ? card.muted.filter(name => name !== modelData.name) : card.muted.concat([modelData.name])
                             }
-                            background: Rectangle { radius: 11; color: program.hovered ? "#30ffe4c8" : "transparent"; border { width: program.visualFocus ? 1.5 : 0; color: "#fbf4ec" } }
+                            background: Rectangle { radius: 11; color: program.hovered ? Look.warm("#30ffe4c8") : "transparent"; border { width: program.visualFocus ? 1.5 : 0; color: Look.warm("#fbf4ec") } }
                             contentItem: Item {
                                 Image {
                                     id: picture
@@ -459,7 +459,7 @@ Rectangle {
                     text: "+ " + card.sections[modelData]
                     HoverHandler { cursorShape: Qt.PointingHandCursor }
                     onClicked: card.showSection(modelData, true)
-                    background: Rectangle { radius: 11; color: adder.hovered ? "#3dffe4c8" : "#1fffe4c8" }
+                    background: Rectangle { radius: 11; color: adder.hovered ? Look.warm("#3dffe4c8") : Look.warm("#1fffe4c8") }
                     contentItem: Words { text: adder.text; font.pixelSize: Look.type(11); verticalAlignment: Text.AlignVCenter }
                 }
             }
@@ -521,17 +521,17 @@ Rectangle {
                 Accessible.name: modelData.name + ", " + modelData.detail
                 HoverHandler { cursorShape: Qt.PointingHandCursor }
                 onClicked: lists.use(modelData)
-                background: Rectangle { radius: 14; color: choice.modelData.on ? "#d99f63" : choice.hovered ? "#30ffe4c8" : "#1fffe4c8" }
+                background: Rectangle { radius: Look.corner(14); color: choice.modelData.on ? Look.warm("#d99f63") : choice.hovered ? Look.warm("#30ffe4c8") : Look.warm("#1fffe4c8") }
                 contentItem: Item {
-                    SymbolIcon { id: sign; x: 14; anchors.verticalCenter: parent.verticalCenter; width: 18; height: 18; name: choice.modelData.symbol; opacity: 0.35 + 0.65 * choice.modelData.strength / 100; ink: choice.modelData.on ? "#1c120b" : "#fbf4ec" }
+                    SymbolIcon { id: sign; x: 14; anchors.verticalCenter: parent.verticalCenter; width: 18; height: 18; name: choice.modelData.symbol; opacity: 0.35 + 0.65 * choice.modelData.strength / 100; ink: choice.modelData.on ? Look.warm("#1c120b") : Look.warm("#fbf4ec") }
                     Column {
                         anchors { left: sign.right; leftMargin: 13; right: parent.right; rightMargin: 12; verticalCenter: parent.verticalCenter }
-                        Words { width: parent.width; text: choice.modelData.name; font.pixelSize: Look.type(13); color: choice.modelData.on ? "#1c120b" : "#fbf4ec" }
-                        Words { width: parent.width; visible: text !== ""; text: choice.busy ? Language.text("Bağlanıyor…") : choice.modelData.detail; font.pixelSize: Look.type(10); font.weight: Font.Medium; color: choice.modelData.on ? "#5c3d1f" : "#b8a797" }
+                        Words { width: parent.width; text: choice.modelData.name; font.pixelSize: Look.type(13); color: choice.modelData.on ? Look.warm("#1c120b") : Look.warm("#fbf4ec") }
+                        Words { width: parent.width; visible: text !== ""; text: choice.busy ? Language.text("Bağlanıyor…") : choice.modelData.detail; font.pixelSize: Look.type(10); font.weight: Font.Medium; color: choice.modelData.on ? Look.warm("#5c3d1f") : Look.warm("#b8a797") }
                     }
                 }
             }
-            Words { anchors.centerIn: parent; visible: choices.count === 0; text: lists.shown === "wifi" ? Language.text("Ağlar aranıyor…") : Language.text("Eşleşmiş cihaz yok"); color: "#b8a797" }
+            Words { anchors.centerIn: parent; visible: choices.count === 0; text: lists.shown === "wifi" ? Language.text("Ağlar aranıyor…") : Language.text("Eşleşmiş cihaz yok"); color: Look.warm("#b8a797") }
         }
     }
 }

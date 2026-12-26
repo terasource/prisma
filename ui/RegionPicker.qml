@@ -33,7 +33,7 @@ Window {
     Rectangle {
         visible: !picker.framing && !hand.pressed
         anchors { horizontalCenter: parent.horizontalCenter; top: parent.top; topMargin: 70 }
-        width: hint.implicitWidth + 32; height: 38; radius: 19
+        width: hint.implicitWidth + 32; height: 38; radius: Look.corner(19)
         color: Look.ground
         border { width: 1; color: Look.chip }
         Text {

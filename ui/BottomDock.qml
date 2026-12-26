@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import "."
+import QtQuick.Shapes
 import "Language.js" as Language
 import QtQuick.Controls
 import QtQuick.Window
@@ -550,8 +551,12 @@ Window {
     component Plate: Rectangle {
         required property var button
         property bool lit: false
-        radius: dock.px(11)
-        color: button.down ? "#2effffff" : lit ? "#21ffffff" : button.hovered ? "#12ffffff" : "transparent"
+        // On coloured glass every place on the bar is a tile of its own.
+        property color stain: Look.slab
+        readonly property color tile: lit ? Look.panes.teal : stain
+        radius: Look.corner(dock.px(11))
+        color: Look.stained ? Qt.lighter(tile, button.down ? 1.5 : button.hovered ? 1.25 : 1)
+            : button.down ? "#2effffff" : lit ? "#21ffffff" : button.hovered ? "#12ffffff" : "transparent"
         border.color: button.visualFocus ? dock.accent : lit ? "#14ffffff" : "transparent"
         Behavior on color { ColorAnimation { duration: Look.time(140) } }
     }
@@ -599,7 +604,7 @@ Window {
         focusPolicy: Qt.TabFocus
         Accessible.name: tip
         HoverHandler { cursorShape: Qt.PointingHandCursor }
-        background: Plate { button: reading; radius: dock.px(10) }
+        background: Plate { button: reading; stain: Look.panes.plum; radius: Look.corner(dock.px(10)) }
         PanelToolTip {
             parent: reading
             floating: dock.floatingMenus
@@ -692,7 +697,7 @@ Window {
         y: dock.headroom + Math.round(dock.slide * (dock.reservedHeight + 24))
         width: dock.width - 2 * dock.sideRoom
         height: dock.trayHeight
-        radius: dock.px(Look.get("dockRadius"))
+        radius: Look.lined ? Math.min(4, dock.px(Look.get("dockRadius"))) : Look.cut ? 0 : dock.px(Look.get("dockRadius"))
         // The rim: lit from above, gone at the bottom.
         gradient: Gradient {
             GradientStop { position: 0; color: Qt.alpha(Qt.tint("#4a4a4e", Qt.alpha(dock.glowTone, 0.22 * Math.min(1.4, dock.glow))), tray.cover) }
@@ -700,13 +705,49 @@ Window {
             GradientStop { position: 1; color: Qt.alpha("#161618", tray.cover) }
         }
         // A rim below a clear bar would shine through it.
-        readonly property real cover: Look.get("dockOpacity") < 100 ? 0 : 1
+        readonly property real cover: Look.get("dockOpacity") < 100 || Look.cut ? 0 : 1
         GlassShadow { cornerRadius: tray.radius; floating: true; strength: tray.cover * 0.85 }
         Rectangle {
             anchors.fill: parent
             anchors.margins: 1
             radius: tray.radius - 1
+            visible: !Look.cut
             color: Qt.alpha(Look.ground, Look.get("dockOpacity") / 100)
+        }
+        // Tayf: the spectrum along the top edge. Kesme: both upper corners cut off.
+        Rectangle {
+            visible: Look.lined
+            anchors { left: parent.left; right: parent.right; top: parent.top }
+            height: 2
+            gradient: Gradient {
+                orientation: Gradient.Horizontal
+                GradientStop { position: 0; color: Look.spectrum[0] }
+                GradientStop { position: 0.2; color: Look.spectrum[1] }
+                GradientStop { position: 0.4; color: Look.spectrum[2] }
+                GradientStop { position: 0.6; color: Look.spectrum[3] }
+                GradientStop { position: 0.8; color: Look.spectrum[4] }
+                GradientStop { position: 1; color: Look.spectrum[5] }
+            }
+        }
+        Loader {
+            anchors.fill: parent
+            active: Look.cut
+            sourceComponent: Shape {
+                readonly property real bite: dock.px(13)
+                id: outline
+                preferredRendererType: Shape.CurveRenderer
+                ShapePath {
+                    strokeWidth: -1
+                    fillColor: Qt.alpha(Look.ground, Look.get("dockOpacity") / 100)
+                    startX: outline.bite; startY: 0
+                    PathLine { x: outline.width - outline.bite; y: 0 }
+                    PathLine { x: outline.width; y: outline.bite }
+                    PathLine { x: outline.width; y: outline.height }
+                    PathLine { x: 0; y: outline.height }
+                    PathLine { x: 0; y: outline.bite }
+                    PathLine { x: outline.bite; y: 0 }
+                }
+            }
         }
         HoverHandler { id: trayHover }
         // The bare ground of the bar offers what could stand on it.
@@ -753,7 +794,7 @@ Window {
                     text: qsTr(Language.text("Başlat"))
                     iconOnly: true
                     width: dock.buttonWidth; height: dock.buttonHeight
-                    background: Plate { button: launcherButton }
+                    background: Plate { button: launcherButton; stain: Look.panes.plum }
                     readonly property bool changed: Object.keys(dock.island.iconChoices?.search ?? {}).length > 0
                     ReadingIcon {
                         anchors.centerIn: parent
@@ -795,7 +836,7 @@ Window {
                     width: dock.buttonWidth; height: dock.buttonHeight
                     magnify: tray.growth(appsButton)
                     Behavior on magnify { enabled: dock.magnifies; NumberAnimation { duration: Look.time(110); easing.type: Easing.OutCubic } }
-                    background: Plate { button: appsButton }
+                    background: Plate { button: appsButton; stain: Look.panes.plum }
                     ReadingIcon { anchors.centerIn: parent; width: dock.px(20); scale: appsButton.magnify > 0 ? appsButton.magnify : 1; spot: "apps"; name: "apps" }
                     floatingTip: dock.floatingMenus
                     onClicked: dock.island.toggle("search")
@@ -809,7 +850,7 @@ Window {
                     iconSize: dock.px(20)
                     width: dock.buttonWidth; height: dock.buttonHeight
                     magnify: tray.growth(projectButton)
-                    background: Plate { button: projectButton }
+                    background: Plate { button: projectButton; stain: Look.panes.plum }
                     ReadingIcon { anchors.centerIn: parent; width: dock.px(20); scale: projectButton.magnify > 0 ? projectButton.magnify : 1; spot: "projects"; name: "layouts" }
                     Behavior on magnify { enabled: dock.magnifies; NumberAnimation { duration: Look.time(110); easing.type: Easing.OutCubic } }
                     enabled: !prizmaLayouts.busy || projectChoices.visible
@@ -1024,7 +1065,7 @@ Window {
                     transform: Translate { x: dock.splitOffset }
                     text: "…"
                     quiet: true
-                    background: Plate { button: overflowButton }
+                    background: Plate { button: overflowButton; stain: Look.panes.plum }
                     width: dock.buttonWidth; height: dock.buttonHeight
                     Accessible.name: Qt.uiLanguage === "en" ? qsTr("More dock items") : "Diğer alt bar öğeleri"
                     floatingTip: dock.floatingMenus
@@ -1483,7 +1524,7 @@ Window {
         enter: Appear {}
         background: Rectangle {
             function popupPlace() { return folder.parent.mapToItem(null, (folder.parent.width - folder.width) / 2, -folder.height - 10) }
-            radius: 20
+            radius: Look.corner(20)
             color: Look.ground
             border.color: "#33ffffff"
         }
@@ -1522,7 +1563,7 @@ Window {
                     hoverEnabled: true
                     Accessible.name: modelData.name
                     HoverHandler { cursorShape: Qt.PointingHandCursor }
-                    background: Rectangle { anchors { fill: parent; margins: 2 } radius: 14; color: member.down ? Look.raised : member.hovered || member.visualFocus ? Look.card : "transparent" }
+                    background: Rectangle { anchors { fill: parent; margins: 2 } radius: Look.corner(14); color: member.down ? Look.raised : member.hovered || member.visualFocus ? Look.card : "transparent" }
                     contentItem: Item {
                         AppIcon { x: (parent.width - width) / 2; y: 11; width: 38; height: 38; icon: dock.chosenIcon(member.modelData); name: member.modelData.name }
                         Text {
@@ -1565,7 +1606,7 @@ Window {
         onClosed: { dock.menuClosedAt = Date.now(); dock.tipsBlocked = false }
         background: Rectangle {
             function popupPlace() { return folderMenu.parent.mapToItem(null, 0, -folderMenu.implicitHeight - 8) }
-            implicitWidth: 206; color: Look.ground; radius: 11; border.color: "#40ffffff"
+            implicitWidth: 206; color: Look.ground; radius: Look.corner(11); border.color: "#40ffffff"
         }
         EntryAction { text: Language.text("Adını değiştir"); onTriggered: Qt.callLater(dock.openFolder, folderMenu.place, folderMenu.anchor, true) }
         EntryAction { objectName: "dockDissolve"; text: Language.text("Klasörü dağıt"); onTriggered: dock.dissolve(folderMenu.place.id) }
@@ -1711,7 +1752,7 @@ Window {
         Component.onCompleted: if (dock.floatingMenus) projectChoices.popupType = Popup.Window
         background: Rectangle {
             function popupPlace() { return projectChoices.parent.mapToItem(null, 0, -projectChoices.implicitHeight - 8) }
-            implicitWidth: 206; color: Look.ground; radius: 11; border.color: "#40ffffff" }
+            implicitWidth: 206; color: Look.ground; radius: Look.corner(11); border.color: "#40ffffff" }
         onClosed: dock.menuClosedAt = Date.now()
         Instantiator {
             model: dock.projects
@@ -1777,7 +1818,7 @@ Window {
         background: Rectangle {
             function popupPlace() { return preview.parent.mapToItem(null, (preview.parent.width - preview.boxWidth) / 2, -preview.height - 10) }
            
-            radius: 13
+            radius: Look.corner(13)
             color: Look.ground
             border.color: Qt.tint("#36ffffff", Qt.alpha(dock.glowTone, 0.25 * Math.min(1.4, dock.glow)))
             HoverHandler {
@@ -1811,7 +1852,7 @@ Window {
                             preview.dismiss()
                             prizmaLayouts.focusWindow(modelData.id, dock.screen.name)
                         }
-                        background: PanelCard { radius: 9; accent: dock.glowTone; lit: card.modelData.active === true; hovered: card.hovered }
+                        background: PanelCard { radius: Look.corner(9); accent: dock.glowTone; lit: card.modelData.active === true; hovered: card.hovered }
                         contentItem: Item {
                             Text {
                                 id: title
@@ -1900,7 +1941,7 @@ Window {
         onClosed: { dock.menuClosedAt = Date.now(); dock.tipsBlocked = false }
         background: Rectangle {
             function popupPlace() { return readingMenu.parent.mapToItem(null, 0, -readingMenu.implicitHeight - 8) }
-            implicitWidth: 206; color: Look.ground; radius: 11; border.color: "#40ffffff"
+            implicitWidth: 206; color: Look.ground; radius: Look.corner(11); border.color: "#40ffffff"
         }
         EntryAction {
             objectName: "dockRemoveReading"
@@ -1924,7 +1965,7 @@ Window {
         onClosed: { dock.menuClosedAt = Date.now(); dock.tipsBlocked = false }
         background: Rectangle {
             function popupPlace() { return partMenu.parent.mapToItem(null, 0, -partMenu.implicitHeight - 8) }
-            implicitWidth: 206; color: Look.ground; radius: 11; border.color: "#40ffffff"
+            implicitWidth: 206; color: Look.ground; radius: Look.corner(11); border.color: "#40ffffff"
         }
         Instantiator {
             model: dock.island.dockCatalog ?? []

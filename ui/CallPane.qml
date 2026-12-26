@@ -14,7 +14,7 @@ RowLayout {
     readonly property bool muted: audio.inputMuted === true
     readonly property var listeners: Array.from(audio.apps ?? [])
     readonly property bool live: listeners.length > 0
-    readonly property color tone: muted ? "#ff453a" : live ? "#30d158" : "#8e8e93"
+    readonly property color tone: muted ? "#ff453a" : live ? "#30d158" : Look.quiet
     spacing: 22
     Component.onCompleted: if (studio) studio.refreshAudio()
     Component.onDestruction: studio?.stopMeter()
@@ -56,7 +56,7 @@ RowLayout {
             Layout.topMargin: -7
             horizontalAlignment: Text.AlignHCenter
             text: page.muted ? Language.text("Açmak için tıkla") : Language.text("Kapatmak için tıkla")
-            color: "#8e8e93"
+            color: Look.quiet
             font { family: page.panel.typeface; pixelSize: Look.type(11) }
         }
     }
@@ -71,7 +71,7 @@ RowLayout {
                 objectName: "callTime"
                 text: page.live && page.panel.callSince > 0 ? page.panel.spanText(page.panel.clock.getTime() - page.panel.callSince) : "0:00"
                 color: page.live ? "#ffffff" : "#5a5a5f"
-                font { family: page.panel.typeface; pixelSize: Look.type(29); weight: Font.Bold; features: ({ "tnum": 1 }) }
+                font { family: page.panel.typeface; pixelSize: Look.type(29); weight: Look.heavy; features: ({ "tnum": 1 }) }
             }
             Rectangle {
                 visible: page.live
@@ -87,7 +87,7 @@ RowLayout {
             text: page.live ? page.listeners.join(", ") : Language.text("Şu an mikrofonu kullanan yok")
             textFormat: Text.PlainText
             elide: Text.ElideRight
-            color: "#a5a5aa"
+            color: Look.soft
             font { family: page.panel.typeface; pixelSize: Look.type(12); weight: Font.Medium }
         }
         component Device: Rectangle {
@@ -95,7 +95,7 @@ RowLayout {
             required property bool input
             Layout.fillWidth: true
             Layout.preferredHeight: 38
-            radius: 13
+            radius: Look.corner(13)
             color: Look.card
             clip: true
             Rectangle {

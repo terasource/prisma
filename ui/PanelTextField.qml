@@ -20,7 +20,7 @@ TextField {
     opacity: enabled ? 1 : 0.5
     font { family: Look.family; pixelSize: Look.type(12) }
     background: Rectangle {
-        radius: Math.min(13, height * 0.42)
+        radius: Look.corner(Math.min(13, height * 0.42))
         color: field.activeFocus ? Look.raised : field.hovered ? Look.card : Look.card
         border.width: field.activeFocus ? 1.2 : 0
         border.color: Qt.alpha(field.accent, 0.55)

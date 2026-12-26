@@ -115,7 +115,7 @@ ColumnLayout {
         visible: page.path !== ""
         Layout.fillWidth: true
         Layout.preferredHeight: 78
-        radius: 18
+        radius: Look.corner(18)
         ColumnLayout {
             anchors { left: parent.left; right: times.left; verticalCenter: parent.verticalCenter; leftMargin: 15; rightMargin: 10 }
             spacing: 3
@@ -123,20 +123,20 @@ ColumnLayout {
             Words {
                 objectName: "projectState"
                 Layout.fillWidth: true
-                color: page.info.changes > 0 ? "#ff9f0a" : "#8e8e93"
+                color: page.info.changes > 0 ? "#ff9f0a" : Look.quiet
                 font.pixelSize: Look.type(11)
                 text: page.info.exists === false ? Language.text("Klasör yerinde değil") : !page.info.branch ? page.path
                     : page.info.branch + " · " + (page.info.changes > 0 ? Language.text("%1 kaydedilmemiş değişiklik").arg(page.info.changes) : Language.text("hepsi kayıtlı"))
             }
-            Words { Layout.fillWidth: true; visible: text !== ""; color: "#8e8e93"; font.pixelSize: Look.type(11); font.weight: Font.Normal; text: page.info.commit ?? "" }
+            Words { Layout.fillWidth: true; visible: text !== ""; color: Look.quiet; font.pixelSize: Look.type(11); font.weight: Font.Normal; text: page.info.commit ?? "" }
         }
         Column {
             id: times
             anchors { right: parent.right; rightMargin: 15; verticalCenter: parent.verticalCenter }
             spacing: 2
             Words { objectName: "projectToday"; anchors.right: parent.right; text: page.panel.durationText(page.spent(page.log?.entries)); font.pixelSize: Look.type(16) }
-            Words { anchors.right: parent.right; color: "#8e8e93"; font.pixelSize: Look.type(10); text: Language.text("bugün") }
-            Words { anchors.right: parent.right; color: "#8e8e93"; font.pixelSize: Look.type(10); text: Language.text("hafta: ") + page.panel.durationText(page.spent(page.week)) }
+            Words { anchors.right: parent.right; color: Look.quiet; font.pixelSize: Look.type(10); text: Language.text("bugün") }
+            Words { anchors.right: parent.right; color: Look.quiet; font.pixelSize: Look.type(10); text: Language.text("hafta: ") + page.panel.durationText(page.spent(page.week)) }
         }
     }
 
@@ -224,7 +224,7 @@ ColumnLayout {
                 Accessible.name: modelData.text
                 HoverHandler { cursorShape: Qt.PointingHandCursor }
                 onClicked: page.use(modelData)
-                background: PanelCard { radius: 12; hovered: row.hovered; focused: row.visualFocus }
+                background: PanelCard { radius: Look.corner(12); hovered: row.hovered; focused: row.visualFocus }
                 contentItem: Item {
                     Rectangle {
                         id: mark
@@ -232,7 +232,7 @@ ColumnLayout {
                         anchors { left: parent.left; leftMargin: 12; verticalCenter: parent.verticalCenter }
                         width: 17; height: 17; radius: 5.5
                         color: row.done ? "#30d158" : "transparent"
-                        border { width: row.done ? 0 : 1.5; color: "#77777c" }
+                        border { width: row.done ? 0 : 1.5; color: Look.faint }
                         SymbolIcon { anchors.centerIn: parent; width: 12; height: 12; visible: row.done; name: "check"; ink: Look.ground }
                     }
                     SymbolIcon {
@@ -240,19 +240,19 @@ ColumnLayout {
                         anchors.centerIn: mark
                         width: 17; height: 17
                         name: row.modelData.icon
-                        ink: "#a5a5aa"
+                        ink: Look.soft
                     }
                     Words {
                         anchors { left: mark.right; leftMargin: 10; right: hint.left; rightMargin: 8; verticalCenter: parent.verticalCenter }
                         text: row.modelData.text
-                        color: row.done ? "#8e8e93" : page.panel.ink
+                        color: row.done ? Look.quiet : page.panel.ink
                         font.strikeout: row.done
                     }
                     Words {
                         id: hint
                         anchors { right: parent.right; rightMargin: remove.visible ? 36 : 12; verticalCenter: parent.verticalCenter }
                         text: row.modelData.detail
-                        color: "#8e8e93"
+                        color: Look.quiet
                         font.pixelSize: Look.type(10)
                     }
                     PanelButton {

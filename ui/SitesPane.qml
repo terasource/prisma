@@ -13,7 +13,7 @@ ColumnLayout {
     // Known places wear their own colour; the rest get one from their name.
     readonly property var known: [[/music\.youtube/, "#ff0033", "youtubemusic"], [/youtube|youtu\.be/, "#ff0033", "youtube"], [/spotify/, "#1ed760", ""],
         [/twitch/, "#9146ff", "twitch"], [/soundcloud/, "#ff5500", "soundcloud"], [/netflix/, "#e50914", "netflix"], [/github/, "#8b949e", ""],
-        [/discord/, "#5865f2", ""], [/reddit/, "#ff4500", ""], [/whatsapp/, "#25d366", ""], [/twitter|x\.com/, "#8e8e93", ""], [/google/, "#4285f4", ""]]
+        [/discord/, "#5865f2", ""], [/reddit/, "#ff4500", ""], [/whatsapp/, "#25d366", ""], [/twitter|x\.com/, Look.quiet, ""], [/google/, "#4285f4", ""]]
     function look(site) {
         const address = String(site?.url ?? site?.detail ?? "").toLowerCase()
         const found = known.find(entry => entry[0].test(address))
@@ -73,7 +73,7 @@ ColumnLayout {
                 Rectangle {
                     anchors.fill: parent
                     visible: !tile.adds
-                    radius: 16
+                    radius: Look.corner(16)
                     gradient: Gradient {
                         orientation: Gradient.Horizontal
                         GradientStop { position: 0; color: Qt.rgba(tile.tone.r * 0.36 + 0.04, tile.tone.g * 0.36 + 0.04, tile.tone.b * 0.36 + 0.04, 1) }
@@ -88,8 +88,8 @@ ColumnLayout {
                     visible: tile.adds
                     anchors.centerIn: parent
                     spacing: 8
-                    SymbolIcon { anchors.verticalCenter: parent.verticalCenter; width: 14; height: 14; name: "plus"; ink: "#a5a5aa" }
-                    Text { text: Language.text("Site ekle"); color: "#a5a5aa"; font { family: page.panel.typeface; pixelSize: Look.type(12); weight: Font.DemiBold } }
+                    SymbolIcon { anchors.verticalCenter: parent.verticalCenter; width: 14; height: 14; name: "plus"; ink: Look.soft }
+                    Text { text: Language.text("Site ekle"); color: Look.soft; font { family: page.panel.typeface; pixelSize: Look.type(12); weight: Font.DemiBold } }
                 }
                 Rectangle {
                     id: mark
@@ -97,7 +97,7 @@ ColumnLayout {
                     x: 9
                     anchors.verticalCenter: parent.verticalCenter
                     width: 36; height: 36
-                    radius: 12
+                    radius: Look.corner(12)
                     color: Qt.rgba(tile.tone.r * 0.16, tile.tone.g * 0.16, tile.tone.b * 0.16, 1)
                     AppBadge { id: logo; anchors.centerIn: parent; width: 24; height: 24; brand: tile.style.brand; app: !tile.style.brand && /spotify/i.test(tile.modelData?.url ?? tile.modelData?.detail ?? "") ? "spotify" : "" }
                     Text {
@@ -105,7 +105,7 @@ ColumnLayout {
                         visible: !logo.known
                         text: String(tile.modelData?.name ?? "?").charAt(0).toLocaleUpperCase()
                         color: Qt.lighter(tile.tone, 1.25)
-                        font { family: page.panel.typeface; pixelSize: Look.type(17); weight: Font.Bold }
+                        font { family: page.panel.typeface; pixelSize: Look.type(17); weight: Look.heavy }
                     }
                 }
                 Column {
@@ -113,7 +113,7 @@ ColumnLayout {
                     anchors { left: mark.right; leftMargin: 10; right: parent.right; rightMargin: 8; verticalCenter: parent.verticalCenter }
                     spacing: 1
                     Text { width: parent.width; elide: Text.ElideRight; textFormat: Text.PlainText; text: tile.modelData?.name ?? ""; color: "#f5f5f7"; font { family: page.panel.typeface; pixelSize: Look.type(12); weight: Font.DemiBold } }
-                    Text { width: parent.width; elide: Text.ElideRight; textFormat: Text.PlainText; text: tile.modelData?.detail ?? ""; color: "#a5a5aa"; font { family: page.panel.typeface; pixelSize: Look.type(11) } }
+                    Text { width: parent.width; elide: Text.ElideRight; textFormat: Text.PlainText; text: tile.modelData?.detail ?? ""; color: Look.soft; font { family: page.panel.typeface; pixelSize: Look.type(11) } }
                 }
                 PanelButton {
                     anchors { right: parent.right; top: parent.top; margins: 4 }
@@ -133,7 +133,7 @@ ColumnLayout {
         Layout.fillWidth: true
         text: Language.text("Sık açtığın siteleri ekle, buradan tek tıkla aç.")
         elide: Text.ElideRight
-        color: "#8e8e93"
+        color: Look.quiet
         font { family: page.panel.typeface; pixelSize: Look.type(11); weight: Font.Medium }
     }
 }

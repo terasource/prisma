@@ -446,7 +446,7 @@ ColumnLayout {
                 else launcher.library.startVoiceSearch()
             }
         }
-        background: Rectangle { radius: 14; color: query.text ? Look.card : "transparent" }
+        background: Rectangle { radius: Look.corner(14); color: query.text ? Look.card : "transparent" }
         PanelButton {
             anchors.right: parent.right
             anchors.rightMargin: 4
@@ -532,7 +532,7 @@ ColumnLayout {
                         ToolTip.delay: 600
                         ToolTip.text: text
                         background: PanelCard {
-                            radius: 12
+                            radius: Look.corner(12)
                             opacity: pin.hovered || pin.activeFocus ? 1 : 0
                             hovered: pin.hovered
                             focused: pin.activeFocus
@@ -606,7 +606,7 @@ ColumnLayout {
                                 Accessible.name: text
                                 onClicked: launcher.activate(modelData)
                                 background: Rectangle {
-                                    radius: 13
+                                    radius: Look.corner(13)
                                     color: shortcut.hovered || shortcut.visualFocus ? Look.raised : "#141416"
                                 }
                                 contentItem: RowLayout {
@@ -910,7 +910,7 @@ ColumnLayout {
         Layout.fillWidth: true
         Layout.preferredHeight: 52
         visible: !launcher.searching && launcher.page === "home"
-        radius: 18
+        radius: Look.corner(18)
         color: Look.card
         RowLayout {
             anchors.fill: parent
@@ -926,9 +926,9 @@ ColumnLayout {
                 HoverHandler { cursorShape: Qt.PointingHandCursor }
                 onClicked: launcher.panel.toggle("appearance", true)
                 background: Rectangle {
-                    radius: 12
+                    radius: Look.corner(12)
                     gradient: Gradient { GradientStop { position: 0; color: "#ffb36b" } GradientStop { position: 1; color: "#e8734a" } }
-                    Text { anchors.centerIn: parent; text: (desktop.accountName ?? "").charAt(0).toLocaleUpperCase() || "P"; color: "#2a1208"; font { family: launcher.panel.typeface; pixelSize: Look.type(16); weight: Font.Bold } }
+                    Text { anchors.centerIn: parent; text: (desktop.accountName ?? "").charAt(0).toLocaleUpperCase() || "P"; color: "#2a1208"; font { family: launcher.panel.typeface; pixelSize: Look.type(16); weight: Look.heavy } }
                 }
             }
             ShelfLabel {

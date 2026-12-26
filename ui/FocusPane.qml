@@ -64,7 +64,7 @@ ColumnLayout {
     PanelCard {
         Layout.fillWidth: true
         Layout.preferredHeight: 117
-        radius: 12
+        radius: Look.corner(12)
         light: activity.panel.timerRunning || activity.panel.timerFinished ? 0.8 : 0
 
         ColumnLayout {

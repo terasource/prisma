@@ -74,7 +74,7 @@ ColumnLayout {
         spacing: 6
         Text {
             text: Language.text("Kayıtta")
-            color: "#8e8e93"
+            color: Look.quiet
             font { family: page.panel.typeface; pixelSize: Look.type(11); weight: Font.Medium }
         }
         Repeater {
@@ -123,7 +123,7 @@ ColumnLayout {
             Layout.minimumWidth: 0
             elide: Text.ElideRight
             text: Language.text("Son anı sakla")
-            color: "#8e8e93"
+            color: Look.quiet
             font { family: page.panel.typeface; pixelSize: Look.type(11); weight: Font.Medium }
         }
         Repeater {
@@ -188,11 +188,11 @@ ColumnLayout {
                     TapHandler { acceptedButtons: Qt.RightButton; onTapped: page.editing = slot.index }
                     background: Item {
                         DashedBox { anchors.fill: parent; visible: !slot.entry; lit: key.hovered; corner: 15 }
-                        Rectangle { anchors.fill: parent; visible: !!slot.entry; radius: 15; color: key.hovered ? Look.raised : Look.card }
+                        Rectangle { anchors.fill: parent; visible: !!slot.entry; radius: Look.corner(15); color: key.hovered ? Look.raised : Look.card }
                     }
                     contentItem: Item {
                         AppIcon { anchors.centerIn: parent; width: 32; height: 32; visible: !!slot.entry; icon: slot.entry?.icon ?? ""; name: slot.entry?.name ?? "" }
-                        SymbolIcon { anchors.centerIn: parent; width: 17; height: 17; visible: !slot.entry; name: "plus"; ink: "#8e8e93" }
+                        SymbolIcon { anchors.centerIn: parent; width: 17; height: 17; visible: !slot.entry; name: "plus"; ink: Look.quiet }
                     }
                 }
                 Text {
@@ -201,7 +201,7 @@ ColumnLayout {
                     text: slot.entry?.name ?? Language.text("Ekle")
                     textFormat: Text.PlainText
                     elide: Text.ElideRight
-                    color: slot.entry ? "#d5d5d9" : "#8e8e93"
+                    color: slot.entry ? "#d5d5d9" : Look.quiet
                     font { family: page.panel.typeface; pixelSize: Look.type(11); weight: Font.Medium }
                 }
             }

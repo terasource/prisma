@@ -9,7 +9,7 @@ Rectangle {
     property var chosen
     signal picked(var value)
     implicitHeight: 38
-    radius: 14
+    radius: Look.corner(14)
     color: Look.card
     Row {
         anchors.fill: parent
@@ -31,14 +31,14 @@ Rectangle {
                 HoverHandler { cursorShape: Qt.PointingHandCursor }
                 onClicked: if (!current) segments.picked(modelData.value)
                 background: Rectangle {
-                    radius: 10.5
-                    color: option.current ? "#f0efea" : option.hovered ? Look.raised : "transparent"
+                    radius: Look.corner(10.5)
+                    color: option.current ? (Look.bright || "#f0efea") : option.hovered ? Look.raised : "transparent"
                     border.width: option.visualFocus ? 1.5 : 0
                     border.color: option.current ? "#6b6b70" : "#f0efea"
                 }
                 contentItem: Text {
                     text: option.modelData.label
-                    color: option.current ? "#141416" : "#a5a5aa"
+                    color: option.current ? "#141416" : Look.soft
                     horizontalAlignment: Text.AlignHCenter
                     verticalAlignment: Text.AlignVCenter
                     elide: Text.ElideRight

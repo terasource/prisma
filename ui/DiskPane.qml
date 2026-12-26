@@ -102,7 +102,7 @@ ColumnLayout {
                 required property var modelData
                 width: ListView.view.width
                 height: 44
-                radius: 13
+                radius: Look.corner(13)
                 color: rowHover.hovered ? Look.raised : Look.card
                 HoverHandler { id: rowHover; cursorShape: Qt.PointingHandCursor }
                 TapHandler { onTapped: page.source.reveal(row.modelData.path) }
@@ -110,7 +110,7 @@ ColumnLayout {
                     anchors { left: parent.left; leftMargin: 13; right: amount.left; rightMargin: 10; verticalCenter: parent.verticalCenter }
                     spacing: 1
                     Text { width: parent.width; text: row.modelData.name; textFormat: Text.PlainText; elide: Text.ElideMiddle; color: page.panel.ink; font { family: page.panel.typeface; pixelSize: Look.type(12); weight: Font.DemiBold } }
-                    Text { width: parent.width; text: row.modelData.place + " · " + Language.locale().toString(new Date(row.modelData.at), "d MMM yyyy"); textFormat: Text.PlainText; elide: Text.ElideMiddle; color: "#8e8e93"; font { family: page.panel.typeface; pixelSize: Look.type(10) } }
+                    Text { width: parent.width; text: row.modelData.place + " · " + Language.locale().toString(new Date(row.modelData.at), "d MMM yyyy"); textFormat: Text.PlainText; elide: Text.ElideMiddle; color: Look.quiet; font { family: page.panel.typeface; pixelSize: Look.type(10) } }
                 }
                 Text {
                     id: amount
@@ -144,7 +144,7 @@ ColumnLayout {
         wrapMode: Text.WordWrap
         text: page.tab === "caches" ? Language.text("Programlar bunları yeniden oluşturur. Tıklayınca klasör açılır, silmek sana kalır.")
             : Language.text("Çöpe atılan dosya, çöp boşalınca yer açar.")
-        color: "#8e8e93"
+        color: Look.quiet
         font { family: page.panel.typeface; pixelSize: Look.type(10) }
     }
 }

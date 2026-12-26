@@ -47,7 +47,7 @@ Window {
         width: tools.width + 16; height: 50
         transformOrigin: Item.Top
         scale: Math.min(1, (parent.width - 16) / width)
-        radius: 18
+        radius: Look.corner(18)
         color: Look.ground
         border { width: 1; color: Look.raised }
         component Gap: Rectangle { anchors.verticalCenter: parent?.verticalCenter; width: 1; height: 20; color: Look.pressed }
@@ -79,7 +79,7 @@ Window {
                     width: 24; height: 24; radius: 12
                     color: "transparent"
                     border { width: Qt.colorEqual(editor.ink, modelData) ? 2 : 0; color: "#f0efea" }
-                    Rectangle { anchors.centerIn: parent; width: 16; height: 16; radius: 8; color: dot.modelData; border { width: 1; color: "#40ffffff" } }
+                    Rectangle { anchors.centerIn: parent; width: 16; height: 16; radius: Look.corner(8); color: dot.modelData; border { width: 1; color: "#40ffffff" } }
                     TapHandler { onTapped: editor.ink = dot.modelData }
                     HoverHandler { cursorShape: Qt.PointingHandCursor }
                 }

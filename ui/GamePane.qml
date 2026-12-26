@@ -36,10 +36,10 @@ ColumnLayout {
             spacing: 3
             Row {
                 width: parent.width
-                Text { width: parent.width - amount.width; text: gauge.name; elide: Text.ElideRight; color: "#a5a5aa"; font { family: page.panel.typeface; pixelSize: Look.type(11); weight: Font.DemiBold } }
-                Text { id: amount; text: gauge.detail; color: "#a5a5aa"; font { family: page.panel.typeface; pixelSize: Look.type(11); weight: Font.Medium } }
+                Text { width: parent.width - amount.width; text: gauge.name; elide: Text.ElideRight; color: Look.soft; font { family: page.panel.typeface; pixelSize: Look.type(11); weight: Font.DemiBold } }
+                Text { id: amount; text: gauge.detail; color: Look.soft; font { family: page.panel.typeface; pixelSize: Look.type(11); weight: Font.Medium } }
             }
-            Text { text: gauge.value >= 0 ? gauge.value + "%" : "–"; color: page.panel.ink; font { family: page.panel.typeface; pixelSize: Look.type(21); weight: Font.Bold; features: ({ "tnum": 1 }) } }
+            Text { text: gauge.value >= 0 ? gauge.value + "%" : "–"; color: page.panel.ink; font { family: page.panel.typeface; pixelSize: Look.type(21); weight: Look.heavy; features: ({ "tnum": 1 }) } }
             Rectangle {
                 width: parent.width; height: 4; radius: 2
                 color: Look.chip

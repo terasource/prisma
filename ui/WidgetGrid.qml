@@ -17,12 +17,13 @@ Item {
 
     component Card: Button {
         id: card
+        property string stain: ""
         width: grid.cell
         height: 104.5
         padding: 0
         hoverEnabled: true
         HoverHandler { cursorShape: Qt.PointingHandCursor }
-        background: Rectangle { radius: 18; color: card.hovered ? "#232325" : Look.card; border.width: card.visualFocus ? 1.5 : 0; border.color: "#f2f1ec" }
+        background: PanelCard { radius: Look.corner(18); stain: card.stain; hovered: card.hovered; focused: card.visualFocus }
     }
     component Label: Text {
         color: "#f5f5f7"
@@ -32,21 +33,22 @@ Item {
 
     Card {
         objectName: "widgetDate"
+        stain: "rust"
         Accessible.name: Language.text("Takvim")
         onClicked: grid.panel.toggle("calendar", true)
         contentItem: Item {
             readonly property var today: grid.panel.clock
             readonly property int weekday: (today.getDay() + 6) % 7
             id: dates
-            Label { id: dayNumber; x: 14; y: 8; text: dates.today.getDate(); font.pixelSize: Look.type(27); font.weight: Font.Bold }
+            Label { id: dayNumber; x: 14; y: 8; text: dates.today.getDate(); font.pixelSize: Look.type(27); font.weight: Look.heavy }
             Column {
                 anchors { left: dayNumber.right; leftMargin: 8; verticalCenter: dayNumber.verticalCenter }
-                Label { text: Language.locale().toString(dates.today, "ddd").toLocaleUpperCase(); font.pixelSize: Look.type(11); font.weight: Font.Bold; color: "#ff6961" }
-                Label { text: Language.locale().toString(dates.today, "MMM").toLocaleUpperCase(); font.pixelSize: Look.type(11); color: "#8e8e93" }
+                Label { text: Language.locale().toString(dates.today, "ddd").toLocaleUpperCase(); font.pixelSize: Look.type(11); font.weight: Font.Bold; color: Look.stained ? "#ffd9cf" : "#ff6961" }
+                Label { text: Language.locale().toString(dates.today, "MMM").toLocaleUpperCase(); font.pixelSize: Look.type(11); color: Look.quiet }
             }
             Label {
                 anchors { right: parent.right; rightMargin: 14; top: parent.top; topMargin: 14 }
-                color: "#8e8e93"
+                color: Look.quiet
                 font.pixelSize: Look.type(11)
                 text: {
                     const day = new Date(dates.today)
@@ -67,13 +69,13 @@ Item {
                         readonly property date day: new Date(dates.today.getFullYear(), dates.today.getMonth(), dates.today.getDate() - dates.weekday + index)
                         width: parent.width / 7
                         height: 38
-                        radius: 10
-                        color: now ? "#ff453a" : "transparent"
+                        radius: Look.corner(10)
+                        color: now ? (Look.stained ? "#c9553c" : Look.design === "classic" ? "#ff453a" : "#40ffffff") : "transparent"
                         Column {
                             anchors.centerIn: parent
                             spacing: 2
-                            Label { anchors.horizontalCenter: parent.horizontalCenter; text: Language.locale().toString(column.day, "ddd").charAt(0); font.pixelSize: Look.type(10); color: column.now ? "#ffffff" : "#77777c" }
-                            Label { anchors.horizontalCenter: parent.horizontalCenter; text: column.day.getDate(); font.pixelSize: Look.type(11); color: column.index > 4 && !column.now ? "#8e8e93" : "#ffffff" }
+                            Label { anchors.horizontalCenter: parent.horizontalCenter; text: Language.locale().toString(column.day, "ddd").charAt(0); font.pixelSize: Look.type(10); color: column.now ? "#ffffff" : Look.faint }
+                            Label { anchors.horizontalCenter: parent.horizontalCenter; text: column.day.getDate(); font.pixelSize: Look.type(11); color: column.index > 4 && !column.now ? Look.quiet : "#ffffff" }
                         }
                     }
                 }
@@ -84,6 +86,7 @@ Item {
     Card {
         x: grid.cell + 9
         objectName: "widgetFocus"
+        stain: "ochre"
         Accessible.name: Language.text("Odak sayacı")
         onClicked: grid.panel.toggle("focus", true)
         contentItem: Item {
@@ -108,7 +111,7 @@ Item {
                 anchors { left: ring.right; leftMargin: 13; right: parent.right; rightMargin: 8; top: parent.top; topMargin: 13 }
                 spacing: 1
                 Label { width: parent.width; text: Language.text("Odak"); font.pixelSize: Look.type(13) }
-                Label { width: parent.width; text: grid.panel.timerMinutes + Language.text(" dk"); color: "#8e8e93" }
+                Label { width: parent.width; text: grid.panel.timerMinutes + Language.text(" dk"); color: Look.quiet }
             }
             Row {
                 anchors { left: ring.right; leftMargin: 11; bottom: parent.bottom; bottomMargin: 13 }
@@ -131,12 +134,13 @@ Item {
     Card {
         y: 113.5
         objectName: "widgetWeather"
+        stain: "navy"
         readonly property bool known: grid.weather.temperature !== undefined
         Accessible.name: Language.text("Hava durumu")
         background: Rectangle {
             id: sky
             readonly property bool dull: /Yağ|Sağanak|Gök|Sis|rain|storm|fog/i.test(grid.weather.condition ?? "")
-            radius: 18
+            radius: Look.corner(18)
             gradient: Gradient {
                 GradientStop { position: 0; color: grid.night ? "#1b2350" : sky.dull ? "#3d5068" : "#1f6fc4" }
                 GradientStop { position: 1; color: grid.night ? "#3a2f6b" : sky.dull ? "#263445" : "#4aa3df" }
@@ -146,7 +150,7 @@ Item {
         }
         onClicked: grid.cityWanted()
         contentItem: Item {
-            Label { x: 14; y: 10; text: grid.weather.temperature !== undefined ? grid.weather.temperature + "°" : "—"; font.pixelSize: Look.type(26); font.weight: Font.Bold }
+            Label { x: 14; y: 10; text: grid.weather.temperature !== undefined ? grid.weather.temperature + "°" : "—"; font.pixelSize: Look.type(26); font.weight: Look.heavy }
             WeatherArt { anchors { right: parent.right; rightMargin: 12; top: parent.top; topMargin: 9 } width: 40; height: 40; condition: grid.weather.condition ?? ""; night: grid.night }
             Rectangle { anchors { left: parent.left; right: parent.right; bottom: parent.bottom; leftMargin: 14; rightMargin: 14; bottomMargin: 34 } height: 1; color: "#33ffffff" }
             Label {
@@ -168,6 +172,7 @@ Item {
         x: grid.cell + 9
         y: 113.5
         objectName: "widgetLoad"
+        stain: "teal"
         Accessible.name: Language.text("Sistem")
         onClicked: grid.panel.showMetrics("overview")
         contentItem: Item {
@@ -189,7 +194,7 @@ Item {
                         readonly property int value: load.m[modelData.key] ?? -1
                         width: parent.width
                         height: 18
-                        Label { anchors.verticalCenter: parent.verticalCenter; text: line.modelData.name; font.pixelSize: Look.type(11); color: "#a5a5aa" }
+                        Label { anchors.verticalCenter: parent.verticalCenter; text: line.modelData.name; font.pixelSize: Look.type(11); color: Look.soft }
                         Shape {
                             x: 36
                             width: parent.width - 36 - 76
@@ -213,7 +218,7 @@ Item {
                     }
                 }
             }
-            component Speed: Label { color: "#a5a5aa"; font.pixelSize: Look.type(10); font.features: ({ "tnum": 1 }) }
+            component Speed: Label { color: Look.soft; font.pixelSize: Look.type(10); font.features: ({ "tnum": 1 }) }
             Speed { anchors { left: parent.left; leftMargin: 13; bottom: parent.bottom; bottomMargin: 8 } text: "↓ " + Language.locale().formattedDataSize(Math.max(0, load.m.rxBytesPerSecond ?? 0), 0) + "/s" }
             Speed { anchors { right: parent.right; rightMargin: 13; bottom: parent.bottom; bottomMargin: 8 } text: "↑ " + Language.locale().formattedDataSize(Math.max(0, load.m.txBytesPerSecond ?? 0), 0) + "/s" }
         }
@@ -229,7 +234,7 @@ Item {
         Accessible.name: Language.text("Bildirimler")
         HoverHandler { cursorShape: Qt.PointingHandCursor }
         onClicked: { grid.panel.sessionHistory = true; grid.panel.toggle("sessions", true) }
-        background: Rectangle { radius: 22; color: bell.hovered ? Look.pressed : Look.raised; border.width: 4; border.color: Look.ground }
-        contentItem: Item { SymbolIcon { anchors.centerIn: parent; width: 17; height: 17; name: "bell"; ink: "#ff6961" } }
+        background: Rectangle { radius: Look.round(22); color: bell.hovered ? Look.pressed : Look.raised; border.width: 4; border.color: Look.ground }
+        contentItem: Item { SymbolIcon { anchors.centerIn: parent; width: 17; height: 17; name: "bell"; ink: Look.stained ? "#ffffff" : "#ff6961" } }
     }
 }

@@ -43,7 +43,7 @@ ColumnLayout {
         Rectangle {
             anchors.centerIn: parent
             width: Math.min(parent.width, parent.height); height: width
-            radius: 22
+            radius: Look.corner(22)
             color: page.image ? "#ffffff" : Look.card
             Image {
                 objectName: "codeImage"
@@ -59,7 +59,7 @@ ColumnLayout {
                 verticalAlignment: Text.AlignVCenter
                 wrapMode: Text.WordWrap
                 text: Language.text("Yazdığın ya da kopyaladığın şey burada karekod olur. Telefonunla okut.")
-                color: "#8e8e93"
+                color: Look.quiet
                 font { family: page.panel.typeface; pixelSize: Look.type(12); weight: Font.Medium }
             }
         }

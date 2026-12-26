@@ -32,7 +32,7 @@ ToolTip {
     }
     background: Rectangle {
         function popupPlace() { return tip.parent.mapToItem(null, (tip.parent.width - tip.implicitWidth) / 2, -tip.implicitHeight - 10) }
-        radius: 7
+        radius: Look.corner(7)
         color: Look.ground
         border.color: "#40ffffff"
     }

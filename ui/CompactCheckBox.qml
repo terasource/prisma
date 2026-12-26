@@ -59,7 +59,7 @@ CheckBox {
                 visible: control.hint !== ""
                 text: control.hint
                 textFormat: Text.PlainText
-                color: "#8e8e93"
+                color: Look.quiet
                 elide: Text.ElideRight
                 font { family: control.font.family; pixelSize: Look.type(10) }
             }

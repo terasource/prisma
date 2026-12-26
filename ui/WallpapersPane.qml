@@ -114,7 +114,7 @@ ColumnLayout {
             HoverHandler { cursorShape: Qt.PointingHandCursor }
             onClicked: gallery.choose(modelData)
             onDoubleClicked: { gallery.choose(modelData); apply.click() }
-            background: Rectangle { radius: 14; color: Look.card }
+            background: Rectangle { radius: Look.corner(14); color: Look.card }
             contentItem: Item {
                 Image {
                     anchors.fill: parent
@@ -126,10 +126,10 @@ ColumnLayout {
                     scale: 1
                 }
                 // The frame has the page's black and rounds the picture's corners.
-                Rectangle { anchors { fill: parent; margins: -8 } radius: 22; color: "transparent"; border { width: 8; color: Look.ground } }
+                Rectangle { anchors { fill: parent; margins: -8 } radius: Look.corner(22); color: "transparent"; border { width: 8; color: Look.ground } }
                 Rectangle {
                     anchors.fill: parent
-                    radius: 14
+                    radius: Look.corner(14)
                     color: card.hovered && !card.chosen ? "#1affffff" : "transparent"
                     border { width: card.chosen ? 2.5 : card.visualFocus ? 1.5 : 0; color: "#f0efea" }
                 }
@@ -147,7 +147,7 @@ ColumnLayout {
             anchors.centerIn: parent
             visible: grid.count === 0 && gallery.online
             text: Language.text(gallery.api?.wallpaperStatus ?? "")
-            color: "#8e8e93"
+            color: Look.quiet
             font { family: gallery.panel.typeface; pixelSize: Look.type(13); weight: Font.Medium }
         }
     }
@@ -174,11 +174,11 @@ ColumnLayout {
                 Accessible.name: modelData[1]
                 HoverHandler { cursorShape: Qt.PointingHandCursor }
                 onClicked: gallery.live.apply(modelData[0])
-                background: Rectangle { radius: 14; color: Look.card }
+                background: Rectangle { radius: Look.corner(14); color: Look.card }
                 contentItem: Item {
                     Image { anchors.fill: parent; source: "assets/live-" + scene.modelData[0] + ".jpg"; fillMode: Image.PreserveAspectCrop; clip: true; asynchronous: true }
-                    Rectangle { anchors { fill: parent; margins: -8 } radius: 22; color: "transparent"; border { width: 8; color: Look.ground } }
-                    Rectangle { anchors.fill: parent; radius: 14; color: scene.hovered && !scene.worn ? "#1affffff" : "transparent"; border { width: scene.worn ? 2.5 : scene.visualFocus ? 1.5 : 0; color: "#f0efea" } }
+                    Rectangle { anchors { fill: parent; margins: -8 } radius: Look.corner(22); color: "transparent"; border { width: 8; color: Look.ground } }
+                    Rectangle { anchors.fill: parent; radius: Look.corner(14); color: scene.hovered && !scene.worn ? "#1affffff" : "transparent"; border { width: scene.worn ? 2.5 : scene.visualFocus ? 1.5 : 0; color: "#f0efea" } }
                     Text {
                         anchors { left: parent.left; bottom: parent.bottom; margins: 11 }
                         text: scene.modelData[1]
@@ -195,7 +195,7 @@ ColumnLayout {
         visible: gallery.moving
         text: Language.text("Oyunda, pildeyken ve tam ekran pencerenin arkasında durur. Video seslerini çalmaz.")
         wrapMode: Text.WordWrap
-        color: "#8e8e93"
+        color: Look.quiet
         font { family: gallery.panel.typeface; pixelSize: Look.type(11) }
     }
     CompactCheckBox {
@@ -214,7 +214,7 @@ ColumnLayout {
             text: gallery.live?.scene === "video" ? decodeURIComponent(String(gallery.live.video)).split("/").pop() : ""
             elide: Text.ElideMiddle
             textFormat: Text.PlainText
-            color: "#8e8e93"
+            color: Look.quiet
             font { family: gallery.panel.typeface; pixelSize: Look.type(11) }
         }
         PanelButton { objectName: "liveVideo"; Layout.preferredHeight: 34; text: Language.text("Video seç"); symbol: "plus"; iconSize: 14; selected: gallery.live?.scene === "video"; onClicked: filmChooser.open() }
@@ -235,7 +235,7 @@ ColumnLayout {
             text: grid.count > 0 && (gallery.api?.wallpaperStatus ?? "") !== "" ? Language.text(gallery.api.wallpaperStatus)
                 : gallery.online ? (["earth", "nebula", "mars"].includes(gallery.shelf) ? "images.nasa.gov" : "wallhaven.cc") : ""
             elide: Text.ElideRight
-            color: "#8e8e93"
+            color: Look.quiet
             font { family: gallery.panel.typeface; pixelSize: Look.type(10) }
         }
         PanelButton {

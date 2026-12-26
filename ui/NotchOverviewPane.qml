@@ -180,12 +180,16 @@ ColumnLayout {
         contentWidth: availableWidth
         ColumnLayout {
             width: dashboard.availableWidth
-            spacing: 9
-    RowLayout {
+            spacing: Look.stained ? 6 : 9
+    Rectangle {
         objectName: "overviewGreeting"
         Layout.fillWidth: true
-        Layout.leftMargin: 4
-        Layout.rightMargin: 4
+        implicitHeight: greeting.implicitHeight + (Look.stained ? 18 : 0)
+        radius: Look.corner(16)
+        color: Look.stained ? Look.pane("plum") : "transparent"
+    RowLayout {
+        id: greeting
+        anchors { left: parent.left; right: parent.right; verticalCenter: parent.verticalCenter; leftMargin: Look.stained ? 14 : 4; rightMargin: anchors.leftMargin }
         ColumnLayout {
             Layout.fillWidth: true
             spacing: 0
@@ -197,19 +201,20 @@ ColumnLayout {
                     + (who ? ", " + who.charAt(0).toLocaleUpperCase() + who.slice(1) : "")
                 elide: Text.ElideRight
                 color: page.panel.ink
-                font { family: page.panel.typeface; pixelSize: Look.type(17); weight: Font.Bold; letterSpacing: -0.2 }
+                font { family: page.panel.typeface; pixelSize: Look.type(17); weight: Look.heavy; letterSpacing: -0.2 }
             }
             Text {
                 text: Language.locale().toString(page.panel.clock, "d MMMM dddd")
-                color: "#8e8e93"
+                color: Look.quiet
                 font { family: page.panel.typeface; pixelSize: Look.type(11); weight: Font.Medium }
             }
         }
         Text {
             text: page.panel.timeText()
             color: page.panel.ink
-            font { family: page.panel.typeface; pixelSize: Look.type(27); weight: Font.Bold; letterSpacing: -0.6; features: ({ "tnum": 1 }) }
+            font { family: page.panel.typeface; pixelSize: Look.type(27); weight: Look.heavy; letterSpacing: -0.6; features: ({ "tnum": 1 }) }
         }
+    }
     }
     WidgetGrid {
         panel: page.panel
@@ -220,12 +225,13 @@ ColumnLayout {
     }
     PanelCard {
         id: playing
+        stain: "rose"
         objectName: "overviewMedia"
         readonly property var media: page.panel.session.media ?? ({})
         visible: !page.isPresentation && media.available === true && !!media.title
         Layout.fillWidth: true
         Layout.preferredHeight: 66
-        radius: 18
+        radius: Look.corner(18)
         hovered: openMusicPage.containsMouse
         MouseArea { id: openMusicPage; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: page.panel.toggle("activity", true) }
         Item {
@@ -239,7 +245,7 @@ ColumnLayout {
             anchors { left: art.right; leftMargin: 12; right: buttons.left; rightMargin: 8; verticalCenter: parent.verticalCenter }
             spacing: 2
             Text { width: parent.width; text: playing.media.title ?? ""; textFormat: Text.PlainText; elide: Text.ElideRight; color: page.panel.ink; font { family: page.panel.typeface; pixelSize: Look.type(13); weight: Font.DemiBold } }
-            Text { width: parent.width; text: playing.media.artist || page.panel.mediaSource; textFormat: Text.PlainText; elide: Text.ElideRight; color: "#a5a5aa"; font { family: page.panel.typeface; pixelSize: Look.type(11) } }
+            Text { width: parent.width; text: playing.media.artist || page.panel.mediaSource; textFormat: Text.PlainText; elide: Text.ElideRight; color: Look.soft; font { family: page.panel.typeface; pixelSize: Look.type(11) } }
         }
         Row {
             id: buttons
@@ -284,6 +290,7 @@ ColumnLayout {
     // Pinned notes first, as on their own page; a click goes there.
     PanelCard {
         id: noteCard
+        stain: "ochre"
         objectName: "overviewNotes"
         readonly property var latest: page.isPresentation ? [] : Array.from(page.panel.notes?.entries ?? []).slice(0, 3)
         visible: latest.length > 0

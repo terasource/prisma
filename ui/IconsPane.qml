@@ -29,7 +29,7 @@ ColumnLayout {
     function change(values) { panel.setIcon(spot, Object.assign({}, choice, values)) }
 
     component Label: Text {
-        color: "#8e8e93"
+        color: Look.quiet
         font { family: page.panel.typeface; pixelSize: Look.type(11); weight: Font.Medium }
     }
     // "packs" dresses all icons of a place at once, "single" changes one.
@@ -105,7 +105,7 @@ ColumnLayout {
                 HoverHandler { cursorShape: Qt.PointingHandCursor }
                 onClicked: page.wear(modelData.id)
                 background: Rectangle {
-                    radius: 16
+                    radius: Look.corner(16)
                     color: pack.worn ? Look.chip : pack.hovered ? Look.raised : Look.card
                     border { width: pack.worn || pack.visualFocus ? 1.8 : 0; color: "#f0efea" }
                 }
@@ -139,7 +139,7 @@ ColumnLayout {
                         anchors { left: parent.left; right: parent.right; bottom: parent.bottom; leftMargin: 8; rightMargin: 8; bottomMargin: 8 }
                         horizontalAlignment: Text.AlignHCenter
                         elide: Text.ElideRight
-                        color: pack.worn ? "#f5f5f7" : "#a5a5aa"
+                        color: pack.worn ? "#f5f5f7" : Look.soft
                         text: pack.modelData.name
                     }
                     PanelButton {
@@ -198,7 +198,7 @@ ColumnLayout {
                 HoverHandler { cursorShape: Qt.PointingHandCursor }
                 onClicked: page.panel.iconSpot = modelData.spot
                 background: Rectangle {
-                    radius: 14
+                    radius: Look.corner(14)
                     color: cell.chosen ? Look.chip : cell.hovered ? Look.raised : Look.card
                     border { width: cell.chosen || cell.visualFocus ? 1.5 : 0; color: "#f0efea" }
                 }
@@ -223,7 +223,7 @@ ColumnLayout {
                         horizontalAlignment: Text.AlignHCenter
                         elide: Text.ElideRight
                         font.pixelSize: Look.type(9)
-                        color: cell.chosen ? "#f5f5f7" : "#8e8e93"
+                        color: cell.chosen ? "#f5f5f7" : Look.quiet
                         text: cell.modelData.name
                     }
                 }
@@ -236,7 +236,7 @@ ColumnLayout {
         visible: page.single
         Layout.fillWidth: true
         Layout.preferredHeight: editor.implicitHeight + 24
-        radius: 18
+        radius: Look.corner(18)
         ColumnLayout {
             id: editor
             anchors { left: parent.left; right: parent.right; top: parent.top; margins: 12 }

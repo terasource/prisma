@@ -1,5 +1,6 @@
 import QtQuick
 import "."
+import QtQuick.Shapes
 
 Rectangle {
     id: surface
@@ -38,6 +39,41 @@ Rectangle {
     topRightRadius: topLeftRadius
     color: "transparent"
     antialiasing: true
+    // Kesme: straight edges, the lower right corner cut off, and the light breaks there.
+    readonly property bool chipped: Look.cut && black
+    readonly property real bite: Math.min(radius, height * 0.45)
+    Loader {
+        anchors.fill: parent
+        z: -0.5
+        active: surface.chipped
+        sourceComponent: Shape {
+            preferredRendererType: Shape.CurveRenderer
+            ShapePath {
+                strokeWidth: -1
+                fillColor: Qt.alpha(surface.body, surface.materialAlpha(1))
+                startX: 0; startY: 0
+                PathLine { x: surface.width; y: 0 }
+                PathLine { x: surface.width; y: surface.height - surface.bite }
+                PathLine { x: surface.width - surface.bite; y: surface.height }
+                PathLine { x: 0; y: surface.height }
+                PathLine { x: 0; y: 0 }
+            }
+            Rectangle {
+                readonly property real reach: surface.bite * Math.SQRT2
+                x: surface.width - surface.bite / 2 - width / 2 - 1; y: surface.height - surface.bite / 2 - height / 2 - 1
+                width: reach; height: surface.bite > 14 ? 3 : 2
+                rotation: -45
+                gradient: Gradient {
+                    orientation: Gradient.Horizontal
+                    GradientStop { position: 0; color: Look.spectrum[0] }
+                    GradientStop { position: 0.25; color: Look.spectrum[1] }
+                    GradientStop { position: 0.5; color: Look.spectrum[3] }
+                    GradientStop { position: 0.75; color: Look.spectrum[4] }
+                    GradientStop { position: 1; color: Look.spectrum[5] }
+                }
+            }
+        }
+    }
 
     function materialAlpha(base) {
         if (transparency <= 0.07)
@@ -51,20 +87,20 @@ Rectangle {
         GradientStop {
             position: 0
             color: Qt.alpha(Qt.tint(surface.body, Qt.alpha(surface.tint, surface.black ? 0 : 0.09)),
-                           surface.materialAlpha(surface.black ? 1 : 0.68))
+                           surface.chipped ? 0 : surface.materialAlpha(surface.black ? 1 : 0.68))
         }
         GradientStop {
             position: 0.38
-            color: Qt.alpha(surface.body, surface.materialAlpha(surface.black ? 1 : 0.72))
+            color: Qt.alpha(surface.body, surface.chipped ? 0 : surface.materialAlpha(surface.black ? 1 : 0.72))
         }
         GradientStop {
             position: 1
-            color: Qt.alpha(Qt.darker(surface.body, 1.5), surface.materialAlpha(surface.black ? 1 : 0.88))
+            color: Qt.alpha(Qt.darker(surface.body, 1.5), surface.chipped ? 0 : surface.materialAlpha(surface.black ? 1 : 0.88))
         }
     }
 
     GlassShadow {
-        visible: (surface.slim || surface.deep) && strength > 0
+        visible: !surface.chipped && (surface.slim || surface.deep) && strength > 0
         strength: surface.shadowStrength
         cornerRadius: surface.radius
         attached: surface.attached
@@ -99,7 +135,7 @@ Rectangle {
     }
     Rectangle {
         anchors.fill: parent
-        visible: !surface.simple && surface.rimWidth > 0 && surface.rimOpacity > 0
+        visible: !surface.chipped && !surface.simple && surface.rimWidth > 0 && surface.rimOpacity > 0
         radius: surface.radius
         topLeftRadius: surface.topLeftRadius
         topRightRadius: surface.topLeftRadius
@@ -133,7 +169,7 @@ Rectangle {
         topRightRadius: topLeftRadius
         color: Qt.alpha(surface.tint, surface.slim ? 0.035 : 0.065)
         // Small bars answer the pointer; a whole page changing colour under it only looks like a stain.
-        opacity: surface.reflecting && !surface.deep && surface.height < 100 ? 1 : 0
+        opacity: !surface.chipped && surface.reflecting && !surface.deep && surface.height < 100 ? 1 : 0
         Behavior on opacity { NumberAnimation { duration: Look.time(185); easing.type: Easing.OutCubic } }
     }
 }

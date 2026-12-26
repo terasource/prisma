@@ -19,7 +19,7 @@ ColumnLayout {
     readonly property var kinds: ({
         image: { name: Language.text("Resim"), symbol: "picture", tone: "#30d158" }, link: { name: Language.text("Bağlantı"), symbol: "link", tone: "#0a84ff" },
         code: { name: Language.text("Kod"), symbol: "terminal", tone: "#ff9f0a" }, path: { name: Language.text("Dosya"), symbol: "folder", tone: "#64d2ff" },
-        color: { name: Language.text("Renk"), symbol: "dropper", tone: "#bf5af2" }, text: { name: Language.text("Metin"), symbol: "text", tone: "#8e8e93" }
+        color: { name: Language.text("Renk"), symbol: "dropper", tone: "#bf5af2" }, text: { name: Language.text("Metin"), symbol: "text", tone: Look.quiet }
     })
     spacing: 9
     Component.onCompleted: source?.refresh()
@@ -121,7 +121,7 @@ ColumnLayout {
             onHoveredChanged: if (hovered) list.currentIndex = index
             onClicked: page.use(modelData, true)
             HoverHandler { cursorShape: Qt.PointingHandCursor }
-            background: Rectangle { radius: 16; color: Look.card }
+            background: Rectangle { radius: Look.corner(16); color: Look.card }
             contentItem: Item {
                 Rectangle {
                     id: strip
@@ -142,7 +142,7 @@ ColumnLayout {
                         anchors { right: parent.right; rightMargin: 10; verticalCenter: parent.verticalCenter }
                         visible: row.index < 9
                         text: row.index + 1
-                        color: "#a5a5aa"
+                        color: Look.soft
                         font { family: page.panel.typeface; pixelSize: Look.type(10); weight: Font.DemiBold }
                     }
                 }
@@ -178,7 +178,7 @@ ColumnLayout {
                     text: row.picture ? row.modelData.width + " × " + row.modelData.height : row.modelData.kind === "color" ? row.modelData.title
                         : row.modelData.lines > 1 ? Language.text("%1 satır").arg(row.modelData.lines) : Language.text("%1 karakter").arg(row.modelData.length ?? row.modelData.text.length)
                     elide: Text.ElideRight
-                    color: "#8e8e93"
+                    color: Look.quiet
                     font { family: page.panel.typeface; pixelSize: Look.type(11); weight: Font.Medium }
                 }
                 PanelButton {
@@ -192,7 +192,7 @@ ColumnLayout {
                     focusPolicy: Qt.NoFocus
                     onClicked: page.use(row.modelData, false)
                 }
-                Rectangle { anchors.fill: parent; radius: 16; color: "transparent"; border { width: 2; color: "#f0efea" } visible: row.highlighted }
+                Rectangle { anchors.fill: parent; radius: Look.corner(16); color: "transparent"; border { width: 2; color: "#f0efea" } visible: row.highlighted }
             }
         }
         EmptyState {
@@ -207,7 +207,7 @@ ColumnLayout {
         Layout.fillWidth: true
         horizontalAlignment: Text.AlignHCenter
         text: Language.text("Enter yapıştırır · Ctrl+Enter yalnızca kopyalar")
-        color: "#8e8e93"
+        color: Look.quiet
         font { family: page.panel.typeface; pixelSize: Look.type(10); weight: Font.Medium }
     }
 }

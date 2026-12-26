@@ -20,7 +20,7 @@ Slider {
     Timer { id: sending; interval: 110; onTriggered: level.adjusted(Math.round(level.value)) }
     WheelHandler { onWheel: event => level.adjusted(Math.max(level.from, Math.min(100, level.reading + (event.angleDelta.y > 0 ? 5 : -5)))) }
     background: Rectangle {
-        radius: 18
+        radius: Look.corner(18)
         color: level.hovered ? Look.raised : Look.card
         border.width: level.visualFocus ? 1.5 : 0
         border.color: "#f2f1ec"
@@ -32,7 +32,7 @@ Slider {
             Rectangle {
                 anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
                 height: level.height
-                radius: 18
+                radius: Look.corner(18)
                 color: "#f0efea"
             }
         }

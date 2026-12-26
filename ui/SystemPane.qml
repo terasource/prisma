@@ -57,7 +57,7 @@ ColumnLayout {
         elide: Text.ElideRight
         font { family: pane.panel.typeface; pixelSize: Look.type(12); weight: Font.DemiBold; features: ({ "tnum": 1 }) }
     }
-    component Quiet: Words { color: "#8e8e93"; font.pixelSize: Look.type(11); font.weight: Font.Medium }
+    component Quiet: Words { color: Look.quiet; font.pixelSize: Look.type(11); font.weight: Font.Medium }
     component Level: Rectangle {
         id: level
         property real share: 0
@@ -84,7 +84,7 @@ ColumnLayout {
         property color tone: "#f5f5f7"
         Layout.fillWidth: true
         Words { Layout.fillWidth: true; Layout.minimumWidth: 0; text: heading.title; font.pixelSize: Look.type(14); font.weight: Font.Bold }
-        Words { text: heading.side; color: heading.tone; font.pixelSize: Look.type(14); font.weight: Font.Bold }
+        Words { text: heading.side; color: Look.stained ? "#f5f5f7" : heading.tone; font.pixelSize: Look.type(14); font.weight: Font.Bold }
     }
     component Box: PanelCard {
         id: box
@@ -118,7 +118,7 @@ ColumnLayout {
     }
 
     SectionHeading { panel: pane.panel; title: Language.text("Sistem"); Layout.fillWidth: true }
-    Words { visible: !pane.ready; text: pane.source ? Language.text("Ölçülüyor…") : Language.text("Sistem verileri henüz hazır değil."); color: "#8e8e93" }
+    Words { visible: !pane.ready; text: pane.source ? Language.text("Ölçülüyor…") : Language.text("Sistem verileri henüz hazır değil."); color: Look.quiet }
 
     Grid {
         id: heats
@@ -142,11 +142,11 @@ ColumnLayout {
                 Accessible.name: row.name + " " + Math.round(row.value) + "°"
                 onClicked: pane.part = row.part
                 HoverHandler { cursorShape: Qt.PointingHandCursor }
-                background: PanelCard { radius: 13; hovered: heat.hovered; focused: heat.visualFocus }
+                background: PanelCard { stain: heat.row.limit - heat.row.value <= 5 ? "rust" : heat.row.limit - heat.row.value <= 15 ? "ochre" : "green"; radius: Look.corner(13); hovered: heat.hovered; focused: heat.visualFocus }
                 contentItem: Item {
                     Quiet { x: 10; y: 8; width: parent.width - 20; text: heat.row.name }
-                    Words { x: 10; y: 21; text: Math.round(heat.row.value) + "°"; font.pixelSize: Look.type(18); font.weight: Font.Bold }
-                    Level { anchors { left: parent.left; right: parent.right; bottom: parent.bottom; leftMargin: 10; rightMargin: 10; bottomMargin: 7 } height: 3; tone: heat.tone; share: heat.row.value / heat.row.limit }
+                    Words { x: 10; y: 21; text: Math.round(heat.row.value) + "°"; font.pixelSize: Look.type(18); font.weight: Look.heavy }
+                    Level { anchors { left: parent.left; right: parent.right; bottom: parent.bottom; leftMargin: 10; rightMargin: 10; bottomMargin: 7 } height: 3; tone: Look.stained ? "#ffffff" : Look.lined && heat.tone.toString() === "#30d158" ? Look.spectrum[3 + heat.index % 3] : heat.tone; share: heat.row.value / heat.row.limit }
                 }
                 PanelToolTip { parent: heat; visible: heat.hovered; text: Language.text("Sınır %1°").arg(Math.round(heat.row.limit)) }
             }
@@ -228,14 +228,14 @@ ColumnLayout {
         id: gpuPart
         ColumnLayout {
             spacing: 8
-            Words { visible: pane.gpus.length === 0; text: Language.text("Ekran kartı bilgisi alınamıyor."); color: "#8e8e93" }
+            Words { visible: pane.gpus.length === 0; text: Language.text("Ekran kartı bilgisi alınamıyor."); color: Look.quiet }
             Repeater {
                 model: pane.gpus.length
                 Box {
                     id: gpu
                     required property int index
                     readonly property var card: pane.gpus[index] ?? ({})
-                    Heading { objectName: "systemGpu" + gpu.index; title: gpu.card.name ?? ""; side: gpu.card.asleep ? Language.text("Uyuyor") : pane.percent(gpu.card.load ?? -1); tone: gpu.card.asleep ? "#8e8e93" : "#f5f5f7" }
+                    Heading { objectName: "systemGpu" + gpu.index; title: gpu.card.name ?? ""; side: gpu.card.asleep ? Language.text("Uyuyor") : pane.percent(gpu.card.load ?? -1); tone: gpu.card.asleep ? Look.quiet : "#f5f5f7" }
                     Quiet { visible: gpu.card.asleep === true; Layout.fillWidth: true; wrapMode: Text.Wrap; text: Language.text("Kullanılmıyor. Pil harcamasın diye uyandırılmadı.") }
                     Level { visible: gpu.card.load >= 0; Layout.fillWidth: true; share: gpu.card.load / 100; tone: "#a970ff" }
                     Curve { points: pane.past["gpu" + gpu.index] ?? []; tone: pane.heatTone(gpu.card.temp ?? 0, gpu.card.temps?.[0]?.limit) }

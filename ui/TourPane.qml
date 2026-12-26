@@ -53,7 +53,7 @@ Item {
             wrapMode: Text.WordWrap
             text: tour.current.title
             color: "#f5f5f7"
-            font { family: tour.panel.typeface; pixelSize: Look.type(21); weight: Font.Bold; letterSpacing: -0.4 }
+            font { family: tour.panel.typeface; pixelSize: Look.type(21); weight: Look.heavy; letterSpacing: -0.4 }
         }
         Text {
             Layout.fillWidth: true
@@ -62,7 +62,7 @@ Item {
             horizontalAlignment: Text.AlignHCenter
             wrapMode: Text.WordWrap
             text: tour.current.text
-            color: "#a5a5aa"
+            color: Look.soft
             lineHeight: 1.2
             font { family: tour.panel.typeface; pixelSize: Look.type(13) }
         }

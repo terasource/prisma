@@ -193,18 +193,18 @@ Window {
         { spot: "projects", name: Language.text("Projeler"), symbol: "layouts" },
         { spot: "memory", name: Language.text("Bellek"), symbol: "memory" }, { spot: "apps", name: Language.text("Uygulamalar"), symbol: "apps" }]
     readonly property var allTabs: [
-                {mode: "activity", name: Language.text("Müzik"), glyph: "music"},
-                {mode: "sites", name: Language.text("Siteler"), glyph: "globe"},
-                {mode: "sessions", name: Language.text("Oturumlar ve bildirimler"), glyph: "bell"},
-                {mode: "tools", name: Language.text("Dosya rafı"), glyph: "folder"},
-                {mode: "clipboard", name: Language.text("Pano geçmişi"), glyph: "clipboard"},
-                {mode: "overview", name: Language.text("Bugün"), glyph: "grid"},
-                {mode: "notes", name: Language.text("Notlar"), glyph: "note"},
-                {mode: "controls", name: Language.text("Hızlı ayarlar"), glyph: "sliders"},
-                {mode: "system", name: Language.text("Sistem"), glyph: "heat"},
-                {mode: "record", name: Language.text("Yakalama ve kısayollar"), glyph: "dots"},
-                {mode: "phone", name: Language.text("Telefon"), glyph: "phone"},
-                {mode: "call", name: Language.text("Görüşme"), glyph: "headphones"}
+                {mode: "activity", name: Language.text("Müzik"), brief: Language.text("Müzik"), glyph: "music"},
+                {mode: "sites", name: Language.text("Siteler"), brief: Language.text("Siteler"), glyph: "globe"},
+                {mode: "sessions", name: Language.text("Oturumlar ve bildirimler"), brief: Language.text("Oturumlar"), glyph: "bell"},
+                {mode: "tools", name: Language.text("Dosya rafı"), brief: Language.text("Raf"), glyph: "folder"},
+                {mode: "clipboard", name: Language.text("Pano geçmişi"), brief: Language.text("Pano"), glyph: "clipboard"},
+                {mode: "overview", name: Language.text("Bugün"), brief: Language.text("Bugün"), glyph: "grid"},
+                {mode: "notes", name: Language.text("Notlar"), brief: Language.text("Notlar"), glyph: "note"},
+                {mode: "controls", name: Language.text("Hızlı ayarlar"), brief: Language.text("Hızlı"), glyph: "sliders"},
+                {mode: "system", name: Language.text("Sistem"), brief: Language.text("Sistem"), glyph: "heat"},
+                {mode: "record", name: Language.text("Yakalama ve kısayollar"), brief: Language.text("Yakala"), glyph: "dots"},
+                {mode: "phone", name: Language.text("Telefon"), brief: Language.text("Telefon"), glyph: "phone"},
+                {mode: "call", name: Language.text("Görüşme"), brief: Language.text("Görüşme"), glyph: "headphones"}
     ]
     readonly property var orderedTabs: {
         const order = Look.list("tabOrder")
@@ -1195,10 +1195,10 @@ Window {
           glass: wallpaper.center ?? "#2b2825" }
     ]
     readonly property var appearance: presets.find(entry => entry.id === activeProfile) ?? presets[3]
-    readonly property color accent: Look.accent || appearance.tint
+    readonly property color accent: Look.bright || appearance.tint
     readonly property color glass: appearance.glass
     // Accents are pale so text stays readable; light needs a purer version of the same hue.
-    readonly property real glow: lightAppearance ? 0 : (glassPreferences.glowStrength ?? 60) / 60
+    readonly property real glow: lightAppearance || Look.lined || Look.cut ? 0 : (glassPreferences.glowStrength ?? 60) / 60
     readonly property var cover: typeof prizmaCover === "undefined" ? null : prizmaCover
     // Without a picture the page takes the colour of the site or program that plays.
     readonly property var coverColors: {
@@ -1221,7 +1221,7 @@ Window {
     readonly property color leftGlass: usesWallpaper ? wallpaper.left ?? glass : glass
     readonly property color rightGlass: usesWallpaper ? wallpaper.right ?? glass : glass
     readonly property color ink: "#f5f5f7"
-    readonly property color muted: "#a5a5aa"
+    readonly property color muted: Look.soft
     readonly property string typeface: Look.family
     readonly property bool narrow: width < 460
     readonly property bool mediaPlaying: !!session.media.playing
@@ -1407,10 +1407,10 @@ Window {
     }
     property var lookBefore: null
     function currentLook(name) {
-        return { name, preset: activeProfile, values: Object.assign({}, glassPreferences), look: { accent: Look.get("accent"), ground: Look.get("ground") } }
+        return { name, preset: activeProfile, values: Object.assign({}, glassPreferences), look: { accent: Look.get("accent"), ground: Look.get("ground"), design: Look.design } }
     }
     function wearsTheme(theme) {
-        return theme.preset === activeProfile && (theme.look?.accent ?? "") === Look.get("accent") && (theme.look?.ground ?? "") === Look.get("ground") && Object.keys(theme.values).every(key => glassPreferences[key] === theme.values[key])
+        return theme.preset === activeProfile && (!theme.look?.design || theme.look.design === Look.design) && (theme.look?.accent ?? "") === Look.get("accent") && (theme.look?.ground ?? "") === Look.get("ground") && Object.keys(theme.values).every(key => glassPreferences[key] === theme.values[key])
     }
     function applyTheme(theme, undoing) {
         if (safeMode) return
@@ -1434,6 +1434,8 @@ Window {
         const mode = layouts?.activeProfileMode
         const id = layouts?.activeProfileId
         return mode && id ? "mode/" + id + "/" + output : output
+        // Themes from before there were designs leave the design alone.
+        if (theme.look?.design) customize("design", theme.look.design)
     }
 
     function widgetLayoutFor(output) {
@@ -1596,6 +1598,7 @@ Window {
         function onPanelOutputsChanged() {
             if (shell.mirror) return
             if (!monitorSettle.running)
+            Look.page = mode
                 monitorSettle.activeAtChange = shell.layouts?.activeProfileId ?? ""
             monitorAdapt.stop()
             monitorSettle.restart()
@@ -1675,7 +1678,7 @@ Window {
             NumberAnimation { duration: shell.motionDisabled ? 0 : Look.time(275); easing.type: Easing.BezierSpline; easing.bezierCurve: [0.32, 0, 0.18, 1, 1, 1] }
         }
         onRevealChanged: if (visible) Qt.callLater(shell.refreshRegions)
-        onVisibleChanged: if (!visible && !opened) displayMode = ""
+        onVisibleChanged: if (!visible && !opened) { displayMode = ""; Look.page = "" }
         y: activityGlass.compactHeight
         onXChanged: if (visible) Qt.callLater(shell.refreshRegions)
         onHeightChanged: if (visible) Qt.callLater(shell.refreshRegions)

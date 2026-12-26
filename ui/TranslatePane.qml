@@ -32,7 +32,7 @@ ColumnLayout {
         Layout.fillWidth: true
         Layout.fillHeight: true
         Layout.preferredHeight: 100
-        radius: 18
+        radius: Look.corner(18)
         color: Look.card
         ScrollView {
             id: scroll
@@ -45,7 +45,7 @@ ColumnLayout {
         wrapMode: TextEdit.Wrap
         textFormat: TextEdit.PlainText
         color: page.panel.ink
-        placeholderTextColor: "#8e8e93"
+        placeholderTextColor: Look.quiet
         selectionColor: "#5a5a5f"
         selectedTextColor: "#ffffff"
         selectByMouse: true
@@ -58,7 +58,7 @@ ColumnLayout {
         Words {
             id: words
             objectName: "translateSource"
-            color: "#a5a5aa"
+            color: Look.soft
             placeholderText: Language.text("Yaz ya da yapıştır, Enter çevirir")
             Accessible.name: placeholderText
             Keys.onPressed: event => {
@@ -74,7 +74,7 @@ ColumnLayout {
             objectName: "translateResult"
             readOnly: true
             font.pixelSize: Look.type(15)
-            color: page.source?.failed || !page.ready ? "#ff9f0a" : page.source?.busy ? "#8e8e93" : page.panel.ink
+            color: page.source?.failed || !page.ready ? "#ff9f0a" : page.source?.busy ? Look.quiet : page.panel.ink
             Accessible.name: Language.text("Çeviri")
             text: !page.ready ? Language.text("Çeviri için translate-shell kurulu olmalı.")
                 : page.source.busy ? Language.text("Çevriliyor…")
@@ -86,7 +86,7 @@ ColumnLayout {
         Text {
             Layout.fillWidth: true
             text: Language.text("Metin çeviri için Google’a gönderilir.")
-            color: "#8e8e93"
+            color: Look.quiet
             wrapMode: Text.WordWrap
             font { family: page.panel.typeface; pixelSize: Look.type(10) }
         }

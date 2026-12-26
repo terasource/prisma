@@ -1248,6 +1248,10 @@ const english = {
     "Isı": "Heat",
     "Sistem ve sıcaklıklar": "System and temperatures",
     "%1/sn": "%1/s",
+    "Tasarım": "Design",
+    "Klasik": "Classic",
+    "Hızlı": "Quick",
+    "Yakala": "Capture",
     "Dil": "Language"
 }
 

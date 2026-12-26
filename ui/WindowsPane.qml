@@ -151,7 +151,7 @@ ColumnLayout {
             Accessible.description: modelData.current ? Language.text("Etkin masaüstü") : ""
             onClicked: pane.api.switchDesktop(modelData.id, pane.panel.outputName)
             HoverHandler { cursorShape: Qt.PointingHandCursor }
-            background: PanelCard { radius: 8; lit: selector.modelData.current === true; hovered: selector.hovered; focused: selector.activeFocus }
+            background: PanelCard { radius: Look.corner(8); lit: selector.modelData.current === true; hovered: selector.hovered; focused: selector.activeFocus }
             contentItem: Text {
                 id: caption
                 text: selector.text
@@ -325,7 +325,7 @@ ColumnLayout {
                 cursorShape: Qt.PointingHandCursor
                 onClicked: pane.openWindowActions(row.modelData)
             }
-            background: PanelCard { radius: 10; hovered: row.hovered; lit: row.highlighted; pressed: row.down }
+            background: PanelCard { radius: Look.corner(10); hovered: row.hovered; lit: row.highlighted; pressed: row.down }
             contentItem: ColumnLayout {
                 spacing: 8
                 Rectangle {

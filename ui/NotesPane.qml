@@ -117,7 +117,7 @@ ColumnLayout {
                     draft.cursorPosition = draft.length
                     draft.forceActiveFocus()
                 }
-                background: PanelCard { radius: 10; hovered: note.hovered; lit: page.editing === note.modelData.id; focused: note.activeFocus }
+                background: PanelCard { radius: Look.corner(10); hovered: note.hovered; lit: page.editing === note.modelData.id; focused: note.activeFocus }
                 contentItem: Item {
                     Text {
                         id: words

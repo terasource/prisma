@@ -14,7 +14,7 @@ ComboBox {
     HoverHandler { cursorShape: Qt.PointingHandCursor }
 
     background: Rectangle {
-        radius: 12
+        radius: Look.corner(12)
         color: control.down || control.popup.visible ? Look.chip : control.hovered ? Look.raised : control.flat ? "transparent" : Look.card
         border.width: control.visualFocus ? 1.5 : 0
         border.color: control.accent
@@ -75,7 +75,7 @@ ComboBox {
                 && control.mapToItem(surface, 0, 0).y > height
         }
         background: Rectangle {
-            radius: 9
+            radius: Look.corner(9)
             color: Look.ground
             border.color: "#45ffffff"
         }

@@ -98,7 +98,7 @@ ColumnLayout {
         color: primary.hovered ? Look.raised : Look.card
         border.width: primary.visualFocus || remove.visualFocus ? 1.5 : 0
         border.color: pane.accent
-        radius: 15
+        radius: Look.corner(15)
         implicitHeight: 46
 
         ToolButton {
@@ -263,7 +263,7 @@ ColumnLayout {
                     anchors.margins: 8
                     anchors.leftMargin: 18
                     spacing: 16
-                    SymbolIcon { Layout.preferredWidth: 28; Layout.preferredHeight: 28; name: "download"; ink: shelfDrop.containsDrag ? "#32ade6" : "#8e8e93" }
+                    SymbolIcon { Layout.preferredWidth: 28; Layout.preferredHeight: 28; name: "download"; ink: shelfDrop.containsDrag ? "#32ade6" : Look.quiet }
                     ColumnLayout {
                         Layout.fillWidth: true
                         spacing: 5

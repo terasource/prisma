@@ -30,7 +30,7 @@ ColumnLayout {
         Layout.fillWidth: true
         Layout.preferredHeight: 34
         visible: page.source?.restartNeeded === true
-        radius: 12
+        radius: Look.corner(12)
         Text {
             anchors { fill: parent; leftMargin: 12; rightMargin: 12 }
             verticalAlignment: Text.AlignVCenter
@@ -55,19 +55,19 @@ ColumnLayout {
             required property var modelData
             width: ListView.view.width
             height: 40
-            radius: 12
+            radius: Look.corner(12)
             color: Look.card
             Column {
                 anchors { left: parent.left; leftMargin: 12; right: parent.right; rightMargin: row.modelData.aur ? 50 : 12; verticalCenter: parent.verticalCenter }
                 Text { width: parent.width; text: row.modelData.name; textFormat: Text.PlainText; elide: Text.ElideRight; color: page.panel.ink; font { family: page.panel.typeface; pixelSize: Look.type(12); weight: Font.DemiBold } }
-                Text { width: parent.width; text: row.modelData.from + "  →  " + row.modelData.to; textFormat: Text.PlainText; elide: Text.ElideRight; color: "#8e8e93"; font { family: page.panel.typeface; pixelSize: Look.type(10) } }
+                Text { width: parent.width; text: row.modelData.from + "  →  " + row.modelData.to; textFormat: Text.PlainText; elide: Text.ElideRight; color: Look.quiet; font { family: page.panel.typeface; pixelSize: Look.type(10) } }
             }
             Rectangle {
                 visible: row.modelData.aur === true
                 anchors { right: parent.right; rightMargin: 10; verticalCenter: parent.verticalCenter }
                 width: 34; height: 18; radius: 7
                 color: Look.chip
-                Text { anchors.centerIn: parent; text: "AUR"; color: "#a5a5aa"; font { family: page.panel.typeface; pixelSize: Look.type(9); weight: Font.Bold } }
+                Text { anchors.centerIn: parent; text: "AUR"; color: Look.soft; font { family: page.panel.typeface; pixelSize: Look.type(9); weight: Font.Bold } }
             }
         }
         EmptyState {

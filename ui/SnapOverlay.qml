@@ -35,7 +35,7 @@ Window {
         x: (parent.width - width) / 2
         y: box.y
         width: box.width; height: box.height
-        radius: 26
+        radius: Look.corner(26)
         color: Look.ground
         border { width: 1; color: Look.chip }
         transform: Translate { id: shift }

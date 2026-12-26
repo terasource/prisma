@@ -36,7 +36,7 @@ ColumnLayout {
         Accessible.name: text + ", " + detail
         HoverHandler { cursorShape: Qt.PointingHandCursor }
         background: Rectangle {
-            radius: 18
+            radius: Look.corner(18)
             color: tile.active ? Qt.rgba(tile.hue.r * 0.3 + 0.03, tile.hue.g * 0.3 + 0.03, tile.hue.b * 0.3 + 0.03, 1)
                 : tile.down ? Look.chip : tile.hovered ? Look.raised : Look.card
             border.width: tile.visualFocus ? 1.5 : 0
@@ -48,7 +48,7 @@ ColumnLayout {
                 id: disc
                 x: 9; y: 8
                 width: 26; height: 26
-                radius: 13
+                radius: Look.round(13)
                 color: tile.active ? tile.hue : Look.chip
                 SymbolIcon { anchors.centerIn: parent; width: 15; height: 15; name: tile.glyph; ink: "#ffffff" }
             }
@@ -65,7 +65,7 @@ ColumnLayout {
                     width: parent.width
                     text: tile.detail
                     elide: Text.ElideRight
-                    color: tile.active ? "#c5c5ca" : "#8e8e93"
+                    color: tile.active ? "#c5c5ca" : Look.quiet
                     font { family: controls.panel.typeface; pixelSize: Look.type(11); weight: Font.Medium }
                 }
             }

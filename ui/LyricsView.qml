@@ -63,7 +63,7 @@ Item {
             horizontalAlignment: Text.AlignHCenter
             color: !view.timed ? "#e6ffffff" : current ? "#ffffff" : index < view.panel.lyricIndex ? "#66ffffff" : "#8cffffff"
             scale: current ? 1 : 0.9
-            font { family: view.panel.typeface; pixelSize: Look.type(17); weight: Font.Bold; letterSpacing: -0.2 }
+            font { family: view.panel.typeface; pixelSize: Look.type(17); weight: Look.heavy; letterSpacing: -0.2 }
             Behavior on scale { enabled: !view.panel.motionDisabled; NumberAnimation { duration: Look.time(220); easing.type: Easing.OutCubic } }
             Behavior on color { enabled: !view.panel.motionDisabled; ColorAnimation { duration: Look.time(220) } }
             TapHandler { enabled: view.timed && view.panel.session.media?.canSeek === true; onTapped: { list.reading = false; view.panel.session.seekMedia(line.modelData.at) } }

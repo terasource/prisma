@@ -61,7 +61,7 @@ ColumnLayout {
                 Layout.fillWidth: true
                 spacing: 2
                 Words { text: page.app?.name ?? ""; wrapMode: Text.NoWrap; elide: Text.ElideRight; font.pixelSize: Look.type(15); font.weight: Font.DemiBold }
-                Words { visible: text !== ""; text: page.origin; wrapMode: Text.NoWrap; elide: Text.ElideMiddle; color: "#8e8e93"; font.pixelSize: Look.type(11) }
+                Words { visible: text !== ""; text: page.origin; wrapMode: Text.NoWrap; elide: Text.ElideMiddle; color: Look.quiet; font.pixelSize: Look.type(11) }
             }
             Text {
                 objectName: "removalSize"
@@ -89,7 +89,7 @@ ColumnLayout {
     Words {
         visible: withExtras.visible
         text: page.names(page.extras.map(extra => extra.name), 14)
-        color: "#8e8e93"
+        color: Look.quiet
         font.pixelSize: Look.type(11)
         maximumLineCount: 5
         elide: Text.ElideRight

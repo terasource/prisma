@@ -2683,6 +2683,72 @@ class PanelTest(unittest.TestCase):
     def look(self, key):
         return self.window.property("customized").toVariant().get(key)
 
+    def wear_design(self, design):
+        self.window.setProperty("mode", "appearance")
+        QTest.qWait(400)
+        self.click("design-" + design)
+        self.assertEqual(json.loads(self.window.property("custom")).get("design"), design)
+
+    def capture_design(self, design):
+        """Every page in one design, for looking at; and none may complain."""
+        for page in ("overview", "activity", "sessions", "clipboard", "controls", "record", "appearance", "calendar", "metrics", "tools", "search"):
+            self.window.setProperty("mode", page)
+            QTest.qWait(420 if "PRIZMA_UI_CAPTURES" in os.environ else 60)
+            self.capture(f"{design}-{page}")
+        component = QQmlComponent(self.engine, QUrl.fromLocalFile(str(Path(__file__).resolve().parents[1] / "ui/BottomDock.qml")))
+        dock = component.createWithInitialProperties({"island": self.window})
+        dock.show()
+        QTest.qWait(200)
+        if folder := os.environ.get("PRIZMA_UI_CAPTURES"):
+            dock.grabWindow().save(f"{folder}/{design}-dock.png")
+            popup = dock.findChild(QObject, "dockQuickPopup")
+            popup.open()
+            QTest.qWait(700)
+            popup.property("contentItem").window().grabWindow().save(f"{folder}/{design}-start.png")
+            popup.close()
+        dock.close()
+        dock.deleteLater()
+
+    def test_vitray_colours_every_page_and_can_be_taken_off(self):
+        self.wear_design("vitray")
+        self.window.setProperty("mode", "overview")
+        QTest.qWait(400)
+        self.assertEqual(self.find_item("overviewGreeting").property("color").name(), "#5b2a6e")
+        self.assertEqual(self.window.property("accent").name(), "#f2c14e")
+        self.capture_design("vitray")
+        self.window.setProperty("mode", "appearance")
+        QTest.qWait(400)
+        self.click("design-classic")
+        self.assertNotIn("design", json.loads(self.window.property("custom") or "{}"))
+        self.window.setProperty("mode", "overview")
+        QTest.qWait(400)
+        self.assertEqual(self.find_item("overviewGreeting").property("color").alpha(), 0)
+
+    def test_tayf_writes_its_tabs_and_slides_to_the_open_one(self):
+        self.wear_design("tayf")
+        self.capture_design("tayf")
+        for page in ("activity", "call", "sites", "system", "appearance"):
+            self.window.setProperty("mode", "overview")
+            QTest.qWait(350)
+            row = self.find_item("tabWords")
+            if page != "appearance":  # Slid there first, as with the wheel.
+                row.setProperty("contentX", 0 if page in ("activity", "sites") else row.property("contentWidth") - row.width())
+            self.click("notchTab-" + page)
+            self.assertEqual(self.window.property("mode"), page)
+            QTest.qWait(350)
+            if page != "appearance":
+                word = self.find_item("notchTab-" + page)
+                left = word.mapToItem(row, QPointF(0, 0)).x()
+                self.assertTrue(-1 <= left and left + word.width() <= row.width() + 1, page + " is in view")
+
+    def test_kesme_can_be_worn_on_every_page(self):
+        self.wear_design("kesme")
+        self.capture_design("kesme")
+        self.window.setProperty("mode", "")
+        QTest.qWait(500)
+        self.capture("kesme-closed")
+        self.assertEqual(self.window.property("accent").name(), "#dfe7f5")
+
     def test_values_can_be_customized_and_put_back(self):
         self.window.setProperty("custom", "{}")
         self.window.setProperty("mode", "appearance")

@@ -68,7 +68,7 @@ ColumnLayout {
                 readonly property real share: modelData.seconds / 60 / modelData.minutes
                 width: ListView.view.width
                 height: 62
-                radius: 15
+                radius: Look.corner(15)
                 color: Look.card
                 function change(amount) { page.source.set(modelData.name, modelData.app, Math.max(5, modelData.minutes + amount)) }
                 RowLayout {
@@ -77,7 +77,7 @@ ColumnLayout {
                     Column {
                         Layout.fillWidth: true
                         Text { width: parent.width; text: row.modelData.name; textFormat: Text.PlainText; elide: Text.ElideRight; color: page.panel.ink; font { family: page.panel.typeface; pixelSize: Look.type(13); weight: Font.DemiBold } }
-                        Text { width: parent.width; elide: Text.ElideRight; text: Language.text("%1 kullanıldı").arg(page.panel.durationText(row.modelData.seconds)); color: "#8e8e93"; font { family: page.panel.typeface; pixelSize: Look.type(10) } }
+                        Text { width: parent.width; elide: Text.ElideRight; text: Language.text("%1 kullanıldı").arg(page.panel.durationText(row.modelData.seconds)); color: Look.quiet; font { family: page.panel.typeface; pixelSize: Look.type(10) } }
                     }
                     PanelButton { objectName: "limitLess"; Layout.preferredWidth: 28; Layout.preferredHeight: 28; iconOnly: true; symbol: "minus"; iconSize: 13; tipEnabled: false; text: Language.text("Azalt"); onClicked: row.change(row.modelData.minutes > 60 ? -30 : -15) }
                     Text { objectName: "limitMinutes"; Layout.preferredWidth: 74; horizontalAlignment: Text.AlignHCenter; text: page.panel.durationText(row.modelData.minutes * 60); color: page.panel.ink; font { family: page.panel.typeface; pixelSize: Look.type(12); weight: Font.DemiBold } }

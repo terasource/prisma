@@ -64,7 +64,7 @@ ColumnLayout {
                     Accessible.name: cell.modelData.name
                     onClicked: if (page.source.open(cell.modelData.path)) page.panel.mode = ""
                         else page.panel.report(Language.text("Dosya açılamadı."))
-                    background: PanelCard { radius: 10; hovered: file.hovered; pressed: file.down; focused: file.activeFocus }
+                    background: PanelCard { radius: Look.corner(10); hovered: file.hovered; pressed: file.down; focused: file.activeFocus }
                     Drag.active: carry.active
                     Drag.dragType: Drag.Automatic
                     Drag.supportedActions: Qt.CopyAction

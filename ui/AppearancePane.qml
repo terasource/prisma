@@ -121,7 +121,7 @@ ColumnLayout {
                     HoverHandler { cursorShape: Qt.PointingHandCursor }
                     onClicked: { finder.clear(); appearance.section = index }
                     background: Rectangle {
-                        radius: 11
+                        radius: Look.corner(11)
                         color: entry.current ? Look.raised : entry.hovered ? Look.card : "transparent"
                         border { width: entry.visualFocus ? 1.5 : 0; color: "#f0efea" }
                     }
@@ -138,7 +138,7 @@ ColumnLayout {
                             anchors { left: sign.right; leftMargin: 10; right: parent.right; rightMargin: 4; verticalCenter: parent.verticalCenter }
                             text: entry.modelData[0] ?? ""
                             elide: Text.ElideRight
-                            color: entry.current ? "#ffffff" : "#a5a5aa"
+                            color: entry.current ? "#ffffff" : Look.soft
                             font { family: appearance.panel.typeface; pixelSize: Look.type(12); weight: Font.DemiBold }
                         }
                     }
@@ -165,11 +165,63 @@ ColumnLayout {
                     Layout.fillWidth: true
                     spacing: 8
                     RowLayout {
+                        visible: !appearance.trial
+                        enabled: !appearance.panel.safeMode
+                        Layout.fillWidth: true
+                        spacing: 7
+                        Repeater {
+                            model: [
+                                { key: "classic", name: Language.text("Klasik"), ground: "#000000", bright: "#f0efea", tiles: ["#2b2b2e", "#1c1c1e", "#1c1c1e"], corner: 5 },
+                                { key: "vitray", name: "Vitray", ground: "#17101f", bright: "#f2c14e", tiles: ["#5b2a6e", "#12575f", "#8f3a28"], corner: 2 },
+                                { key: "tayf", name: "Tayf", ground: "#050505", bright: "#f5f5f5", tiles: ["#050505", "#050505", "#050505"], corner: 0 },
+                                { key: "kesme", name: "Kesme", ground: "#0c0f16", bright: "#dfe7f5", tiles: ["#242b3a", "#1b2130", "#1b2130"], corner: 0 }
+                            ]
+                            Button {
+                                id: designTile
+                                required property var modelData
+                                readonly property bool chosen: Look.design === modelData.key
+                                objectName: "design-" + modelData.key
+                                Layout.fillWidth: true
+                                Layout.preferredWidth: 80
+                                Layout.preferredHeight: 74
+                                padding: 0
+                                hoverEnabled: true
+                                Accessible.name: Language.text("Tasarım") + ": " + modelData.name
+                                Accessible.checkable: true
+                                Accessible.checked: chosen
+                                HoverHandler { cursorShape: Qt.PointingHandCursor }
+                                onClicked: appearance.panel.customize("design", modelData.key)
+                                background: Rectangle {
+                                    radius: Look.corner(12)
+                                    color: designTile.modelData.ground
+                                    border { width: designTile.chosen || designTile.visualFocus ? 2 : 1; color: designTile.chosen ? designTile.modelData.bright : designTile.hovered ? "#8affffff" : "#3affffff" }
+                                }
+                                // The page in small: the bright tab, a wide card and two below it.
+                                contentItem: Item {
+                                    readonly property var one: designTile.modelData
+                                    id: small
+                                    component Bit: Rectangle {
+                                        property int tile: 0
+                                        radius: small.one.corner
+                                        color: small.one.tiles[tile]
+                                        Rectangle { visible: small.one.key === "tayf"; anchors { left: parent.left; right: parent.right; bottom: parent.bottom } height: 1.5; color: Look.spectrum[parent.tile * 2] }
+                                        CutCorner { visible: small.one.key === "kesme"; size: 5; ground: small.one.ground }
+                                    }
+                                    Rectangle { x: 11; y: 9; width: 14; height: small.one.key === "tayf" ? 2 : 7; radius: small.one.key === "kesme" ? 0 : 2; color: small.one.bright }
+                                    Bit { x: 11; y: 20; width: parent.width - 22; height: 13 }
+                                    Bit { tile: 1; x: 11; y: 36; width: (parent.width - 25) / 2; height: 13 }
+                                    Bit { tile: 2; x: 14 + (parent.width - 25) / 2; y: 36; width: (parent.width - 25) / 2; height: 13 }
+                                    Text { anchors { left: parent.left; right: parent.right; bottom: parent.bottom; bottomMargin: 6 } horizontalAlignment: Text.AlignHCenter; text: small.one.name; color: "#f5f5f7"; font { family: Look.family; pixelSize: Look.type(11); weight: Font.DemiBold } }
+                                }
+                            }
+                        }
+                    }
+                    RowLayout {
                         Layout.fillWidth: true
                         spacing: 9
                         Text {
                             text: Language.text("Renk")
-                            color: "#8e8e93"
+                            color: Look.quiet
                             font { family: appearance.panel.typeface; pixelSize: Look.type(11); weight: Font.DemiBold }
                         }
                         Repeater {
@@ -895,12 +947,12 @@ ColumnLayout {
                                     Accessible.checked: shown
                                     HoverHandler { cursorShape: Qt.PointingHandCursor }
                                     onClicked: if (!shown || Look.list("snapHidden").length < 4) appearance.panel.customizeEntry("snapHidden", index, shown)
-                                    background: Rectangle { radius: 10; color: layoutPick.hovered ? Look.chip : Look.raised; border { width: layoutPick.shown ? 1.5 : 0; color: "#f0efea" } }
+                                    background: Rectangle { radius: Look.corner(10); color: layoutPick.hovered ? Look.chip : Look.raised; border { width: layoutPick.shown ? 1.5 : 0; color: "#f0efea" } }
                                     contentItem: Item {
                                         opacity: layoutPick.shown ? 1 : 0.35
                                         Repeater {
                                             model: layoutPick.modelData
-                                            Rectangle { required property var modelData; x: modelData[0] * parent.width + 1; y: modelData[1] * parent.height + 1; width: modelData[2] * parent.width - 2; height: modelData[3] * parent.height - 2; radius: 3; color: "#a5a5aa" }
+                                            Rectangle { required property var modelData; x: modelData[0] * parent.width + 1; y: modelData[1] * parent.height + 1; width: modelData[2] * parent.width - 2; height: modelData[3] * parent.height - 2; radius: 3; color: Look.soft }
                                         }
                                     }
                                 }
@@ -1142,7 +1194,7 @@ ColumnLayout {
                     Layout.topMargin: 26
                     horizontalAlignment: Text.AlignHCenter
                     text: Language.text("Böyle bir ayar yok.")
-                    color: "#8e8e93"
+                    color: Look.quiet
                     font { family: appearance.panel.typeface; pixelSize: Look.type(12) }
                 }
             }
@@ -1176,13 +1228,13 @@ ColumnLayout {
             Text {
                 Layout.leftMargin: 4
                 text: group.title
-                color: "#8e8e93"
+                color: Look.quiet
                 font { family: appearance.panel.typeface; pixelSize: Look.type(11); weight: Font.DemiBold }
             }
             Rectangle {
                 Layout.fillWidth: true
                 Layout.preferredHeight: stack.implicitHeight + 8
-                radius: 14
+                radius: Look.corner(14)
                 color: Look.card
                 ColumnLayout {
                     id: stack
@@ -1212,7 +1264,7 @@ ColumnLayout {
                 anchors { left: parent.left; leftMargin: 2; right: holder.left; rightMargin: 8; verticalCenter: parent.verticalCenter }
                 spacing: 1
                 Text { width: parent.width; text: line.text; textFormat: Text.PlainText; elide: Text.ElideRight; color: appearance.panel.ink; font { family: appearance.panel.typeface; pixelSize: Look.type(12) } }
-                Text { width: parent.width; visible: text !== ""; text: line.hint; textFormat: Text.PlainText; elide: Text.ElideRight; color: "#8e8e93"; font { family: appearance.panel.typeface; pixelSize: Look.type(10) } }
+                Text { width: parent.width; visible: text !== ""; text: line.hint; textFormat: Text.PlainText; elide: Text.ElideRight; color: Look.quiet; font { family: appearance.panel.typeface; pixelSize: Look.type(10) } }
             }
             RowLayout { id: holder; anchors { right: parent.right; verticalCenter: parent.verticalCenter } spacing: 5 }
         }
@@ -1221,7 +1273,7 @@ ColumnLayout {
             required property string key
             visible: appearance.panel.customized[key] !== undefined
             Layout.preferredWidth: 24; Layout.preferredHeight: 24
-            iconOnly: true; symbol: "undo"; iconSize: 12; iconInk: "#8e8e93"
+            iconOnly: true; symbol: "undo"; iconSize: 12; iconInk: Look.quiet
             text: Language.text("Eski haline getir")
             onClicked: appearance.panel.customize(key, undefined)
         }
@@ -1315,14 +1367,14 @@ ColumnLayout {
             Accessible.name: text
             Accessible.description: hint
             HoverHandler { cursorShape: Qt.PointingHandCursor }
-            background: Rectangle { radius: 11; color: link.down ? Look.chip : link.hovered ? Look.raised : "transparent"; border { width: link.visualFocus ? 1.5 : 0; color: "#f0efea" } }
+            background: Rectangle { radius: Look.corner(11); color: link.down ? Look.chip : link.hovered ? Look.raised : "transparent"; border { width: link.visualFocus ? 1.5 : 0; color: "#f0efea" } }
             contentItem: Item {
                 SymbolIcon { id: mark; anchors { left: parent.left; leftMargin: 8; verticalCenter: parent.verticalCenter } width: 16; height: 16; name: link.symbol; ink: Tones.of(link.symbol) }
                 Column {
                     anchors { left: mark.right; leftMargin: 10; right: chevron.left; rightMargin: 8; verticalCenter: parent.verticalCenter }
                     spacing: 1
                     Text { width: parent.width; text: link.text; elide: Text.ElideRight; color: appearance.panel.ink; font { family: appearance.panel.typeface; pixelSize: Look.type(12) } }
-                    Text { width: parent.width; visible: text !== ""; text: link.hint; elide: Text.ElideRight; color: "#8e8e93"; font { family: appearance.panel.typeface; pixelSize: Look.type(10) } }
+                    Text { width: parent.width; visible: text !== ""; text: link.hint; elide: Text.ElideRight; color: Look.quiet; font { family: appearance.panel.typeface; pixelSize: Look.type(10) } }
                 }
                 SymbolIcon { id: chevron; anchors { right: parent.right; rightMargin: 6; verticalCenter: parent.verticalCenter } width: 12; height: 12; name: "forward"; ink: "#6b6b70" }
             }

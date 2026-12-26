@@ -50,12 +50,12 @@ Button {
     HoverHandler { cursorShape: Qt.PointingHandCursor }
 
     background: Rectangle {
-        radius: button.iconOnly ? Math.min(width, height) / 2 : Math.min(14, height * 0.42)
+        radius: button.iconOnly ? Look.round(Math.min(width, height) / 2) : Look.corner(Math.min(14, height * 0.42))
         readonly property color rest: button.quiet || button.plain ? "transparent" : button.ground
         color: button.filled ? (button.down ? Qt.darker(button.accent, 1.2) : button.hovered ? Qt.lighter(button.accent, 1.05) : button.accent)
             : button.plain ? "transparent" : button.soft && button.selected ? Look.chip : button.down ? Look.pressed : button.hovered ? Look.raised : rest
         border.width: button.visualFocus ? 1.5 : 0
-        border.color: button.filled ? "#8e8e93" : button.accent
+        border.color: button.filled ? Look.quiet : button.accent
         Behavior on color { ColorAnimation { duration: Look.time(120) } }
     }
 
@@ -78,7 +78,9 @@ Button {
                     anchors.fill: parent
                     visible: button.mark !== "" && button.initial === "" && graphic.status !== Image.Ready
                     name: button.mark
-                    ink: button.filled && button.iconInk.hslLightness > 0.72 ? button.face : button.iconInk
+                    // Coloured drawings get lost on coloured glass; there they are white.
+                    ink: button.filled && button.iconInk.hslLightness > 0.72 ? button.face
+                        : Look.stained && !button.filled && !button.plain && button.mark !== "dot" ? "#f5f5f7" : button.iconInk
                 }
                 Rectangle {
                     id: initialTile

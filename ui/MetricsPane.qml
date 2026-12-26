@@ -44,12 +44,12 @@ ColumnLayout {
         ColumnLayout {
             Layout.fillWidth: true
             spacing: 0
-            Words { text: pane.panel.memoryPercent + "%"; font.pixelSize: Look.type(24); font.weight: Font.Bold }
-            Words { visible: pane.m.totalKiB > 0; text: pane.size(pane.m.usedKiB ?? 0) + " / " + pane.size(pane.m.totalKiB ?? 0); color: "#8e8e93"; font.pixelSize: Look.type(11) }
+            Words { text: pane.panel.memoryPercent + "%"; font.pixelSize: Look.type(24); font.weight: Look.heavy }
+            Words { visible: pane.m.totalKiB > 0; text: pane.size(pane.m.usedKiB ?? 0) + " / " + pane.size(pane.m.totalKiB ?? 0); color: Look.quiet; font.pixelSize: Look.type(11) }
         }
         PanelButton { Layout.alignment: Qt.AlignTop; Layout.preferredWidth: 29; Layout.preferredHeight: 29; iconOnly: true; symbol: "close"; text: Language.text("Kapat"); onClicked: pane.panel.mode = "" }
     }
-    Words { visible: pane.m.swapTotalKiB > 0; text: Language.text("Takas") + "  " + pane.size(pane.m.swapTotalKiB - pane.m.swapFreeKiB) + " / " + pane.size(pane.m.swapTotalKiB); color: "#8e8e93"; font.pixelSize: Look.type(11) }
+    Words { visible: pane.m.swapTotalKiB > 0; text: Language.text("Takas") + "  " + pane.size(pane.m.swapTotalKiB - pane.m.swapFreeKiB) + " / " + pane.size(pane.m.swapTotalKiB); color: Look.quiet; font.pixelSize: Look.type(11) }
     RowLayout {
         Layout.fillWidth: true
         spacing: 7
@@ -68,8 +68,8 @@ ColumnLayout {
                 Layout.fillWidth: true
                 Layout.preferredWidth: 80
                 Layout.preferredHeight: 66
-                Words { anchors { left: parent.left; right: heat.left; leftMargin: 11 } y: 9; text: tile.modelData.label; color: "#a5a5aa"; font.pixelSize: Look.type(11) }
-                Words { id: heat; anchors { right: parent.right; rightMargin: 11 } y: 9; text: tile.modelData.heat >= 0 ? Math.round(tile.modelData.heat) + "°" : ""; color: tile.modelData.heat > 85 ? "#ff453a" : "#8e8e93"; font.pixelSize: Look.type(11) }
+                Words { anchors { left: parent.left; right: heat.left; leftMargin: 11 } y: 9; text: tile.modelData.label; color: Look.soft; font.pixelSize: Look.type(11) }
+                Words { id: heat; anchors { right: parent.right; rightMargin: 11 } y: 9; text: tile.modelData.heat >= 0 ? Math.round(tile.modelData.heat) + "°" : ""; color: tile.modelData.heat > 85 ? "#ff453a" : Look.quiet; font.pixelSize: Look.type(11) }
                 Words { x: 11; y: 25; text: tile.value + "%"; font.pixelSize: Look.type(16) }
                 Rectangle {
                     anchors { left: parent.left; right: parent.right; bottom: parent.bottom; leftMargin: 11; rightMargin: 11; bottomMargin: 9 }
@@ -79,8 +79,8 @@ ColumnLayout {
             }
         }
     }
-    Words { visible: !pane.panel.hasMetrics; text: Language.text("Sistem verileri henüz hazır değil."); color: "#8e8e93" }
-    Words { text: Language.text("En çok bellek kullananlar"); color: "#8e8e93"; font.pixelSize: Look.type(11); Layout.topMargin: 2 }
+    Words { visible: !pane.panel.hasMetrics; text: Language.text("Sistem verileri henüz hazır değil."); color: Look.quiet }
+    Words { text: Language.text("En çok bellek kullananlar"); color: Look.quiet; font.pixelSize: Look.type(11); Layout.topMargin: 2 }
     Component.onCompleted: pane.panel.session.refreshMemoryApps?.()
     Timer { interval: 5000; running: pane.visible; repeat: true; onTriggered: pane.panel.session.refreshMemoryApps?.() }
     ListView {
@@ -97,9 +97,9 @@ ColumnLayout {
             required property var modelData
             width: apps.width - 9; height: 29
             spacing: 10
-            AppBadge { Layout.preferredWidth: 22; Layout.preferredHeight: 22; app: row.modelData.name; symbol: "windows"; tone: "#8e8e93" }
+            AppBadge { Layout.preferredWidth: 22; Layout.preferredHeight: 22; app: row.modelData.name; symbol: "windows"; tone: Look.quiet }
             Words { Layout.fillWidth: true; Layout.minimumWidth: 0; text: row.modelData.name; elide: Text.ElideMiddle }
-            Words { text: row.modelData.processes > 1 ? row.modelData.processes + Language.text(" süreç") : ""; color: "#77777c"; font.pixelSize: Look.type(10) }
+            Words { text: row.modelData.processes > 1 ? row.modelData.processes + Language.text(" süreç") : ""; color: Look.faint; font.pixelSize: Look.type(10) }
             Words { Layout.preferredWidth: 62; horizontalAlignment: Text.AlignRight; text: pane.size(row.modelData.kib) }
             Rectangle {
                 Layout.preferredWidth: 46; Layout.preferredHeight: 4

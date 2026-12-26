@@ -129,7 +129,7 @@ Item {
                 elide: Text.ElideRight
                 maximumLineCount: 1
                 color: "#ffffff"
-                font { family: activity.panel.typeface; pixelSize: Look.type(17); weight: Font.Bold; letterSpacing: -0.2 }
+                font { family: activity.panel.typeface; pixelSize: Look.type(17); weight: Look.heavy; letterSpacing: -0.2 }
             }
             Text {
                 width: parent.width

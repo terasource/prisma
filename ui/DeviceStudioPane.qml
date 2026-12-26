@@ -230,9 +230,9 @@ ColumnLayout {
                     Layout.bottomMargin: 10
                     spacing: 7
                     IconBadge { Layout.preferredWidth: 46; Layout.preferredHeight: 46; symbol: "phone" }
-                    LabelText { text: Language.text("Telefonun bu bilgisayarın kumandası"); font.pixelSize: Look.type(17); font.weight: Font.Bold }
+                    LabelText { text: Language.text("Telefonun bu bilgisayarın kumandası"); font.pixelSize: Look.type(17); font.weight: Look.heavy }
                     LabelText {
-                        color: "#a5a5aa"
+                        color: Look.soft
                         text: Language.text("Dokunmatik yüzey, müzik, sunum ve uygulama kısayolları telefonundan çalışır; dosyalar iki yöne de gider. Telefona ücretsiz KDE Connect’i kur, aynı Wi-Fi’ye bağlan ve aşağıdan eşleştir.")
                     }
                 }
