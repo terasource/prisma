@@ -21,7 +21,7 @@ Window {
     // Set on the rails of other displays: the first rail, which owns the timer and one-off decisions.
     property var primary: null
     readonly property bool mirror: primary !== null
-    readonly property var sharedKeys: ["language", "supportReminders", "reducedMotion", "lowEffects", "dockOnAllOutputs", "slimWhenMaximized",
+    readonly property var sharedKeys: ["language", "supportReminders", "autoCool", "reducedMotion", "lowEffects", "dockOnAllOutputs", "slimWhenMaximized",
         "softwareRendering", "rememberTab", "clearedHistoryAt", "notchMode", "notchOnAllOutputs", "coverGlow", "dockGrouping", "dockMagnify", "dockStatus", "dockSize", "dockHiddenParts", "dockAddedParts", "lyricsShown", "lyricsInIsland", "dockLimitSource", "dockBadges", "systemWarnings", "dockAutoHide", "dockMinimize", "recordSound", "recordMicrophone", "recordOutput", "momentMode", "momentSeconds", "dockFolders", "custom",
         "reserveTop", "focusQuietEnabled", "completionPopups", "focusApprovals", "focusCompletions", "focusBuildFailures",
         "focusObsStatus", "suggestOnSecondMonitor", "monitorSuggestionProfile", "adaptOnDisconnect", "dockProjectPins",
@@ -67,6 +67,8 @@ Window {
         property string dockLimitSource: ""
         property bool dockBadges: true
         property bool systemWarnings: true
+        property bool autoCool: false
+        property string coolFrom: ""
         property bool dockAutoHide: false
         property bool recordSound: true
         property bool recordMicrophone: false
@@ -505,6 +507,8 @@ Window {
     property alias dockLimitSource: preferences.dockLimitSource
     property alias dockBadges: preferences.dockBadges
     property alias systemWarnings: preferences.systemWarnings
+    property alias autoCool: preferences.autoCool
+    property alias coolFrom: preferences.coolFrom
     property alias dockAutoHide: preferences.dockAutoHide
     readonly property var downloads: typeof prizmaDownloads === "undefined" ? null : prizmaDownloads
     property alias recordSound: preferences.recordSound
@@ -991,6 +995,54 @@ Window {
     onMetricsChanged: {
         metricsPast = metricsPast.slice(-23).concat([{ cpu: metrics.cpu ?? 0, gpu: Math.max(0, metrics.gpu ?? 0), memory: metrics.memory ?? 0 }])
         if (systemWarnings) checkSystem(metrics, Date.now())
+        coolDown(metrics, Date.now())
+    }
+    // Too hot for half a minute: the saving profile until it has been cool for two, then the one from before. Kept in
+    // the settings, so that a restart in between does not forget it. Whoever picks another profile meanwhile is right.
+    property double hotSince: 0
+    property double coolSince: 0
+    property double coolAt: 0
+    property bool coolRefused: false
+    property double profileAskedAt: 0
+    function coolDown(m, now) {
+        // Without a reading nothing is known, least of all that it has cooled.
+        if (mirror || !(m.cpuTemp >= 0 || m.ramTemp >= 0)) return
+        const profile = session.devices?.powerProfile ?? ""
+        const back = message => {
+            session.setPowerProfile(coolFrom)
+            coolFrom = ""
+            hotSince = 0
+            if (message) flash("check", message, -1, "#a5edc5", 5000, { target: "system", part: "ram" })
+        }
+        const hot = m.ramLimit > 0 && m.ramTemp >= m.ramLimit || m.cpuTemp >= 96
+        // The profile is read only on demand, and it may have been changed elsewhere.
+        if ((autoCool && hot || coolFrom !== "") && Math.abs(now - profileAskedAt) >= 12000) {
+            profileAskedAt = now
+            session.refreshDevices?.()
+        }
+        const cool = !(m.ramLimit > 0 && m.ramTemp > m.ramLimit - 4) && !(m.cpuTemp >= 80)
+        if (coolFrom === "") {
+            if (cool) coolRefused = false
+            hotSince = hot ? hotSince || now : 0
+            // A game is not slowed down behind the player's back; there the warning has to do.
+            if (!autoCool || !hot || now - hotSince < 30000 || gameMode || coolRefused || !["balanced", "performance"].includes(profile)
+                || !Array.from(session.devices?.powerProfiles ?? []).includes("power-saver")) return
+            coolFrom = profile
+            coolAt = now
+            coolSince = 0
+            session.setPowerProfile("power-saver")
+            flash("heat", Language.text("Isındı, Tasarruf'a geçildi"), -1, "#f2c583", 6000, { target: "system", part: m.cpuTemp >= 96 ? "cpu" : "ram" })
+            return
+        }
+        if (profile && profile !== "power-saver" && now - coolAt > 15000) {
+            coolFrom = ""
+            coolRefused = true
+            return
+        }
+        if (!autoCool || gameMode) return back("")
+        coolSince = cool ? coolSince || now : 0
+        if (coolSince && now - coolSince >= 120000)
+            back(coolFrom === "performance" ? Language.text("Soğudu, Performans'a dönüldü") : Language.text("Soğudu, Dengeli'ye dönüldü"))
     }
     function trouble(name, bad, good, patience, now, announce) {
         const known = troubles[name] ?? { since: 0, told: false }

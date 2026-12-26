@@ -1282,6 +1282,12 @@ const english = {
     "En çok ısıtan uygulamalar": "Apps that heat the most",
     "İşlemciyi ve ekran kartını en çok yoranlar": "Hardest on the processor and graphics",
     "RAM çok sıcak · %1° (sınır %2°)": "RAM is very hot · %1° (limit %2°)",
+    "Isındı, Tasarruf'a geçildi": "Running hot, switched to Power saver",
+    "Soğudu, Performans'a dönüldü": "Cooled down, back to Performance",
+    "Soğudu, Dengeli'ye dönüldü": "Cooled down, back to Balanced",
+    "Otomatik serinletme": "Cool down automatically",
+    "Sınır aşılırsa Tasarruf'a geçer, soğuyunca döner": "Switches to Power saver past the limit, and back when cool",
+    "Serinletiliyor: soğuyunca önceki güç profiline dönülecek": "Cooling: the earlier power profile returns afterwards",
     "Dil": "Language"
 }
 

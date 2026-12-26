@@ -437,6 +437,10 @@ Sayfa açıkken klavye başka programdaysa (üst kenara dayanarak açılmışsa 
 
 Isının hangi uygulamadan geldiği ölçülemez. `Sensors::heaviest` işlemci süresini ve ekran kartı süresini (`/proc/<pid>/fdinfo`, NVIDIA için `nvidia-smi pmon`) uygulama başına toplar. RAM sınırını 30 saniye aşarsa ada bir kez haber verir.
 
+## Otomatik serinletme
+
+`coolDown`: RAM sınırını ya da işlemci 96°'yi 30 saniye aşarsa güç profili Tasarruf olur; RAM sınırın 4° altında ve işlemci 80°'nin altında 2 dakika kalınca önceki profile dönülür. Oyunda çalışmaz, elle başka profil seçilirse karışmaz. Varsayılan kapalı (Ayarlar → Bildirimler).
+
 ## Destek
 
 Ayarlar → "Bize destek ol!". Adada en çok günde bir kez kısa bir hatırlatma çıkar (`remindSupport`): ilk gün, oyunda, sunumda, odakta ve kayıtta çıkmaz, ayarlardan kapanır. Bağış satırı `donateUrl` dolunca görünür.

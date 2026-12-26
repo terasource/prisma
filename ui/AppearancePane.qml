@@ -29,6 +29,7 @@ ColumnLayout {
         return known.replace("Space", Language.text("Boşluk"))
     }
     Component.onCompleted: {
+        panel.session.refreshDevices?.()
         section = panel.settingsSection // Asked for by whoever opened the page, once.
         panel.settingsSection = 0
         if (!panel.pendingAppearanceTrial || panel.safeMode) return
@@ -1151,6 +1152,7 @@ ColumnLayout {
                     index: 7
                     Group {
                         title: Language.text("Uyarılar")
+                        Toggle { objectName: "autoCoolChoice"; offered: Array.from(appearance.panel.session.devices?.powerProfiles ?? []).includes("power-saver"); text: Language.text("Otomatik serinletme"); hint: Language.text("Sınır aşılırsa Tasarruf'a geçer, soğuyunca döner"); words: Language.text("Sıcaklık"); checked: appearance.panel.autoCool; onToggled: appearance.panel.autoCool = checked }
                         Toggle { text: Language.text("Disk, bellek ve sıcaklık uyarıları"); hint: Language.text("Disk ya da bellek dolunca, işlemci çok ısınınca"); checked: appearance.panel.systemWarnings; onToggled: appearance.panel.systemWarnings = checked }
                         Link { offered: !!appearance.panel.timeLimits; text: Language.text("Süre sınırları"); hint: Language.text("Site ve uygulamalar için günlük süre"); symbol: "timer"; onClicked: appearance.panel.toggle("limits", true) }
                         Toggle { offered: !!appearance.panel.dayLog; text: Language.text("Süre tut"); hint: Language.text("Gün özeti için, yalnız bu bilgisayarda, yedi gün"); checked: appearance.panel.dayLog?.enabled ?? false; onToggled: appearance.panel.dayLog.enabled = checked }

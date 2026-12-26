@@ -180,6 +180,13 @@ ColumnLayout {
         }
     }
 
+    Quiet {
+        objectName: "systemCooling"
+        visible: pane.panel.coolFrom !== ""
+        Layout.fillWidth: true
+        color: "#f2c583"
+        text: Language.text("Serinletiliyor: soğuyunca önceki güç profiline dönülecek")
+    }
     SegmentRow {
         visible: pane.ready
         Layout.fillWidth: true

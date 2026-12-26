@@ -1605,6 +1605,56 @@ class PanelTest(unittest.TestCase):
         self.window.checkSystem(hot, 90000.0)
         self.assertIsNone(self.window.property("flashed"), "told once")
 
+    def test_a_hot_machine_is_cooled_and_given_back(self):
+        class Session(QObject):
+            changed = Signal()
+            profile, asked = "performance", []
+            devices = Property("QVariantMap", lambda self: {"powerProfile": self.profile, "powerProfiles": ["power-saver", "balanced", "performance"]}, notify=changed)
+            media = Property("QVariantMap", lambda _: {}, notify=changed)
+            metrics = Property("QVariantMap", lambda _: {}, notify=changed)
+
+            @Slot()
+            def refreshDevices(self):
+                pass
+
+            @Slot(str)
+            def setPowerProfile(self, profile):
+                self.asked.append(profile)
+                self.profile = profile
+                self.changed.emit()
+        session = Session()
+        self.engine.rootContext().setContextProperty("prizmaSession", session)
+        QTest.qWait(100)
+        hot, cool = {"ramTemp": 90, "ramLimit": 85, "cpuTemp": 70}, {"ramTemp": 80, "ramLimit": 85, "cpuTemp": 60}
+        step = lambda state, second: self.window.coolDown(state, float(1000 * second))
+        self.window.setProperty("autoCool", False)
+        for second in (1, 60):
+            step(hot, second)
+        self.assertEqual(session.asked, [], "only when it is wanted")
+        self.window.setProperty("autoCool", True)
+        self.window.setProperty("hotSince", 0)
+        for second in (100, 120, 131):
+            step(hot, second)
+        self.assertEqual(session.asked, ["power-saver"])
+        self.assertEqual(self.window.property("coolFrom"), "performance")
+        for second in (140, 200, 210):
+            step(cool, second)
+        step({"ramTemp": 84, "ramLimit": 85, "cpuTemp": 60}, 250)  # Not cool enough: the two minutes start again.
+        for second in (260, 370):
+            step(cool, second)
+        self.assertEqual(session.asked, ["power-saver"], "not back too early")
+        step(cool, 381)
+        self.assertEqual(session.asked, ["power-saver", "performance"], "back to what it was")
+        for second in (400, 431):
+            step(hot, second)
+        session.profile = "balanced"  # Chosen by hand while it cools.
+        session.changed.emit()
+        for second in (460, 500, 540):
+            step(hot, second)
+        self.assertEqual(session.asked, ["power-saver", "performance", "power-saver"], "the user's choice stands")
+        self.assertEqual(self.window.property("coolFrom"), "")
+        self.window.setProperty("autoCool", False)
+
     def test_notes_are_written_edited_and_taken_from_the_search(self):
         class NotesBoundary(QObject):
             changed = Signal()
