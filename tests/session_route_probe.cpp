@@ -118,15 +118,15 @@ int main(int argc, char **argv)
             }
             if (step == "drag") { // From wherever the pointer is, with the button held.
                 input.button(0x110, 1);
-                pause(130);
+                pause(450); // A hand settles before it pulls, and a busy computer needs the time.
                 const auto from = position;
                 for (int part = 1; part <= 20; ++part) {
                     const QPoint next = from + (target - from) * part / 20;
                     input.pointer_motion(wl_fixed_from_int(next.x() - position.x()), wl_fixed_from_int(next.y() - position.y()));
                     position = next;
-                    pause(16);
+                    pause(25);
                 }
-                pause(60);
+                pause(250);
                 input.button(0x110, 0);
                 pause(400);
                 continue;
