@@ -201,12 +201,17 @@ int main(int argc, char **argv)
         return waitFor([&] { return clicks > before; }, 2000);
     };
     const auto browserInFront = [&] {
-        activeApp(layouts);
-        for (const auto &value : layouts.windowMenu().value("windows").toList()) {
-            if (value.toMap().value("app").toString() == u"browser")
-                layouts.focusWindow(value.toMap().value("id").toString(), {});
+        // Asked again until it is there: on a busy computer the window may not be listed yet the first time.
+        for (int attempt = 0; attempt < 6; ++attempt) {
+            activeApp(layouts);
+            for (const auto &value : layouts.windowMenu().value("windows").toList()) {
+                if (value.toMap().value("app").toString() == u"browser")
+                    layouts.focusWindow(value.toMap().value("id").toString(), {});
+            }
+            if (waitFor([&] { return activeApp(layouts) == u"browser"; }, 1500))
+                return true;
         }
-        return waitFor([&] { return activeApp(layouts) == u"browser"; });
+        return false;
     };
     if (!browserInFront()) {
         std::fputs("FAIL: the browser fixture is not in front\n", stderr);
