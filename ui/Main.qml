@@ -1416,6 +1416,10 @@ Window {
             return Array.isArray(list) ? list.filter(theme => theme?.name && [-1, 0, 1, 2, 3].includes(theme.preset) && theme.values) : []
         } catch (broken) { return [] }
     }
+    // Alt+Tab is drawn by KWin and has to be told. Not at every step of a slider.
+    readonly property string switcherLook: mirror ? "" : JSON.stringify(Look.switcher)
+    onSwitcherLookChanged: if (!mirror) switcherDress.restart()
+    Timer { id: switcherDress; interval: 900; onTriggered: if (typeof prizmaSwitcher !== "undefined") prizmaSwitcher?.dress(shell.switcherLook) }
     property var lookBefore: null
     function ownedLook() {
         const look = {}
@@ -1423,7 +1427,7 @@ Window {
         return look
     }
     function currentLook(name) {
-        return { name, base: Look.theme.id, preset: activeProfile, values: Object.assign({}, glassPreferences), look: ownedLook(), icons: { dock: dockIconStyle, tab: tabIconStyle } }
+        return { name, base: Look.theme.id, preset: activeProfile, values: Object.assign({}, glassPreferences), look: ownedLook(), icons: { tab: tabIconStyle } }
     }
     function sameEntries(one, other) { return Object.keys(one).length === Object.keys(other).length && Object.keys(one).every(key => one[key] === other[key]) }
     // Worn and nothing changed since.
@@ -1460,10 +1464,7 @@ Window {
             if (Number.isInteger(glass[key])) setGlassPreference(key, glass[key])
         }
         const icons = theme.icons
-        if (icons && (Look.get("themeIcons") || undoing)) {
-            if (icons.dock) dockIconStyle = icons.dock
-            if (icons.tab) tabIconStyle = icons.tab
-        }
+        if (icons?.tab && (Look.get("themeIcons") || undoing)) tabIconStyle = icons.tab
     }
     // Whoever wore one of the old themes gets the whole of it, once.
     function settleTheme() {

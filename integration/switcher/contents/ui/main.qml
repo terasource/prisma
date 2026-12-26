@@ -8,6 +8,8 @@ import org.kde.plasma.core as PlasmaCore
 
 KWin.TabBoxSwitcher {
     id: tabBox
+    // The theme. Prizma writes its own over this line; as it stands it is Klasik.
+    readonly property var look: ({"ground":"#000000","tones":["#1c1c1e"],"edges":[],"underline":false,"cut":false,"light":true,"chosen":"#f0efea","chosenEdge":"","chosenInk":"#141416","quiet":"#8e8e93","outer":34,"inner":20,"family":"Inter Variable","heavy":700})
 
     Instantiator {
         active: tabBox.visible
@@ -49,9 +51,10 @@ KWin.TabBoxSwitcher {
                     }
                 }
 
-                Rectangle { anchors.fill: parent; topLeftRadius: 0; topRightRadius: 0; bottomLeftRadius: 34; bottomRightRadius: 34; color: "#000000" }
+                Rectangle { anchors.fill: parent; topLeftRadius: 0; topRightRadius: 0; bottomLeftRadius: tabBox.look.outer; bottomRightRadius: tabBox.look.outer; color: tabBox.look.ground }
                 Shape {
                     anchors.fill: parent
+                    visible: tabBox.look.light
                     preferredRendererType: Shape.CurveRenderer
                     component Pool: ShapePath {
                         id: pool
@@ -67,7 +70,7 @@ KWin.TabBoxSwitcher {
                             GradientStop { position: 0.55; color: Qt.alpha(sheet.hue, pool.strength * 0.4) }
                             GradientStop { position: 1; color: Qt.alpha(sheet.hue, 0) }
                         }
-                        PathRectangle { width: sheet.width; height: sheet.height; bottomLeftRadius: 34; bottomRightRadius: 34 }
+                        PathRectangle { width: sheet.width; height: sheet.height; bottomLeftRadius: tabBox.look.outer; bottomRightRadius: tabBox.look.outer }
                     }
                     Pool { fx: 0.1; fy: 0 }
                     Pool { fx: 0.95; fy: 1.05; strength: 0.85 }
@@ -86,7 +89,7 @@ KWin.TabBoxSwitcher {
                         textFormat: Text.PlainText
                         elide: Text.ElideRight
                         color: "#ffffff"
-                        font { family: "Inter Variable"; pixelSize: 17; weight: Font.Bold; letterSpacing: -0.2 }
+                        font { family: tabBox.look.family; pixelSize: 17; weight: tabBox.look.heavy; letterSpacing: -0.2 }
                     }
                 }
                 Text {
@@ -96,8 +99,8 @@ KWin.TabBoxSwitcher {
                     verticalAlignment: Text.AlignVCenter
                     visible: grid.count > 0
                     text: (grid.currentIndex + 1) + " / " + grid.count
-                    color: "#c5c5ca"
-                    font { family: "Inter Variable"; pixelSize: 13; weight: Font.DemiBold; features: ({ "tnum": 1 }) }
+                    color: tabBox.look.light ? "#c5c5ca" : tabBox.look.quiet
+                    font { family: tabBox.look.family; pixelSize: 13; weight: Font.DemiBold; features: ({ "tnum": 1 }) }
                 }
 
                 GridView {
@@ -127,7 +130,9 @@ KWin.TabBoxSwitcher {
                         readonly property var cut: /^(.+) [-–—] ([^-–—]{2,40})$/.exec(full)
                         readonly property string title: cut ? cut[1] : full
                         readonly property string program: model.minimized ? (sheet.turkish ? "Küçültülmüş" : "Minimized") : cut ? cut[2] : ""
-                        readonly property color ground: chosen ? "#f0efea" : containsMouse ? "#333336" : "#1c1c1e"
+                        readonly property color tone: tabBox.look.tones[index % tabBox.look.tones.length]
+                        readonly property color ground: chosen ? tabBox.look.chosen : containsMouse ? Qt.tint(tone, "#1affffff") : tone
+                        readonly property string edge: chosen ? tabBox.look.chosenEdge : tabBox.look.edges.length ? tabBox.look.edges[index % tabBox.look.edges.length] : ""
                         width: grid.cellWidth
                         height: grid.cellHeight
                         hoverEnabled: true
@@ -135,13 +140,13 @@ KWin.TabBoxSwitcher {
                         Accessible.role: Accessible.ListItem
                         onClicked: tabBox.model.activate(index)
 
-                        Rectangle { id: card; anchors.fill: parent; anchors.margins: 5; radius: 20; color: cell.ground }
+                        Rectangle { id: card; anchors.fill: parent; anchors.margins: 5; radius: tabBox.look.inner; color: cell.ground }
                         Item {
                             id: picture
                             anchors { left: card.left; right: card.right; top: card.top; margins: 7 }
                             height: grid.pictureHeight
                             clip: true
-                            Rectangle { anchors.fill: parent; color: cell.chosen ? "#d9d7cf" : "#0c0c0e" }
+                            Rectangle { anchors.fill: parent; color: cell.chosen ? Qt.darker(cell.ground, 1.12) : "#0c0c0e" }
                             // As large as it takes to leave no bars; what is too much falls off below and at the sides.
                             KWin.WindowThumbnail {
                                 id: live
@@ -153,7 +158,7 @@ KWin.TabBoxSwitcher {
                                 wId: cell.model.windowId
                             }
                             // The frame has the card's colour and gives the picture its round corners.
-                            Rectangle { anchors { fill: parent; margins: -6 } color: "transparent"; radius: 20; border { width: 7; color: cell.ground } }
+                            Rectangle { anchors { fill: parent; margins: -6 } color: "transparent"; radius: tabBox.look.inner; border { width: 7; color: cell.ground } }
                         }
                         Kirigami.Icon {
                             id: badge
@@ -168,8 +173,8 @@ KWin.TabBoxSwitcher {
                                 text: cell.title
                                 textFormat: Text.PlainText
                                 elide: Text.ElideRight
-                                color: cell.chosen ? "#141416" : "#f5f5f7"
-                                font { family: "Inter Variable"; pixelSize: 13; weight: Font.DemiBold }
+                                color: cell.chosen ? tabBox.look.chosenInk : "#f5f5f7"
+                                font { family: tabBox.look.family; pixelSize: 13; weight: Font.DemiBold }
                             }
                             Text {
                                 width: parent.width
@@ -177,14 +182,35 @@ KWin.TabBoxSwitcher {
                                 text: cell.program
                                 textFormat: Text.PlainText
                                 elide: Text.ElideRight
-                                color: cell.chosen ? "#5c5c61" : "#8e8e93"
-                                font { family: "Inter Variable"; pixelSize: 11; weight: Font.Medium }
+                                color: cell.chosen ? Qt.alpha(tabBox.look.chosenInk, 0.72) : tabBox.look.quiet
+                                font { family: tabBox.look.family; pixelSize: 11; weight: Font.Medium }
                             }
+                        }
+                        // The line around a card, or below it.
+                        Rectangle {
+                            visible: cell.edge !== "" && !tabBox.look.underline
+                            anchors.fill: card
+                            radius: tabBox.look.inner
+                            color: "transparent"
+                            border { width: cell.chosen ? 2 : 1; color: cell.edge || "transparent" }
+                        }
+                        Rectangle {
+                            visible: tabBox.look.underline
+                            anchors { left: card.left; right: card.right; bottom: card.bottom }
+                            height: cell.chosen ? 3 : 1
+                            color: cell.edge || "transparent"
+                        }
+                        Item {
+                            visible: tabBox.look.cut
+                            anchors { right: card.right; bottom: card.bottom }
+                            width: 14; height: 14
+                            clip: true
+                            Rectangle { width: 19.8; height: 19.8; x: 4.1; y: 4.1; rotation: 45; antialiasing: true; color: tabBox.look.ground }
                         }
                         Rectangle {
                             anchors { right: card.right; top: card.top; margins: 12 }
                             width: 24; height: 24
-                            radius: 12
+                            radius: Math.min(12, tabBox.look.inner)
                             visible: cell.model.closeable && typeof tabBox.model.close !== "undefined" && (cell.containsMouse || shut.containsMouse)
                             color: shut.containsMouse ? "#ff453a" : "#d9000000"
                             Text { anchors.centerIn: parent; text: "✕"; color: "#ffffff"; font.pixelSize: 11 }
@@ -196,8 +222,8 @@ KWin.TabBoxSwitcher {
                     anchors.centerIn: parent
                     visible: grid.count === 0
                     text: sheet.turkish ? "Açık pencere yok" : "No open windows"
-                    color: "#a5a5aa"
-                    font { family: "Inter Variable"; pixelSize: 14; weight: Font.DemiBold }
+                    color: tabBox.look.quiet
+                    font { family: tabBox.look.family; pixelSize: 14; weight: Font.DemiBold }
                 }
                 Keys.onPressed: event => {
                     if (event.key === Qt.Key_Left) grid.moveCurrentIndexLeft()

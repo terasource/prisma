@@ -29,8 +29,8 @@ QtObject {
         return Number.isFinite(value) ? Math.max(bounds[key][0], Math.min(bounds[key][1], Math.round(value))) : plain
     }
     // What a setting is while the user has not touched it.
-    function standard(key) { return key in theme.dock ? theme.dock[key] : usual[key] }
-    function get(key) { return key !== "theme" && !(key in values) && key in theme.dock ? theme.dock[key] : sound(key, values[key]) }
+    function standard(key) { return key in theme.settings ? theme.settings[key] : usual[key] }
+    function get(key) { return key !== "theme" && !(key in values) && key in theme.settings ? theme.settings[key] : sound(key, values[key]) }
     function list(key) { return String(get(key)).split(",").filter(Boolean) }
 
     function hex(text) { return /^#[0-9a-f]{6}$/i.test(text) ? text : "" }
@@ -100,6 +100,18 @@ QtObject {
     function corner(size) { return cut ? 0 : ownCorners ? Math.min(size, scaled(theme.inner)) : size }
     function round(size) { return cut ? 0 : stained ? Math.min(size, scaled(theme.inner)) : size }
     function outer(size) { return cut ? 0 : ownCorners ? scaled(theme.outer) : size }
+    // What KWin's Alt+Tab wears. It runs outside of Prizma, so it gets plain opaque colours and numbers.
+    readonly property var switcher: {
+        const plain = tone => { const c = Qt.tint(ground, tone); return String(Qt.rgba(c.r, c.g, c.b, 1)) }
+        const chosen = bright || "#f0efea"
+        const quietFill = lined || neon
+        return { ground: plain(ground), tones: stained ? Object.values(panes) : [lined ? plain(ground) : plain(slab)],
+            edges: neon ? Object.values(tubes) : frosted ? [plain(theme.edge)] : lined ? ["#3a3a3a"] : [],
+            underline: lined, cut: cut, light: theme.switcherLight,
+            chosen: quietFill ? plain(raised) : String(Qt.color(chosen)), chosenEdge: quietFill ? String(Qt.color(chosen)) : "", chosenInk: quietFill ? "#f5f5f7" : ownGround || theme.bright ? plain(ground) : "#141416",
+            quiet: plain(quiet), outer: cut ? 0 : ownCorners ? Math.min(40, scaled(theme.outer)) : 34, inner: cut ? 0 : ownCorners ? Math.min(24, scaled(theme.inner)) : 20,
+            family: family, heavy: heavy }
+    }
     readonly property int heavy: theme.figures === "light" ? Font.Light : Font.Bold
     readonly property string family: get("family") || "Inter Variable"
     readonly property real textShare: get("textSize") / 100

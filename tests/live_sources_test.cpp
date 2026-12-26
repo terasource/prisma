@@ -182,6 +182,13 @@ int main(int argc, char *argv[])
         KSharedConfig::openConfig("kwinrc", KConfig::NoGlobals)->syncNow();
         WindowSwitcher newer(true);
         check(layout() == WindowSwitcher::layoutName() && !QFile::exists(shelf + "prizma"), "a new drawing gets a new name");
+        const auto plain = layout();
+        switcher.dress(R"({"ground":"#123456","tones":["#222222"]})");
+        QFile dressed(shelf + layout() + "/contents/ui/main.qml");
+        check(layout() != plain && dressed.open(QIODevice::ReadOnly) && dressed.readAll().contains(R"(look: ({"ground":"#123456","tones":["#222222"]}))")
+                  && !QFile::exists(shelf + plain), "Alt+Tab wears the theme under a new name");
+        check(WindowSwitcher(true).enabled() && WindowSwitcher::drawing("}); Qt.quit(); ({") == WindowSwitcher::drawing({}), "only data gets into the drawing");
+        switcher.dress({});
         switcher.setEnabled(false);
         check(layout() == "compact", "the earlier switcher comes back");
         const auto highlight = [] { return KSharedConfig::openConfig("kwinrc", KConfig::NoGlobals)->group("TabBox").readEntry("HighlightWindows", true); };

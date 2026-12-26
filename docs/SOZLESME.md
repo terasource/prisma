@@ -16,16 +16,16 @@ KDE Plasma (Wayland) için üstte bir ada, altta bir bar. Qt 6 / QML arayüz, C+
 
 Tema ile tasarım ayrı şeyler değildir. Hepsi `ui/Themes.js` içindedir, Ayarlar → Görünüm'de tek listede durur.
 
-| Tema | Zemin | Kartlar | Sekme | Köşe (dış/iç) | Alt bar | Hareket |
+| Tema | Zemin | Kartlar | Sekme | Köşe (dış/iç) | Alt barın rengi | Hareket |
 |---|---|---|---|---|---|---|
-| **Klasik** | saf siyah | gri, dolu | nokta | parçanın kendi köşesi | dolu | normal |
+| **Klasik** | saf siyah | gri, dolu | nokta | parçanın kendi köşesi | siyah | normal |
 | **Buzlu cam** | koyu lacivert, %30 geçirgen | geçirgen, ince parlak kenar | beyaz dolgu | 22 / 14 | bulanık cam | biraz yavaş |
 | **Vitray** | koyu mor | sayfaya ve karta göre renkli | sarı dolgu | 12 / 6 | renkli kutular | normal |
-| **Tayf** | siyah | yok, ince çizgi | yazı | 6 / 3 | üstünde renk tayfı | biraz hızlı |
-| **Kesme** | gece mavisi | köşesi kesik | açık dolgu | düz, kesik | üst köşeleri kesik | hızlı |
+| **Tayf** | siyah | yok, ince çizgi | yazı | 6 / 3 | üst kenarında renk tayfı | biraz hızlı |
+| **Kesme** | gece mavisi | köşesi kesik | açık dolgu | düz, kesik | gece mavisi | hızlı |
 | **Neon** | koyu mor | kenarı ışıklı | camgöbeği dolgu | 16 / 10 | ışıklı kenar | biraz hızlı |
-| **Akşam** | kahve | açık kahve | kehribar dolgu | 24 / 16 | yuvarlak | yavaş |
-| **Sade** | koyu gri | gri, dolu | nokta | 8 / 5 | büyüme yok | çok hızlı |
+| **Akşam** | kahve | açık kahve | kehribar dolgu | 24 / 16 | kahve | yavaş |
+| **Sade** | koyu gri | gri, dolu | nokta | 8 / 5 | koyu gri | çok hızlı |
 
 ### Bir tema neyi belirler
 
@@ -37,20 +37,23 @@ Hepsini belirlemek zorundadır, eksik bırakamaz:
 4. Sekme biçimi (`dot`, `fill`, `words`)
 5. Dış ve iç köşe
 6. Cam: geçirgenlik, bulanıklık, gölge, ışıma, kenar
-7. Alt bar: aralık, köşe, alt boşluk, büyüme, opaklık, ayırıcılar
+7. Alt barın yalnız rengi ve camı (`dockOpacity`)
 8. Başlat kartının renkleri, animasyon hızı, büyük rakamların kalınlığı
-9. İkon stili (ayarlardan kapatılabilir)
+9. Ada sekmelerinin ikon stili (ayarlardan kapatılabilir)
+10. Alt+Tab penceresinin renkleri ve köşeleri (`Look.switcher`)
 
 ### Bir tema neye dokunamaz
 
-Yazı tipi ve boyutu, sekme sırası, gizlenenler, saat biçimi, sayfa boyutu, alt barın yeri ve ikon boyutu, kısayollar, kayıt ayarları. Bunlar kullanıcınındır.
+**Alt barın biçimi:** boyut, köşe, ikon aralığı, alt boşluk, büyüme, ayırıcı çizgiler, yer, ikon boyutu ve ikon stili. Bunlar Ayarlar → Alt bar'dan ayarlanır ve tema değişince aynen kalır. Zemin doluluğu da öyle: temanın değeri ancak kullanıcı kendi değerini seçmediyse geçerlidir.
+
+Ayrıca yazı tipi ve boyutu, sekme sırası, gizlenenler, saat biçimi, sayfa boyutu, kısayollar, kayıt ayarları. Bunlar kullanıcınındır.
 
 ### Kim kazanır
 
 **Kullanıcının değişikliği → tema → olağan değer.**
 
 - Tema seçilince temaya ait değişiklikler (`Themes.owned`) sıfırlanır, kalanı durur.
-- "Önceki görünüme dön" her şeyi geri getirir, ikonlar dahil.
+- "Önceki görünüme dön" her şeyi geri getirir, ada ikonları dahil.
 - Takılı temaya yeniden tıklamak, üstüne yapılan değişiklikleri siler.
 - Kullanıcının kaydettiği tema, bir temanın üstüne yapılmış değişikliklerdir (`base`, `look`, `values`, `icons`).
 
@@ -58,6 +61,7 @@ Yazı tipi ve boyutu, sekme sırası, gizlenenler, saat biçimi, sayfa boyutu, a
 
 - **Temalar gerçekten farklı olmalı.** İki tema sekiz özelliğin en az beşinde ayrılır.
 - **Yazı her temada okunur.** Ana yazı karta göre en az 7:1, ikincil yazı 4:1. Buzlu camda en kötü durum olan beyaz pencere üstünde ana yazı 4:1, ikincil 3:1.
+- **Alt barın ölçüsü temaya bağlanmaz.** `BottomDock.qml` içinde barın kendisi `Look.corner()` ya da `Look.outer()` kullanmaz; menüleri kullanır.
 - **Sayfalar tema adı sormaz.** Renk, köşe ve süre `ui/Look.qml` üzerinden gelir: `Look.card`, `Look.quiet`, `Look.corner()`, `Look.round()`, `Look.outer()`, `Look.heavy`, `Look.time()`.
 - **Masaüstünde duran yüzey** `Look.outer()`, içindeki parça `Look.corner()` kullanır. Köşe hiçbir durumda değişmez.
 - **Bulanıklık yoksa cam da yok.** "Hafif görünüm" açıkken ya da bulanıklık kapalıyken buzlu cam neredeyse opak olur.
@@ -83,6 +87,7 @@ Bunların çoğunu `tests/themes.test.js` denetler: eksik alan, okunmayan yazı,
 | Kullanıcı verisi bilgisayarda kalır | Yalnız çeviri, hava, kur, şarkı sözü gibi istenen işler ağa çıkar |
 | Parola gerektiren iş sistemin kendi penceresiyle sorulur | Prizma parola görmez, saklamaz |
 | Silme öncesi ne gideceği gösterilir | Yalnız listelenen silinir |
+| Tema alt barın biçimine karışmaz | Barı herkes kendine göre kurar, tema denerken bozulmamalı |
 | Ölçülemeyen değer gösterilmez | Tahmini sayı yanıltır |
 | Başkasının işi kaynak gösterilerek kullanılır | Lisansına uyulur |
 
@@ -101,7 +106,7 @@ Ayrıntılar [FEATURES.md](../FEATURES.md) içinde.
 
 ## 5. Temaların henüz ulaşmadığı yerler
 
-- Alt+Tab penceresi (KWin içinde ayrı çalışır) her temada siyahtır.
+- Alt+Tab temaya uyar ama Buzlu cam'da bulanık değildir. Onu KWin çizer, oraya yalnız renk ve ölçü gönderiyoruz.
 - Sağ tık menüleri ve ipuçları temanın rengini alır ama bulanık değildir.
 - Hava durumu kartı kendi gökyüzü renklerini kullanır.
 - Canlı duvar kâğıtları ve kilit ekranı temaya bağlı değildir.

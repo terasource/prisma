@@ -556,7 +556,7 @@ Window {
         // On coloured glass every place on the bar is a tile of its own.
         property color stain: Look.slab
         readonly property color tile: lit ? Look.panes.teal : stain
-        radius: Look.corner(dock.px(11))
+        radius: dock.px(11)
         color: Look.stained ? Qt.lighter(tile, button.down ? 1.5 : button.hovered ? 1.25 : 1)
             : Look.neon && lit ? Qt.alpha(dock.accent, 0.2) : button.down ? "#2effffff" : lit ? "#21ffffff" : button.hovered ? "#12ffffff" : "transparent"
         border.color: button.visualFocus ? dock.accent : lit ? "#14ffffff" : "transparent"
@@ -606,7 +606,7 @@ Window {
         focusPolicy: Qt.TabFocus
         Accessible.name: tip
         HoverHandler { cursorShape: Qt.PointingHandCursor }
-        background: Plate { button: reading; stain: Look.panes.plum; radius: Look.corner(dock.px(10)) }
+        background: Plate { button: reading; stain: Look.panes.plum; radius: dock.px(10) }
         PanelToolTip {
             parent: reading
             floating: dock.floatingMenus
@@ -707,19 +707,18 @@ Window {
             GradientStop { position: 1; color: Qt.alpha("#161618", tray.cover) }
         }
         // A rim below a clear bar would shine through it.
-        readonly property real cover: Look.get("dockOpacity") < 100 || Look.cut ? 0 : 1
+        readonly property real cover: Look.get("dockOpacity") < 100 ? 0 : 1
         GlassShadow { cornerRadius: tray.radius; floating: true; strength: tray.cover * 0.85 }
         Rectangle {
             anchors.fill: parent
             anchors.margins: 1
             radius: tray.radius - 1
-            visible: !Look.cut
             color: Qt.alpha(Look.ground, dock.solidity)
         }
-        // Tayf: the spectrum along the top edge. Kesme: both upper corners cut off.
+        // Tayf: the spectrum along the straight part of the top edge. The shape of the bar is the user's in every theme.
         Rectangle {
             visible: Look.lined
-            anchors { left: parent.left; right: parent.right; top: parent.top }
+            anchors { left: parent.left; right: parent.right; top: parent.top; leftMargin: tray.radius; rightMargin: tray.radius }
             height: 2
             gradient: Gradient {
                 orientation: Gradient.Horizontal
@@ -729,26 +728,6 @@ Window {
                 GradientStop { position: 0.6; color: Look.spectrum[3] }
                 GradientStop { position: 0.8; color: Look.spectrum[4] }
                 GradientStop { position: 1; color: Look.spectrum[5] }
-            }
-        }
-        Loader {
-            anchors.fill: parent
-            active: Look.cut
-            sourceComponent: Shape {
-                readonly property real bite: dock.px(13)
-                id: outline
-                preferredRendererType: Shape.CurveRenderer
-                ShapePath {
-                    strokeWidth: -1
-                    fillColor: Qt.alpha(Look.ground, dock.solidity)
-                    startX: outline.bite; startY: 0
-                    PathLine { x: outline.width - outline.bite; y: 0 }
-                    PathLine { x: outline.width; y: outline.bite }
-                    PathLine { x: outline.width; y: outline.height }
-                    PathLine { x: 0; y: outline.height }
-                    PathLine { x: 0; y: outline.bite }
-                    PathLine { x: outline.bite; y: 0 }
-                }
             }
         }
         // Clear and blurred: the light edge of the glass, or the glowing one of a neon tube.

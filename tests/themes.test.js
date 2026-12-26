@@ -19,14 +19,15 @@ test('every theme says everything', () => {
     assert.equal(new Set(list.map(theme => theme.id)).size, list.length)
     for (const theme of list) {
         assert.deepEqual(Object.keys(theme).sort(), Object.keys(list[0]).sort(), theme.id)
-        for (const part of ['dock', 'glass', 'icons']) assert.deepEqual(Object.keys(theme[part]).sort(), Object.keys(list[0][part]).sort(), theme.id + ' ' + part)
+        for (const part of ['settings', 'glass', 'icons']) assert.deepEqual(Object.keys(theme[part]).sort(), Object.keys(list[0][part]).sort(), theme.id + ' ' + part)
         assert.ok(['solid', 'glass', 'pane', 'line', 'cut', 'neon'].includes(theme.cards), theme.id)
         assert.ok(['dot', 'fill', 'words'].includes(theme.tabs), theme.id)
         assert.ok(['warm', 'own'].includes(theme.start) && ['bold', 'light'].includes(theme.figures), theme.id)
         if (theme.tabs === 'fill') assert.ok(theme.bright, theme.id + ': a filled tab needs a bright colour')
         assert.ok(contract.includes('**' + theme.name + '**'), theme.id + ' is not in the contract')
     }
-    for (const key of Object.keys(list[0].dock)) assert.ok(owned.includes(key), key + ' is set by themes but not owned')
+    assert.deepEqual(Object.keys(list[0].settings).sort(), ['dockOpacity', 'pace'], 'the shape of the bar is not a theme\'s business')
+    assert.ok(owned.every(key => !key.startsWith('dock')))
 })
 
 test('text can be read in every theme', () => {
@@ -47,7 +48,7 @@ test('text can be read in every theme', () => {
 })
 
 test('themes differ in more than corners', () => {
-    const traits = theme => [theme.ground, theme.cards + theme.card, theme.bright, theme.outer + '/' + theme.inner, JSON.stringify(theme.dock), theme.icons.dock, theme.tabs + theme.start + theme.figures, JSON.stringify(theme.glass)]
+    const traits = theme => [theme.ground, theme.cards + theme.card, theme.bright, theme.outer + '/' + theme.inner, JSON.stringify(theme.settings), theme.icons.tab, theme.tabs + theme.start + theme.figures, JSON.stringify(theme.glass)]
     for (const one of list) for (const other of list) {
         if (one === other) continue
         const differing = traits(one).filter((trait, i) => trait !== traits(other)[i]).length

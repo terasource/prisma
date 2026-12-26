@@ -585,7 +585,7 @@ ColumnLayout {
                     open: !appearance.trial
                     Group {
                         title: Language.text("Tema")
-                        Option { key: "themeIcons"; text: Language.text("Tema ikonları da değiştirsin"); hint: Language.text("Alt bar ve ada sekmelerinin ikon stili") }
+                        Option { key: "themeIcons"; text: Language.text("Tema ada ikonlarını da değiştirsin"); hint: Language.text("Sekmelerin ikon stili; alt barınki sende kalır") }
                     }
                     Group {
                         title: Language.text("Renk ve yazı")

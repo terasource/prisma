@@ -1274,9 +1274,9 @@ const english = {
     "Düz kenarlar, kesik köşe, kesikte renk tayfı": "Straight edges, a cut corner, a spectrum on the cut",
     "Koyu mor zemin, kenarları yanan kartlar, güçlü ışıma": "Dark violet ground, cards with burning edges, strong glow",
     "Kahve ve kehribar, yumuşak köşeler, ağır hareket": "Coffee and amber, soft corners, slow motion",
-    "Işık, gölge ve büyüme yok; tek renk ikonlar, hızlı açılış": "No light, shadow or growth; plain icons, quick to open",
-    "Tema ikonları da değiştirsin": "Themes change the icons too",
-    "Alt bar ve ada sekmelerinin ikon stili": "Icon style of the bar and the island's tabs",
+    "Işık ve gölge yok, düz gri, hızlı açılış": "No light or shadow, plain grey, quick to open",
+    "Tema ada ikonlarını da değiştirsin": "Themes change the island's icons too",
+    "Sekmelerin ikon stili; alt barınki sende kalır": "Icon style of the tabs; the bar keeps yours",
     "Dil": "Language"
 }
 

@@ -3,6 +3,7 @@
 Usage: python tests/kwin_switcher_smoke.py /path/to/session-route-probe
 """
 import os
+import re
 from pathlib import Path
 import shutil
 import subprocess
@@ -52,6 +53,9 @@ def isolated_run(root, probe):
     os.environ["KWIN_WAYLAND_NO_PERMISSION_CHECKS"] = "1"
     os.environ["KWIN_SCREENSHOT_NO_PERMISSION_CHECKS"] = "1"
     shutil.copytree(SKIN, root / "data/kwin/tabbox/prizma")
+    if look := os.environ.get("PRIZMA_SWITCHER_LOOK"):  # A theme, as Look.switcher writes it.
+        drawing = root / "data/kwin/tabbox/prizma/contents/ui/main.qml"
+        drawing.write_text(re.sub(r"(?m)^    readonly property var look: .*$", lambda _: f"    readonly property var look: ({look})", drawing.read_text()))
     (root / "config/kwinrc").write_text("[TabBox]\nLayoutName=prizma\n")
     log = root / "kwin.log"
     processes, logs = [], {}
