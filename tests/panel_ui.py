@@ -1862,7 +1862,15 @@ class PanelTest(unittest.TestCase):
             self.layouts.over_dock = []
             self.layouts.dockOutputsChanged.emit()
             self.assertFalse(dock.property("tucked"))
+            self.window.setProperty("dockAlwaysHide", True)
+            QTest.mouseMove(dock, QPoint(2, 2))
+            QTest.qWait(650)
+            self.assertTrue(dock.property("tucked"))
+            QTest.mouseMove(dock, QPoint(dock.width() // 2, dock.height() - 1))
+            QTest.qWait(420)
+            self.assertFalse(dock.property("tucked"))
         finally:
+            self.window.setProperty("dockAlwaysHide", False)
             self.window.setProperty("dockAutoHide", False)
             dock.close()
             dock.deleteLater()

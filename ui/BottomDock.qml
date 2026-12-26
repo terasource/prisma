@@ -80,11 +80,11 @@ Window {
     property bool summoned: false
     readonly property bool occupied: resizing || pressing || dragFrom >= 0 || projectMenu.visible || projectChoices.visible
         || overflow.visible || quick.visible || readingMenu.visible || partMenu.visible || preview.visible || folder.visible || folderMenu.visible
-    readonly property bool tucked: inTheWay && !summoned && !occupied
+    readonly property bool tucked: (island.dockAlwaysHide === true || inTheWay) && !summoned && !occupied
     readonly property bool pointed: edge.hovered || fileOver.containsDrag
     onPointedChanged: { summoning.stop(); retreating.stop(); if (pointed) summoning.start(); else retreating.start() }
     Timer { id: summoning; interval: 110; onTriggered: dock.summoned = true }
-    Timer { id: retreating; interval: 520; onTriggered: dock.summoned = false }
+    Timer { id: retreating; interval: 320; onTriggered: dock.summoned = false }
     property real slide: tucked ? 1 : 0
     Behavior on slide { NumberAnimation { duration: dock.island.motionDisabled ? 0 : Look.time(210); easing.type: Easing.OutCubic } }
     // Tucked away it leaves a thin strip that notices the pointer.

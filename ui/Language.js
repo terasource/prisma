@@ -697,6 +697,7 @@ const english = {
     "Dosya çöpe atılamadı.": "The file could not be moved to the trash.",
     "İndirilen dosya yok.": "No downloads.",
     "Dosyayı sürükleyip bir pencereye ya da alt bar ikonuna bırakabilirsin.": "Drag a file onto a window or a dock icon.",
+    "Alt barı otomatik gizle": "Automatically hide the dock",
     "Pencere üstüne gelince alt bar gizlensin": "Hide the dock when a window reaches it",
     "Şuraya taşı: %1": "Move to: %1",
     "Sola yasla": "Snap left",

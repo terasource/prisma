@@ -24,7 +24,7 @@ Window {
     property var primary: null
     readonly property bool mirror: primary !== null
     readonly property var sharedKeys: ["language", "supportReminders", "autoCool", "reducedMotion", "lowEffects", "dockOnAllOutputs", "slimWhenMaximized",
-        "softwareRendering", "rememberTab", "clearedHistoryAt", "notchMode", "notchOnAllOutputs", "coverGlow", "dockGrouping", "dockMagnify", "dockStatus", "dockSize", "dockHiddenParts", "dockAddedParts", "lyricsShown", "lyricsInIsland", "dockLimitSource", "dockBadges", "systemWarnings", "dockAutoHide", "dockMinimize", "recordSound", "recordMicrophone", "recordOutput", "momentMode", "momentSeconds", "dockFolders", "custom",
+        "softwareRendering", "rememberTab", "clearedHistoryAt", "notchMode", "notchOnAllOutputs", "coverGlow", "dockGrouping", "dockMagnify", "dockStatus", "dockSize", "dockHiddenParts", "dockAddedParts", "lyricsShown", "lyricsInIsland", "dockLimitSource", "dockBadges", "systemWarnings", "dockAutoHide", "dockAlwaysHide", "dockMinimize", "recordSound", "recordMicrophone", "recordOutput", "momentMode", "momentSeconds", "dockFolders", "custom",
         "reserveTop", "focusQuietEnabled", "completionPopups", "focusApprovals", "focusCompletions", "focusBuildFailures",
         "focusObsStatus", "suggestOnSecondMonitor", "monitorSuggestionProfile", "adaptOnDisconnect", "dockProjectPins",
         "activeProfile", "glassPreferences", "widgetRevision", "savedThemes", "lookBefore", "chosenProject", "tourSeen", "dockIconStyle", "tabIconStyle", "iconChoices", "appIconPack", "openMusic", "coverBackdrop", "quickHidden", "quickHiddenPrograms"]
@@ -72,6 +72,7 @@ Window {
         property bool autoCool: false
         property string coolFrom: ""
         property bool dockAutoHide: false
+        property bool dockAlwaysHide: false
         property bool recordSound: true
         property bool recordMicrophone: false
         property string recordOutput: ""
@@ -518,6 +519,7 @@ Window {
     property alias autoCool: preferences.autoCool
     property alias coolFrom: preferences.coolFrom
     property alias dockAutoHide: preferences.dockAutoHide
+    property alias dockAlwaysHide: preferences.dockAlwaysHide
     readonly property var downloads: typeof prizmaDownloads === "undefined" ? null : prizmaDownloads
     property alias recordSound: preferences.recordSound
     property alias recordMicrophone: preferences.recordMicrophone

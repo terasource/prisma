@@ -12,6 +12,8 @@ KDE Plasma (Wayland) ve Windows için üstte bir ada, altta bir bar. macOS için
 
 ### Ekran denetimleri
 
+Alt bar otomatik gizlendiğinde masaüstünde de kapalı kalır. Fare alt kenara gelince görünür, ayrılınca geri çekilir. İstenirse yalnızca pencerelerle çakıştığında gizlenir.
+
 - Ada ve alt bardaki parlaklık ayarı aynı ekran listesini kullanır. Birden çok ekran varsa “Tüm ekranlar” denetlenen ekranların ortalamasını gösterir. Kaydırınca her ekrana seçilen yüzde uygulanır. Tek ekran seçilirse diğerlerinin parlaklığı değişmez.
 - Sürükleme sırasında arayüz donanım yanıtını beklemez. Bekleyen ara değerlerin yerini son seçim alır.
 - KDE’de gece ışığı doğrudan KWin üzerinden açılır. Prizma’da açılıp kapatıldığında önceki zamanlama modu geri yüklenir.

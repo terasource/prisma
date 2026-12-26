@@ -744,7 +744,8 @@ ColumnLayout {
                             }
                             Text { Layout.preferredWidth: 36; horizontalAlignment: Text.AlignRight; text: appearance.panel.dockSize + "%"; color: "#d5d5d9"; font { family: appearance.panel.typeface; pixelSize: Look.type(11) } }
                         }
-                        Toggle { objectName: "dockAutoHide"; text: Language.text("Pencere üstüne gelince alt bar gizlensin"); hint: Language.text("Fareyi alt kenara götürünce döner"); checked: appearance.panel.dockAutoHide; onToggled: appearance.panel.dockAutoHide = checked }
+                        Toggle { objectName: "dockAlwaysHide"; text: Language.text("Alt barı otomatik gizle"); hint: Language.text("Fareyi alt kenara götürünce döner"); checked: appearance.panel.dockAlwaysHide; onToggled: appearance.panel.dockAlwaysHide = checked }
+                        Toggle { objectName: "dockAutoHide"; enabled: !appearance.panel.dockAlwaysHide; text: Language.text("Pencere üstüne gelince alt bar gizlensin"); hint: Language.text("Fareyi alt kenara götürünce döner"); checked: appearance.panel.dockAutoHide; onToggled: appearance.panel.dockAutoHide = checked }
                         Toggle { text: Language.text("Her ekranda ayrı alt bar"); checked: appearance.panel.dockOnAllOutputs; onToggled: appearance.panel.dockOnAllOutputs = checked }
                     }
                     Group {
