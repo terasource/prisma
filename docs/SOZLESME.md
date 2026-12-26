@@ -16,6 +16,8 @@ Windows ve macOS denetimleri desteklenen kablosuz aygıtları açıp kapatır. S
 
 Adadaki mikrofon düğmesi sessize alındığında yerinde kalır. Ses sisteminden okunan durum uygulama adlarıyla birlikte gösterilir ve ikinci tıklama beklemeden kabul edilir.
 
+Linux’ta isteğe bağlı OBS eklentisi, Prizma’nın başarıyla değiştirdiği mikrofon akışını OBS içindeki aynı adlı mikrofon kaynağıyla eşler. OBS’de önceden kapatılmış bağımsız kanallar açılmaz.
+
 Adadaki kronometre düğmesi Odak sayfasını açar. Kronometre ve geri sayım ayrı tutulur. Panelin kapanması süreyi durdurmaz.
 
 Linux ve Windows’ta Ayarlar → Genel içindeki “Son ekranı hatırla” başlangıçta kapalıdır. Açıldığında uygulamanın son penceresinin kapandığı ekranı hatırlar. Yeniden açılan ilk pencereyi ekran hâlâ bağlıysa oraya taşır. Açık pencereler, iletişim kutuları ve ek pencereler yerinde kalır.

@@ -110,6 +110,8 @@ QVariantMap readAudio()
         const auto properties = stream.value("properties").toObject();
         const auto binary = properties.value("application.process.binary").toString();
         streams.append(QVariantMap{{"index", stream.value("index").toInt()}, {"muted", stream.value("mute").toBool()},
+            {"obsPid", binary == "obs" ? properties.value("application.process.id").toVariant().toUInt() : 0u},
+            {"obsSource", binary == "obs" ? properties.value("media.name").toString() : QString()},
             {"name", binary.isEmpty() ? properties.value("application.name").toString() : binary}});
         const auto label = properties.value("application.name").toString();
         // Chromium-based programs all introduce themselves as their audio engine.
@@ -245,6 +247,17 @@ void DeviceStudio::muteStream(int index, bool muted)
             return;
         }
         if (!ok) setStatus(tr("Mikrofon durumu değiştirilemedi."));
+        if (ok) {
+            for (const auto &item : m_audio.value("streams").toList()) {
+                const auto stream = item.toMap();
+                const auto pid = stream.value("obsPid").toUInt();
+                if (!pid || stream.value("index").toInt() != index) continue;
+                auto event = QDBusMessage::createSignal("/Prizma/Microphone", "app.prizma.Microphone", "StreamChanged");
+                event << pid << stream.value("obsSource").toString() << muted;
+                QDBusConnection::sessionBus().send(event);
+                break;
+            }
+        }
         if (m_audioBusy) m_audioAgain = true;
         else refreshAudio();
     };
