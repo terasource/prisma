@@ -118,6 +118,8 @@ struct Route {
         };
         if (AudioHardwareCreateAggregateDevice((__bridge CFDictionaryRef)spec, &aggregate)) return false;
         // Never monitor a hardware input or interpret non-float samples as audio.
+        const auto inputs = objects(aggregate, address(kAudioDevicePropertyStreams, kAudioDevicePropertyScopeInput));
+        if (inputs.size() != 1) return false;
         for (auto scope : {kAudioDevicePropertyScopeInput, kAudioDevicePropertyScopeOutput}) {
             const auto format = readProperty<AudioStreamBasicDescription>(aggregate,
                 address(kAudioDevicePropertyStreamFormat, scope));

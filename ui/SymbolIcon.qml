@@ -437,6 +437,10 @@ Canvas {
             else
                 line(7, 12, 15.5, 12)
             break
+        case "clock":
+            circle(12, 12, 8)
+            line(12, 7, 12, 12, 16, 14)
+            break
         case "timer":
             circle(12, 13, 7)
             line(10, 3, 14, 3)

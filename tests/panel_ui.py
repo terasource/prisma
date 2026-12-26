@@ -198,6 +198,15 @@ class TokenBoundary(QObject):
 
 
 class LayoutBoundary(QObject):
+    rememberChanged = Signal()
+    remember = False
+
+    def set_remember(self, value):
+        self.remember = value
+        self.rememberChanged.emit()
+
+    rememberScreens = Property(bool, lambda self: self.remember, set_remember, notify=rememberChanged)
+
     windowMenuChanged = Signal()
     coveredOutputsChanged = Signal()
     coveredOutputs = Property("QStringList", lambda self: getattr(self, "covered", []), notify=coveredOutputsChanged)
@@ -652,15 +661,16 @@ class PanelTest(unittest.TestCase):
         self.assertTrue(self.engine.rootObjects(), "Main.qml must load")
         self.window = self.engine.rootObjects()[0]
         self.window.setProperty("dockSize", 100)
-        self.worn = {name: self.window.property(name) for name in ("custom", "dockIconStyle", "tabIconStyle", "reducedMotion")}
+        self.worn = {name: self.window.property(name) for name in ("custom", "dockIconStyle", "tabIconStyle", "reducedMotion",
+                                                                   "focusQuietEnabled", "focusBuildFailures", "focusObsStatus")}
         self.window.show()
         self.window.requestActivate()
         QTest.qWait(90)
 
     def tearDown(self):
-        # Settings outlive a test; a theme must not.
-        for name in ("custom", "dockIconStyle", "tabIconStyle", "reducedMotion"):
-            self.window.setProperty(name, self.worn[name])
+        # Settings outlive a test. Restore the appearance and focus filters.
+        for name, value in self.worn.items():
+            self.window.setProperty(name, value)
         self.window.close()
         self.engine.deleteLater()
         QTest.qWait(10)
@@ -3071,6 +3081,15 @@ class PanelTest(unittest.TestCase):
         QTest.qWait(100)
         self.assertEqual(self.window.property("customized").toVariant(), {})
         self.window.setProperty("custom", "{}")
+
+    def test_remember_screen_setting_is_optional(self):
+        QMetaObject.invokeMethod(self.window, "openSettings", Q_ARG("QVariant", 3))
+        QTest.qWait(450)
+        self.assertFalse(self.layouts.remember)
+        self.click("rememberScreens")
+        self.assertTrue(self.layouts.remember)
+        self.click("rememberScreens")
+        self.assertFalse(self.layouts.remember)
 
     def test_settings_open_on_the_section_asked_for(self):
         QMetaObject.invokeMethod(self.window, "openSettings", Q_ARG("QVariant", 2))

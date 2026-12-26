@@ -411,7 +411,8 @@ PanelWidgetSurface {
                             Layout.fillWidth: true
                             spacing: 4
                             Text {
-                                Layout.maximumWidth: Math.floor(parent.width * (project.visible ? 0.64 : 1))
+                                Layout.minimumWidth: 0
+                                Layout.maximumWidth: project.visible ? Math.max(48, Math.floor((island.compactWidth - 130) * 0.64)) : Infinity
                                 text: island.prompt?.source ?? ""
                                 elide: Text.ElideRight
                                 maximumLineCount: 1

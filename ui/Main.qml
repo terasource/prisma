@@ -1821,11 +1821,15 @@ Window {
         value: shell.focusQuiet || shell.presentationMode
         when: !!shell.nativeHub
     }
+    function deviceError(message) {
+        if (["controls", "mixer", "sessions"].includes(mode)) report(message)
+        else flash("close", message, -1, "#ffad9d", 4500)
+    }
     Connections {
         target: shell.nativeHub
         function onNavigate(page) { Qt.callLater(() => shell.toggle(page, true)) }
         function onFailed(reason) {
-            shell.report(reason === "notifications" ? Language.text("Windows bildirimlerine erişilemedi.")
+            shell.deviceError(reason === "notifications" ? Language.text("Windows bildirimlerine erişilemedi.")
                 : Language.text("Ses değiştirilemedi. Aygıtı ve ses izinlerini kontrol et."))
         }
     }
@@ -1834,10 +1838,10 @@ Window {
         ignoreUnknownSignals: true
         function onActionFailed(message) { shell.report(message) }
         function onRadioFailed(device) {
-            shell.report(Language.text("%1 değiştirilemedi. Aygıt izinlerini kontrol et.").arg(device === "wifi" ? "Wi-Fi" : "Bluetooth"))
+            shell.deviceError(Language.text("%1 değiştirilemedi. Aygıt izinlerini kontrol et.").arg(device === "wifi" ? "Wi-Fi" : "Bluetooth"))
         }
         function onBrightnessFailed() {
-            shell.report(Language.text("Parlaklık değiştirilemedi. Monitörün DDC/CI ayarını kontrol et veya Karartma’yı seç."))
+            shell.deviceError(Language.text("Parlaklık değiştirilemedi. Monitörün DDC/CI ayarını kontrol et veya Karartma’yı seç."))
         }
     }
     Connections {
