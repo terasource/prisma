@@ -1314,6 +1314,24 @@ class PanelTest(unittest.TestCase):
         self.click("islandMicButton")
         self.assertEqual(studio.muted, [(7, True), (7, False)])
         self.assertEqual(button.property("symbol"), "microphone")
+        studio.state = {"apps": ["Discord", "OBS"], "streams": [
+            {"index": 7, "name": "Discord", "muted": False}, {"index": 8, "name": "OBS", "muted": False}]}
+        studio.audioChanged.emit()
+        QTest.qWait(250)
+        self.click("islandMicButton")
+        status = self.find_item("voiceNoticeStatus")
+        self.assertTrue(status.isVisible())
+        self.assertEqual(status.property("text"), "Mikrofon ayarlanıyor…")
+        for stream in studio.state["streams"]:
+            stream["muted"] = True
+        studio.audioChanged.emit()
+        self.assertEqual(status.property("text"), "mikrofon kapalı")
+        self.click("islandMicButton")
+        self.assertEqual(studio.muted[-2:], [(7, False), (8, False)])
+        for stream in studio.state["streams"]:
+            stream["muted"] = False
+        studio.audioChanged.emit()
+        self.assertEqual(status.property("text"), "mikrofon açık")
         self.assertEqual(self.window.property("mode"), "")
 
     def test_permission_request_opens_and_waits_for_a_deliberate_click(self):

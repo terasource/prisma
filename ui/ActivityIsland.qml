@@ -26,13 +26,21 @@ PanelWidgetSurface {
     property int pendingMute: -1
     readonly property bool voiceMuted: pendingMute >= 0 ? pendingMute === 1
         : voiceStreams.length > 0 && voiceStreams.every(stream => stream.muted)
-    onVoiceIdsChanged: pendingMute = -1
+    readonly property bool confirmedMuted: voiceStreams.length > 0 && voiceStreams.every(stream => stream.muted)
+    readonly property bool mixedMute: !confirmedMuted && voiceStreams.some(stream => stream.muted)
+    readonly property bool voiceNotice: voiceMessage.running && !flashed && voiceStreams.length > 0
+    readonly property string voiceStatus: pendingMute >= 0 && (mixedMute || confirmedMuted !== (pendingMute === 1))
+        ? Language.text("Mikrofon ayarlanıyor…") : mixedMute ? Language.text("Kısmen sessiz")
+        : confirmedMuted ? Language.text("mikrofon kapalı") : Language.text("mikrofon açık")
+    onVoiceIdsChanged: { pendingMute = -1; voiceMessage.stop() }
+    Timer { id: voiceMessage; interval: 2000 }
     // Keep the button in place while the audio server catches up with rapid clicks.
     Timer { id: voiceFeedback; interval: 700; onTriggered: island.pendingMute = -1 }
     function toggleVoice() {
         const mute = !voiceMuted
         pendingMute = mute ? 1 : 0
         voiceFeedback.restart()
+        voiceMessage.restart()
         for (const stream of voiceStreams)
             panel.studio.muteStream(stream.index, mute)
     }
@@ -241,7 +249,7 @@ PanelWidgetSurface {
             anchors.fill: parent
             anchors.rightMargin: (focusButton.visible ? 32 : historyButton.visible ? 28 : 0) + (micButton.visible ? 27 : 0) + (recordButton.visible ? recordButton.width + 4 : 0)
             // A message that leads somewhere stays clickable.
-            opacity: island.flashed ? 0 : 1
+            opacity: island.flashed || island.voiceNotice ? 0 : 1
             Behavior on opacity { NumberAnimation { duration: Look.time(110) } }
             Accessible.name: island.showsPrompt ? Language.text("Oturumlar · ") + island.prompt.source + " · " + island.stateText
                 : island.showsCapture ? Language.text("Ekran görüntüsünü aç") : island.showsMicrophone ? Language.text("Mikrofon · ") + island.microphoneApps.join(", ") : Language.text("Odak ve medya")
@@ -532,6 +540,34 @@ PanelWidgetSurface {
             }
         }
 
+        Column {
+            visible: island.voiceNotice
+            anchors.left: primary.left
+            anchors.leftMargin: 6
+            anchors.right: primary.right
+            anchors.verticalCenter: primary.verticalCenter
+            Text {
+                objectName: "voiceNoticeStatus"
+                width: parent.width
+                text: island.voiceStatus
+                horizontalAlignment: Text.AlignHCenter
+                color: island.confirmedMuted ? "#ffad9d" : island.panel.ink
+                font { family: island.panel.typeface; pixelSize: Look.type(11); weight: Font.DemiBold }
+                fontSizeMode: Text.HorizontalFit
+                minimumPixelSize: 8
+                elide: Text.ElideRight
+            }
+            Text {
+                width: parent.width
+                text: island.voiceStreams.map(stream => stream.name + (island.mixedMute ? (stream.muted ? " ✓" : " ○") : "")).join(", ")
+                textFormat: Text.PlainText
+                horizontalAlignment: Text.AlignHCenter
+                color: island.panel.muted
+                elide: Text.ElideRight
+                font { family: island.panel.typeface; pixelSize: Look.type(10) }
+            }
+        }
+
         PanelButton {
             id: focusButton
             objectName: "islandFocusButton"
@@ -606,7 +642,7 @@ PanelWidgetSurface {
             visible: island.voiceStreams.length > 0 && !island.flashed
             iconOnly: true
             iconSize: 13
-            text: island.voiceStreams.map(stream => stream.name).join(", ") + " · "
+            text: island.voiceStreams.map(stream => stream.name).join(", ") + " · " + island.voiceStatus + " · "
                 + (island.voiceMuted ? Language.text("Mikrofonu aç") : Language.text("Mikrofonu kapat"))
             symbol: island.voiceMuted ? "mic-muted" : "microphone"
             iconInk: island.voiceMuted ? "#ff9d8f" : "#eabe79"
