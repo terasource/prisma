@@ -88,6 +88,7 @@ ColumnLayout {
         spacing: 9
         LevelColumn {
             objectName: "brightnessSlider"
+            commitOnRelease: !controls.panel.nativeShell
             visible: !controls.panel.nativeShell || display.reading >= 0
             Layout.preferredWidth: 64
             Layout.fillHeight: true
@@ -119,20 +120,18 @@ ColumnLayout {
             uniformCellWidths: true
             Tile {
                 objectName: "wifiToggle"
-                visible: !controls.panel.nativeShell
                 text: "Wi-Fi"
                 glyph: "wifi"
-                enabled: controls.deviceState.wifiReady === true
+                enabled: controls.deviceState.wifiReady === true && !controls.deviceState.radioBusy
                 active: controls.deviceState.wifiOn === true
                 detail: controls.onOff(active, enabled)
                 onClicked: controls.panel.session.toggleDevice("wifi")
             }
             Tile {
                 objectName: "bluetoothToggle"
-                visible: !controls.panel.nativeShell
                 text: "Bluetooth"
                 glyph: "bluetooth"
-                enabled: controls.deviceState.bluetoothReady === true
+                enabled: controls.deviceState.bluetoothReady === true && !controls.deviceState.radioBusy
                 active: controls.deviceState.bluetoothOn === true
                 detail: controls.onOff(active, enabled)
                 onClicked: controls.panel.session.toggleDevice("bluetooth")
@@ -171,8 +170,6 @@ ColumnLayout {
                 model: controls.panel.nativeShell ? [
                     ["focus", "timer", Language.text("Odak sayacı")],
                     ["notes", "note", Language.text("Notlar")],
-                    ["calendar", "calendar", Language.text("Takvim")],
-                    ["tools", "folder", Language.text("Dosya rafı")],
                     ["activity", "music", Language.text("Müzik")]
                 ] : []
                 delegate: Tile {
@@ -248,7 +245,7 @@ ColumnLayout {
             iconSize: 16
             iconInk: Tones.of(symbol)
         }
-        Small { objectName: "openMixer"; visible: !controls.panel.islandOnly; text: Language.text("Ses karıştırıcısı"); symbol: "sliders"; onClicked: controls.panel.toggle("mixer", true) }
+        Small { objectName: "openMixer"; text: Language.text("Ses karıştırıcısı"); symbol: "sliders"; onClicked: controls.panel.toggle("mixer", true) }
         Small {
             objectName: "microphoneToggle"
             visible: !controls.panel.nativeShell || controls.deviceState.micReady === true

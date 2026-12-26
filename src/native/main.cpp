@@ -1,3 +1,4 @@
+#include "hub.h"
 #include "comfort.h"
 #include "desktop.h"
 #include "cover_art.h"
@@ -132,6 +133,12 @@ int main(int argc, char **argv)
             const int value = metrics.value(key).toInt();
             if (value < 0 || value > 100) return 6;
         }
+        const auto audio = QtConcurrent::run([] { return Platform::mixer({}); }).result();
+        for (const auto &entry : audio.value("players").toList()) {
+            const auto player = entry.toMap();
+            const int value = player.value("volume", -1).toInt();
+            if (player.value("indexes").toStringList().isEmpty() || value < 0 || value > 100) return 8;
+        }
         const auto rows = QtConcurrent::run(Platform::displays).result();
         QSet<QString> ids;
         for (const auto &entry : rows) {
@@ -146,6 +153,7 @@ int main(int argc, char **argv)
     NativeDesktop desktop(island, check);
     NativeSession session(check);
     Comfort comfort(check);
+    NativeHub hub(check);
     NotchTools tools;
     Planner planner;
     IslandChat chat;
@@ -171,6 +179,8 @@ int main(int argc, char **argv)
     });
     auto *ctx = engine.rootContext();
     ctx->setContextProperty("desktop", &desktop);
+    ctx->setContextProperty("prizmaNative", &hub);
+    ctx->setContextProperty("prizmaDesktopFeed", &hub);
     ctx->setContextProperty("prizmaLayouts", &desktop);
     ctx->setContextProperty("prizmaSession", &session);
     ctx->setContextProperty("prizmaQuick", &comfort);
@@ -213,7 +223,10 @@ int main(int argc, char **argv)
         if (!comfort.valid()) fail("Dimming lost after disabling warm filter");
         comfort.setBrightness(100);
         if (!comfort.valid()) fail("Display tint did not close");
-        QStringList modes{"overview", "notes", "calendar", "tools", "clipboard", "focus", "activity",
+        hub.post("Timer", "Finished", "focus");
+        if (hub.history().size() != 1 || !hub.history().first().toMap().value("actionable").toBool())
+            fail("Notification history is unavailable");
+        QStringList modes{"mixer", "overview", "notes", "calendar", "tools", "clipboard", "focus", "activity",
                           "sessions", "tokens", "downloads", "chat", "appearance", "controls"};
         if (!island) modes << "windows" << "search";
         QObject::connect(&step, &QTimer::timeout, &app, [&, modes]() mutable {

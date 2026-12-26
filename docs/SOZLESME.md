@@ -12,6 +12,8 @@ KDE Plasma (Wayland) ve Windows için üstte bir ada, altta bir bar. macOS için
 
 Windows ve macOS’ta tek Prizma örneği çalışır. Oturum açılırken başlatma isteğe bağlıdır. Mikrofon düğmesi yalnızca varsayılan giriş aygıtı sessize almayı destekliyorsa görünür.
 
+Windows ve macOS denetimleri desteklenen kablosuz aygıtları açıp kapatır. Ses karıştırıcısı denetlenebilir uygulamaları gösterir. Bildirim geçmişi Prizma olaylarını bellekte tutar. Sistem izni gereken işlevler yalnızca kullanıcı seçtiğinde izin ister.
+
 ### Ekran denetimleri
 
 Windows’ta dahili ekranlar için WMI, harici monitörler için DDC/CI kullanılır. macOS’ta desteklenen ekranlarda DisplayServices, Apple Silicon’da uyumlu harici monitörlerde m1ddc kullanılır. Donanım parlaklığı ve yazılımsal karartma ayrı seçimlerdir. Karartma ekranın arka ışığını değiştirmez. Bir aygıt yazmayı reddederse kullanıcıya bildirilir ve değer yeniden okunur.
@@ -21,7 +23,7 @@ Windows ve macOS’ta Prizma’nın sıcak renk filtresi tüm ekranlarda çalı�
 Alt bar otomatik gizlendiğinde masaüstünde de kapalı kalır. Fare alt kenara gelince görünür, ayrılınca geri çekilir. İstenirse yalnızca pencerelerle çakıştığında gizlenir. Linux’ta fare ayrıldıktan sonra 900 ms bekler. Bu sürede fare geri dönerse kapanmaz.
 
 - Ada ve alt bardaki parlaklık ayarı aynı ekran listesini kullanır. Birden çok ekran varsa “Tüm ekranlar” denetlenen ekranların ortalamasını gösterir. Kaydırınca her ekrana seçilen yüzde uygulanır. Tek ekran seçilirse diğerlerinin parlaklığı değişmez.
-- Sürükleme sırasında arayüz donanım yanıtını beklemez. Bekleyen ara değerlerin yerini son seçim alır.
+- Sürükleme sırasında arayüz donanım yanıtını beklemez. Linux’ta sürgü parmağı veya fareyi anında takip eder. Parlaklık komutu sürükleme bittiğinde her hedefe bir kez gönderilir. Tekerlek hareketleri birleştirilir.
 - KDE’de gece ışığı doğrudan KWin üzerinden açılır. Prizma’da açılıp kapatıldığında önceki zamanlama modu geri yüklenir.
 
 ## 2. Tema sözleşmesi

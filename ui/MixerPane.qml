@@ -8,7 +8,7 @@ import QtQuick.Layouts
 ColumnLayout {
     id: mixer
     required property var panel
-    readonly property var studio: panel.studio
+    readonly property var studio: panel.nativeHub ?? panel.studio
     readonly property var audio: studio?.audio ?? ({})
     readonly property var players: Array.from(audio.players ?? [])
     // The list changes only when a program comes or goes, so a slider being dragged is never rebuilt.
@@ -127,7 +127,7 @@ ColumnLayout {
                 sliderName: "mixer-" + modelData
                 app: player.app ?? ""
                 symbol: "disc"
-                label: desktop.windowApp?.("", player.app ?? "")?.name || player.name || ""
+                label: desktop.windowApp?.("", player.app ?? "")?.name || player.name || player.app || ""
                 reading: player.volume ?? 0
                 silent: player.muted === true
                 onAdjusted: percent => mixer.studio.setPlayerVolume(player.indexes, percent)
@@ -142,6 +142,14 @@ ColumnLayout {
         }
     }
 
+    Text {
+        Layout.fillWidth: true
+        visible: mixer.panel.nativeShell && text !== ""
+        text: mixer.panel.statusText ?? ""
+        color: mixer.panel.muted
+        wrapMode: Text.WordWrap
+        font.pixelSize: Look.type(12)
+    }
     Flow {
         Layout.fillWidth: true
         visible: outputs.count > 1

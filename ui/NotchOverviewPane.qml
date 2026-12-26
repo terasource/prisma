@@ -574,7 +574,7 @@ ColumnLayout {
         }
         SummaryCard {
             Layout.fillWidth: true
-            visible: !page.panel.nativeShell
+            visible: !page.isPresentation
             title: Language.text("Bildirimler")
             detail: page.notices[0]?.summary || Language.text("Bildirim geçmişi")
             symbol: "history"

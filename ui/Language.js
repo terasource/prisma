@@ -1,6 +1,12 @@
 .pragma library
 
 const english = {
+    "Windows bildirimlerini kapat": "Hide Windows notifications",
+    "Windows bildirimlerini göster": "Show Windows notifications",
+    "Windows bildirimlerine erişilemedi.": "Windows notification access is unavailable.",
+    "Ses değiştirilemedi. Aygıtı ve ses izinlerini kontrol et.": "Could not adjust sound. Check the device and audio permissions.",
+    "%1 değiştirilemedi. Aygıt izinlerini kontrol et.": "Could not switch %1. Check device permissions.",
+    "Mikser": "Mixer",
     "Karartma": "Dimming",
     "Parlaklık değiştirilemedi. Monitörün DDC/CI ayarını kontrol et veya Karartma’yı seç.": "Could not adjust brightness. Check DDC/CI on your monitor or choose Dimming.",
     "Dahili ekran": "Built-in display",

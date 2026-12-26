@@ -133,10 +133,14 @@ public:
 Q_SIGNALS:
     void actionFailed(const QString &message);
     void brightnessFailed();
+    void radioFailed(const QString &device);
     void mediaChanged();
     void metricsChanged();
     void devicesChanged();
 private:
+    void updateRadios(const QString &device = {});
+    bool m_radioBusy = false;
+    int m_radioRevision = 0;
     void refreshAudioAndPower();
     void refreshMedia(const QString &command = {}, qint64 position = 0);
     void flushBrightness();

@@ -6,6 +6,7 @@ import QtQuick.Controls
 Slider {
     id: level
     property int reading: 0
+    property bool commitOnRelease: false
     property int pending: -1
     signal adjusted(int percent)
     from: 0; to: 100; stepSize: 1
@@ -20,12 +21,25 @@ Slider {
     }
     onMoved: {
         pending = Math.round(value)
-        if (!pressed || !sending.running) {
+        if (commitOnRelease) {
+            sending.stop()
+            if (!pressed) send()
+        } else if (!pressed || !sending.running) {
             send()
             sending.restart()
         }
     }
     onPressedChanged: if (!pressed) send()
-    Timer { id: sending; interval: 50; onTriggered: level.send() }
-    WheelHandler { onWheel: event => level.adjusted(Math.max(level.from, Math.min(100, level.reading + (event.angleDelta.y > 0 ? 5 : -5)))) }
+    Timer { id: sending; interval: level.commitOnRelease ? 145 : 50; onTriggered: level.send() }
+    WheelHandler {
+        onWheel: event => {
+            if (!event.angleDelta.y || level.pressed) return
+            const base = level.pending >= 0 ? level.pending : level.reading
+            const next = Math.max(level.from, Math.min(100, base + (event.angleDelta.y > 0 ? 5 : -5)))
+            if (!level.commitOnRelease) { level.adjusted(next); return }
+            level.pending = next
+            level.value = next
+            sending.restart()
+        }
+    }
 }

@@ -12,7 +12,7 @@ ColumnLayout {
     required property var panel
     readonly property var notifications: panel.promptNotifications
     readonly property var desktopFeed: typeof prizmaDesktopFeed === "undefined" ? null : prizmaDesktopFeed
-    readonly property var history: [...(notifications?.history ?? []), ...(desktopFeed?.history ?? [])]
+    readonly property var history: panel.presentationMode ? [] : [...(notifications?.history ?? []), ...(desktopFeed?.history ?? [])]
         .filter(row => row.at > panel.clearedHistoryAt)
         .sort((a, b) => b.at - a.at)
     // Notices of one program share a row; the newest speaks for them until the group is opened.
@@ -88,6 +88,25 @@ ColumnLayout {
         }
     }
 
+    PanelButton {
+        objectName: "windowsNotices"
+        Layout.fillWidth: true
+        Layout.preferredHeight: 28
+        visible: pane.showingHistory && pane.panel.nativeHub?.canListen === true
+        enabled: !pane.panel.nativeHub?.requesting
+        selected: pane.panel.nativeHub?.listening === true
+        text: selected ? Language.text("Windows bildirimlerini kapat") : Language.text("Windows bildirimlerini göster")
+        symbol: "bell"
+        onClicked: pane.panel.nativeHub.toggleListening()
+    }
+    Text {
+        Layout.fillWidth: true
+        visible: pane.panel.nativeShell && text !== ""
+        text: pane.panel.statusText ?? ""
+        color: pane.panel.muted
+        wrapMode: Text.WordWrap
+        font.pixelSize: Look.type(12)
+    }
     ListView {
         id: rows
         objectName: pane.showingHistory ? "notificationHistoryList" : "promptSessionsList"
@@ -159,7 +178,7 @@ ColumnLayout {
                     Image {
                         id: appIcon
                         anchors.centerIn: parent; width: 26; height: 26; sourceSize: Qt.size(78, 78)
-                        readonly property string found: row.desktop ? desktop.appIcon?.(row.modelData.source) || row.modelData.icon : ""
+                        readonly property string found: row.desktop ? desktop.appIcon?.(row.modelData.source) || row.modelData.icon || "" : ""
                         source: found ? "image://desktop-icons/app/" + found : ""
                     }
                     Rectangle {
@@ -232,7 +251,7 @@ ColumnLayout {
         Layout.alignment: Qt.AlignHCenter
         spacing: 12
         Text { text: pane.history.length + Language.text(" bildirim"); color: Look.quiet; font { family: pane.panel.typeface; pixelSize: Look.type(11); weight: Font.Medium } }
-        PanelButton { Layout.preferredHeight: 26; quiet: true; fontSize: 11; text: Language.text("Geçmişi temizle"); onClicked: pane.panel.clearedHistoryAt = Date.now() }
+        PanelButton { Layout.preferredHeight: 26; quiet: true; fontSize: 11; text: Language.text("Geçmişi temizle"); onClicked: { pane.panel.clearedHistoryAt = Date.now(); pane.panel.nativeHub?.clear() } }
     }
     Text {
         visible: text !== ""

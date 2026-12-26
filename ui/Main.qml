@@ -13,6 +13,7 @@ Window {
     id: shell
     visible: false
     title: "Prizma"
+    readonly property var nativeHub: typeof prizmaNative === "undefined" ? null : prizmaNative
     readonly property bool nativeShell: desktop.nativeShell === true
     readonly property bool islandOnly: desktop.islandOnly === true
     width: Screen.width
@@ -351,7 +352,7 @@ Window {
     property var previewActivities: null
     property bool centerTokenPane: false
     property bool notchTabSelected: false
-    property bool sessionHistory: false
+    property bool sessionHistory: nativeShell
     property string metricsSource: ""
     property string tokenScope: ""
     property string statusText: ""
@@ -965,6 +966,7 @@ Window {
             reminded[key] = true
             flash("calendar", (left > 0 ? Language.text("%1 dk sonra").arg(left) : Language.text("Şimdi")) + " · " + event.title,
                 -1, "#ffd39a", 15000, { target: "event", event: event.id, urgent: true, action: event.link ? Language.text("Katıl") : "" })
+            if (!mirror) nativeHub?.post(left > 0 ? Language.text("%1 dk sonra").arg(left) : Language.text("Şimdi"), event.title, "calendar")
             return
         }
     }
@@ -979,6 +981,7 @@ Window {
             { target: "reminder", urgent: true, action: Language.text("Tamam") })
         if (mirror) return
         session.notifyReminder?.(due.title)
+        nativeHub?.post(Language.text("Hatırlatma"), due.title, "calendar")
         remindersDone.ids.push(due.id)
         remindersDone.restart()
     }
@@ -1370,7 +1373,6 @@ Window {
     })
 
     function toggle(next, centered) {
-        if (nativeShell && next === "mixer") { if (!islandOnly) launch("sound"); return }
         if (presentationMode && !allowedInPresentation(next)) return
         notchTabSelected = centered === true && next !== "tokens"
         centerTokenPane = next === "tokens" && centered === true
@@ -1695,6 +1697,7 @@ Window {
             timerFinishedUntil = now + 4000
             if (session.notifyTimer)
                 session.notifyTimer()
+            else nativeHub?.post(Language.text("Odak sayacı"), Language.text("Süre doldu"), "focus")
         } else if (timerFinished && now >= timerFinishedUntil) {
             timerFinishedUntil = 0
             pausedSeconds = timerMinutes * 60
@@ -1793,10 +1796,27 @@ Window {
             shell.knownMonitorCount = count
         }
     }
+    Binding {
+        target: shell.nativeHub
+        property: "quiet"
+        value: shell.focusQuiet || shell.presentationMode
+        when: !!shell.nativeHub
+    }
+    Connections {
+        target: shell.nativeHub
+        function onNavigate(page) { Qt.callLater(() => shell.toggle(page, true)) }
+        function onFailed(reason) {
+            shell.report(reason === "notifications" ? Language.text("Windows bildirimlerine erişilemedi.")
+                : Language.text("Ses değiştirilemedi. Aygıtı ve ses izinlerini kontrol et."))
+        }
+    }
     Connections {
         target: typeof prizmaSession === "undefined" ? null : prizmaSession
         ignoreUnknownSignals: true
         function onActionFailed(message) { shell.report(message) }
+        function onRadioFailed(device) {
+            shell.report(Language.text("%1 değiştirilemedi. Aygıt izinlerini kontrol et.").arg(device === "wifi" ? "Wi-Fi" : "Bluetooth"))
+        }
         function onBrightnessFailed() {
             shell.report(Language.text("Parlaklık değiştirilemedi. Monitörün DDC/CI ayarını kontrol et veya Karartma’yı seç."))
         }

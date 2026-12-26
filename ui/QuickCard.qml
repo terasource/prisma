@@ -35,6 +35,7 @@ Rectangle {
     function shows(section) { return !hiddenSections.includes(section) }
     function showSection(section, shown) { const rest = hiddenSections.filter(entry => entry !== section); panel.quickHidden = (shown ? rest : rest.concat([section])).join(",") }
     function begin() { detail = ""; editing = false; tray?.refresh(); actions?.refresh() }
+    Timer { interval: 4500; running: card.visible && card.panel.nativeShell; repeat: true; onTriggered: card.session.refreshDevices() }
     function rest() { detail = ""; editing = false }
     function openDetail(name) {
         detail = name
@@ -119,7 +120,7 @@ Rectangle {
             Button {
                 id: further
                 objectName: link.objectName + "More"
-                visible: link.on
+                visible: link.on && !card.panel.nativeShell
                 anchors { right: parent.right; top: parent.top; rightMargin: 8; topMargin: 13 }
                 width: 28; height: 28
                 padding: 0
@@ -145,6 +146,7 @@ Rectangle {
         property int least: 0
         property real fill: 1
         property alias name: level.objectName
+        property alias commitOnRelease: level.commitOnRelease
         property string label
         signal adjusted(int percent)
         Layout.fillWidth: true
@@ -266,14 +268,13 @@ Rectangle {
         }
         Section {
             key: "links"; place: 2
-            wanted: !card.panel.nativeShell
             RowLayout {
                 width: parent.width
                 spacing: 8
                 Link {
                     objectName: "quickWifi"
                     text: "Wi-Fi"; symbol: "wifi"; opens: "wifi"
-                    enabled: card.devices.wifiReady === true
+                    enabled: card.devices.wifiReady === true && !card.devices.radioBusy
                     on: card.devices.wifiOn === true
                     detail: !enabled ? Language.text("Yok") : on ? Language.text("Açık") : Language.text("Kapalı")
                     onClicked: card.session.toggleDevice("wifi")
@@ -281,7 +282,7 @@ Rectangle {
                 Link {
                     objectName: "quickBluetooth"
                     text: "Bluetooth"; symbol: "bluetooth"; opens: "bluetooth"
-                    enabled: card.devices.bluetoothReady === true
+                    enabled: card.devices.bluetoothReady === true && !card.devices.radioBusy
                     on: card.devices.bluetoothOn === true
                     detail: !enabled ? Language.text("Yok") : on ? Language.text("Açık") : Language.text("Kapalı")
                     onClicked: card.session.toggleDevice("bluetooth")
@@ -298,6 +299,7 @@ Rectangle {
                 Level {
                     width: parent.width
                     fill: card.stage(4)
+                    commitOnRelease: !card.panel.nativeShell
                     name: "quickBrightness"; label: display.controlName
                     symbol: "sun"; tone: "#e2f56b"; least: 1
                     enabled: display.reading >= 0
@@ -396,7 +398,7 @@ Rectangle {
                 Small { objectName: "quickSnip"; visible: !card.panel.nativeShell; text: Language.text("Alan seç"); symbol: "scan"; enabled: card.panel.tools?.captureAvailable === true; onClicked: card.leave(() => card.panel.tools.captureScreenshot(true)) }
                 Small { objectName: "quickNight"; text: card.panel.nativeShell ? Language.text("Sıcak filtre") : Language.text("Gece"); symbol: "night"; on: card.actions?.nightLight ?? false; enabled: card.actions?.nightAvailable === true; onClicked: card.actions.toggleNightLight() }
                 Small { objectName: "quickAwake"; text: Language.text("Uyanık"); symbol: "cup"; on: card.actions?.awake ?? false; enabled: !!card.actions; onClicked: card.actions.awake = !card.actions.awake }
-                Small { objectName: "quickOutput"; visible: !card.panel.nativeShell; text: Language.text("Çıkış"); symbol: "headphones"; onClicked: card.leave(() => card.panel.toggle("mixer", true)) }
+                Small { objectName: "quickOutput"; text: card.panel.nativeShell ? Language.text("Mikser") : Language.text("Çıkış"); symbol: "headphones"; onClicked: card.leave(() => card.panel.toggle("mixer", true)) }
             }
         }
         Section {

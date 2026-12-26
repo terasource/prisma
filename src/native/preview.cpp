@@ -1,3 +1,4 @@
+#include "hub.h"
 // No system access when exercising the shared Qt shell on a Linux build host.
 #include "platform.h"
 namespace Platform {
@@ -18,4 +19,13 @@ QVariantMap media(const QString &, qint64) { return {}; }
 void setVolume(int, bool) {}
 QVariantList displays() { return {}; }
 bool setBrightness(const QVariantMap &) { return false; }
+}
+
+namespace Platform {
+Work radioJob(const QString &, bool) { return [] { return QVariantMap{}; }; }
+QVariantMap mixer(const QVariantMap &) { return {}; }
+void stopMixer() {}
+void notify(const QString &, const QString &) {}
+bool listenerSupported() { return false; }
+Work noticeJob(bool) { return [] { return QVariantMap{}; }; }
 }

@@ -1,3 +1,4 @@
+#include "hub.h"
 #include "panel_icon.h"
 #include "desktop.h"
 #include "glass_preferences.h"
@@ -272,8 +273,34 @@ void NativeSession::refreshAudioAndPower()
     if (m_metrics != metrics) { m_metrics = metrics; Q_EMIT metricsChanged(); }
 }
 
+void NativeSession::updateRadios(const QString &device)
+{
+    if (m_testing || (m_radioBusy && device.isEmpty()) || m_devices.value("radioBusy").toBool()) return;
+    const bool writing = !device.isEmpty();
+    if (writing && !m_devices.value(device + "Ready").toBool()) return;
+    const bool wanted = !m_devices.value(device + "On").toBool();
+    m_radioBusy = true;
+    if (writing) { m_devices["radioBusy"] = true; Q_EMIT devicesChanged(); }
+    auto *watcher = new QFutureWatcher<QVariantMap>(this);
+    connect(watcher, &QFutureWatcherBase::finished, this, [this, watcher, device, wanted, writing, revision = ++m_radioRevision] {
+        auto state = watcher->result();
+        watcher->deleteLater();
+        if (revision != m_radioRevision) return;
+        m_radioBusy = false;
+        auto next = m_devices;
+        next["radioBusy"] = false;
+        for (const auto key : {"wifiReady", "bluetoothReady", "wifiOn", "bluetoothOn"})
+            next[key] = state.value(key, false);
+        if (next != m_devices) { m_devices = next; Q_EMIT devicesChanged(); }
+        if (writing && (!state.value(device + "Ready").toBool() || state.value(device + "On").toBool() != wanted))
+            Q_EMIT radioFailed(device);
+    });
+    watcher->setFuture(QtConcurrent::run(Platform::radioJob(device, wanted)));
+}
+
 void NativeSession::toggleDevice(const QString &device)
 {
+    if (device == "wifi" || device == "bluetooth") { updateRadios(device); return; }
     if (m_testing || device != "microphone" || !m_devices.value("micReady").toBool()) return;
     const bool wanted = !m_devices.value("micMuted").toBool();
     const bool success = Platform::setMicMuted(wanted);
@@ -314,6 +341,7 @@ void NativeSession::refreshMedia(const QString &command, qint64 position)
 }
 void NativeSession::refreshDevices()
 {
+    updateRadios();
     if (m_testing || m_sending) return;
     if (m_reading) { m_refreshAfterRead = true; return; }
     m_reading = true;

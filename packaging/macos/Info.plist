@@ -6,10 +6,14 @@
     <key>CFBundleIdentifier</key><string>app.prizma.island</string>
     <key>CFBundleName</key><string>Prizma</string>
     <key>CFBundlePackageType</key><string>APPL</string>
-    <key>CFBundleVersion</key><string>204</string>
-    <key>CFBundleShortVersionString</key><string>0.2.4</string>
+    <key>CFBundleVersion</key><string>205</string>
+    <key>CFBundleShortVersionString</key><string>0.2.5</string>
     <key>LSUIElement</key><true/>
     <key>NSHighResolutionCapable</key><true/>
+    <key>NSBluetoothAlwaysUsageDescription</key>
+    <string>Prizma checks the Bluetooth switch and changes it when you press the Bluetooth button.</string>
+    <key>NSAudioCaptureUsageDescription</key>
+    <string>Prizma processes selected app audio locally to adjust its volume. No audio is recorded or saved.</string>
     <key>NSAppleEventsUsageDescription</key>
     <string>Prizma uses Music and Spotify to show the current track and control playback from the island.</string>
 </dict>
