@@ -25,11 +25,11 @@ target_link_libraries(prizma-preview PRIVATE Qt6::Quick Qt6::QuickControls2 Qt6:
 if(APPLE)
     set_target_properties(prizma-preview PROPERTIES OBJCXX_STANDARD 20 OUTPUT_NAME Prizma
         MACOSX_BUNDLE_INFO_PLIST "${CMAKE_CURRENT_SOURCE_DIR}/packaging/macos/Info.plist")
-    target_link_libraries(prizma-preview PRIVATE "-framework AppKit" "-framework IOKit" "-framework CoreAudio")
+    target_link_libraries(prizma-preview PRIVATE "-framework ServiceManagement" "-framework AppKit" "-framework IOKit" "-framework CoreAudio")
 elseif(WIN32)
     target_compile_definitions(prizma-preview PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
     target_compile_options(prizma-preview PRIVATE $<$<CXX_COMPILER_ID:MSVC>:/utf-8>)
-    target_link_libraries(prizma-preview PRIVATE user32 ole32 shell32 dwmapi dxva2 windowsapp)
+    target_link_libraries(prizma-preview PRIVATE user32 ole32 oleaut32 wbemuuid shell32 dwmapi dxva2 windowsapp)
 endif()
 qt_add_resources(prizma-preview panel PREFIX "/panel" BASE "ui" FILES ${panel_files})
 install(TARGETS prizma-preview BUNDLE DESTINATION . RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})

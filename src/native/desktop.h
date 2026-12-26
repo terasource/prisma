@@ -42,6 +42,9 @@ public:
     Q_INVOKABLE void updateSurfaces(const QVariantList &surfaces);
     Q_INVOKABLE void setKeyboardWanted(bool wanted);
     Q_INVOKABLE void quitPanel();
+    Q_INVOKABLE bool loginSupported() const { return m_testing || Platform::loginSupported(); }
+    Q_INVOKABLE bool startsAtLogin() const { return !m_testing && Platform::startsAtLogin(); }
+    Q_INVOKABLE bool setStartsAtLogin(bool enabled) { return !m_testing && Platform::setStartsAtLogin(enabled); }
     Q_INVOKABLE QString keepIcon(const QUrl &source) const;
     Q_INVOKABLE int appearance() const;
     Q_INVOKABLE void saveAppearance(int index);
@@ -107,6 +110,7 @@ public:
     int volume() const { return m_metrics.value("volume").toInt(); }
     Q_INVOKABLE void setVolume(int value);
     Q_INVOKABLE void toggleMute();
+    Q_INVOKABLE void toggleDevice(const QString &device);
     Q_INVOKABLE void mediaCommand(const QString &command);
     Q_INVOKABLE void seekMedia(qint64 position);
     Q_INVOKABLE void refreshDevices();
@@ -119,6 +123,7 @@ Q_SIGNALS:
     void metricsChanged();
     void devicesChanged();
 private:
+    void refreshAudioAndPower();
     void refreshMedia(const QString &command = {}, qint64 position = 0);
     void flushBrightness();
     bool m_testing, m_sending = false, m_reading = false;

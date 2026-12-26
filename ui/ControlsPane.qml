@@ -78,7 +78,7 @@ ColumnLayout {
         id: display
         objectName: "brightnessTarget"
         Layout.fillWidth: true
-        session: controls.panel.session
+        session: controls.panel.islandOnly ? controls.actions : controls.panel.session
     }
     RowLayout {
         Layout.fillWidth: true
@@ -94,7 +94,9 @@ ColumnLayout {
             enabled: display.reading >= 0
             from: 1
             reading: display.reading
-            Accessible.name: Language.text("Parlaklık")
+            Accessible.name: controls.panel.islandOnly ? Language.text("Ekranı karart") : Language.text("Parlaklık")
+            ToolTip.visible: hovered && controls.panel.islandOnly
+            ToolTip.text: Language.text("Ekranı karart")
             onAdjusted: percent => display.adjust(percent)
         }
         LevelColumn {
@@ -248,7 +250,7 @@ ColumnLayout {
         Small { objectName: "openMixer"; visible: !controls.panel.islandOnly; text: Language.text("Ses karıştırıcısı"); symbol: "sliders"; onClicked: controls.panel.toggle("mixer", true) }
         Small {
             objectName: "microphoneToggle"
-                visible: !controls.panel.nativeShell
+            visible: !controls.panel.nativeShell || controls.deviceState.micReady === true
             text: controls.deviceState.micMuted ? Language.text("Mikrofonu aç") : Language.text("Mikrofonu kapat")
             symbol: controls.deviceState.micMuted ? "mic-muted" : "microphone"
             enabled: controls.deviceState.micReady === true

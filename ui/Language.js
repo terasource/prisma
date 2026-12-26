@@ -1,6 +1,8 @@
 .pragma library
 
 const english = {
+    "Dahili ekran": "Built-in display",
+    "Ekranı karart": "Dim display",
     "Sıcak filtre": "Warm filter",
     "%1 bildirim": "%1 notifications",
     "%1 AI işi": "%1 AI tasks",

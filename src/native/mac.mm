@@ -1,6 +1,7 @@
 #include "platform.h"
 
 #import <AppKit/AppKit.h>
+#import <ServiceManagement/ServiceManagement.h>
 #import <IOKit/ps/IOPowerSources.h>
 #import <IOKit/ps/IOPSKeys.h>
 #import <IOKit/pwr_mgt/IOPMLib.h>
@@ -18,9 +19,9 @@ NSWindow *native(QQuickWindow *window)
     return reinterpret_cast<NSView *>(window->winId()).window;
 }
 
-AudioDeviceID outputDevice()
+AudioDeviceID audioDevice(bool input = false)
 {
-    const AudioObjectPropertyAddress address{kAudioHardwarePropertyDefaultOutputDevice,
+    const AudioObjectPropertyAddress address{AudioObjectPropertySelector(input ? kAudioHardwarePropertyDefaultInputDevice : kAudioHardwarePropertyDefaultOutputDevice),
         kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain};
     AudioDeviceID device = kAudioObjectUnknown;
     UInt32 size = sizeof(device);
@@ -29,11 +30,13 @@ AudioDeviceID outputDevice()
 }
 
 template<typename T>
-bool audioProperty(AudioDeviceID device, AudioObjectPropertySelector selector, T &value, bool write)
+bool audioProperty(AudioDeviceID device, AudioObjectPropertySelector selector, T &value, bool write, bool input = false)
 {
-    const AudioObjectPropertyAddress address{selector, kAudioDevicePropertyScopeOutput, kAudioObjectPropertyElementMain};
+    const AudioObjectPropertyAddress address{selector, AudioObjectPropertyScope(input ? kAudioDevicePropertyScopeInput : kAudioDevicePropertyScopeOutput), kAudioObjectPropertyElementMain};
     UInt32 size = sizeof(value);
     if (device == kAudioObjectUnknown || !AudioObjectHasProperty(device, &address)) return false;
+    Boolean writable = false;
+    if (input && (AudioObjectIsPropertySettable(device, &address, &writable) != noErr || !writable)) return false;
     if (write) return AudioObjectSetPropertyData(device, &address, 0, nullptr, size, &value) == noErr;
     return AudioObjectGetPropertyData(device, &address, 0, nullptr, &size, &value) == noErr;
 }
@@ -41,6 +44,36 @@ bool audioProperty(AudioDeviceID device, AudioObjectPropertySelector selector, T
 
 namespace Platform {
 void prepare() { [NSApp setActivationPolicy:NSApplicationActivationPolicyAccessory]; }
+
+bool loginSupported()
+{
+    if (@available(macOS 13.0, *)) return true;
+    return false;
+}
+bool startsAtLogin()
+{
+    if (@available(macOS 13.0, *)) return SMAppService.mainAppService.status == SMAppServiceStatusEnabled;
+    return false;
+}
+bool setStartsAtLogin(bool enabled)
+{
+    if (@available(macOS 13.0, *)) {
+        auto *service = SMAppService.mainAppService;
+        NSError *error = nil;
+        if (!enabled) return [service unregisterAndReturnError:&error];
+        if (service.status != SMAppServiceStatusRequiresApproval && ![service registerAndReturnError:&error])
+            return false;
+        if (service.status == SMAppServiceStatusRequiresApproval)
+            [SMAppService openSystemSettingsLoginItems];
+        return startsAtLogin();
+    }
+    return false;
+}
+bool setMicMuted(bool muted)
+{
+    UInt32 silence = muted;
+    return audioProperty(audioDevice(true), kAudioDevicePropertyMute, silence, true, true);
+}
 
 void configureTint(QQuickWindow *window)
 {
@@ -120,19 +153,21 @@ QVariantMap readings()
         }
         CFRelease(info);
     }
-    const auto device = outputDevice();
+    const auto device = audioDevice();
     Float32 volume = 0;
     UInt32 muted = 0;
     if (audioProperty(device, kAudioDevicePropertyVolumeScalar, volume, false))
         result["volume"] = qRound(volume * 100);
     if (audioProperty(device, kAudioDevicePropertyMute, muted, false))
         result["muted"] = muted != 0;
+    if (audioProperty(audioDevice(true), kAudioDevicePropertyMute, muted, false, true))
+        result["micMuted"] = muted != 0;
     return result;
 }
 
 void setVolume(int percent, bool muted)
 {
-    const auto device = outputDevice();
+    const auto device = audioDevice();
     Float32 volume = percent / 100.f;
     UInt32 silence = muted;
     audioProperty(device, kAudioDevicePropertyVolumeScalar, volume, true);

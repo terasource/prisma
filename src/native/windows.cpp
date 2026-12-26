@@ -6,6 +6,7 @@
 #include <highlevelmonitorconfigurationapi.h>
 #include <mmdeviceapi.h>
 #include <wrl/client.h>
+#include "windows_brightness.h"
 #if defined(_MSC_VER) || __has_include(<winrt/Windows.Media.Control.h>)
 #include <winrt/Windows.Storage.Streams.h>
 #include <winrt/Windows.Foundation.h>
@@ -18,17 +19,18 @@
 #include <QFileInfo>
 #include <QGuiApplication>
 #include <QScreen>
+#include <QSettings>
 #include <vector>
 
 namespace {
 using Microsoft::WRL::ComPtr;
-ComPtr<IAudioEndpointVolume> audio()
+ComPtr<IAudioEndpointVolume> audio(EDataFlow flow = eRender)
 {
     ComPtr<IMMDeviceEnumerator> enumerator;
     ComPtr<IMMDevice> output;
     ComPtr<IAudioEndpointVolume> volume;
     if (SUCCEEDED(CoCreateInstance(__uuidof(MMDeviceEnumerator), nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&enumerator)))
-        && SUCCEEDED(enumerator->GetDefaultAudioEndpoint(eRender, eMultimedia, &output)))
+        && SUCCEEDED(enumerator->GetDefaultAudioEndpoint(flow, eMultimedia, &output)))
         output->Activate(__uuidof(IAudioEndpointVolume), CLSCTX_ALL, nullptr, reinterpret_cast<void **>(volume.GetAddressOf()));
     return volume;
 }
@@ -122,6 +124,29 @@ BOOL CALLBACK physical(HMONITOR handle, HDC, LPRECT, LPARAM context)
 
 namespace Platform {
 void prepare() {}
+bool loginSupported() { return true; }
+static const auto runKey = QStringLiteral("HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Run");
+static QString loginCommand()
+{
+    return u'"' + QDir::toNativeSeparators(QCoreApplication::applicationFilePath()) + u'"';
+}
+bool startsAtLogin()
+{
+    return QSettings(runKey, QSettings::NativeFormat).value("Prizma").toString() == loginCommand();
+}
+bool setStartsAtLogin(bool enabled)
+{
+    QSettings run(runKey, QSettings::NativeFormat);
+    if (enabled) run.setValue("Prizma", loginCommand());
+    else if (startsAtLogin()) run.remove("Prizma");
+    run.sync();
+    return run.status() == QSettings::NoError && startsAtLogin() == enabled;
+}
+bool setMicMuted(bool muted)
+{
+    auto mic = audio(eCapture);
+    return mic && SUCCEEDED(mic->SetMute(muted, nullptr));
+}
 void configureTint(QQuickWindow *) {}
 bool stayAwake(bool enabled)
 {
@@ -189,6 +214,10 @@ QVariantMap readings()
     MEMORYSTATUSEX memory{};
     memory.dwLength = sizeof(memory);
     if (GlobalMemoryStatusEx(&memory)) result["memory"] = int(memory.dwMemoryLoad);
+    if (auto mic = audio(eCapture)) {
+        BOOL muted = FALSE;
+        if (SUCCEEDED(mic->GetMute(&muted))) result["micMuted"] = bool(muted);
+    }
     if (auto endpoint = audio()) {
         float volume = 0;
         BOOL muted = FALSE;
@@ -266,11 +295,13 @@ QVariantMap media(const QString &command, qint64 position)
 QVariantList displays()
 {
     MonitorQuery query;
+    query.rows = Backlight::query();
     EnumDisplayMonitors(nullptr, nullptr, physical, reinterpret_cast<LPARAM>(&query));
     return query.rows;
 }
 void setBrightness(const QString &id, int percent)
 {
+    if (id.startsWith("wmi:")) { Backlight::query(id, percent); return; }
     MonitorQuery query{{}, id, percent};
     EnumDisplayMonitors(nullptr, nullptr, physical, reinterpret_cast<LPARAM>(&query));
 }

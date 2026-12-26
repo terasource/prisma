@@ -2,6 +2,10 @@
 #include "platform.h"
 namespace Platform {
 void prepare() {}
+bool loginSupported() { return false; }
+bool startsAtLogin() { return false; }
+bool setStartsAtLogin(bool) { return false; }
+bool setMicMuted(bool) { return false; }
 void configureTint(QQuickWindow *) {}
 bool stayAwake(bool) { return true; }
 int topInset(QQuickWindow *) { return 0; }

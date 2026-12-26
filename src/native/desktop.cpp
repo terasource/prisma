@@ -246,8 +246,7 @@ NativeSession::NativeSession(bool testing) : m_testing(testing)
     m_displays.setMaxThreadCount(1);
     auto *timer = new QTimer(this);
     auto tick = [this] {
-        const auto metrics = Platform::readings();
-        if (m_metrics != metrics) { m_metrics = metrics; Q_EMIT metricsChanged(); }
+        refreshAudioAndPower();
         refreshMedia();
     };
     connect(timer, &QTimer::timeout, this, tick);
@@ -255,6 +254,28 @@ NativeSession::NativeSession(bool testing) : m_testing(testing)
     tick();
 }
 void NativeSession::copy(const QString &text) { if (!m_testing) QGuiApplication::clipboard()->setText(text); }
+void NativeSession::refreshAudioAndPower()
+{
+    auto metrics = Platform::readings();
+    const auto muted = metrics.take("micMuted");
+    if (m_devices.value("micMuted") != muted || !m_devices.contains("micReady")) {
+        m_devices["micReady"] = muted.isValid();
+        m_devices["micMuted"] = muted;
+        Q_EMIT devicesChanged();
+    }
+    if (m_metrics != metrics) { m_metrics = metrics; Q_EMIT metricsChanged(); }
+}
+
+void NativeSession::toggleDevice(const QString &device)
+{
+    if (m_testing || device != "microphone" || !m_devices.value("micReady").toBool()) return;
+    const bool wanted = !m_devices.value("micMuted").toBool();
+    const bool success = Platform::setMicMuted(wanted);
+    refreshAudioAndPower();
+    if (!success || !m_devices.value("micReady").toBool() || m_devices.value("micMuted").toBool() != wanted)
+        Q_EMIT actionFailed(tr("Microphone state could not be changed."));
+}
+
 void NativeSession::setVolume(int value)
 {
     if (m_testing || !audioReady()) return;

@@ -10,6 +10,9 @@
 #include "token_usage.h"
 #include "usage_limits.h"
 
+#include <QtConcurrentRun>
+#include <QDir>
+#include <QLockFile>
 #include <QFileIconProvider>
 #include <QFileInfo>
 #include <QFile>
@@ -102,7 +105,17 @@ int main(int argc, char **argv)
     app.setQuitOnLastWindowClosed(false);
     QQuickStyle::setStyle("Basic");
     QQuickWindow::setDefaultAlphaBuffer(true);
-    if (!check) Platform::prepare();
+    std::unique_ptr<QLockFile> instance;
+    if (!check) {
+        const auto folder = QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation);
+        if (folder.isEmpty() || !QDir().mkpath(folder)) return 5;
+        instance = std::make_unique<QLockFile>(folder + "/panel.lock");
+        instance->setStaleLockTime(0);
+        if (!instance->tryLock()) return instance->error() == QLockFile::LockFailedError ? 0 : 5;
+        if (QSettings().value("notch/softwareRendering", false).toBool())
+            QQuickWindow::setGraphicsApi(QSGRendererInterface::Software);
+        Platform::prepare();
+    }
 #ifdef Q_OS_MACOS
     constexpr bool island = true;
 #elif defined(Q_OS_WIN)
@@ -111,6 +124,25 @@ int main(int argc, char **argv)
     const bool island = app.arguments().contains("--island-only");
 #endif
     if (check) QStandardPaths::setTestModeEnabled(true);
+    if (check && app.arguments().contains("--check-devices")) {
+        // Read-only probes on the packaged app. Headless machines may have no endpoints.
+        const auto metrics = Platform::readings();
+        for (const auto key : {"volume", "battery", "memory"}) {
+            if (!metrics.contains(key)) continue;
+            const int value = metrics.value(key).toInt();
+            if (value < 0 || value > 100) return 6;
+        }
+        const auto rows = QtConcurrent::run(Platform::displays).result();
+        QSet<QString> ids;
+        for (const auto &entry : rows) {
+            const auto row = entry.toMap();
+            const auto id = row.value("id").toString();
+            const int value = row.value("value", -1).toInt();
+            if (id.isEmpty() || ids.contains(id) || value < 0 || value > 100) return 7;
+            ids.insert(id);
+        }
+        qInfo() << "Hardware probe: displays" << ids.size() << "metrics" << metrics.keys();
+    }
     NativeDesktop desktop(island, check);
     NativeSession session(check);
     Comfort comfort(check);
@@ -167,10 +199,14 @@ int main(int argc, char **argv)
     QTimer step;
     if (check) {
         panel->setProperty("reducedMotion", true);
+        comfort.setBrightness(35);
+        if (!comfort.valid()) fail("Invalid dimming layer");
         comfort.toggleNightLight();
         comfort.setWarmth(120);
         if (!comfort.valid() || comfort.warmth() != 100) fail("Invalid display tint");
         comfort.toggleNightLight();
+        if (!comfort.valid()) fail("Dimming lost after disabling warm filter");
+        comfort.setBrightness(100);
         if (!comfort.valid()) fail("Display tint did not close");
         QStringList modes{"overview", "notes", "calendar", "tools", "clipboard", "focus", "activity",
                           "sessions", "tokens", "downloads", "chat", "appearance", "controls"};

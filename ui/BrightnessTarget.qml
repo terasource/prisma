@@ -7,7 +7,7 @@ PanelComboBox {
     id: target
     required property var session
     readonly property var displays: Array.from(session.devices?.brightnessDisplays ?? [])
-    readonly property string names: JSON.stringify(displays.map(d => [d.id, d.label]))
+    readonly property string names: JSON.stringify(displays.map(d => [d.id, d.internal ? Language.text("Dahili ekran") : d.label]))
     property string chosen: ""
     readonly property var selected: displays.find(d => d.id === chosen)
     readonly property int reading: selected?.value ?? (displays.length

@@ -10,6 +10,10 @@ struct Windows {
     QStringList covered, fullscreen, dock;
 };
 void prepare();
+bool loginSupported();
+bool startsAtLogin();
+bool setStartsAtLogin(bool enabled);
+bool setMicMuted(bool muted);
 void configureTint(QQuickWindow *window);
 bool stayAwake(bool enabled);
 int topInset(QQuickWindow *window);

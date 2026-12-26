@@ -8,6 +8,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [macos-15, windows-2022]
+    timeout-minutes: 25
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -25,11 +26,28 @@ jobs:
           macdeployqt build-native/Prizma.app -qmldir=ui -dmg
           mkdir output
           mv build-native/Prizma.dmg output/
+          hdiutil verify output/Prizma.dmg
+          mount="$RUNNER_TEMP/prizma-volume"
+          mkdir -p "$mount"
+          hdiutil attach -readonly -nobrowse -mountpoint "$mount" output/Prizma.dmg
+          trap 'hdiutil detach "$mount"' EXIT
+          unset QT_PLUGIN_PATH QML2_IMPORT_PATH QML_IMPORT_PATH DYLD_LIBRARY_PATH DYLD_FRAMEWORK_PATH
+          QT_QUICK_BACKEND=software "$mount/Prizma.app/Contents/MacOS/Prizma" --check-panels --check-devices
       - if: runner.os == 'Windows'
         run: |
           New-Item -ItemType Directory output
           Copy-Item build-native/prizma-preview.exe output/Prizma.exe
           windeployqt --release --qmldir ui output/Prizma.exe
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
+          Remove-Item Env:QT_PLUGIN_PATH, Env:QML2_IMPORT_PATH, Env:QML_IMPORT_PATH -ErrorAction SilentlyContinue
+          $env:QT_QUICK_BACKEND = 'software'
+          $process = Start-Process -FilePath output/Prizma.exe -ArgumentList '--check-panels','--check-devices','--check-log' -PassThru
+          if (!$process.WaitForExit(90000)) { throw "Packaged app timed out" }
+          if ($process.ExitCode) {
+            Get-Content prizma-check.log -ErrorAction SilentlyContinue
+            throw "Packaged app failed with exit code $($process.ExitCode)"
+          }
       - uses: actions/upload-artifact@v4
         with:
           name: Prizma-${{ runner.os }}

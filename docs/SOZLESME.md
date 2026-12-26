@@ -10,7 +10,11 @@ KDE Plasma (Wayland) ve Windows için üstte bir ada, altta bir bar. macOS için
 - **Alt bar:** uygulamalar, pencereler ve göstergeler.
 - **Başlat kartı:** alt bardaki Prizma simgesinden açılan kart.
 
+Windows ve macOS’ta tek Prizma örneği çalışır. Oturum açılırken başlatma isteğe bağlıdır. Mikrofon düğmesi yalnızca varsayılan giriş aygıtı sessize almayı destekliyorsa görünür.
+
 ### Ekran denetimleri
+
+Windows’ta dahili ekranlar için WMI, harici monitörler için DDC/CI kullanılır. Mac’te yazılımsal karartma ekranın arka ışığını değiştirmez.
 
 Windows ve macOS’ta Prizma’nın sıcak renk filtresi tüm ekranlarda çalışır. Sistem renk ayarını değiştirmez ve çıkışta kapanır. Uyanık modu ekranın boşta kapanmasını geçici olarak engeller.
 

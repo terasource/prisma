@@ -860,7 +860,7 @@ ColumnLayout {
                                 }
                             }
                         }
-                        Toggle { offered: !appearance.panel.nativeShell; text: Language.text("Oturum açılışında çalıştır"); checked: desktop.startsAtLogin?.() ?? false
+                        Toggle { offered: !appearance.panel.nativeShell || desktop.loginSupported?.() === true; text: Language.text("Oturum açılışında çalıştır"); checked: desktop.startsAtLogin?.() ?? false
                             onToggled: if (!desktop.setStartsAtLogin(checked)) { checked = !checked; appearance.panel.report(Language.text("Başlangıç ayarı kaydedilemedi.")) } }
                         Toggle { text: Language.text("Yazılımsal çizim (sonraki açılışta)"); hint: Language.text("Yalnız ekranda bozulma varsa aç"); checked: appearance.panel.softwareRendering; onToggled: appearance.panel.softwareRendering = checked }
                     }
