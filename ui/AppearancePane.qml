@@ -484,7 +484,7 @@ ColumnLayout {
                         visible: appearance.fine || !!appearance.trial
                         Layout.fillWidth: true
                         Layout.preferredHeight: sliders.implicitHeight + 12
-                        radius: 11
+                        radius: Look.corner(11)
                         color: "#0dffffff"
                         border.color: "#16ffffff"
 

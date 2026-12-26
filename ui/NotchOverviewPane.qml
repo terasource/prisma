@@ -622,7 +622,7 @@ ColumnLayout {
             color: page.panel.ink
             padding: 7
             background: Rectangle {
-                radius: 8
+                radius: Look.corner(8)
                 color: "#22ffffff"
                 border.color: citySearch.activeFocus ? page.panel.accent : "#29ffffff"
             }
@@ -662,7 +662,7 @@ ColumnLayout {
             text: modelData.label
             onClicked: page.panel.overview.selectCity(index)
             contentItem: Text { text: modelData.label; color: page.panel.ink; font.pixelSize: Look.type(11) }
-            background: Rectangle { radius: 7; color: parent.hovered ? "#30ffffff" : "#16ffffff" }
+            background: Rectangle { radius: Look.corner(7); color: parent.hovered ? "#30ffffff" : "#16ffffff" }
         }
     }
 

@@ -516,7 +516,7 @@ ColumnLayout {
         palette.button: "#323644"
         palette.buttonText: layouts.panel.ink
         background: Rectangle {
-            radius: Look.corner(12)
+            radius: Look.outer(12)
             color: Look.ground
             border.color: Qt.alpha(layouts.panel.accent, 0.32)
         }

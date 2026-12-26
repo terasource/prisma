@@ -47,7 +47,7 @@ Window {
         width: tools.width + 16; height: 50
         transformOrigin: Item.Top
         scale: Math.min(1, (parent.width - 16) / width)
-        radius: Look.corner(18)
+        radius: Look.outer(18)
         color: Look.ground
         border { width: 1; color: Look.raised }
         component Gap: Rectangle { anchors.verticalCenter: parent?.verticalCenter; width: 1; height: 20; color: Look.pressed }
@@ -160,7 +160,7 @@ Window {
                 padding: 0
                 color: editor.ink
                 font { family: Look.family; pixelSize: Math.max(8, Math.round(editor.stroke * 5) * desk.fit); weight: Font.Bold }
-                background: Rectangle { anchors { fill: parent; margins: -6 } radius: 8; color: "#40000000"; border { width: 1; color: "#80ffffff" } }
+                background: Rectangle { anchors { fill: parent; margins: -6 } radius: Look.corner(8); color: "#40000000"; border { width: 1; color: "#80ffffff" } }
                 Keys.onReturnPressed: event => { if (event.modifiers & Qt.ShiftModifier) event.accepted = false; else finish() }
             }
         }

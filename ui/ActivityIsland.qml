@@ -73,7 +73,7 @@ PanelWidgetSurface {
     property real compactHeight: expanded ? (plainPage ? 14 : 46) : strip ? 6 : showsTrackCard ? (showsTrackTime ? 78 : 56) : showsPrompt ? 40 : showsMusic ? (showsSeek ? 43 : 34) : 28
     width: expanded ? expandedWidth : compactWidth
     height: expanded ? expandedHeight : compactHeight
-    radius: Look.lined ? (expanded ? 10 : 7) : Look.cut ? (expanded ? 28 : 11) : expanded ? panel.glassRadius(24, 34) : panel.glassRadius(showsPrompt ? 12 : 9, showsTrackCard ? 26 : height / 2) // An open page keeps its corners clear of the text.
+    radius: Look.stained || Look.lined ? Look.outer(0) : Look.cut ? (expanded ? 28 : 11) : expanded ? panel.glassRadius(24, 34) : panel.glassRadius(showsPrompt ? 12 : 9, showsTrackCard ? 26 : height / 2) // An open page keeps its corners clear of the text.
     tint: showsPrompt ? Qt.tint(panel.accent, Qt.alpha(signalColor, 0.33)) : panel.accent
     shade: Qt.tint(panel.glass, "#b312131a")
     luminous: true
@@ -386,7 +386,7 @@ PanelWidgetSurface {
                         Layout.alignment: Qt.AlignVCenter
                         Layout.preferredWidth: 23
                         Layout.preferredHeight: 23
-                        radius: 7
+                        radius: Look.corner(7)
                         color: Qt.alpha(island.brand.color, 0.11)
                         SymbolIcon {
                             anchors.centerIn: parent
@@ -480,7 +480,7 @@ PanelWidgetSurface {
                         Layout.preferredWidth: 47
                         Layout.preferredHeight: 27
                         visible: island.compactWidth >= (island.otherActive > 0 ? 270 : 175)
-                        radius: island.panel.glassRadius(7, height / 2)
+                        radius: Look.corner(island.panel.glassRadius(7, height / 2))
                         color: "#48060910"
                         border.color: "#14e2e8ff"
 
@@ -548,7 +548,7 @@ PanelWidgetSurface {
                 z: 2
             }
             background: Rectangle {
-                radius: island.panel.glassRadius(8, height / 2)
+                radius: Look.corner(island.panel.glassRadius(8, height / 2))
                 color: focusButton.down ? Qt.alpha(island.panel.accent, 0.26)
                     : focusButton.hovered || focusButton.selected ? Qt.alpha(island.panel.accent, 0.13) : "#0cecedff"
                 border.color: focusButton.activeFocus ? island.panel.accent : "#20ecedff"
@@ -573,7 +573,7 @@ PanelWidgetSurface {
             Accessible.name: Language.text("Durdur ve kaydet")
             HoverHandler { cursorShape: Qt.PointingHandCursor }
             onClicked: island.panel.toggleRecording()
-            background: Rectangle { radius: 11; color: recordButton.hovered ? "#66ff4d4f" : "#38ff4d4f"; border.color: recordButton.visualFocus ? "#ffffff" : "transparent" }
+            background: Rectangle { radius: Look.corner(11); color: recordButton.hovered ? "#66ff4d4f" : "#38ff4d4f"; border.color: recordButton.visualFocus ? "#ffffff" : "transparent" }
             contentItem: Item {
                 Rectangle {
                     x: 9
@@ -655,7 +655,7 @@ PanelWidgetSurface {
                 visible: !!flashRow.shown.action && !island.panel.overlaid
                 implicitWidth: flashActionText.implicitWidth + 18
                 implicitHeight: 20
-                radius: 10
+                radius: Look.corner(10)
                 color: flashRow.shown.tone || island.panel.accent
                 Text {
                     id: flashActionText

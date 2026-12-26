@@ -1496,6 +1496,7 @@ Window {
     }
 
     function glassRadius(defaultRadius, maximum) {
+        if (Look.stained || Look.lined) return Look.outer(0)
         const amount = cornerRoundness / 50
         return amount <= 1 ? 2 + (defaultRadius - 2) * amount
             : defaultRadius + (maximum - defaultRadius) * (amount - 1)

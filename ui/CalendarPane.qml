@@ -132,12 +132,12 @@ ColumnLayout {
                 Accessible.name: activeDay ? Language.locale().toString(
                     new Date(calendar.panel.calendarYear, calendar.panel.calendarMonth, day), "d MMMM yyyy") : ""
                 background: Rectangle {
-                    radius: 7
+                    radius: Look.corner(7)
                     color: cell.today ? calendar.panel.accent : cell.hovered || cell.activeFocus ? "#33e8dfff"
                         : cell.activeDay ? "#10e8dfff" : "transparent"
                     Halo {
                         tone: calendar.panel.glowTone
-                        cornerRadius: 7
+                        cornerRadius: Look.corner(7)
                         strength: cell.today ? 1.1 * calendar.panel.glow : 0
                         spread: 7
                     }

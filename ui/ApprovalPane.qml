@@ -55,7 +55,7 @@ ColumnLayout {
     Rectangle {
         Layout.fillWidth: true
         Layout.fillHeight: true
-        radius: 9
+        radius: Look.corner(9)
         color: "#4a000000"
         border.color: "#1cffffff"
         ScrollView {

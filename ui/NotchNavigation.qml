@@ -119,7 +119,7 @@ Item {
                 Rectangle {
                     anchors { fill: parent; margins: 1 }
                     visible: tab.current && (Look.stained || Look.cut)
-                    radius: Look.stained ? 8 : 0
+                    radius: Look.corner(8)
                     color: Look.bright
                     CutCorner { visible: Look.cut; size: 8 }
                 }

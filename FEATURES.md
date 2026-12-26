@@ -427,7 +427,7 @@ Notların adada kendi sekmesi vardır. Son üç not (önce sabitlenenler) "Bugü
 - **Vitray:** her sayfa ve kart renkli bir cam parçası. Sayfanın rengi `Look.pageTones`, kartın kendi rengi `PanelCard.stain`.
 - **Tayf:** kutu yerine ince çizgiler, ince büyük rakamlar, yazılı sekmeler (tekerlekle kayar).
 - **Kesme:** düz kenarlar, kesik köşe, kesikte ışık tayfı.
-- Kural: köşe için `Look.corner()`/`Look.round()`, ikincil yazı için `Look.quiet`/`soft`/`faint`, büyük rakam için `Look.heavy`. Başlat kartının sıcak renkleri `Look.warm()` üzerinden geçer.
+- Kural: masaüstünde duran yüzeyin köşesi `Look.outer()`, içindekilerin `Look.corner()`/`Look.round()`; Vitray'da bunlar hep 12 ve 6. Bunun yanında ikincil yazı için `Look.quiet`/`soft`/`faint`, büyük rakam için `Look.heavy`. Başlat kartının sıcak renkleri `Look.warm()` üzerinden geçer.
 
 ## Destek
 

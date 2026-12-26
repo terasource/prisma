@@ -43,7 +43,7 @@ ColumnLayout {
     Rectangle {
         Layout.fillWidth: true
         Layout.preferredHeight: Math.max(64, Math.min(150, draft.implicitHeight + 4))
-        radius: 10
+        radius: Look.corner(10)
         color: draft.activeFocus ? "#12ffffff" : "#0dffffff"
         border.color: draft.activeFocus ? Qt.alpha(page.panel.accent, 0.8) : "#20ffffff"
         ScrollView {

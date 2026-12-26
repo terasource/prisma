@@ -87,7 +87,7 @@ ColumnLayout {
             required property var modelData
             width: list.width - 10
             height: body.implicitHeight + 16
-            radius: 9
+            radius: Look.corner(9)
             color: modelData.role === "user" ? Qt.alpha(page.panel.accent, 0.14) : "#13ffffff"
             TextEdit {
                 id: body

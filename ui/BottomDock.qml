@@ -697,7 +697,7 @@ Window {
         y: dock.headroom + Math.round(dock.slide * (dock.reservedHeight + 24))
         width: dock.width - 2 * dock.sideRoom
         height: dock.trayHeight
-        radius: Look.lined ? Math.min(4, dock.px(Look.get("dockRadius"))) : Look.cut ? 0 : dock.px(Look.get("dockRadius"))
+        radius: Look.outer(dock.px(Look.get("dockRadius")))
         // The rim: lit from above, gone at the bottom.
         gradient: Gradient {
             GradientStop { position: 0; color: Qt.alpha(Qt.tint("#4a4a4e", Qt.alpha(dock.glowTone, 0.22 * Math.min(1.4, dock.glow))), tray.cover) }
@@ -1524,7 +1524,7 @@ Window {
         enter: Appear {}
         background: Rectangle {
             function popupPlace() { return folder.parent.mapToItem(null, (folder.parent.width - folder.width) / 2, -folder.height - 10) }
-            radius: Look.corner(20)
+            radius: Look.outer(20)
             color: Look.ground
             border.color: "#33ffffff"
         }
@@ -1606,7 +1606,7 @@ Window {
         onClosed: { dock.menuClosedAt = Date.now(); dock.tipsBlocked = false }
         background: Rectangle {
             function popupPlace() { return folderMenu.parent.mapToItem(null, 0, -folderMenu.implicitHeight - 8) }
-            implicitWidth: 206; color: Look.ground; radius: Look.corner(11); border.color: "#40ffffff"
+            implicitWidth: 206; color: Look.ground; radius: Look.outer(11); border.color: "#40ffffff"
         }
         EntryAction { text: Language.text("Adını değiştir"); onTriggered: Qt.callLater(dock.openFolder, folderMenu.place, folderMenu.anchor, true) }
         EntryAction { objectName: "dockDissolve"; text: Language.text("Klasörü dağıt"); onTriggered: dock.dissolve(folderMenu.place.id) }
@@ -1647,7 +1647,7 @@ Window {
             function popupPlace() { return overflow.parent.mapToItem(null, overflow.parent.width - overflow.width, -overflow.height - 8) }
            
             color: Look.ground
-            radius: 13
+            radius: Look.outer(13)
             border.color: "#40ffffff"
         }
         contentItem: ListView {
@@ -1696,7 +1696,7 @@ Window {
                 leftPadding: 9
                 rightPadding: 5
                 background: Rectangle {
-                    radius: 8
+                    radius: Look.corner(8)
                     color: overflowEntry.down ? "#38c9d4ff" : overflowEntry.highlighted ? "#24c9d4ff" : "transparent"
                 }
                 contentItem: Row {
@@ -1752,7 +1752,7 @@ Window {
         Component.onCompleted: if (dock.floatingMenus) projectChoices.popupType = Popup.Window
         background: Rectangle {
             function popupPlace() { return projectChoices.parent.mapToItem(null, 0, -projectChoices.implicitHeight - 8) }
-            implicitWidth: 206; color: Look.ground; radius: Look.corner(11); border.color: "#40ffffff" }
+            implicitWidth: 206; color: Look.ground; radius: Look.outer(11); border.color: "#40ffffff" }
         onClosed: dock.menuClosedAt = Date.now()
         Instantiator {
             model: dock.projects
@@ -1818,7 +1818,7 @@ Window {
         background: Rectangle {
             function popupPlace() { return preview.parent.mapToItem(null, (preview.parent.width - preview.boxWidth) / 2, -preview.height - 10) }
            
-            radius: Look.corner(13)
+            radius: Look.outer(13)
             color: Look.ground
             border.color: Qt.tint("#36ffffff", Qt.alpha(dock.glowTone, 0.25 * Math.min(1.4, dock.glow)))
             HoverHandler {
@@ -1923,7 +1923,7 @@ Window {
             font { family: Look.family; pixelSize: Look.type(12) }
         }
         background: Rectangle {
-            radius: 7
+            radius: Look.corner(7)
             color: action.down ? "#38c9d4ff" : action.highlighted || action.activeFocus ? "#24c9d4ff" : "transparent"
         }
     }
@@ -1941,7 +1941,7 @@ Window {
         onClosed: { dock.menuClosedAt = Date.now(); dock.tipsBlocked = false }
         background: Rectangle {
             function popupPlace() { return readingMenu.parent.mapToItem(null, 0, -readingMenu.implicitHeight - 8) }
-            implicitWidth: 206; color: Look.ground; radius: Look.corner(11); border.color: "#40ffffff"
+            implicitWidth: 206; color: Look.ground; radius: Look.outer(11); border.color: "#40ffffff"
         }
         EntryAction {
             objectName: "dockRemoveReading"
@@ -1965,7 +1965,7 @@ Window {
         onClosed: { dock.menuClosedAt = Date.now(); dock.tipsBlocked = false }
         background: Rectangle {
             function popupPlace() { return partMenu.parent.mapToItem(null, 0, -partMenu.implicitHeight - 8) }
-            implicitWidth: 206; color: Look.ground; radius: Look.corner(11); border.color: "#40ffffff"
+            implicitWidth: 206; color: Look.ground; radius: Look.outer(11); border.color: "#40ffffff"
         }
         Instantiator {
             model: dock.island.dockCatalog ?? []
@@ -2006,7 +2006,7 @@ Window {
            
             implicitWidth: 206
             color: Look.ground
-            radius: 11
+            radius: Look.outer(11)
             border.color: "#40ffffff"
         }
         property string path

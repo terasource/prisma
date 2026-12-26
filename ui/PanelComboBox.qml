@@ -75,7 +75,7 @@ ComboBox {
                 && control.mapToItem(surface, 0, 0).y > height
         }
         background: Rectangle {
-            radius: Look.corner(9)
+            radius: Look.outer(9)
             color: Look.ground
             border.color: "#45ffffff"
         }

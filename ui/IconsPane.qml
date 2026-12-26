@@ -269,7 +269,7 @@ ColumnLayout {
                     Accessible.name: Language.text(modelData[1])
                     HoverHandler { cursorShape: Qt.PointingHandCursor }
                     onClicked: page.change({ style: modelData[0], picture: undefined })
-                    background: Rectangle { radius: 11; color: page.choice.style === style.modelData[0] ? "#4a4a4e" : style.hovered ? Look.chip : "transparent" }
+                    background: Rectangle { radius: Look.corner(11); color: page.choice.style === style.modelData[0] ? "#4a4a4e" : style.hovered ? Look.chip : "transparent" }
                     contentItem: Item { Glyph { anchors.centerIn: parent; width: 18; height: 18; panel: page.panel; worn: style.modelData[0]; name: page.choice.symbol ?? page.current.symbol ?? "" } }
                 }
             }
@@ -349,7 +349,7 @@ ColumnLayout {
                         Accessible.name: modelData
                         HoverHandler { cursorShape: Qt.PointingHandCursor }
                         onClicked: page.change({ picture: modelData })
-                        background: Rectangle { radius: 10; color: page.choice.picture === ready.modelData ? "#4a4a4e" : ready.hovered ? Look.chip : "transparent" }
+                        background: Rectangle { radius: Look.corner(10); color: page.choice.picture === ready.modelData ? "#4a4a4e" : ready.hovered ? Look.chip : "transparent" }
                         contentItem: Image { sourceSize: Qt.size(84, 84); fillMode: Image.PreserveAspectFit; source: "image://desktop-icons/app/" + ready.modelData }
                     }
                 }

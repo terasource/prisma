@@ -53,7 +53,7 @@ Rectangle {
     implicitHeight: (detail ? Math.max(330, Math.min(430, body.implicitHeight)) : body.implicitHeight) + 28
     Behavior on implicitHeight { enabled: card.reveal === 1 && !card.panel.motionDisabled; NumberAnimation { duration: Look.time(210); easing.type: Easing.OutCubic } }
     clip: true
-    radius: Look.stained ? 18 : Look.corner(24)
+    radius: Look.outer(24)
     gradient: Gradient {
         GradientStop { position: 0; color: Look.warm("#1c120b") }
         GradientStop { position: 0.55; color: Look.warm("#24170d") }
@@ -201,7 +201,7 @@ Rectangle {
         Accessible.name: card.sections[section] + ", " + Language.text("Kaldır")
         HoverHandler { cursorShape: Qt.PointingHandCursor }
         onClicked: card.showSection(section, false)
-        background: Rectangle { radius: 11; color: "#ff453a"; border { width: 2; color: Look.warm("#24170d") } Rectangle { anchors.centerIn: parent; width: 9; height: 2; radius: 1; color: "#ffffff" } }
+        background: Rectangle { radius: Look.corner(11); color: "#ff453a"; border { width: 2; color: Look.warm("#24170d") } Rectangle { anchors.centerIn: parent; width: 9; height: 2; radius: 1; color: "#ffffff" } }
         contentItem: Item {}
     }
     component Section: Item {
@@ -424,7 +424,7 @@ Rectangle {
                                 if (!card.editing) card.leave(() => card.tray.activate(modelData.id))
                                 else card.panel.quickHiddenPrograms = silent ? card.muted.filter(name => name !== modelData.name) : card.muted.concat([modelData.name])
                             }
-                            background: Rectangle { radius: 11; color: program.hovered ? Look.warm("#30ffe4c8") : "transparent"; border { width: program.visualFocus ? 1.5 : 0; color: Look.warm("#fbf4ec") } }
+                            background: Rectangle { radius: Look.corner(11); color: program.hovered ? Look.warm("#30ffe4c8") : "transparent"; border { width: program.visualFocus ? 1.5 : 0; color: Look.warm("#fbf4ec") } }
                             contentItem: Item {
                                 Image {
                                     id: picture
@@ -459,7 +459,7 @@ Rectangle {
                     text: "+ " + card.sections[modelData]
                     HoverHandler { cursorShape: Qt.PointingHandCursor }
                     onClicked: card.showSection(modelData, true)
-                    background: Rectangle { radius: 11; color: adder.hovered ? Look.warm("#3dffe4c8") : Look.warm("#1fffe4c8") }
+                    background: Rectangle { radius: Look.corner(11); color: adder.hovered ? Look.warm("#3dffe4c8") : Look.warm("#1fffe4c8") }
                     contentItem: Words { text: adder.text; font.pixelSize: Look.type(11); verticalAlignment: Text.AlignVCenter }
                 }
             }

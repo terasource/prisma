@@ -17,7 +17,7 @@ MenuItem {
         font { family: Look.family; pixelSize: Look.type(12) }
     }
     background: Rectangle {
-        radius: 7
+        radius: Look.corner(7)
         color: item.enabled && (item.highlighted || item.hovered) ? Qt.alpha(item.accent, 0.2) : "transparent"
     }
 }

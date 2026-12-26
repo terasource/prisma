@@ -82,7 +82,7 @@ Item {
                     Rectangle {
                         Layout.preferredWidth: Math.max(27, key.implicitWidth + 16)
                         Layout.preferredHeight: 27
-                        radius: 8
+                        radius: Look.corner(8)
                         color: Look.chip
                         Text { id: key; anchors.centerIn: parent; text: shortcut.modelData[0]; color: "#f5f5f7"; font { family: tour.panel.typeface; pixelSize: Look.type(12); weight: Font.DemiBold } }
                     }

@@ -15,6 +15,6 @@ Shape {
         strokeStyle: ShapePath.DashLine
         dashPattern: [4, 3.2]
         fillColor: box.lit ? Look.card : "transparent"
-        PathRectangle { x: 1; y: 1; width: Math.max(1, box.width - 2); height: Math.max(1, box.height - 2); radius: box.corner }
+        PathRectangle { x: 1; y: 1; width: Math.max(1, box.width - 2); height: Math.max(1, box.height - 2); radius: Look.corner(box.corner) }
     }
 }

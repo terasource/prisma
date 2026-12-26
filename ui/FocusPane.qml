@@ -117,7 +117,7 @@ ColumnLayout {
                         text: modelData + Language.text(" dk")
                         onClicked: activity.panel.selectTime(modelData)
                         background: PanelCard {
-                            radius: 8
+                            radius: Look.corner(8)
                             lit: activity.panel.timerMinutes === option.modelData
                             hovered: option.hovered
                             focused: option.activeFocus

@@ -73,7 +73,10 @@ QtObject {
         "#24170d": ground, "#ffc48a": bright, "#d98a4a": Qt.darker(bright || "#ffffff", 1.2), "#2a1508": ground, "#f8e9dd": "#f5f5f7", "#4a301a": stained ? "#2a1d38" : ground, "#cbbbab": soft, "#1fffd9b0": "#33ffffff", "#1c120b": ground, "#150d07": ground, "#5c3d1f": Qt.alpha(ground, 0.75) })
     function warm(usualTone) { return design === "classic" ? usualTone : warmth[usualTone] ?? usualTone }
     function corner(size) { return stained ? Math.min(size, 6) : lined ? Math.min(size, 3) : cut ? 0 : size }
-    function round(size) { return cut ? 0 : size }
+    // Round things: icon buttons and discs. Coloured glass has one corner for all that lies inside a surface.
+    function round(size) { return cut ? 0 : stained ? Math.min(size, 6) : size }
+    // Whatever floats on the desktop: the island in every state, rails, the bar, menus and cards of their own.
+    function outer(size) { return stained ? 12 : lined ? 6 : cut ? 0 : size }
     // Large figures: heavy as usual, light on fine lines.
     readonly property int heavy: lined ? Font.Light : Font.Bold
     readonly property string family: get("family") || "Inter Variable"

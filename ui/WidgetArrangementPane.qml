@@ -99,7 +99,7 @@ ColumnLayout {
                     readonly property var entries: editor.arrangement[modelData]
                     width: (zones.width - 8) / 2
                     height: zones.height
-                    radius: 9
+                    radius: Look.corner(9)
                     color: editor.targetSide === modelData ? Qt.alpha(editor.panel.accent, 0.10) : "#0cffffff"
                     border.color: editor.targetSide === modelData ? Qt.alpha(editor.panel.accent, 0.46) : "#16ffffff"
 

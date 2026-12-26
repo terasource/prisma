@@ -76,7 +76,7 @@ RowLayout {
             Rectangle {
                 visible: page.live
                 implicitWidth: liveText.implicitWidth + 28; implicitHeight: 22
-                radius: 11
+                radius: Look.corner(11)
                 color: "#12351d"
                 Rectangle { x: 9; anchors.verticalCenter: parent.verticalCenter; width: 6; height: 6; radius: 3; color: "#30d158" }
                 Text { id: liveText; anchors { right: parent.right; rightMargin: 9; verticalCenter: parent.verticalCenter } text: Language.text("Açık"); color: "#30d158"; font { family: page.panel.typeface; pixelSize: Look.type(11); weight: Font.DemiBold } }

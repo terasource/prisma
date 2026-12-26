@@ -786,7 +786,7 @@ ColumnLayout {
             leftPadding: 9
             rightPadding: 6
             background: Rectangle {
-                radius: 10
+                radius: Look.corner(10)
                 color: result.down ? "#26ffffff" : result.highlighted ? "#1affffff" : result.hovered ? "#10ffffff" : "transparent"
                 border.color: result.highlighted ? "#14ffffff" : "transparent"
             }

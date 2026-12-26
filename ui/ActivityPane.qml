@@ -36,7 +36,7 @@ Item {
         opacity: enabled ? 1 : 0.35
         Accessible.name: text
         HoverHandler { cursorShape: Qt.PointingHandCursor }
-        background: Rectangle { radius: width / 2; color: transport.hovered ? "#26ffffff" : "transparent"; border.width: transport.visualFocus ? 1.5 : 0; border.color: "#ffffff" }
+        background: Rectangle { radius: Look.round(width / 2); color: transport.hovered ? "#26ffffff" : "transparent"; border.width: transport.visualFocus ? 1.5 : 0; border.color: "#ffffff" }
         contentItem: Item {
             SymbolIcon {
                 anchors.centerIn: parent
@@ -106,7 +106,7 @@ Item {
             Rectangle {
                 anchors { right: parent.right; bottom: parent.bottom; rightMargin: -9; bottomMargin: -8 }
                 width: 30; height: 30
-                radius: 10
+                radius: Look.corner(10)
                 visible: source.known
                 color: "#101012"
                 AppBadge {

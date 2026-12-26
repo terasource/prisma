@@ -21,7 +21,7 @@ Window {
     Rectangle {
         id: sheet
         anchors.fill: parent
-        radius: Look.corner(22)
+        radius: Look.outer(22)
         color: Look.ground
         border { width: 1; color: Look.chip }
         Component.onCompleted: if (!card.panel.motionDisabled) arriving.start()

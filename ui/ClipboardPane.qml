@@ -127,8 +127,8 @@ ColumnLayout {
                     id: strip
                     anchors { left: parent.left; right: parent.right; top: parent.top }
                     height: 27
-                    topLeftRadius: 16
-                    topRightRadius: 16
+                    topLeftRadius: Look.corner(16)
+                    topRightRadius: Look.corner(16)
                     color: Qt.rgba(row.tone.r * 0.32 + 0.03, row.tone.g * 0.32 + 0.03, row.tone.b * 0.32 + 0.03, 1)
                     SymbolIcon { x: 10; anchors.verticalCenter: parent.verticalCenter; width: 13; height: 13; name: row.style.symbol; ink: Qt.lighter(row.tone, 1.2) }
                     Text {
@@ -159,7 +159,7 @@ ColumnLayout {
                 Rectangle {
                     anchors { left: parent.left; right: parent.right; top: strip.bottom; bottom: foot.top; margins: 9 }
                     visible: row.modelData.kind === "color"
-                    radius: 10
+                    radius: Look.corner(10)
                     color: row.modelData.color ?? "transparent"
                 }
                 Text {

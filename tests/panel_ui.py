@@ -2715,6 +2715,32 @@ class PanelTest(unittest.TestCase):
         QTest.qWait(400)
         self.assertEqual(self.find_item("overviewGreeting").property("color").name(), "#5b2a6e")
         self.assertEqual(self.window.property("accent").name(), "#f2c14e")
+        # One corner for every surface on the desktop and one for everything inside it, on every page and while pages open.
+        island = self.find_item("activityIsland")
+        def corners(item, found):
+            for child in item.childItems():
+                if not child.isVisible() or child.opacity() == 0:
+                    continue
+                radius = child.property("radius")
+                small = min(child.width(), child.height())
+                if isinstance(radius, (int, float)) and small >= 24 and child.inherits("QQuickRectangle"):
+                    halo = child.property("outset") is not None
+                    if not halo and round(radius, 1) not in (0, 6, 11, 12, 10) and radius < small / 2 - 0.1:
+                        found.add((self.window.property("mode"), child.metaObject().className(), round(child.width()), round(child.height()), round(radius, 1)))
+                corners(child, found)
+        odd = set()
+        for page in ("overview", "activity", "sessions", "tools", "clipboard", "notes", "controls", "system", "record", "phone", "call", "appearance",
+                     "calendar", "metrics", "mixer", "battery", "search", "windows", "icons", "wallpapers", "tokens", "day", "downloads", "disk"):
+            self.window.setProperty("mode", page)
+            for _ in range(3):
+                QTest.qWait(40)
+                self.assertEqual(island.property("radius"), 12, page + " opens with the same corners")
+            QTest.qWait(250)
+            corners(self.window.contentItem(), odd)
+        self.assertEqual(odd, set())
+        self.window.setProperty("mode", "")
+        QTest.qWait(400)
+        self.assertEqual(island.property("radius"), 12, "also when it is closed")
         self.capture_design("vitray")
         self.window.setProperty("mode", "appearance")
         QTest.qWait(400)

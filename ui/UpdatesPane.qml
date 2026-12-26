@@ -65,7 +65,7 @@ ColumnLayout {
             Rectangle {
                 visible: row.modelData.aur === true
                 anchors { right: parent.right; rightMargin: 10; verticalCenter: parent.verticalCenter }
-                width: 34; height: 18; radius: 7
+                width: 34; height: 18; radius: Look.corner(7)
                 color: Look.chip
                 Text { anchors.centerIn: parent; text: "AUR"; color: Look.soft; font { family: page.panel.typeface; pixelSize: Look.type(9); weight: Font.Bold } }
             }
