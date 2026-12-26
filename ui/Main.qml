@@ -29,7 +29,7 @@ Window {
         "reserveTop", "focusQuietEnabled", "completionPopups", "focusApprovals", "focusCompletions", "focusBuildFailures",
         "focusObsStatus", "suggestOnSecondMonitor", "monitorSuggestionProfile", "adaptOnDisconnect", "dockProjectPins",
         "activeProfile", "glassPreferences", "widgetRevision", "savedThemes", "lookBefore", "chosenProject", "tourSeen", "dockIconStyle", "tabIconStyle", "iconChoices", "appIconPack", "openMusic", "coverBackdrop", "quickHidden", "quickHiddenPrograms"]
-    readonly property var followedKeys: ["timerMinutes", "pausedSeconds", "timerDeadline", "timerFinishedUntil",
+    readonly property var followedKeys: ["watchStarted", "watchElapsed", "timerMinutes", "pausedSeconds", "timerDeadline", "timerFinishedUntil",
         "focusProjectName", "focusSessionStarted"]
     property var links: []
     function follow(source, target, key) {
@@ -389,6 +389,23 @@ Window {
     property date clock: new Date()
     property int calendarMonth: clock.getMonth()
     property int calendarYear: clock.getFullYear()
+    property double watchStarted: 0
+    property double watchElapsed: 0
+    property bool showStopwatch: false
+    readonly property int watchSeconds: Math.floor((watchElapsed + (watchStarted ? Math.max(0, clock.getTime() - watchStarted) : 0)) / 1000)
+    readonly property string watchText: (watchSeconds >= 3600 ? Math.floor(watchSeconds / 3600) + ":" : "")
+        + String(Math.floor(watchSeconds / 60) % 60).padStart(2, "0") + ":" + String(watchSeconds % 60).padStart(2, "0")
+    function openStopwatch() {
+        showStopwatch = !timerRunning && !focusSessionStarted && !timerFinished
+        toggle("focus", true)
+    }
+    function toggleStopwatch(reset) {
+        if (mirror) { primary.toggleStopwatch(reset); return }
+        clock = new Date()
+        if (reset) { watchStarted = 0; watchElapsed = 0 }
+        else if (watchStarted) { watchElapsed += Math.max(0, clock.getTime() - watchStarted); watchStarted = 0 }
+        else watchStarted = clock.getTime()
+    }
     property int timerMinutes: 25
     property int pausedSeconds: 1500
     property double timerDeadline: 0
@@ -404,7 +421,7 @@ Window {
     property alias monitorSuggestionProfile: preferences.monitorSuggestionProfile
     property string monitorSuggestedProfileId: ""
     property alias adaptOnDisconnect: preferences.adaptOnDisconnect
-    readonly property bool focusQuiet: timerRunning && focusQuietEnabled
+    readonly property bool focusQuiet: (timerRunning || watchStarted > 0) && focusQuietEnabled
     property int knownMonitorCount: 0
     onSuggestOnSecondMonitorChanged: if (!suggestOnSecondMonitor) monitorSuggestedProfileId = ""
     onMonitorSuggestionProfileChanged: monitorSuggestedProfileId = ""
@@ -1357,11 +1374,11 @@ Window {
     readonly property string typeface: Look.family
     readonly property bool narrow: width < 460
     readonly property bool mediaPlaying: !!session.media.playing
-    readonly property string activityTitle: timerFinished ? Language.text("Süre doldu") : timerRunning ? timerText
+    readonly property string activityTitle: timerFinished ? Language.text("Süre doldu") : timerRunning ? timerText : watchStarted && !songPlaying ? watchText
         : !presentationMode && songPlaying && session.media.title ? session.media.title : quietText
     readonly property var paneSizes: ({
         search: [508, 535], windows: [650, Math.min(430, 200 + Math.ceil(Math.max(1, openWindowCount) / 3) * 123)],
-        activity: [436, lyricsShown && song && !!lyrics ? 390 : 188], emoji: [452, 420], code: [400, 440], disk: [450, 520], limits: [400, 420], updates: [420, 400], game: [470, 262 + 30 * Math.min(2, (studio?.audio?.players ?? []).length)], focus: [400, 250], phone: [436, 330], call: [436, 214], approval: [420, 268], clipboard: [470, nativeShell ? 360 : 250], controls: [nativeShell ? 520 : 436, nativeShell ? 348 : (session.devices?.brightnessDisplays?.length ?? 0) > 1 ? 319 : 280],
+        activity: [436, lyricsShown && song && !!lyrics ? 390 : 188], emoji: [452, 420], code: [400, 440], disk: [450, 520], limits: [400, 420], updates: [420, 400], game: [470, 262 + 30 * Math.min(2, (studio?.audio?.players ?? []).length)], focus: [400, focusQuietEnabled ? 307 : 276], phone: [436, 330], call: [436, 214], approval: [420, 268], clipboard: [470, nativeShell ? 360 : 250], controls: [nativeShell ? 520 : 436, nativeShell ? 348 : (session.devices?.brightnessDisplays?.length ?? 0) > 1 ? 319 : 280],
         calendar: [360, 350], appearance: [568, 452], rules: [385, 274], profiles: [374, 314],
         sessions: [436, 330], widgets: [384, 283],
         sites: [436, 250], chat: [422, 395], studio: [440, 405], overview: [436, 430], day: [388, 440], mixer: [388, 420], battery: [388, 392], notes: [400, 440], record: [436, 206 + 46 * Math.ceil(deckShown.length / 3)], downloads: [420, 452], tools: [436, 360], wallpapers: [470, 500],
@@ -1651,6 +1668,7 @@ Window {
     }
 
     function selectTime(minutes) {
+        showStopwatch = false
         if (mirror) { primary.selectTime(minutes); return }
         timerDeadline = 0
         focusProjectName = ""
@@ -1694,6 +1712,7 @@ Window {
             timerDeadline = 0
             focusSessionStarted = false
             pausedSeconds = 0
+            showStopwatch = false
             timerFinishedUntil = now + 4000
             if (session.notifyTimer)
                 session.notifyTimer()

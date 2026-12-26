@@ -184,6 +184,10 @@ PanelWidgetSurface {
                     island.panel.captureUntil = 0
                 return
             }
+            if (panel.timerRunning || panel.timerFinished || (panel.watchStarted > 0 && !island.showsMusic)) {
+                panel.openStopwatch()
+                return
+            }
             island.panel.openIdleIsland()
             return
         }
@@ -532,22 +536,11 @@ PanelWidgetSurface {
             visible: island.showsPrompt && !island.flashed && island.compactWidth >= 145
             iconOnly: true
             iconSize: 13
-            text: Language.text("Odak ve medya")
-            symbol: island.panel.songPlaying && !island.panel.timerRunning ? "play" : "timer"
+            text: island.panel.timerRunning || island.panel.focusSessionStarted ? Language.text("Odak sayacı") : Language.text("Kronometre")
+            symbol: "timer"
             accent: island.panel.accent
-            selected: island.panel.mode === "activity"
-            onClicked: island.panel.toggle("activity")
-            // While a session has the header, the music keeps its place here.
-            Image {
-                anchors.centerIn: parent
-                width: 19
-                height: 19
-                source: island.panel.songPlaying && !island.panel.timerRunning && !island.panel.presentationMode
-                    ? (island.panel.cover?.image ?? "") : ""
-                sourceSize: Qt.size(60, 60)
-                visible: status === Image.Ready
-                z: 2
-            }
+            selected: island.panel.mode === "focus"
+            onClicked: island.panel.openStopwatch()
             background: Rectangle {
                 radius: Look.corner(island.panel.glassRadius(8, height / 2))
                 color: focusButton.down ? Qt.alpha(island.panel.accent, 0.26)

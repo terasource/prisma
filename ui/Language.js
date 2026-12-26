@@ -1,6 +1,10 @@
 .pragma library
 
 const english = {
+    "Kronometre": "Stopwatch",
+    "Geri sayım": "Countdown",
+    "Son ekranı hatırla": "Remember last display",
+    "Uygulamaları kapandıkları ekranda aç": "Reopen apps on the display where they closed",
     "Windows bildirimlerini kapat": "Hide Windows notifications",
     "Windows bildirimlerini göster": "Show Windows notifications",
     "Windows bildirimlerine erişilemedi.": "Windows notification access is unavailable.",

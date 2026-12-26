@@ -214,10 +214,64 @@ QVariantMap NativeDesktop::windowMenu() const
     for (const auto &name : panelOutputs()) outputs.append(QVariantMap{{"id", name}, {"name", name}});
     return {{"windows", m_windows.rows}, {"outputs", outputs}};
 }
+void NativeDesktop::setRememberScreens(bool enabled)
+{
+    if (enabled == rememberScreens() || m_island || m_testing) return;
+    m_memory.setEnabled(enabled);
+    m_initialWindows = true;
+    m_tracked.clear();
+    refreshWindows();
+    Q_EMIT rememberScreensChanged();
+}
+
+void NativeDesktop::rememberWindows(const QVariantList &windows)
+{
+    QHash<QString, QString> monitors;
+    for (auto *screen : QGuiApplication::screens()) {
+        const auto serial = screen->serialNumber();
+        monitors.insert(screen->name(), screen->manufacturer() + "/" + screen->model()
+            + "/" + (serial.isEmpty() ? screen->name() : serial));
+    }
+    QSet<QString> visible, running;
+    for (const auto &entry : windows) {
+        const auto row = entry.toMap();
+        visible.insert(row.value("id").toString() + ":" + row.value("pid").toString());
+    }
+    // A window on another virtual desktop is cloaked, not closed.
+    for (auto it = m_tracked.begin(); it != m_tracked.end();) {
+        const auto app = it->value("desktopId").toString();
+        if (!visible.contains(it.key()) && !Platform::windowAction(*it, "exists")) {
+            m_memory.save(app, it->value("monitor").toString());
+            it = m_tracked.erase(it);
+        } else {
+            running.insert(app);
+            ++it;
+        }
+    }
+    for (const auto &entry : windows) {
+        auto row = entry.toMap();
+        const auto app = row.value("desktopId").toString();
+        if (app.isEmpty() || !row.value("mainWindow").toBool()) continue;
+        const auto id = row.value("id").toString() + ":" + row.value("pid").toString();
+        const auto output = row.value("output").toString();
+        const bool first = !m_initialWindows && !running.contains(app);
+        running.insert(app);
+        row["monitor"] = monitors.value(output);
+        m_tracked.insert(id, row);
+        if (!first || monitors.size() < 2 || row.value("fullscreen").toBool() || row.value("minimized").toBool()) continue;
+        const auto saved = m_memory.lookup(app);
+        const auto matches = monitors.keys(saved);
+        if (!saved.isEmpty() && matches.size() == 1 && matches.first() != output)
+            Platform::windowAction(row, "reopen", matches.first());
+    }
+    m_initialWindows = false;
+}
+
 void NativeDesktop::refreshWindows(const QString &)
 {
     if (m_testing || m_island) return;
     const auto next = Platform::windows();
+    if (rememberScreens()) rememberWindows(next.rows);
     if (next.rows == m_windows.rows && next.active == m_windows.active && next.fullscreen == m_windows.fullscreen
         && next.covered == m_windows.covered && next.dock == m_windows.dock) return;
     m_windows = next;

@@ -840,6 +840,14 @@ ColumnLayout {
                                 onActivated: index => appearance.panel.language = index === 1 ? "en" : "tr"
                             }
                         }
+                        Toggle {
+                            objectName: "rememberScreens"
+                            offered: !appearance.panel.islandOnly && appearance.panel.layouts?.rememberScreens !== undefined
+                            text: Language.text("Son ekranı hatırla")
+                            hint: Language.text("Uygulamaları kapandıkları ekranda aç")
+                            checked: appearance.panel.layouts?.rememberScreens ?? false
+                            onToggled: appearance.panel.layouts.rememberScreens = checked
+                        }
                         Line {
                             offered: panelOutput.outputs.length > 2
                             text: Language.text("Ekran")

@@ -3,6 +3,7 @@
 #import <AppKit/AppKit.h>
 #import <CoreAudio/CoreAudio.h>
 #import <CoreAudio/CATapDescription.h>
+#import <CoreAudio/AudioHardwareTapping.h>
 #import <CoreWLAN/CoreWLAN.h>
 #import <UserNotifications/UserNotifications.h>
 #include <QSet>

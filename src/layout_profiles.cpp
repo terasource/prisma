@@ -165,6 +165,47 @@ constexpr auto projectObserver = R"JS(
                 window[name].connect(survey);
         }
     }
+    { // Only the panel persists or returns a screen, and only when explicitly enabled.
+        const tracked = new Map();
+        const key = w => String(w.desktopFileName || w.resourceClass || "").split("/").pop().replace(/\.desktop$/i, "").toLowerCase();
+        const identity = screen => ({ name: String(screen.name), serial: String(screen.serialNumber || ""),
+            model: String(screen.manufacturer || "") + "/" + String(screen.model || "") });
+        function observe(w, newlyOpened) {
+            if (!w || !w.normalWindow || !w.managed || w.transient || w.dialog || w.skipTaskbar || w.popupWindow
+                || w.lockScreen || !w.output || !key(w) || key(w) === "prizma-preview") return;
+            const id = String(w.internalId);
+            const row = { app: key(w), output: identity(w.output) };
+            const first = !Array.from(tracked.values()).some(old => old.app === row.app);
+            tracked.set(id, row);
+            if (w.outputChanged) w.outputChanged.connect(() => {
+                if (w.output && !w.deleted) row.output = identity(w.output);
+            });
+            if (!newlyOpened || !first || workspace.screens.length < 2 || w.fullScreen || !w.moveableAcrossScreens) return;
+            const initial = row.output.name;
+            callDBus(request.service, "/Prizma/Layouts", "app.prizma.Layouts", "applicationScreen", request.token, row.app, "", saved => {
+                if (!saved || !tracked.has(id) || !w || w.deleted || !w.output || w.output.name !== initial
+                    || w.fullScreen || !w.moveableAcrossScreens || w.move || w.resize) return;
+                const target = JSON.parse(saved);
+                const candidates = workspace.screens.filter(screen => {
+                    const current = identity(screen);
+                    return target.serial ? current.serial === target.serial && current.model === target.model
+                        : current.name === target.name && current.model === target.model;
+                });
+                const screen = candidates.find(s => s.name === target.name) || (candidates.length === 1 ? candidates[0] : null);
+                if (screen && screen.name !== initial) workspace.sendClientToScreen(w, screen);
+            });
+        }
+        workspace.windowList().forEach(w => observe(w, false));
+        workspace.windowAdded.connect(w => observe(w, true));
+        workspace.windowRemoved.connect(w => {
+            const id = String(w.internalId);
+            const row = tracked.get(id);
+            tracked.delete(id);
+            if (!row || Array.from(tracked.values()).some(old => old.app === row.app)) return;
+            callDBus(request.service, "/Prizma/Layouts", "app.prizma.Layouts", "applicationScreen", request.token,
+                row.app, JSON.stringify(row.output));
+        });
+    }
     workspace.windowList().forEach(follow);
     workspace.windowAdded.connect(window => { follow(window); survey(); });
     for (const name of ["windowRemoved", "windowActivated", "currentDesktopChanged", "currentActivityChanged",
@@ -1205,6 +1246,26 @@ void LayoutProfiles::setPromptActivities(const QVariantList &activities)
         m_promptExpiry.start(int(newest + promptFreshness - now));
     }
     updateProject();
+}
+
+void LayoutProfiles::setRememberScreens(bool enabled)
+{
+    if (enabled == rememberScreens()) return;
+    m_memory.setEnabled(enabled);
+    Q_EMIT rememberScreensChanged();
+}
+
+QString LayoutProfiles::applicationScreen(const QString &token, const QString &app, const QString &closedOn)
+{
+    if (!rememberScreens() || token.isEmpty() || token != m_projectToken || !calledFromDBus()
+        || message().service() != m_kwinOwner || app.isEmpty() || app.size() > 512) return {};
+    if (!closedOn.isEmpty()) {
+        m_memory.save(app, closedOn);
+        return {};
+    }
+    if (busy() && !windowOperation(m_action)) return {};
+    const auto saved = m_memory.lookup(app);
+    return QJsonDocument::fromJson(saved.toUtf8()).isObject() ? saved : QString();
 }
 
 void LayoutProfiles::startProjectObserver()

@@ -85,7 +85,10 @@ BOOL CALLBACK collect(HWND handle, LPARAM context)
             if (rect.right > work.right - 500) result.dock << output + ":right";
         }
     }
-    result.rows.append(QVariantMap{{"id", id}, {"pid", uint(pid)}, {"title", QString::fromWCharArray(title)},
+    const auto styleBits = GetWindowLongPtrW(handle, GWL_STYLE);
+    const bool mainWindow = !GetWindow(handle, GW_OWNER) && (styleBits & WS_CAPTION) == WS_CAPTION
+        && !(style & WS_EX_NOACTIVATE);
+    result.rows.append(QVariantMap{{"mainWindow", mainWindow}, {"id", id}, {"pid", uint(pid)}, {"title", QString::fromWCharArray(title)},
         {"desktopId", path}, {"app", QFileInfo(path).completeBaseName()}, {"output", output}, {"isCurrent", true},
         {"active", active}, {"minimized", minimized}, {"fullscreen", fullscreen}, {"maximized", bool(IsZoomed(handle))}});
     return TRUE;
@@ -198,6 +201,30 @@ bool windowAction(const QVariantMap &row, const QString &kind, const QString &ta
     const auto handle = reinterpret_cast<HWND>(quintptr(row.value("id").toULongLong()));
     DWORD pid = 0;
     if (!GetWindowThreadProcessId(handle, &pid) || pid != row.value("pid").toUInt()) return false;
+    if (kind == "exists") return true;
+    if (kind == "reopen") {
+        MONITORINFOEXW source{};
+        source.cbSize = sizeof(source);
+        if (!GetMonitorInfoW(MonitorFromWindow(handle, MONITOR_DEFAULTTONULL), &source)
+            || QString::fromWCharArray(source.szDevice) != row.value("output").toString()) return false;
+        for (auto *screen : QGuiApplication::screens()) {
+            if (screen->name() != target) continue;
+            const auto origin = screen->geometry().topLeft();
+            const auto scale = screen->devicePixelRatio();
+            const auto area = screen->availableGeometry();
+            const auto start = origin + (area.topLeft() - origin) * scale;
+            RECT frame{};
+            if (!GetWindowRect(handle, &frame) || IsIconic(handle)) return false;
+            const int width = qRound(area.width() * scale), height = qRound(area.height() * scale);
+            const bool maximized = IsZoomed(handle);
+            const int w = maximized ? width : qMin(width, int(frame.right - frame.left));
+            const int h = maximized ? height : qMin(height, int(frame.bottom - frame.top));
+            const int x = start.x() + qBound(0, int(frame.left - source.rcWork.left), width - w);
+            const int y = start.y() + qBound(0, int(frame.top - source.rcWork.top), height - h);
+            return SetWindowPos(handle, nullptr, x, y, w, h, SWP_NOZORDER | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS);
+        }
+        return false;
+    }
     if (kind == "focus") {
         if (IsIconic(handle)) ShowWindowAsync(handle, SW_RESTORE);
         return SetForegroundWindow(handle);

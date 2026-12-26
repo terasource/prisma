@@ -14,6 +14,10 @@ Windows ve macOS’ta tek Prizma örneği çalışır. Oturum açılırken başl
 
 Windows ve macOS denetimleri desteklenen kablosuz aygıtları açıp kapatır. Ses karıştırıcısı denetlenebilir uygulamaları gösterir. Bildirim geçmişi Prizma olaylarını bellekte tutar. Sistem izni gereken işlevler yalnızca kullanıcı seçtiğinde izin ister.
 
+Adadaki kronometre düğmesi Odak sayfasını açar. Kronometre ve geri sayım ayrı tutulur. Panelin kapanması süreyi durdurmaz.
+
+Linux ve Windows’ta Ayarlar → Genel içindeki “Son ekranı hatırla” başlangıçta kapalıdır. Açıldığında uygulamanın son penceresinin kapandığı ekranı hatırlar. Yeniden açılan ilk pencereyi ekran hâlâ bağlıysa oraya taşır. Açık pencereler, iletişim kutuları ve ek pencereler yerinde kalır.
+
 ### Ekran denetimleri
 
 Windows’ta dahili ekranlar için WMI, harici monitörler için DDC/CI kullanılır. macOS’ta desteklenen ekranlarda DisplayServices, Apple Silicon’da uyumlu harici monitörlerde m1ddc kullanılır. Donanım parlaklığı ve yazılımsal karartma ayrı seçimlerdir. Karartma ekranın arka ışığını değiştirmez. Bir aygıt yazmayı reddederse kullanıcıya bildirilir ve değer yeniden okunur.

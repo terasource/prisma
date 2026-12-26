@@ -82,6 +82,9 @@ int main(int argc, char **argv)
         return fail("KWin D-Bus unavailable", layouts);
     }
 
+    if (layouts.rememberScreens()) return fail("screen memory should default to off", layouts);
+    layouts.setRememberScreens(true);
+    app.setQuitOnLastWindowClosed(false);
     QLabel window(QStringLiteral("Private native KWin test"));
     window.setWindowTitle(title);
     window.resize(420, 270);
@@ -101,7 +104,7 @@ int main(int argc, char **argv)
     }
     const auto original = fixtureWindow(layouts);
     const auto originalOutput = original.value("output").toString();
-    const auto id = original.value("id").toString();
+    auto id = original.value("id").toString();
     if (id.isEmpty() || originalOutput.isEmpty()) {
         return fail("fixture identity or output missing", layouts);
     }
@@ -122,6 +125,19 @@ int main(int argc, char **argv)
         || !waitFor([&] { return !layouts.busy(); })) {
         return fail("quick move did not change native output", layouts);
     }
+    window.close();
+    const auto savedScreen = [&] { return ScreenMemory().lookup("prizma-layout-fixture"); };
+    if (!waitFor([&] { return observed().isEmpty() && !layouts.busy(); }))
+        return fail("fixture did not close", layouts);
+    if (!waitFor([&] { return savedScreen().contains(otherOutput); }))
+        return fail("screen not saved for closed app", layouts);
+    window.show();
+    if (!waitFor([&] { return observed().value("output").toString() == otherOutput; })
+        || !waitFor([&] { return !layouts.busy(); }))
+        return fail("application did not reopen on remembered output", layouts);
+    std::puts("PASS: application reopened on remembered output");
+    id = fixtureWindow(layouts).value("id").toString();
+    layouts.setRememberScreens(false);
     bool previewReady = false;
     QObject::connect(&layouts, &LayoutProfiles::previewReady, &app, [&] { previewReady = true; });
     if (!layouts.preview(profile) || !waitFor([&] { return previewReady; })) {

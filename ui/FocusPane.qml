@@ -8,10 +8,36 @@ import QtQuick.Layouts
 ColumnLayout {
     id: activity
     required property var panel
+    readonly property bool watch: panel.showStopwatch
+    readonly property bool running: watch ? panel.watchStarted > 0 : panel.timerRunning
     spacing: 9
     SectionHeading { panel: activity.panel; title: Language.text("Odak"); Layout.fillWidth: true }
     RowLayout {
         Layout.fillWidth: true
+        PanelButton {
+            objectName: "watchMode"
+            Layout.fillWidth: true
+            Layout.preferredHeight: 28
+            text: Language.text("Kronometre")
+            symbol: "timer"
+            selected: activity.watch
+            accent: activity.panel.accent
+            onClicked: activity.panel.showStopwatch = true
+        }
+        PanelButton {
+            objectName: "countdownMode"
+            Layout.fillWidth: true
+            Layout.preferredHeight: 28
+            text: Language.text("Geri sayım")
+            symbol: "clock"
+            selected: !activity.watch
+            accent: activity.panel.accent
+            onClicked: activity.panel.showStopwatch = false
+        }
+    }
+    RowLayout {
+        Layout.fillWidth: true
+        visible: !activity.watch && (!!activity.panel.focusProjectName || activity.panel.timerFinished)
         Text {
             Layout.fillWidth: true
             text: activity.panel?.focusProjectName ? Language.text("Odak · %1").arg(activity.panel.focusProjectName) : Language.text("Odak sayacı")
@@ -65,7 +91,7 @@ ColumnLayout {
         Layout.fillWidth: true
         Layout.preferredHeight: 117
         radius: Look.corner(12)
-        light: activity.panel.timerRunning || activity.panel.timerFinished ? 0.8 : 0
+        light: activity.running || activity.panel.timerFinished ? 0.8 : 0
 
         ColumnLayout {
             anchors.fill: parent
@@ -75,10 +101,11 @@ ColumnLayout {
                 Layout.fillWidth: true
                 Text {
                     Layout.fillWidth: true
-                    text: activity.panel.timerText
+                    objectName: "focusReading"
+                    text: activity.watch ? activity.panel.watchText : activity.panel.timerText
                     color: activity.panel.ink
                     font { family: activity.panel.typeface; pixelSize: Look.type(33); weight: Font.DemiBold; letterSpacing: -1.7 }
-                    Accessible.name: activity.panel.timerFinished ? Language.text("Odak süresi doldu") : Language.text("Kalan süre ") + text
+                    Accessible.name: activity.watch ? Language.text("Kronometre") + " " + text : activity.panel.timerFinished ? Language.text("Odak süresi doldu") : Language.text("Kalan süre ") + text
                 }
                 PanelButton {
                     objectName: "timerReset"
@@ -86,18 +113,19 @@ ColumnLayout {
                     symbol: "refresh"
                     iconOnly: true
                     accent: activity.panel.accent
-                    onClicked: activity.panel.selectTime(activity.panel.timerMinutes)
+                    onClicked: activity.watch ? activity.panel.toggleStopwatch(true) : activity.panel.selectTime(activity.panel.timerMinutes)
                 }
                 PanelButton {
                     objectName: "timerToggle"
-                    text: activity.panel.timerRunning ? Language.text("Duraklat") : Language.text("Başlat")
-                    symbol: activity.panel.timerRunning ? "pause" : "play"
+                    text: activity.running ? Language.text("Duraklat") : Language.text("Başlat")
+                    symbol: activity.running ? "pause" : "play"
                     selected: true
                     accent: activity.panel.accent
-                    onClicked: activity.panel.toggleTimer()
+                    onClicked: activity.watch ? activity.panel.toggleStopwatch(false) : activity.panel.toggleTimer()
                 }
             }
             GlowBar {
+                visible: !activity.watch
                 Layout.fillWidth: true
                 Layout.preferredHeight: 4
                 tone: activity.panel.accent
@@ -105,6 +133,7 @@ ColumnLayout {
             }
             RowLayout {
                 Layout.fillWidth: true
+                visible: !activity.watch
                 spacing: 6
                 Repeater {
                     model: [5, 15, 25, 50]

@@ -1,4 +1,5 @@
 #pragma once
+#include "screen_memory.h"
 
 #include "workspace_content.h"
 #include <QDeadlineTimer>
@@ -27,6 +28,7 @@ class LayoutProfiles final : public QObject, protected QDBusContext
     Q_PROPERTY(QStringList dockOutputs READ dockOutputs NOTIFY dockOutputsChanged)
     Q_PROPERTY(QStringList coveredOutputs READ coveredOutputs NOTIFY coveredOutputsChanged)
     Q_PROPERTY(QString maximizedOutput READ maximizedOutput NOTIFY maximizedOutputChanged)
+    Q_PROPERTY(bool rememberScreens READ rememberScreens WRITE setRememberScreens NOTIFY rememberScreensChanged)
     Q_PROPERTY(bool available READ available NOTIFY availableChanged)
     Q_PROPERTY(bool busy READ busy NOTIFY busyChanged)
     Q_PROPERTY(bool canUndo READ canUndo NOTIFY canUndoChanged)
@@ -55,6 +57,8 @@ public:
     QStringList dockOutputs() const { return m_showingDesktop ? QStringList() : m_dockOutputs; }
     QStringList coveredOutputs() const { return m_showingDesktop ? QStringList() : m_coveredOutputs; }
     QString maximizedOutput() const { return m_maximizedOutput; }
+    bool rememberScreens() const { return m_memory.enabled(); }
+    void setRememberScreens(bool enabled);
     bool available() const { return m_exported && !m_kwinOwner.isEmpty(); }
     bool busy() const { return !m_token.isEmpty(); }
     bool canUndo() const { return !m_undoWindows.isEmpty(); }
@@ -114,6 +118,7 @@ public:
     Q_INVOKABLE void switchDesktop(const QString &id, const QString &output);
 
 Q_SIGNALS:
+    void rememberScreensChanged();
     void foregroundChanged();
     void activeProfileChanged();
     void maximizedOutputChanged();
@@ -138,6 +143,7 @@ Q_SIGNALS:
     void windowNavigationCompleted(const QString &action, bool success);
 
 public Q_SLOTS:
+    Q_SCRIPTABLE QString applicationScreen(const QString &token, const QString &app, const QString &closedOn);
     Q_SCRIPTABLE void complete(const QString &token, const QString &json);
     Q_SCRIPTABLE QString requestLaunch(const QString &token, int index, bool anotherWindow);
     Q_SCRIPTABLE QString inspectContent(const QString &token, const QString &json);
@@ -150,6 +156,7 @@ public Q_SLOTS:
     Q_SCRIPTABLE void activeProjectWindow(const QString &token, const QString &json);
 
 private:
+    ScreenMemory m_memory;
     bool applyProfile(const QString &id, const QString &action, const QString &version = {}, bool adapt = false, bool guarded = false);
     bool fromActiveScript(const QString &token) const;
     bool start(const QString &action, const QString &profileId, const QString &name, const QJsonArray &windows,

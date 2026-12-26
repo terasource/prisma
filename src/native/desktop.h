@@ -1,4 +1,5 @@
 #pragma once
+#include "screen_memory.h"
 
 #include "platform.h"
 #include <QSettings>
@@ -22,6 +23,7 @@ class NativeDesktop final : public QObject
     Q_PROPERTY(QStringList coveredOutputs READ coveredOutputs NOTIFY windowsChanged)
     Q_PROPERTY(QStringList fullscreenOutputs READ fullscreenOutputs NOTIFY windowsChanged)
     Q_PROPERTY(QStringList dockOutputs READ dockOutputs NOTIFY windowsChanged)
+    Q_PROPERTY(bool rememberScreens READ rememberScreens WRITE setRememberScreens NOTIFY rememberScreensChanged)
     Q_PROPERTY(bool available READ available CONSTANT)
     Q_PROPERTY(bool busy READ busy CONSTANT)
     Q_PROPERTY(QString windowStatus READ windowStatus CONSTANT)
@@ -32,6 +34,8 @@ public:
     void attach(QQuickWindow *window);
     bool nativeShell() const { return true; }
     bool islandOnly() const { return m_island; }
+    bool rememberScreens() const { return m_memory.enabled(); }
+    void setRememberScreens(bool enabled);
     bool available() const { return !m_island; }
     bool busy() const { return false; }
     QString windowStatus() const { return {}; }
@@ -76,12 +80,17 @@ public:
     Q_INVOKABLE void closeWindows(const QStringList &ids, const QString &output);
     Q_INVOKABLE void moveWindow(const QString &id, const QString &kind, const QString &target);
 Q_SIGNALS:
+    void rememberScreensChanged();
     void panelOutputsChanged();
     void pinsChanged();
     void appsChanged();
     void windowsChanged();
     void windowNavigationCompleted(const QString &action, bool success);
 private:
+    ScreenMemory m_memory;
+    QHash<QString, QVariantMap> m_tracked;
+    bool m_initialWindows = true;
+    void rememberWindows(const QVariantList &windows);
     void place();
     void action(const QString &id, const QString &kind, const QString &target = {});
     bool m_island, m_testing;
