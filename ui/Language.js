@@ -1262,6 +1262,21 @@ const english = {
     "Hatırlatma": "Reminder",
     "Ara sıra hatırlat": "Remind me now and then",
     "En çok günde bir kez, adada kısa bir mesaj": "At most once a day, a short message in the island",
+    "Tema": "Theme",
+    "Kendi temaların": "Your own themes",
+    "Vitray": "Vitray",
+    "Tayf": "Tayf",
+    "Kesme": "Kesme",
+    "Saf siyah ada, gri kartlar, sıcak başlat kartı": "Pure black island, grey cards, warm start card",
+    "Arkası bulanık görünen cam: ada, kartlar, alt bar ve başlat kartı": "Glass with a blurred view behind: island, cards, bar and start card",
+    "Her sayfa ve kart kendi renginde bir cam parçası": "Every page and card is a pane in its own colour",
+    "Kutu yok: ince çizgiler, ince rakamlar, yazılı sekmeler": "No boxes: fine lines, light figures, written tabs",
+    "Düz kenarlar, kesik köşe, kesikte renk tayfı": "Straight edges, a cut corner, a spectrum on the cut",
+    "Koyu mor zemin, kenarları yanan kartlar, güçlü ışıma": "Dark violet ground, cards with burning edges, strong glow",
+    "Kahve ve kehribar, yumuşak köşeler, ağır hareket": "Coffee and amber, soft corners, slow motion",
+    "Işık, gölge ve büyüme yok; tek renk ikonlar, hızlı açılış": "No light, shadow or growth; plain icons, quick to open",
+    "Tema ikonları da değiştirsin": "Themes change the icons too",
+    "Alt bar ve ada sekmelerinin ikon stili": "Icon style of the bar and the island's tabs",
     "Dil": "Language"
 }
 

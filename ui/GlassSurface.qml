@@ -76,6 +76,8 @@ Rectangle {
     }
 
     function materialAlpha(base) {
+        // Without the blur behind it, clear glass could not be read on.
+        if (Look.frosted) return simple ? 1 : Look.blurred ? 1 - transparency : Math.max(0.9, 1 - transparency)
         if (transparency <= 0.07)
             return 1 - (1 - base) * transparency / 0.07
         // Black stays black for the first part of the way; a little see-through only made it look dirty.

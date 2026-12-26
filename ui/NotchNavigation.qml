@@ -118,9 +118,9 @@ Item {
                 Rectangle { anchors.centerIn: parent; visible: tab.divider; width: 1; height: 12; color: Look.pressed }
                 Rectangle {
                     anchors { fill: parent; margins: 1 }
-                    visible: tab.current && (Look.stained || Look.cut)
+                    visible: tab.current && Look.filledTabs
                     radius: Look.corner(8)
-                    color: Look.bright
+                    color: nav.panel.accent
                     CutCorner { visible: Look.cut; size: 8 }
                 }
                 PanelButton {
@@ -139,9 +139,9 @@ Item {
                         panel: nav.panel
                         spot: "tab-" + tab.modelData.mode
                         name: tab.modelData.glyph
-                        worn: tab.current && (Look.stained || Look.cut) ? "line" : ""
+                        worn: tab.current && Look.filledTabs ? "line" : ""
                         strong: tab.current || tabButton.hovered
-                        ink: tab.current ? (Look.stained || Look.cut ? Look.ground : "#ffffff") : tabButton.hovered || tabButton.visualFocus ? "#c8c8cc" : Look.faint
+                        ink: tab.current ? (Look.filledTabs ? Look.ground : "#ffffff") : tabButton.hovered || tabButton.visualFocus ? "#c8c8cc" : Look.faint
                     }
                     TapHandler {
                         acceptedButtons: Qt.RightButton
@@ -156,7 +156,7 @@ Item {
                     anchors { horizontalCenter: parent.horizontalCenter; top: parent.bottom; topMargin: -2 }
                     width: 4; height: 4
                     radius: 1.2
-                    visible: tab.current && Look.design === "classic"
+                    visible: tab.current && Look.dottedTabs
                     color: "#ffffff"
                 }
             }

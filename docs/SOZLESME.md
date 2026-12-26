@@ -1,0 +1,114 @@
+# Prizma sözleşmesi
+
+Projede verilen kararlar, temaların kuralları ve bugüne kadar yapılanlar. Bir karar değişecekse önce burası değişir, sonra kod. Son güncelleme: 26 Aralık 2026.
+
+## 1. Prizma nedir
+
+KDE Plasma (Wayland) için üstte bir ada, altta bir bar. Qt 6 / QML arayüz, C++ sistem katmanı.
+
+- **Ada:** üst ortadaki çentik ve ondan açılan sayfalar.
+- **Alt bar:** uygulamalar, pencereler ve göstergeler.
+- **Başlat kartı:** alt bardaki Prizma simgesinden açılan kart.
+
+## 2. Tema sözleşmesi
+
+### Tek liste
+
+Tema ile tasarım ayrı şeyler değildir. Hepsi `ui/Themes.js` içindedir, Ayarlar → Görünüm'de tek listede durur.
+
+| Tema | Zemin | Kartlar | Sekme | Köşe (dış/iç) | Alt bar | Hareket |
+|---|---|---|---|---|---|---|
+| **Klasik** | saf siyah | gri, dolu | nokta | parçanın kendi köşesi | dolu | normal |
+| **Buzlu cam** | koyu lacivert, %30 geçirgen | geçirgen, ince parlak kenar | beyaz dolgu | 22 / 14 | bulanık cam | biraz yavaş |
+| **Vitray** | koyu mor | sayfaya ve karta göre renkli | sarı dolgu | 12 / 6 | renkli kutular | normal |
+| **Tayf** | siyah | yok, ince çizgi | yazı | 6 / 3 | üstünde renk tayfı | biraz hızlı |
+| **Kesme** | gece mavisi | köşesi kesik | açık dolgu | düz, kesik | üst köşeleri kesik | hızlı |
+| **Neon** | koyu mor | kenarı ışıklı | camgöbeği dolgu | 16 / 10 | ışıklı kenar | biraz hızlı |
+| **Akşam** | kahve | açık kahve | kehribar dolgu | 24 / 16 | yuvarlak | yavaş |
+| **Sade** | koyu gri | gri, dolu | nokta | 8 / 5 | büyüme yok | çok hızlı |
+
+### Bir tema neyi belirler
+
+Hepsini belirlemek zorundadır, eksik bırakamaz:
+
+1. Zemin, kart ve düğme renkleri
+2. Vurgu rengi ve üç yazı tonu (`quiet`, `soft`, `faint`)
+3. Kart biçimi (`solid`, `glass`, `pane`, `line`, `cut`, `neon`) ve kenarı
+4. Sekme biçimi (`dot`, `fill`, `words`)
+5. Dış ve iç köşe
+6. Cam: geçirgenlik, bulanıklık, gölge, ışıma, kenar
+7. Alt bar: aralık, köşe, alt boşluk, büyüme, opaklık, ayırıcılar
+8. Başlat kartının renkleri, animasyon hızı, büyük rakamların kalınlığı
+9. İkon stili (ayarlardan kapatılabilir)
+
+### Bir tema neye dokunamaz
+
+Yazı tipi ve boyutu, sekme sırası, gizlenenler, saat biçimi, sayfa boyutu, alt barın yeri ve ikon boyutu, kısayollar, kayıt ayarları. Bunlar kullanıcınındır.
+
+### Kim kazanır
+
+**Kullanıcının değişikliği → tema → olağan değer.**
+
+- Tema seçilince temaya ait değişiklikler (`Themes.owned`) sıfırlanır, kalanı durur.
+- "Önceki görünüme dön" her şeyi geri getirir, ikonlar dahil.
+- Takılı temaya yeniden tıklamak, üstüne yapılan değişiklikleri siler.
+- Kullanıcının kaydettiği tema, bir temanın üstüne yapılmış değişikliklerdir (`base`, `look`, `values`, `icons`).
+
+### Kurallar
+
+- **Temalar gerçekten farklı olmalı.** İki tema sekiz özelliğin en az beşinde ayrılır.
+- **Yazı her temada okunur.** Ana yazı karta göre en az 7:1, ikincil yazı 4:1. Buzlu camda en kötü durum olan beyaz pencere üstünde ana yazı 4:1, ikincil 3:1.
+- **Sayfalar tema adı sormaz.** Renk, köşe ve süre `ui/Look.qml` üzerinden gelir: `Look.card`, `Look.quiet`, `Look.corner()`, `Look.round()`, `Look.outer()`, `Look.heavy`, `Look.time()`.
+- **Masaüstünde duran yüzey** `Look.outer()`, içindeki parça `Look.corner()` kullanır. Köşe hiçbir durumda değişmez.
+- **Bulanıklık yoksa cam da yok.** "Hafif görünüm" açıkken ya da bulanıklık kapalıyken buzlu cam neredeyse opak olur.
+- Durum renkleri (kırmızı hata, yeşil pil, müzik kapağı) temaya uymaz, anlamını korur.
+
+Bunların çoğunu `tests/themes.test.js` denetler: eksik alan, okunmayan yazı, birbirine benzeyen tema ya da sayfaya elle yazılmış ana griler testi düşürür.
+
+### Yeni tema eklemek
+
+1. `ui/Themes.js` içindeki bir temayı kopyala, `id` ve bütün alanları değiştir.
+2. Adını ve açıklamasını `ui/Language.js` içine İngilizcesiyle ekle.
+3. Yukarıdaki tabloya satır ekle.
+4. `node --test tests/themes.test.js` çalıştır, sonra bütün sayfalara gözle bak.
+
+## 3. Verilen kararlar
+
+| Karar | Neden |
+|---|---|
+| Kendine özgü görünüm | İlk görünüm Oriel'e çok yakındı. İlham kaynakları README'de yazılı |
+| Açık kaynak ve bağış, satış yok | Daha çok kişiye ulaşmak |
+| Destek hatırlatması günde en çok bir kez, kapatılabilir | Rahatsız etmemek |
+| Önce Linux'u toparla, sonra Windows | Arayüz iki yerde ortak kalacak |
+| Kullanıcı verisi bilgisayarda kalır | Yalnız çeviri, hava, kur, şarkı sözü gibi istenen işler ağa çıkar |
+| Parola gerektiren iş sistemin kendi penceresiyle sorulur | Prizma parola görmez, saklamaz |
+| Silme öncesi ne gideceği gösterilir | Yalnız listelenen silinir |
+| Ölçülemeyen değer gösterilmez | Tahmini sayı yanıltır |
+| Başkasının işi kaynak gösterilerek kullanılır | Lisansına uyulur |
+
+## 4. Bugüne kadar yapılanlar
+
+Ayrıntılar [FEATURES.md](../FEATURES.md) içinde.
+
+- **Ada:** müzik ve sözler, bugün, notlar, takvim ve hatırlatıcı, pano geçmişi, dosya rafı, bildirimler, hızlı ayarlar, sistem ve sıcaklıklar, telefon, görüşme.
+- **Alt bar:** sabitleme, klasörler, pencere önizleme, göstergeler, tepsi, kendiliğinden gizlenme, başlat kartı.
+- **Arama:** uygulama, dosya, pencere, hesap, kur; uygulama kaldırma ve gizleme.
+- **Yakalama:** görüntü ve düzenleyici, video, GIF, son saniyeler, yazı okuma, karekod, renk seçici.
+- **Yapay zekâ oturumları:** Claude, Codex ve Gemini durumu, izin istekleri, limitler.
+- **Pencereler:** Alt+Tab, yerleşim kutuları, çalışma profilleri, proje sayfası.
+- **Diğer:** konuşarak yazma, çeviri, emoji, oyun modu, süre sınırları, disk temizliği, güncellemeler, canlı duvar kâğıtları, ikon paketleri.
+- **Görünüm:** sekiz tema, kullanıcının kendi temaları, Türkçe ve İngilizce.
+
+## 5. Temaların henüz ulaşmadığı yerler
+
+- Alt+Tab penceresi (KWin içinde ayrı çalışır) her temada siyahtır.
+- Sağ tık menüleri ve ipuçları temanın rengini alır ama bulanık değildir.
+- Hava durumu kartı kendi gökyüzü renklerini kullanır.
+- Canlı duvar kâğıtları ve kilit ekranı temaya bağlı değildir.
+
+## 6. Bekleyen kararlar
+
+- Lisans (öneri: GPL-3.0). Seçilene kadar proje hukuken açık kaynak sayılmaz.
+- Bağış adresi. Gelince `ui/Main.qml` içindeki `donateUrl` doldurulur.
+- Windows sürümünün kapsamı ve zamanı.
+- Notion bağlantısı.

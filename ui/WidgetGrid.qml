@@ -70,7 +70,7 @@ Item {
                         width: parent.width / 7
                         height: 38
                         radius: Look.corner(10)
-                        color: now ? (Look.stained ? "#c9553c" : Look.design === "classic" ? "#ff453a" : "#40ffffff") : "transparent"
+                        color: now ? (Look.stained ? "#c9553c" : Look.dottedTabs ? "#ff453a" : "#40ffffff") : "transparent"
                         Column {
                             anchors.centerIn: parent
                             spacing: 2
@@ -234,7 +234,7 @@ Item {
         Accessible.name: Language.text("Bildirimler")
         HoverHandler { cursorShape: Qt.PointingHandCursor }
         onClicked: { grid.panel.sessionHistory = true; grid.panel.toggle("sessions", true) }
-        background: Rectangle { radius: Look.round(22); color: bell.hovered ? Look.pressed : Look.raised; border.width: 4; border.color: Look.ground }
+        background: Rectangle { radius: Look.round(22); color: Qt.tint(Look.ground, bell.hovered ? Look.pressed : Look.raised); border.width: Look.frosted ? 0 : 4; border.color: Look.ground }
         contentItem: Item { SymbolIcon { anchors.centerIn: parent; width: 17; height: 17; name: "bell"; ink: Look.stained ? "#ffffff" : "#ff6961" } }
     }
 }

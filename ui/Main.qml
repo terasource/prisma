@@ -3,6 +3,7 @@ import "."
 import "Language.js" as Language
 import "WorkspaceRules.js" as WorkspaceRules
 import "Tones.js" as Tones
+import "Themes.js" as Themes
 import QtCore
 import QtQuick.Controls
 import QtQuick.Dialogs
@@ -96,6 +97,7 @@ Window {
         property string chosenProject: ""
         property bool tourSeen: false
         property bool supportReminders: true
+        property bool themesSettled: false
         property double supportShownAt: 0
         property string dockIconStyle: "tile"
         property string tabIconStyle: "line"
@@ -120,6 +122,7 @@ Window {
     // Where money can be given. Nothing in the panel speaks of donating until there is such a place.
     property string donateUrl: ""
     property alias supportReminders: preferences.supportReminders
+    property alias themesSettled: preferences.themesSettled
     property alias supportShownAt: preferences.supportShownAt
     // At most once a day, never on the first one, and only while the island has nothing else to say.
     function remindSupport(now) {
@@ -433,6 +436,7 @@ Window {
         when: !shell.mirror && !!shell.promptNotifications && shell.promptNotifications.focusAllowCompletions !== undefined
     }
     Component.onCompleted: {
+        settleTheme()
         knownMonitorCount = desktop.panelOutputs?.length ?? 0
         if (mirror)
             joinPrimary()
@@ -512,10 +516,13 @@ Window {
     property alias custom: preferences.custom
     readonly property var customized: { try { const read = JSON.parse(custom); return read && typeof read === "object" && !Array.isArray(read) ? read : {} } catch (broken) { return {} } }
     Binding { target: Look; property: "values"; value: shell.safeMode ? ({}) : shell.customized; when: !shell.mirror }
+    Binding { target: Look; property: "roundness"; value: shell.cornerRoundness; when: !shell.mirror }
+    Binding { target: Look; property: "clearness"; value: shell.glassPreferences.glassTransparency / 100; when: !shell.mirror }
+    Binding { target: Look; property: "blurred"; value: shell.blurEnabled; when: !shell.mirror }
     function customize(key, value) {
         if (safeMode || !(key in Look.usual)) return
         const changed = Object.assign({}, customized)
-        if (value === undefined || Look.sound(key, value) === Look.usual[key]) delete changed[key]
+        if (value === undefined || Look.sound(key, value) === Look.standard(key)) delete changed[key]
         else changed[key] = Look.sound(key, value)
         custom = JSON.stringify(changed)
     }
@@ -1215,7 +1222,7 @@ Window {
     readonly property color accent: Look.bright || appearance.tint
     readonly property color glass: appearance.glass
     // Accents are pale so text stays readable; light needs a purer version of the same hue.
-    readonly property real glow: lightAppearance || Look.lined || Look.cut ? 0 : (glassPreferences.glowStrength ?? 60) / 60
+    readonly property real glow: lightAppearance ? 0 : (glassPreferences.glowStrength ?? 60) / 60
     readonly property var cover: typeof prizmaCover === "undefined" ? null : prizmaCover
     // Without a picture the page takes the colour of the site or program that plays.
     readonly property var coverColors: {
@@ -1401,21 +1408,8 @@ Window {
         desktop.saveGlassPreference(name, value)
     }
 
-    // A theme is every light and colour setting under one name.
-    readonly property var builtInThemes: [
-        { name: Language.text("Çentik"), preset: 3, values: { cornerRoundness: 100, glassTransparency: 7, shadowStrength: 45, glowStrength: 0,
-            rimThickness: 0, rimTransparency: 100, rimColor: 0, blurBehind: 1, widgetSpacing: 8 } },
-        { name: "Prizma", preset: 0, values: { cornerRoundness: 50, glassTransparency: 7, shadowStrength: 65, glowStrength: 60,
-            rimThickness: 36, rimTransparency: 68, rimColor: 0, blurBehind: 1, widgetSpacing: 8 } },
-        { name: Language.text("Neon"), preset: 2, values: { cornerRoundness: 62, glassTransparency: 12, shadowStrength: 80, glowStrength: 100,
-            rimThickness: 62, rimTransparency: 28, rimColor: 0, blurBehind: 1, widgetSpacing: 8 } },
-        { name: Language.text("Buzlu cam"), preset: -1, values: { cornerRoundness: 72, glassTransparency: 42, shadowStrength: 40, glowStrength: 45,
-            rimThickness: 30, rimTransparency: 55, rimColor: 0, blurBehind: 1, widgetSpacing: 10 } },
-        { name: Language.text("Akşam"), preset: 1, values: { cornerRoundness: 50, glassTransparency: 9, shadowStrength: 70, glowStrength: 78,
-            rimThickness: 40, rimTransparency: 60, rimColor: 0, blurBehind: 1, widgetSpacing: 8 } },
-        { name: Language.text("Sade"), preset: 0, values: { cornerRoundness: 20, glassTransparency: 0, shadowStrength: 0, glowStrength: 0,
-            rimThickness: 0, rimTransparency: 100, rimColor: 0, blurBehind: 0, widgetSpacing: 6 } }
-    ]
+    // Themes are listed in Themes.js; docs/SOZLESME.md says what belongs to one. The user's own are a theme with changes.
+    readonly property var builtInThemes: Themes.list
     readonly property var ownThemes: {
         try {
             const list = JSON.parse(savedThemes)
@@ -1423,22 +1417,61 @@ Window {
         } catch (broken) { return [] }
     }
     property var lookBefore: null
-    function currentLook(name) {
-        return { name, preset: activeProfile, values: Object.assign({}, glassPreferences), look: { accent: Look.get("accent"), ground: Look.get("ground"), design: Look.design } }
+    function ownedLook() {
+        const look = {}
+        for (const key of Themes.owned) if (customized[key] !== undefined) look[key] = customized[key]
+        return look
     }
+    function currentLook(name) {
+        return { name, base: Look.theme.id, preset: activeProfile, values: Object.assign({}, glassPreferences), look: ownedLook(), icons: { dock: dockIconStyle, tab: tabIconStyle } }
+    }
+    function sameEntries(one, other) { return Object.keys(one).length === Object.keys(other).length && Object.keys(one).every(key => one[key] === other[key]) }
+    // Worn and nothing changed since.
     function wearsTheme(theme) {
-        return theme.preset === activeProfile && (!theme.look?.design || theme.look.design === Look.design) && (theme.look?.accent ?? "") === Look.get("accent") && (theme.look?.ground ?? "") === Look.get("ground") && Object.keys(theme.values).every(key => glassPreferences[key] === theme.values[key])
+        const builtIn = !!theme.id
+        return Look.theme.id === (theme.id ?? themeBase(theme)) && theme.preset === activeProfile && sameEntries(builtIn ? {} : cleanLook(theme), ownedLook())
+            && Object.keys(builtIn ? theme.glass : theme.values).every(key => glassPreferences[key] === (builtIn ? theme.glass : theme.values)[key])
+    }
+    // Saved before there were whole themes: the name of a design, or nothing.
+    function themeBase(theme) { return Themes.find(theme.base ?? theme.look?.design).id }
+    function cleanLook(theme) {
+        const look = {}
+        for (const key of Themes.owned) {
+            const value = theme.look?.[key]
+            if (value !== undefined && value !== "" && Look.sound(key, value) === value) look[key] = value
+        }
+        return look
     }
     function applyTheme(theme, undoing) {
         if (safeMode) return
         lookBefore = undoing ? null : currentLook("")
-        selectAppearance(theme.preset)
-        for (const key of ["accent", "ground"]) customize(key, theme.look?.[key] ?? "")
-        // Themes from before there were designs leave the design alone.
-        if (theme.look?.design) customize("design", theme.look.design)
-        for (const key of Object.keys(theme.values)) {
-            if (Number.isInteger(theme.values[key])) setGlassPreference(key, theme.values[key])
+        const base = theme.id ?? themeBase(theme)
+        activeProfile = theme.preset
+        desktop.saveAppearance(theme.preset)
+        // All at once, so that nothing is drawn half in one theme and half in another.
+        const changed = Object.assign({}, customized)
+        for (const key of Themes.owned) delete changed[key]
+        delete changed.design
+        if (base === "klasik") delete changed.theme
+        else changed.theme = base
+        custom = JSON.stringify(Object.assign(changed, theme.id ? {} : cleanLook(theme)))
+        const glass = theme.id ? theme.glass : theme.values
+        for (const key of Object.keys(glass)) {
+            if (Number.isInteger(glass[key])) setGlassPreference(key, glass[key])
         }
+        const icons = theme.icons
+        if (icons && (Look.get("themeIcons") || undoing)) {
+            if (icons.dock) dockIconStyle = icons.dock
+            if (icons.tab) tabIconStyle = icons.tab
+        }
+    }
+    // Whoever wore one of the old themes gets the whole of it, once.
+    function settleTheme() {
+        if (mirror || safeMode || themesSettled) return
+        themesSettled = true
+        const former = Themes.formerly(customized.design, glassPreferences)
+        // The icons were chosen by hand and stay; the way back stays open.
+        if (former && customized.theme === undefined) applyTheme(Object.assign({}, Themes.find(former), { icons: null }))
     }
     function saveTheme(name) {
         const wanted = name.trim().slice(0, 24)
@@ -1496,7 +1529,7 @@ Window {
     }
 
     function glassRadius(defaultRadius, maximum) {
-        if (Look.stained || Look.lined) return Look.outer(0)
+        if (Look.ownCorners || Look.cut) return Look.outer(0)
         const amount = cornerRoundness / 50
         return amount <= 1 ? 2 + (defaultRadius - 2) * amount
             : defaultRadius + (maximum - defaultRadius) * (amount - 1)
@@ -1868,7 +1901,8 @@ Window {
             id: appsGlass
             objectName: "appsGlass"
             visible: shell.wings > 0
-            opacity: shell.wings
+            // Under an open page of clear glass they would show through.
+            opacity: Look.frosted && shell.mode ? 0 : shell.wings
             transform: Translate { y: -40 * (1 - shell.wings) }
             width: rail.wingWidth + (shell.width >= 800 ? 22 : 0)
             height: 28
@@ -2008,7 +2042,8 @@ Window {
             id: systemGlass
             objectName: "systemGlass"
             visible: shell.wings > 0
-            opacity: shell.wings
+            // Under an open page of clear glass they would show through.
+            opacity: Look.frosted && shell.mode ? 0 : shell.wings
             transform: Translate { y: -40 * (1 - shell.wings) }
             readonly property int buttonSize: Math.min(rail.controlSize, Math.max(16, Math.floor((width - 14) / 5)))
             width: rail.wingWidth

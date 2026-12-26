@@ -55,11 +55,21 @@ Rectangle {
     clip: true
     radius: Look.outer(24)
     gradient: Gradient {
-        GradientStop { position: 0; color: Look.warm("#1c120b") }
-        GradientStop { position: 0.55; color: Look.warm("#24170d") }
-        GradientStop { position: 1; color: Look.warm("#4a301a") }
+        GradientStop { position: 0; color: Look.sheet(Look.warm("#1c120b")) }
+        GradientStop { position: 0.55; color: Look.sheet(Look.warm("#24170d")) }
+        GradientStop { position: 1; color: Look.sheet(Look.warm("#4a301a")) }
     }
     border { width: 1; color: Look.warm("#1fffd9b0") }
+    // The blur is KWin's: it has to be told where the card is, once it stands.
+    readonly property bool clear: Look.frosted && Look.blurred && reveal > 0.98 && visible
+    function askBlur() {
+        const window = card.Window.window
+        if (!window) return
+        const at = card.mapToItem(null, 0, 0)
+        desktop.blurWindow?.(window, Qt.rect(at.x, at.y, card.width, card.height), card.radius, card.clear)
+    }
+    onClearChanged: Qt.callLater(askBlur)
+    onHeightChanged: if (clear) Qt.callLater(askBlur)
 
     component Words: Text {
         color: Look.warm("#fbf4ec")

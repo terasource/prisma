@@ -126,7 +126,7 @@ ColumnLayout {
                     scale: 1
                 }
                 // The frame has the page's black and rounds the picture's corners.
-                Rectangle { anchors { fill: parent; margins: -8 } radius: Look.corner(14) + 8; color: "transparent"; border { width: 8; color: Look.ground } }
+                Rectangle { anchors { fill: parent; margins: -8 } radius: Look.corner(14) + 8; color: "transparent"; border { width: 8; color: Look.frosted ? "transparent" : Look.ground } }
                 Rectangle {
                     anchors.fill: parent
                     radius: Look.corner(14)
@@ -177,7 +177,7 @@ ColumnLayout {
                 background: Rectangle { radius: Look.corner(14); color: Look.card }
                 contentItem: Item {
                     Image { anchors.fill: parent; source: "assets/live-" + scene.modelData[0] + ".jpg"; fillMode: Image.PreserveAspectCrop; clip: true; asynchronous: true }
-                    Rectangle { anchors { fill: parent; margins: -8 } radius: Look.corner(14) + 8; color: "transparent"; border { width: 8; color: Look.ground } }
+                    Rectangle { anchors { fill: parent; margins: -8 } radius: Look.corner(14) + 8; color: "transparent"; border { width: 8; color: Look.frosted ? "transparent" : Look.ground } }
                     Rectangle { anchors.fill: parent; radius: Look.corner(14); color: scene.hovered && !scene.worn ? "#1affffff" : "transparent"; border { width: scene.worn ? 2.5 : scene.visualFocus ? 1.5 : 0; color: "#f0efea" } }
                     Text {
                         anchors { left: parent.left; bottom: parent.bottom; margins: 11 }

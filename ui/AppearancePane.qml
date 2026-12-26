@@ -164,59 +164,67 @@ ColumnLayout {
                     visible: appearance.section === 0 && appearance.query === ""
                     Layout.fillWidth: true
                     spacing: 8
-                    RowLayout {
+                    GridLayout {
                         visible: !appearance.trial
                         enabled: !appearance.panel.safeMode
                         Layout.fillWidth: true
-                        spacing: 7
+                        columns: 4
+                        columnSpacing: 7
+                        rowSpacing: 7
                         Repeater {
-                            model: [
-                                { key: "classic", name: Language.text("Klasik"), ground: "#000000", bright: "#f0efea", tiles: ["#2b2b2e", "#1c1c1e", "#1c1c1e"], corner: 5 },
-                                { key: "vitray", name: "Vitray", ground: "#17101f", bright: "#f2c14e", tiles: ["#5b2a6e", "#12575f", "#8f3a28"], corner: 2 },
-                                { key: "tayf", name: "Tayf", ground: "#050505", bright: "#f5f5f5", tiles: ["#050505", "#050505", "#050505"], corner: 0 },
-                                { key: "kesme", name: "Kesme", ground: "#0c0f16", bright: "#dfe7f5", tiles: ["#242b3a", "#1b2130", "#1b2130"], corner: 0 }
-                            ]
+                            model: appearance.panel.builtInThemes
                             Button {
-                                id: designTile
+                                id: themeTile
                                 required property var modelData
-                                readonly property bool chosen: Look.design === modelData.key
-                                objectName: "design-" + modelData.key
+                                readonly property bool chosen: Look.theme.id === modelData.id
+                                objectName: "theme-" + modelData.id
                                 Layout.fillWidth: true
                                 Layout.preferredWidth: 80
                                 Layout.preferredHeight: 74
                                 padding: 0
                                 hoverEnabled: true
-                                Accessible.name: Language.text("Tasarım") + ": " + modelData.name
+                                Accessible.name: Language.text("Tema") + ": " + Language.text(modelData.name) + ". " + Language.text(modelData.about)
                                 Accessible.checkable: true
                                 Accessible.checked: chosen
                                 HoverHandler { cursorShape: Qt.PointingHandCursor }
-                                onClicked: appearance.panel.customize("design", modelData.key)
+                                // A second click takes back what was changed on top of the theme.
+                                onClicked: if (!appearance.panel.wearsTheme(modelData)) appearance.panel.applyTheme(modelData)
+                                PanelToolTip { parent: themeTile; visible: themeTile.hovered; text: Language.text(themeTile.modelData.about) }
                                 background: Rectangle {
+                                    readonly property bool clear: themeTile.modelData.cards === "glass"
                                     radius: Look.corner(12)
-                                    color: designTile.modelData.ground
-                                    border { width: designTile.chosen || designTile.visualFocus ? 2 : 1; color: designTile.chosen ? designTile.modelData.bright : designTile.hovered ? "#8affffff" : "#3affffff" }
+                                    color: themeTile.modelData.ground
+                                    // Something behind the glass to see through it.
+                                    gradient: clear ? behind : null
+                                    Gradient { id: behind; orientation: Gradient.Horizontal; GradientStop { position: 0; color: "#33507f" } GradientStop { position: 0.55; color: "#7a5570" } GradientStop { position: 1; color: "#a5745a" } }
+                                    border { width: themeTile.chosen || themeTile.visualFocus ? 2 : 1; color: themeTile.chosen ? appearance.panel.accent : themeTile.hovered ? "#8affffff" : "#3affffff" }
                                 }
                                 // The page in small: the bright tab, a wide card and two below it.
                                 contentItem: Item {
-                                    readonly property var one: designTile.modelData
                                     id: small
+                                    readonly property var one: themeTile.modelData
                                     component Bit: Rectangle {
+                                        id: bit
                                         property int tile: 0
-                                        radius: small.one.corner
-                                        color: small.one.tiles[tile]
-                                        Rectangle { visible: small.one.key === "tayf"; anchors { left: parent.left; right: parent.right; bottom: parent.bottom } height: 1.5; color: Look.spectrum[parent.tile * 2] }
-                                        CutCorner { visible: small.one.key === "kesme"; size: 5; ground: small.one.ground }
+                                        readonly property string stain: ["plum", "teal", "rust"][tile]
+                                        radius: Math.min(5, small.one.outer ? small.one.inner / 3 : small.one.cards === "cut" ? 0 : 5)
+                                        color: small.one.cards === "pane" ? Look.panes[stain] : small.one.cards === "line" ? "transparent" : small.one.card
+                                        border { width: small.one.edge || small.one.cards === "neon" ? 1 : 0; color: small.one.edge || Look.tubes[stain] }
+                                        Rectangle { visible: small.one.cards === "line"; anchors { left: parent.left; right: parent.right; bottom: parent.bottom } height: 1.5; color: Look.spectrum[bit.tile * 2] }
+                                        CutCorner { visible: small.one.cards === "cut"; size: 5; ground: small.one.ground }
                                     }
-                                    Rectangle { x: 11; y: 9; width: 14; height: small.one.key === "tayf" ? 2 : 7; radius: small.one.key === "kesme" ? 0 : 2; color: small.one.bright }
+                                    Rectangle { x: 11; y: 9; width: 14; height: small.one.tabs === "words" ? 2 : 7; radius: small.one.cards === "cut" ? 0 : 2; color: small.one.bright || "#f0efea" }
                                     Bit { x: 11; y: 20; width: parent.width - 22; height: 13 }
                                     Bit { tile: 1; x: 11; y: 36; width: (parent.width - 25) / 2; height: 13 }
                                     Bit { tile: 2; x: 14 + (parent.width - 25) / 2; y: 36; width: (parent.width - 25) / 2; height: 13 }
-                                    Text { anchors { left: parent.left; right: parent.right; bottom: parent.bottom; bottomMargin: 6 } horizontalAlignment: Text.AlignHCenter; text: small.one.name; color: "#f5f5f7"; font { family: Look.family; pixelSize: Look.type(11); weight: Font.DemiBold } }
+                                    Text { anchors { left: parent.left; right: parent.right; bottom: parent.bottom; bottomMargin: 6 } horizontalAlignment: Text.AlignHCenter; text: Language.text(small.one.name); elide: Text.ElideRight; color: "#f5f5f7"; font { family: Look.family; pixelSize: Look.type(11); weight: Font.DemiBold } }
                                 }
                             }
                         }
                     }
                     RowLayout {
+                        // Only Klasik leaves its bright colour open; the others change theirs with the accent below.
+                        visible: Look.theme.bright === "" || !!appearance.trial
                         Layout.fillWidth: true
                         spacing: 9
                         Text {
@@ -285,7 +293,7 @@ ColumnLayout {
                             Layout.fillWidth: true
                             Text {
                                 Layout.fillWidth: true
-                                text: Language.text("Temalar")
+                                text: Language.text("Kendi temaların")
                                 color: appearance.panel.ink
                                 font { family: appearance.panel.typeface; pixelSize: Look.type(12); weight: Font.DemiBold }
                             }
@@ -302,12 +310,12 @@ ColumnLayout {
                             Layout.fillWidth: true
                             spacing: 6
                             Repeater {
-                                model: appearance.panel.builtInThemes.concat(appearance.panel.ownThemes)
+                                model: appearance.panel.ownThemes
                                 Row {
                                     id: themeChip
                                     required property var modelData
                                     required property int index
-                                    readonly property bool own: index >= appearance.panel.builtInThemes.length
+                                    readonly property bool own: true
                                     spacing: 1
                                     PanelButton {
                                         objectName: "themeChoice" + themeChip.index
@@ -575,6 +583,10 @@ ColumnLayout {
                 Section {
                     index: 0
                     open: !appearance.trial
+                    Group {
+                        title: Language.text("Tema")
+                        Option { key: "themeIcons"; text: Language.text("Tema ikonları da değiştirsin"); hint: Language.text("Alt bar ve ada sekmelerinin ikon stili") }
+                    }
                     Group {
                         title: Language.text("Renk ve yazı")
                         Colour { key: "accent"; text: Language.text("Vurgu rengi"); hint: Language.text("Boşsa seçili tema rengi"); choices: ["#0a84ff", "#30d158", "#ff9f0a", "#ff453a", "#bf5af2", "#ff2d92", "#f0efea"] }

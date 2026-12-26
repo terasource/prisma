@@ -68,6 +68,8 @@ Window {
     // is reported relative to the window, so a window that grew along would make the size tremble.
     property bool resizing: false
     readonly property int headroom: resizing ? 22 + Math.round(46 * largestSize / 100) - trayHeight : 22
+    // A frosted bar without its blur would be unreadable over a light window.
+    readonly property real solidity: Look.frosted && !Look.blurred ? Math.max(0.9, Look.get("dockOpacity") / 100) : Look.get("dockOpacity") / 100
     readonly property int smallestSize: 60
     readonly property int largestSize: 130
     readonly property int sideRoom: 22
@@ -556,7 +558,7 @@ Window {
         readonly property color tile: lit ? Look.panes.teal : stain
         radius: Look.corner(dock.px(11))
         color: Look.stained ? Qt.lighter(tile, button.down ? 1.5 : button.hovered ? 1.25 : 1)
-            : button.down ? "#2effffff" : lit ? "#21ffffff" : button.hovered ? "#12ffffff" : "transparent"
+            : Look.neon && lit ? Qt.alpha(dock.accent, 0.2) : button.down ? "#2effffff" : lit ? "#21ffffff" : button.hovered ? "#12ffffff" : "transparent"
         border.color: button.visualFocus ? dock.accent : lit ? "#14ffffff" : "transparent"
         Behavior on color { ColorAnimation { duration: Look.time(140) } }
     }
@@ -697,7 +699,7 @@ Window {
         y: dock.headroom + Math.round(dock.slide * (dock.reservedHeight + 24))
         width: dock.width - 2 * dock.sideRoom
         height: dock.trayHeight
-        radius: Look.outer(dock.px(Look.get("dockRadius")))
+        radius: dock.px(Look.get("dockRadius"))
         // The rim: lit from above, gone at the bottom.
         gradient: Gradient {
             GradientStop { position: 0; color: Qt.alpha(Qt.tint("#4a4a4e", Qt.alpha(dock.glowTone, 0.22 * Math.min(1.4, dock.glow))), tray.cover) }
@@ -712,7 +714,7 @@ Window {
             anchors.margins: 1
             radius: tray.radius - 1
             visible: !Look.cut
-            color: Qt.alpha(Look.ground, Look.get("dockOpacity") / 100)
+            color: Qt.alpha(Look.ground, dock.solidity)
         }
         // Tayf: the spectrum along the top edge. Kesme: both upper corners cut off.
         Rectangle {
@@ -738,7 +740,7 @@ Window {
                 preferredRendererType: Shape.CurveRenderer
                 ShapePath {
                     strokeWidth: -1
-                    fillColor: Qt.alpha(Look.ground, Look.get("dockOpacity") / 100)
+                    fillColor: Qt.alpha(Look.ground, dock.solidity)
                     startX: outline.bite; startY: 0
                     PathLine { x: outline.width - outline.bite; y: 0 }
                     PathLine { x: outline.width; y: outline.bite }
@@ -749,6 +751,25 @@ Window {
                 }
             }
         }
+        // Clear and blurred: the light edge of the glass, or the glowing one of a neon tube.
+        Rectangle {
+            visible: Look.frosted || Look.neon
+            anchors.fill: parent
+            radius: tray.radius
+            color: "transparent"
+            border { width: 1; color: Look.neon ? Qt.alpha(dock.accent, 0.8) : Look.edge("") }
+        }
+        Halo { visible: Look.neon && dock.glow > 0; tone: dock.accent; cornerRadius: tray.radius; strength: 0.7 * dock.glow; spread: 16; layers: 9 }
+        readonly property bool clear: Look.blurred && Look.get("dockOpacity") < 95 && !dock.tucked
+        function askBlur() { desktop.blurWindow?.(dock, Qt.rect(x, y, width, height), radius, clear) }
+        onClearChanged: Qt.callLater(askBlur)
+        onXChanged: Qt.callLater(askBlur)
+        onYChanged: Qt.callLater(askBlur)
+        onWidthChanged: Qt.callLater(askBlur)
+        onHeightChanged: Qt.callLater(askBlur)
+        onRadiusChanged: Qt.callLater(askBlur)
+        Connections { target: dock; function onVisibleChanged() { if (dock.visible) Qt.callLater(tray.askBlur) } }
+        Component.onCompleted: Qt.callLater(askBlur)
         HoverHandler { id: trayHover }
         // The bare ground of the bar offers what could stand on it.
         MouseArea {

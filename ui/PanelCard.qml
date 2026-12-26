@@ -17,12 +17,13 @@ Rectangle {
     radius: Look.corner(16)
     // Grey at rest; an active card takes a little of its own colour.
     readonly property real tinge: lit ? 0.16 : 0
-    readonly property color base: Look.stained ? Look.pane(stain) : Look.black ? "#1c1c1e" : Look.slab
+    readonly property color base: Look.stained ? Look.pane(stain) : Look.slab
     color: Look.stained ? Qt.lighter(base, 1 + 0.3 * light) : Look.lined ? Qt.rgba(1, 1, 1, 0.1 * light)
+        : Look.frosted ? Qt.alpha(Qt.tint("#ffffff", Qt.alpha(accent, tinge * 3)), base.a + 0.09 * light)
         : Qt.rgba(base.r + 0.05 * light + (accent.r - base.r) * tinge, base.g + 0.05 * light + (accent.g - base.g) * tinge,
                   base.b + 0.05 * light + (accent.b - base.b) * tinge, 1)
-    border.width: focused ? 1.5 : 0
-    border.color: accent
+    border.width: focused ? 1.5 : Look.frosted || Look.neon ? 1 : 0
+    border.color: focused ? accent : Look.edge(stain)
     Rectangle {
         visible: Look.lined && !card.focused
         anchors { left: parent.left; right: parent.right; bottom: parent.bottom }

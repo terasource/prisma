@@ -421,13 +421,9 @@ Adadaki termometre sekmesi her sıcaklığı sınırıyla birlikte gösterir: i�
 
 Notların adada kendi sekmesi vardır. Son üç not (önce sabitlenenler) "Bugün" sayfasında da görünür.
 
-## Tasarımlar: Vitray, Tayf, Kesme
+## Temalar
 
-- Ayarlar → Görünüm'ün en üstünden seçilir (`custom.design`: `classic`, `vitray`, `tayf`, `kesme`); kaydedilen temalar tasarımı da taşır.
-- **Vitray:** her sayfa ve kart renkli bir cam parçası. Sayfanın rengi `Look.pageTones`, kartın kendi rengi `PanelCard.stain`.
-- **Tayf:** kutu yerine ince çizgiler, ince büyük rakamlar, yazılı sekmeler (tekerlekle kayar).
-- **Kesme:** düz kenarlar, kesik köşe, kesikte ışık tayfı.
-- Kural: masaüstünde duran yüzeyin köşesi `Look.outer()`, içindekilerin `Look.corner()`/`Look.round()`; Vitray'da bunlar hep 12 ve 6. Bunun yanında ikincil yazı için `Look.quiet`/`soft`/`faint`, büyük rakam için `Look.heavy`. Başlat kartının sıcak renkleri `Look.warm()` üzerinden geçer.
+Sekiz tam tema: `ui/Themes.js`. Neyi değiştirdikleri, kuralları ve kararlar [docs/SOZLESME.md](docs/SOZLESME.md) içinde. Buzlu camın bulanıklığı ada, alt bar ve başlat kartında KWin'den gelir (`desktop.updateSurfaces`, `desktop.blurWindow`).
 
 ## Destek
 

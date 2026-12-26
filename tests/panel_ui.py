@@ -652,11 +652,15 @@ class PanelTest(unittest.TestCase):
         self.assertTrue(self.engine.rootObjects(), "Main.qml must load")
         self.window = self.engine.rootObjects()[0]
         self.window.setProperty("dockSize", 100)
+        self.worn = {name: self.window.property(name) for name in ("custom", "dockIconStyle", "tabIconStyle")}
         self.window.show()
         self.window.requestActivate()
         QTest.qWait(90)
 
     def tearDown(self):
+        # Settings outlive a test; a theme must not.
+        for name in ("custom", "dockIconStyle", "tabIconStyle"):
+            self.window.setProperty(name, self.worn[name])
         self.window.close()
         self.engine.deleteLater()
         QTest.qWait(10)
@@ -2027,21 +2031,47 @@ class PanelTest(unittest.TestCase):
         self.window.setProperty("mode", "appearance")
         QTest.qWait(400)
         before = self.window.property("activeProfile")
-        self.click("themeChoice2")
+        glass = lambda: self.window.property("glassPreferences").toVariant()
+        custom = lambda: json.loads(self.window.property("custom") or "{}")
+        self.window.customize("dockGap", 9)
+        self.window.customize("textSize", 105)
+        icons = self.window.property("dockIconStyle")
+        self.click("theme-neon")
         self.assertEqual(self.window.property("activeProfile"), 2)
-        self.assertEqual(self.window.property("glassPreferences").toVariant()["glowStrength"], 100)
-        self.assertTrue(self.find_item("themeChoice2").property("selected"))
+        self.assertEqual(glass()["glowStrength"], 100)
+        self.assertEqual(self.window.property("dockIconStyle"), "neon", "a theme brings its icons")
+        self.assertEqual(custom(), {"theme": "neon", "textSize": 105}, "what a theme owns is reset, the rest is the user's")
+        self.window.customize("dockGap", 7)
         self.click("themeAdd")
         self.find_item("themeName").setProperty("text", " Benim ")
         self.click("themeSave")
         self.click("themeUndo")
         self.assertEqual(self.window.property("activeProfile"), before)
-        self.assertEqual(self.window.property("glassPreferences").toVariant()["cornerRoundness"], 50)
-        self.assertEqual(self.find_item("themeChoice6").property("text"), "Benim")
-        self.click("themeChoice6")
-        self.assertEqual(self.window.property("activeProfile"), 2)
-        self.click("themeRemove6")
+        self.assertEqual(glass()["cornerRoundness"], 50)
+        self.assertEqual(self.window.property("dockIconStyle"), icons)
+        self.assertEqual(custom(), {"dockGap": 9, "textSize": 105}, "undone in full")
+        self.assertEqual(self.find_item("themeChoice0").property("text"), "Benim")
+        self.click("themeChoice0")
+        self.assertEqual(custom(), {"theme": "neon", "dockGap": 7, "textSize": 105})
+        self.assertTrue(self.find_item("themeChoice0").property("selected"))
+        self.click("theme-neon")
+        self.assertNotIn("dockGap", custom(), "clicking the worn theme takes back the changes")
+        self.click("themeRemove0")
         self.assertEqual(self.window.property("savedThemes"), "[]")
+
+    def test_an_old_theme_becomes_the_whole_theme_once(self):
+        for name, value in {"cornerRoundness": 72, "glassTransparency": 42, "glowStrength": 45}.items():
+            self.window.setGlassPreference(name, value)
+        self.window.setProperty("custom", "{}")
+        self.window.setProperty("themesSettled", False)
+        icons = self.window.property("dockIconStyle")
+        self.window.settleTheme()
+        self.assertEqual(json.loads(self.window.property("custom")).get("theme"), "buzlu")
+        self.assertEqual(self.window.property("dockIconStyle"), icons, "icons chosen by hand stay")
+        self.assertTrue(self.window.property("blurEnabled"), "frosted glass is blurred")
+        self.window.setProperty("custom", "{}")
+        self.window.settleTheme()
+        self.assertEqual(self.window.property("custom"), "{}", "never again")
 
     def test_second_display_shares_settings_and_the_timer(self):
         component = QQmlComponent(self.engine, QUrl.fromLocalFile(
@@ -2686,8 +2716,8 @@ class PanelTest(unittest.TestCase):
     def wear_design(self, design):
         self.window.setProperty("mode", "appearance")
         QTest.qWait(400)
-        self.click("design-" + design)
-        self.assertEqual(json.loads(self.window.property("custom")).get("design"), design)
+        self.click("theme-" + design)
+        self.assertEqual(json.loads(self.window.property("custom")).get("theme"), design)
 
     def capture_design(self, design):
         """Every page in one design, for looking at; and none may complain."""
@@ -2744,8 +2774,8 @@ class PanelTest(unittest.TestCase):
         self.capture_design("vitray")
         self.window.setProperty("mode", "appearance")
         QTest.qWait(400)
-        self.click("design-classic")
-        self.assertNotIn("design", json.loads(self.window.property("custom") or "{}"))
+        self.click("theme-klasik")
+        self.assertNotIn("theme", json.loads(self.window.property("custom") or "{}"))
         self.window.setProperty("mode", "overview")
         QTest.qWait(400)
         self.assertEqual(self.find_item("overviewGreeting").property("color").alpha(), 0)
@@ -2766,6 +2796,28 @@ class PanelTest(unittest.TestCase):
                 word = self.find_item("notchTab-" + page)
                 left = word.mapToItem(row, QPointF(0, 0)).x()
                 self.assertTrue(-1 <= left and left + word.width() <= row.width() + 1, page + " is in view")
+
+    def test_frosted_glass_lets_through_everywhere(self):
+        self.wear_design("buzlu")
+        self.window.setProperty("mode", "overview")
+        QTest.qWait(400)
+        card = self.find_item("overviewMedia")
+        self.assertLess(card.property("color").alpha(), 128, "cards are clear too")
+        self.capture_design("buzlu")
+        self.window.setGlassPreference("blurBehind", 0)
+        self.assertFalse(self.window.property("blurEnabled"))
+
+    def test_neon_can_be_worn_on_every_page(self):
+        self.wear_design("neon")
+        self.capture_design("neon")
+
+    def test_evening_can_be_worn_on_every_page(self):
+        self.wear_design("aksam")
+        self.capture_design("aksam")
+
+    def test_plain_can_be_worn_on_every_page(self):
+        self.wear_design("sade")
+        self.capture_design("sade")
 
     def test_kesme_can_be_worn_on_every_page(self):
         self.wear_design("kesme")

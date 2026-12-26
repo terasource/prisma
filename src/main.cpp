@@ -858,6 +858,19 @@ public:
         return true;
     }
 
+    // For windows beside the panel's own: the bar and the start card.
+    Q_INVOKABLE void blurWindow(QObject *object, const QRectF &rectangle, qreal radius, bool wanted)
+    {
+        auto *window = qobject_cast<QWindow *>(object);
+        if (!m_native || !window || !window->isVisible())
+            return;
+        QPainterPath path;
+        path.addRoundedRect(rectangle.intersected(QRectF(0, 0, window->width(), window->height())), radius, radius);
+        const QRegion region(path.toFillPolygon(QTransform::fromScale(m_scale, m_scale)).toPolygon());
+        const bool enough = rectangle.width() >= 16 && rectangle.height() >= 16;
+        KWindowEffects::enableBlurBehind(window, wanted && enough, region);
+    }
+
     Q_INVOKABLE void updateSurfaces(const QVariantList &surfaces)
     {
         if (!m_native || !m_window) {
