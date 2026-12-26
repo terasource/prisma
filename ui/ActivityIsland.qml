@@ -119,6 +119,11 @@ PanelWidgetSurface {
             panel.toggle("limits", true)
             return
         }
+        if (panel.flashed?.target === "system") {
+            panel.flashed = null
+            panel.toggle("system", true)
+            return
+        }
         if (panel.flashed?.target === "metrics") {
             panel.flashed = null
             panel.showMetrics("resources")

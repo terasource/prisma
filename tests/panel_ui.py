@@ -1,5 +1,6 @@
 """Exercise the panel's controls through the same pointer and key events users send."""
 
+import json
 import os
 from pathlib import Path
 import unittest
@@ -1502,6 +1503,59 @@ class PanelTest(unittest.TestCase):
         QTest.qWait(400)
         self.assertFalse(battery.opened)
 
+    def test_system_page_shows_every_part_of_the_machine(self):
+        class SensorsBoundary(QObject):
+            changed = Signal()
+            watchers = 0
+            machine = {
+                "cpu": {"name": "Ryzen", "load": 41.0, "temp": 75.0, "topMhz": 5263.0, "threads": 900, "uptime": 7200.0, "average": [1.5, 1.0, 0.5],
+                        "temps": [{"name": "Tctl", "value": 75.0}], "cores": [{"load": 10.0 * i, "mhz": 3000.0} for i in range(8)]},
+                "gpus": [{"name": "GeForce RTX 4070 Laptop GPU", "asleep": True},
+                         {"name": "AMD Radeon 780M", "temp": 69.0, "load": 12.0, "watts": 25.0, "temps": [{"name": "edge", "value": 69.0}]}],
+                "memory": {"used": 18e9, "total": 40e9, "available": 22e9, "cached": 9e9, "swapTotal": 0.0,
+                           "sticks": [{"size": 34359738368.0, "type": "DDR5", "speed": 4800, "temp": 81.0, "limit": 85.0}]},
+                "disks": [{"id": "nvme0n1", "model": "Hızlı disk", "size": 1e12, "temp": 55.0, "limit": 89.0, "volumes": [],
+                           "temps": [{"name": "Composite", "value": 55.0, "limit": 89.0}], "health": {"worn": 14.0, "hours": 13046.0}}],
+                "fans": [{"name": "cpu_fan", "rpm": 3400.0}], "others": [],
+            }
+            readings = Property("QVariantMap", lambda self: self.machine, notify=changed)
+
+            @Slot(bool)
+            def watch(self, wanted):
+                self.watchers += 1 if wanted else -1
+        sensors = SensorsBoundary()
+        if path := os.environ.get("PRIZMA_REAL_READINGS"):
+            sensors.machine = json.loads(Path(path).read_text())
+        real = "PRIZMA_REAL_READINGS" in os.environ
+        self.engine.rootContext().setContextProperty("prizmaSensors", sensors)
+        self.window.setProperty("mode", "overview")
+        QTest.qWait(300)
+        self.click("notchTab-system")
+        QTest.qWait(400)
+        self.assertEqual(self.window.property("mode"), "system")
+        self.assertEqual(sensors.watchers, 1, "read only while the page is open")
+        for _ in range(4):
+            sensors.changed.emit()
+        QTest.qWait(80)
+        for part in ("cpu", "gpu", "ram", "disk", "more"):
+            self.click("systemPart-" + part)
+            QTest.qWait(120)
+            self.capture("system-" + part)
+            if real:
+                continue
+            if part == "gpu":
+                self.assertEqual(self.find_item("systemGpu0").property("side"), "Uyuyor")
+                self.assertEqual(self.find_item("systemGpu1").property("side"), "12%")
+            elif part == "ram":
+                self.assertEqual(self.find_item("systemStick0").property("tone").name(), "#ff453a", "four degrees below its limit")
+            elif part == "disk":
+                self.assertEqual(self.find_item("systemWear0").property("value"), "86%")
+        self.click("systemHeat0")
+        self.assertTrue(self.find_item("systemCore0").isVisible(), "a temperature leads to its part")
+        self.window.setProperty("mode", "")
+        QTest.qWait(700)
+        self.assertEqual(sensors.watchers, 0)
+
     def test_notes_are_written_edited_and_taken_from_the_search(self):
         class NotesBoundary(QObject):
             changed = Signal()
@@ -1542,6 +1596,12 @@ class PanelTest(unittest.TestCase):
         QTest.keyClick(self.window, Qt.Key_Return)
         QTest.qWait(80)
         self.assertEqual([row["text"].lower() for row in notes.rows], ["sut"])
+        self.click("notchTab-overview")
+        QTest.qWait(400)
+        self.assertEqual(self.find_item("overviewNote0").property("text").lower(), "sut", "today's page shows the latest notes")
+        self.capture("overview-notes")
+        self.click("notchTab-notes")
+        QTest.qWait(400)
         self.click("note0")
         self.assertEqual(self.find_item("noteDraft").property("text").lower(), "sut")
         self.find_item("noteDraft").setProperty("text", "süt ve ekmek")
@@ -2009,7 +2069,7 @@ class PanelTest(unittest.TestCase):
     def test_band_of_tabs_switches_pages_and_folds_them(self):
         island = self.find_item("activityIsland")
         idle_height = island.height()
-        for page in ("sites", "sessions", "clipboard", "overview", "controls", "record", "phone", "call", "appearance"):
+        for page in ("sites", "sessions", "clipboard", "overview", "notes", "controls", "system", "record", "phone", "call", "appearance"):
             self.window.setProperty("mode", "activity")
             QTest.qWait(300)
             self.click("notchTab-" + page)

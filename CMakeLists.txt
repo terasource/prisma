@@ -34,6 +34,7 @@ qt_add_executable(prizma-preview
     src/workspace_content.cpp src/workspace_content.h
     src/wallpaper_palette.cpp src/wallpaper_palette.h
     src/system_readings.cpp src/system_readings.h
+    src/sensors.cpp src/sensors.h
     src/token_counts.cpp src/token_counts.h
     src/token_usage.cpp src/token_usage.h
     src/prompt_activity.cpp src/prompt_activity.h
@@ -127,7 +128,7 @@ qt_add_resources(prizma-preview panel
         ui/LauncherPane.qml ui/ActivityPane.qml ui/FocusPane.qml ui/CoverBackdrop.qml ui/LevelColumn.qml ui/SegmentRow.qml ui/DashedBox.qml ui/WidgetGrid.qml ui/CallPane.qml ui/PhonePane.qml ui/EmojiPane.qml ui/QrPane.qml ui/DiskPane.qml ui/AppRemovalPane.qml ui/LimitsPane.qml ui/SnapOverlay.qml ui/RegionPicker.qml ui/UpdatesPane.qml ui/GamePane.qml ui/LyricsView.qml ui/ShotCard.qml ui/ShotEditor.qml ui/ProjectPane.qml ui/Tones.js ui/Packs.js ui/QuickCard.qml ui/Glyph.qml ui/CoverStandIn.qml ui/WeatherArt.qml ui/IconsPane.qml ui/TranslatePane.qml ui/TourPane.qml ui/ActivityIsland.qml ui/ControlsPane.qml ui/CalendarPane.qml ui/AppearancePane.qml
         ui/ProfilesPane.qml ui/WindowsPane.qml ui/SessionsPane.qml ui/WidgetArrangementPane.qml
         ui/NotchNavigation.qml ui/NotchOverviewPane.qml ui/NotchToolsPane.qml ui/WallpapersPane.qml
-        ui/SymbolIcon.qml ui/MetricReading.qml ui/MetricsPane.qml ui/TokensPane.qml
+        ui/SymbolIcon.qml ui/MetricReading.qml ui/MetricsPane.qml ui/SystemPane.qml ui/TokensPane.qml
 )
 qt_add_resources(prizma-preview kwin_layout
     PREFIX "/kwin"
@@ -222,7 +223,7 @@ if(BUILD_TESTING)
         src/clip_images.cpp src/battery_info.cpp src/screen_tools.cpp src/notes.cpp src/screen_recorder.cpp src/recent_folder.cpp
         src/project_tools.cpp src/translator.cpp src/window_switcher.cpp src/icon_packs.cpp src/tray_items.cpp src/quick_actions.cpp
         src/lyrics.cpp src/emoji_book.cpp src/system_updates.cpp src/live_wallpaper.cpp src/shot_editor.cpp src/snap_zones.cpp src/gif_recorder.cpp
-        src/dictation.cpp src/disk_space.cpp src/app_removal.cpp src/app_match.cpp src/window_icons.cpp src/time_limits.cpp)
+        src/dictation.cpp src/disk_space.cpp src/app_removal.cpp src/app_match.cpp src/window_icons.cpp src/time_limits.cpp src/sensors.cpp)
     qt_add_resources(live-sources-test test_addons PREFIX "/integration" BASE "integration"
         FILES integration/godot/plugin.cfg integration/godot/plugin.gd
             integration/switcher/metadata.json integration/switcher/contents/ui/main.qml)

@@ -341,6 +341,16 @@ Canvas {
                 line(18, pin, 20.5, pin)
             }
             break
+        case "heat":
+            ctx.beginPath()
+            ctx.arc(12, 16.5, 4, -Math.PI * 0.27, Math.PI * 1.27)
+            ctx.lineTo(9.2, 6.2)
+            ctx.arc(12, 6.2, 2.8, Math.PI, 0)
+            ctx.closePath()
+            ctx.stroke()
+            line(12, 9.5, 12, 16.5)
+            circle(12, 16.5, 1)
+            break
         case "memory":
             box(3.5, 7, 17, 10, 2)
             line(7, 11, 7, 14)

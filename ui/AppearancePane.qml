@@ -641,7 +641,7 @@ ColumnLayout {
                     }
                     Group {
                         title: Language.text("Saat ve sakin hal")
-                        Pick { key: "idle"; text: Language.text("Boştayken görünen"); room: 200; options: [{ value: "clock", name: "pick-idle-clock", label: Language.text("Saat") }, { value: "date", name: "pick-idle-date", label: Language.text("Tarih") }, { value: "weather", name: "pick-idle-weather", label: Language.text("Hava") }] }
+                        Pick { key: "idle"; text: Language.text("Boştayken görünen"); room: 236; options: [{ value: "clock", name: "pick-idle-clock", label: Language.text("Saat") }, { value: "date", name: "pick-idle-date", label: Language.text("Tarih") }, { value: "weather", name: "pick-idle-weather", label: Language.text("Hava") }, { value: "heat", name: "pick-idle-heat", label: Language.text("Isı") }] }
                         Option { key: "clock12"; text: Language.text("12 saatlik gösterim") }
                         Option { key: "clockSeconds"; text: Language.text("Saniyeler") }
                     }

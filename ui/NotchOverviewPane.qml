@@ -281,6 +281,42 @@ ColumnLayout {
         symbol: "calendar"
         onClicked: if (event.link) page.panel.joinEvent(event.id); else page.panel.toggle("calendar", true)
     }
+    // Pinned notes first, as on their own page; a click goes there.
+    PanelCard {
+        id: noteCard
+        objectName: "overviewNotes"
+        readonly property var latest: page.isPresentation ? [] : Array.from(page.panel.notes?.entries ?? []).slice(0, 3)
+        visible: latest.length > 0
+        Layout.fillWidth: true
+        Layout.preferredHeight: noteLines.implicitHeight + 22
+        hovered: openNotesPage.containsMouse
+        MouseArea { id: openNotesPage; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; Accessible.role: Accessible.Button; Accessible.name: Language.text("Notlar"); onClicked: page.panel.toggle("notes", true) }
+        Column {
+            id: noteLines
+            anchors { left: parent.left; right: parent.right; verticalCenter: parent.verticalCenter; leftMargin: 12; rightMargin: 12 }
+            spacing: 6
+            Repeater {
+                model: noteCard.latest
+                Row {
+                    id: noteLine
+                    required property var modelData
+                    required property int index
+                    width: noteLines.width
+                    spacing: 9
+                    SymbolIcon { width: 14; height: 14; anchors.verticalCenter: parent.verticalCenter; name: noteLine.modelData.pinned ? "pin" : "note"; ink: "#ffcc00" }
+                    Text {
+                        objectName: "overviewNote" + noteLine.index
+                        width: parent.width - 23
+                        text: String(noteLine.modelData.text).split("\n").map(line => line.trim()).filter(Boolean).join(" · ")
+                        textFormat: Text.PlainText
+                        elide: Text.ElideRight
+                        color: page.panel.ink
+                        font { family: page.panel.typeface; pixelSize: Look.type(12); weight: Font.Medium }
+                    }
+                }
+            }
+        }
+    }
     ColumnLayout {
         Layout.fillWidth: true
         visible: page.attention.length > 0 && !page.isPresentation

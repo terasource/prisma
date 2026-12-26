@@ -53,6 +53,7 @@
 #include "day_log.h"
 #include "battery_info.h"
 #include "notes.h"
+#include "sensors.h"
 #include "screen_tools.h"
 #include "screen_recorder.h"
 #include "recent_folder.h"
@@ -1353,6 +1354,7 @@ int main(int argc, char *argv[])
     FileSearch files(rendering ? QString() : QDir::homePath());
     ExchangeRates rates(desktopSession && !liveProbe);
     GameMode game(desktopSession && !liveProbe);
+    Sensors sensors(true);
     BatteryInfo battery(desktopSession && !liveProbe);
     ScreenTools screenTools(desktopSession && !liveProbe);
     ScreenRecorder recorder(desktopSession && !liveProbe);
@@ -1410,6 +1412,7 @@ int main(int argc, char *argv[])
     engine.rootContext()->setContextProperty("prizmaBattery", &battery);
     engine.rootContext()->setContextProperty("prizmaScreenTools", &screenTools);
     engine.rootContext()->setContextProperty("prizmaNotes", &notes);
+    engine.rootContext()->setContextProperty("prizmaSensors", &sensors);
     engine.rootContext()->setContextProperty("prizmaRecorder", &recorder);
     engine.rootContext()->setContextProperty("prizmaDownloads", &downloads);
     engine.rootContext()->setContextProperty("prizmaBackup", desktopSession && !liveProbe ? &backup : nullptr);

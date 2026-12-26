@@ -412,3 +412,11 @@ Temiz derlemede 11 CTest, 28 JavaScript, 43 Qt arayüz ve 6 Python testi (88 top
 - `AppMatch::better`: kendini taşıyıcısının adıyla tanıtan pencere (TwinDesk, Electron) başlığındaki addan, olmazsa `/proc/<pid>/cmdline` komutundan gerçek uygulamasına bağlanır. Başlıkta taşıyıcının kendi adı varsa dokunulmaz.
 - `looseIcon`: geçerli temada olmayan ikon `pixmaps` ve kurulu öteki temalarda aranır.
 - `WindowIcons`: hiçbir yerde ikon dosyası yoksa pencerenin kendi ikonu KWin'den bir kez alınır ve `window-icons/` içinde saklanır. KWin'in yer tutucu ikonları saklanmaz.
+
+## Sistem ve sıcaklıklar
+
+Adadaki termometre sekmesi her sıcaklığı sınırıyla birlikte gösterir: işlemci, ekran kartları, SSD'ler, RAM modülleri. Altında ayrıntılar vardır: çekirdek başına yük ve hız, ekran belleği, güç, disk doluluğu, okuma/yazma hızı, SSD'nin kalan ömrü, fanlar. Yalnızca sayfa açıkken okunur, parola istemez ve uyuyan NVIDIA kartını uyandırmaz. Makinenin bildirmediği değer gösterilmez.
+
+## Notlar adada
+
+Notların adada kendi sekmesi vardır. Son üç not (önce sabitlenenler) "Bugün" sayfasında da görünür.

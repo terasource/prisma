@@ -199,7 +199,9 @@ Window {
                 {mode: "tools", name: Language.text("Dosya rafı"), glyph: "folder"},
                 {mode: "clipboard", name: Language.text("Pano geçmişi"), glyph: "clipboard"},
                 {mode: "overview", name: Language.text("Bugün"), glyph: "grid"},
+                {mode: "notes", name: Language.text("Notlar"), glyph: "note"},
                 {mode: "controls", name: Language.text("Hızlı ayarlar"), glyph: "sliders"},
+                {mode: "system", name: Language.text("Sistem"), glyph: "heat"},
                 {mode: "record", name: Language.text("Yakalama ve kısayollar"), glyph: "dots"},
                 {mode: "phone", name: Language.text("Telefon"), glyph: "phone"},
                 {mode: "call", name: Language.text("Görüşme"), glyph: "headphones"}
@@ -509,7 +511,8 @@ Window {
     // The quiet island: the time, with the date or the weather if that is wanted.
     readonly property string quietText: {
         const extra = Look.get("idle") === "date" ? Language.locale().toString(clock, "d MMM ddd")
-            : Look.get("idle") === "weather" && overview?.weather?.temperature !== undefined ? Math.round(overview.weather.temperature) + "°" : ""
+            : Look.get("idle") === "weather" && overview?.weather?.temperature !== undefined ? Math.round(overview.weather.temperature) + "°"
+            : Look.get("idle") === "heat" && metrics.cpuTemp >= 0 ? Math.round(metrics.cpuTemp) + "°" : ""
         return timeText() + (extra ? " · " + extra : "")
     }
     readonly property string recordSetup: [Look.get("recordFps"), Look.get("recordQuality"), Look.get("recordFolder")].join("|")
@@ -773,6 +776,7 @@ Window {
         }
     }
 
+    readonly property var sensors: typeof prizmaSensors === "undefined" ? null : prizmaSensors
     readonly property var notes: typeof prizmaNotes === "undefined" ? null : prizmaNotes
     readonly property var screenTools: typeof prizmaScreenTools === "undefined" ? null : prizmaScreenTools
     readonly property var updates: typeof prizmaUpdates === "undefined" ? null : prizmaUpdates
@@ -963,7 +967,7 @@ Window {
             })
         }
         trouble("heat", m.cpuTemp >= 96, m.cpuTemp < 86, 30000, now, () =>
-            flash("cpu", Language.text("İşlemci çok sıcak · %1°").arg(Math.round(m.cpuTemp)), -1, "#ffad9d", 9000, { target: "metrics" }))
+            flash("cpu", Language.text("İşlemci çok sıcak · %1°").arg(Math.round(m.cpuTemp)), -1, "#ffad9d", 9000, { target: "system" }))
     }
 
     readonly property var backup: typeof prizmaBackup === "undefined" ? null : prizmaBackup
@@ -1229,7 +1233,7 @@ Window {
         calendar: [360, 350], appearance: [568, 452], rules: [385, 274], profiles: [374, 314],
         sessions: [436, 330], widgets: [384, 283],
         sites: [436, 250], chat: [422, 395], studio: [440, 405], overview: [436, 430], day: [388, 440], mixer: [388, 420], battery: [388, 392], notes: [400, 440], record: [436, 206 + 46 * Math.ceil(deckShown.length / 3)], downloads: [420, 452], tools: [436, 360], wallpapers: [470, 500],
-        metrics: [392, 430], project: [436, 440], icons: [450, 510], translate: [436, 330], tour: [436, 330],
+        metrics: [392, 430], system: [492, 540], project: [436, 440], icons: [450, 510], translate: [436, 330], tour: [436, 330],
         // The list keeps room for at least four rows whatever stands above it.
         tokens: [400, 118 + (promptActivity ? 58 : 0)
             + (limits.length ? 40 + limits.filter(row => row.windows.length).length * 31 + (limits.some(row => row.unavailable) ? 20 : 0) : 0)
@@ -1718,6 +1722,7 @@ Window {
                 case "rules": return workspaceRulesPane
                 case "profiles": return profilesPane
                 case "metrics": return metricsPane
+                case "system": return systemPane
                 case "tokens": return tokensPane
                 case "sessions": return sessionsPane
                 case "studio": return studioPane
@@ -1766,6 +1771,7 @@ Window {
         Component { id: workspaceRulesPane; WorkspaceRulesPane { panel: shell } }
         Component { id: profilesPane; ProfilesPane { panel: shell } }
         Component { id: metricsPane; MetricsPane { panel: shell } }
+        Component { id: systemPane; SystemPane { panel: shell } }
         Component { id: tokensPane; TokensPane { panel: shell } }
         Component { id: sessionsPane; SessionsPane { panel: shell } }
         Component { id: studioPane; DeviceStudioPane { panel: shell } }

@@ -1,4 +1,5 @@
 #include "notes.h"
+#include "sensors.h"
 #include "project_tools.h"
 #include "translator.h"
 #include "lyrics.h"
@@ -624,6 +625,56 @@ int main(int argc, char *argv[])
         game.hold(false);
         for (int i = 0; i < 60 && game.active(); ++i) { QCoreApplication::processEvents(); QThread::msleep(25); }
         check(!game.active(), "and ends when it really has");
+    }
+    {
+        QTemporaryDir machine;
+        const auto root = machine.path();
+        const auto put = [&root](const QString &path, const QByteArray &data) {
+            QDir().mkpath(QFileInfo(root + path).path());
+            write(root + path, data);
+        };
+        put("/proc/cpuinfo", "processor\t: 0\nmodel name\t: AMD Ryzen 9 w/ Radeon 780M Graphics\n");
+        put("/proc/stat", "cpu 100 0 0 100 0 0 0 0\ncpu0 50 0 0 50 0 0 0 0\ncpu1 50 0 0 50 0 0 0 0\nintr 1\n");
+        put("/proc/loadavg", "1.50 1.00 0.50 2/900 77\n");
+        put("/sys/devices/system/cpu/cpu1/cpufreq/scaling_cur_freq", "4690867\n");
+        Sensors::Memory memory;
+        check(!Sensors::processor(root, memory, 0).contains("load"), "one look gives no load");
+        put("/proc/stat", "cpu 175 0 0 125 0 0 0 0\ncpu0 100 0 0 50 0 0 0 0\ncpu1 75 0 0 75 0 0 0 0\nintr 1\n");
+        const auto cpu = Sensors::processor(root, memory, 0);
+        const auto cores = cpu.value("cores").toList();
+        check(cpu.value("load").toInt() == 75 && cores.size() == 2 && cores[0].toMap().value("load").toInt() == 100
+                  && cores[1].toMap().value("load").toInt() == 50 && qRound(cores[1].toMap().value("mhz").toDouble()) == 4691
+                  && cpu.value("threads") == 900, "every core has its own load and clock");
+        const QString chip = "/sys/class/hwmon/hwmon3/";
+        put(chip + "name", "nvme\n");
+        put(chip + "temp1_input", "54850\n"); put(chip + "temp1_label", "Composite\n"); put(chip + "temp1_crit", "88850\n");
+        put(chip + "temp2_input", "51000\n"); put(chip + "temp2_max", "65261850\n");
+        put(chip + "temp3_input", "0\n");
+        put(chip + "fan1_input", "0\n"); put(chip + "fan1_label", "cpu_fan\n");
+        const auto found = Sensors::chips(root).value(0).toMap();
+        const auto temps = found.value("temps").toList();
+        check(temps.size() == 2 && temps[0].toMap().value("limit").toDouble() == 88.85 && !temps[1].toMap().contains("limit"),
+              "a missing sensor and a senseless limit are left out");
+        check(found.value("fans").toList().value(0).toMap().value("rpm") == 0, "a standing fan is still a fan");
+        put("/sys/class/drm/card2/device/vendor", "0x1002\n"); put("/sys/class/drm/card2/device/gpu_busy_percent", "12\n");
+        put("/sys/class/drm/card2/device/hwmon/hwmon5/temp1_input", "69000\n"); put("/sys/class/drm/card2/device/hwmon/hwmon5/temp1_label", "edge\n");
+        put("/sys/class/drm/card2-DP-1/status", "connected\n"); put("/sys/class/drm/card1/device/vendor", "0x10de\n");
+        const auto cards = Sensors::cards(root, memory.cpuName);
+        check(cards.size() == 1 && cards[0].toMap().value("name") == "AMD Radeon 780M" && cards[0].toMap().value("temp") == 69
+                  && cards[0].toMap().value("load") == 12, "the card inside the processor");
+        const auto card = Sensors::nvidia("NVIDIA GeForce RTX 4070 Laptop GPU, P8, 64.84, N/A, 22, 6, 163, 8188, 8.00, [N/A], 210, 3105, 405, [N/A]");
+        check(card.value("temp").toDouble() == 64.84 && !card.contains("fan") && !card.contains("wattsLimit") && !card.contains("memoryTemp")
+                  && card.value("temps").toList().value(0).toMap().value("limit") == 87, "what the card does not tell is not made up");
+        check(Sensors::nvidia("No devices were found").isEmpty(), "no card, no readings");
+        put("/sys/block/nvme0n1/size", "2000000\n"); put("/sys/block/nvme0n1/stat", "1 0 1000 0 1 0 2000 0 0 100 0\n"); put("/sys/block/zram0/size", "99\n");
+        memory.at = 1000;
+        check(Sensors::disks(root, memory, 1000).size() == 1, "compressed memory is no disk");
+        put("/sys/block/nvme0n1/stat", "1 0 3000 0 1 0 2000 0 0 600 0\n");
+        const auto disk = Sensors::disks(root, memory, 2000).value(0).toMap();
+        check(disk.value("read") == 1024000 && disk.value("write") == 0 && disk.value("busy") == 50, "how fast a disk is read");
+        const auto sticks = Sensors::modules("MEMORY_DEVICE_0_SIZE=34359738368\nMEMORY_DEVICE_0_MANUFACTURER=Unknown\nMEMORY_DEVICE_0_PART_NUMBER=CT32\nMEMORY_DEVICE_1_SIZE=0\n");
+        check(sticks.size() == 1 && sticks[0].toMap().value("model") == "CT32", "empty slots hold no module");
+        check(Sensors::wear({{"percent_used", QVariant::fromValue(uchar(14))}}).value("worn") == 14, "wear comes as a byte");
     }
     return failures;
 }

@@ -8,6 +8,8 @@ Item {
     id: nav
     required property var panel
     readonly property bool tight: width < 420
+    // The icons share the band: the busy dot and the rounded ends stay free on both sides.
+    readonly property real room: Math.min(30, (width - 58 - 11 - row.spacing * panel.shownTabs.length) / Math.max(1, panel.shownTabs.length - 1))
     // The empty part of the band is the island's handle, as its header is while it is closed.
     MouseArea { anchors.fill: parent; onClicked: nav.panel.mode = "" }
     Rectangle {
@@ -31,7 +33,7 @@ Item {
                 required property var modelData
                 readonly property bool divider: modelData.mode === ""
                 readonly property bool current: !divider && nav.panel.mode === modelData.mode
-                width: divider ? 11 : nav.tight ? 26 : 30
+                width: divider ? 11 : nav.room
                 height: 30
                 Rectangle { anchors.centerIn: parent; visible: tab.divider; width: 1; height: 12; color: Look.pressed }
                 PanelButton {

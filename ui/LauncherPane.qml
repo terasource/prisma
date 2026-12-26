@@ -217,6 +217,8 @@ ColumnLayout {
             actions.push({ action: "panel", mode: "translate", name: Language.text("Çeviri"), detail: "Meta+Shift+D", icon: "text" })
         if (["tur", "tanitim", "kisayollar", "yardim", "tour", "help", "shortcuts"].includes(queryText))
             actions.push({ action: "panel", mode: "tour", name: Language.text("Tanıtım ve kısayollar"), icon: "spark" })
+        if (["sistem", "sicaklik", "isi", "fan", "ssd", "islemci", "ekran karti", "gpu", "cpu", "ram", "system", "temperature"].includes(queryText))
+            actions.push({ action: "panel", mode: "system", name: Language.text("Sistem ve sıcaklıklar"), icon: "heat" })
         if (["not", "notlar", "notes"].includes(queryText))
             actions.push({ action: "panel", mode: "notes", name: Language.text("Notlar"), icon: "note" })
         const noted = /^\s*(?:not|note)\s+(\S[\s\S]*)$/i.exec(input)?.[1]

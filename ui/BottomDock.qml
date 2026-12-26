@@ -1168,7 +1168,7 @@ Window {
             readonly property int cpu: dock.island.metrics?.cpuTemp ?? -1
             readonly property int gpu: dock.island.metrics?.gpuTemp ?? -1
             tip: [cpu >= 0 ? Language.text("İşlemci") + " " + cpu + "°" : "", gpu >= 0 ? Language.text("Ekran kartı") + " " + gpu + "°" : ""].filter(Boolean).join(" · ")
-            onClicked: dock.island.showMetrics("dock")
+            onClicked: dock.island.toggle("system", true)
             contentItem: Row {
                 spacing: dock.px(8)
                 Repeater {
@@ -1189,7 +1189,7 @@ Window {
             part: "load"
             visible: dock.showsExtra("load")
             tip: Language.text("İşlemci") + " " + (dock.island.metrics?.cpu ?? 0) + "%"
-            onClicked: dock.island.showMetrics("dock")
+            onClicked: dock.island.toggle("system", true)
             contentItem: Row {
                 spacing: dock.px(5)
                 Item { anchors.verticalCenter: parent.verticalCenter; width: dock.px(18); height: width; ReadingIcon { anchors.centerIn: parent; spot: "load"; name: "cpu" } }
