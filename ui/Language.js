@@ -1279,6 +1279,9 @@ const english = {
     "Sekmelerin ikon stili; alt barınki sende kalır": "Icon style of the tabs; the bar keeps yours",
     "Şarkı kartları arasında bekleme": "Rest between song cards",
     "Yeni şarkı bu süre dolmadan kart açmaz": "A new song opens no card before this is over",
+    "En çok ısıtan uygulamalar": "Apps that heat the most",
+    "İşlemciyi ve ekran kartını en çok yoranlar": "Hardest on the processor and graphics",
+    "RAM çok sıcak · %1° (sınır %2°)": "RAM is very hot · %1° (limit %2°)",
     "Dil": "Language"
 }
 

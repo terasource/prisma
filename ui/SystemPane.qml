@@ -18,13 +18,14 @@ ColumnLayout {
     readonly property var disks: Array.from(r.disks ?? [])
     readonly property var fans: Array.from(r.fans ?? [])
     readonly property var others: Array.from(r.others ?? [])
-    property string part: "cpu"
+    property string part: panel.systemPart || "cpu"
+    readonly property var heaviest: Array.from(r.heaviest ?? [])
     // The last two minutes of every temperature, by its key.
     property var past: ({})
     spacing: 9
 
     Component.onCompleted: source?.watch(true)
-    Component.onDestruction: source?.watch(false)
+    Component.onDestruction: { source?.watch(false); panel.systemPart = "" }
 
     function bytes(value) { return Language.locale().formattedDataSize(Math.max(0, value ?? 0), 1) }
     function speed(value) { return Language.text("%1/sn").arg(bytes(value)) }
@@ -92,6 +93,32 @@ ColumnLayout {
         Layout.fillWidth: true
         implicitHeight: column.implicitHeight + 24
         ColumnLayout { id: column; anchors { left: parent.left; right: parent.right; top: parent.top; margins: 12 } spacing: 7 }
+    }
+    // Heat has no owner that could be read, so this says what it is: who works the two hot chips hardest.
+    component Heaters: Box {
+        visible: pane.heaviest.length > 0
+        Heading { title: Language.text("En çok ısıtan uygulamalar") }
+        RowLayout {
+            Layout.fillWidth: true
+            Quiet { Layout.fillWidth: true; Layout.minimumWidth: 0; text: Language.text("İşlemciyi ve ekran kartını en çok yoranlar") }
+            Quiet { Layout.preferredWidth: 58; horizontalAlignment: Text.AlignRight; text: Language.text("İşlemci") }
+            Quiet { Layout.preferredWidth: 58; horizontalAlignment: Text.AlignRight; text: Language.text("Grafik") }
+        }
+        Repeater {
+            model: pane.heaviest.length
+            RowLayout {
+                id: heater
+                required property int index
+                readonly property var app: pane.heaviest[index] ?? ({ name: "", cpu: 0, gpu: 0 })
+                objectName: "systemHeater" + index
+                Layout.fillWidth: true
+                spacing: 9
+                AppBadge { Layout.preferredWidth: 20; Layout.preferredHeight: 20; app: heater.app.name; symbol: "windows"; tone: Look.quiet }
+                Words { Layout.fillWidth: true; Layout.minimumWidth: 0; text: desktop.windowApp?.("", heater.app.name)?.name || heater.app.name; elide: Text.ElideMiddle }
+                Words { Layout.preferredWidth: 58; horizontalAlignment: Text.AlignRight; text: "%" + Language.locale().toString(heater.app.cpu, "f", 1) }
+                Words { Layout.preferredWidth: 58; horizontalAlignment: Text.AlignRight; text: heater.app.gpu >= 0.05 ? "%" + Language.locale().toString(heater.app.gpu, "f", 1) : "–"; color: heater.app.gpu >= 0.05 ? "#f5f5f7" : Look.faint }
+            }
+        }
     }
     component Curve: Canvas {
         id: curve
@@ -196,6 +223,7 @@ ColumnLayout {
                 Fact { name: Language.text("İş parçacığı"); value: pane.cpu.threads > 0 ? pane.count(pane.cpu.threads) : "" }
                 Fact { name: Language.text("Açık kalma süresi"); value: pane.cpu.uptime > 0 ? pane.panel.durationText(pane.cpu.uptime) : "" }
             }
+            Heaters {}
             Box {
                 Heading { title: Language.text("Çekirdekler") }
                 GridLayout {
@@ -229,6 +257,7 @@ ColumnLayout {
         ColumnLayout {
             spacing: 8
             Words { visible: pane.gpus.length === 0; text: Language.text("Ekran kartı bilgisi alınamıyor."); color: Look.quiet }
+            Heaters {}
             Repeater {
                 model: pane.gpus.length
                 Box {
@@ -271,6 +300,7 @@ ColumnLayout {
                 Fact { name: Language.text("Önbellek"); value: pane.bytes(pane.ram.cached) }
                 Fact { name: Language.text("Takas"); value: pane.ram.swapTotal > 0 ? pane.bytes(pane.ram.swapUsed) + " / " + pane.bytes(pane.ram.swapTotal) : "" }
             }
+            Heaters {}
             Repeater {
                 model: (pane.ram.sticks ?? []).length
                 Box {

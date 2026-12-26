@@ -34,7 +34,7 @@ qt_add_executable(prizma-preview
     src/workspace_content.cpp src/workspace_content.h
     src/wallpaper_palette.cpp src/wallpaper_palette.h
     src/system_readings.cpp src/system_readings.h
-    src/sensors.cpp src/sensors.h
+    src/sensors.cpp src/sensors.h src/process_app.h
     src/token_counts.cpp src/token_counts.h
     src/token_usage.cpp src/token_usage.h
     src/prompt_activity.cpp src/prompt_activity.h

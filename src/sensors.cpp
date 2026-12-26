@@ -1,4 +1,5 @@
 #include "sensors.h"
+#include "process_app.h"
 
 #include <QDBusConnection>
 #include <QDBusMessage>
@@ -15,6 +16,8 @@
 #include <QStorageInfo>
 #include <QtConcurrentRun>
 #include <algorithm>
+#include <thread>
+#include <unistd.h>
 
 namespace {
 QString text(const QString &path)
@@ -193,6 +196,83 @@ QVariantList Sensors::cards(const QString &root, const QString &cpuName)
         found.append(card);
     }
     return found;
+}
+
+// "nvidia-smi pmon": card, process, type, share of the card. A dash where nothing was measured.
+QHash<QString, double> Sensors::nvidiaShares(const QString &lines)
+{
+    QHash<QString, double> shares;
+    for (const auto &line : lines.split(u'\n')) {
+        const auto fields = line.simplified().split(u' ');
+        bool valid = false;
+        const double share = fields.value(3).toDouble(&valid);
+        if (valid && !line.startsWith(u'#') && fields.value(1) != QLatin1String("-"))
+            shares[fields.at(1)] += share;
+    }
+    return shares;
+}
+
+QVariantList Sensors::heaviest(const QString &root, Memory &memory, qint64 now, const QHash<QString, double> &nvidia)
+{
+    struct Load { double cpu = 0, gpu = 0; int processes = 0; };
+    QHash<QString, Load> loads;
+    QHash<QString, std::pair<quint64, quint64>> spent;
+    const auto base = root + QStringLiteral("/proc/");
+    const double seconds = (now - memory.spentAt) / 1000.0;
+    const double ticks = sysconf(_SC_CLK_TCK) * std::max(1u, std::thread::hardware_concurrency());
+    static const QRegularExpression engine(QStringLiteral("^drm-engine-(?!capacity)[\\w-]+:\\s+(\\d+) ns$"), QRegularExpression::MultilineOption);
+    static const QRegularExpression client(QStringLiteral("^drm-client-id:\\s+(\\d+)$"), QRegularExpression::MultilineOption);
+    QStringList clients;
+    for (const auto &pid : QDir(base).entryList(QDir::Dirs | QDir::NoDotAndDotDot, QDir::Unsorted)) {
+        if (!pid.at(0).isDigit())
+            continue;
+        const auto process = base + pid;
+        const auto stat = text(process + QStringLiteral("/stat"));
+        // The name stands in brackets and may hold anything, brackets too.
+        const auto end = stat.lastIndexOf(u')');
+        const auto fields = stat.mid(end + 2).split(u' ');
+        if (end < 0 || fields.size() < 13)
+            continue;
+        std::pair<quint64, quint64> had{fields.at(11).toULongLong() + fields.at(12).toULongLong(), 0};
+        // Only one's own processes can be asked for their graphics time.
+        const auto files = process + QStringLiteral("/fd/");
+        for (const auto &file : QDir(files).entryList(QDir::Files | QDir::System | QDir::NoDotAndDotDot, QDir::Unsorted)) {
+            char target[24];
+            const auto length = readlink(QFile::encodeName(files + file).constData(), target, sizeof target);
+            if (length < 15 || !QByteArrayView(target, length).startsWith("/dev/dri/render"))
+                continue;
+            const auto info = text(process + QStringLiteral("/fdinfo/") + file);
+            const auto id = client.match(info).captured(1);
+            if (id.isEmpty() || clients.contains(id))
+                continue;
+            clients.append(id);
+            for (auto times = engine.globalMatch(info); times.hasNext();)
+                had.second += times.next().captured(1).toULongLong();
+        }
+        spent.insert(pid, had);
+        const auto before = memory.spent.constFind(pid);
+        if (before == memory.spent.cend() || seconds <= 0)
+            continue;
+        const double cpu = had.first > before->first ? 100.0 * (had.first - before->first) / ticks / seconds : 0;
+        const double gpu = (had.second > before->second ? (had.second - before->second) / 1e7 / seconds : 0) + nvidia.value(pid);
+        if (cpu < 0.05 && gpu < 0.05)
+            continue;
+        auto &load = loads[processApp(process, stat.section(u'(', 1).section(u')', 0, -2))];
+        load.cpu += cpu;
+        load.gpu += gpu;
+        ++load.processes;
+    }
+    memory.spent = spent;
+    memory.spentAt = now;
+    QVariantList found;
+    for (auto load = loads.cbegin(); load != loads.cend(); ++load)
+        if (!load.key().isEmpty())
+            found.append(QVariantMap{{"name", load.key()}, {"cpu", std::min(100.0, load->cpu)}, {"gpu", std::min(100.0, load->gpu)}, {"processes", load->processes}});
+    std::sort(found.begin(), found.end(), [](const QVariant &a, const QVariant &b) {
+        const auto weight = [](const QVariant &row) { return row.toMap().value(QStringLiteral("cpu")).toDouble() + row.toMap().value(QStringLiteral("gpu")).toDouble(); };
+        return weight(a) > weight(b);
+    });
+    return found.mid(0, 6);
 }
 
 // One line of nvidia-smi, in the order asked for in readAll().
@@ -405,10 +485,12 @@ QVariantMap Sensors::readAll(Memory &memory)
             awake.append(device);
         }
     }
+    QHash<QString, double> shares;
     if (!awake.isEmpty()) {
         const auto lines = run(QStringLiteral("nvidia-smi"), {QStringLiteral("--id=") + awake.join(u','),
             QStringLiteral("--query-gpu=name,pstate,temperature.gpu,temperature.memory,temperature.gpu.tlimit,utilization.gpu,memory.used,memory.total,"
                            "power.draw,power.limit,clocks.gr,clocks.max.gr,clocks.mem,fan.speed"), QStringLiteral("--format=csv,noheader,nounits")});
+        shares = nvidiaShares(run(QStringLiteral("nvidia-smi"), {QStringLiteral("pmon"), QStringLiteral("-c"), QStringLiteral("1"), QStringLiteral("-s"), QStringLiteral("u")}));
         QVariantList own;
         for (const auto &line : lines.split(u'\n', Qt::SkipEmptyParts))
             if (const auto card = nvidia(line); !card.isEmpty())
@@ -484,7 +566,7 @@ QVariantMap Sensors::readAll(Memory &memory)
         entry = drive;
     }
     memory.at = now;
-    return {{"cpu", cpu}, {"gpus", graphics}, {"memory", ram}, {"disks", drives}, {"fans", fans}, {"others", others}, {"at", now}};
+    return {{"cpu", cpu}, {"gpus", graphics}, {"memory", ram}, {"disks", drives}, {"fans", fans}, {"others", others}, {"heaviest", heaviest({}, memory, now, shares)}, {"at", now}};
 }
 
 Sensors::Sensors(bool live, QObject *parent)

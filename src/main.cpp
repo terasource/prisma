@@ -446,6 +446,34 @@ public:
         return !icon.isEmpty() ? icon : QIcon::hasThemeIcon(name.toLower()) ? name.toLower() : QString();
     }
 
+    // Escape for a page that is open while another program has the keyboard. Taken from everyone only for that time;
+    // should Prizma end meanwhile, KGlobalAccel gives it back by itself.
+    Q_INVOKABLE void guardEscape(bool wanted)
+    {
+        auto *root = m_owner ? m_owner : this;
+        if (!m_native || !m_window || root->m_strayed.contains(QPointer<QWindow>(m_window)) == wanted)
+            return;
+        if (wanted)
+            root->m_strayed.append(QPointer<QWindow>(m_window));
+        else
+            root->m_strayed.removeAll(QPointer<QWindow>(m_window));
+        if (!root->m_escape) {
+            root->m_escape = new QAction(QCoreApplication::translate("Prizma", "Prizma açık sayfayı kapat"), root);
+            root->m_escape->setObjectName(QStringLiteral("prizma-close-page"));
+            connect(root->m_escape, &QAction::triggered, root, [root] {
+                const auto pages = root->m_strayed;
+                for (const auto &page : pages)
+                    if (page)
+                        QMetaObject::invokeMethod(page.data(), "escapePressed");
+            });
+        }
+        root->m_strayed.removeAll(QPointer<QWindow>());
+        if (root->m_strayed.isEmpty())
+            KGlobalAccel::self()->removeAllShortcuts(root->m_escape);
+        else
+            KGlobalAccel::self()->setShortcut(root->m_escape, {QKeySequence(Qt::Key_Escape)}, KGlobalAccel::NoAutoloading);
+    }
+
     // Once focused, let a click elsewhere take the keyboard away again.
     Q_INVOKABLE void shareKeyboard()
     {
@@ -1060,6 +1088,8 @@ private:
     QTimer m_outputSettle;
     QQuickWindow *m_window = nullptr;
     Desktop *m_owner = nullptr;
+    QList<QPointer<QWindow>> m_strayed;
+    QAction *m_escape = nullptr;
     QList<QVariantMap> m_apps;
     QList<QVariantMap> m_hiddenApps;
     QString windowIcon(const QString &app) const { return m_windowIcons ? m_windowIcons->path(app) : QString(); }

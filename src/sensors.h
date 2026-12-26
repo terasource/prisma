@@ -24,6 +24,9 @@ public:
         QVariantList sticks;
         bool sticksKnown = false;
         QString cpuName;
+        // Time each process has had so far: { processor ticks, graphics nanoseconds }.
+        QHash<QString, std::pair<quint64, quint64>> spent;
+        qint64 spentAt = 0;
     };
 
     explicit Sensors(bool live, QObject *parent = nullptr);
@@ -35,6 +38,10 @@ public:
     static QVariantList chips(const QString &root);
     static QVariantList cards(const QString &root, const QString &cpuName);
     static QVariantList disks(const QString &root, Memory &memory, qint64 now);
+    // Which programs work the machine hardest: [{ name, cpu, gpu, processes }], both in percent of the whole. Heat
+    // itself cannot be told apart by program; these two are what makes nearly all of it.
+    static QVariantList heaviest(const QString &root, Memory &memory, qint64 now, const QHash<QString, double> &nvidia = {});
+    static QHash<QString, double> nvidiaShares(const QString &lines);
     static QVariantMap nvidia(const QString &line);
     static QVariantList modules(const QString &properties);
     static QVariantMap wear(const QVariantMap &attributes);

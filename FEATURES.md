@@ -429,6 +429,14 @@ Sekiz tam tema: `ui/Themes.js`. Neyi değiştirdikleri, kuralları ve kararlar [
 
 `songPlaying`: ada, kart ve ışıma yalnız şarkıyı gösterir. Video, reels, shorts ve TikTok adaya çıkmaz, müzik sayfasından yine yönetilir. Bir karttan sonra 60 saniye yenisi açılmaz (`trackRest`, Ayarlar → Ada → Müzik ve ses).
 
+## Esc ve odak
+
+Sayfa açıkken klavye başka programdaysa (üst kenara dayanarak açılmışsa ya da odağı başka pencere almışsa) Esc yine sayfayı kapatır, programa gitmez: `guardEscape` Esc'yi yalnız o süre için KGlobalAccel'den alır. Odaksız kalan sayfa fare uzaklaşınca kapanır.
+
+## En çok ısıtan uygulamalar
+
+Isının hangi uygulamadan geldiği ölçülemez. `Sensors::heaviest` işlemci süresini ve ekran kartı süresini (`/proc/<pid>/fdinfo`, NVIDIA için `nvidia-smi pmon`) uygulama başına toplar. RAM sınırını 30 saniye aşarsa ada bir kez haber verir.
+
 ## Destek
 
 Ayarlar → "Bize destek ol!". Adada en çok günde bir kez kısa bir hatırlatma çıkar (`remindSupport`): ilk gün, oyunda, sunumda, odakta ve kayıtta çıkmaz, ayarlardan kapanır. Bağış satırı `donateUrl` dolunca görünür.

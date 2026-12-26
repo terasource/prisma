@@ -1,4 +1,5 @@
 #include "system_readings.h"
+#include "process_app.h"
 
 #include <QStorageInfo>
 #include <QDir>
@@ -48,11 +49,19 @@ int sensor(const QString &path, int scale = 1)
 
 QVariantMap thermalReadings()
 {
-    int cpuTemp = -1, gpuTemp = -1, gpu = -1;
+    int cpuTemp = -1, gpuTemp = -1, gpu = -1, ramTemp = -1, ramLimit = -1;
     const QDir chips("/sys/class/hwmon");
     for (const auto &entry : chips.entryList({"hwmon*"}, QDir::Dirs)) {
         const QDir chip(chips.filePath(entry));
         const auto name = fileValue(chip.filePath("name"));
+        if (name == "spd5118" || name == "jc42") {
+            const int heat = sensor(chip.filePath("temp1_input"), 1000);
+            if (heat > ramTemp && heat < 150) {
+                ramTemp = heat;
+                ramLimit = sensor(chip.filePath("temp1_crit"), 1000);
+            }
+            continue;
+        }
         const bool cpu = name == "coretemp" || name == "k10temp" || name == "zenpower"
             || name == "cpu_thermal";
         if (!cpu && name != "amdgpu" && name != "nouveau" && name != "i915" && name != "xe")
@@ -63,7 +72,7 @@ QVariantMap thermalReadings()
     const QDir cards("/sys/class/drm");
     for (const auto &entry : cards.entryList({"card[0-9]*"}, QDir::Dirs))
         gpu = std::max(gpu, sensor(cards.filePath(entry + "/device/gpu_busy_percent")));
-    return {{"cpuTemp", cpuTemp}, {"gpuTemp", gpuTemp}, {"gpu", gpu <= 100 ? gpu : -1}};
+    return {{"cpuTemp", cpuTemp}, {"gpuTemp", gpuTemp}, {"gpu", gpu <= 100 ? gpu : -1}, {"ramTemp", ramTemp}, {"ramLimit", ramLimit}};
 }
 }
 
@@ -213,21 +222,7 @@ QVariantList SystemReadings::applicationMemory() const
         }
         if (!rss)
             continue;
-        // A desktop application scope also covers renderers and helper processes.
-        QFile cgroup(process.filePath("cgroup"));
-        if (cgroup.open(QIODevice::ReadOnly)) {
-            static const QRegularExpression scope(QStringLiteral(
-                R"((?:^|/)app-(?:flatpak-)?([^/@\n]+?)(?:-[a-fA-F0-9]{8,}|-[0-9]+|@[a-fA-F0-9-]+)?\.(?:scope|service)(?:/|$))"),
-                QRegularExpression::MultilineOption);
-            const auto match = scope.match(QString::fromUtf8(cgroup.readAll()));
-            if (match.hasMatch())
-                name = match.captured(1).replace(QStringLiteral("\\x2d"), "-");
-            else {
-                const auto executable = QFileInfo(process.filePath("exe")).symLinkTarget();
-                if (!executable.isEmpty())
-                    name = QFileInfo(executable).fileName();
-            }
-        }
+        name = processApp(process.path(), name);
         if (name.isEmpty())
             continue;
         auto &app = apps[name];

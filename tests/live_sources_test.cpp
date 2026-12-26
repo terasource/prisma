@@ -1,5 +1,7 @@
 #include "notes.h"
 #include "sensors.h"
+#include <thread>
+#include <unistd.h>
 #include "project_tools.h"
 #include "translator.h"
 #include "lyrics.h"
@@ -681,6 +683,18 @@ int main(int argc, char *argv[])
         check(disk.value("read") == 1024000 && disk.value("write") == 0 && disk.value("busy") == 50, "how fast a disk is read");
         const auto sticks = Sensors::modules("MEMORY_DEVICE_0_SIZE=34359738368\nMEMORY_DEVICE_0_MANUFACTURER=Unknown\nMEMORY_DEVICE_0_PART_NUMBER=CT32\nMEMORY_DEVICE_1_SIZE=0\n");
         check(sticks.size() == 1 && sticks[0].toMap().value("model") == "CT32", "empty slots hold no module");
+        Sensors::Memory work;
+        const auto process = [&put](const QString &pid, const QByteArray &name, const QByteArray &ticks, const QByteArray &group) {
+            put("/proc/" + pid + "/stat", pid.toLatin1() + " (" + name + ") S 1 1 1 0 -1 0 0 0 0 0 " + ticks + " 0 0 0 20 0 1 0 5\n");
+            put("/proc/" + pid + "/cgroup", "0::/user.slice/app.slice/" + group + "\n");
+        };
+        process("11", "web (one)", "100", "app-browser-1234.scope"); process("12", "web", "0", "app-browser-1234.scope"); process("13", "idle", "7", "app-idle-9.scope");
+        check(Sensors::heaviest(root, work, 1000).isEmpty(), "one look tells no work");
+        process("11", "web (one)", "300", "app-browser-1234.scope"); process("12", "web", "100", "app-browser-1234.scope");
+        const auto heavy = Sensors::heaviest(root, work, 3000, Sensors::nvidiaShares("# gpu pid type sm\n 0 12 G 30 -\n 0 13 G - -\n"));
+        const double share = 300.0 * 100 / sysconf(_SC_CLK_TCK) / std::thread::hardware_concurrency() / 2;
+        check(heavy.size() == 1 && heavy[0].toMap().value("name") == "browser" && qAbs(heavy[0].toMap().value("cpu").toDouble() - std::min(100.0, share)) < 0.1
+                  && heavy[0].toMap().value("gpu") == 30 && heavy[0].toMap().value("processes") == 2, "a program's processes count together");
         check(Sensors::wear({{"percent_used", QVariant::fromValue(uchar(14))}}).value("worn") == 14, "wear comes as a byte");
     }
     return failures;

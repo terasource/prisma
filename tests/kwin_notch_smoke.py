@@ -13,6 +13,21 @@ from kwin_dock_smoke import named, run_in_isolated_session, tail, terminate, vir
 from kwin_panel_output_smoke import region_bounds
 
 
+TYPIST = """
+import sys
+from PySide6.QtCore import Qt, QTimer
+from PySide6.QtWidgets import QApplication, QWidget
+class Window(QWidget):
+    def keyPressEvent(self, event):
+        print("escape" if event.key() == Qt.Key_Escape else event.text(), flush=True)
+app = QApplication([])
+window = Window()
+window.showMaximized()
+QTimer.singleShot(600, lambda: print("ready", flush=True))
+app.exec()
+"""
+
+
 def isolated_run(root, binary, probe):
     os.environ["KWIN_WAYLAND_NO_PERMISSION_CHECKS"] = "1"
     log = root / "panel.log"
@@ -81,6 +96,30 @@ def isolated_run(root, binary, probe):
             expect("a clicked page stays open", page)
             pointer("tap", "120", "400").wait(timeout=15)
             expect("a click in another window closes the page", hidden)
+            # Whoever types keeps the keyboard when a page unfolds under the pointer, but Escape belongs to the page.
+            typed = root / "typed.log"
+            typist = spawn([sys.executable, "-c", TYPIST], typed)
+            wait_for("the typing window did not come up", lambda: "ready" in typed.read_text(), timeout=8)
+            time.sleep(1)
+            esc = ("key", "1", "1", "key", "1", "0")
+            letter = ("key", "30", "1", "key", "30", "0")
+            moves = pointer("hover", "550", "0", "hover", "550", "0", *letter, "hover", "550", "150", *esc, *away, *esc, "wait", "300", "0")
+            expect("leaning on the edge opens a page over the typing window", page)
+            expect("Escape closes it", hidden)
+            moves.wait(timeout=20)
+            keys = [line for line in typed.read_text().split() if line != "ready"]
+            if keys != ["a", "escape"]:
+                raise AssertionError(f"the typing window got {keys}, expected the letter and only the second Escape")
+            # Another program takes the focus while the pointer rests on a page: it closes when the pointer goes.
+            moves = pointer("left", "550", "0", "hover", "550", "150", "wait", "3500", "0", *away * 3)
+            expect("a clicked page is open", page)
+            thief = spawn([sys.executable, "-c", TYPIST], root / "thief.log")
+            wait_for("the second window did not come up", lambda: "ready" in (root / "thief.log").read_text(), timeout=8)
+            expect("a page left without focus does not stay behind", hidden)
+            moves.wait(timeout=20)
+            terminate(thief)
+            terminate(typist)  # Its icon would move the others along the dock.
+            time.sleep(1)
             moves = pointer("tap", "401", "708", "glide", "401", "690", *away, "tap", "1050", "600")
             expect("the dock opens the search in the island", lambda left, top, right, bottom: 60 < left < right < 1040 and bottom > 300)
             moves.wait(timeout=15)

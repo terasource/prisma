@@ -125,6 +125,7 @@ PanelWidgetSurface {
             return
         }
         if (panel.flashed?.target === "system") {
+            panel.systemPart = panel.flashed.part ?? ""
             panel.flashed = null
             panel.toggle("system", true)
             return

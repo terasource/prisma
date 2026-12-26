@@ -1549,6 +1549,7 @@ class PanelTest(unittest.TestCase):
                            "sticks": [{"size": 34359738368.0, "type": "DDR5", "speed": 4800, "temp": 81.0, "limit": 85.0}]},
                 "disks": [{"id": "nvme0n1", "model": "Hızlı disk", "size": 1e12, "temp": 55.0, "limit": 89.0, "volumes": [],
                            "temps": [{"name": "Composite", "value": 55.0, "limit": 89.0}], "health": {"worn": 14.0, "hours": 13046.0}}],
+                "heaviest": [{"name": "firefox", "cpu": 12.5, "gpu": 30.0, "processes": 9}, {"name": "obs", "cpu": 4.0, "gpu": 0.0, "processes": 1}],
                 "fans": [{"name": "cpu_fan", "rpm": 3400.0}], "others": [],
             }
             readings = Property("QVariantMap", lambda self: self.machine, notify=changed)
@@ -1580,6 +1581,7 @@ class PanelTest(unittest.TestCase):
                 self.assertEqual(self.find_item("systemGpu0").property("side"), "Uyuyor")
                 self.assertEqual(self.find_item("systemGpu1").property("side"), "12%")
             elif part == "ram":
+                self.assertTrue(self.find_item("systemHeater1").isVisible(), "who heats it")
                 self.assertEqual(self.find_item("systemStick0").property("tone").name(), "#ff453a", "four degrees below its limit")
             elif part == "disk":
                 self.assertEqual(self.find_item("systemWear0").property("value"), "86%")
@@ -1588,6 +1590,20 @@ class PanelTest(unittest.TestCase):
         self.window.setProperty("mode", "")
         QTest.qWait(700)
         self.assertEqual(sensors.watchers, 0)
+
+    def test_hot_memory_is_told_once_and_leads_to_its_part(self):
+        hot = dict(self.session.readings, ramTemp=91, ramLimit=85)
+        for moment in (1000, 20000):
+            self.window.checkSystem(hot, float(moment))
+        self.assertIsNone(self.window.property("flashed"), "a short peak is no news")
+        self.window.checkSystem(hot, 32000.0)
+        self.assertIn("91", self.window.property("flashed").toVariant()["text"])
+        QTest.qWait(300)
+        self.click("activityButton")
+        self.assertEqual(self.window.property("mode"), "system")
+        QTest.qWait(300)
+        self.window.checkSystem(hot, 90000.0)
+        self.assertIsNone(self.window.property("flashed"), "told once")
 
     def test_notes_are_written_edited_and_taken_from_the_search(self):
         class NotesBoundary(QObject):

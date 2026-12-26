@@ -144,6 +144,8 @@ Window {
     property alias quickHidden: preferences.quickHidden
     property alias quickHiddenPrograms: preferences.quickHiddenPrograms
     property int settingsSection: 0
+    // Which part the system page opens with; nothing means the usual.
+    property string systemPart: ""
     function openSettings(section) { settingsSection = section; mode = "appearance" }
     // Sound and battery once went together.
     // Readings of the bar that are there only once they were asked for.
@@ -602,11 +604,38 @@ Window {
         onTriggered: if (!shell.keyboardWanted && shell.active) shell.layouts.returnFocus?.()
     }
     onActiveChanged: {
-        if (active)
+        if (active) {
+            hadFocus = true
             desktop.shareKeyboard?.()
+        }
         else if (mode !== "" && (!tracker.hovered || pointerGone))
             mode = ""
     }
+    // A page can be open while another program has the keyboard: opened by leaning on the edge, or because that
+    // program took the focus while the pointer was here. Escape must still close the page instead of reaching the
+    // program, and the page may not stay behind once the pointer has left.
+    readonly property bool strayed: mode !== "" && !active && Qt.application.state !== Qt.ApplicationActive
+    property bool hadFocus: false
+    onStrayedChanged: if (strayed) guardTimer.restart(); else { guardTimer.stop(); desktop.guardEscape?.(false) }
+    Timer { id: guardTimer; interval: 180; onTriggered: if (shell.strayed) desktop.guardEscape?.(true) }
+    function escapePressed() { openedByPush = false; peeking = false; mode = "" }
+    Timer {
+        // A page that waits for its first focus gets longer; a busy KWin hands it over late.
+        interval: shell.keyboardWanted && !shell.hadFocus ? 1600 : Math.max(300, Look.get("leaveDelay"))
+        running: shell.strayed && !shell.nearIsland
+        onTriggered: shell.mode = ""
+    }
+    Timer {
+        // Still without focus: asked for once more. With it already: the exclusive hold is given up, or no click
+        // elsewhere could end it.
+        interval: 400
+        running: shell.keyboardWanted
+        onTriggered: {
+            if (shell.active) desktop.shareKeyboard?.()
+            else if (Qt.application.state !== Qt.ApplicationActive) { desktop.setKeyboardWanted?.(false); askAgain.restart() }
+        }
+    }
+    Timer { id: askAgain; interval: 70; onTriggered: if (shell.keyboardWanted && !shell.active) desktop.setKeyboardWanted?.(true) }
     // A deliberate click keeps the page open until then, even after the pointer leaves.
     PointHandler {
         acceptedButtons: Qt.AllButtons
@@ -990,6 +1019,8 @@ Window {
                     -1, "#ffad9d", 9000, { target: "metrics" })
             })
         }
+        trouble("ram", m.ramLimit > 0 && m.ramTemp >= m.ramLimit, !(m.ramTemp >= m.ramLimit - 5), 30000, now, () =>
+            flash("heat", Language.text("RAM çok sıcak · %1° (sınır %2°)").arg(m.ramTemp).arg(m.ramLimit), -1, "#ffad9d", 9000, { target: "system", part: "ram" }))
         trouble("heat", m.cpuTemp >= 96, m.cpuTemp < 86, 30000, now, () =>
             flash("cpu", Language.text("İşlemci çok sıcak · %1°").arg(Math.round(m.cpuTemp)), -1, "#ffad9d", 9000, { target: "system" }))
     }
@@ -1639,6 +1670,7 @@ Window {
 
     onModeChanged: {
         if (mode !== "search") typedAhead = ""
+        if (mode === "") hadFocus = false
         if (rememberTab && ["activity","overview","sites","sessions","tools","calendar","controls","studio","chat","wallpapers"].includes(mode)) preferences.lastTab = mode
         if (paneSizes[mode]) {
             // A second click can reopen the same page while its exit animation is running.
