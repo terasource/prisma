@@ -54,7 +54,7 @@ PanelWidgetSurface {
         : contentWidth + (micButton.visible ? 27 : 0) + (recordButton.visible ? recordButton.width + 4 : 0)
     readonly property real contentWidth: showsPrompt
         ? (panel.narrow ? 218 : panel.width < 880 ? 248 : 288) + (otherActive > 0 ? 28 : 0)
-        : (showsCapture ? 229 : showsJob ? 236 : showsMusic ? (panel.width < 1000 ? 158 : panel.lyricsInIsland && panel.lyricsTimed ? 340 : 256) : showsMicrophone ? 180 : panel.mediaPlaying && !panel.timerRunning ? (panel.narrow ? 106 : 146)
+        : (showsCapture ? 229 : showsJob ? 236 : showsMusic ? (panel.width < 1000 ? 158 : panel.lyricsInIsland && panel.lyricsTimed ? 340 : 256) : showsMicrophone ? 180 : panel.songPlaying && !panel.timerRunning ? (panel.narrow ? 106 : 146)
             : panel.timerRunning || panel.timerFinished ? 108 : Math.max(98, quietWidth.advanceWidth + 58)) + (historyButton.visible ? 29 : 0)
 
     TextMetrics { id: quietWidth; text: island.panel.quietText ?? ""; font { family: Look.family; pixelSize: Look.type(12); weight: Font.DemiBold } }
@@ -532,7 +532,7 @@ PanelWidgetSurface {
             iconOnly: true
             iconSize: 13
             text: Language.text("Odak ve medya")
-            symbol: island.panel.mediaPlaying && !island.panel.timerRunning ? "play" : "timer"
+            symbol: island.panel.songPlaying && !island.panel.timerRunning ? "play" : "timer"
             accent: island.panel.accent
             selected: island.panel.mode === "activity"
             onClicked: island.panel.toggle("activity")
@@ -541,7 +541,7 @@ PanelWidgetSurface {
                 anchors.centerIn: parent
                 width: 19
                 height: 19
-                source: island.panel.mediaPlaying && !island.panel.timerRunning && !island.panel.presentationMode
+                source: island.panel.songPlaying && !island.panel.timerRunning && !island.panel.presentationMode
                     ? (island.panel.cover?.image ?? "") : ""
                 sourceSize: Qt.size(60, 60)
                 visible: status === Image.Ready

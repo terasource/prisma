@@ -650,6 +650,7 @@ ColumnLayout {
                     Group {
                         title: Language.text("Müzik ve ses")
                         Toggle { objectName: "replaceOsdChoice"; offered: !!appearance.panel.osd; text: Language.text("Ses ve parlaklık KDE kutusu yerine adada"); checked: appearance.panel.osd?.replacesDesktop ?? false; onToggled: appearance.panel.osd.replacesDesktop = checked }
+                        Slide { key: "trackRest"; text: Language.text("Şarkı kartları arasında bekleme"); unit: Language.text(" sn"); step: 10; hint: Language.text("Yeni şarkı bu süre dolmadan kart açmaz") }
                         Toggle { text: Language.text("Işıma çalan şarkının kapağına uysun"); checked: appearance.panel.coverGlow; onToggled: appearance.panel.coverGlow = checked }
                         Toggle { text: Language.text("Müzik sayfasında kapak renkleri"); checked: appearance.panel.coverBackdrop; onToggled: appearance.panel.coverBackdrop = checked }
                         Toggle { offered: !!appearance.panel.lyrics; text: Language.text("Müzik sayfasında şarkı sözleri"); hint: Language.text("Şarkı adı ve sanatçı lrclib.net’e sorulur"); checked: appearance.panel.lyricsShown; onToggled: appearance.panel.lyricsShown = checked }

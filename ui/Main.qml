@@ -1151,12 +1151,19 @@ Window {
         const since = media.playing && media.sampledAt ? Math.max(0, clock.getTime() - media.sampledAt) * (media.rate ?? 1) : 0
         return Math.min(1, (media.position + since) / media.duration)
     }
-    readonly property string track: mediaPlaying && session.media.title
+    // What the island speaks of: songs only. A film or a clip has the music page and the bar, never the island.
+    readonly property bool songPlaying: mediaPlaying && isMusic(session.media ?? {})
+    readonly property bool clipPlaying: mediaPlaying && !songPlaying
+    // The card of a song shows what plays now; a clip that starts meanwhile must not slip into it.
+    onClipPlayingChanged: if (clipPlaying && flashed?.target === "music") flashed = null
+    readonly property string track: songPlaying && session.media.title
         ? [session.media.title, session.media.artist].filter(Boolean).join(" · ") : ""
     readonly property string mediaSource: ({ youtube: "YouTube", youtubemusic: "YouTube Music", twitch: "Twitch", soundcloud: "SoundCloud",
         netflix: "Netflix" })[session.media?.brand] ?? desktop.windowApp?.("", session.media?.app ?? "")?.name ?? session.media?.player ?? ""
     // The card is for songs. Clips on X, films and the like play without it.
     function isMusic(media) {
+        // Short clips scroll by one after the other, whatever they call themselves.
+        if (/\/shorts\/|\/reels?\/|instagram\.com|tiktok\.com|facebook\.com|\/\/(?:www\.)?(?:x|twitter)\.com/i.test(media.address ?? "")) return false
         const app = ((media.app ?? "") + " " + (media.player ?? "")).toLowerCase()
         if (["youtubemusic", "soundcloud"].includes(media.brand)) return true
         if (/mpv|vlc|haruna|dragon|smplayer|celluloid|totem|kodi|stremio|jellyfin|plex/.test(app)) return false
@@ -1168,6 +1175,7 @@ Window {
                 || /\b(?:official (?:music |lyric )?video|official audio|lyrics?|music video|klip|müzik video|şarkı sözleri)\b/i.test(media.title ?? ""))
     }
     property string lastTrack: ""
+    property double lastCardAt: 0
     readonly property double startedAt: Date.now()
     onTrackChanged: {
         if (!track) return
@@ -1175,8 +1183,12 @@ Window {
         // Asked here, not through a binding: that one may still describe the previous track. A clip in between
         // is not remembered either, so the song that goes on after it is no news.
         if (!isMusic(session.media ?? {})) return
-        if (track !== lastTrack && (lastTrack || Date.now() - startedAt > 8000) && mode !== "activity")
+        // After one card there is a rest: skipping through songs or a feed is not worth a card each time.
+        const rested = Math.abs(Date.now() - lastCardAt) >= Look.get("trackRest") * 1000
+        if (track !== lastTrack && rested && (lastTrack || Date.now() - startedAt > 8000) && mode !== "activity") {
+            lastCardAt = Date.now()
             flash("disc", track, -1, "", 6000, { target: "music", brand: session.media.brand ?? "", app: session.media.app ?? "" })
+        }
         lastTrack = track
     }
 
@@ -1233,7 +1245,7 @@ Window {
         return [[0, 0.3], [0.04, 0.22], [0.96, 0.17], [0.92, 0.26]].map(shift =>
             Qt.hsla((base.hslHue + shift[0]) % 1, Math.min(0.8, base.hslSaturation), shift[1], 1))
     }
-    readonly property bool coverLit: coverGlow && !presentationMode && mediaPlaying && !!cover?.ready
+    readonly property bool coverLit: coverGlow && !presentationMode && (songPlaying || mediaPlaying && mode === "activity") && !!cover?.ready
     Binding {
         target: shell.cover
         property: "source"
@@ -1250,7 +1262,7 @@ Window {
     readonly property bool narrow: width < 460
     readonly property bool mediaPlaying: !!session.media.playing
     readonly property string activityTitle: timerFinished ? Language.text("Süre doldu") : timerRunning ? timerText
-        : !presentationMode && mediaPlaying && session.media.title ? session.media.title : quietText
+        : !presentationMode && songPlaying && session.media.title ? session.media.title : quietText
     readonly property var paneSizes: ({
         search: [508, 535], windows: [650, Math.min(430, 200 + Math.ceil(Math.max(1, openWindowCount) / 3) * 123)],
         activity: [436, lyricsShown && song && !!lyrics ? 390 : 188], emoji: [452, 420], code: [400, 440], disk: [450, 520], limits: [400, 420], updates: [420, 400], game: [470, 262 + 30 * Math.min(2, (studio?.audio?.players ?? []).length)], focus: [400, 250], phone: [436, 330], call: [436, 214], approval: [420, 268], clipboard: [470, 250], controls: [436, 280],

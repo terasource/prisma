@@ -9,7 +9,7 @@ QtObject {
     property var values: ({})
     readonly property var usual: ({
         theme: "klasik", themeIcons: true, accent: "", ground: "", family: "", textSize: 100, pace: 100,
-        clock12: false, clockSeconds: false, idle: "clock", pageSize: 100, peekDelay: 110, leaveDelay: 420, messages: 100, lip: true, lipWidth: 124,
+        clock12: false, clockSeconds: false, idle: "clock", trackRest: 60, pageSize: 100, peekDelay: 110, leaveDelay: 420, messages: 100, lip: true, lipWidth: 124,
         tabOrder: "", tabsHidden: "",
         dockGap: 2, dockRadius: 16, dockBottom: 5, dockIcon: 30, dockGrow: 30, dockPlace: "centre", dockOpacity: 100, dockLines: true,
         dockApps: true, dockProjects: true, dockDate: true, dockHop: true, previewDelay: 380,
@@ -18,7 +18,7 @@ QtObject {
     })
     // The least and the most, so that a damaged file cannot make the panel unusable.
     readonly property var bounds: ({
-        textSize: [90, 120], pace: [25, 250], pageSize: [90, 130], peekDelay: [0, 800], leaveDelay: [100, 3000], messages: [50, 300], lipWidth: [60, 300],
+        textSize: [90, 120], pace: [25, 250], pageSize: [90, 130], peekDelay: [0, 800], leaveDelay: [100, 3000], messages: [50, 300], trackRest: [0, 600], lipWidth: [60, 300],
         dockGap: [0, 16], dockRadius: [0, 23], dockBottom: [0, 24], dockIcon: [22, 36], dockGrow: [0, 60], dockOpacity: [0, 100], previewDelay: [100, 1500],
         recordFps: [30, 120], gifSeconds: [5, 40], gifFps: [8, 25], gifWidth: [320, 1200], snapGap: [0, 32]
     })

@@ -425,6 +425,10 @@ Notların adada kendi sekmesi vardır. Son üç not (önce sabitlenenler) "Bugü
 
 Sekiz tam tema: `ui/Themes.js`. Neyi değiştirdikleri, kuralları ve kararlar [docs/SOZLESME.md](docs/SOZLESME.md) içinde. Buzlu camın bulanıklığı ada, alt bar ve başlat kartında KWin'den gelir (`desktop.updateSurfaces`, `desktop.blurWindow`).
 
+## Adada yalnız şarkı
+
+`songPlaying`: ada, kart ve ışıma yalnız şarkıyı gösterir. Video, reels, shorts ve TikTok adaya çıkmaz, müzik sayfasından yine yönetilir. Bir karttan sonra 60 saniye yenisi açılmaz (`trackRest`, Ayarlar → Ada → Müzik ve ses).
+
 ## Destek
 
 Ayarlar → "Bize destek ol!". Adada en çok günde bir kez kısa bir hatırlatma çıkar (`remindSupport`): ilk gün, oyunda, sunumda, odakta ve kayıtta çıkmaz, ayarlardan kapanır. Bağış satırı `donateUrl` dolunca görünür.

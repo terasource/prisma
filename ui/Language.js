@@ -1277,6 +1277,8 @@ const english = {
     "Işık ve gölge yok, düz gri, hızlı açılış": "No light or shadow, plain grey, quick to open",
     "Tema ada ikonlarını da değiştirsin": "Themes change the island's icons too",
     "Sekmelerin ikon stili; alt barınki sende kalır": "Icon style of the tabs; the bar keeps yours",
+    "Şarkı kartları arasında bekleme": "Rest between song cards",
+    "Yeni şarkı bu süre dolmadan kart açmaz": "A new song opens no card before this is over",
     "Dil": "Language"
 }
 

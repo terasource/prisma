@@ -1416,6 +1416,7 @@ class PanelTest(unittest.TestCase):
         self.window.setProperty("flashed", None)
         self.session.play(playing=True)
         self.assertIsNone(self.window.property("flashed"), "resuming is not a new track")
+        self.window.customize("trackRest", 0)
         self.session.play(title="Bir başka şarkı")
         QTest.qWait(350)
         item = self.find_item("activityIsland")
@@ -1478,6 +1479,34 @@ class PanelTest(unittest.TestCase):
         self.session.play(app="google-chrome", player="chromium", title="kısa video", duration=19000, position=0)
         QTest.qWait(120)
         self.assertIsNone(self.window.property("flashed"))
+
+    def test_videos_stay_out_of_the_island_and_cards_rest(self):
+        island = self.find_item("activityIsland")
+        def play(title, **media):
+            self.session.play(**{**dict(artist="", brand="", address="", app="spotify", player="spotify", duration=200000, position=0), **media, "title": title})
+            QTest.qWait(80)
+        reel = dict(app="google-chrome", player="chromium", address="https://www.instagram.com/reels/abc/", duration=15000)
+        play("Bir şarkı")
+        self.assertTrue(island.property("showsTrackCard"))
+        play("Reels 1", **reel)
+        self.assertIsNone(self.window.property("flashed"), "a clip does not slip into the song's card")
+        self.assertFalse(island.property("showsMusic"))
+        self.assertNotIn("Reels", self.window.property("activityTitle"))
+        for number in range(2, 5):
+            play(f"Reels {number}", **reel)
+            self.assertIsNone(self.window.property("flashed"))
+        play("Official Video lyrics", app="google-chrome", brand="youtube", address="https://www.youtube.com/shorts/abcdefghijk", duration=90000)
+        self.assertIsNone(self.window.property("flashed"), "a short is no song")
+        play("İkinci şarkı")
+        self.assertIsNone(self.window.property("flashed"), "too soon for another card")
+        self.assertTrue(island.property("showsMusic"), "though the island names it")
+        self.window.setProperty("lastCardAt", self.window.property("lastCardAt") - 61000)
+        play("Üçüncü şarkı")
+        self.assertTrue(island.property("showsTrackCard"))
+        self.window.setProperty("flashed", None)
+        self.window.customize("trackRest", 0)
+        play("Dördüncü şarkı")
+        self.assertTrue(island.property("showsTrackCard"), "without a rest every song has its card")
 
     def test_battery_page_limits_charging(self):
         class Battery(QObject):
