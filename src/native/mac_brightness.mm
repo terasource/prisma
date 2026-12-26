@@ -2,9 +2,7 @@
 
 #import <CoreGraphics/CoreGraphics.h>
 #include <QCoreApplication>
-#include <QFileInfo>
 #include <QProcess>
-#include <QUuid>
 #include <cmath>
 #include <dlfcn.h>
 
@@ -27,11 +25,10 @@ const AppleBrightness &apple()
 
 QString identity(CGDirectDisplayID display)
 {
-    const auto uuid = CGDisplayCreateUUIDFromDisplayID(display);
-    if (!uuid) return {};
-    const auto id = QUuid::fromCFUUID(uuid).toString(QUuid::WithoutBraces);
-    CFRelease(uuid);
-    return id;
+    // The display ID alone may be reused after disconnect. Match the panel
+    // metadata as well without relying on an undeclared CoreGraphics UUID API.
+    return QStringLiteral("%1-%2-%3-%4").arg(display).arg(CGDisplayVendorNumber(display))
+        .arg(CGDisplayModelNumber(display)).arg(CGDisplaySerialNumber(display));
 }
 
 #ifdef PRIZMA_MAC_DDC
@@ -65,10 +62,9 @@ QVariantList displays()
         for (uint32_t i = 0; i < count; ++i) {
             const auto display = ids[i];
             if (!CGDisplayIsActive(display) || CGDisplayIsAsleep(display)) continue;
-            const auto uuid = identity(display);
-            if (uuid.isEmpty()) continue;
+            const auto key = "cg:" + identity(display);
             const bool internal = CGDisplayIsBuiltin(display);
-            QVariantMap row{{"id", "cg:" + uuid + ":" + QString::number(display)}, {"uuid", uuid},
+            QVariantMap row{{"id", key},
                             {"display", uint(display)}, {"internal", internal},
                             {"label", QStringLiteral("%1 × %2").arg(CGDisplayPixelsWide(display)).arg(CGDisplayPixelsHigh(display))}};
             float level = -1;
@@ -100,7 +96,7 @@ bool setBrightness(const QVariantMap &row)
 {
     @autoreleasepool {
         const auto display = row.value("display").toUInt();
-        if (!display || !CGDisplayIsActive(display) || identity(display) != row.value("uuid").toString()) return false;
+        if (!display || !CGDisplayIsActive(display) || "cg:" + identity(display) != row.value("id").toString()) return false;
         const int level = qBound(1, row.value("value").toInt(), 100);
         if (row.value("method") == "Apple")
             return apple().write && apple().write(display, level / 100.f) == 0;
