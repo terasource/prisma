@@ -1307,6 +1307,13 @@ class PanelTest(unittest.TestCase):
         QTest.qWait(250)
         self.click("islandMicButton")
         self.assertEqual(studio.muted, [(7, True)])
+        button = self.find_item("islandMicButton")
+        self.assertTrue(button.isVisible())
+        self.assertEqual(button.property("symbol"), "mic-muted")
+        # No audioChanged event between clicks, as with a slow audio server.
+        self.click("islandMicButton")
+        self.assertEqual(studio.muted, [(7, True), (7, False)])
+        self.assertEqual(button.property("symbol"), "microphone")
         self.assertEqual(self.window.property("mode"), "")
 
     def test_permission_request_opens_and_waits_for_a_deliberate_click(self):

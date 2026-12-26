@@ -22,13 +22,19 @@ PanelWidgetSurface {
     readonly property bool showsJob: !!job && !showsPrompt && !showsCapture && !panel.timerRunning && !panel.timerFinished
     // Voice applications whose microphone can be silenced on its own, such as Discord in a call.
     readonly property var voiceStreams: panel.presentationMode ? [] : (panel.studio?.audio?.streams ?? [])
-    readonly property bool voiceMuted: voiceStreams.length > 0 && voiceStreams.every(stream => stream.muted)
+    readonly property string voiceIds: voiceStreams.map(stream => stream.index).sort().join(",")
+    property int pendingMute: -1
+    readonly property bool voiceMuted: pendingMute >= 0 ? pendingMute === 1
+        : voiceStreams.length > 0 && voiceStreams.every(stream => stream.muted)
+    onVoiceIdsChanged: pendingMute = -1
+    // Keep the button in place while the audio server catches up with rapid clicks.
+    Timer { id: voiceFeedback; interval: 700; onTriggered: island.pendingMute = -1 }
     function toggleVoice() {
         const mute = !voiceMuted
+        pendingMute = mute ? 1 : 0
+        voiceFeedback.restart()
         for (const stream of voiceStreams)
             panel.studio.muteStream(stream.index, mute)
-        panel.flash(mute ? "mic-muted" : "microphone", voiceStreams.map(stream => stream.name).join(", ") + " · "
-            + (mute ? Language.text("mikrofon kapalı") : Language.text("mikrofon açık")), -1, mute ? "#ffad9d" : "#a5edc5", 1800, { app: mute ? "" : voiceStreams[0]?.name ?? "" })
     }
     readonly property bool showsMusic: panel.track !== "" && !panel.presentationMode && !showsPrompt && !showsCapture && !showsJob
         && !panel.timerRunning && !panel.timerFinished

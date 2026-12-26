@@ -1,4 +1,5 @@
 #pragma once
+#include <QHash>
 
 #include <QJsonArray>
 #include <QObject>
@@ -100,6 +101,8 @@ private:
         QDeadlineTimer commandDeadline, statusDeadline;
     };
 
+    QHash<int, bool> m_streamTargets;
+    bool m_audioAgain = false;
     QVariantMap m_audio;
     QVariantList m_phones;
     QString m_phoneState, m_status;

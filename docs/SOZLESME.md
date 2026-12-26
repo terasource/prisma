@@ -14,6 +14,8 @@ Windows ve macOS’ta tek Prizma örneği çalışır. Oturum açılırken başl
 
 Windows ve macOS denetimleri desteklenen kablosuz aygıtları açıp kapatır. Ses karıştırıcısı denetlenebilir uygulamaları gösterir. Bildirim geçmişi Prizma olaylarını bellekte tutar. Sistem izni gereken işlevler yalnızca kullanıcı seçtiğinde izin ister.
 
+Adadaki mikrofon düğmesi sessize alındığında yerinde kalır. Durum simgeden okunur ve ikinci tıklama beklemeden kabul edilir.
+
 Adadaki kronometre düğmesi Odak sayfasını açar. Kronometre ve geri sayım ayrı tutulur. Panelin kapanması süreyi durdurmaz.
 
 Linux ve Windows’ta Ayarlar → Genel içindeki “Son ekranı hatırla” başlangıçta kapalıdır. Açıldığında uygulamanın son penceresinin kapandığı ekranı hatırlar. Yeniden açılan ilk pencereyi ekran hâlâ bağlıysa oraya taşır. Açık pencereler, iletişim kutuları ve ek pencereler yerinde kalır.

@@ -232,7 +232,29 @@ DeviceStudio::~DeviceStudio()
 
 void DeviceStudio::muteStream(int index, bool muted)
 {
-    run("pactl", {"set-source-output-mute", QString::number(index), muted ? "1" : "0"}, {});
+    // Serialize writes per stream so a slower mute cannot overtake an unmute.
+    const bool busy = m_streamTargets.contains(index);
+    m_streamTargets.insert(index, muted);
+    if (busy) return;
+    auto *process = new QProcess(this);
+    auto done = [this, index, muted, process](bool ok) {
+        process->deleteLater();
+        const bool latest = m_streamTargets.take(index);
+        if (latest != muted) {
+            muteStream(index, latest);
+            return;
+        }
+        if (!ok) setStatus(tr("Mikrofon durumu değiştirilemedi."));
+        if (m_audioBusy) m_audioAgain = true;
+        else refreshAudio();
+    };
+    connect(process, &QProcess::errorOccurred, this, [done](QProcess::ProcessError error) {
+        if (error == QProcess::FailedToStart) done(false);
+    });
+    connect(process, &QProcess::finished, this, [done](int code, QProcess::ExitStatus status) {
+        done(code == 0 && status == QProcess::NormalExit);
+    });
+    process->start("pactl", {"set-source-output-mute", QString::number(index), muted ? "1" : "0"});
 }
 
 void DeviceStudio::setPlayerVolume(const QVariantList &indexes, int percent)
@@ -310,6 +332,10 @@ void DeviceStudio::refreshAudio()
             Q_EMIT audioChanged();
         }
         watch->deleteLater();
+        if (m_audioAgain) {
+            m_audioAgain = false;
+            refreshAudio();
+        }
     });
     watch->setFuture(QtConcurrent::run(readAudio));
 }
