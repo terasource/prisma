@@ -12,6 +12,8 @@ KDE Plasma (Wayland) ve Windows için üstte bir ada, altta bir bar. macOS için
 
 ### Ekran denetimleri
 
+Windows ve macOS’ta Prizma’nın sıcak renk filtresi tüm ekranlarda çalışır. Sistem renk ayarını değiştirmez ve çıkışta kapanır. Uyanık modu ekranın boşta kapanmasını geçici olarak engeller.
+
 Alt bar otomatik gizlendiğinde masaüstünde de kapalı kalır. Fare alt kenara gelince görünür, ayrılınca geri çekilir. İstenirse yalnızca pencerelerle çakıştığında gizlenir.
 
 - Ada ve alt bardaki parlaklık ayarı aynı ekran listesini kullanır. Birden çok ekran varsa “Tüm ekranlar” denetlenen ekranların ortalamasını gösterir. Kaydırınca her ekrana seçilen yüzde uygulanır. Tek ekran seçilirse diğerlerinin parlaklığı değişmez.

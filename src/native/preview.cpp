@@ -2,6 +2,8 @@
 #include "platform.h"
 namespace Platform {
 void prepare() {}
+void configureTint(QQuickWindow *) {}
+bool stayAwake(bool) { return true; }
 int topInset(QQuickWindow *) { return 0; }
 void configure(QQuickWindow *) {}
 void activate(QQuickWindow *window) { window->requestActivate(); }

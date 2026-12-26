@@ -13,7 +13,7 @@ else()
 endif()
 
 qt_add_executable(prizma-preview WIN32 MACOSX_BUNDLE
-    src/native/main.cpp src/native/desktop.cpp src/native/desktop.h src/native/platform.h ${platform_source}
+    src/native/main.cpp src/native/comfort.h src/native/desktop.cpp src/native/desktop.h src/native/platform.h ${platform_source}
     src/notch_tools.cpp src/notes.cpp src/planner.cpp src/island_chat.cpp src/recent_folder.cpp
     src/usage_limits.cpp src/token_usage.cpp src/token_counts.cpp src/prompt_activity.cpp
     src/gemini_sessions.cpp src/cover_art.cpp src/exchange_rates.cpp)
@@ -25,7 +25,7 @@ target_link_libraries(prizma-preview PRIVATE Qt6::Quick Qt6::QuickControls2 Qt6:
 if(APPLE)
     set_target_properties(prizma-preview PROPERTIES OBJCXX_STANDARD 20 OUTPUT_NAME Prizma
         MACOSX_BUNDLE_INFO_PLIST "${CMAKE_CURRENT_SOURCE_DIR}/packaging/macos/Info.plist")
-    target_link_libraries(prizma-preview PRIVATE "-framework AppKit" "-framework CoreAudio")
+    target_link_libraries(prizma-preview PRIVATE "-framework AppKit" "-framework IOKit" "-framework CoreAudio")
 elseif(WIN32)
     target_compile_definitions(prizma-preview PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
     target_compile_options(prizma-preview PRIVATE $<$<CXX_COMPILER_ID:MSVC>:/utf-8>)

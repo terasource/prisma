@@ -1,6 +1,9 @@
 #include "platform.h"
 
 #import <AppKit/AppKit.h>
+#import <IOKit/ps/IOPowerSources.h>
+#import <IOKit/ps/IOPSKeys.h>
+#import <IOKit/pwr_mgt/IOPMLib.h>
 #import <CoreAudio/CoreAudio.h>
 
 #include <QCursor>
@@ -38,6 +41,27 @@ bool audioProperty(AudioDeviceID device, AudioObjectPropertySelector selector, T
 
 namespace Platform {
 void prepare() { [NSApp setActivationPolicy:NSApplicationActivationPolicyAccessory]; }
+
+void configureTint(QQuickWindow *window)
+{
+    auto *layer = native(window);
+    layer.ignoresMouseEvents = YES;
+    layer.hasShadow = NO;
+    layer.hidesOnDeactivate = NO;
+    layer.collectionBehavior = NSWindowCollectionBehaviorCanJoinAllSpaces
+        | NSWindowCollectionBehaviorFullScreenAuxiliary | NSWindowCollectionBehaviorIgnoresCycle;
+}
+
+bool stayAwake(bool enabled)
+{
+    static IOPMAssertionID assertion = kIOPMNullAssertionID;
+    if (enabled)
+        return IOPMAssertionCreateWithName(kIOPMAssertionTypePreventUserIdleDisplaySleep,
+            kIOPMAssertionLevelOn, CFSTR("Prizma"), &assertion) == kIOReturnSuccess;
+    if (IOPMAssertionRelease(assertion) != kIOReturnSuccess) return false;
+    assertion = kIOPMNullAssertionID;
+    return true;
+}
 
 int topInset(QQuickWindow *window)
 {
@@ -77,6 +101,25 @@ void activate(QQuickWindow *window)
 QVariantMap readings()
 {
     QVariantMap result;
+    if (auto info = IOPSCopyPowerSourcesInfo()) {
+        if (auto sources = IOPSCopyPowerSourcesList(info)) {
+            for (CFIndex i = 0; i < CFArrayGetCount(sources); ++i) {
+                auto source = IOPSGetPowerSourceDescription(info, CFArrayGetValueAtIndex(sources, i));
+                if (!source) continue;
+                NSDictionary *data = (__bridge NSDictionary *)source;
+                if (![data[@kIOPSTypeKey] isEqualToString:@kIOPSInternalBatteryType]) continue;
+                int capacity = [data[@kIOPSMaxCapacityKey] intValue];
+                if (capacity <= 0) continue;
+                int current = [data[@kIOPSCurrentCapacityKey] intValue];
+                result["battery"] = qBound(0, qRound(current * 100.0 / capacity), 100);
+                result["charging"] = bool([data[@kIOPSIsChargingKey] boolValue]);
+                result["full"] = current >= capacity;
+                break;
+            }
+            CFRelease(sources);
+        }
+        CFRelease(info);
+    }
     const auto device = outputDevice();
     Float32 volume = 0;
     UInt32 muted = 0;
@@ -134,7 +177,7 @@ QVariantMap media(const QString &command, qint64 position)
                 {"previous", true}, {"next", true}, {"pausable", true}, {"canSeek", true},
                 {"title", fields[1]}, {"artist", fields[2]}, {"duration", fields[3].toLongLong()},
                 {"position", fields[4].toLongLong()}, {"sampledAt", QDateTime::currentMSecsSinceEpoch()},
-                {"cover", fields.value(5)}};
+                {"playable", true}, {"artwork", fields.value(5)}};
             if (playing) { current = name; return info; }
             if (paused.isEmpty() || current == name) paused = info;
         }

@@ -1,6 +1,7 @@
 .pragma library
 
 const english = {
+    "Sıcak filtre": "Warm filter",
     "%1 bildirim": "%1 notifications",
     "%1 AI işi": "%1 AI tasks",
     "Oyundayken: ": "While you played: ",

@@ -121,7 +121,8 @@ Q_SIGNALS:
 private:
     void refreshMedia(const QString &command = {}, qint64 position = 0);
     void flushBrightness();
-    bool m_testing, m_polling = false, m_sending = false;
+    bool m_testing, m_sending = false, m_reading = false;
+    int m_mediaRequests = 0;
     QThreadPool m_player, m_displays;
     QVariantMap m_media, m_metrics, m_devices;
     QHash<QString, int> m_pending;

@@ -6,7 +6,8 @@
 #include <highlevelmonitorconfigurationapi.h>
 #include <mmdeviceapi.h>
 #include <wrl/client.h>
-#if __has_include(<winrt/Windows.Media.Control.h>)
+#if defined(_MSC_VER) || __has_include(<winrt/Windows.Media.Control.h>)
+#include <winrt/Windows.Storage.Streams.h>
 #include <winrt/Windows.Foundation.h>
 #include <winrt/Windows.Media.Control.h>
 #define PRIZMA_WINRT
@@ -121,6 +122,11 @@ BOOL CALLBACK physical(HMONITOR handle, HDC, LPRECT, LPARAM context)
 
 namespace Platform {
 void prepare() {}
+void configureTint(QQuickWindow *) {}
+bool stayAwake(bool enabled)
+{
+    return SetThreadExecutionState(enabled ? ES_CONTINUOUS | ES_DISPLAY_REQUIRED | ES_SYSTEM_REQUIRED : ES_CONTINUOUS) != 0;
+}
 void configure(QQuickWindow *) {}
 int topInset(QQuickWindow *window)
 {
@@ -220,8 +226,32 @@ QVariantMap media(const QString &command, qint64 position)
         auto timeline = session.GetTimelineProperties();
         if (!meta || !playback || !timeline) return {};
         auto controls = playback.Controls();
+        if (!controls) return {};
         const auto text = [](const winrt::hstring &s) { return QString::fromWCharArray(s.c_str()); };
-        return {{"available", true}, {"playing", playback.PlaybackStatus() == GlobalSystemMediaTransportControlsSessionPlaybackStatus::Playing},
+        static thread_local QStringList previousTrack;
+        static thread_local QString artwork;
+        const QStringList track{text(session.SourceAppUserModelId()), text(meta.Title()), text(meta.Artist()), text(meta.AlbumTitle())};
+        if (track != previousTrack) {
+            previousTrack = track;
+            artwork.clear();
+            // Artwork is optional. Never lose the transport controls on a failed thumbnail read.
+            try {
+                if (auto thumbnail = meta.Thumbnail()) {
+                    auto stream = thumbnail.OpenReadAsync().get();
+                    if (stream && stream.Size() > 0 && stream.Size() <= 2 * 1024 * 1024) {
+                        winrt::Windows::Storage::Streams::DataReader reader{stream.GetInputStreamAt(0)};
+                        const auto size = reader.LoadAsync(static_cast<uint32_t>(stream.Size())).get();
+                        std::vector<uint8_t> bytes(size);
+                        reader.ReadBytes(winrt::array_view<uint8_t>(bytes));
+                        const auto data = QByteArray::fromRawData(reinterpret_cast<const char *>(bytes.data()), size);
+                        if (data.startsWith("\x89PNG") || data.startsWith("\xff\xd8"))
+                            artwork = QString::fromLatin1(data.startsWith("\x89PNG") ? "data:image/png;base64," : "data:image/jpeg;base64,")
+                                + QString::fromLatin1(data.toBase64());
+                    }
+                }
+            } catch (const winrt::hresult_error &) {}
+        }
+        return {{"artwork", artwork}, {"playable", controls.IsPlayEnabled()}, {"available", true}, {"playing", playback.PlaybackStatus() == GlobalSystemMediaTransportControlsSessionPlaybackStatus::Playing},
                 {"app", text(session.SourceAppUserModelId())}, {"title", text(meta.Title())}, {"artist", text(meta.Artist())},
                 {"duration", qint64(timeline.EndTime().count() / 10000)}, {"position", qint64(timeline.Position().count() / 10000)},
                 {"sampledAt", QDateTime::currentMSecsSinceEpoch()}, {"canSeek", controls.IsPlaybackPositionEnabled()},

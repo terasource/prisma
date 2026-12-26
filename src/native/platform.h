@@ -10,6 +10,8 @@ struct Windows {
     QStringList covered, fullscreen, dock;
 };
 void prepare();
+void configureTint(QQuickWindow *window);
+bool stayAwake(bool enabled);
 int topInset(QQuickWindow *window);
 void configure(QQuickWindow *window);
 void activate(QQuickWindow *window);

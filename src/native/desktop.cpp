@@ -274,11 +274,11 @@ void NativeSession::mediaCommand(const QString &command) { refreshMedia(command)
 void NativeSession::seekMedia(qint64 position) { refreshMedia("Seek", position); }
 void NativeSession::refreshMedia(const QString &command, qint64 position)
 {
-    if (m_testing || (command.isEmpty() && m_polling)) return;
-    m_polling = true;
+    if (m_testing || (command.isEmpty() && m_mediaRequests > 0)) return;
+    ++m_mediaRequests;
     auto *watcher = new QFutureWatcher<QVariantMap>(this);
     connect(watcher, &QFutureWatcherBase::finished, this, [this, watcher] {
-        m_polling = false;
+        --m_mediaRequests;
         const auto info = watcher->result();
         watcher->deleteLater();
         if (m_media != info) { m_media = info; Q_EMIT mediaChanged(); }
@@ -287,9 +287,11 @@ void NativeSession::refreshMedia(const QString &command, qint64 position)
 }
 void NativeSession::refreshDevices()
 {
-    if (m_testing || m_sending) return;
+    if (m_testing || m_sending || m_reading) return;
+    m_reading = true;
     auto *watcher = new QFutureWatcher<QVariantList>(this);
     connect(watcher, &QFutureWatcherBase::finished, this, [this, watcher, revision = m_revision] {
+        m_reading = false;
         const auto rows = watcher->result();
         watcher->deleteLater();
         if (revision != m_revision || rows == m_devices.value("brightnessDisplays").toList()) return;

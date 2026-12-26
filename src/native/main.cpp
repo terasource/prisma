@@ -1,3 +1,4 @@
+#include "comfort.h"
 #include "desktop.h"
 #include "cover_art.h"
 #include "exchange_rates.h"
@@ -112,6 +113,7 @@ int main(int argc, char **argv)
     if (check) QStandardPaths::setTestModeEnabled(true);
     NativeDesktop desktop(island, check);
     NativeSession session(check);
+    Comfort comfort(check);
     NotchTools tools;
     Planner planner;
     IslandChat chat;
@@ -139,6 +141,7 @@ int main(int argc, char **argv)
     ctx->setContextProperty("desktop", &desktop);
     ctx->setContextProperty("prizmaLayouts", &desktop);
     ctx->setContextProperty("prizmaSession", &session);
+    ctx->setContextProperty("prizmaQuick", &comfort);
     ctx->setContextProperty("prizmaClips", &session);
     ctx->setContextProperty("notchTools", &tools);
     ctx->setContextProperty("prizmaPlanner", &planner);
@@ -164,6 +167,11 @@ int main(int argc, char **argv)
     QTimer step;
     if (check) {
         panel->setProperty("reducedMotion", true);
+        comfort.toggleNightLight();
+        comfort.setWarmth(120);
+        if (!comfort.valid() || comfort.warmth() != 100) fail("Invalid display tint");
+        comfort.toggleNightLight();
+        if (!comfort.valid()) fail("Display tint did not close");
         QStringList modes{"overview", "notes", "calendar", "tools", "clipboard", "focus", "activity",
                           "sessions", "tokens", "downloads", "chat", "appearance", "controls"};
         if (!island) modes << "windows" << "search";

@@ -389,15 +389,14 @@ Rectangle {
         }
         Section {
             key: "buttons"; place: 6
-            wanted: !card.panel.nativeShell
             RowLayout {
                 width: parent.width
                 spacing: 7
-                Small { objectName: "quickMic"; text: Language.text("Mikrofon"); symbol: on ? "mic-muted" : "microphone"; enabled: card.devices.micReady === true; on: card.devices.micMuted === true; onClicked: card.session.toggleDevice("microphone") }
-                Small { objectName: "quickSnip"; text: Language.text("Alan seç"); symbol: "scan"; enabled: card.panel.tools?.captureAvailable === true; onClicked: card.leave(() => card.panel.tools.captureScreenshot(true)) }
-                Small { objectName: "quickNight"; text: Language.text("Gece"); symbol: "night"; on: card.actions?.nightLight ?? false; enabled: card.actions?.nightAvailable === true; onClicked: card.actions.toggleNightLight() }
+                Small { objectName: "quickMic"; visible: !card.panel.nativeShell; text: Language.text("Mikrofon"); symbol: on ? "mic-muted" : "microphone"; enabled: card.devices.micReady === true; on: card.devices.micMuted === true; onClicked: card.session.toggleDevice("microphone") }
+                Small { objectName: "quickSnip"; visible: !card.panel.nativeShell; text: Language.text("Alan seç"); symbol: "scan"; enabled: card.panel.tools?.captureAvailable === true; onClicked: card.leave(() => card.panel.tools.captureScreenshot(true)) }
+                Small { objectName: "quickNight"; text: card.panel.nativeShell ? Language.text("Sıcak filtre") : Language.text("Gece"); symbol: "night"; on: card.actions?.nightLight ?? false; enabled: card.actions?.nightAvailable === true; onClicked: card.actions.toggleNightLight() }
                 Small { objectName: "quickAwake"; text: Language.text("Uyanık"); symbol: "cup"; on: card.actions?.awake ?? false; enabled: !!card.actions; onClicked: card.actions.awake = !card.actions.awake }
-                Small { objectName: "quickOutput"; text: Language.text("Çıkış"); symbol: "headphones"; onClicked: card.leave(() => card.panel.toggle("mixer", true)) }
+                Small { objectName: "quickOutput"; visible: !card.panel.nativeShell; text: Language.text("Çıkış"); symbol: "headphones"; onClicked: card.leave(() => card.panel.toggle("mixer", true)) }
             }
         }
         Section {

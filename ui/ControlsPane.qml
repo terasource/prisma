@@ -110,7 +110,7 @@ ColumnLayout {
         GridLayout {
             Layout.fillWidth: true
             Layout.fillHeight: true
-            columns: 3
+            columns: controls.panel.nativeShell ? 4 : 3
             columnSpacing: 9
             rowSpacing: 9
             uniformCellWidths: true
@@ -135,10 +135,9 @@ ColumnLayout {
                 onClicked: controls.panel.session.toggleDevice("bluetooth")
             }
             Tile {
-                text: Language.text("Gece Işığı")
+                text: controls.panel.nativeShell ? Language.text("Sıcak filtre") : Language.text("Gece Işığı")
                 glyph: "night"
                 objectName: "nightLightToggle"
-                visible: !controls.panel.nativeShell
                 hue: "#ff9f0a"
                 enabled: controls.actions?.nightAvailable === true
                 active: controls.actions?.nightLight === true
@@ -155,6 +154,15 @@ ColumnLayout {
                 active: controls.panel.gameMode
                 detail: active ? Language.text("Sessiz") : Language.text("Kapalı")
                 onClicked: controls.panel.game.manual = !controls.panel.game.manual
+            }
+            Tile {
+                visible: controls.panel.nativeShell
+                text: Language.text("Uyanık")
+                glyph: "cup"
+                active: controls.actions?.awake === true
+                enabled: !!controls.actions
+                detail: controls.onOff(active, enabled)
+                onClicked: controls.actions.awake = !active
             }
             Repeater {
                 model: controls.panel.nativeShell ? [
@@ -193,6 +201,24 @@ ColumnLayout {
                 detail: controls.panel.charging ? Language.text("Şarj oluyor") : controls.panel.metrics.full ? Language.text("Dolu") : Language.text("Pil")
                 onClicked: controls.panel.toggle("battery", true)
             }
+        }
+    }
+
+    RowLayout {
+        Layout.fillWidth: true
+        visible: controls.panel.nativeShell && controls.actions?.nightLight === true
+        Text {
+            text: Language.text("Sıcaklık")
+            color: Look.quiet
+            font.pixelSize: Look.type(12)
+        }
+        PanelSlider {
+            Layout.fillWidth: true
+            from: 1; to: 100; stepSize: 1
+            accent: "#ff9f0a"
+            Accessible.name: Language.text("Sıcaklık")
+            value: controls.actions?.warmth ?? 45
+            onMoved: controls.actions.warmth = value
         }
     }
 
