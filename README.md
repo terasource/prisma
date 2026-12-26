@@ -1,12 +1,16 @@
 # Prizma
 
-KDE/Wayland için uygulama dock’u, hızlı panel ve proje çalışma alanı. 30 maddenin kapsamı, değişiklikleri ve son test durumu [FEATURES.md](FEATURES.md) dosyasında.
+Linux ve Windows’ta uygulama dock’u ve üst ada, macOS’ta yalnızca üst ada. 30 maddenin kapsamı, değişiklikleri ve son test durumu [FEATURES.md](FEATURES.md) dosyasında.
 
 ## Platformlar
 
-- **Linux / KDE Plasma Wayland** — Üst ada ve alt dock birlikte çalışır. Dock çalışma alanı ayırmaz. Büyütülen pencereler dock’un arkasına uzanır. Parlaklık menüsünde PowerDevil tarafından sunulan monitörleri ayrı ayrı veya birlikte ayarlayabilirsin. Harici monitörün menüsünde DDC/CI açık olmalı. Gece ışığı düğmesi KWin’i doğrudan kontrol eder. Açarken sabit sıcaklığa geçer, kapatırken önceki zamanlama modunu geri yükler.
-- **Windows x64 önizleme** — Üst ada ve alt dock, Başlat menüsü kısayolları, pencere yönetimi, ses ve desteklenen harici ekranlarda DDC/CI parlaklığı. Prizma ek çalışma alanı ayırmaz. Windows’un kendi görev çubuğu ayarı korunur. Sistem medya denetimi için C++/WinRT başlıkları olan Windows SDK gerekir. KWin gece ışığı ve Plasma servisleri bu sürümde yok.
-- **macOS önizleme** — Yalnızca üst ada. Kamera ve menü çubuğu için güvenli alanı dikkate alır. Apple Music ve Spotify denetimi için macOS Otomasyon izni isteyebilir. Alt dock derlemeye girmez.
+- **Linux / KDE Plasma Wayland** — Üst ada ve alt dock birlikte çalışır. Dock çalışma alanı ayırmaz. Büyütülen pencereler dock’un arkasına uzanır. Otomatik gizleme açıksa fare ayrıldıktan sonra dock 900 ms bekler. Fare geri dönerse kapanma iptal edilir. Parlaklık menüsünde PowerDevil tarafından sunulan monitörleri ayrı ayrı veya birlikte ayarlayabilirsin. Harici monitörün menüsünde DDC/CI açık olmalı. Gece ışığı düğmesi KWin’i doğrudan kontrol eder. Açarken sabit sıcaklığa geçer, kapatırken önceki zamanlama modunu geri yükler.
+- **Windows x64 önizleme** — Üst ada ve alt dock, Başlat menüsü kısayolları, pencere yönetimi, ses ve sistem medya denetimleri. Parlaklık denetimi desteklenen dahili ekranlarda WMI, harici ekranlarda DDC/CI kullanır. Prizma ek çalışma alanı ayırmaz. Windows’un kendi görev çubuğu ayarı korunur. Kaynaktan medya desteğiyle derleme için C++/WinRT başlıkları olan Windows SDK gerekir. KWin gece ışığı ve Plasma servisleri bu sürümde yok.
+- **macOS önizleme** — Yalnızca üst ada. Kamera ve menü çubuğu için güvenli alanı dikkate alır. Apple Music ve Spotify denetimi için macOS Otomasyon izni isteyebilir. Denetimlerdeki karartma sürgüsü monitör başına bir görsel katman kullanır. Fiziksel arka ışık değişmez. Alt dock derlemeye girmez.
+
+Windows ve macOS’ta varsayılan mikrofon sessize almayı destekliyorsa denetimlerde mikrofon düğmesi görünür. Sıcak filtre sistemin renk ayarlarını değiştirmeden çalışır. Uyanık modu ekranın boşta kapanmasını engeller. İki özellik de çıkışta kapanır.
+
+Oturum açılışında başlatma isteğe bağlıdır. Windows’ta önce ZIP’i kalıcı bir klasöre çıkar. macOS 13 ve üstünde uygulamayı Uygulamalar klasörüne taşı. Prizma ayarlarından **Oturum açılışında çalıştır** seçeneğini aç. Mac onay isterse Sistem Ayarları’ndaki giriş öğelerinden izin ver. İkinci kez çalıştırmak fazladan panel açmaz.
 
 ### Windows ve macOS derlemesi
 
@@ -20,7 +24,7 @@ ctest --test-dir build-native --output-on-failure
 
 Windows’ta `windeployqt --qmldir ui build-native/prizma-preview.exe`, macOS’ta `macdeployqt build-native/Prizma.app -qmldir=ui -dmg` ile bağımlılıkları paketle. Linux’ta aynı arayüzlerin donanım servisleri olmadan test edilmesi için yapılandırmaya `-DPRIZMA_NATIVE_PREVIEW=ON` ekle. Bu test gerçek işletim sistemi entegrasyonlarını sınamaz.
 
-GitHub Actions’ta **Native desktop previews** iş akışını elle çalıştırarak Windows ve macOS paketlerini ayrı ayrı derleyip test edebilirsin. Paketler iş akışının çıktılarında kalır.
+GitHub Actions’ta **Native desktop previews** iş akışını elle çalıştırarak Windows ve macOS paketlerini ayrı ayrı derleyip test edebilirsin. İş akışı ayrıca paketlenen uygulamayı `--check-panels --check-devices` ile çalıştırır. Bu denetim ses ve parlaklık değerlerini okur, değiştirmez. Donanımsız test makinelerinde boş aygıt listesi geçerlidir. Paketler iş akışının çıktılarında kalır.
 
 ## Linux’ta kurmadan önizle
 

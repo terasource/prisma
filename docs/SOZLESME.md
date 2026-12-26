@@ -18,7 +18,7 @@ Windows’ta dahili ekranlar için WMI, harici monitörler için DDC/CI kullanı
 
 Windows ve macOS’ta Prizma’nın sıcak renk filtresi tüm ekranlarda çalışır. Sistem renk ayarını değiştirmez ve çıkışta kapanır. Uyanık modu ekranın boşta kapanmasını geçici olarak engeller.
 
-Alt bar otomatik gizlendiğinde masaüstünde de kapalı kalır. Fare alt kenara gelince görünür, ayrılınca geri çekilir. İstenirse yalnızca pencerelerle çakıştığında gizlenir.
+Alt bar otomatik gizlendiğinde masaüstünde de kapalı kalır. Fare alt kenara gelince görünür, ayrılınca geri çekilir. İstenirse yalnızca pencerelerle çakıştığında gizlenir. Linux’ta fare ayrıldıktan sonra 900 ms bekler. Bu sürede fare geri dönerse kapanmaz.
 
 - Ada ve alt bardaki parlaklık ayarı aynı ekran listesini kullanır. Birden çok ekran varsa “Tüm ekranlar” denetlenen ekranların ortalamasını gösterir. Kaydırınca her ekrana seçilen yüzde uygulanır. Tek ekran seçilirse diğerlerinin parlaklığı değişmez.
 - Sürükleme sırasında arayüz donanım yanıtını beklemez. Bekleyen ara değerlerin yerini son seçim alır.
