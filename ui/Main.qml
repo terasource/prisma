@@ -1795,7 +1795,11 @@ Window {
     }
     Connections {
         target: typeof prizmaSession === "undefined" ? null : prizmaSession
+        ignoreUnknownSignals: true
         function onActionFailed(message) { shell.report(message) }
+        function onBrightnessFailed() {
+            shell.report(Language.text("Parlaklık değiştirilemedi. Monitörün DDC/CI ayarını kontrol et veya Karartma’yı seç."))
+        }
     }
     Connections {
         target: shell.tools

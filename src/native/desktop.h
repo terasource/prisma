@@ -2,6 +2,7 @@
 
 #include "platform.h"
 #include <QSettings>
+#include <QSet>
 #include <QTimer>
 #include <QPointer>
 #include <QThreadPool>
@@ -115,10 +116,23 @@ public:
     Q_INVOKABLE void seekMedia(qint64 position);
     Q_INVOKABLE void refreshDevices();
     Q_INVOKABLE void setBrightness(int value, const QString &id = {});
+    static int brightnessStep(int value, const QVariantList &steps)
+    {
+        const int wanted = qBound(1, value, 100);
+        int nearest = wanted, distance = 101;
+        for (const auto &step : steps) {
+            const int level = step.toInt();
+            if (level < 1 || level > 100 || qAbs(level - wanted) >= distance) continue;
+            nearest = level;
+            distance = qAbs(level - wanted);
+        }
+        return nearest;
+    }
     Q_INVOKABLE void copy(const QString &text);
     Q_INVOKABLE void insert(const QString &text) { copy(text); }
 Q_SIGNALS:
     void actionFailed(const QString &message);
+    void brightnessFailed();
     void mediaChanged();
     void metricsChanged();
     void devicesChanged();
@@ -130,6 +144,8 @@ private:
     int m_mediaRequests = 0;
     QThreadPool m_player, m_displays;
     QVariantMap m_media, m_metrics, m_devices;
-    QHash<QString, int> m_pending;
+    QHash<QString, QVariantMap> m_pending;
+    QSet<QString> m_failedDisplays;
+    bool m_refreshAfterRead = false;
     quint64 m_revision = 0;
 };

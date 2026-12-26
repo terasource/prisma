@@ -32,6 +32,9 @@ jobs:
           hdiutil attach -readonly -nobrowse -mountpoint "$mount" output/Prizma.dmg
           trap 'hdiutil detach "$mount"' EXIT
           unset QT_PLUGIN_PATH QML2_IMPORT_PATH QML_IMPORT_PATH DYLD_LIBRARY_PATH DYLD_FRAMEWORK_PATH
+          test -s "$mount/Prizma.app/Contents/Resources/m1ddc-LICENSE.txt"
+          "$mount/Prizma.app/Contents/MacOS/m1ddc" > "$RUNNER_TEMP/ddc-usage.txt"
+          grep -q luminance "$RUNNER_TEMP/ddc-usage.txt"
           QT_QUICK_BACKEND=software "$mount/Prizma.app/Contents/MacOS/Prizma" --check-panels --check-devices
       - if: runner.os == 'Windows'
         run: |

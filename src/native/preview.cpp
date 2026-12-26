@@ -17,5 +17,5 @@ QVariantMap readings() { return {}; }
 QVariantMap media(const QString &, qint64) { return {}; }
 void setVolume(int, bool) {}
 QVariantList displays() { return {}; }
-void setBrightness(const QString &, int) {}
+bool setBrightness(const QVariantMap &) { return false; }
 }

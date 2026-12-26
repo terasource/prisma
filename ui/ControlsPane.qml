@@ -78,7 +78,8 @@ ColumnLayout {
         id: display
         objectName: "brightnessTarget"
         Layout.fillWidth: true
-        session: controls.panel.islandOnly ? controls.actions : controls.panel.session
+        session: controls.panel.session
+        dimmer: controls.panel.nativeShell ? controls.actions : null
     }
     RowLayout {
         Layout.fillWidth: true
@@ -94,8 +95,8 @@ ColumnLayout {
             enabled: display.reading >= 0
             from: 1
             reading: display.reading
-            Accessible.name: controls.panel.islandOnly ? Language.text("Ekranı karart") : Language.text("Parlaklık")
-            ToolTip.visible: hovered && controls.panel.islandOnly
+            Accessible.name: display.controlName
+            ToolTip.visible: hovered && display.dimming
             ToolTip.text: Language.text("Ekranı karart")
             onAdjusted: percent => display.adjust(percent)
         }

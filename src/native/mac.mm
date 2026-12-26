@@ -221,9 +221,7 @@ QVariantMap media(const QString &command, qint64 position)
     }
 }
 
-// macOS owns window switching, the Dock and display brightness.
+// macOS owns window switching, the Dock.
 Windows windows() { return {}; }
 bool windowAction(const QVariantMap &, const QString &, const QString &) { return false; }
-QVariantList displays() { return {}; }
-void setBrightness(const QString &, int) {}
 }

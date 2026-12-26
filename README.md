@@ -6,7 +6,15 @@ Linux ve Windows’ta uygulama dock’u ve üst ada, macOS’ta yalnızca üst a
 
 - **Linux / KDE Plasma Wayland** — Üst ada ve alt dock birlikte çalışır. Dock çalışma alanı ayırmaz. Büyütülen pencereler dock’un arkasına uzanır. Otomatik gizleme açıksa fare ayrıldıktan sonra dock 900 ms bekler. Fare geri dönerse kapanma iptal edilir. Parlaklık menüsünde PowerDevil tarafından sunulan monitörleri ayrı ayrı veya birlikte ayarlayabilirsin. Harici monitörün menüsünde DDC/CI açık olmalı. Gece ışığı düğmesi KWin’i doğrudan kontrol eder. Açarken sabit sıcaklığa geçer, kapatırken önceki zamanlama modunu geri yükler.
 - **Windows x64 önizleme** — Üst ada ve alt dock, Başlat menüsü kısayolları, pencere yönetimi, ses ve sistem medya denetimleri. Parlaklık denetimi desteklenen dahili ekranlarda WMI, harici ekranlarda DDC/CI kullanır. Prizma ek çalışma alanı ayırmaz. Windows’un kendi görev çubuğu ayarı korunur. Kaynaktan medya desteğiyle derleme için C++/WinRT başlıkları olan Windows SDK gerekir. KWin gece ışığı ve Plasma servisleri bu sürümde yok.
-- **macOS önizleme** — Yalnızca üst ada. Kamera ve menü çubuğu için güvenli alanı dikkate alır. Apple Music ve Spotify denetimi için macOS Otomasyon izni isteyebilir. Denetimlerdeki karartma sürgüsü monitör başına bir görsel katman kullanır. Fiziksel arka ışık değişmez. Alt dock derlemeye girmez.
+- **macOS önizleme** — Yalnızca üst ada. Kamera ve menü çubuğu için güvenli alanı dikkate alır. Apple Music ve Spotify denetimi için macOS Otomasyon izni isteyebilir. Uyumlu Apple ekranlarında DisplayServices, Apple Silicon’a bağlı harici monitörlerde DDC/CI için [m1ddc](https://github.com/waydabber/m1ddc) kullanılır. Alt dock derlemeye girmez.
+
+### Ekran parlaklığı
+
+Denetimlerde sürgünün üstündeki listeden ekranı seç. **WMI**, **Apple** ve **DDC/CI** fiziksel parlaklığı ayarlar. **Parlaklık · Tüm ekranlar** sadece bu yöntemlerin erişebildiği ekranlara uygulanır. **Karartma** ise yazılımsal bir katmandır. Ayrı çalışır ve %100 konumunda kalkar. Önceki bir karartmanın etkisini kaldırmak için Karartma’yı %100’e getir.
+
+Listede yalnızca Karartma görünüyorsa donanım sorgusunun bitmesini bekle. Harici monitörün menüsünde DDC/CI’yi aç ve mümkünse monitörü doğrudan bilgisayara bağla. Bazı adaptörler, KVM anahtarları ve dock’lar DDC komutlarını iletmez. Apple’ın özel DisplayServices arayüzü macOS güncellemeleriyle değişebilir. Prizma bu arayüz bulunamadığında da çalışır.
+
+### Diğer denetimler
 
 Windows ve macOS’ta varsayılan mikrofon sessize almayı destekliyorsa denetimlerde mikrofon düğmesi görünür. Sıcak filtre sistemin renk ayarlarını değiştirmeden çalışır. Uyanık modu ekranın boşta kapanmasını engeller. İki özellik de çıkışta kapanır.
 
@@ -21,6 +29,8 @@ qt-cmake -S . -B build-native -G Ninja -DCMAKE_BUILD_TYPE=Release
 cmake --build build-native
 ctest --test-dir build-native --output-on-failure
 ```
+
+Apple Silicon derlemesinde CMake, MIT lisanslı m1ddc kaynağının sabitlenmiş sürümünü indirir, SHA-256 değerini doğrular ve yardımcı programı lisansıyla uygulamaya ekler. Bu bağımlılığı kapatmak için `-DPRIZMA_MAC_DDC=OFF` kullanabilirsin.
 
 Windows’ta `windeployqt --qmldir ui build-native/prizma-preview.exe`, macOS’ta `macdeployqt build-native/Prizma.app -qmldir=ui -dmg` ile bağımlılıkları paketle. Linux’ta aynı arayüzlerin donanım servisleri olmadan test edilmesi için yapılandırmaya `-DPRIZMA_NATIVE_PREVIEW=ON` ekle. Bu test gerçek işletim sistemi entegrasyonlarını sınamaz.
 

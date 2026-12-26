@@ -25,5 +25,5 @@ QVariantMap readings();
 QVariantMap media(const QString &command = {}, qint64 position = 0);
 void setVolume(int percent, bool muted);
 QVariantList displays();
-void setBrightness(const QString &id, int percent);
+bool setBrightness(const QVariantMap &display);
 }

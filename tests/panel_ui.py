@@ -3716,6 +3716,54 @@ class PanelTest(unittest.TestCase):
         self.assertGreater(farther, 0)
         self.assertEqual(frame.pixelColor(x, round((base + 27) * scale)).alpha(), 0)
 
+    def test_native_display_control_keeps_dimming_separate_from_hardware(self):
+        class Backend(QObject):
+            changed = Signal()
+
+            def __init__(self, rows):
+                super().__init__()
+                self.rows = rows
+                self.writes = []
+
+            devices = Property("QVariantMap", lambda self: {"brightnessDisplays": self.rows}, notify=changed)
+
+            @Slot(int)
+            @Slot(int, str)
+            def setBrightness(self, value, screen=""):
+                self.writes.append((value, screen))
+
+        hardware = Backend([])
+        dimmer = Backend([{"id": "1", "label": "Desk", "value": 90}])
+        component = QQmlComponent(self.engine, QUrl.fromLocalFile(
+            str(Path(__file__).resolve().parents[1] / "ui/BrightnessTarget.qml")))
+        target = component.createWithInitialProperties({"session": hardware, "dimmer": dimmer})
+        self.assertIsNotNone(target, component.errorString())
+        try:
+            self.assertTrue(target.property("dimming"))
+            target.adjust(64)
+            hardware.rows = [{"id": "internal", "internal": True, "method": "WMI", "value": 40},
+                             {"id": "second", "label": "External", "method": "DDC/CI", "value": 80}]
+            hardware.changed.emit()
+            self.assertEqual(target.property("count"), 4)
+            QTest.qWait(20)
+            self.assertEqual(target.property("currentIndex"), 3)
+            target.adjust(62)
+            self.assertEqual(dimmer.writes, [(64, "1"), (62, "1")])
+            self.assertEqual(hardware.writes, [])
+            target.setProperty("chosen", "second")
+            self.assertIn("DDC/CI", target.property("displayText"))
+            self.assertEqual(target.property("reading"), 80)
+            target.adjust(75)
+            target.setProperty("chosen", "")
+            self.assertEqual(target.property("reading"), 60)
+            target.adjust(50)
+            self.assertEqual(hardware.writes, [(75, "second"), (50, "")])
+            hardware.rows = []
+            hardware.changed.emit()
+            self.assertTrue(target.property("dimming"))
+        finally:
+            target.deleteLater()
+
     def test_displays_and_night_light_are_adjusted_in_place(self):
         class ScreenSession(SessionBoundary):
             writes = []

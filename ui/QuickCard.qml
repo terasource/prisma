@@ -294,11 +294,11 @@ Rectangle {
             Column {
                 width: parent.width
                 spacing: 4
-                BrightnessTarget { id: display; objectName: "quickBrightnessTarget"; width: parent.width; session: card.session }
+                BrightnessTarget { id: display; objectName: "quickBrightnessTarget"; width: parent.width; session: card.session; dimmer: card.panel.nativeShell ? card.actions : null }
                 Level {
                     width: parent.width
                     fill: card.stage(4)
-                    name: "quickBrightness"; label: Language.text("Parlaklık")
+                    name: "quickBrightness"; label: display.controlName
                     symbol: "sun"; tone: "#e2f56b"; least: 1
                     enabled: display.reading >= 0
                     reading: display.reading

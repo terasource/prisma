@@ -199,6 +199,11 @@ int main(int argc, char **argv)
     QTimer step;
     if (check) {
         panel->setProperty("reducedMotion", true);
+        if (NativeSession::brightnessStep(36, {0, 10, 25, 50, 100}) != 25
+            || NativeSession::brightnessStep(40, {0, 25, 50, 100}) != 50
+            || NativeSession::brightnessStep(-1, {}) != 1
+            || NativeSession::brightnessStep(200, {}) != 100)
+            fail("Unexpected hardware brightness step");
         comfort.setBrightness(35);
         if (!comfort.valid()) fail("Invalid dimming layer");
         comfort.toggleNightLight();

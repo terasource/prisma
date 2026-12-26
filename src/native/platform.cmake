@@ -5,7 +5,7 @@ list(REMOVE_ITEM panel_files ui/PhoneShortcuts.qml ui/ShotEditor.qml)
 if(APPLE)
     enable_language(OBJCXX)
     list(REMOVE_ITEM panel_files ui/BottomDock.qml ui/QuickCard.qml)
-    set(platform_source src/native/mac.mm)
+    set(platform_source src/native/mac.mm src/native/mac_brightness.mm)
 elseif(WIN32)
     set(platform_source src/native/windows.cpp)
 else()
@@ -25,6 +25,32 @@ target_link_libraries(prizma-preview PRIVATE Qt6::Quick Qt6::QuickControls2 Qt6:
 if(APPLE)
     set_target_properties(prizma-preview PROPERTIES OBJCXX_STANDARD 20 OUTPUT_NAME Prizma
         MACOSX_BUNDLE_INFO_PLIST "${CMAKE_CURRENT_SOURCE_DIR}/packaging/macos/Info.plist")
+    target_link_libraries(prizma-preview PRIVATE "-framework CoreGraphics")
+    option(PRIZMA_MAC_DDC "Bundle the m1ddc display helper on Apple Silicon" ON)
+    if(PRIZMA_MAC_DDC AND CMAKE_SYSTEM_PROCESSOR STREQUAL "arm64")
+        enable_language(OBJC)
+        include(FetchContent)
+        FetchContent_Declare(m1ddc_src
+            URL https://codeload.github.com/waydabber/m1ddc/tar.gz/13d3c78010cf0d6e04cbfd5875cf55c2eaa2d5c7
+            URL_HASH SHA256=1f2740682580ff4403fa38e3140ea7fa624e9292d44eacbdaa1508a12eae589a)
+        FetchContent_MakeAvailable(m1ddc_src)
+        add_executable(m1ddc
+            ${m1ddc_src_SOURCE_DIR}/sources/m1ddc.m ${m1ddc_src_SOURCE_DIR}/sources/ioregistry.m
+            ${m1ddc_src_SOURCE_DIR}/sources/i2c.m ${m1ddc_src_SOURCE_DIR}/sources/avservice.m)
+        set_target_properties(m1ddc PROPERTIES AUTOMOC OFF AUTOUIC OFF MACOSX_BUNDLE OFF)
+        target_compile_options(m1ddc PRIVATE -fmodules)
+        target_include_directories(m1ddc PRIVATE ${m1ddc_src_SOURCE_DIR}/headers)
+        target_link_libraries(m1ddc PRIVATE "-framework CoreDisplay" "-framework IOKit"
+            "-framework Foundation" "-framework CoreGraphics")
+        add_dependencies(prizma-preview m1ddc)
+        target_compile_definitions(prizma-preview PRIVATE PRIZMA_MAC_DDC)
+        add_custom_command(TARGET prizma-preview POST_BUILD
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different "$<TARGET_FILE:m1ddc>" "$<TARGET_FILE_DIR:prizma-preview>/m1ddc"
+            COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_BUNDLE_CONTENT_DIR:prizma-preview>/Resources"
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different "${m1ddc_src_SOURCE_DIR}/LICENSE"
+                "$<TARGET_BUNDLE_CONTENT_DIR:prizma-preview>/Resources/m1ddc-LICENSE.txt"
+            VERBATIM)
+    endif()
     target_link_libraries(prizma-preview PRIVATE "-framework ServiceManagement" "-framework AppKit" "-framework IOKit" "-framework CoreAudio")
 elseif(WIN32)
     target_compile_definitions(prizma-preview PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)

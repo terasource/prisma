@@ -14,7 +14,7 @@ Windows ve macOS’ta tek Prizma örneği çalışır. Oturum açılırken başl
 
 ### Ekran denetimleri
 
-Windows’ta dahili ekranlar için WMI, harici monitörler için DDC/CI kullanılır. Mac’te yazılımsal karartma ekranın arka ışığını değiştirmez.
+Windows’ta dahili ekranlar için WMI, harici monitörler için DDC/CI kullanılır. macOS’ta desteklenen ekranlarda DisplayServices, Apple Silicon’da uyumlu harici monitörlerde m1ddc kullanılır. Donanım parlaklığı ve yazılımsal karartma ayrı seçimlerdir. Karartma ekranın arka ışığını değiştirmez. Bir aygıt yazmayı reddederse kullanıcıya bildirilir ve değer yeniden okunur.
 
 Windows ve macOS’ta Prizma’nın sıcak renk filtresi tüm ekranlarda çalışır. Sistem renk ayarını değiştirmez ve çıkışta kapanır. Uyanık modu ekranın boşta kapanmasını geçici olarak engeller.
 

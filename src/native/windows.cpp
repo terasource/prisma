@@ -4,6 +4,7 @@
 #include <dwmapi.h>
 #include <endpointvolume.h>
 #include <highlevelmonitorconfigurationapi.h>
+#include <lowlevelmonitorconfigurationapi.h>
 #include <mmdeviceapi.h>
 #include <wrl/client.h>
 #include "windows_brightness.h"
@@ -92,33 +93,55 @@ BOOL CALLBACK collect(HWND handle, LPARAM context)
 
 struct MonitorQuery {
     QVariantList rows;
-    QString target;
-    int level = 0;
+    QVariantMap target;
+    bool applied = false;
 };
 BOOL CALLBACK physical(HMONITOR handle, HDC, LPRECT, LPARAM context)
 {
     auto &query = *reinterpret_cast<MonitorQuery *>(context);
     MONITORINFOEXW monitor{};
     monitor.cbSize = sizeof(monitor);
+    if (!GetMonitorInfoW(handle, &monitor)) return TRUE;
+    const auto output = QString::fromWCharArray(monitor.szDevice);
+    const bool writing = !query.target.isEmpty();
+    if (writing && output != query.target.value("output").toString()) return TRUE;
     DWORD count = 0;
-    if (!GetMonitorInfoW(handle, &monitor) || !GetNumberOfPhysicalMonitorsFromHMONITOR(handle, &count) || !count) return TRUE;
+    if (!GetNumberOfPhysicalMonitorsFromHMONITOR(handle, &count) || !count) return TRUE;
     std::vector<PHYSICAL_MONITOR> devices(count);
     if (!GetPhysicalMonitorsFromHMONITOR(handle, count, devices.data())) return TRUE;
+    constexpr BYTE luminance = 0x10;
     for (DWORD i = 0; i < count; ++i) {
-        const auto id = QString::fromWCharArray(monitor.szDevice) + "/" + QString::number(i);
-        if (!query.target.isEmpty() && query.target != id) continue;
-        DWORD low, value, high;
-        auto &d = devices[i];
-        if (!GetMonitorBrightness(d.hPhysicalMonitor, &low, &value, &high) || high <= low) continue;
-        if (!query.target.isEmpty()) {
-            SetMonitorBrightness(d.hPhysicalMonitor, low + qRound((high - low) * query.level / 100.0));
-        } else {
-            query.rows.append(QVariantMap{{"id", id}, {"label", QString::fromWCharArray(d.szPhysicalMonitorDescription)},
-                {"value", qRound((value - low) * 100.0 / (high - low))}});
+        DISPLAY_DEVICEW device{};
+        device.cb = sizeof(device);
+        EnumDisplayDevicesW(monitor.szDevice, i, &device, EDD_GET_DEVICE_INTERFACE_NAME);
+        const auto id = output + "/" + QString::number(i) + "/" + QString::fromWCharArray(device.DeviceID);
+        const auto panel = devices[i].hPhysicalMonitor;
+        if (writing) {
+            if (query.target.value("id").toString() != id) continue;
+            // Reuse the range read during discovery instead of reading over DDC on every movement.
+            const DWORD low = query.target.value("minimum").toUInt();
+            const DWORD high = query.target.value("maximum").toUInt();
+            if (high <= low || high > 65535) break;
+            const DWORD raw = low + qRound((high - low) * query.target.value("value").toInt() / 100.0);
+            query.applied = query.target.value("vcp").toBool() ? SetVCPFeature(panel, luminance, raw)
+                                                               : SetMonitorBrightness(panel, raw);
+            break;
         }
+        DWORD low = 0, value = 0, high = 0;
+        const bool vcp = !GetMonitorBrightness(panel, &low, &value, &high) || high <= low || value < low || value > high;
+        if (vcp) {
+            low = 0;
+            if (!GetVCPFeatureAndVCPFeatureReply(panel, luminance, nullptr, &value, &high)) continue;
+        }
+        if (high <= low || high > 65535 || value < low || value > high) continue;
+        auto label = QString::fromWCharArray(device.DeviceString);
+        if (label.isEmpty()) label = QString::fromWCharArray(devices[i].szPhysicalMonitorDescription);
+        query.rows.append(QVariantMap{{"id", id}, {"output", output}, {"label", label}, {"method", "DDC/CI"},
+            {"minimum", uint(low)}, {"maximum", uint(high)}, {"vcp", vcp},
+            {"value", qRound((value - low) * 100.0 / (high - low))}});
     }
     DestroyPhysicalMonitors(count, devices.data());
-    return TRUE;
+    return !writing;
 }
 }
 
@@ -299,10 +322,16 @@ QVariantList displays()
     EnumDisplayMonitors(nullptr, nullptr, physical, reinterpret_cast<LPARAM>(&query));
     return query.rows;
 }
-void setBrightness(const QString &id, int percent)
+bool setBrightness(const QVariantMap &display)
 {
-    if (id.startsWith("wmi:")) { Backlight::query(id, percent); return; }
-    MonitorQuery query{{}, id, percent};
-    EnumDisplayMonitors(nullptr, nullptr, physical, reinterpret_cast<LPARAM>(&query));
+    MonitorQuery query;
+    const auto id = display.value("id").toString();
+    if (id.startsWith("wmi:")) {
+        Backlight::query(id, display.value("value").toInt(), &query.applied);
+    } else {
+        query.target = display;
+        EnumDisplayMonitors(nullptr, nullptr, physical, reinterpret_cast<LPARAM>(&query));
+    }
+    return query.applied;
 }
 }

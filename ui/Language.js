@@ -1,6 +1,8 @@
 .pragma library
 
 const english = {
+    "Karartma": "Dimming",
+    "Parlaklık değiştirilemedi. Monitörün DDC/CI ayarını kontrol et veya Karartma’yı seç.": "Could not adjust brightness. Check DDC/CI on your monitor or choose Dimming.",
     "Dahili ekran": "Built-in display",
     "Ekranı karart": "Dim display",
     "Sıcak filtre": "Warm filter",

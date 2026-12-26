@@ -244,6 +244,12 @@ NativeSession::NativeSession(bool testing) : m_testing(testing)
     if (testing) return;
     m_player.setMaxThreadCount(1);
     m_displays.setMaxThreadCount(1);
+    auto rescan = [this] {
+        ++m_revision;
+        QTimer::singleShot(400, this, &NativeSession::refreshDevices);
+    };
+    connect(qGuiApp, &QGuiApplication::screenAdded, this, rescan);
+    connect(qGuiApp, &QGuiApplication::screenRemoved, this, rescan);
     auto *timer = new QTimer(this);
     auto tick = [this] {
         refreshAudioAndPower();
@@ -308,11 +314,13 @@ void NativeSession::refreshMedia(const QString &command, qint64 position)
 }
 void NativeSession::refreshDevices()
 {
-    if (m_testing || m_sending || m_reading) return;
+    if (m_testing || m_sending) return;
+    if (m_reading) { m_refreshAfterRead = true; return; }
     m_reading = true;
     auto *watcher = new QFutureWatcher<QVariantList>(this);
     connect(watcher, &QFutureWatcherBase::finished, this, [this, watcher, revision = m_revision] {
         m_reading = false;
+        if (std::exchange(m_refreshAfterRead, false)) QTimer::singleShot(0, this, &NativeSession::refreshDevices);
         const auto rows = watcher->result();
         watcher->deleteLater();
         if (revision != m_revision || rows == m_devices.value("brightnessDisplays").toList()) return;
@@ -329,7 +337,8 @@ void NativeSession::setBrightness(int value, const QString &id)
         auto row = entry.toMap();
         const auto key = row.value("id").toString();
         if (!id.isEmpty() && key != id) continue;
-        row["value"] = m_pending[key] = qBound(1, value, 100);
+        row["value"] = brightnessStep(value, row.value("steps").toList());
+        m_pending.insert(key, row);
         entry = row;
     }
     ++m_revision;
@@ -341,16 +350,31 @@ void NativeSession::flushBrightness()
 {
     if (m_sending || m_pending.isEmpty()) return;
     m_sending = true;
-    auto *watcher = new QFutureWatcher<void>(this);
+    auto *watcher = new QFutureWatcher<QHash<QString, bool>>(this);
     connect(watcher, &QFutureWatcherBase::finished, this, [this, watcher] {
+        const auto results = watcher->result();
+        for (auto i = results.cbegin(); i != results.cend(); ++i) {
+            if (i.value()) m_failedDisplays.remove(i.key());
+            else m_failedDisplays.insert(i.key());
+        }
         watcher->deleteLater();
         m_sending = false;
         if (!m_pending.isEmpty()) flushBrightness();
-        else QTimer::singleShot(500, this, [this, revision = m_revision] { if (revision == m_revision) refreshDevices(); });
+        else QTimer::singleShot(500, this, [this, revision = m_revision] {
+            if (revision != m_revision) return;
+            if (!m_failedDisplays.isEmpty()) {
+                m_failedDisplays.clear();
+                Q_EMIT brightnessFailed();
+            }
+            refreshDevices();
+        });
     });
     const auto pending = std::exchange(m_pending, {});
     watcher->setFuture(QtConcurrent::run(&m_displays, [pending] {
-        for (auto it = pending.begin(); it != pending.end(); ++it) Platform::setBrightness(it.key(), it.value());
+        QHash<QString, bool> results;
+        for (auto it = pending.cbegin(); it != pending.cend(); ++it)
+            results.insert(it.key(), Platform::setBrightness(it.value()));
+        return results;
     }));
 }
 

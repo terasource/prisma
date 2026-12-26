@@ -48,7 +48,7 @@ inline bool write(IWbemServices *service, IWbemClassObject *monitor, int percent
         && status.vt == VT_I4 && status.lVal == 0;
 }
 
-inline QVariantList query(const QString &target = {}, int percent = 0)
+inline QVariantList query(const QString &target = {}, int percent = 0, bool *applied = nullptr)
 {
     Apartment apartment;
     if (FAILED(apartment.result)) return {};
@@ -74,12 +74,28 @@ inline QVariantList query(const QString &target = {}, int percent = 0)
         const auto id = "wmi:" + QString::fromWCharArray(name.bstrVal);
         if (!target.isEmpty()) {
             if (id != target) continue;
-            if (!write(service.Get(), row.Get(), percent)) qWarning("Internal display rejected brightness change");
+            if (applied) *applied = write(service.Get(), row.Get(), percent);
             break;
         }
         Value level;
-        if (SUCCEEDED(row->Get(L"CurrentBrightness", 0, &level, nullptr, nullptr)) && level.vt == VT_UI1)
-            result.append(QVariantMap{{"id", id}, {"internal", true}, {"value", int(level.bVal)}});
+        if (FAILED(row->Get(L"CurrentBrightness", 0, &level, nullptr, nullptr)) || level.vt != VT_UI1 || level.bVal > 100)
+            continue;
+        QVariantList steps;
+        Value supported;
+        if (SUCCEEDED(row->Get(L"Level", 0, &supported, nullptr, nullptr)) && supported.vt == (VT_ARRAY | VT_UI1)
+            && supported.parray && SafeArrayGetDim(supported.parray) == 1) {
+            LONG first = 0, last = 0;
+            if (SUCCEEDED(SafeArrayGetLBound(supported.parray, 1, &first))
+                && SUCCEEDED(SafeArrayGetUBound(supported.parray, 1, &last)) && first == 0 && last <= 255) {
+                for (LONG i = 0; i <= last; ++i) {
+                    BYTE step = 0;
+                    if (SUCCEEDED(SafeArrayGetElement(supported.parray, &i, &step)) && step && step <= 100)
+                        steps.append(int(step));
+                }
+            }
+        }
+        result.append(QVariantMap{{"id", id}, {"internal", true}, {"method", "WMI"},
+                                  {"steps", steps}, {"value", int(level.bVal)}});
     }
     return result;
 }
