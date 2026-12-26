@@ -1,6 +1,7 @@
 .pragma library
 
 const english = {
+    "Sistem mikrofonu": "System microphone",
     "Mikrofon ayarlanıyor…": "Updating microphone…",
     "Kısmen sessiz": "Partially muted",
     "Kronometre": "Stopwatch",

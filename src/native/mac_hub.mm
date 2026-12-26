@@ -135,6 +135,24 @@ std::map<QString, std::unique_ptr<Route>> routes;
 }
 
 namespace Platform {
+QStringList microphoneApps()
+{
+    QStringList apps;
+    if (@available(macOS 14.4, *)) {
+        const auto input = readProperty<AudioDeviceID>(kAudioObjectSystemObject, address(kAudioHardwarePropertyDefaultInputDevice));
+        if (!input) return {};
+        for (auto id : objects(kAudioObjectSystemObject, address(kAudioHardwarePropertyProcessObjectList))) {
+            if (!readProperty<UInt32>(id, address(kAudioProcessPropertyIsRunningInput))
+                || !objects(id, address(kAudioProcessPropertyDevices, kAudioDevicePropertyScopeInput)).contains(input)) continue;
+            const auto pid = readProperty<pid_t>(id, address(kAudioProcessPropertyPID));
+            if (pid <= 0 || pid == getpid()) continue;
+            char name[PROC_PIDPATHINFO_MAXSIZE] = {};
+            apps << (proc_name(pid, name, sizeof(name)) > 0 ? QString::fromUtf8(name) : QString::number(pid));
+        }
+    }
+    return apps;
+}
+
 void stopMixer() { routes.clear(); }
 
 QVariantMap mixer(const QVariantMap &changes)

@@ -818,8 +818,10 @@ Window {
     onChargingChanged: if (charging) batteryWarned = 101
     onBatteryPercentChanged: {
         const level = batteryPercent <= 5 ? 5 : batteryPercent <= 10 ? 10 : batteryPercent <= 20 ? 20 : 101
-        if (batteryPercent >= 0 && !charging && level < batteryWarned)
+        if (batteryPercent >= 0 && !charging && level < batteryWarned && (!nativeShell || metrics.batteryState === "discharging")) {
             flash("battery", Language.text("Pil azaldı"), batteryPercent, "#ffad9d", 5000)
+            if (!mirror && !presentationMode) nativeHub?.post(Language.text("Pil azaldı"), batteryPercent + "%", "battery")
+        }
         batteryWarned = charging ? 101 : level
     }
     // Warn once at 80 and once at 95 percent of each limit window.

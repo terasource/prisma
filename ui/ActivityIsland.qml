@@ -13,7 +13,9 @@ PanelWidgetSurface {
     readonly property bool showsPrompt: !!prompt?.active || recentFinish
     readonly property bool showsCapture: !panel.presentationMode && !showsPrompt && !panel.timerRunning && !panel.timerFinished
         && panel.captureUntil > 0
-    readonly property var microphoneApps: panel.presentationMode || typeof prizmaDeviceStudio === "undefined" ? [] : (prizmaDeviceStudio.audio.apps ?? [])
+    readonly property var microphoneApps: panel.presentationMode ? [] : panel.nativeShell
+        ? (panel.session.devices?.micApps ?? [])
+        : typeof prizmaDeviceStudio === "undefined" ? [] : (prizmaDeviceStudio.audio.apps ?? [])
     readonly property var flashed: panel.flashed
     // A new track: its cover and the player's buttons, for a few seconds.
     readonly property bool showsTrackCard: flashed?.target === "music" && panel.mode === ""
@@ -21,7 +23,10 @@ PanelWidgetSurface {
     readonly property var job: panel.jobs[0] ?? null
     readonly property bool showsJob: !!job && !showsPrompt && !showsCapture && !panel.timerRunning && !panel.timerFinished
     // Voice applications whose microphone can be silenced on its own, such as Discord in a call.
-    readonly property var voiceStreams: panel.presentationMode ? [] : (panel.studio?.audio?.streams ?? [])
+    readonly property var voiceStreams: panel.presentationMode ? [] : panel.nativeShell
+        ? (panel.session.devices?.micReady && (microphoneApps.length || panel.session.devices.micMuted)
+            ? [{index: -1, name: Language.text("Sistem mikrofonu"), muted: panel.session.devices.micMuted}] : [])
+        : (panel.studio?.audio?.streams ?? [])
     readonly property string voiceIds: voiceStreams.map(stream => stream.index).sort().join(",")
     property int pendingMute: -1
     readonly property bool voiceMuted: pendingMute >= 0 ? pendingMute === 1
@@ -33,11 +38,16 @@ PanelWidgetSurface {
         ? Language.text("Mikrofon ayarlanıyor…") : mixedMute ? Language.text("Kısmen sessiz")
         : confirmedMuted ? Language.text("mikrofon kapalı") : Language.text("mikrofon açık")
     onVoiceIdsChanged: { pendingMute = -1; voiceMessage.stop() }
-    Timer { id: voiceMessage; interval: 2000 }
+    Timer { id: voiceMessage; interval: 650 }
     // Keep the button in place while the audio server catches up with rapid clicks.
-    Timer { id: voiceFeedback; interval: 700; onTriggered: island.pendingMute = -1 }
+    Timer { id: voiceFeedback; interval: 350; onTriggered: island.pendingMute = -1 }
     function toggleVoice() {
         const mute = !voiceMuted
+        if (panel.nativeShell) {
+            panel.session.toggleDevice("microphone")
+            voiceMessage.restart()
+            return
+        }
         pendingMute = mute ? 1 : 0
         voiceFeedback.restart()
         voiceMessage.restart()

@@ -14,13 +14,15 @@ Windows ve macOS’ta tek Prizma örneği çalışır. Oturum açılırken başl
 
 Windows ve macOS denetimleri desteklenen kablosuz aygıtları açıp kapatır. Ses karıştırıcısı denetlenebilir uygulamaları gösterir. Bildirim geçmişi Prizma olaylarını bellekte tutar. Sistem izni gereken işlevler yalnızca kullanıcı seçtiğinde izin ister.
 
-Adadaki mikrofon düğmesi sessize alındığında yerinde kalır. Ses sisteminden okunan durum uygulama adlarıyla birlikte gösterilir ve ikinci tıklama beklemeden kabul edilir. Mikrofon mesajı sırasında şarkı ilerleme çubuğu gizlenir.
+Adadaki mikrofon düğmesi sessize alındığında yerinde kalır. Ses sisteminden okunan durum uygulama adlarıyla birlikte gösterilir ve ikinci tıklama beklemeden kabul edilir. Açma ve kapatma mesajları 650 ms sürer. Windows ve macOS’ta adadaki düğme desteklenen varsayılan mikrofonu sistem genelinde yönetir. Mikrofon mesajı sırasında şarkı ilerleme çubuğu gizlenir.
 
 Linux’ta isteğe bağlı OBS eklentisi, Prizma’nın başarıyla değiştirdiği mikrofon akışını OBS içindeki aynı adlı mikrofon kaynağıyla eşler. OBS’de önceden kapatılmış bağımsız kanallar açılmaz.
 
 Adadaki kronometre düğmesi Odak sayfasını açar. Kronometre ve geri sayım ayrı tutulur. Panelin kapanması süreyi durdurmaz.
 
 Linux ve Windows’ta Ayarlar → Genel içindeki “Son ekranı hatırla” başlangıçta kapalıdır. Açıldığında uygulamanın son penceresinin kapandığı ekranı hatırlar. Yeniden açılan ilk pencereyi ekran hâlâ bağlıysa oraya taşır. Açık pencereler, iletişim kutuları ve ek pencereler yerinde kalır.
+
+Windows ve macOS pil kartı güç kaynağını ve sistemin sunduğu kalan süreyi gösterir. Düşük pil uyarıları bildirim geçmişine eklenir.
 
 ### Ekran denetimleri
 

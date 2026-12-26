@@ -147,6 +147,12 @@ QVariantMap readings()
                 result["battery"] = qBound(0, qRound(current * 100.0 / capacity), 100);
                 result["charging"] = bool([data[@kIOPSIsChargingKey] boolValue]);
                 result["full"] = current >= capacity;
+                const bool unplugged = [data[@kIOPSPowerSourceStateKey] isEqualToString:@kIOPSBatteryPowerValue];
+                const bool charging = result.value("charging").toBool();
+                result["batteryState"] = unplugged ? "discharging" : charging ? "charging"
+                    : current >= capacity ? "full" : "plugged";
+                int minutes = [data[unplugged ? @kIOPSTimeToEmptyKey : @kIOPSTimeToFullChargeKey] intValue];
+                if ((unplugged || charging) && minutes > 0) result["batterySeconds"] = minutes * 60;
                 break;
             }
             CFRelease(sources);

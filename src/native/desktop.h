@@ -148,6 +148,7 @@ Q_SIGNALS:
     void devicesChanged();
 private:
     void updateRadios(const QString &device = {});
+    bool m_checkingMic = false;
     bool m_radioBusy = false;
     int m_radioRevision = 0;
     void refreshAudioAndPower();

@@ -24,6 +24,7 @@ bool setBrightness(const QVariantMap &) { return false; }
 namespace Platform {
 Work radioJob(const QString &, bool) { return [] { return QVariantMap{}; }; }
 QVariantMap mixer(const QVariantMap &) { return {}; }
+QStringList microphoneApps() { return {}; }
 void stopMixer() {}
 void notify(const QString &, const QString &) {}
 bool listenerSupported() { return false; }

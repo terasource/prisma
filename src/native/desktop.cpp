@@ -296,7 +296,10 @@ void NativeDesktop::moveWindow(const QString &id, const QString &kind, const QSt
 
 NativeSession::NativeSession(bool testing) : m_testing(testing)
 {
-    if (testing) return;
+    if (testing) {
+        m_devices = {{"micReady", true}, {"micMuted", false}, {"micApps", QStringList{"Test"}}};
+        return;
+    }
     m_player.setMaxThreadCount(1);
     m_displays.setMaxThreadCount(1);
     auto rescan = [this] {
@@ -309,6 +312,20 @@ NativeSession::NativeSession(bool testing) : m_testing(testing)
     auto tick = [this] {
         refreshAudioAndPower();
         refreshMedia();
+        if (m_checkingMic) return;
+        m_checkingMic = true;
+        auto *watch = new QFutureWatcher<QStringList>(this);
+        connect(watch, &QFutureWatcherBase::finished, this, [this, watch] {
+            m_checkingMic = false;
+            auto apps = watch->result();
+            watch->deleteLater();
+            apps.removeDuplicates();
+            apps.sort(Qt::CaseInsensitive);
+            if (m_devices.value("micApps").toStringList() == apps) return;
+            m_devices["micApps"] = apps;
+            Q_EMIT devicesChanged();
+        });
+        watch->setFuture(QtConcurrent::run(Platform::microphoneApps));
     };
     connect(timer, &QTimer::timeout, this, tick);
     timer->start(2000);

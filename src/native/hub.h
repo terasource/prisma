@@ -10,6 +10,7 @@ namespace Platform {
 using Work = std::function<QVariantMap()>;
 Work radioJob(const QString &device, bool on);
 QVariantMap mixer(const QVariantMap &changes);
+QStringList microphoneApps();
 void stopMixer();
 void notify(const QString &title, const QString &body);
 bool listenerSupported();

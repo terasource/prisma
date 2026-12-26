@@ -9,7 +9,7 @@ ColumnLayout {
     id: page
     required property var panel
     readonly property var source: typeof prizmaBattery === "undefined" ? null : prizmaBattery
-    readonly property var battery: source?.state ?? ({})
+    readonly property var battery: source?.state ?? ({state: panel.metrics?.batteryState, seconds: panel.metrics?.batterySeconds})
     readonly property int percent: battery.percent ?? panel.batteryPercent
     readonly property bool charging: battery.state ? battery.state === "charging" : panel.charging
     readonly property color tone: percent <= 20 && !charging ? "#ffad9d" : charging ? "#a5edc5" : panel.accent
@@ -26,6 +26,7 @@ ColumnLayout {
 
     readonly property string stateText: {
         const time = battery.seconds > 0 ? panel.durationText(battery.seconds) : ""
+        if (battery.state === "unknown" || (!battery.state && panel.nativeShell)) return Language.text("Pil")
         if (battery.state === "charging") return time ? Language.text("Dolmasına %1").arg(time) : Language.text("Şarj oluyor")
         if (battery.state === "discharging") return time ? Language.text("Yaklaşık %1 yeter").arg(time) : Language.text("Pilden çalışıyor")
         if (battery.state === "full") return Language.text("Dolu, prize takılı")
@@ -72,6 +73,7 @@ ColumnLayout {
 
     RowLayout {
         Layout.fillWidth: true
+        visible: !!page.source
         spacing: 7
         Repeater {
             model: [

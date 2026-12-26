@@ -1374,7 +1374,7 @@ class PanelTest(unittest.TestCase):
         self.assertEqual(mic.mapToScene(QPointF(0, 0)), position)
         self.click("islandMicButton")
         self.assertFalse(seek.isVisible())
-        QTest.qWait(2150)
+        QTest.qWait(800)
         self.assertTrue(seek.isVisible())
         self.assertTrue(seek.isEnabled())
 

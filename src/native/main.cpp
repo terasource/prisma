@@ -133,6 +133,8 @@ int main(int argc, char **argv)
             const int value = metrics.value(key).toInt();
             if (value < 0 || value > 100) return 6;
         }
+        const auto microphoneUsers = QtConcurrent::run(Platform::microphoneApps).result();
+        qInfo() << "Active microphone clients" << microphoneUsers.size();
         const auto audio = QtConcurrent::run([] { return Platform::mixer({}); }).result();
         for (const auto &entry : audio.value("players").toList()) {
             const auto player = entry.toMap();
@@ -226,7 +228,7 @@ int main(int argc, char **argv)
         hub.post("Timer", "Finished", "focus");
         if (hub.history().size() != 1 || !hub.history().first().toMap().value("actionable").toBool())
             fail("Notification history is unavailable");
-        QStringList modes{"mixer", "overview", "notes", "calendar", "tools", "clipboard", "focus", "activity",
+        QStringList modes{"battery", "mixer", "overview", "notes", "calendar", "tools", "clipboard", "focus", "activity",
                           "sessions", "tokens", "downloads", "chat", "appearance", "controls"};
         if (!island) modes << "windows" << "search";
         QObject::connect(&step, &QTimer::timeout, &app, [&, modes]() mutable {

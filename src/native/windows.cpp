@@ -260,6 +260,11 @@ QVariantMap readings()
         result["battery"] = int(power.BatteryLifePercent);
         result["charging"] = (power.BatteryFlag & 8) != 0;
         result["full"] = power.BatteryLifePercent == 100;
+        const bool unplugged = power.ACLineStatus == 0;
+        result["batteryState"] = unplugged ? "discharging" : (power.BatteryFlag & 8) ? "charging"
+            : power.ACLineStatus != 1 ? "unknown" : power.BatteryLifePercent == 100 ? "full" : "plugged";
+        if (unplugged && power.BatteryLifeTime != DWORD(-1))
+            result["batterySeconds"] = int(power.BatteryLifeTime);
     }
     MEMORYSTATUSEX memory{};
     memory.dwLength = sizeof(memory);

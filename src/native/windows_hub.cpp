@@ -94,6 +94,33 @@ QVariantMap mixer(const QVariantMap &changes)
     for (const auto &row : std::as_const(apps)) players.append(row);
     return {{"players", players}, {"failed", failed}};
 }
+QStringList microphoneApps()
+{
+    Apartment apartment;
+    ComPtr<IMMDeviceEnumerator> devices;
+    ComPtr<IMMDevice> input;
+    ComPtr<IAudioSessionManager2> manager;
+    ComPtr<IAudioSessionEnumerator> sessions;
+    int count = 0;
+    if (FAILED(apartment.status)
+        || FAILED(CoCreateInstance(__uuidof(MMDeviceEnumerator), nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&devices)))
+        || FAILED(devices->GetDefaultAudioEndpoint(eCapture, eMultimedia, &input))
+        || FAILED(input->Activate(__uuidof(IAudioSessionManager2), CLSCTX_ALL, nullptr, reinterpret_cast<void **>(manager.GetAddressOf())))
+        || FAILED(manager->GetSessionEnumerator(&sessions)) || FAILED(sessions->GetCount(&count))) return {};
+    QStringList apps;
+    for (int i = 0; i < count; ++i) {
+        ComPtr<IAudioSessionControl> base;
+        ComPtr<IAudioSessionControl2> control;
+        AudioSessionState state{};
+        DWORD pid = 0;
+        if (FAILED(sessions->GetSession(i, &base)) || FAILED(base.As(&control))
+            || FAILED(control->GetState(&state)) || state != AudioSessionStateActive
+            || FAILED(control->GetProcessId(&pid)) || !pid || pid == GetCurrentProcessId()) continue;
+        const auto name = processName(pid);
+        apps << (name.isEmpty() ? QString::number(pid) : name);
+    }
+    return apps;
+}
 void stopMixer() {}
 
 Work radioJob(const QString &device, bool on)
