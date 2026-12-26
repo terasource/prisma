@@ -14,7 +14,7 @@ Windows ve macOS’ta tek Prizma örneği çalışır. Oturum açılırken başl
 
 Windows ve macOS denetimleri desteklenen kablosuz aygıtları açıp kapatır. Ses karıştırıcısı denetlenebilir uygulamaları gösterir. Bildirim geçmişi Prizma olaylarını bellekte tutar. Sistem izni gereken işlevler yalnızca kullanıcı seçtiğinde izin ister.
 
-Adadaki mikrofon düğmesi sessize alındığında yerinde kalır. Ses sisteminden okunan durum uygulama adlarıyla birlikte gösterilir ve ikinci tıklama beklemeden kabul edilir.
+Adadaki mikrofon düğmesi sessize alındığında yerinde kalır. Ses sisteminden okunan durum uygulama adlarıyla birlikte gösterilir ve ikinci tıklama beklemeden kabul edilir. Mikrofon mesajı sırasında şarkı ilerleme çubuğu gizlenir.
 
 Linux’ta isteğe bağlı OBS eklentisi, Prizma’nın başarıyla değiştirdiği mikrofon akışını OBS içindeki aynı adlı mikrofon kaynağıyla eşler. OBS’de önceden kapatılmış bağımsız kanallar açılmaz.
 

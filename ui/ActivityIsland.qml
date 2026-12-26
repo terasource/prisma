@@ -864,7 +864,7 @@ PanelWidgetSurface {
             objectName: "islandCompactSeek"
             anchors { left: parent.left; right: parent.right; bottom: parent.bottom; leftMargin: 10; rightMargin: 10; bottomMargin: 2 }
             height: 13
-            visible: island.showsSeek
+            visible: island.showsSeek && !island.voiceNotice
             slim: true
             focusPolicy: Qt.NoFocus
             showsWhenDisabled: true
