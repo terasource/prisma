@@ -104,7 +104,7 @@ ColumnLayout {
             spacing: 2
             Repeater {
                 model: [[Language.text("Görünüm"), "appearance"], [Language.text("Ada"), "spark"], [Language.text("Alt bar"), "windows"], [Language.text("Genel"), "gear"],
-                    [Language.text("Pencereler"), "layouts"], [Language.text("Yakalama"), "camera"], [Language.text("Konuşma"), "microphone"], [Language.text("Bildirimler"), "bell"], [Language.text("Kısayollar"), "editor"]]
+                    [Language.text("Pencereler"), "layouts"], [Language.text("Yakalama"), "camera"], [Language.text("Konuşma"), "microphone"], [Language.text("Bildirimler"), "bell"], [Language.text("Kısayollar"), "editor"], [Language.text("Bize destek ol!"), "heart"]]
                 Button {
                     id: entry
                     required property var modelData
@@ -1153,6 +1153,19 @@ ColumnLayout {
                             checked: desktop.blenderWatched?.() ?? false
                             onToggled: if (!desktop.setBlenderWatched(checked)) { checked = !checked; appearance.panel.report(Language.text("Blender betiği yazılamadı.")) }
                         }
+                    }
+                }
+                Section {
+                    index: 9
+                    Group {
+                        title: Language.text("Bize destek ol!")
+                        Link { objectName: "supportDonate"; offered: appearance.panel.donateUrl !== ""; text: Language.text("Bağış yap"); hint: Language.text("Prizma ücretsiz, bağışla gelişiyor"); symbol: "heart"; onClicked: Qt.openUrlExternally(appearance.panel.donateUrl) }
+                        Link { objectName: "supportStar"; text: Language.text("GitHub'da yıldız ver"); hint: Language.text("Ücretsiz, başkalarının Prizma'yı bulmasını sağlar"); symbol: "spark"; onClicked: Qt.openUrlExternally(appearance.panel.projectUrl) }
+                        Link { objectName: "supportReport"; text: Language.text("Hata bildir ya da fikir öner"); symbol: "text"; onClicked: Qt.openUrlExternally(appearance.panel.projectUrl + "/issues") }
+                    }
+                    Group {
+                        title: Language.text("Hatırlatma")
+                        Toggle { objectName: "supportReminders"; text: Language.text("Ara sıra hatırlat"); hint: Language.text("En çok günde bir kez, adada kısa bir mesaj"); checked: appearance.panel.supportReminders; onToggled: appearance.panel.supportReminders = checked }
                     }
                 }
                 Section {

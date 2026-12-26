@@ -1252,6 +1252,16 @@ const english = {
     "Klasik": "Classic",
     "Hızlı": "Quick",
     "Yakala": "Capture",
+    "Bize destek ol!": "Support us!",
+    "Prizma işine yarıyorsa bize destek ol!": "Enjoying Prizma? Support us!",
+    "Bağış yap": "Donate",
+    "Prizma ücretsiz, bağışla gelişiyor": "Prizma is free and grows with donations",
+    "GitHub'da yıldız ver": "Give it a star on GitHub",
+    "Ücretsiz, başkalarının Prizma'yı bulmasını sağlar": "Free, and helps others find Prizma",
+    "Hata bildir ya da fikir öner": "Report a bug or suggest an idea",
+    "Hatırlatma": "Reminder",
+    "Ara sıra hatırlat": "Remind me now and then",
+    "En çok günde bir kez, adada kısa bir mesaj": "At most once a day, a short message in the island",
     "Dil": "Language"
 }
 

@@ -20,7 +20,7 @@ Window {
     // Set on the rails of other displays: the first rail, which owns the timer and one-off decisions.
     property var primary: null
     readonly property bool mirror: primary !== null
-    readonly property var sharedKeys: ["language", "reducedMotion", "lowEffects", "dockOnAllOutputs", "slimWhenMaximized",
+    readonly property var sharedKeys: ["language", "supportReminders", "reducedMotion", "lowEffects", "dockOnAllOutputs", "slimWhenMaximized",
         "softwareRendering", "rememberTab", "clearedHistoryAt", "notchMode", "notchOnAllOutputs", "coverGlow", "dockGrouping", "dockMagnify", "dockStatus", "dockSize", "dockHiddenParts", "dockAddedParts", "lyricsShown", "lyricsInIsland", "dockLimitSource", "dockBadges", "systemWarnings", "dockAutoHide", "dockMinimize", "recordSound", "recordMicrophone", "recordOutput", "momentMode", "momentSeconds", "dockFolders", "custom",
         "reserveTop", "focusQuietEnabled", "completionPopups", "focusApprovals", "focusCompletions", "focusBuildFailures",
         "focusObsStatus", "suggestOnSecondMonitor", "monitorSuggestionProfile", "adaptOnDisconnect", "dockProjectPins",
@@ -95,6 +95,8 @@ Window {
         property double clearedHistoryAt: 0
         property string chosenProject: ""
         property bool tourSeen: false
+        property bool supportReminders: true
+        property double supportShownAt: 0
         property string dockIconStyle: "tile"
         property string tabIconStyle: "line"
         property var iconChoices: ({})
@@ -114,6 +116,21 @@ Window {
     property alias language: preferences.language
     property alias chosenProject: preferences.chosenProject
     property alias tourSeen: preferences.tourSeen
+    readonly property string projectUrl: "https://github.com/terasource/prisma"
+    // Where money can be given. Nothing in the panel speaks of donating until there is such a place.
+    property string donateUrl: ""
+    property alias supportReminders: preferences.supportReminders
+    property alias supportShownAt: preferences.supportShownAt
+    // At most once a day, never on the first one, and only while the island has nothing else to say.
+    function remindSupport(now) {
+        if (mirror || !supportReminders || presentationMode || gameMode || focusQuiet) return false
+        if (!supportShownAt || supportShownAt > now) { supportShownAt = now; return false }
+        if (now - supportShownAt < 24 * 3600000 || mode !== "" || flashed || hasActivePrompt || inCall || recording) return false
+        supportShownAt = now
+        flash("heart", Language.text("Prizma işine yarıyorsa bize destek ol!"), -1, "#ff9db5", 8000, { target: "support" })
+        return true
+    }
+    Timer { interval: 600000; repeat: true; running: !shell.mirror && shell.supportReminders; onTriggered: shell.remindSupport(Date.now()) }
     property alias dockIconStyle: preferences.dockIconStyle
     property alias tabIconStyle: preferences.tabIconStyle
     // What the user changed about single icons: { place: { style, tone, symbol, picture } }.
@@ -1417,6 +1434,8 @@ Window {
         lookBefore = undoing ? null : currentLook("")
         selectAppearance(theme.preset)
         for (const key of ["accent", "ground"]) customize(key, theme.look?.[key] ?? "")
+        // Themes from before there were designs leave the design alone.
+        if (theme.look?.design) customize("design", theme.look.design)
         for (const key of Object.keys(theme.values)) {
             if (Number.isInteger(theme.values[key])) setGlassPreference(key, theme.values[key])
         }
@@ -1434,8 +1453,6 @@ Window {
         const mode = layouts?.activeProfileMode
         const id = layouts?.activeProfileId
         return mode && id ? "mode/" + id + "/" + output : output
-        // Themes from before there were designs leave the design alone.
-        if (theme.look?.design) customize("design", theme.look.design)
     }
 
     function widgetLayoutFor(output) {
@@ -1581,6 +1598,7 @@ Window {
             if (popover.displayMode === mode)
                 popover.displayMode = ""
             popover.displayMode = mode
+            Look.page = mode
         }
         Qt.callLater(refreshRegions)
     }
@@ -1598,7 +1616,6 @@ Window {
         function onPanelOutputsChanged() {
             if (shell.mirror) return
             if (!monitorSettle.running)
-            Look.page = mode
                 monitorSettle.activeAtChange = shell.layouts?.activeProfileId ?? ""
             monitorAdapt.stop()
             monitorSettle.restart()

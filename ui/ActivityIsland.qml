@@ -119,6 +119,11 @@ PanelWidgetSurface {
             panel.toggle("limits", true)
             return
         }
+        if (panel.flashed?.target === "support") {
+            panel.flashed = null
+            panel.openSettings(9)
+            return
+        }
         if (panel.flashed?.target === "system") {
             panel.flashed = null
             panel.toggle("system", true)

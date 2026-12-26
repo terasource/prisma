@@ -341,6 +341,16 @@ Canvas {
                 line(18, pin, 20.5, pin)
             }
             break
+        case "heart":
+            ctx.beginPath()
+            ctx.moveTo(12, 19.5)
+            ctx.bezierCurveTo(4, 14, 3.5, 10.5, 3.5, 9)
+            ctx.bezierCurveTo(3.5, 4.5, 9.5, 3.2, 12, 7.5)
+            ctx.bezierCurveTo(14.5, 3.2, 20.5, 4.5, 20.5, 9)
+            ctx.bezierCurveTo(20.5, 10.5, 20, 14, 12, 19.5)
+            ctx.closePath()
+            ctx.stroke()
+            break
         case "heat":
             ctx.beginPath()
             ctx.arc(12, 16.5, 4, -Math.PI * 0.27, Math.PI * 1.27)

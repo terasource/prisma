@@ -2749,6 +2749,32 @@ class PanelTest(unittest.TestCase):
         self.capture("kesme-closed")
         self.assertEqual(self.window.property("accent").name(), "#dfe7f5")
 
+    def test_support_is_asked_for_at_most_once_a_day_and_can_be_silenced(self):
+        day = 24 * 3600 * 1000
+        def ask(now):
+            return self.window.remindSupport(float(now))
+        start = 1_800_000_000_000
+        self.assertFalse(ask(start), "not on the first day")
+        self.assertFalse(ask(start + day - 1))
+        self.window.setProperty("mode", "overview")
+        self.assertFalse(ask(start + day), "not while a page is open")
+        self.window.setProperty("mode", "")
+        QTest.qWait(400)
+        self.assertTrue(ask(start + day))
+        self.assertFalse(ask(start + day + 3600 * 1000), "once a day")
+        QTest.qWait(300)
+        self.capture("support-message")
+        self.click("activityButton")
+        self.assertEqual(self.window.property("mode"), "appearance", "the message leads to the settings")
+        QTest.qWait(400)
+        self.assertTrue(self.find_item("supportStar").isVisible())
+        self.assertFalse(self.find_item("supportDonate").isVisible(), "no donating before there is an address")
+        self.capture("support")
+        self.click("supportReminders")
+        self.window.setProperty("mode", "")
+        QTest.qWait(400)
+        self.assertFalse(ask(start + 5 * day))
+
     def test_values_can_be_customized_and_put_back(self):
         self.window.setProperty("custom", "{}")
         self.window.setProperty("mode", "appearance")

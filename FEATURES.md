@@ -428,3 +428,7 @@ Notların adada kendi sekmesi vardır. Son üç not (önce sabitlenenler) "Bugü
 - **Tayf:** kutu yerine ince çizgiler, ince büyük rakamlar, yazılı sekmeler (tekerlekle kayar).
 - **Kesme:** düz kenarlar, kesik köşe, kesikte ışık tayfı.
 - Kural: köşe için `Look.corner()`/`Look.round()`, ikincil yazı için `Look.quiet`/`soft`/`faint`, büyük rakam için `Look.heavy`. Başlat kartının sıcak renkleri `Look.warm()` üzerinden geçer.
+
+## Destek
+
+Ayarlar → "Bize destek ol!". Adada en çok günde bir kez kısa bir hatırlatma çıkar (`remindSupport`): ilk gün, oyunda, sunumda, odakta ve kayıtta çıkmaz, ayarlardan kapanır. Bağış satırı `donateUrl` dolunca görünür.
