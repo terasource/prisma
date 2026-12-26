@@ -51,13 +51,17 @@ ColumnLayout {
             anchors.rightMargin: 40
             ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
             TextArea {
+                persistentSelection: true
+                EditorMenu {}
                 id: draft
                 objectName: "noteDraft"
                 wrapMode: TextEdit.Wrap
                 textFormat: TextEdit.PlainText
                 placeholderText: page.editing ? Language.text("Notu düzenle") : Language.text("Aklındakini yaz")
                 Accessible.name: placeholderText
-                placeholderTextColor: "#8e8b93"
+                placeholderTextColor: Look.soft
+                selectedTextColor: "#ffffff"
+                selectByMouse: true
                 color: page.panel.ink
                 selectionColor: Qt.alpha(page.panel.accent, 0.45)
                 font { family: page.panel.typeface; pixelSize: Look.type(13) }

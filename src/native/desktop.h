@@ -1,0 +1,129 @@
+#pragma once
+
+#include "platform.h"
+#include <QSettings>
+#include <QTimer>
+#include <QPointer>
+#include <QThreadPool>
+
+class NativeDesktop final : public QObject
+{
+    Q_OBJECT
+    Q_PROPERTY(bool nativeShell READ nativeShell CONSTANT)
+    Q_PROPERTY(bool islandOnly READ islandOnly CONSTANT)
+    Q_PROPERTY(QString accountName READ accountName CONSTANT)
+    Q_PROPERTY(QStringList panelOutputs READ panelOutputs NOTIFY panelOutputsChanged)
+    Q_PROPERTY(QString panelOutputChoice READ panelOutputChoice NOTIFY panelOutputsChanged)
+    Q_PROPERTY(QVariantList launcherPins READ favorites NOTIFY pinsChanged)
+    Q_PROPERTY(int appsRevision READ appsRevision NOTIFY appsChanged)
+    Q_PROPERTY(QVariantMap windowMenu READ windowMenu NOTIFY windowsChanged)
+    Q_PROPERTY(QString activeWindowId READ activeWindowId NOTIFY windowsChanged)
+    Q_PROPERTY(QStringList coveredOutputs READ coveredOutputs NOTIFY windowsChanged)
+    Q_PROPERTY(QStringList fullscreenOutputs READ fullscreenOutputs NOTIFY windowsChanged)
+    Q_PROPERTY(QStringList dockOutputs READ dockOutputs NOTIFY windowsChanged)
+    Q_PROPERTY(bool available READ available CONSTANT)
+    Q_PROPERTY(bool busy READ busy CONSTANT)
+    Q_PROPERTY(QString windowStatus READ windowStatus CONSTANT)
+    Q_PROPERTY(QVariantMap sessionActions READ sessionActions CONSTANT)
+
+public:
+    NativeDesktop(bool island, bool testing);
+    void attach(QQuickWindow *window);
+    bool nativeShell() const { return true; }
+    bool islandOnly() const { return m_island; }
+    bool available() const { return !m_island; }
+    bool busy() const { return false; }
+    QString windowStatus() const { return {}; }
+    QVariantMap sessionActions() const { return {{"canReboot", false}, {"canShutdown", false}, {"canSuspend", false}}; }
+    QString accountName() const;
+    QStringList panelOutputs() const;
+    QString panelOutputChoice() const;
+    Q_INVOKABLE void movePanel(const QString &name);
+    Q_INVOKABLE void updateSurfaces(const QVariantList &surfaces);
+    Q_INVOKABLE void setKeyboardWanted(bool wanted);
+    Q_INVOKABLE void quitPanel();
+    Q_INVOKABLE QString keepIcon(const QUrl &source) const;
+    Q_INVOKABLE int appearance() const;
+    Q_INVOKABLE void saveAppearance(int index);
+    Q_INVOKABLE QVariantMap glassPreferences() const;
+    Q_INVOKABLE void saveGlassPreference(const QString &key, int value);
+    Q_INVOKABLE QVariantMap widgetArrangement(const QString &key) const;
+    Q_INVOKABLE void saveWidgetArrangement(const QString &key, const QVariantMap &value);
+
+    int appsRevision() const { return m_revision; }
+    Q_INVOKABLE QVariantList allApps() const { return m_apps; }
+    Q_INVOKABLE QVariantList search(const QString &text) const;
+    Q_INVOKABLE QVariantList favorites() const;
+    Q_INVOKABLE QVariantMap windowApp(const QString &id, const QString &name) const;
+    Q_INVOKABLE bool launch(const QString &id);
+    Q_INVOKABLE bool openWith(const QString &id, const QList<QUrl> &urls);
+    Q_INVOKABLE void setLauncherPinned(const QString &id, bool pinned);
+    Q_INVOKABLE void setLauncherPinOrder(const QStringList &ids);
+
+    QVariantMap windowMenu() const;
+    QString activeWindowId() const { return m_windows.active; }
+    QStringList coveredOutputs() const { return m_windows.covered; }
+    QStringList fullscreenOutputs() const { return m_windows.fullscreen; }
+    QStringList dockOutputs() const { return m_windows.dock; }
+    Q_INVOKABLE void refreshWindows(const QString &output = {});
+    Q_INVOKABLE void focusWindow(const QString &id, const QString &output);
+    Q_INVOKABLE void minimizeWindow(const QString &id, const QString &output);
+    Q_INVOKABLE void closeWindow(const QString &id, const QString &output);
+    Q_INVOKABLE void closeWindows(const QStringList &ids, const QString &output);
+    Q_INVOKABLE void moveWindow(const QString &id, const QString &kind, const QString &target);
+Q_SIGNALS:
+    void panelOutputsChanged();
+    void pinsChanged();
+    void appsChanged();
+    void windowsChanged();
+    void windowNavigationCompleted(const QString &action, bool success);
+private:
+    void place();
+    void action(const QString &id, const QString &kind, const QString &target = {});
+    bool m_island, m_testing;
+    QPointer<QQuickWindow> m_window;
+    QSettings m_settings;
+    Platform::Windows m_windows;
+    QVariantList m_apps;
+    int m_revision = 0;
+};
+
+class NativeSession final : public QObject
+{
+    Q_OBJECT
+    Q_PROPERTY(QVariantMap media READ media NOTIFY mediaChanged)
+    Q_PROPERTY(QVariantMap metrics READ metrics NOTIFY metricsChanged)
+    Q_PROPERTY(QVariantMap devices READ devices NOTIFY devicesChanged)
+    Q_PROPERTY(bool audioReady READ audioReady NOTIFY metricsChanged)
+    Q_PROPERTY(bool muted READ muted NOTIFY metricsChanged)
+    Q_PROPERTY(int volume READ volume NOTIFY metricsChanged)
+public:
+    explicit NativeSession(bool testing);
+    QVariantMap media() const { return m_media; }
+    QVariantMap metrics() const { return m_metrics; }
+    QVariantMap devices() const { return m_devices; }
+    bool audioReady() const { return m_metrics.contains("volume"); }
+    bool muted() const { return m_metrics.value("muted").toBool(); }
+    int volume() const { return m_metrics.value("volume").toInt(); }
+    Q_INVOKABLE void setVolume(int value);
+    Q_INVOKABLE void toggleMute();
+    Q_INVOKABLE void mediaCommand(const QString &command);
+    Q_INVOKABLE void seekMedia(qint64 position);
+    Q_INVOKABLE void refreshDevices();
+    Q_INVOKABLE void setBrightness(int value, const QString &id = {});
+    Q_INVOKABLE void copy(const QString &text);
+    Q_INVOKABLE void insert(const QString &text) { copy(text); }
+Q_SIGNALS:
+    void actionFailed(const QString &message);
+    void mediaChanged();
+    void metricsChanged();
+    void devicesChanged();
+private:
+    void refreshMedia(const QString &command = {}, qint64 position = 0);
+    void flushBrightness();
+    bool m_testing, m_polling = false, m_sending = false;
+    QThreadPool m_player, m_displays;
+    QVariantMap m_media, m_metrics, m_devices;
+    QHash<QString, int> m_pending;
+    quint64 m_revision = 0;
+};

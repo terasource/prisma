@@ -41,7 +41,7 @@ public:
     Q_INVOKABLE void notifyTimer();
     Q_INVOKABLE void notifyReminder(const QString &text);
     Q_INVOKABLE void refreshDevices();
-    Q_INVOKABLE void setBrightness(int percent);
+    Q_INVOKABLE void setBrightness(int percent, const QString &display = {});
     Q_INVOKABLE void setPowerProfile(const QString &profile);
     Q_INVOKABLE void toggleDevice(const QString &device);
     Q_INVOKABLE void openPhone();
@@ -67,8 +67,9 @@ private:
     void probeDevice(const QString &device, const QString &executable, const QStringList &arguments,
                      ProcessResult finished);
     void changeDevice(const QString &device, const QString &executable, const QStringList &arguments);
-    void refreshBrightness();
-    void publishBrightness(const QString &path, const QString &label, int current, int maximum);
+    Q_SLOT void refreshBrightness();
+    void publishBrightness(const QVariantList &displays);
+    void sendBrightness(const QString &id, int percent, int maximum);
 
     QVariantList m_memoryApps;
     bool m_memoryScanning = false;
@@ -80,7 +81,9 @@ private:
     QString m_brightnessctl;
     QString m_powerprofilesctl;
     QString m_kdeConnect;
-    QString m_brightnessPath;
+    QHash<QString, int> m_pendingBrightness;
+    QSet<QString> m_writingBrightness;
+    quint64 m_brightnessRevision = 0;
     QString m_player;
     QHash<QString, QString> m_playerApps;
     QVariantMap m_media;
@@ -94,7 +97,5 @@ private:
     bool m_audioReady = false;
     bool m_audioUpdate = false;
     bool m_live = false;
-    int m_brightnessMaximum = 0;
-    int m_queuedBrightness = -1;
     bool m_mediaRefreshing = false;
 };

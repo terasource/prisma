@@ -1,0 +1,187 @@
+#include "desktop.h"
+#include "cover_art.h"
+#include "exchange_rates.h"
+#include "island_chat.h"
+#include "notch_tools.h"
+#include "notes.h"
+#include "planner.h"
+#include "recent_folder.h"
+#include "token_usage.h"
+#include "usage_limits.h"
+
+#include <QFileIconProvider>
+#include <QFileInfo>
+#include <QFile>
+#include <QApplication>
+#include <QQmlApplicationEngine>
+#include <QQmlContext>
+#include <QQmlComponent>
+#include <QQuickImageProvider>
+#include <QQuickStyle>
+#include <QScreen>
+#include <QStandardPaths>
+
+class Icons final : public QQuickImageProvider
+{
+public:
+    Icons() : QQuickImageProvider(Pixmap) {}
+    QPixmap requestPixmap(const QString &key, QSize *size, const QSize &requested) override
+    {
+        const auto id = QUrl::fromPercentEncoding(key.section('/', 1).toUtf8());
+        QFileIconProvider provider;
+        const auto icon = QFileInfo(id).isAbsolute() && id.endsWith(".png", Qt::CaseInsensitive) ? QIcon(id)
+            : QFileInfo(id).isAbsolute() ? provider.icon(QFileInfo(id))
+            : QIcon::fromTheme(id, provider.icon(QAbstractFileIconProvider::File));
+        const auto image = icon.pixmap(requested.isValid() ? requested : QSize(48, 48));
+        if (size) *size = image.size();
+        return image;
+    }
+};
+
+#ifndef Q_OS_MACOS
+class Docks final : public QObject
+{
+    Q_OBJECT
+public:
+    Docks(QQmlEngine &engine, QQuickWindow *panel)
+        : m_component(&engine, QUrl("qrc:/panel/BottomDock.qml")), m_panel(panel)
+    {
+        connect(qGuiApp, &QGuiApplication::screenAdded, this, &Docks::rebuild);
+        connect(qGuiApp, &QGuiApplication::screenRemoved, this, &Docks::rebuild);
+        connect(panel, &QWindow::screenChanged, this, &Docks::rebuild);
+        connect(panel, SIGNAL(dockOnAllOutputsChanged()), this, SLOT(rebuild()));
+        rebuild();
+    }
+    bool valid() const { return !m_docks.isEmpty(); }
+private Q_SLOTS:
+    void rebuild()
+    {
+        const auto screens = m_panel->property("dockOnAllOutputs").toBool()
+            ? qGuiApp->screens() : QList<QScreen *>{m_panel->screen()};
+        for (auto *screen : m_docks.keys())
+            if (!screens.contains(screen)) delete m_docks.take(screen);
+        for (auto *screen : screens) {
+            if (!screen || m_docks.contains(screen)) continue;
+            auto *object = m_component.createWithInitialProperties({{"island", QVariant::fromValue(m_panel)}});
+            auto *dock = qobject_cast<QQuickWindow *>(object);
+            if (!dock) {
+                qWarning() << m_component.errors();
+                delete object;
+                continue;
+            }
+            dock->QObject::setParent(this);
+            dock->setScreen(screen);
+            m_docks[screen] = dock;
+            connect(dock, SIGNAL(fullscreenHiddenChanged()), this, SLOT(sync()));
+            connect(dock, SIGNAL(inputAreaChanged()), this, SLOT(sync()));
+            connect(screen, &QScreen::availableGeometryChanged, dock, [this] { sync(); });
+        }
+        sync();
+    }
+    void sync()
+    {
+        for (auto *dock : std::as_const(m_docks)) {
+            dock->setMask(dock->property("inputArea").toRectF().toAlignedRect());
+            dock->setVisible(!dock->property("fullscreenHidden").toBool());
+        }
+    }
+private:
+    QQmlComponent m_component;
+    QQuickWindow *m_panel;
+    QHash<QScreen *, QQuickWindow *> m_docks;
+};
+#endif
+
+int main(int argc, char **argv)
+{
+    QApplication app(argc, argv);
+    app.setOrganizationName("Prizma");
+    const bool check = app.arguments().contains("--check-panels");
+    app.setApplicationName(check ? "PrizmaTest" : "Prizma");
+    app.setQuitOnLastWindowClosed(false);
+    QQuickStyle::setStyle("Basic");
+    QQuickWindow::setDefaultAlphaBuffer(true);
+    if (!check) Platform::prepare();
+#ifdef Q_OS_MACOS
+    constexpr bool island = true;
+#elif defined(Q_OS_WIN)
+    constexpr bool island = false;
+#else
+    const bool island = app.arguments().contains("--island-only");
+#endif
+    if (check) QStandardPaths::setTestModeEnabled(true);
+    NativeDesktop desktop(island, check);
+    NativeSession session(check);
+    NotchTools tools;
+    Planner planner;
+    IslandChat chat;
+    Notes notes(check ? QString() : QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + "/notes.json");
+    RecentFolder downloads(check ? QString() : QStandardPaths::writableLocation(QStandardPaths::DownloadLocation));
+    TokenUsage tokens(!check, false);
+    UsageLimits limits(!check);
+    ExchangeRates rates(!check);
+    CoverArt cover;
+    bool failed = false;
+    QFile diagnostics("prizma-check.log");
+    if (check && app.arguments().contains("--check-log")
+        && !diagnostics.open(QIODevice::WriteOnly | QIODevice::Truncate)) return 4;
+    auto fail = [&](const QString &message) {
+        failed = true;
+        if (diagnostics.isOpen()) diagnostics.write(message.toUtf8() + '\n');
+        else fprintf(stderr, "%s\n", qPrintable(message));
+    };
+    QQmlApplicationEngine engine;
+    if (check) QObject::connect(&engine, &QQmlEngine::warnings, &engine, [&fail](const QList<QQmlError> &errors) {
+        for (const auto &error : errors)
+            fail(error.toString());
+    });
+    auto *ctx = engine.rootContext();
+    ctx->setContextProperty("desktop", &desktop);
+    ctx->setContextProperty("prizmaLayouts", &desktop);
+    ctx->setContextProperty("prizmaSession", &session);
+    ctx->setContextProperty("prizmaClips", &session);
+    ctx->setContextProperty("notchTools", &tools);
+    ctx->setContextProperty("prizmaPlanner", &planner);
+    ctx->setContextProperty("prizmaChat", &chat);
+    ctx->setContextProperty("prizmaNotes", &notes);
+    ctx->setContextProperty("prizmaDownloads", &downloads);
+    ctx->setContextProperty("prizmaTokens", &tokens);
+    ctx->setContextProperty("prizmaLimits", &limits);
+    ctx->setContextProperty("prizmaRates", &rates);
+    ctx->setContextProperty("prizmaCover", &cover);
+    engine.addImageProvider("desktop-icons", new Icons);
+    engine.load(QUrl("qrc:/panel/Main.qml"));
+    auto *panel = qobject_cast<QQuickWindow *>(engine.rootObjects().value(0));
+    if (!panel) return 1;
+    desktop.attach(panel);
+#ifndef Q_OS_MACOS
+    std::unique_ptr<Docks> docks;
+    if (!island) {
+        docks = std::make_unique<Docks>(engine, panel);
+        if (!docks->valid()) return 2;
+    }
+#endif
+    QTimer step;
+    if (check) {
+        panel->setProperty("reducedMotion", true);
+        QStringList modes{"overview", "notes", "calendar", "tools", "clipboard", "focus", "activity",
+                          "sessions", "tokens", "downloads", "chat", "appearance", "controls"};
+        if (!island) modes << "windows" << "search";
+        QObject::connect(&step, &QTimer::timeout, &app, [&, modes]() mutable {
+            if (modes.isEmpty()) {
+                if (island && (panel->property("wingsShown").toBool() || !panel->property("islandShown").toBool()))
+                    fail("Expected a visible island without side widgets");
+                if (!panel->mask().contains(QPoint(panel->width() / 2, 18)) || panel->mask().contains(QPoint(0, 100)))
+                    fail("Invalid panel input mask");
+                app.exit(failed ? 3 : 0);
+                return;
+            }
+            panel->setProperty("mode", modes.takeFirst());
+        });
+        step.start(140);
+    }
+    return app.exec();
+}
+#ifndef Q_OS_MACOS
+#include "main.moc"
+#endif

@@ -342,7 +342,7 @@ ColumnLayout {
                         fillMode: Image.PreserveAspectFit
                         cache: false
                         visible: parent.hasPreview
-                        source: pane.visible && pane.api.available && row.modelData.id
+                        source: !pane.panel.nativeShell && pane.visible && pane.api.available && row.modelData.id
                             ? "image://window-previews/" + row.modelData.id : ""
                     }
                     Image {

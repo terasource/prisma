@@ -1,0 +1,15 @@
+// No system access when exercising the shared Qt shell on a Linux build host.
+#include "platform.h"
+namespace Platform {
+void prepare() {}
+int topInset(QQuickWindow *) { return 0; }
+void configure(QQuickWindow *) {}
+void activate(QQuickWindow *window) { window->requestActivate(); }
+Windows windows() { return {}; }
+bool windowAction(const QVariantMap &, const QString &, const QString &) { return false; }
+QVariantMap readings() { return {}; }
+QVariantMap media(const QString &, qint64) { return {}; }
+void setVolume(int, bool) {}
+QVariantList displays() { return {}; }
+void setBrightness(const QString &, int) {}
+}

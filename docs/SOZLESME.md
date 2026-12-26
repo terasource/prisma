@@ -4,11 +4,17 @@ Projede verilen kararlar, temaların kuralları ve bugüne kadar yapılanlar. Bi
 
 ## 1. Prizma nedir
 
-KDE Plasma (Wayland) için üstte bir ada, altta bir bar. Qt 6 / QML arayüz, C++ sistem katmanı.
+KDE Plasma (Wayland) ve Windows için üstte bir ada, altta bir bar. macOS için yalnız üst ada. Qt 6 / QML arayüz, C++ sistem katmanı.
 
 - **Ada:** üst ortadaki çentik ve ondan açılan sayfalar.
 - **Alt bar:** uygulamalar, pencereler ve göstergeler.
 - **Başlat kartı:** alt bardaki Prizma simgesinden açılan kart.
+
+### Ekran denetimleri
+
+- Ada ve alt bardaki parlaklık ayarı aynı ekran listesini kullanır. Birden çok ekran varsa “Tüm ekranlar” denetlenen ekranların ortalamasını gösterir. Kaydırınca her ekrana seçilen yüzde uygulanır. Tek ekran seçilirse diğerlerinin parlaklığı değişmez.
+- Sürükleme sırasında arayüz donanım yanıtını beklemez. Bekleyen ara değerlerin yerini son seçim alır.
+- KDE’de gece ışığı doğrudan KWin üzerinden açılır. Prizma’da açılıp kapatıldığında önceki zamanlama modu geri yüklenir.
 
 ## 2. Tema sözleşmesi
 
@@ -83,7 +89,9 @@ Bunların çoğunu `tests/themes.test.js` denetler: eksik alan, okunmayan yazı,
 | Kendine özgü görünüm | İlk görünüm Oriel'e çok yakındı. İlham kaynakları README'de yazılı |
 | Açık kaynak ve bağış, satış yok | Daha çok kişiye ulaşmak |
 | Destek hatırlatması günde en çok bir kez, kapatılabilir | Rahatsız etmemek |
-| Önce Linux'u toparla, sonra Windows | Arayüz iki yerde ortak kalacak |
+| Linux ve Windows’ta ada ve alt bar, macOS’ta yalnız ada | Arayüz ortak, işletim sistemi bağlantıları ayrı |
+| Alt bar çalışma alanını daraltmaz | Büyütülen pencere barın arkasına uzanır. Otomatik gizleme ayrı bir tercihtir |
+| Metin alanlarının düzenleme menüsü temayı izler | Seçim ve komutlar panelin diğer menüleriyle tutarlı kalır |
 | Kullanıcı verisi bilgisayarda kalır | Yalnız çeviri, hava, kur, şarkı sözü gibi istenen işler ağa çıkar |
 | Parola gerektiren iş sistemin kendi penceresiyle sorulur | Prizma parola görmez, saklamaz |
 | Silme öncesi ne gideceği gösterilir | Yalnız listelenen silinir |
@@ -115,5 +123,4 @@ Ayrıntılar [FEATURES.md](../FEATURES.md) içinde.
 
 - Lisans (öneri: GPL-3.0). Seçilene kadar proje hukuken açık kaynak sayılmaz.
 - Bağış adresi. Gelince `ui/Main.qml` içindeki `donateUrl` doldurulur.
-- Windows sürümünün kapsamı ve zamanı.
 - Notion bağlantısı.

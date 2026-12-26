@@ -112,6 +112,8 @@ class PromptHookTest(unittest.TestCase):
     def test_hook_configuration_preserves_existing_commands(self):
         with tempfile.TemporaryDirectory() as directory:
             env = dict(os.environ, HOME=directory)
+            for key in ("CODEX_HOME", "CLAUDE_CONFIG_DIR", "GEMINI_CLI_HOME"):
+                env.pop(key, None)
             config = Path(directory) / ".claude/settings.json"
             config.parent.mkdir()
             existing = {"hooks": {"PermissionRequest": [{"matcher": "Bash", "hooks": [

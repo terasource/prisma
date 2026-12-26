@@ -92,6 +92,9 @@ PanelSession::PanelSession(bool live)
 
     refreshMetrics();
     if (m_live) {
+        for (const auto &signal : {"DisplayAdded", "DisplayRemoved", "BrightnessRangeChanged"})
+            QDBusConnection::sessionBus().connect(brightnessService, brightnessRoot, brightnessService,
+                QString::fromLatin1(signal), this, SLOT(refreshBrightness()));
         auto *refresh = new QTimer(this);
         connect(refresh, &QTimer::timeout, this, [this] {
             startAudio(getVolume);
@@ -219,13 +222,7 @@ void PanelSession::changeDevice(const QString &device, const QString &program, c
         if (!success) {
             Q_EMIT actionFailed(tr("Aygıt ayarı değiştirilemedi."));
         }
-        if (device == u"brightness" && m_queuedBrightness >= 0) {
-            const int percent = m_queuedBrightness;
-            m_queuedBrightness = -1;
-            setBrightness(percent);
-        } else {
-            refreshDevices();
-        }
+        refreshDevices();
     });
 }
 
@@ -282,106 +279,117 @@ void PanelSession::refreshDevices()
 
 void PanelSession::refreshBrightness()
 {
-    const auto key = QStringLiteral("brightness");
-    if (m_deviceProbes.contains(key) || m_deviceChanges.contains(key)) {
+    if (!m_live || !m_writingBrightness.isEmpty())
         return;
-    }
-    const auto fallback = [this, key] {
-        m_deviceProbes.remove(key);
-        probeDevice(key, m_brightnessctl,
-                    {QStringLiteral("--class=backlight"), QStringLiteral("--machine-readable"), QStringLiteral("info")},
-                    [this](bool success, const QString &output) {
+    const auto revision = ++m_brightnessRevision;
+    const auto fallback = [this, revision] {
+        runDeviceCommand(m_brightnessctl, {"--class=backlight", "--machine-readable", "info"},
+                         [this, revision](bool success, const QString &output) {
+            if (revision != m_brightnessRevision) return;
             const auto fields = output.section(u'\n', 0, 0).split(u',');
             bool parsed = false;
             const int percent = fields.value(3).chopped(1).toInt(&parsed);
-            const bool available = success && parsed && percent >= 0 && percent <= 100;
-            publishBrightness({}, {}, percent, available ? 100 : 0);
+            QVariantList rows;
+            if (success && parsed && percent >= 0 && percent <= 100)
+                rows.append(QVariantMap{{"id", "backlight"}, {"label", fields.first()}, {"value", percent}, {"maximum", 100}});
+            publishBrightness(rows);
         });
     };
-    m_deviceProbes.insert(key);
     const auto bus = QDBusConnection::sessionBus();
-    auto message = QDBusMessage::createMethodCall(brightnessService, brightnessRoot, propertiesInterface,
-                                                  QStringLiteral("Get"));
+    auto message = QDBusMessage::createMethodCall(brightnessService, brightnessRoot, propertiesInterface, "Get");
     message << brightnessService << QStringLiteral("DisplaysDBusNames");
     auto *watcher = new QDBusPendingCallWatcher(bus.asyncCall(message, 1200), this);
-    connect(watcher, &QDBusPendingCallWatcher::finished, this, [this, bus, key, fallback](QDBusPendingCallWatcher *call) {
+    connect(watcher, &QDBusPendingCallWatcher::finished, this, [this, bus, revision, fallback](QDBusPendingCallWatcher *call) {
         const QDBusPendingReply<QDBusVariant> reply = *call;
         call->deleteLater();
-        const auto displays = reply.isError() ? QStringList() : reply.value().variant().toStringList();
-        if (displays.isEmpty()) {
-            fallback();
-            return;
+        if (revision != m_brightnessRevision) return;
+        const auto names = reply.isError() ? QStringList() : reply.value().variant().toStringList();
+        if (names.isEmpty()) return fallback();
+
+        // Probe in parallel, but publish once in PowerDevil's order. A late reply
+        // must never roll back a new gesture or a hotplug.
+        struct Batch { int remaining; QVariantList rows; };
+        auto batch = std::make_shared<Batch>(Batch{int(names.size()), QVariantList(names.size())});
+        for (int index = 0; index < names.size(); ++index) {
+            const auto id = names[index];
+            auto read = QDBusMessage::createMethodCall(brightnessService, brightnessRoot + u'/' + id, propertiesInterface, "GetAll");
+            read << brightnessInterface;
+            auto *probe = new QDBusPendingCallWatcher(bus.asyncCall(read, 1200), this);
+            connect(probe, &QDBusPendingCallWatcher::finished, this, [this, revision, fallback, batch, id, index](QDBusPendingCallWatcher *call) {
+                const QDBusPendingReply<QVariantMap> data = *call;
+                call->deleteLater();
+                if (revision != m_brightnessRevision) return;
+                const auto properties = data.isError() ? QVariantMap() : data.value();
+                const int maximum = properties.value("MaxBrightness").toInt();
+                if (maximum > 0 && properties.contains("Brightness")) {
+                    const auto value = qBound(0, qRound(properties.value("Brightness").toDouble() * 100 / maximum), 100);
+                    batch->rows[index] = QVariantMap{{"id", id}, {"label", properties.value("Label")}, {"value", value}, {"maximum", maximum}};
+                }
+                if (--batch->remaining) return;
+                batch->rows.removeAll(QVariant());
+                if (batch->rows.isEmpty()) return fallback();
+                publishBrightness(batch->rows);
+            });
         }
-        // Keep the same display when another display is plugged in.
-        const auto active = m_brightnessPath.section(u'/', -1);
-        const auto display = displays.contains(active) ? active : displays.first();
-        const auto path = brightnessRoot + u'/' + display;
-        auto displayMessage = QDBusMessage::createMethodCall(brightnessService, path, propertiesInterface,
-                                                            QStringLiteral("GetAll"));
-        displayMessage << brightnessInterface;
-        auto *displayWatcher = new QDBusPendingCallWatcher(bus.asyncCall(displayMessage, 1200), this);
-        connect(displayWatcher, &QDBusPendingCallWatcher::finished, this,
-                [this, key, path, fallback](QDBusPendingCallWatcher *displayCall) {
-            const QDBusPendingReply<QVariantMap> data = *displayCall;
-            displayCall->deleteLater();
-            const auto properties = data.isError() ? QVariantMap() : data.value();
-            const int maximum = properties.value(QStringLiteral("MaxBrightness")).toInt();
-            if (maximum <= 0 || !properties.contains(QStringLiteral("Brightness"))) {
-                fallback();
-                return;
-            }
-            m_deviceProbes.remove(key);
-            if (!m_deviceChanges.contains(key)) {
-                publishBrightness(path, properties.value(QStringLiteral("Label")).toString(),
-                                  properties.value(QStringLiteral("Brightness")).toInt(), maximum);
-            }
-        });
     });
 }
 
-void PanelSession::publishBrightness(const QString &path, const QString &label, int current, int maximum)
+void PanelSession::publishBrightness(const QVariantList &displays)
 {
-    m_brightnessPath = path;
-    m_brightnessMaximum = maximum;
-    updateDevices({{QStringLiteral("brightness"), maximum > 0 ? qBound(0, qRound(current * 100.0 / maximum), 100) : -1},
-                   {QStringLiteral("brightnessLabel"), label}});
+    const auto first = displays.value(0).toMap();
+    updateDevices({{"brightness", first.value("value", -1)}, {"brightnessLabel", first.value("label")},
+                   {"brightnessDisplays", displays}});
 }
 
-void PanelSession::setBrightness(int percent)
+void PanelSession::setBrightness(int percent, const QString &display)
 {
-    if (!m_live || m_brightnessMaximum <= 0) {
-        return;
-    }
-    const auto key = QStringLiteral("brightness");
+    if (!m_live) return;
     percent = qBound(1, percent, 100);
-    if (m_deviceChanges.contains(key)) {
-        m_queuedBrightness = percent;
+    auto displays = m_devices.value("brightnessDisplays").toList();
+    for (auto &entry : displays) {
+        auto row = entry.toMap();
+        const auto id = row.value("id").toString();
+        if (!display.isEmpty() && id != display) continue;
+        ++m_brightnessRevision;
+        row["value"] = percent;
+        entry = row;
+        if (m_writingBrightness.contains(id))
+            m_pendingBrightness.insert(id, percent);
+        else
+            sendBrightness(id, percent, row.value("maximum").toInt());
+    }
+    publishBrightness(displays);
+}
+
+void PanelSession::sendBrightness(const QString &id, int percent, int maximum)
+{
+    m_writingBrightness.insert(id);
+    const auto done = [this, id, maximum](bool success) {
+        m_writingBrightness.remove(id);
+        if (m_pendingBrightness.contains(id)) {
+            sendBrightness(id, m_pendingBrightness.take(id), maximum);
+            return;
+        }
+        if (!success) Q_EMIT actionFailed(tr("Ekran parlaklığı değiştirilemedi."));
+        if (m_writingBrightness.isEmpty()) {
+            // One read-back after the whole drag, including slow external displays.
+            QTimer::singleShot(350, this, [this, revision = m_brightnessRevision] {
+                if (revision == m_brightnessRevision) refreshBrightness();
+            });
+        }
+    };
+    if (id == u"backlight") {
+        runDeviceCommand(m_brightnessctl, {"--class=backlight", "set", QString::number(percent) + u'%'},
+                         [done](bool success, const QString &) { done(success); });
         return;
     }
-    if (m_brightnessPath.isEmpty()) {
-        changeDevice(key, m_brightnessctl, {QStringLiteral("--class=backlight"), QStringLiteral("set"),
-                                            QString::number(percent) + u'%'});
-        return;
-    }
-    m_deviceChanges.insert(key);
-    auto message = QDBusMessage::createMethodCall(brightnessService, m_brightnessPath, brightnessInterface,
-                                                  QStringLiteral("SetBrightness"));
-    message << qMax(1, qRound(percent * m_brightnessMaximum / 100.0)) << uint(1);
+    auto message = QDBusMessage::createMethodCall(brightnessService, brightnessRoot + u'/' + id, brightnessInterface, "SetBrightness");
+    message << qMax(1, qRound(percent * maximum / 100.0)) << uint(1);
     auto *watcher = new QDBusPendingCallWatcher(QDBusConnection::sessionBus().asyncCall(message, 1200), this);
-    connect(watcher, &QDBusPendingCallWatcher::finished, this, [this, key](QDBusPendingCallWatcher *call) {
+    connect(watcher, &QDBusPendingCallWatcher::finished, this, [done](QDBusPendingCallWatcher *call) {
         const QDBusPendingReply<> reply = *call;
         call->deleteLater();
-        m_deviceChanges.remove(key);
-        if (reply.isError()) {
-            Q_EMIT actionFailed(tr("Ekran parlaklığı değiştirilemedi."));
-        }
-        if (m_queuedBrightness >= 0) {
-            const int queued = m_queuedBrightness;
-            m_queuedBrightness = -1;
-            setBrightness(queued);
-        } else {
-            refreshBrightness();
-        }
+        done(!reply.isError());
     });
 }
 

@@ -1,0 +1,247 @@
+#include "platform.h"
+
+#include <windows.h>
+#include <dwmapi.h>
+#include <endpointvolume.h>
+#include <highlevelmonitorconfigurationapi.h>
+#include <mmdeviceapi.h>
+#include <wrl/client.h>
+#if __has_include(<winrt/Windows.Media.Control.h>)
+#include <winrt/Windows.Foundation.h>
+#include <winrt/Windows.Media.Control.h>
+#define PRIZMA_WINRT
+#endif
+
+#include <QDateTime>
+#include <QDir>
+#include <QFileInfo>
+#include <QGuiApplication>
+#include <QScreen>
+#include <vector>
+
+namespace {
+using Microsoft::WRL::ComPtr;
+ComPtr<IAudioEndpointVolume> audio()
+{
+    ComPtr<IMMDeviceEnumerator> enumerator;
+    ComPtr<IMMDevice> output;
+    ComPtr<IAudioEndpointVolume> volume;
+    if (SUCCEEDED(CoCreateInstance(__uuidof(MMDeviceEnumerator), nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&enumerator)))
+        && SUCCEEDED(enumerator->GetDefaultAudioEndpoint(eRender, eMultimedia, &output)))
+        output->Activate(__uuidof(IAudioEndpointVolume), CLSCTX_ALL, nullptr, reinterpret_cast<void **>(volume.GetAddressOf()));
+    return volume;
+}
+
+QString program(DWORD pid)
+{
+    auto process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
+    if (!process) return {};
+    wchar_t buffer[32768];
+    DWORD length = DWORD(std::size(buffer));
+    const auto ok = QueryFullProcessImageNameW(process, 0, buffer, &length);
+    CloseHandle(process);
+    return ok ? QDir::fromNativeSeparators(QString::fromWCharArray(buffer, length)) : QString();
+}
+
+BOOL CALLBACK collect(HWND handle, LPARAM context)
+{
+    auto &result = *reinterpret_cast<Platform::Windows *>(context);
+    DWORD pid = 0;
+    GetWindowThreadProcessId(handle, &pid);
+    if (pid == GetCurrentProcessId() || handle == GetShellWindow() || !IsWindowVisible(handle)) return TRUE;
+    const auto style = GetWindowLongPtrW(handle, GWL_EXSTYLE);
+    if ((style & WS_EX_TOOLWINDOW) || (!(style & WS_EX_APPWINDOW) && GetWindow(handle, GW_OWNER))) return TRUE;
+    DWORD cloaked = 0;
+    DwmGetWindowAttribute(handle, DWMWA_CLOAKED, &cloaked, sizeof(cloaked));
+    wchar_t title[1024];
+    if (cloaked || !GetWindowTextW(handle, title, int(std::size(title)))) return TRUE;
+    MONITORINFOEXW monitor{};
+    monitor.cbSize = sizeof(monitor);
+    if (!GetMonitorInfoW(MonitorFromWindow(handle, MONITOR_DEFAULTTONEAREST), &monitor)) return TRUE;
+    const auto output = QString::fromWCharArray(monitor.szDevice);
+    const auto id = QString::number(reinterpret_cast<quintptr>(handle));
+    const auto path = program(pid);
+    const bool active = handle == GetForegroundWindow();
+    const bool minimized = IsIconic(handle);
+    RECT rect{};
+    GetWindowRect(handle, &rect);
+    const auto &area = monitor.rcMonitor;
+    const auto &work = monitor.rcWork;
+    const bool fullscreen = !minimized && !IsZoomed(handle) && rect.left <= area.left && rect.top <= area.top
+        && rect.right >= area.right && rect.bottom >= area.bottom;
+    if (active) result.active = id;
+    if (active && fullscreen) result.fullscreen << output;
+    if (!minimized) {
+        const auto center = (work.left + work.right) / 2;
+        if (rect.top <= work.top + 36 && rect.bottom > work.top && rect.left < center + 100 && rect.right > center - 100)
+            result.covered << output;
+        if (rect.bottom >= work.bottom - 50 && rect.top < work.bottom) {
+            if (rect.left < center + 250 && rect.right > center - 250) result.dock << output;
+            if (rect.left < work.left + 500) result.dock << output + ":left";
+            if (rect.right > work.right - 500) result.dock << output + ":right";
+        }
+    }
+    result.rows.append(QVariantMap{{"id", id}, {"pid", uint(pid)}, {"title", QString::fromWCharArray(title)},
+        {"desktopId", path}, {"app", QFileInfo(path).completeBaseName()}, {"output", output}, {"isCurrent", true},
+        {"active", active}, {"minimized", minimized}, {"fullscreen", fullscreen}, {"maximized", bool(IsZoomed(handle))}});
+    return TRUE;
+}
+
+struct MonitorQuery {
+    QVariantList rows;
+    QString target;
+    int level = 0;
+};
+BOOL CALLBACK physical(HMONITOR handle, HDC, LPRECT, LPARAM context)
+{
+    auto &query = *reinterpret_cast<MonitorQuery *>(context);
+    MONITORINFOEXW monitor{};
+    monitor.cbSize = sizeof(monitor);
+    DWORD count = 0;
+    if (!GetMonitorInfoW(handle, &monitor) || !GetNumberOfPhysicalMonitorsFromHMONITOR(handle, &count) || !count) return TRUE;
+    std::vector<PHYSICAL_MONITOR> devices(count);
+    if (!GetPhysicalMonitorsFromHMONITOR(handle, count, devices.data())) return TRUE;
+    for (DWORD i = 0; i < count; ++i) {
+        const auto id = QString::fromWCharArray(monitor.szDevice) + "/" + QString::number(i);
+        if (!query.target.isEmpty() && query.target != id) continue;
+        DWORD low, value, high;
+        auto &d = devices[i];
+        if (!GetMonitorBrightness(d.hPhysicalMonitor, &low, &value, &high) || high <= low) continue;
+        if (!query.target.isEmpty()) {
+            SetMonitorBrightness(d.hPhysicalMonitor, low + qRound((high - low) * query.level / 100.0));
+        } else {
+            query.rows.append(QVariantMap{{"id", id}, {"label", QString::fromWCharArray(d.szPhysicalMonitorDescription)},
+                {"value", qRound((value - low) * 100.0 / (high - low))}});
+        }
+    }
+    DestroyPhysicalMonitors(count, devices.data());
+    return TRUE;
+}
+}
+
+namespace Platform {
+void prepare() {}
+void configure(QQuickWindow *) {}
+int topInset(QQuickWindow *window)
+{
+    return window->screen()->availableGeometry().top() - window->screen()->geometry().top();
+}
+void activate(QQuickWindow *window)
+{
+    window->requestActivate();
+    SetForegroundWindow(reinterpret_cast<HWND>(window->winId()));
+}
+Windows windows()
+{
+    Windows result;
+    EnumWindows(collect, reinterpret_cast<LPARAM>(&result));
+    result.covered.removeDuplicates();
+    result.dock.removeDuplicates();
+    return result;
+}
+bool windowAction(const QVariantMap &row, const QString &kind, const QString &target)
+{
+    const auto handle = reinterpret_cast<HWND>(quintptr(row.value("id").toULongLong()));
+    DWORD pid = 0;
+    if (!GetWindowThreadProcessId(handle, &pid) || pid != row.value("pid").toUInt()) return false;
+    if (kind == "focus") {
+        if (IsIconic(handle)) ShowWindowAsync(handle, SW_RESTORE);
+        return SetForegroundWindow(handle);
+    }
+    if (kind == "minimize") return ShowWindowAsync(handle, SW_MINIMIZE);
+    if (kind == "close") return PostMessageW(handle, WM_CLOSE, 0, 0);
+    if (kind == "full") return ShowWindowAsync(handle, SW_MAXIMIZE);
+    if (kind != "half" && kind != "output") return false;
+    const auto name = kind == "output" ? target : row.value("output").toString();
+    for (auto *screen : QGuiApplication::screens()) {
+        if (screen->name() != name) continue;
+        auto area = screen->availableGeometry();
+        if (kind == "half") {
+            const int half = area.width() / 2;
+            if (target == "right") area.setLeft(area.left() + half);
+            else area.setWidth(half);
+        }
+        const auto scale = screen->devicePixelRatio();
+        const auto origin = screen->geometry().topLeft();
+        const auto point = origin + (area.topLeft() - origin) * scale;
+        if (IsZoomed(handle) || IsIconic(handle)) ShowWindowAsync(handle, SW_RESTORE);
+        return SetWindowPos(handle, nullptr, point.x(), point.y(), qRound(area.width() * scale), qRound(area.height() * scale),
+                            SWP_NOZORDER | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS);
+    }
+    return false;
+}
+
+QVariantMap readings()
+{
+    QVariantMap result;
+    SYSTEM_POWER_STATUS power{};
+    if (GetSystemPowerStatus(&power) && power.BatteryLifePercent <= 100) {
+        result["battery"] = int(power.BatteryLifePercent);
+        result["charging"] = (power.BatteryFlag & 8) != 0;
+        result["full"] = power.BatteryLifePercent == 100;
+    }
+    MEMORYSTATUSEX memory{};
+    memory.dwLength = sizeof(memory);
+    if (GlobalMemoryStatusEx(&memory)) result["memory"] = int(memory.dwMemoryLoad);
+    if (auto endpoint = audio()) {
+        float volume = 0;
+        BOOL muted = FALSE;
+        if (SUCCEEDED(endpoint->GetMasterVolumeLevelScalar(&volume))) result["volume"] = qRound(volume * 100);
+        if (SUCCEEDED(endpoint->GetMute(&muted))) result["muted"] = bool(muted);
+    }
+    return result;
+}
+void setVolume(int percent, bool muted)
+{
+    if (auto endpoint = audio()) {
+        endpoint->SetMasterVolumeLevelScalar(percent / 100.f, nullptr);
+        endpoint->SetMute(muted, nullptr);
+    }
+}
+QVariantMap media(const QString &command, qint64 position)
+{
+#ifdef PRIZMA_WINRT
+    using namespace winrt::Windows::Media::Control;
+    try {
+        struct Apartment {
+            Apartment() { winrt::init_apartment(); }
+            ~Apartment() { winrt::uninit_apartment(); }
+        };
+        static thread_local Apartment apartment;
+        auto manager = GlobalSystemMediaTransportControlsSessionManager::RequestAsync().get();
+        auto session = manager.GetCurrentSession();
+        if (!session) return {};
+        if (command == "PlayPause") session.TryTogglePlayPauseAsync().get();
+        if (command == "Next") session.TrySkipNextAsync().get();
+        if (command == "Previous") session.TrySkipPreviousAsync().get();
+        if (command == "Seek") session.TryChangePlaybackPositionAsync(position * 10000).get();
+        auto meta = session.TryGetMediaPropertiesAsync().get();
+        auto playback = session.GetPlaybackInfo();
+        auto timeline = session.GetTimelineProperties();
+        if (!meta || !playback || !timeline) return {};
+        auto controls = playback.Controls();
+        const auto text = [](const winrt::hstring &s) { return QString::fromWCharArray(s.c_str()); };
+        return {{"available", true}, {"playing", playback.PlaybackStatus() == GlobalSystemMediaTransportControlsSessionPlaybackStatus::Playing},
+                {"app", text(session.SourceAppUserModelId())}, {"title", text(meta.Title())}, {"artist", text(meta.Artist())},
+                {"duration", qint64(timeline.EndTime().count() / 10000)}, {"position", qint64(timeline.Position().count() / 10000)},
+                {"sampledAt", QDateTime::currentMSecsSinceEpoch()}, {"canSeek", controls.IsPlaybackPositionEnabled()},
+                {"next", controls.IsNextEnabled()}, {"previous", controls.IsPreviousEnabled()}, {"pausable", controls.IsPauseEnabled()}};
+    } catch (const winrt::hresult_error &) { return {}; }
+#else
+    Q_UNUSED(command)
+    Q_UNUSED(position)
+    return {};
+#endif
+}
+QVariantList displays()
+{
+    MonitorQuery query;
+    EnumDisplayMonitors(nullptr, nullptr, physical, reinterpret_cast<LPARAM>(&query));
+    return query.rows;
+}
+void setBrightness(const QString &id, int percent)
+{
+    MonitorQuery query{{}, id, percent};
+    EnumDisplayMonitors(nullptr, nullptr, physical, reinterpret_cast<LPARAM>(&query));
+}
+}

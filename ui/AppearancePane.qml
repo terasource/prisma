@@ -21,7 +21,10 @@ ColumnLayout {
     onQueryChanged: scroller.contentItem.contentY = 0
     function plain(text) { return String(text ?? "").trim().toLowerCase().replace(/ı/g, "i").normalize("NFD").replace(/[\u0300-\u036f]/g, "") }
     function fits(text) { const words = plain(text); return query === "" || query.split(/\s+/).every(word => words.includes(word)) }
-    function shows(index) { return query !== "" || section === index }
+    function available(index) {
+        return !(panel.islandOnly && index === 2) && !(panel.nativeShell && [4, 5, 6, 8].includes(index))
+    }
+    function shows(index) { return available(index) && (query !== "" || section === index) }
     readonly property var speech: panel.dictation
     readonly property var keys: Array.from(desktop.shortcuts?.() ?? [])
     function keyText(id) {
@@ -112,6 +115,7 @@ ColumnLayout {
                     required property int index
                     readonly property bool current: appearance.query === "" && appearance.section === index
                     objectName: "settingsSection" + index
+                    visible: appearance.available(index)
                     Layout.fillWidth: true
                     Layout.preferredHeight: 30
                     padding: 0
@@ -613,12 +617,12 @@ ColumnLayout {
                     }
                     Group {
                         title: Language.text("Diğer sayfalar")
-                        Link { objectName: "settingsPage-icons"; text: Language.text("İkonlar"); hint: Language.text("İkon paketleri, tek tek değiştirme"); symbol: "picture"; onClicked: appearance.panel.openIcons("") }
-                        Link { objectName: "settingsPage-wallpapers"; text: Language.text("Duvar kâğıtları"); hint: Language.text("Canlı sahneler ve kilit ekranı da burada"); symbol: "sun"; onClicked: appearance.panel.toggle("wallpapers", true) }
+                        Link { objectName: "settingsPage-icons"; offered: !appearance.panel.nativeShell; text: Language.text("İkonlar"); hint: Language.text("İkon paketleri, tek tek değiştirme"); symbol: "picture"; onClicked: appearance.panel.openIcons("") }
+                        Link { objectName: "settingsPage-wallpapers"; offered: !appearance.panel.nativeShell; text: Language.text("Duvar kâğıtları"); hint: Language.text("Canlı sahneler ve kilit ekranı da burada"); symbol: "sun"; onClicked: appearance.panel.toggle("wallpapers", true) }
                     }
                     Group {
                         title: Language.text("Rahatlık")
-                        Toggle { text: Language.text("Arka plan bulanıklığı"); hint: Language.text("Cam şeffaflığı %15 ve üstündeyken görünür"); checked: (appearance.panel.glassPreferences.blurBehind ?? 1) > 0; enabled: !appearance.panel.safeMode; onToggled: appearance.updateGlass("blurBehind", checked ? 1 : 0) }
+                        Toggle { offered: !appearance.panel.nativeShell; text: Language.text("Arka plan bulanıklığı"); hint: Language.text("Cam şeffaflığı %15 ve üstündeyken görünür"); checked: (appearance.panel.glassPreferences.blurBehind ?? 1) > 0; enabled: !appearance.panel.safeMode; onToggled: appearance.updateGlass("blurBehind", checked ? 1 : 0) }
                         Toggle { text: Language.text("Hareketi azalt"); hint: Language.text("Açılma, büyüme ve zıplama animasyonları durur"); checked: appearance.panel.reducedMotion; onToggled: appearance.panel.reducedMotion = checked }
                         Toggle { text: Language.text("Hafif görünüm"); hint: Language.text("Işık, gölge ve bulanıklık kapanır, yavaş bilgisayar için"); checked: appearance.panel.lowEffects || appearance.panel.safeMode; enabled: !appearance.panel.safeMode; onToggled: appearance.panel.lowEffects = checked }
                     }
@@ -642,11 +646,11 @@ ColumnLayout {
                     }
                     Group {
                         title: Language.text("Yer")
-                        Toggle { objectName: "notchModeChoice"; text: Language.text("Pencere üstteyken çentiğe dönüş"); hint: Language.text("Fareyi üst ortaya götürünce iner"); checked: appearance.panel.notchMode; onToggled: appearance.panel.notchMode = checked }
+                        Toggle { objectName: "notchModeChoice"; offered: !appearance.panel.islandOnly; text: Language.text("Pencere üstteyken çentiğe dönüş"); hint: Language.text("Fareyi üst ortaya götürünce iner"); checked: appearance.panel.notchMode; onToggled: appearance.panel.notchMode = checked }
                         Toggle { offered: !appearance.panel.notchMode; text: Language.text("İnce ada"); checked: appearance.panel.slimWhenMaximized; onToggled: appearance.panel.slimWhenMaximized = checked }
-                        Toggle { objectName: "reserveTopChoice"; text: Language.text("Pencereler üst çubuğun altından başlasın"); checked: appearance.panel.reserveTop; onToggled: appearance.panel.reserveTop = checked }
-                        Toggle { text: Language.text("Her ekranda üst çubuk ve çentik"); checked: appearance.panel.notchOnAllOutputs; onToggled: appearance.panel.notchOnAllOutputs = checked }
-                        Link { objectName: "settingsPage-widgets"; text: Language.text("Widget düzeni"); hint: Language.text("Adanın iki yanında ne dursun"); symbol: "grid"; onClicked: appearance.panel.toggle("widgets", true) }
+                        Toggle { objectName: "reserveTopChoice"; offered: !appearance.panel.nativeShell; text: Language.text("Pencereler üst çubuğun altından başlasın"); checked: appearance.panel.reserveTop; onToggled: appearance.panel.reserveTop = checked }
+                        Toggle { offered: !appearance.panel.nativeShell; text: Language.text("Her ekranda üst çubuk ve çentik"); checked: appearance.panel.notchOnAllOutputs; onToggled: appearance.panel.notchOnAllOutputs = checked }
+                        Link { objectName: "settingsPage-widgets"; offered: !appearance.panel.islandOnly; text: Language.text("Widget düzeni"); hint: Language.text("Adanın iki yanında ne dursun"); symbol: "grid"; onClicked: appearance.panel.toggle("widgets", true) }
                     }
                     Group {
                         title: Language.text("Müzik ve ses")
@@ -855,7 +859,7 @@ ColumnLayout {
                                 }
                             }
                         }
-                        Toggle { text: Language.text("Oturum açılışında çalıştır"); checked: desktop.startsAtLogin?.() ?? false
+                        Toggle { offered: !appearance.panel.nativeShell; text: Language.text("Oturum açılışında çalıştır"); checked: desktop.startsAtLogin?.() ?? false
                             onToggled: if (!desktop.setStartsAtLogin(checked)) { checked = !checked; appearance.panel.report(Language.text("Başlangıç ayarı kaydedilemedi.")) } }
                         Toggle { text: Language.text("Yazılımsal çizim (sonraki açılışta)"); hint: Language.text("Yalnız ekranda bozulma varsa aç"); checked: appearance.panel.softwareRendering; onToggled: appearance.panel.softwareRendering = checked }
                     }
@@ -929,7 +933,8 @@ ColumnLayout {
                         }
                         Link { offered: !!appearance.panel.disk; text: Language.text("Disk temizliği"); hint: Language.text("Büyük dosyalar, eski indirilenler, çöp"); symbol: "trash"; onClicked: appearance.panel.toggle("disk", true) }
                         Link { offered: appearance.panel.updates?.available === true; text: Language.text("Güncellemeler"); hint: Language.text("%1 güncelleme bekliyor").arg(appearance.panel.updates?.count ?? 0); symbol: "refresh"; onClicked: appearance.panel.toggle("updates", true) }
-                        Link { objectName: "showTour"; text: Language.text("Tanıtımı göster"); symbol: "spark"; onClicked: appearance.panel.mode = "tour" }
+                        Link { offered: appearance.panel.nativeShell; text: Language.text("Prizma'dan çık"); symbol: "power"; onClicked: appearance.panel.requestQuit() }
+                        Link { objectName: "showTour"; offered: !appearance.panel.nativeShell; text: Language.text("Tanıtımı göster"); symbol: "spark"; onClicked: appearance.panel.mode = "tour" }
                     }
                 }
                 Section {
@@ -1160,7 +1165,7 @@ ColumnLayout {
                     Group {
                         title: Language.text("Yapay zekâ ve işler")
                         Toggle { objectName: "answerApprovalsChoice"; offered: !!appearance.panel.approvalSource; text: Language.text("Claude’un izin isteklerini adada cevapla"); checked: appearance.panel.approvalSource?.enabled ?? false; onToggled: appearance.panel.approvalSource.enabled = checked }
-                        Toggle { text: Language.text("Tamamlanan AI işleri için bildirim"); checked: appearance.panel.completionPopups; onToggled: appearance.panel.completionPopups = checked }
+                        Toggle { offered: !appearance.panel.nativeShell; text: Language.text("Tamamlanan AI işleri için bildirim"); checked: appearance.panel.completionPopups; onToggled: appearance.panel.completionPopups = checked }
                         Toggle {
                             offered: desktop.blenderInstalled?.() ?? false
                             text: Language.text("Blender render’larını izle")

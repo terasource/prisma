@@ -1,0 +1,151 @@
+#include "platform.h"
+
+#import <AppKit/AppKit.h>
+#import <CoreAudio/CoreAudio.h>
+
+#include <QCursor>
+#include <QDateTime>
+#include <QProcess>
+#include <QScreen>
+#include <QTimer>
+
+namespace {
+NSWindow *native(QQuickWindow *window)
+{
+    return reinterpret_cast<NSView *>(window->winId()).window;
+}
+
+AudioDeviceID outputDevice()
+{
+    const AudioObjectPropertyAddress address{kAudioHardwarePropertyDefaultOutputDevice,
+        kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain};
+    AudioDeviceID device = kAudioObjectUnknown;
+    UInt32 size = sizeof(device);
+    AudioObjectGetPropertyData(kAudioObjectSystemObject, &address, 0, nullptr, &size, &device);
+    return device;
+}
+
+template<typename T>
+bool audioProperty(AudioDeviceID device, AudioObjectPropertySelector selector, T &value, bool write)
+{
+    const AudioObjectPropertyAddress address{selector, kAudioDevicePropertyScopeOutput, kAudioObjectPropertyElementMain};
+    UInt32 size = sizeof(value);
+    if (device == kAudioObjectUnknown || !AudioObjectHasProperty(device, &address)) return false;
+    if (write) return AudioObjectSetPropertyData(device, &address, 0, nullptr, size, &value) == noErr;
+    return AudioObjectGetPropertyData(device, &address, 0, nullptr, &size, &value) == noErr;
+}
+}
+
+namespace Platform {
+void prepare() { [NSApp setActivationPolicy:NSApplicationActivationPolicyAccessory]; }
+
+int topInset(QQuickWindow *window)
+{
+    auto *screen = window->screen();
+    // Controls start under the camera, including when the menu bar is hidden.
+    int safe = screen->availableGeometry().top() - screen->geometry().top();
+    if (@available(macOS 12.0, *)) {
+        NSScreen *display = native(window).screen;
+        if (display) safe = qMax(safe, qCeil(display.safeAreaInsets.top));
+    }
+    return safe;
+}
+
+void configure(QQuickWindow *window)
+{
+    auto *panel = native(window);
+    panel.level = NSFloatingWindowLevel;
+    panel.hidesOnDeactivate = NO;
+    panel.hasShadow = NO;
+    panel.collectionBehavior = NSWindowCollectionBehaviorCanJoinAllSpaces
+        | NSWindowCollectionBehaviorFullScreenAuxiliary | NSWindowCollectionBehaviorIgnoresCycle;
+    // Cocoa window masks clip the drawing. Also pass mouse events through
+    // the rest of the transparent Qt window, including to other applications.
+    auto *timer = new QTimer(window);
+    QObject::connect(timer, &QTimer::timeout, window, [window] {
+        native(window).ignoresMouseEvents = !window->mask().contains(window->mapFromGlobal(QCursor::pos()));
+    });
+    timer->start(25);
+}
+
+void activate(QQuickWindow *window)
+{
+    [NSApp activateIgnoringOtherApps:YES];
+    [native(window) makeKeyAndOrderFront:nil];
+}
+
+QVariantMap readings()
+{
+    QVariantMap result;
+    const auto device = outputDevice();
+    Float32 volume = 0;
+    UInt32 muted = 0;
+    if (audioProperty(device, kAudioDevicePropertyVolumeScalar, volume, false))
+        result["volume"] = qRound(volume * 100);
+    if (audioProperty(device, kAudioDevicePropertyMute, muted, false))
+        result["muted"] = muted != 0;
+    return result;
+}
+
+void setVolume(int percent, bool muted)
+{
+    const auto device = outputDevice();
+    Float32 volume = percent / 100.f;
+    UInt32 silence = muted;
+    audioProperty(device, kAudioDevicePropertyVolumeScalar, volume, true);
+    audioProperty(device, kAudioDevicePropertyMute, silence, true);
+}
+
+QVariantMap media(const QString &command, qint64 position)
+{
+    // Never launch a player to query it. Only a running app with Automation
+    // permission can supply metadata. User-controlled track text is output only.
+    @autoreleasepool {
+        static QString current;
+        QVariantMap paused;
+        const bool hadCommand = !command.isEmpty();
+        for (const auto &name : {QStringLiteral("Music"), QStringLiteral("Spotify")}) {
+            const bool music = name == "Music";
+            NSString *identifier = music ? @"com.apple.Music" : @"com.spotify.client";
+            if (![NSRunningApplication runningApplicationsWithBundleIdentifier:identifier].count) continue;
+            QString operation;
+            if (hadCommand && name == current) {
+                if (command == "PlayPause") operation = "playpause";
+                if (command == "Previous") operation = "previous track";
+                if (command == "Next") operation = "next track";
+                if (command == "Seek") operation = "set player position to " + QString::number(qMax<qint64>(0, position) / 1000.);
+            }
+            const auto script = QStringLiteral(
+                "if application \"%1\" is not running then return \"\"\n"
+                "tell application \"%1\"\n%2\n"
+                "if player state is stopped then return \"\"\n"
+                "set sep to ASCII character 31\n"
+                "return (player state as text) & sep & (name of current track) & sep & (artist of current track) & sep & "
+                "(round ((duration of current track) * %3)) & sep & (round (player position * 1000)) & sep & %4\nend tell")
+                .arg(name, operation, music ? "1000" : "1", music ? "\"\"" : "(artwork url of current track)");
+            QProcess task;
+            task.start("/usr/bin/osascript", {"-e", script});
+            if (!task.waitForFinished(10000)) { task.kill(); continue; }
+            if (task.exitCode() != 0) continue;
+            const auto fields = QString::fromUtf8(task.readAllStandardOutput()).trimmed().split(QChar(31));
+            if (fields.size() < 5) continue;
+            const bool playing = fields[0] == "playing";
+            const QVariantMap info{{"app", name}, {"player", name}, {"available", true}, {"playing", playing},
+                {"previous", true}, {"next", true}, {"pausable", true}, {"canSeek", true},
+                {"title", fields[1]}, {"artist", fields[2]}, {"duration", fields[3].toLongLong()},
+                {"position", fields[4].toLongLong()}, {"sampledAt", QDateTime::currentMSecsSinceEpoch()},
+                {"cover", fields.value(5)}};
+            if (playing) { current = name; return info; }
+            if (paused.isEmpty() || current == name) paused = info;
+        }
+        current = paused.value("app").toString();
+        return paused;
+    }
+}
+
+// macOS owns window switching, the Dock and display brightness.
+Windows windows() { return {}; }
+bool windowAction(const QVariantMap &, const QString &, const QString &) { return false; }
+QVariantList displays() { return {}; }
+void setBrightness(const QString &, int) {}
+}

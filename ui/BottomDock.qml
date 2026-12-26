@@ -73,10 +73,7 @@ Window {
     readonly property int smallestSize: 60
     readonly property int largestSize: 130
     readonly property int sideRoom: 22
-    readonly property int reservedHeight: trayHeight + bottomGap
-    // Other windows are fitted around the dock once, when the line is let go.
-    property int heldHeight: reservedHeight
-    Binding on heldHeight { when: !dock.resizing; value: dock.hides ? 0 : dock.reservedHeight; restoreMode: Binding.RestoreNone }
+    readonly property int trayExtent: trayHeight + bottomGap
     // When asked to, the dock makes way for windows and returns while the pointer rests on the lower edge.
     readonly property bool hides: island.dockAutoHide === true
     readonly property bool inTheWay: hides && Array.from(prizmaLayouts.dockOutputs ?? []).includes(screen.name + (place === "left" ? ":left" : place === "right" ? ":right" : ""))
@@ -92,7 +89,7 @@ Window {
     Behavior on slide { NumberAnimation { duration: dock.island.motionDisabled ? 0 : Look.time(210); easing.type: Easing.OutCubic } }
     // Tucked away it leaves a thin strip that notices the pointer.
     readonly property rect inputArea: tucked ? Qt.rect(sideRoom, height - 3, Math.max(1, width - 2 * sideRoom), 3)
-        : Qt.rect(sideRoom, headroom, Math.max(1, width - 2 * sideRoom), reservedHeight)
+        : Qt.rect(sideRoom, headroom, Math.max(1, width - 2 * sideRoom), trayExtent)
     readonly property bool magnifies: island.dockMagnify !== false && !island.motionDisabled
     readonly property bool showsStatus: island.dockStatus !== false
     readonly property int tailWidth: showsStatus ? Math.ceil(statusRow.implicitWidth) + px(11) + 3 : 0
@@ -179,7 +176,7 @@ Window {
     property bool folding: false
     Timer { id: resting; onTriggered: if (dock.dragFrom >= 0 && dock.dragOver >= 0) { dock.folding = true; dock.dragged(dock.dragOffset) } }
     width: Math.min(availableWidth, preferredWidth)
-    height: headroom + reservedHeight
+    height: headroom + trayExtent
     x: screen.virtualX + (place === "left" ? 0 : place === "right" ? screen.width - width : (screen.width - width) / 2)
     y: screen.virtualY + screen.desktopAvailableHeight - height
 
@@ -696,7 +693,7 @@ Window {
         id: tray
         objectName: "dockTray"
         x: dock.sideRoom
-        y: dock.headroom + Math.round(dock.slide * (dock.reservedHeight + 24))
+        y: dock.headroom + Math.round(dock.slide * (dock.trayExtent + 24))
         width: dock.width - 2 * dock.sideRoom
         height: dock.trayHeight
         radius: dock.px(Look.get("dockRadius"))
@@ -1530,6 +1527,8 @@ Window {
         }
         contentItem: Item {
             TextInput {
+                persistentSelection: true
+                EditorMenu {}
                 id: folderName
                 objectName: "dockFolderName"
                 x: 8; width: parent.width - 16; height: 30
@@ -1888,7 +1887,7 @@ Window {
                                     asynchronous: true
                                     fillMode: Image.PreserveAspectFit
                                     sourceSize: Qt.size(256, 160)
-                                    source: dock.inPresentation ? "" : "image://window-previews/" + card.modelData.id + "?" + preview.stamp
+                                    source: dock.inPresentation || dock.island.nativeShell ? "" : "image://window-previews/" + card.modelData.id + "?" + preview.stamp
                                     visible: status === Image.Ready && implicitWidth > 1
                                 }
                                 Image {
@@ -2112,7 +2111,7 @@ Window {
     }
     Timer {
         interval: 3200; repeat: true
-        running: dock.screen.name === dock.island.screen.name && prizmaLayouts.available
+        running: !dock.island.nativeShell && dock.screen.name === dock.island.screen.name && prizmaLayouts.available
             && (dock.fullscreenHidden || dock.island.mode === "" || dock.island.dockOnAllOutputs)
         triggeredOnStart: true
         onTriggered: if (!prizmaLayouts.busy) prizmaLayouts.refreshWindows(dock.screen.name)

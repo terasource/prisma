@@ -2,7 +2,27 @@
 
 KDE/Wayland için uygulama dock’u, hızlı panel ve proje çalışma alanı. 30 maddenin kapsamı, değişiklikleri ve son test durumu [FEATURES.md](FEATURES.md) dosyasında.
 
-## Kurmadan önizle
+## Platformlar
+
+- **Linux / KDE Plasma Wayland** — Üst ada ve alt dock birlikte çalışır. Dock çalışma alanı ayırmaz. Büyütülen pencereler dock’un arkasına uzanır. Parlaklık menüsünde PowerDevil tarafından sunulan monitörleri ayrı ayrı veya birlikte ayarlayabilirsin. Harici monitörün menüsünde DDC/CI açık olmalı. Gece ışığı düğmesi KWin’i doğrudan kontrol eder. Açarken sabit sıcaklığa geçer, kapatırken önceki zamanlama modunu geri yükler.
+- **Windows x64 önizleme** — Üst ada ve alt dock, Başlat menüsü kısayolları, pencere yönetimi, ses ve desteklenen harici ekranlarda DDC/CI parlaklığı. Prizma ek çalışma alanı ayırmaz. Windows’un kendi görev çubuğu ayarı korunur. Sistem medya denetimi için C++/WinRT başlıkları olan Windows SDK gerekir. KWin gece ışığı ve Plasma servisleri bu sürümde yok.
+- **macOS önizleme** — Yalnızca üst ada. Kamera ve menü çubuğu için güvenli alanı dikkate alır. Apple Music ve Spotify denetimi için macOS Otomasyon izni isteyebilir. Alt dock derlemeye girmez.
+
+### Windows ve macOS derlemesi
+
+Qt 6.8 veya üstü, Qt Multimedia, Qt SVG, Qt Quick Controls, CMake ve Ninja gerekir. Windows’ta Visual Studio geliştirici terminalini, macOS’ta Xcode araçlarını kullan. Qt kurulumunun bin dizinini PATH’e ekle.
+
+```sh
+qt-cmake -S . -B build-native -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake --build build-native
+ctest --test-dir build-native --output-on-failure
+```
+
+Windows’ta `windeployqt --qmldir ui build-native/prizma-preview.exe`, macOS’ta `macdeployqt build-native/Prizma.app -qmldir=ui -dmg` ile bağımlılıkları paketle. Linux’ta aynı arayüzlerin donanım servisleri olmadan test edilmesi için yapılandırmaya `-DPRIZMA_NATIVE_PREVIEW=ON` ekle. Bu test gerçek işletim sistemi entegrasyonlarını sınamaz.
+
+GitHub Actions’ta **Native desktop previews** iş akışını elle çalıştırarak Windows ve macOS paketlerini ayrı ayrı derleyip test edebilirsin. Paketler iş akışının çıktılarında kalır.
+
+## Linux’ta kurmadan önizle
 
 Komutları proje klasöründe çalıştır. Derleme için Qt 6.8+, KDE geliştirme kütüphaneleri, CMake, Ninja ve bir C++ derleyicisi gerekir. Kütüphanelerin tam listesi [CMakeLists.txt](CMakeLists.txt) dosyasında.
 
@@ -79,4 +99,4 @@ Herhangi bir üretim oturumuna kurmadan önce ayrı önizleme ve test komutları
 - **[Oriel](https://tryoriel.app/)**, Windows 11 için ücretli bir görev çubuğu, Başlat menüsü ve Alt+Tab uygulaması. Prizma’nın adası, hızlı paneli, Alt+Tab ekranı ve genel görünümü tasarlanırken ekran görüntüleri örnek alındı. Oriel’in kodu ya da dosyaları kullanılmadı; Prizma’daki karşılıkları KDE Plasma için baştan yazıldı.
 - **[OpenTaskbar](https://github.com/alztrk/opentaskbar)** (MIT), Windows için macOS tarzı bir dock. Alt barın görünümü için incelendi, kodu alınmadı.
 
-Prizma bağımsız bir projedir; bu projelerle bir bağı yoktur ve onlar tarafından desteklenmez. Windows kullanıyorsan Oriel’e bakmanı öneririz.
+Prizma bağımsız bir projedir; bu projelerle bir bağı yoktur ve onlar tarafından desteklenmez.

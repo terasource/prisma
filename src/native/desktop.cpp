@@ -1,0 +1,337 @@
+#include "panel_icon.h"
+#include "desktop.h"
+#include "glass_preferences.h"
+
+#include <QClipboard>
+#include <QDesktopServices>
+#include <QDirIterator>
+#include <QFileInfo>
+#include <QFutureWatcher>
+#include <QGuiApplication>
+#include <QPainterPath>
+#include <QProcess>
+#include <QScreen>
+#include <QStandardPaths>
+#include <QtConcurrentRun>
+
+namespace {
+QVariantMap app(const QString &id, const QString &label)
+{
+    const auto icon = QString::fromLatin1(QUrl::toPercentEncoding(id));
+    return {{"id", id}, {"name", label}, {"icon", icon}};
+}
+
+QVariantList installedApps()
+{
+    QMap<QString, QVariantMap> items;
+    for (const auto &root : QStandardPaths::standardLocations(QStandardPaths::ApplicationsLocation)) {
+        QDirIterator it(root, {"*.lnk"}, QDir::Files, QDirIterator::Subdirectories);
+        while (it.hasNext()) {
+            const QFileInfo shortcut(it.next());
+            const QString target = shortcut.symLinkTarget();
+            if (!target.endsWith(".exe", Qt::CaseInsensitive) || !QFileInfo::exists(target)) continue;
+            const auto name = shortcut.completeBaseName();
+            auto entry = app(QDir::fromNativeSeparators(target), name);
+            entry["shortcut"] = shortcut.absoluteFilePath();
+            items.insert(name.toCaseFolded(), entry);
+        }
+    }
+    QVariantList result;
+    for (const auto &entry : std::as_const(items)) result.append(entry);
+    return result;
+}
+}
+
+NativeDesktop::NativeDesktop(bool island, bool testing) : m_island(island), m_testing(testing)
+{
+    if (!island && !testing) {
+        auto *watcher = new QFutureWatcher<QVariantList>(this);
+        connect(watcher, &QFutureWatcherBase::finished, this, [this, watcher] {
+            m_apps = watcher->result();
+            watcher->deleteLater();
+            ++m_revision;
+            Q_EMIT appsChanged();
+            Q_EMIT pinsChanged();
+        });
+        watcher->setFuture(QtConcurrent::run(installedApps));
+        auto *timer = new QTimer(this);
+        connect(timer, &QTimer::timeout, this, [this] { refreshWindows(); });
+        timer->start(650);
+        refreshWindows();
+    }
+    auto changed = [this] { place(); Q_EMIT panelOutputsChanged(); };
+    auto observe = [this, changed](QScreen *screen) {
+        connect(screen, &QScreen::geometryChanged, this, changed);
+        connect(screen, &QScreen::availableGeometryChanged, this, changed);
+    };
+    for (auto *screen : qGuiApp->screens()) observe(screen);
+    connect(qGuiApp, &QGuiApplication::screenAdded, this, [changed, observe](QScreen *s) { observe(s); changed(); });
+    connect(qGuiApp, &QGuiApplication::screenRemoved, this, changed);
+    connect(qGuiApp, &QGuiApplication::primaryScreenChanged, this, changed);
+}
+
+QString NativeDesktop::accountName() const { return qEnvironmentVariable("USERNAME", qEnvironmentVariable("USER")); }
+QStringList NativeDesktop::panelOutputs() const
+{
+    QStringList names;
+    for (auto *s : qGuiApp->screens()) names << s->name();
+    return names;
+}
+QString NativeDesktop::panelOutputChoice() const { return m_settings.value("panel/output").toString(); }
+void NativeDesktop::movePanel(const QString &name)
+{
+    m_settings.setValue("panel/output", name);
+    place();
+    Q_EMIT panelOutputsChanged();
+}
+
+void NativeDesktop::attach(QQuickWindow *window)
+{
+    m_window = window;
+    window->setFlag(Qt::WindowStaysOnTopHint);
+    window->setFlag(Qt::WindowDoesNotAcceptFocus, false);
+    window->setMask(QRegion(-20, -20, 1, 1));
+    place();
+    window->show();
+    if (!m_testing) Platform::configure(window);
+    place();
+    QMetaObject::invokeMethod(window, "refreshRegions");
+}
+
+void NativeDesktop::place()
+{
+    if (!m_window || !qGuiApp->primaryScreen()) return;
+    auto *target = qGuiApp->primaryScreen();
+    for (auto *s : qGuiApp->screens())
+        if (s->name() == panelOutputChoice()) target = s;
+    m_window->setScreen(target);
+    const auto rect = target->geometry();
+    const int inset = m_testing ? 0 : Platform::topInset(m_window);
+    m_window->setGeometry(rect.x(), rect.y() + inset, rect.width(), qMin(700, rect.height() - inset - 10));
+}
+
+void NativeDesktop::updateSurfaces(const QVariantList &surfaces)
+{
+    if (!m_window) return;
+    QRegion region;
+    for (const auto &entry : surfaces) {
+        const auto surface = entry.toMap();
+        const auto r = surface.value("radius").toDouble();
+        QPainterPath path;
+        path.addRoundedRect({surface.value("x").toDouble(), surface.value("y").toDouble(),
+                             surface.value("width").toDouble(), surface.value("height").toDouble()}, r, r);
+        region += QRegion(path.toFillPolygon().toPolygon());
+    }
+    if (region.isEmpty()) region = QRegion(-20, -20, 1, 1);
+    if (m_window->mask() != region) m_window->setMask(region);
+}
+
+void NativeDesktop::setKeyboardWanted(bool wanted)
+{
+    if (m_window && wanted && !m_testing) Platform::activate(m_window);
+}
+void NativeDesktop::quitPanel() { qGuiApp->quit(); }
+int NativeDesktop::appearance() const { return qBound(-1, m_settings.value("panel/appearance", 3).toInt(), 3); }
+void NativeDesktop::saveAppearance(int index) { m_settings.setValue("panel/appearance", index); }
+QVariantMap NativeDesktop::glassPreferences() const
+{
+    auto prefs = m_settings.value("panel/glass").toMap();
+    for (const auto &option : glassOptions) {
+        const auto key = QString::fromLatin1(option.name);
+        prefs[key] = qBound(0, prefs.value(key, option.defaultValue).toInt(), option.maximum);
+    }
+    return prefs;
+}
+void NativeDesktop::saveGlassPreference(const QString &key, int value)
+{
+    auto prefs = glassPreferences();
+    prefs[key] = value;
+    m_settings.setValue("panel/glass", prefs);
+}
+QVariantMap NativeDesktop::widgetArrangement(const QString &key) const { return m_settings.value("widgets/" + key).toMap(); }
+void NativeDesktop::saveWidgetArrangement(const QString &key, const QVariantMap &value) { m_settings.setValue("widgets/" + key, value); }
+
+QVariantList NativeDesktop::search(const QString &text) const
+{
+    QVariantList result;
+    for (const auto &item : m_apps)
+        if (item.toMap().value("name").toString().contains(text.trimmed(), Qt::CaseInsensitive)) result.append(item);
+    return result;
+}
+
+QVariantMap NativeDesktop::windowApp(const QString &id, const QString &name) const
+{
+    if (id.isEmpty()) return {{"name", name}, {"id", ""}, {"icon", ""}};
+    for (const auto &item : m_apps) {
+        const auto entry = item.toMap();
+        if (!entry.value("id").toString().compare(id, Qt::CaseInsensitive)) return entry;
+    }
+    return app(id, name.isEmpty() ? QFileInfo(id).completeBaseName() : name);
+}
+QVariantList NativeDesktop::favorites() const
+{
+    QVariantList result;
+    for (const auto &id : m_settings.value("dock/pins").toStringList())
+        if (QFileInfo::exists(id)) result.append(windowApp(id, {}));
+    return result;
+}
+void NativeDesktop::setLauncherPinned(const QString &id, bool pinned)
+{
+    auto ids = m_settings.value("dock/pins").toStringList();
+    ids.removeAll(id);
+    if (pinned) ids.append(id);
+    setLauncherPinOrder(ids);
+}
+void NativeDesktop::setLauncherPinOrder(const QStringList &ids)
+{
+    m_settings.setValue("dock/pins", ids);
+    Q_EMIT pinsChanged();
+}
+bool NativeDesktop::launch(const QString &id)
+{
+    if (m_testing) return false;
+#ifdef Q_OS_WIN
+    if (id == "systemsettings.desktop") return QDesktopServices::openUrl(QUrl("ms-settings:"));
+    if (id == "sound") return QDesktopServices::openUrl(QUrl("ms-settings:sound"));
+#endif
+    if (!id.endsWith(".exe", Qt::CaseInsensitive) || !QFileInfo(id).isAbsolute()) return false;
+    const auto path = windowApp(id, {}).value("shortcut", id).toString();
+    return QDesktopServices::openUrl(QUrl::fromLocalFile(path));
+}
+bool NativeDesktop::openWith(const QString &id, const QList<QUrl> &urls)
+{
+    if (m_testing || !id.endsWith(".exe", Qt::CaseInsensitive) || !QFileInfo(id).isAbsolute()) return false;
+    QStringList files;
+    for (const auto &url : urls)
+        if (url.isLocalFile()) files.append(QDir::toNativeSeparators(url.toLocalFile()));
+    return !files.isEmpty() && QProcess::startDetached(id, files);
+}
+
+QVariantMap NativeDesktop::windowMenu() const
+{
+    QVariantList outputs;
+    for (const auto &name : panelOutputs()) outputs.append(QVariantMap{{"id", name}, {"name", name}});
+    return {{"windows", m_windows.rows}, {"outputs", outputs}};
+}
+void NativeDesktop::refreshWindows(const QString &)
+{
+    if (m_testing || m_island) return;
+    const auto next = Platform::windows();
+    if (next.rows == m_windows.rows && next.active == m_windows.active && next.fullscreen == m_windows.fullscreen
+        && next.covered == m_windows.covered && next.dock == m_windows.dock) return;
+    m_windows = next;
+    Q_EMIT windowsChanged();
+}
+void NativeDesktop::action(const QString &id, const QString &kind, const QString &target)
+{
+    for (const auto &entry : std::as_const(m_windows.rows)) {
+        const auto row = entry.toMap();
+        if (row.value("id") == id) {
+            const bool done = Platform::windowAction(row, kind, target);
+            if (kind == "focus") Q_EMIT windowNavigationCompleted("focus-window", done);
+            return;
+        }
+    }
+}
+void NativeDesktop::focusWindow(const QString &id, const QString &) { action(id, "focus"); }
+void NativeDesktop::minimizeWindow(const QString &id, const QString &) { action(id, "minimize"); }
+void NativeDesktop::closeWindow(const QString &id, const QString &) { action(id, "close"); }
+void NativeDesktop::closeWindows(const QStringList &ids, const QString &) { for (const auto &id : ids) action(id, "close"); }
+void NativeDesktop::moveWindow(const QString &id, const QString &kind, const QString &target) { action(id, kind, target); }
+
+NativeSession::NativeSession(bool testing) : m_testing(testing)
+{
+    if (testing) return;
+    m_player.setMaxThreadCount(1);
+    m_displays.setMaxThreadCount(1);
+    auto *timer = new QTimer(this);
+    auto tick = [this] {
+        const auto metrics = Platform::readings();
+        if (m_metrics != metrics) { m_metrics = metrics; Q_EMIT metricsChanged(); }
+        refreshMedia();
+    };
+    connect(timer, &QTimer::timeout, this, tick);
+    timer->start(2000);
+    tick();
+}
+void NativeSession::copy(const QString &text) { if (!m_testing) QGuiApplication::clipboard()->setText(text); }
+void NativeSession::setVolume(int value)
+{
+    if (m_testing || !audioReady()) return;
+    Platform::setVolume(qBound(0, value, 100), false);
+    m_metrics["volume"] = value;
+    m_metrics["muted"] = false;
+    Q_EMIT metricsChanged();
+}
+void NativeSession::toggleMute()
+{
+    if (m_testing || !audioReady()) return;
+    Platform::setVolume(volume(), !muted());
+    m_metrics["muted"] = !muted();
+    Q_EMIT metricsChanged();
+}
+void NativeSession::mediaCommand(const QString &command) { refreshMedia(command); }
+void NativeSession::seekMedia(qint64 position) { refreshMedia("Seek", position); }
+void NativeSession::refreshMedia(const QString &command, qint64 position)
+{
+    if (m_testing || (command.isEmpty() && m_polling)) return;
+    m_polling = true;
+    auto *watcher = new QFutureWatcher<QVariantMap>(this);
+    connect(watcher, &QFutureWatcherBase::finished, this, [this, watcher] {
+        m_polling = false;
+        const auto info = watcher->result();
+        watcher->deleteLater();
+        if (m_media != info) { m_media = info; Q_EMIT mediaChanged(); }
+    });
+    watcher->setFuture(QtConcurrent::run(&m_player, [command, position] { return Platform::media(command, position); }));
+}
+void NativeSession::refreshDevices()
+{
+    if (m_testing || m_sending) return;
+    auto *watcher = new QFutureWatcher<QVariantList>(this);
+    connect(watcher, &QFutureWatcherBase::finished, this, [this, watcher, revision = m_revision] {
+        const auto rows = watcher->result();
+        watcher->deleteLater();
+        if (revision != m_revision || rows == m_devices.value("brightnessDisplays").toList()) return;
+        m_devices["brightnessDisplays"] = rows;
+        Q_EMIT devicesChanged();
+    });
+    watcher->setFuture(QtConcurrent::run(&m_displays, Platform::displays));
+}
+void NativeSession::setBrightness(int value, const QString &id)
+{
+    if (m_testing) return;
+    auto rows = m_devices.value("brightnessDisplays").toList();
+    for (auto &entry : rows) {
+        auto row = entry.toMap();
+        const auto key = row.value("id").toString();
+        if (!id.isEmpty() && key != id) continue;
+        row["value"] = m_pending[key] = qBound(1, value, 100);
+        entry = row;
+    }
+    ++m_revision;
+    m_devices["brightnessDisplays"] = rows;
+    Q_EMIT devicesChanged();
+    flushBrightness();
+}
+void NativeSession::flushBrightness()
+{
+    if (m_sending || m_pending.isEmpty()) return;
+    m_sending = true;
+    auto *watcher = new QFutureWatcher<void>(this);
+    connect(watcher, &QFutureWatcherBase::finished, this, [this, watcher] {
+        watcher->deleteLater();
+        m_sending = false;
+        if (!m_pending.isEmpty()) flushBrightness();
+        else QTimer::singleShot(500, this, [this, revision = m_revision] { if (revision == m_revision) refreshDevices(); });
+    });
+    const auto pending = std::exchange(m_pending, {});
+    watcher->setFuture(QtConcurrent::run(&m_displays, [pending] {
+        for (auto it = pending.begin(); it != pending.end(); ++it) Platform::setBrightness(it.key(), it.value());
+    }));
+}
+
+QString NativeDesktop::keepIcon(const QUrl &source) const
+{
+    return m_testing ? QString() : storePanelIcon(source);
+}

@@ -21,7 +21,8 @@ prizma_use_isolated_profile "$state"
 cd "$root"
 dbus-run-session -- ctest --test-dir "$build" --output-on-failure
 node --test tests/*.test.js
-dbus-run-session -- python3 tests/panel_ui.py
+mkdir -p "$state/panels"
+PRIZMA_UI_CAPTURES="$state/panels" dbus-run-session -- python3 tests/panel_ui.py
 dbus-run-session -- python3 tests/appearance_spacing_test.py
 dbus-run-session -- python3 tests/project_shelf_search_test.py
 dbus-run-session -- python3 tests/token_project_search_test.py

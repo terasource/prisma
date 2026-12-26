@@ -358,6 +358,8 @@ ColumnLayout {
                 font { family: pane.panel.typeface; pixelSize: Look.type(11) }
             }
             TextEdit {
+                persistentSelection: true
+                EditorMenu {}
                 visible: pane.panel.apiTokens
                 Layout.fillWidth: true
                 text: "PRIZMA_OPENAI_ADMIN_KEY\nPRIZMA_ANTHROPIC_ADMIN_KEY"

@@ -652,14 +652,14 @@ class PanelTest(unittest.TestCase):
         self.assertTrue(self.engine.rootObjects(), "Main.qml must load")
         self.window = self.engine.rootObjects()[0]
         self.window.setProperty("dockSize", 100)
-        self.worn = {name: self.window.property(name) for name in ("custom", "dockIconStyle", "tabIconStyle")}
+        self.worn = {name: self.window.property(name) for name in ("custom", "dockIconStyle", "tabIconStyle", "reducedMotion")}
         self.window.show()
         self.window.requestActivate()
         QTest.qWait(90)
 
     def tearDown(self):
         # Settings outlive a test; a theme must not.
-        for name in ("custom", "dockIconStyle", "tabIconStyle"):
+        for name in ("custom", "dockIconStyle", "tabIconStyle", "reducedMotion"):
             self.window.setProperty(name, self.worn[name])
         self.window.close()
         self.engine.deleteLater()
@@ -1655,6 +1655,42 @@ class PanelTest(unittest.TestCase):
         self.assertEqual(self.window.property("coolFrom"), "")
         self.window.setProperty("autoCool", False)
 
+    def test_editor_menu_replaces_the_style_menu_and_keeps_selection(self):
+        self.window.setProperty("mode", "notes")
+        QTest.qWait(400)
+        draft = self.find_item("noteDraft")
+        draft.setProperty("text", "bir iki")
+        draft.select(4, 7)
+
+        def command(name):
+            pos = draft.mapToScene(QPointF(45, 16)).toPoint()
+            QTest.mouseClick(self.window, Qt.RightButton, Qt.NoModifier, pos)
+            QTest.qWait(80)
+            menu = draft.findChild(QObject, "editorMenu")
+            self.assertTrue(menu and menu.property("visible"))
+            popups = [w for w in self.app.allWindows() if w.isVisible() and w.type() == Qt.Popup]
+            self.assertEqual(len(popups), 1)
+            row = menu.findChild(QObject, "edit-" + name)
+            self.assertTrue(row.property("enabled"))
+            center = row.mapToScene(QPointF(row.width() / 2, row.height() / 2)).toPoint()
+            QTest.mouseClick(popups[0], Qt.LeftButton, Qt.NoModifier, center)
+            QTest.qWait(80)
+            self.assertFalse(menu.property("visible"))
+
+        command("scissors")
+        self.assertEqual(draft.property("text"), "bir ")
+        self.assertEqual(self.app.clipboard().text(), "iki")
+        command("clipboard")
+        self.assertEqual(draft.property("text"), "bir iki")
+        command("selectAll")
+        self.assertEqual(draft.property("selectedText"), "bir iki")
+        command("trash")
+        self.assertEqual(draft.property("text"), "")
+        command("undo")
+        self.assertEqual(draft.property("text"), "bir iki")
+        command("redo")
+        self.assertEqual(draft.property("text"), "")
+
     def test_notes_are_written_edited_and_taken_from_the_search(self):
         class NotesBoundary(QObject):
             changed = Signal()
@@ -1812,13 +1848,12 @@ class PanelTest(unittest.TestCase):
             dock.show()
             QTest.mouseMove(dock, QPoint(2, 2))
             QTest.qWait(200)
-            self.assertGreater(dock.property("heldHeight"), 0)
+            self.assertGreater(dock.property("inputArea").height(), 3)
             self.window.setProperty("dockAutoHide", True)
             self.layouts.over_dock = [dock.screen().name()]
             self.layouts.dockOutputsChanged.emit()
             QTest.qWait(700)
             self.assertTrue(dock.property("tucked"))
-            self.assertEqual(dock.property("heldHeight"), 0, "windows may use the whole display")
             self.assertEqual(dock.property("inputArea").height(), 3)
             QTest.mouseMove(dock, QPoint(dock.width() // 2, dock.height() - 1))
             QTest.qWait(420)
@@ -1938,7 +1973,7 @@ class PanelTest(unittest.TestCase):
 
             def place():
                 return line.mapToScene(QPointF(line.width() / 2, line.height() / 2)).toPoint()
-            held = dock.property("heldHeight")
+            initial = dock.property("trayExtent")
             QTest.mousePress(dock, Qt.LeftButton, Qt.NoModifier, place())
             QTest.qWait(110)
             bottom = dock.height()
@@ -1948,12 +1983,11 @@ class PanelTest(unittest.TestCase):
             QTest.qWait(40)
             self.assertAlmostEqual(self.window.property("dockSize"), 80, delta=1)
             self.assertEqual(dock.height(), bottom, "the window stays still while the size changes")
-            self.assertEqual(dock.property("heldHeight"), held, "other windows are moved once, at the end")
             QTest.mouseMove(dock, start + QPoint(0, 60))
             self.assertEqual(self.window.property("dockSize"), 60)
             QTest.mouseRelease(dock, Qt.LeftButton, Qt.NoModifier, start + QPoint(0, 60))
             QTest.qWait(60)
-            self.assertLess(dock.property("heldHeight"), held)
+            self.assertLess(dock.property("trayExtent"), initial)
             self.assertEqual(dock.property("inputArea").bottom(), dock.height())
             QTest.mouseDClick(dock, Qt.LeftButton, Qt.NoModifier, place())
             self.assertEqual(self.window.property("dockSize"), 80)
@@ -2304,10 +2338,10 @@ class PanelTest(unittest.TestCase):
             self.assertEqual(self.window.property("mode"), "battery")
             QTest.mouseClick(dock, Qt.LeftButton, Qt.NoModifier, center(item("dockSound")))
             self.assertEqual(self.window.property("mode"), "mixer")
-            tall = dock.property("reservedHeight")
+            tall = dock.property("trayExtent")
             self.window.setProperty("dockSize", 70)
             QTest.qWait(100)
-            self.assertLess(dock.property("reservedHeight"), tall * 0.8)
+            self.assertLess(dock.property("trayExtent"), tall * 0.8)
             self.assertEqual(dock.property("inputArea").bottom(), dock.height())
             self.window.setProperty("dockHiddenParts", "limits,clock")
             QTest.qWait(60)
@@ -2414,7 +2448,6 @@ class PanelTest(unittest.TestCase):
             dock.close()
             dock.deleteLater()
 
-    @unittest.skipUnless(os.environ.get("PRIZMA_UI_CAPTURES"), "set PRIZMA_UI_CAPTURES to a folder")
     def test_project_page_starts_work_and_keeps_its_tasks(self):
         class Project(QObject):
             infoChanged = Signal()
@@ -3578,6 +3611,7 @@ class PanelTest(unittest.TestCase):
         if folder := os.environ.get("PRIZMA_UI_CAPTURES"):
             self.window.grabWindow().save(f"{folder}/cover.png")
 
+    @unittest.skipUnless(os.environ.get("PRIZMA_UI_CAPTURES"), "set PRIZMA_UI_CAPTURES to a folder")
     def test_capture_every_page(self):
         folder = os.environ["PRIZMA_UI_CAPTURES"]
         self.desktop.set_outputs(["HDMI-A-1", "DP-1"])
@@ -3667,6 +3701,57 @@ class PanelTest(unittest.TestCase):
         self.assertGreater(near, farther)
         self.assertGreater(farther, 0)
         self.assertEqual(frame.pixelColor(x, round((base + 27) * scale)).alpha(), 0)
+
+    def test_displays_and_night_light_are_adjusted_in_place(self):
+        class ScreenSession(SessionBoundary):
+            writes = []
+            devices = Property("QVariantMap", lambda self: {"brightnessDisplays": [
+                {"id": "internal", "label": "MSI", "value": 84},
+                {"id": "external", "label": "KTC", "value": 38}]}, constant=True)
+
+            @Slot(int)
+            @Slot(int, str)
+            def setBrightness(self, value, display=""):
+                self.writes.append((value, display))
+
+        class Night(QObject):
+            changed = Signal()
+            on = False
+            nightAvailable = Property(bool, lambda self: True, constant=True)
+            nightLight = Property(bool, lambda self: self.on, notify=changed)
+
+            @Slot()
+            def refresh(self):
+                pass
+
+            @Slot()
+            def toggleNightLight(self):
+                self.on = not self.on
+                self.changed.emit()
+
+        session, night = ScreenSession(), Night()
+        self.engine.rootContext().setContextProperty("prizmaSession", session)
+        self.engine.rootContext().setContextProperty("prizmaQuick", night)
+        self.window.setProperty("mode", "controls")
+        QTest.qWait(450)
+        target = self.find_item("brightnessTarget")
+        self.assertEqual(target.property("count"), 3)
+        self.assertEqual(target.property("reading"), 61)
+        target.adjust(55)
+        target.setProperty("chosen", "external")
+        self.assertEqual(target.property("reading"), 38)
+        slider = self.find_item("brightnessSlider")
+        point = slider.mapToScene(QPointF(20, slider.height() / 4)).toPoint()
+        QTest.mouseClick(self.window, Qt.LeftButton, Qt.NoModifier, point)
+        QTest.qWait(90)
+        self.assertEqual(session.writes[0], (55, ""))
+        self.assertEqual(session.writes[-1][1], "external")
+        self.assertAlmostEqual(session.writes[-1][0], 75, delta=1)
+        self.click("nightLightToggle")
+        self.assertTrue(night.on)
+        self.assertEqual(self.desktop.launched, [])
+        self.click("nightLightToggle")
+        self.assertFalse(night.on)
 
     def test_quick_controls_opens_a_panel_instead_of_launching_settings_immediately(self):
         self.click("controlsButton", "Sistem Ayarları")

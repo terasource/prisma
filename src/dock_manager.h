@@ -13,8 +13,8 @@ class DockManager final : public QObject
     Q_OBJECT
 
 public:
-    DockManager(QQmlEngine &engine, QQuickWindow &island, bool native, qreal scale)
-        : QObject(&engine), m_island(island), m_native(native), m_scale(scale),
+    DockManager(QQmlEngine &engine, QQuickWindow &island, bool native)
+        : QObject(&engine), m_island(island), m_native(native),
           m_component(&engine, QUrl(QStringLiteral("qrc:/panel/BottomDock.qml")))
     {
         connect(qGuiApp, &QGuiApplication::screenAdded, this, &DockManager::rebuild);
@@ -71,7 +71,6 @@ private Q_SLOTS:
             connect(dock, SIGNAL(fullscreenHiddenChanged()), this, SLOT(syncSender()));
             connect(dock, &QWindow::heightChanged, this, [this, dock] { sync(dock); });
             connect(dock, SIGNAL(inputAreaChanged()), this, SLOT(syncSender()));
-            connect(dock, SIGNAL(heldHeightChanged()), this, SLOT(syncSender()));
             m_docks.insert(screen, dock);
             sync(dock);
         }
@@ -94,11 +93,9 @@ private:
                 edges |= place == u"left" ? LayerShellQt::Window::AnchorLeft : LayerShellQt::Window::AnchorRight;
             auto *surface = LayerShellQt::Window::get(dock);
             surface->setAnchors(edges);
-            // At a corner the space belongs to the lower edge alone.
-            surface->setExclusiveEdge(LayerShellQt::Window::AnchorBottom);
+            // Float above maximized windows without shrinking the output's work area.
+            surface->setExclusiveZone(0);
         }
-        if (m_native)
-            LayerShellQt::Window::get(dock)->setExclusiveZone(hidden ? 0 : qRound(dock->property("heldHeight").toInt() * m_scale));
         // The glow around the tray must not catch clicks meant for the windows behind it. Qt scales a mask only
         // when the surface already exists, so an earlier one would cover just part of the dock.
         if (m_native)
@@ -110,7 +107,6 @@ private:
 
     QQuickWindow &m_island;
     bool m_native;
-    qreal m_scale;
     QQmlComponent m_component;
     QHash<QScreen *, QQuickWindow *> m_docks;
 };

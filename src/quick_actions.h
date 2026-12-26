@@ -13,6 +13,7 @@ class QuickActions final : public QObject
     Q_PROPERTY(QVariantList bluetooth READ bluetooth NOTIFY bluetoothChanged) // [{ address, name, connected }]
     Q_PROPERTY(QString working READ working NOTIFY workingChanged) // The network or device being connected.
     Q_PROPERTY(bool awake READ awake WRITE setAwake NOTIFY awakeChanged)
+    Q_PROPERTY(bool nightAvailable READ nightAvailable NOTIFY nightLightChanged)
     Q_PROPERTY(bool nightLight READ nightLight NOTIFY nightLightChanged)
 
 public:
@@ -22,6 +23,7 @@ public:
     QString working() const { return m_working; }
     bool awake() const { return m_awake; }
     void setAwake(bool awake);
+    bool nightAvailable() const { return m_nightAvailable; }
     bool nightLight() const { return m_nightLight; }
     Q_INVOKABLE void toggleNightLight();
     Q_INVOKABLE void refresh();
@@ -47,9 +49,11 @@ Q_SIGNALS:
 private:
     void run(const QString &program, const QStringList &arguments, int timeout, std::function<void(bool, const QString &)> done);
     void setWorking(const QString &name);
-    void readNightLight();
+    Q_SLOT void readNightLight();
     QVariantList m_networks, m_bluetooth;
     QString m_working;
     uint m_cookie = 0;
+    quint64 m_nightRevision = 0;
+    bool m_nightAvailable = false;
     bool m_live, m_awake = false, m_nightLight = false;
 };

@@ -23,8 +23,11 @@ const QString modeBefore = QStringLiteral("panel/nightLightModeBefore");
 
 QuickActions::QuickActions(bool live, QObject *parent) : QObject(parent), m_live(live)
 {
-    if (live)
+    if (live) {
+        QDBusConnection::sessionBus().connect("org.kde.KWin", "/org/kde/KWin/NightLight",
+            "org.freedesktop.DBus.Properties", "PropertiesChanged", this, SLOT(readNightLight()));
         readNightLight();
+    }
 }
 
 void QuickActions::run(const QString &program, const QStringList &arguments, int timeout, std::function<void(bool, const QString &)> done)
@@ -231,14 +234,19 @@ void QuickActions::readNightLight()
         return;
     auto message = QDBusMessage::createMethodCall(QStringLiteral("org.kde.KWin"), QStringLiteral("/org/kde/KWin/NightLight"),
         QStringLiteral("org.freedesktop.DBus.Properties"), QStringLiteral("GetAll"));
+    const auto revision = ++m_nightRevision;
     message << QStringLiteral("org.kde.KWin.NightLight");
     auto *watcher = new QDBusPendingCallWatcher(QDBusConnection::sessionBus().asyncCall(message, 2000), this);
-    connect(watcher, &QDBusPendingCallWatcher::finished, this, [this](QDBusPendingCallWatcher *call) {
+    connect(watcher, &QDBusPendingCallWatcher::finished, this, [this, revision](QDBusPendingCallWatcher *call) {
         const QDBusPendingReply<QVariantMap> reply = *call;
         call->deleteLater();
-        const bool on = !reply.isError() && reply.value().value(QStringLiteral("enabled")).toBool();
-        if (on == m_nightLight)
+        if (revision != m_nightRevision) return;
+        const auto props = reply.isError() ? QVariantMap() : reply.value();
+        const bool available = props.value("available").toBool() && !props.value("inhibited").toBool();
+        const bool on = available && props.value("enabled").toBool();
+        if (available == m_nightAvailable && on == m_nightLight)
             return;
+        m_nightAvailable = available;
         m_nightLight = on;
         Q_EMIT nightLightChanged();
     });
@@ -246,7 +254,7 @@ void QuickActions::readNightLight()
 
 void QuickActions::toggleNightLight()
 {
-    if (!m_live)
+    if (!m_live || !m_nightAvailable)
         return;
     const auto config = KSharedConfig::openConfig(QStringLiteral("kwinrc"), KConfig::NoGlobals);
     config->reparseConfiguration();
@@ -268,7 +276,8 @@ void QuickActions::toggleNightLight()
             settings.remove(modeBefore);
         }
     }
-    config->syncNow();
+    if (!config->syncNow()) { readNightLight(); return; }
+    ++m_nightRevision;
     m_nightLight = !m_nightLight;
     Q_EMIT nightLightChanged();
     QDBusConnection::sessionBus().asyncCall(QDBusMessage::createMethodCall(QStringLiteral("org.kde.KWin"), QStringLiteral("/KWin"),

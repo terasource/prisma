@@ -73,7 +73,7 @@ def events(log):
 
 
 def lifecycle(log, before):
-    """Identify the hidden output, and require its sole remap after its exclusive zone cleared."""
+    """Identify the hidden output, and require its sole remap without reserving space."""
     initial = events(before)
     later = events(log)[len(initial):]
     if not later:
@@ -90,14 +90,15 @@ def lifecycle(log, before):
     other = next(entry for entry in initial if entry[2] != restored_output)
     lines = log.splitlines()
     during = "\n".join(lines[len(before.splitlines()):restored_at])
-    cleared = ZONE_ZERO.findall(during)
     destroyed = DESTROY.findall(during)
-    if target[1] not in cleared or target[1] not in destroyed:
-        raise AssertionError(f"fullscreen dock did not release its zone and unmap: {target=} {cleared=} {destroyed=}")
-    if other[1] in cleared or other[1] in destroyed:
-        raise AssertionError(f"other dock changed during fullscreen: {other=} {cleared=} {destroyed=}")
-    if remapped_surface not in ZONE_POSITIVE.findall("\n".join(lines[restored_at:])):
+    if target[1] not in destroyed:
+        raise AssertionError(f"fullscreen dock did not unmap: {target=} {destroyed=}")
+    if other[1] in destroyed:
+        raise AssertionError(f"other dock changed during fullscreen: {other=} {destroyed=}")
+    if remapped_surface not in ZONE_ZERO.findall("\n".join(lines[restored_at:])):
         return None
+    if {target[1], other[1], remapped_surface}.intersection(ZONE_POSITIVE.findall(log)):
+        raise AssertionError("dock reserved space on a display")
     return restored_output
 
 
@@ -180,13 +181,30 @@ def isolated_run(root, binary):
                                            >= {surface for _, surface, _ in events(baseline)} else None),
                                   timeout=5, process=dock)
             baseline = configured
+            assert set(ZONE_ZERO.findall(baseline)) >= {surface for _, surface, _ in events(baseline)}
+
+            maximized = spawn([sys.executable, "-c", """
+from PySide6.QtCore import Qt, QTimer
+from PySide6.QtGui import QGuiApplication, QWindow
+app = QGuiApplication([])
+window = QWindow()
+window.setFlags(Qt.Window | Qt.FramelessWindowHint)
+window.showMaximized()
+def verify():
+    print("maximized", window.height(), "screen", window.screen().size().height(), flush=True)
+    app.exit(0 if window.height() == window.screen().size().height() else 1)
+QTimer.singleShot(900, verify)
+raise SystemExit(app.exec())
+"""], fixture_log, client)
+            if maximized.wait(timeout=6):
+                raise AssertionError("maximized application stopped above the bottom edge")
             fixture = spawn([sys.executable, str(fixture_script), "leave"], fixture_log, client)
             wait_for("fixture did not request fullscreen on Virtual-1",
                      lambda: "fullscreen target: Virtual-1" in read(fixture_log), timeout=4, process=fixture)
             initial = events(baseline)
             ids = {surface for _, surface, _ in initial}
-            wait_for("neither dock released its exclusive zone during fullscreen",
-                     lambda: bool(ids.intersection(ZONE_ZERO.findall(read(dock_log)[len(baseline):]))),
+            wait_for("neither dock unmapped during fullscreen",
+                     lambda: bool(ids.intersection(DESTROY.findall(read(dock_log)[len(baseline):]))),
                      timeout=7, process=fixture)
             if events(read(dock_log)) != initial:
                 raise AssertionError("a dock remapped before the fixture left fullscreen")

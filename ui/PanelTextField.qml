@@ -3,6 +3,8 @@ import "."
 import QtQuick.Controls
 
 TextField {
+    persistentSelection: true
+    EditorMenu {}
     id: field
     property color accent: Window.window?.accent ?? "#c9c5ff"
     implicitHeight: 34

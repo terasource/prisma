@@ -1,3 +1,4 @@
+#include "glass_preferences.h"
 #include <QJsonObject>
 #include <QJsonDocument>
 #include <QJsonArray>
@@ -90,9 +91,7 @@
 #include <QSettings>
 #include <QDir>
 #include <QImage>
-#include <QImageReader>
-#include <QCryptographicHash>
-#include <QBuffer>
+#include "panel_icon.h"
 #include <QSaveFile>
 #include <QStandardPaths>
 #include <QTimer>
@@ -105,24 +104,6 @@
 #include <utility>
 
 namespace {
-struct GlassPreference {
-    const char *name;
-    int defaultValue;
-    int maximum;
-};
-
-constexpr GlassPreference glassOptions[] = {
-    {"cornerRoundness", 100, 100},
-    {"glassTransparency", 7, 65},
-    {"shadowStrength", 45, 100},
-    {"glowStrength", 0, 100},
-    {"rimThickness", 0, 100},
-    {"rimTransparency", 100, 100},
-    {"rimColor", 0, 5},
-    {"blurBehind", 1, 1},
-    {"widgetSpacing", 8, 20},
-};
-
 // The panel once came in colours with a glow. Whoever used it keeps that look as a theme of their own and starts
 // with the new one.
 void adoptNewLook()
@@ -665,34 +646,7 @@ public:
         return known;
     }
     // A copy of its own, so the icon stays when the picture is moved or deleted.
-    Q_INVOKABLE QString keepIcon(const QUrl &source) const
-    {
-        const auto path = source.toLocalFile();
-        if (path.isEmpty() || QFileInfo(path).size() > 30 * 1024 * 1024)
-            return {};
-        QImage image;
-        if (path.endsWith(u".svg", Qt::CaseInsensitive) || path.endsWith(u".svgz", Qt::CaseInsensitive)) {
-            image = QIcon(path).pixmap(256, 256).toImage();
-        } else {
-            QImageReader reader(path);
-            reader.setAutoTransform(true);
-            const auto size = reader.size();
-            if (size.width() > 256 || size.height() > 256)
-                reader.setScaledSize(size.scaled(256, 256, Qt::KeepAspectRatio));
-            image = reader.read();
-        }
-        if (image.isNull())
-            return {};
-        QByteArray png;
-        QBuffer buffer(&png);
-        buffer.open(QIODevice::WriteOnly);
-        const QDir folder(QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + QStringLiteral("/icons"));
-        if (!image.save(&buffer, "PNG") || !folder.mkpath(QStringLiteral(".")))
-            return {};
-        const auto name = folder.filePath(QString::fromLatin1(QCryptographicHash::hash(png, QCryptographicHash::Sha256).toHex().left(20)) + QStringLiteral(".png"));
-        QSaveFile target(name);
-        return target.open(QIODevice::WriteOnly) && target.write(png) == png.size() && target.commit() ? name : QString();
-    }
+    Q_INVOKABLE QString keepIcon(const QUrl &source) const { return storePanelIcon(source); }
 
     Q_INVOKABLE bool startsAtLogin() const
     {
@@ -1549,7 +1503,7 @@ int main(int argc, char *argv[])
         new PanelPerformance(*window, true, window);
     auto *captureWindow = window;
     if (!rendering || (snapshotting && mode == u"dock")) {
-        const auto *docks = new DockManager(engine, *window, native, interfaceScale);
+        const auto *docks = new DockManager(engine, *window, native);
         if (!docks->valid())
             return 1;
         if (rendering && docks->primaryDock())

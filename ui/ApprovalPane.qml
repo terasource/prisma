@@ -65,6 +65,8 @@ ColumnLayout {
             contentWidth: availableWidth
             ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
             TextEdit {
+                persistentSelection: true
+                EditorMenu {}
                 objectName: "approvalDetail"
                 width: parent.width
                 readOnly: true

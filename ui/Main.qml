@@ -13,6 +13,8 @@ Window {
     id: shell
     visible: false
     title: "Prizma"
+    readonly property bool nativeShell: desktop.nativeShell === true
+    readonly property bool islandOnly: desktop.islandOnly === true
     width: Screen.width
     height: Math.min(700, Screen.height - 25)
     color: "transparent"
@@ -230,6 +232,12 @@ Window {
                 {mode: "phone", name: Language.text("Telefon"), brief: Language.text("Telefon"), glyph: "phone"},
                 {mode: "call", name: Language.text("Görüşme"), brief: Language.text("Görüşme"), glyph: "headphones"}
     ]
+    .filter(tab => !shell.nativeShell || ["activity", "sessions", "tools", "clipboard", "overview", "notes", "controls"].includes(tab.mode))
+    .concat(shell.nativeShell ? [
+        {mode: "calendar", name: Language.text("Takvim"), glyph: "calendar"},
+        {mode: "focus", name: Language.text("Odak"), glyph: "timer"},
+        {mode: "downloads", name: Language.text("İndirilenler"), glyph: "download"}
+    ] : [])
     readonly property var orderedTabs: {
         const order = Look.list("tabOrder")
         const place = tab => { const at = order.indexOf(tab.mode); return at < 0 ? 100 + allTabs.indexOf(tab) : at }
@@ -298,7 +306,7 @@ Window {
     readonly property bool motionDisabled: lightAppearance || reducedMotion || gameMode
     readonly property var clips: typeof prizmaClips === "undefined" ? null : prizmaClips
     // Black panes are opaque until the glass is made clearly transparent; blurring behind them would only cost power.
-    readonly property bool blurEnabled: !lightAppearance && (glassPreferences.blurBehind ?? 1) > 0 && (glassPreferences.glassTransparency ?? 7) >= 15
+    readonly property bool blurEnabled: !nativeShell && !lightAppearance && (glassPreferences.blurBehind ?? 1) > 0 && (glassPreferences.glassTransparency ?? 7) >= 15
     onBlurEnabledChanged: Qt.callLater(refreshRegions)
     readonly property bool presentationMode: tools?.presentationMode ?? false
     readonly property var presentationWidgets: preferences.presentationWidgets
@@ -569,7 +577,7 @@ Window {
 
     // Over the desktop the whole rail is visible. Once a window reaches the top edge it retreats,
     // and only the island comes back, as a notch, when the pointer touches the middle of that edge.
-    readonly property bool covered: overlaid || notchMode && Array.from(layouts?.coveredOutputs ?? []).includes(outputName)
+    readonly property bool covered: islandOnly || overlaid || notchMode && Array.from(layouts?.coveredOutputs ?? []).includes(outputName)
     readonly property bool wingsShown: !covered
     property real wings: wingsShown ? 1 : 0
     Behavior on wings { NumberAnimation { duration: shell.motionDisabled ? 0 : Look.time(190); easing.type: Easing.OutCubic } }
@@ -579,7 +587,7 @@ Window {
     property bool pushArmed: true
     property double noticeUntil: 0
     readonly property bool notched: covered && !wingsShown
-    readonly property bool islandShown: !notched || peeking || noticeUntil > 0 || !!flashed || approvalId !== "" || popover.opened
+    readonly property bool islandShown: islandOnly || !notched || peeking || noticeUntil > 0 || !!flashed || approvalId !== "" || popover.opened
     onCoveredChanged: if (!covered) { peeking = false; openedByPush = false; noticeUntil = 0 }
 
     HoverHandler { id: tracker }
@@ -1348,7 +1356,7 @@ Window {
         : !presentationMode && songPlaying && session.media.title ? session.media.title : quietText
     readonly property var paneSizes: ({
         search: [508, 535], windows: [650, Math.min(430, 200 + Math.ceil(Math.max(1, openWindowCount) / 3) * 123)],
-        activity: [436, lyricsShown && song && !!lyrics ? 390 : 188], emoji: [452, 420], code: [400, 440], disk: [450, 520], limits: [400, 420], updates: [420, 400], game: [470, 262 + 30 * Math.min(2, (studio?.audio?.players ?? []).length)], focus: [400, 250], phone: [436, 330], call: [436, 214], approval: [420, 268], clipboard: [470, 250], controls: [436, 280],
+        activity: [436, lyricsShown && song && !!lyrics ? 390 : 188], emoji: [452, 420], code: [400, 440], disk: [450, 520], limits: [400, 420], updates: [420, 400], game: [470, 262 + 30 * Math.min(2, (studio?.audio?.players ?? []).length)], focus: [400, 250], phone: [436, 330], call: [436, 214], approval: [420, 268], clipboard: [470, nativeShell ? 360 : 250], controls: [436, (session.devices?.brightnessDisplays?.length ?? 0) > 1 ? 319 : 280],
         calendar: [360, 350], appearance: [568, 452], rules: [385, 274], profiles: [374, 314],
         sessions: [436, 330], widgets: [384, 283],
         sites: [436, 250], chat: [422, 395], studio: [440, 405], overview: [436, 430], day: [388, 440], mixer: [388, 420], battery: [388, 392], notes: [400, 440], record: [436, 206 + 46 * Math.ceil(deckShown.length / 3)], downloads: [420, 452], tools: [436, 360], wallpapers: [470, 500],
@@ -1360,6 +1368,7 @@ Window {
     })
 
     function toggle(next, centered) {
+        if (nativeShell && next === "mixer") { if (!islandOnly) launch("sound"); return }
         if (presentationMode && !allowedInPresentation(next)) return
         notchTabSelected = centered === true && next !== "tokens"
         centerTokenPane = next === "tokens" && centered === true
@@ -1799,7 +1808,7 @@ Window {
     }
 
     Shortcut { sequence: "Escape"; onActivated: shell.mode = "" }
-    Shortcut { sequence: "Ctrl+Space"; onActivated: shell.toggle("search") }
+    Shortcut { enabled: !shell.islandOnly; sequence: "Ctrl+Space"; onActivated: shell.toggle("search") }
     Shortcut { sequence: "Ctrl+Q"; onActivated: shell.requestQuit() }
     Timer { running: true; repeat: true; interval: 500; onTriggered: shell.tick() }
 
@@ -1867,7 +1876,7 @@ Window {
                 case "call": return callPane
                 case "controls": return controlsPane
                 case "approval": return approvalPane
-                case "clipboard": return clipboardPane
+                case "clipboard": return shell.nativeShell ? snippetsPane : clipboardPane
                 case "calendar": return calendarPane
                 case "appearance": return appearancePane
                 case "rules": return workspaceRulesPane
@@ -1904,7 +1913,7 @@ Window {
             }
             onLoaded: {
                 if (!shell.motionDisabled) showPane.restart()
-                if (["search", "windows", "clipboard", "notes", "translate", "emoji", "code", "limits"].includes(shell.mode))
+                if (item.focusSearch && ["search", "windows", "clipboard", "notes", "translate", "emoji", "code", "limits"].includes(shell.mode))
                     Qt.callLater(item.focusSearch)
             }
         }
@@ -1914,6 +1923,7 @@ Window {
         Component { id: phonePane; PhonePane { panel: shell } }
         Component { id: callPane; CallPane { panel: shell } }
         Component { id: activityPane; ActivityPane { panel: shell } }
+        Component { id: snippetsPane; NotchToolsPane { tools: shell.tools; panel: shell; currentTab: 1; onHideRequested: shell.mode = "" } }
         Component { id: clipboardPane; ClipboardPane { panel: shell } }
         Component { id: approvalPane; ApprovalPane { panel: shell } }
         Component { id: controlsPane; ControlsPane { panel: shell } }
@@ -2164,6 +2174,7 @@ Window {
                 PanelButton {
                     soft: true
                     objectName: "profilesButton"
+                    visible: !shell.nativeShell
                     text: shell.monitorRuleHint || Language.text("Masaüstü profilleri")
                     symbol: "layouts"
                     iconOnly: true

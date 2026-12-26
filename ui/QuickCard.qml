@@ -150,19 +150,14 @@ Rectangle {
         Layout.fillWidth: true
         opacity: enabled ? 1 : 0.45
         spacing: 9
-        Slider {
+        LevelInput {
             id: level
             Layout.fillWidth: true
             Layout.preferredHeight: 36
-            from: row.least; to: 100; stepSize: 1
-            padding: 0
-            hoverEnabled: true
+            from: row.least
+            reading: row.reading
             Accessible.name: row.label
-            HoverHandler { cursorShape: Qt.PointingHandCursor }
-            Binding on value { when: !level.pressed && !sending.running; value: Math.max(row.least, Math.min(100, row.reading)); restoreMode: Binding.RestoreNone }
-            onMoved: if (!sending.running) sending.start()
-            Timer { id: sending; interval: 110; onTriggered: row.adjusted(Math.round(level.value)) }
-            WheelHandler { onWheel: event => row.adjusted(Math.max(row.least, Math.min(100, row.reading + (event.angleDelta.y > 0 ? 5 : -5)))) }
+            onAdjusted: percent => row.adjusted(percent)
             background: Rectangle {
                 radius: Look.corner(12)
                 color: Look.warm("#1fffe4c8")
@@ -266,11 +261,12 @@ Rectangle {
             }
             Round { objectName: "quickQuiet"; text: Language.text("Oyun modu"); symbol: on ? "bell-off" : "gamepad"; on: card.panel.gameMode; enabled: !!card.panel.game; onClicked: card.panel.game.manual = !card.panel.game.manual }
             Round { objectName: "quickEdit"; text: card.editing ? Language.text("Bitti") : Language.text("Paneli düzenle"); symbol: card.editing ? "check" : "pencil"; on: card.editing; onClicked: card.editing = !card.editing }
-            Round { objectName: "quickPower"; text: Language.text("Kapat ve yeniden başlat"); symbol: "power"; onClicked: card.openDetail("power") }
+            Round { objectName: "quickPower"; visible: !card.panel.nativeShell; text: Language.text("Kapat ve yeniden başlat"); symbol: "power"; onClicked: card.openDetail("power") }
             Round { objectName: "quickSettings"; text: Language.text("Ayarlar"); symbol: "gear"; onClicked: card.leave(() => card.panel.toggle("appearance", true)) }
         }
         Section {
             key: "links"; place: 2
+            wanted: !card.panel.nativeShell
             RowLayout {
                 width: parent.width
                 spacing: 8
@@ -294,14 +290,20 @@ Rectangle {
         }
         Section {
             key: "brightness"; place: 3
-            Level {
+            wanted: !card.panel.nativeShell || display.reading >= 0
+            Column {
                 width: parent.width
-                fill: card.stage(4)
-                name: "quickBrightness"; label: Language.text("Parlaklık")
-                symbol: "sun"; tone: "#e2f56b"; least: 1
-                enabled: (card.devices.brightness ?? -1) >= 0
-                reading: card.devices.brightness ?? 0
-                onAdjusted: percent => card.session.setBrightness(percent)
+                spacing: 4
+                BrightnessTarget { id: display; objectName: "quickBrightnessTarget"; width: parent.width; session: card.session }
+                Level {
+                    width: parent.width
+                    fill: card.stage(4)
+                    name: "quickBrightness"; label: Language.text("Parlaklık")
+                    symbol: "sun"; tone: "#e2f56b"; least: 1
+                    enabled: display.reading >= 0
+                    reading: display.reading
+                    onAdjusted: percent => display.adjust(percent)
+                }
             }
         }
         Section {
@@ -387,12 +389,13 @@ Rectangle {
         }
         Section {
             key: "buttons"; place: 6
+            wanted: !card.panel.nativeShell
             RowLayout {
                 width: parent.width
                 spacing: 7
                 Small { objectName: "quickMic"; text: Language.text("Mikrofon"); symbol: on ? "mic-muted" : "microphone"; enabled: card.devices.micReady === true; on: card.devices.micMuted === true; onClicked: card.session.toggleDevice("microphone") }
                 Small { objectName: "quickSnip"; text: Language.text("Alan seç"); symbol: "scan"; enabled: card.panel.tools?.captureAvailable === true; onClicked: card.leave(() => card.panel.tools.captureScreenshot(true)) }
-                Small { objectName: "quickNight"; text: Language.text("Gece"); symbol: "night"; on: card.actions?.nightLight ?? false; enabled: !!card.actions; onClicked: card.actions.toggleNightLight() }
+                Small { objectName: "quickNight"; text: Language.text("Gece"); symbol: "night"; on: card.actions?.nightLight ?? false; enabled: card.actions?.nightAvailable === true; onClicked: card.actions.toggleNightLight() }
                 Small { objectName: "quickAwake"; text: Language.text("Uyanık"); symbol: "cup"; on: card.actions?.awake ?? false; enabled: !!card.actions; onClicked: card.actions.awake = !card.actions.awake }
                 Small { objectName: "quickOutput"; text: Language.text("Çıkış"); symbol: "headphones"; onClicked: card.leave(() => card.panel.toggle("mixer", true)) }
             }

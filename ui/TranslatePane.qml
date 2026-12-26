@@ -42,6 +42,8 @@ ColumnLayout {
         }
     }
     component Words: TextArea {
+        persistentSelection: true
+        EditorMenu {}
         wrapMode: TextEdit.Wrap
         textFormat: TextEdit.PlainText
         color: page.panel.ink

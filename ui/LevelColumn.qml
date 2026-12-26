@@ -3,22 +3,12 @@ import "."
 import QtQuick.Controls
 
 // A tall level that fills with white from below.
-Slider {
+LevelInput {
     id: level
     property string symbol: "volume"
-    property int reading: 0
-    signal adjusted(int percent)
     orientation: Qt.Vertical
-    from: 0; to: 100; stepSize: 1
-    padding: 0
-    hoverEnabled: true
     opacity: enabled ? 1 : 0.4
     readonly property real share: Math.max(0, Math.min(1, value / 100))
-    HoverHandler { cursorShape: Qt.PointingHandCursor }
-    Binding on value { when: !level.pressed && !sending.running; value: Math.max(level.from, Math.min(100, level.reading)); restoreMode: Binding.RestoreNone }
-    onMoved: if (!sending.running) sending.start()
-    Timer { id: sending; interval: 110; onTriggered: level.adjusted(Math.round(level.value)) }
-    WheelHandler { onWheel: event => level.adjusted(Math.max(level.from, Math.min(100, level.reading + (event.angleDelta.y > 0 ? 5 : -5)))) }
     background: Rectangle {
         radius: Look.corner(18)
         color: level.hovered ? Look.raised : Look.card

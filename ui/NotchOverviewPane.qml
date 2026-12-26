@@ -386,7 +386,7 @@ ColumnLayout {
         objectName: "overviewProjects"
         Layout.fillWidth: true
         spacing: 6
-        visible: !page.isPresentation && page.panel.layouts?.available === true
+        visible: !page.panel.nativeShell && !page.isPresentation && page.panel.layouts?.available === true
         Repeater {
             model: page.panel.layouts?.profiles ?? []
             PanelButton {
@@ -561,6 +561,7 @@ ColumnLayout {
 
         SummaryCard {
             objectName: "overviewDay"
+            visible: !page.panel.nativeShell
             Layout.fillWidth: true
             Layout.minimumWidth: 0
             readonly property var log: typeof prizmaDay === "undefined" ? null : prizmaDay
@@ -573,6 +574,7 @@ ColumnLayout {
         }
         SummaryCard {
             Layout.fillWidth: true
+            visible: !page.panel.nativeShell
             title: Language.text("Bildirimler")
             detail: page.notices[0]?.summary || Language.text("Bildirim geçmişi")
             symbol: "history"
@@ -602,6 +604,7 @@ ColumnLayout {
         SummaryCard {
             Layout.fillWidth: true
             Layout.columnSpan: 2
+            visible: !page.panel.nativeShell
             title: Language.text("Stüdyo ve telefon")
             detail: Language.text("Ses, kamera, OBS ve cihazlar")
             symbol: "microphone"
@@ -611,6 +614,7 @@ ColumnLayout {
 
     RowLayout {
         Layout.fillWidth: true
+        visible: !page.panel.nativeShell
         PanelTextField {
             id: citySearch
             Layout.fillWidth: true

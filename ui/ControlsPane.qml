@@ -16,7 +16,8 @@ ColumnLayout {
         if (panel.session.refreshDevices)
             panel.session.refreshDevices()
     }
-    Component.onCompleted: refreshDevices()
+    readonly property var actions: typeof prizmaQuick === "undefined" ? null : prizmaQuick
+    Component.onCompleted: { refreshDevices(); actions?.refresh() }
     Timer { interval: 4500; running: controls.visible; repeat: true; onTriggered: controls.refreshDevices() }
 
     // A switch as a tile: its round symbol and its ground take a colour of their own while it is on.
@@ -73,6 +74,12 @@ ColumnLayout {
     }
     function onOff(on, enabled) { return !enabled ? Language.text("Yok") : on ? Language.text("Açık") : Language.text("Kapalı") }
 
+    BrightnessTarget {
+        id: display
+        objectName: "brightnessTarget"
+        Layout.fillWidth: true
+        session: controls.panel.session
+    }
     RowLayout {
         Layout.fillWidth: true
         Layout.preferredHeight: 166
@@ -80,14 +87,15 @@ ColumnLayout {
         spacing: 9
         LevelColumn {
             objectName: "brightnessSlider"
+            visible: !controls.panel.nativeShell || display.reading >= 0
             Layout.preferredWidth: 64
             Layout.fillHeight: true
             symbol: "sun"
-            enabled: (controls.deviceState.brightness ?? -1) >= 0
+            enabled: display.reading >= 0
             from: 1
-            reading: controls.deviceState.brightness ?? 0
+            reading: display.reading
             Accessible.name: Language.text("Parlaklık")
-            onAdjusted: percent => controls.panel.session.setBrightness(percent)
+            onAdjusted: percent => display.adjust(percent)
         }
         LevelColumn {
             objectName: "volumeSlider"
@@ -108,6 +116,7 @@ ColumnLayout {
             uniformCellWidths: true
             Tile {
                 objectName: "wifiToggle"
+                visible: !controls.panel.nativeShell
                 text: "Wi-Fi"
                 glyph: "wifi"
                 enabled: controls.deviceState.wifiReady === true
@@ -117,6 +126,7 @@ ColumnLayout {
             }
             Tile {
                 objectName: "bluetoothToggle"
+                visible: !controls.panel.nativeShell
                 text: "Bluetooth"
                 glyph: "bluetooth"
                 enabled: controls.deviceState.bluetoothReady === true
@@ -127,11 +137,17 @@ ColumnLayout {
             Tile {
                 text: Language.text("Gece Işığı")
                 glyph: "night"
-                detail: Language.text("KDE ayarları")
-                onClicked: controls.panel.launch("kcm_nightlight.desktop")
+                objectName: "nightLightToggle"
+                visible: !controls.panel.nativeShell
+                hue: "#ff9f0a"
+                enabled: controls.actions?.nightAvailable === true
+                active: controls.actions?.nightLight === true
+                detail: controls.onOff(active, enabled)
+                onClicked: controls.actions.toggleNightLight()
             }
             Tile {
                 objectName: "gameModeToggle"
+                visible: !controls.panel.nativeShell
                 text: Language.text("Oyun modu")
                 glyph: active ? "bell-off" : "gamepad"
                 hue: "#bf5af2"
@@ -139,6 +155,22 @@ ColumnLayout {
                 active: controls.panel.gameMode
                 detail: active ? Language.text("Sessiz") : Language.text("Kapalı")
                 onClicked: controls.panel.game.manual = !controls.panel.game.manual
+            }
+            Repeater {
+                model: controls.panel.nativeShell ? [
+                    ["focus", "timer", Language.text("Odak sayacı")],
+                    ["notes", "note", Language.text("Notlar")],
+                    ["calendar", "calendar", Language.text("Takvim")],
+                    ["tools", "folder", Language.text("Dosya rafı")],
+                    ["activity", "music", Language.text("Müzik")]
+                ] : []
+                delegate: Tile {
+                    required property var modelData
+                    glyph: modelData[1]
+                    text: modelData[2]
+                    enabled: !controls.panel.presentationMode || controls.panel.allowedInPresentation(modelData[0])
+                    onClicked: controls.panel.toggle(modelData[0], true)
+                }
             }
             Tile {
                 objectName: "muteButton"
@@ -152,6 +184,7 @@ ColumnLayout {
             }
             Tile {
                 objectName: "batteryTile"
+                visible: !controls.panel.nativeShell
                 text: controls.panel.batteryPercent >= 0 ? controls.panel.batteryPercent + "%" : Language.text("Pil")
                 glyph: controls.panel.charging ? "charging" : "battery"
                 hue: "#30d158"
@@ -186,9 +219,10 @@ ColumnLayout {
             iconSize: 16
             iconInk: Tones.of(symbol)
         }
-        Small { objectName: "openMixer"; text: Language.text("Ses karıştırıcısı"); symbol: "sliders"; onClicked: controls.panel.toggle("mixer", true) }
+        Small { objectName: "openMixer"; visible: !controls.panel.islandOnly; text: Language.text("Ses karıştırıcısı"); symbol: "sliders"; onClicked: controls.panel.toggle("mixer", true) }
         Small {
             objectName: "microphoneToggle"
+                visible: !controls.panel.nativeShell
             text: controls.deviceState.micMuted ? Language.text("Mikrofonu aç") : Language.text("Mikrofonu kapat")
             symbol: controls.deviceState.micMuted ? "mic-muted" : "microphone"
             enabled: controls.deviceState.micReady === true
@@ -205,8 +239,8 @@ ColumnLayout {
         Small { objectName: "metricsFromControls"; visible: controls.panel.hasMetrics; text: Language.text("Sistem göstergeleri"); symbol: "cpu"; onClicked: controls.panel.showMetrics("controls") }
         Small { objectName: "tokensFromControls"; visible: !!controls.panel.tokens; text: Language.text("LLM token kullanımı"); symbol: "tokens"; onClicked: controls.panel.toggle("tokens") }
         Small { text: Language.text("Takvim"); symbol: "calendar"; onClicked: controls.panel.toggle("calendar", true) }
-        Small { text: Language.text("Duvar kâğıtları"); symbol: "picture"; onClicked: controls.panel.toggle("wallpapers", true) }
-        Small { text: Language.text("Sistem Ayarları"); symbol: "gear"; onClicked: controls.panel.launch("systemsettings.desktop") }
+        Small { visible: !controls.panel.nativeShell; text: Language.text("Duvar kâğıtları"); symbol: "picture"; onClicked: controls.panel.toggle("wallpapers", true) }
+        Small { visible: !controls.panel.islandOnly; text: Language.text("Sistem Ayarları"); symbol: "gear"; onClicked: controls.panel.launch("systemsettings.desktop") }
     }
     Text {
         Layout.fillWidth: true

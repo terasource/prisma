@@ -1,0 +1,37 @@
+name: Native desktop previews
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  preview:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, windows-2022]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ilammy/msvc-dev-cmd@v1
+        if: runner.os == 'Windows'
+      - uses: jurplel/install-qt-action@v4
+        with:
+          version: '6.9.3'
+          modules: 'qtmultimedia'
+      - run: cmake -S . -B build-native -G Ninja -DCMAKE_BUILD_TYPE=Release
+      - run: cmake --build build-native --parallel 3
+      - run: ctest --test-dir build-native --output-on-failure
+      - if: runner.os == 'macOS'
+        run: |
+          macdeployqt build-native/Prizma.app -qmldir=ui -dmg
+          mkdir output
+          mv build-native/Prizma.dmg output/
+      - if: runner.os == 'Windows'
+        run: |
+          New-Item -ItemType Directory output
+          Copy-Item build-native/prizma-preview.exe output/Prizma.exe
+          windeployqt --release --qmldir ui output/Prizma.exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Prizma-${{ runner.os }}
+          path: output/
+          if-no-files-found: error

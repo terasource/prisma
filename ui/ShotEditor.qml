@@ -145,6 +145,8 @@ Window {
                 onCanceled: { points = []; canvas.draft = ({}) }
             }
             TextArea {
+                persistentSelection: true
+                EditorMenu {}
                 id: words
                 objectName: "shotWords"
                 visible: false

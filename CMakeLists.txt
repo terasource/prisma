@@ -2,6 +2,25 @@ cmake_minimum_required(VERSION 3.22)
 project(prizma_preview LANGUAGES C CXX)
 include(GNUInstallDirs)
 
+set(panel_files
+        ui/qmldir ui/Look.qml ui/DeviceStudioPane.qml ui/PhoneShortcuts.qml ui/SitesPane.qml ui/IslandChatPane.qml
+        ui/Language.js ui/WorkspaceRules.js ui/WorkspaceRulesPane.qml ui/Main.qml ui/PanelWidgetSurface.qml ui/RailWidget.qml ui/CompactCheckBox.qml ui/PanelComboBox.qml ui/PanelToolTip.qml ui/Halo.qml ui/PanelCard.qml ui/CutCorner.qml ui/GlowBar.qml ui/PanelSlider.qml ui/PanelTextField.qml ui/PanelSwitch.qml ui/EditorMenu.qml ui/PanelMenu.qml ui/PanelMenuItem.qml ui/IconBadge.qml ui/EmptyState.qml ui/WaveBars.qml ui/ApprovalPane.qml ui/ClipboardPane.qml ui/DayPane.qml ui/AppIcon.qml ui/ListFade.qml ui/MixerPane.qml ui/BatteryPane.qml ui/NotesPane.qml ui/RecordPane.qml ui/DownloadsPane.qml ui/Reminders.js ui/AppBadge.qml ui/QuickAnswers.js
+        ui/assets/brands/youtube.svg ui/assets/brands/youtubemusic.svg ui/assets/brands/twitch.svg ui/assets/brands/soundcloud.svg ui/assets/brands/netflix.svg ui/BottomDock.qml ui/GlassSurface.qml ui/GlassShadow.qml ui/GlassTrialSwatch.qml
+        ui/assets/live-aurora.jpg ui/assets/live-waves.jpg ui/assets/live-stars.jpg ui/assets/live-silk.jpg ui/assets/glass-sample.png ui/assets/glass-sample-blur.png ui/PanelButton.qml ui/PrismMark.qml ui/SectionHeading.qml
+        ui/LauncherPane.qml ui/ActivityPane.qml ui/FocusPane.qml ui/CoverBackdrop.qml ui/BrightnessTarget.qml ui/LevelInput.qml ui/LevelColumn.qml ui/SegmentRow.qml ui/DashedBox.qml ui/WidgetGrid.qml ui/CallPane.qml ui/PhonePane.qml ui/EmojiPane.qml ui/QrPane.qml ui/DiskPane.qml ui/AppRemovalPane.qml ui/LimitsPane.qml ui/SnapOverlay.qml ui/RegionPicker.qml ui/UpdatesPane.qml ui/GamePane.qml ui/LyricsView.qml ui/ShotCard.qml ui/ShotEditor.qml ui/ProjectPane.qml ui/Tones.js ui/Themes.js ui/Packs.js ui/QuickCard.qml ui/Glyph.qml ui/CoverStandIn.qml ui/WeatherArt.qml ui/IconsPane.qml ui/TranslatePane.qml ui/TourPane.qml ui/ActivityIsland.qml ui/ControlsPane.qml ui/CalendarPane.qml ui/AppearancePane.qml
+        ui/ProfilesPane.qml ui/WindowsPane.qml ui/SessionsPane.qml ui/WidgetArrangementPane.qml
+        ui/NotchNavigation.qml ui/NotchOverviewPane.qml ui/NotchToolsPane.qml ui/WallpapersPane.qml
+        ui/SymbolIcon.qml ui/MetricReading.qml ui/MetricsPane.qml ui/SystemPane.qml ui/TokensPane.qml
+)
+
+# On Linux the optional Qt-only build exercises both native window layouts
+# without requiring a Windows or macOS desktop.
+option(PRIZMA_NATIVE_PREVIEW "Build the Qt-only platform host on Linux for testing" OFF)
+if(APPLE OR WIN32 OR PRIZMA_NATIVE_PREVIEW)
+    include(src/native/platform.cmake)
+    return()
+endif()
+
 find_package(Qt6 6.8 REQUIRED COMPONENTS Quick QuickControls2 DBus Concurrent Network Multimedia WebSockets WaylandClient Sql)
 find_package(LayerShellQt REQUIRED)
 find_package(LibKWorkspace REQUIRED)
@@ -117,19 +136,7 @@ set(LIVE_WALLPAPER integration/wallpaper/metadata.json integration/wallpaper/con
     integration/wallpaper/contents/ui/LockFace.qml integration/wallpaper/contents/ui/LockSong.qml
     integration/wallpaper/contents/shaders/aurora.frag.qsb integration/wallpaper/contents/shaders/waves.frag.qsb
     integration/wallpaper/contents/shaders/stars.frag.qsb integration/wallpaper/contents/shaders/silk.frag.qsb)
-qt_add_resources(prizma-preview panel
-    PREFIX "/panel"
-    BASE "ui"
-    FILES
-        ui/qmldir ui/Look.qml ui/DeviceStudioPane.qml ui/PhoneShortcuts.qml ui/SitesPane.qml ui/IslandChatPane.qml
-        ui/Language.js ui/WorkspaceRules.js ui/WorkspaceRulesPane.qml ui/Main.qml ui/PanelWidgetSurface.qml ui/RailWidget.qml ui/CompactCheckBox.qml ui/PanelComboBox.qml ui/PanelToolTip.qml ui/Halo.qml ui/PanelCard.qml ui/CutCorner.qml ui/GlowBar.qml ui/PanelSlider.qml ui/PanelTextField.qml ui/PanelSwitch.qml ui/PanelMenu.qml ui/PanelMenuItem.qml ui/IconBadge.qml ui/EmptyState.qml ui/WaveBars.qml ui/ApprovalPane.qml ui/ClipboardPane.qml ui/DayPane.qml ui/AppIcon.qml ui/ListFade.qml ui/MixerPane.qml ui/BatteryPane.qml ui/NotesPane.qml ui/RecordPane.qml ui/DownloadsPane.qml ui/Reminders.js ui/AppBadge.qml ui/QuickAnswers.js
-        ui/assets/brands/youtube.svg ui/assets/brands/youtubemusic.svg ui/assets/brands/twitch.svg ui/assets/brands/soundcloud.svg ui/assets/brands/netflix.svg ui/BottomDock.qml ui/GlassSurface.qml ui/GlassShadow.qml ui/GlassTrialSwatch.qml
-        ui/assets/live-aurora.jpg ui/assets/live-waves.jpg ui/assets/live-stars.jpg ui/assets/live-silk.jpg ui/assets/glass-sample.png ui/assets/glass-sample-blur.png ui/PanelButton.qml ui/PrismMark.qml ui/SectionHeading.qml
-        ui/LauncherPane.qml ui/ActivityPane.qml ui/FocusPane.qml ui/CoverBackdrop.qml ui/LevelColumn.qml ui/SegmentRow.qml ui/DashedBox.qml ui/WidgetGrid.qml ui/CallPane.qml ui/PhonePane.qml ui/EmojiPane.qml ui/QrPane.qml ui/DiskPane.qml ui/AppRemovalPane.qml ui/LimitsPane.qml ui/SnapOverlay.qml ui/RegionPicker.qml ui/UpdatesPane.qml ui/GamePane.qml ui/LyricsView.qml ui/ShotCard.qml ui/ShotEditor.qml ui/ProjectPane.qml ui/Tones.js ui/Themes.js ui/Packs.js ui/QuickCard.qml ui/Glyph.qml ui/CoverStandIn.qml ui/WeatherArt.qml ui/IconsPane.qml ui/TranslatePane.qml ui/TourPane.qml ui/ActivityIsland.qml ui/ControlsPane.qml ui/CalendarPane.qml ui/AppearancePane.qml
-        ui/ProfilesPane.qml ui/WindowsPane.qml ui/SessionsPane.qml ui/WidgetArrangementPane.qml
-        ui/NotchNavigation.qml ui/NotchOverviewPane.qml ui/NotchToolsPane.qml ui/WallpapersPane.qml
-        ui/SymbolIcon.qml ui/MetricReading.qml ui/MetricsPane.qml ui/SystemPane.qml ui/TokensPane.qml
-)
+qt_add_resources(prizma-preview panel PREFIX "/panel" BASE "ui" FILES ${panel_files})
 qt_add_resources(prizma-preview kwin_layout
     PREFIX "/kwin"
     BASE "src/kwin"
@@ -178,6 +185,11 @@ if(BUILD_TESTING)
 
     find_program(DBUS_RUN_SESSION dbus-run-session)
     if(DBUS_RUN_SESSION)
+        add_executable(display-controls-test tests/display_controls_test.cpp src/session.cpp src/media_source.cpp
+            src/system_readings.cpp src/quick_actions.cpp)
+        target_include_directories(display-controls-test PRIVATE src)
+        target_link_libraries(display-controls-test PRIVATE Qt6::Test Qt6::DBus Qt6::Concurrent KF6::ConfigCore)
+        add_test(NAME display-controls COMMAND ${DBUS_RUN_SESSION} -- $<TARGET_FILE:display-controls-test>)
         add_executable(desktop-feed-test tests/desktop_feed_test.cpp src/desktop_feed.cpp)
         target_include_directories(desktop-feed-test PRIVATE src)
         target_link_libraries(desktop-feed-test PRIVATE Qt6::Test Qt6::DBus Qt6::Gui)

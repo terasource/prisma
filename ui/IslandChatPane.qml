@@ -90,6 +90,8 @@ ColumnLayout {
             radius: Look.corner(9)
             color: modelData.role === "user" ? Qt.alpha(page.panel.accent, 0.14) : "#13ffffff"
             TextEdit {
+                persistentSelection: true
+                EditorMenu {}
                 id: body
                 x: 8; y: 8; width: parent.width - 16
                 readOnly: true; selectByMouse: true

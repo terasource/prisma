@@ -126,7 +126,19 @@ Canvas {
             circle(12, 12, 8.5)
             line(10, 9.4, 12.4, 7.8, 12.4, 16.2)
             break
+        case "selectAll":
+            ctx.setLineDash([3, 3])
+            box(3, 3, 18, 18, 2)
+            ctx.setLineDash([])
+            box(8, 8, 8, 8, 1)
+            break
+        case "copy":
+            box(9, 9, 12, 12, 2)
+            line(6, 15, 3, 15, 3, 3, 15, 3, 15, 6)
+            break
+        case "redo":
         case "undo":
+            if (name === "redo") { ctx.translate(24, 0); ctx.scale(-1, 1) }
             line(8.5, 5, 4.5, 9, 8.5, 13)
             ctx.beginPath()
             ctx.moveTo(5, 9)

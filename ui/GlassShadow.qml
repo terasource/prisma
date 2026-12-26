@@ -21,7 +21,7 @@ Item {
             readonly property real outset: shadow.spread * (index + 1) / shadow.layers
             anchors.fill: parent
             anchors.margins: -outset
-            radius: Math.min(shadow.cornerRadius, shadow.width / 2, shadow.height / 2) + outset
+            radius: Math.max(0, Math.min(shadow.cornerRadius, shadow.width / 2, shadow.height / 2)) + outset
             topLeftRadius: shadow.attached ? outset : radius
             topRightRadius: topLeftRadius
             color: "transparent"
