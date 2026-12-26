@@ -22,6 +22,7 @@
 #include <QScreen>
 #include <QSettings>
 #include <vector>
+#include <atomic>
 
 namespace {
 using Microsoft::WRL::ComPtr;
@@ -281,6 +282,40 @@ QVariantMap readings()
     }
     return result;
 }
+class OutputListener final : public IAudioEndpointVolumeCallback
+{
+    std::atomic<ULONG> refs{1};
+    VolumeHook changed;
+public:
+    explicit OutputListener(VolumeHook hook) : changed(std::move(hook)) {}
+    ULONG STDMETHODCALLTYPE AddRef() override { return ++refs; }
+    ULONG STDMETHODCALLTYPE Release() override {
+        const auto left = --refs;
+        if (!left) delete this;
+        return left;
+    }
+    HRESULT STDMETHODCALLTYPE QueryInterface(REFIID iid, void **out) override {
+        if (!out) return E_POINTER;
+        *out = nullptr;
+        if (iid != __uuidof(IUnknown) && iid != __uuidof(IAudioEndpointVolumeCallback)) return E_NOINTERFACE;
+        *out = static_cast<IAudioEndpointVolumeCallback *>(this);
+        AddRef();
+        return S_OK;
+    }
+    HRESULT STDMETHODCALLTYPE OnNotify(PAUDIO_VOLUME_NOTIFICATION_DATA) override {
+        changed();
+        return S_OK;
+    }
+};
+VolumeHook watchVolume(VolumeHook changed)
+{
+    auto output = audio();
+    ComPtr<IAudioEndpointVolumeCallback> listener;
+    listener.Attach(new OutputListener(std::move(changed)));
+    if (!output || FAILED(output->RegisterControlChangeNotify(listener.Get()))) return {};
+    return [output, listener] { output->UnregisterControlChangeNotify(listener.Get()); };
+}
+
 void setVolume(int percent, bool muted)
 {
     if (auto endpoint = audio()) {

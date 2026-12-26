@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QVariantMap>
+#include <functional>
 #include <QQuickWindow>
 
 namespace Platform {
@@ -23,6 +24,8 @@ Windows windows();
 bool windowAction(const QVariantMap &window, const QString &operation, const QString &target = {});
 QVariantMap readings();
 QVariantMap media(const QString &command = {}, qint64 position = 0);
+using VolumeHook = std::function<void()>;
+VolumeHook watchVolume(VolumeHook changed);
 void setVolume(int percent, bool muted);
 QVariantList displays();
 bool setBrightness(const QVariantMap &display);

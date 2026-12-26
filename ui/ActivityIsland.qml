@@ -721,10 +721,11 @@ PanelWidgetSurface {
                 progress: Math.min(100, flashRow.shown.value) / 100
             }
             Text {
-                Layout.preferredWidth: 26
+                objectName: "islandFlashLevel"
+                Layout.preferredWidth: flashRow.shown.volumeLevel ? 42 : 26
                 visible: flashRow.shown.value >= 0
                 horizontalAlignment: Text.AlignRight
-                text: Math.round(flashRow.shown.value)
+                text: Math.round(flashRow.shown.value) + (flashRow.shown.volumeLevel ? "%" : "")
                 color: island.panel.ink
                 font { family: island.panel.typeface; pixelSize: Look.type(12); weight: Font.DemiBold }
             }
@@ -900,7 +901,7 @@ PanelWidgetSurface {
                 const from = island.panel.flashed?.wheel ? island.panel.flashed.value : (island.panel.session.volume ?? 0)
                 const level = Math.max(0, Math.min(100, from + steps * 2))
                 island.panel.session.setVolume(level)
-                island.panel.flash(level > 0 ? "volume" : "muted", "", level, "", 1300)
+                island.panel.showVolume(level, false)
                 island.panel.flashed = Object.assign({ wheel: true }, island.panel.flashed)
             }
         }

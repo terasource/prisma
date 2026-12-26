@@ -767,6 +767,10 @@ Window {
     readonly property var limits: limitSource?.limits ?? []
     readonly property var studio: typeof prizmaDeviceStudio === "undefined" ? null : prizmaDeviceStudio
 
+    function showVolume(level, silent) {
+        flash(silent || level === 0 ? "muted" : "volume", silent ? Language.text("Ses kapalı") : "",
+            silent ? 0 : level, silent ? "#ffad9d" : "", 1050, { volumeLevel: true })
+    }
     function osdSymbol(icon) {
         if (/mic/.test(icon)) return /mute/.test(icon) ? "mic-muted" : "microphone"
         if (/mute/.test(icon)) return "muted"
@@ -781,8 +785,13 @@ Window {
         target: shell.osd
         ignoreUnknownSignals: true
         function onProgress(icon, value, maximum, text) {
-            if (shell.osd.replacesDesktop)
-                shell.flash(shell.osdSymbol(icon), text, maximum > 0 ? 100 * value / maximum : 0, "", 1500)
+            if (!shell.osd.replacesDesktop) return
+            const symbol = shell.osdSymbol(icon)
+            if (symbol === "volume" || symbol === "muted") {
+                shell.showVolume(value, symbol === "muted")
+                return
+            }
+            shell.flash(symbol, text, maximum > 0 ? 100 * value / maximum : 0, "", 1500)
         }
         function onMessage(icon, text) {
             if (shell.osd.replacesDesktop)
@@ -1838,6 +1847,10 @@ Window {
     Connections {
         target: typeof prizmaSession === "undefined" ? null : prizmaSession
         ignoreUnknownSignals: true
+        function onVolumeFeedback(level, silent) {
+            if (shell.osd?.replacesDesktop === false) return
+            shell.showVolume(level, silent)
+        }
         function onActionFailed(message) { shell.report(message) }
         function onRadioFailed(device) {
             shell.deviceError(Language.text("%1 değiştirilemedi. Aygıt izinlerini kontrol et.").arg(device === "wifi" ? "Wi-Fi" : "Bluetooth"))

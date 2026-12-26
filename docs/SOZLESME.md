@@ -24,6 +24,8 @@ Linux ve Windows’ta Ayarlar → Genel içindeki “Son ekranı hatırla” ba�
 
 Windows ve macOS pil kartı güç kaynağını ve sistemin sunduğu kalan süreyi gösterir. Düşük pil uyarıları bildirim geçmişine eklenir.
 
+Ses çıkışının seviyesi veya sessiz durumu değiştiğinde ada simge, seviye çubuğu ve yüzde gösterir. İlk okuma bildirim oluşturmaz.
+
 ### Ekran denetimleri
 
 Windows’ta dahili ekranlar için WMI, harici monitörler için DDC/CI kullanılır. macOS’ta desteklenen ekranlarda DisplayServices, Apple Silicon’da uyumlu harici monitörlerde m1ddc kullanılır. Donanım parlaklığı ve yazılımsal karartma ayrı seçimlerdir. Karartma ekranın arka ışığını değiştirmez. Bir aygıt yazmayı reddederse kullanıcıya bildirilir ve değer yeniden okunur.

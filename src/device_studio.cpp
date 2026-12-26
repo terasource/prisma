@@ -325,10 +325,16 @@ void DeviceStudio::followAudio()
     m_audioSettle.setInterval(180);
     connect(&m_audioSettle, &QTimer::timeout, this, &DeviceStudio::refreshAudio);
     connect(&m_audioEvents, &QProcess::readyReadStandardOutput, this, [this] {
-        const auto events = m_audioEvents.readAllStandardOutput();
+        QByteArray events;
+        while (m_audioEvents.canReadLine()) events += m_audioEvents.readLine();
+        if (events.contains(" on sink ") || events.contains(" on server "))
+            Q_EMIT outputLevelChanged();
         if (events.contains("source-output") || (m_mixing && events.contains("sink-input")) || events.contains("server") || events.contains("card"))
             m_audioSettle.start();
     });
+    auto environment = QProcessEnvironment::systemEnvironment();
+    environment.insert("LC_ALL", "C");
+    m_audioEvents.setProcessEnvironment(environment);
     m_audioEvents.start(QStringLiteral("pactl"), {QStringLiteral("subscribe")});
 }
 

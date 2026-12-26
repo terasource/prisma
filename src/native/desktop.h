@@ -112,6 +112,8 @@ class NativeSession final : public QObject
     Q_PROPERTY(int volume READ volume NOTIFY metricsChanged)
 public:
     explicit NativeSession(bool testing);
+    ~NativeSession() override;
+    Q_SIGNAL void volumeFeedback(int level, bool muted);
     QVariantMap media() const { return m_media; }
     QVariantMap metrics() const { return m_metrics; }
     QVariantMap devices() const { return m_devices; }
@@ -148,6 +150,7 @@ Q_SIGNALS:
     void devicesChanged();
 private:
     void updateRadios(const QString &device = {});
+    Platform::VolumeHook m_stopVolume;
     bool m_checkingMic = false;
     bool m_radioBusy = false;
     int m_radioRevision = 0;

@@ -27,6 +27,7 @@ public:
 
     QVariantList memoryApps() const { return m_memoryApps; }
     Q_INVOKABLE void refreshMemoryApps();
+    void refreshVolume();
     int volume() const { return m_volume; }
     bool muted() const { return m_muted; }
     bool audioReady() const { return m_audioReady; }
@@ -48,6 +49,7 @@ public:
 
 Q_SIGNALS:
     void memoryAppsChanged();
+    void volumeFeedback(int level, bool muted);
     void audioChanged();
     void mediaChanged();
     void metricsChanged();
@@ -73,6 +75,7 @@ private:
 
     QVariantList m_memoryApps;
     bool m_memoryScanning = false;
+    bool m_volumeAgain = false;
     QProcess m_audio;
     QQueue<QStringList> m_pendingAudio;
     QString m_wpctl;

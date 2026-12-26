@@ -16,6 +16,7 @@ Windows windows() { return {}; }
 bool windowAction(const QVariantMap &, const QString &, const QString &) { return false; }
 QVariantMap readings() { return {}; }
 QVariantMap media(const QString &, qint64) { return {}; }
+VolumeHook watchVolume(VolumeHook) { return {}; }
 void setVolume(int, bool) {}
 QVariantList displays() { return {}; }
 bool setBrightness(const QVariantMap &) { return false; }

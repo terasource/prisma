@@ -12,6 +12,7 @@
 #include <QPainterPath>
 #include <QProcess>
 #include <QScreen>
+#include <QMediaDevices>
 #include <QStandardPaths>
 #include <QtConcurrentRun>
 
@@ -300,6 +301,20 @@ NativeSession::NativeSession(bool testing) : m_testing(testing)
         m_devices = {{"micReady", true}, {"micMuted", false}, {"micApps", QStringList{"Test"}}};
         return;
     }
+    auto *changes = new QTimer(this);
+    changes->setSingleShot(true);
+    changes->setInterval(20);
+    connect(changes, &QTimer::timeout, this, &NativeSession::refreshAudioAndPower);
+    auto subscribe = [this, changes] {
+        if (m_stopVolume) m_stopVolume();
+        m_stopVolume = Platform::watchVolume([timer = QPointer<QTimer>(changes)] {
+            QMetaObject::invokeMethod(qApp, [timer] {
+                if (timer && !timer->isActive()) timer->start();
+            }, Qt::QueuedConnection);
+        });
+    };
+    connect(new QMediaDevices(this), &QMediaDevices::audioOutputsChanged, this, subscribe);
+    subscribe();
     m_player.setMaxThreadCount(1);
     m_displays.setMaxThreadCount(1);
     auto rescan = [this] {
@@ -331,6 +346,10 @@ NativeSession::NativeSession(bool testing) : m_testing(testing)
     timer->start(2000);
     tick();
 }
+NativeSession::~NativeSession()
+{
+    if (m_stopVolume) m_stopVolume();
+}
 void NativeSession::copy(const QString &text) { if (!m_testing) QGuiApplication::clipboard()->setText(text); }
 void NativeSession::refreshAudioAndPower()
 {
@@ -341,7 +360,10 @@ void NativeSession::refreshAudioAndPower()
         m_devices["micMuted"] = muted;
         Q_EMIT devicesChanged();
     }
+    const bool changed = audioReady() && metrics.contains("volume")
+        && (volume() != metrics.value("volume").toInt() || this->muted() != metrics.value("muted").toBool());
     if (m_metrics != metrics) { m_metrics = metrics; Q_EMIT metricsChanged(); }
+    if (changed) Q_EMIT volumeFeedback(volume(), this->muted());
 }
 
 void NativeSession::updateRadios(const QString &device)
@@ -384,16 +406,13 @@ void NativeSession::setVolume(int value)
 {
     if (m_testing || !audioReady()) return;
     Platform::setVolume(qBound(0, value, 100), false);
-    m_metrics["volume"] = value;
-    m_metrics["muted"] = false;
-    Q_EMIT metricsChanged();
+    refreshAudioAndPower();
 }
 void NativeSession::toggleMute()
 {
     if (m_testing || !audioReady()) return;
     Platform::setVolume(volume(), !muted());
-    m_metrics["muted"] = !muted();
-    Q_EMIT metricsChanged();
+    refreshAudioAndPower();
 }
 void NativeSession::mediaCommand(const QString &command) { refreshMedia(command); }
 void NativeSession::seekMedia(qint64 position) { refreshMedia("Seek", position); }

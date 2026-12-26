@@ -133,6 +133,7 @@ class DesktopBoundary(QObject):
 
 
 class SessionBoundary(QObject):
+    volumeFeedback = Signal(int, bool)
     metricsChanged = Signal()
 
     def __init__(self):
@@ -1260,6 +1261,20 @@ class PanelTest(unittest.TestCase):
         QTest.mouseClick(dock, Qt.LeftButton, Qt.NoModifier, point)
         QTest.qWait(80)
         self.assertEqual(self.layouts.restored, ["saved-work"])
+
+    def test_output_level_events_update_the_island(self):
+        self.assertIsNone(self.window.property("flashed"))
+        self.session.volumeFeedback.emit(37, False)
+        QTest.qWait(130)
+        level = self.find_item("islandFlashLevel")
+        self.assertEqual(level.property("text"), "37%")
+        self.session.volumeFeedback.emit(37, True)
+        self.assertEqual(level.property("text"), "0%")
+        self.assertEqual(self.window.property("flashed").toVariant()["symbol"], "muted")
+        self.session.volumeFeedback.emit(68, False)
+        self.assertEqual(level.property("text"), "68%")
+        QTest.qWait(1300)
+        self.assertIsNone(self.window.property("flashed"))
 
     def test_island_shows_volume_jobs_limits_and_a_voice_mute_button(self):
         osd, jobs, limits, studio = OsdBoundary(), JobsBoundary(), LimitsBoundary(), StudioBoundary()

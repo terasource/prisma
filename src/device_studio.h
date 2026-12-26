@@ -79,6 +79,7 @@ public:
     Q_INVOKABLE void setObsOutput(bool stream, bool active);
 
 Q_SIGNALS:
+    void outputLevelChanged();
     void audioChanged();
     void phonesChanged();
     void statusChanged();

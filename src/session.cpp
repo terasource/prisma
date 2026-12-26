@@ -69,13 +69,17 @@ PanelSession::PanelSession(bool live)
         const int volume = ready ? qRound(match.captured(1).toDouble() * 100) : 0;
         const bool muted = ready && !match.captured(2).isEmpty();
         if (ready != m_audioReady || volume != m_volume || muted != m_muted) {
+            const bool notify = ready && m_audioReady;
             m_audioReady = ready;
             m_volume = volume;
             m_muted = muted;
             Q_EMIT audioChanged();
+            if (notify) Q_EMIT volumeFeedback(volume, muted);
         }
         if (!m_pendingAudio.isEmpty()) {
             startAudio(m_pendingAudio.dequeue(), true);
+        } else if (m_volumeAgain) {
+            refreshVolume();
         }
     });
     connect(&m_audio, &QProcess::errorOccurred, this, [this](QProcess::ProcessError error) {
@@ -121,6 +125,12 @@ void PanelSession::refreshMetrics()
         m_metrics = metrics;
         Q_EMIT metricsChanged();
     }
+}
+
+void PanelSession::refreshVolume()
+{
+    m_volumeAgain = m_audio.state() != QProcess::NotRunning;
+    if (!m_volumeAgain) startAudio(getVolume);
 }
 
 void PanelSession::startAudio(const QStringList &arguments, bool updating)

@@ -1344,6 +1344,13 @@ int main(int argc, char *argv[])
     NotchTools tools;
     WallpaperPalette wallpaper;
     PanelSession session(!rendering);
+    QTimer volumeEvents;
+    volumeEvents.setSingleShot(true);
+    volumeEvents.setInterval(24);
+    QObject::connect(&studio, &DeviceStudio::outputLevelChanged, &session, [&volumeEvents] {
+        if (!volumeEvents.isActive()) volumeEvents.start();
+    });
+    QObject::connect(&volumeEvents, &QTimer::timeout, &session, &PanelSession::refreshVolume);
     TokenUsage tokens(!rendering || mode == u"tokens", !rendering);
     LayoutProfiles profiles(!rendering || (wayland && mode == u"windows"));
     PromptNotifications promptNotifications(tokens, profiles, !rendering);

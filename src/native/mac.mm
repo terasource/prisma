@@ -171,6 +171,25 @@ QVariantMap readings()
     return result;
 }
 
+VolumeHook watchVolume(VolumeHook changed)
+{
+    const auto device = audioDevice();
+    if (!device) return {};
+    AudioObjectPropertyListenerBlock handler = Block_copy(^(UInt32, const AudioObjectPropertyAddress *) {
+        changed();
+    });
+    const AudioObjectPropertyAddress level{kAudioDevicePropertyVolumeScalar, kAudioDevicePropertyScopeOutput, kAudioObjectPropertyElementMain};
+    const AudioObjectPropertyAddress mute{kAudioDevicePropertyMute, kAudioDevicePropertyScopeOutput, kAudioObjectPropertyElementMain};
+    auto queue = dispatch_get_main_queue();
+    AudioObjectAddPropertyListenerBlock(device, &level, queue, handler);
+    AudioObjectAddPropertyListenerBlock(device, &mute, queue, handler);
+    return [device, level, mute, queue, handler] {
+        AudioObjectRemovePropertyListenerBlock(device, &level, queue, handler);
+        AudioObjectRemovePropertyListenerBlock(device, &mute, queue, handler);
+        Block_release(handler);
+    };
+}
+
 void setVolume(int percent, bool muted)
 {
     const auto device = audioDevice();
