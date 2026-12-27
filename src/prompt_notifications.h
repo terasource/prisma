@@ -26,7 +26,7 @@ class PromptNotifications final : public QObject
     Q_PROPERTY(bool focusAllowCompletions READ focusAllowCompletions WRITE setFocusAllowCompletions NOTIFY focusPolicyChanged)
 
 public:
-    PromptNotifications(TokenUsage &tokens, LayoutProfiles &layouts, bool enabled);
+    PromptNotifications(TokenUsage &tokens, LayoutProfiles &layouts, bool enabled, bool agentFeedBlocked = false);
     QVariantList activities() const { return m_activities; }
     QVariantList history() const;
     bool focusQuiet() const { return m_focusPolicy.quiet; }
@@ -42,6 +42,7 @@ public:
     QString agentFeedStatus() const { return m_agentStatus; }
     Q_INVOKABLE bool chooseAgentFeed(const QUrl &url);
     Q_INVOKABLE void removeAgentFeed();
+    void setAgentFeedBlocked(bool blocked);
     Q_INVOKABLE bool openSession(const QString &source, const QString &session, const QString &cwd);
     Q_INVOKABLE bool openHistory(const QString &id);
 
@@ -91,6 +92,7 @@ private:
 
     LayoutProfiles &m_layouts;
     bool m_enabled = false;
+    bool m_agentBlocked = false;
     QTimer *m_agentTimer = nullptr;
     QString m_agentFeedPath;
     QString m_agentStatus = QStringLiteral("disabled");

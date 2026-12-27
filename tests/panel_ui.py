@@ -915,6 +915,58 @@ class PanelTest(unittest.TestCase):
         self.assertIn("Approval", QAccessible.queryAccessibleInterface(first).text(QAccessible.Text.Name))
         self.assertIn("Failed", QAccessible.queryAccessibleInterface(second).text(QAccessible.Text.Name))
 
+    def test_agent_observation_filters_and_reported_elapsed_are_read_only(self):
+        now = QDateTime.currentMSecsSinceEpoch()
+        notifications = NotificationsBoundary([
+            {"source":"Agent","project":"Worker A","session":"feed:a","phase":"running","active":True,"updated":now,
+             "agentFeed":True,"agentProvider":"codex","agentWorkspaceKey":"hash-one","agentWorkspaceLabel":"Game","agentTask":"Review animation","agentElapsedMs":75000,"actionable":False},
+            {"source":"Agent","project":"Worker B","session":"feed:b","phase":"question","active":True,"updated":now,
+             "agentFeed":True,"agentProvider":"claude","agentWorkspaceKey":"hash-two","agentWorkspaceLabel":"Game","agentTask":"Check tests","agentElapsedMs":30000,"actionable":False},
+            {"source":"Codex","project":"Native session","session":"native-fixture","phase":"finished","active":False,"updated":now},
+        ], [])
+        self.engine.rootContext().setContextProperty("prizmaPromptNotifications", notifications)
+        self.window.setProperty("mode", "sessions")
+        QTest.qWait(350)
+        rows = self.find_item("promptSessionsList")
+        self.assertEqual(rows.property("count"), 3)
+        self.assertIn("Review animation", self.find_item("agentObservationDetail").property("text"))
+        self.assertEqual(self.find_item("agentObservedElapsed").property("text"), "01:15")
+        QTest.qWait(1100)
+        self.assertEqual(self.find_item("agentObservedElapsed").property("text"), "01:15", "reported elapsed does not advance")
+        self.click("agentState-attention")
+        QTest.qWait(70)
+        self.assertEqual(rows.property("count"), 1)
+        self.assertIn("Check tests", self.find_item("agentObservationDetail").property("text"))
+        self.click("agentState-all")
+        provider = self.find_item("agentProviderFilter")
+        self.assertEqual(list(provider.property("model")), ["Tüm sağlayıcılar", "Claude Code", "Codex"])
+        provider.forceActiveFocus()
+        QTest.keyClick(self.window, Qt.Key_End)
+        QTest.qWait(100)
+        self.assertEqual(rows.property("count"), 1)
+        self.assertIn("Review animation", self.find_item("agentObservationDetail").property("text"))
+        self.assertFalse(self.find_item("promptSessionRow").property("actionable"))
+        workspace = self.find_item("agentWorkspaceFilter")
+        self.assertEqual(list(workspace.property("model")), ["Tüm çalışma alanları", "Game · 1", "Game · 2"])
+        provider.forceActiveFocus()
+        QTest.keyClick(self.window, Qt.Key_Home)
+        workspace.forceActiveFocus()
+        QTest.keyClick(self.window, Qt.Key_End)
+        QTest.qWait(100)
+        self.assertEqual(rows.property("count"), 1)
+        self.assertIn("Check tests", self.find_item("agentObservationDetail").property("text"))
+        self.assertEqual(notifications.opened, [])
+        class Privacy(QObject):
+            clipboardPrivate = Property(bool, lambda self: True, constant=True)
+            presentationMode = Property(bool, lambda self: False, constant=True)
+        privacy = Privacy()
+        self.engine.rootContext().setContextProperty("notchTools", privacy)
+        QTest.qWait(180)
+        self.assertEqual(rows.property("count"), 1)
+        self.assertTrue(self.find_item("promptSessionRow").property("actionable"), "native session routing preserved")
+        self.assertFalse(self.find_item("agentSessionStateFilter").isVisible())
+        self.assertEqual(notifications.opened, [])
+
     def test_generic_agent_status_does_not_route_or_approve(self):
         now = QDateTime.currentMSecsSinceEpoch()
         notifications = NotificationsBoundary([

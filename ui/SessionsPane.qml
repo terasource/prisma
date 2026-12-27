@@ -4,6 +4,7 @@ import "."
 import "Language.js" as Language
 import "Tones.js" as Tones
 import "NotificationFilters.js" as NotificationFilters
+import "AgentObservation.js" as AgentObservation
 import QtQuick.Controls
 import QtQuick.Dialogs
 import QtQuick.Layouts
@@ -48,7 +49,23 @@ ColumnLayout {
         if (showingHistory && seenBefore >= 0) panel.noticesSeenAt = Date.now()
         if (!showingHistory) resetFilter()
     }
-    readonly property var sessions: panel.previewPrompt ? [panel.previewPrompt] : panel.promptActivities
+    readonly property var allSessions: panel.previewPrompt ? [panel.previewPrompt] : panel.promptActivities
+    readonly property bool agentPrivate: panel.presentationMode || panel.tools?.clipboardPrivate === true
+    readonly property var scopedSessions: agentPrivate ? allSessions.filter(row => !row.agentFeed) : allSessions
+    readonly property bool hasAgentRows: scopedSessions.some(row => row.agentFeed)
+    readonly property bool hasProviderObservation: scopedSessions.some(row => row.agentFeed && !!row.agentProvider)
+    readonly property bool hasWorkspaceObservation: scopedSessions.some(row => row.agentFeed && !!row.agentWorkspaceKey)
+    property string sessionState: "all"
+    property string sessionProvider: "all"
+    property string sessionWorkspace: "all"
+    readonly property var providerChoices: AgentObservation.providerChoices(scopedSessions, Language.text("Tüm sağlayıcılar"), Language.text("Belirtilmemiş sağlayıcı"), Language.text("Diğer"))
+    readonly property var workspaceChoices: AgentObservation.workspaceChoices(scopedSessions, Language.text("Tüm çalışma alanları"), Language.text("Belirtilmemiş alan"))
+    readonly property var sessions: scopedSessions.filter(row => AgentObservation.matches(row, sessionState, sessionProvider, sessionWorkspace))
+    function resetAgentFilters() { sessionState = "all"; sessionProvider = "all"; sessionWorkspace = "all" }
+    onAgentPrivateChanged: if (agentPrivate) { resetAgentFilters(); agentChooser.close() }
+    onProviderChoicesChanged: if (!providerChoices.some(item => item.key === sessionProvider)) sessionProvider = "all"
+    onWorkspaceChoicesChanged: if (!workspaceChoices.some(item => item.key === sessionWorkspace)) sessionWorkspace = "all"
+    onHasAgentRowsChanged: if (!hasAgentRows) resetAgentFilters()
     readonly property bool showingHistory: panel.sessionHistory
     property string routeError: ""
     spacing: Look.gap
@@ -58,11 +75,11 @@ ColumnLayout {
         title: Language.text("Yerel ajan durum dosyası seç")
         fileMode: FileDialog.OpenFile
         nameFilters: ["JSON (*.json)"]
-        onAccepted: if (!pane.notifications?.chooseAgentFeed(selectedFile)) pane.routeError = Language.text("Ajan dosyası okunamıyor")
+        onAccepted: if (!pane.agentPrivate && !pane.notifications?.chooseAgentFeed(selectedFile)) pane.routeError = Language.text("Ajan dosyası okunamıyor")
     }
     RowLayout {
         Layout.fillWidth: true
-        visible: !pane.showingHistory && !pane.panel.presentationMode && pane.notifications?.agentFeedSupported === true
+        visible: !pane.showingHistory && !pane.agentPrivate && pane.notifications?.agentFeedSupported === true
         PanelButton {
             objectName: "agentFeedChoose"
             symbol: "folder"
@@ -101,6 +118,7 @@ ColumnLayout {
     }
 
     function openRow(row) {
+        if (row.agentFeed) return
         const opened = row.desktop ? panel.openDesktopNotice(row) : notifications && (showingHistory
             ? notifications.openHistory(row.id)
             : notifications.openSession(row.source, row.session ?? "", row.cwd ?? ""))
@@ -143,6 +161,43 @@ ColumnLayout {
             Layout.preferredWidth: 30
             Layout.preferredHeight: 30
             onClicked: pane.panel.toggle("tokens", true)
+        }
+    }
+
+    SegmentRow {
+        objectName: "agentSessionStateFilter"
+        visible: !pane.showingHistory && !pane.agentPrivate && pane.hasAgentRows
+        Layout.fillWidth: true
+        Layout.preferredHeight: Look.controlHeight
+        options: [{value:"all",name:"agentState-all",label:Language.text("Tümü")},
+            {value:"active",name:"agentState-active",label:Language.text("Aktif")},
+            {value:"attention",name:"agentState-attention",label:Language.text("Dikkat")},
+            {value:"finished",name:"agentState-finished",label:Language.text("Biten") }]
+        chosen: pane.sessionState
+        onPicked: value => { pane.sessionState = value; rows.positionViewAtBeginning() }
+    }
+    RowLayout {
+        visible: !pane.showingHistory && !pane.agentPrivate && pane.hasAgentRows && (pane.hasProviderObservation || pane.hasWorkspaceObservation)
+        Layout.fillWidth: true
+        PanelComboBox {
+            objectName: "agentProviderFilter"
+            visible: pane.hasProviderObservation
+            Layout.fillWidth: true
+            Layout.preferredHeight: 28
+            model: pane.providerChoices.map(item => item.label)
+            currentIndex: Math.max(0, pane.providerChoices.findIndex(item => item.key === pane.sessionProvider))
+            Accessible.name: Language.text("Ajan sağlayıcısı")
+            onActivated: index => { pane.sessionProvider = pane.providerChoices[index].key; rows.positionViewAtBeginning() }
+        }
+        PanelComboBox {
+            objectName: "agentWorkspaceFilter"
+            visible: pane.hasWorkspaceObservation
+            Layout.fillWidth: true
+            Layout.preferredHeight: 28
+            model: pane.workspaceChoices.map(item => item.label)
+            currentIndex: Math.max(0, pane.workspaceChoices.findIndex(item => item.key === pane.sessionWorkspace))
+            Accessible.name: Language.text("Ajan çalışma alanı")
+            onActivated: index => { pane.sessionWorkspace = pane.workspaceChoices[index].key; rows.positionViewAtBeginning() }
         }
     }
 
@@ -214,10 +269,13 @@ ColumnLayout {
             id: row
             required property var modelData
             readonly property bool desktop: modelData.desktop === true
-            readonly property bool actionable: (!desktop && !modelData.agentFeed) || modelData.actionable === true
+            readonly property bool actionable: !modelData.agentFeed && (!desktop || modelData.actionable === true)
             readonly property var brand: { const found = desktop ? { icon: "bell", color: Look.quiet } : pane.panel.providerBrand(modelData.source)
                 return { icon: found.icon, color: Qt.color(found.color) } }
             readonly property string project: modelData.project || modelData.model || Language.text("Oturum")
+            readonly property string providerLabel: modelData.agentProvider === "other" ? Language.text("Diğer") : AgentObservation.providerName(modelData.agentProvider)
+            readonly property string observation: modelData.agentFeed ? [modelData.agentTask, providerLabel, modelData.agentWorkspaceLabel].filter(Boolean).join(" · ") : ""
+            readonly property string observedElapsed: modelData.agentFeed ? AgentObservation.elapsed(modelData) : ""
             readonly property string identity: modelData.agentFeed ? "" : (modelData.session ?? "").slice(-8)
             readonly property bool approval: pane.showingHistory ? modelData.approval === true : ["approval", "question"].includes(modelData.phase)
             readonly property string status: desktop ? (modelData.body || "") : pane.showingHistory
@@ -232,18 +290,18 @@ ColumnLayout {
             readonly property date eventTime: new Date(modelData.at ?? 0)
             objectName: pane.showingHistory ? "notificationHistoryRow" : "promptSessionRow"
             width: Math.max(0, ListView.view.width - 7)
-            height: 58
+            height: observation ? 77 : 58
             padding: 10
             hoverEnabled: true
             focusPolicy: actionable ? Qt.StrongFocus : Qt.NoFocus
-            Accessible.name: [modelData.source, desktop ? modelData.summary : project, status, identity].filter(Boolean).join(" · ")
+            Accessible.name: [modelData.source, desktop ? modelData.summary : project, status, identity, observation, observedElapsed ? Language.text("Son ölçülen süre") + " " + observedElapsed : ""].filter(Boolean).join(" · ")
             onClicked: if (actionable) pane.openRow(modelData)
             HoverHandler { cursorShape: row.actionable ? Qt.PointingHandCursor : Qt.ArrowCursor }
             ToolTip {
                 id: detailsTip
                 visible: row.hovered && text.length > 0
                 delay: 550
-                text: row.desktop ? [row.modelData.summary, row.status].filter(Boolean).join("\n") : (row.modelData.cwd ?? "")
+                text: row.desktop ? [row.modelData.summary, row.status].filter(Boolean).join("\n") : row.modelData.agentFeed ? row.observation : (row.modelData.cwd ?? "")
                 contentItem: Text { text: detailsTip.text; textFormat: Text.PlainText; color: pane.panel.ink; wrapMode: Text.Wrap }
                 width: Math.min(implicitWidth, 320)
             }
@@ -306,14 +364,34 @@ ColumnLayout {
                         color: row.approval ? "#f2c583" : pane.panel.muted
                         font { family: pane.panel.typeface; pixelSize: Look.type(10) }
                     }
+                    Text {
+                        objectName: "agentObservationDetail"
+                        Layout.fillWidth: true
+                        visible: row.observation !== ""
+                        text: row.observation
+                        textFormat: Text.PlainText
+                        elide: Text.ElideRight
+                        color: pane.panel.muted
+                        font { family: pane.panel.typeface; pixelSize: Look.captionSize }
+                    }
                 }
                 ColumnLayout {
                     Layout.fillWidth: false
                     spacing: 3
                     Text {
+                        objectName: row.modelData.agentFeed ? "agentObservedElapsed" : ""
                         Layout.alignment: Qt.AlignRight
                         text: pane.showingHistory ? pane.panel.agoText(row.modelData.at ?? 0)
                             : pane.panel.promptElapsed(row.modelData)
+                        color: pane.panel.muted
+                        font { family: pane.panel.typeface; pixelSize: Look.type(10) }
+                    }
+                    Text {
+                        objectName: "agentObservedFreshness"
+                        Layout.alignment: Qt.AlignRight
+                        visible: row.modelData.agentFeed === true && (row.modelData.updated ?? 0) > 0
+                        text: visible ? Language.text("Sinyal: %1").arg(pane.panel.agoText(row.modelData.updated)) : ""
+                        textFormat: Text.PlainText
                         color: pane.panel.muted
                         font { family: pane.panel.typeface; pixelSize: Look.type(10) }
                     }
@@ -356,7 +434,7 @@ ColumnLayout {
             readonly property bool deferredOnly: pane.showingHistory && !pane.filtering && pane.snoozedCount > 0
             title: pane.showingHistory ? pane.category === "snoozed" && !pane.snoozedCount ? Language.text("Ertelenen yanıt yok.")
                 : pane.filtering ? Language.text("Eşleşen bildirim yok.") : deferredOnly ? Language.text("Şimdilik görünür bildirim yok.")
-                : Language.text("Henüz bildirim yok.") : Language.text("Etkin veya yeni biten oturum yok.")
+                : Language.text("Henüz bildirim yok.") : pane.sessionState !== "all" || pane.sessionProvider !== "all" || pane.sessionWorkspace !== "all" ? Language.text("Eşleşen oturum yok.") : Language.text("Etkin veya yeni biten oturum yok.")
             hint: deferredOnly ? Language.text("Ertelenen yanıtları aşağıdan açabilirsin.")
                 : pane.showingHistory ? "" : Language.text("Claude, Codex veya Gemini çalışmaya başlayınca burada görünür.")
         }

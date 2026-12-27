@@ -99,8 +99,8 @@ bool PromptNotifications::Destination::hasTerminal() const
     return servicePattern.match(service).hasMatch() && tabPattern.match(tab).hasMatch();
 }
 
-PromptNotifications::PromptNotifications(TokenUsage &tokens, LayoutProfiles &layouts, bool enabled)
-    : m_layouts(layouts), m_started(QDateTime::currentMSecsSinceEpoch())
+PromptNotifications::PromptNotifications(TokenUsage &tokens, LayoutProfiles &layouts, bool enabled, bool agentFeedBlocked)
+    : m_layouts(layouts), m_agentBlocked(agentFeedBlocked), m_started(QDateTime::currentMSecsSinceEpoch())
 {
     if (!enabled)
         return;
@@ -147,14 +147,14 @@ PromptNotifications::PromptNotifications(TokenUsage &tokens, LayoutProfiles &lay
     connect(m_agentTimer, &QTimer::timeout, this, [this] { readAgentFeed(QDateTime::currentMSecsSinceEpoch()); });
     if (!m_agentFeedPath.isEmpty()) {
         readAgentFeed(QDateTime::currentMSecsSinceEpoch());
-        m_agentTimer->start();
+        if (!m_agentBlocked) m_agentTimer->start();
     }
     readEvents();
 }
 
 bool PromptNotifications::chooseAgentFeed(const QUrl &url)
 {
-    if (!m_enabled || !url.isLocalFile() || !url.host().isEmpty() || !AgentStatusFeed::validPath(url.toLocalFile())
+    if (!m_enabled || m_agentBlocked || !url.isLocalFile() || !url.host().isEmpty() || !AgentStatusFeed::validPath(url.toLocalFile())
         || !QFileInfo(url.toLocalFile()).isFile()) return false;
     m_agentFeedPath = url.toLocalFile();
     QSettings().setValue("panel/agentStatusFile", m_agentFeedPath);
@@ -174,9 +174,20 @@ void PromptNotifications::removeAgentFeed()
     Q_EMIT agentFeedChanged();
 }
 
+void PromptNotifications::setAgentFeedBlocked(bool blocked)
+{
+    if (m_agentBlocked == blocked) return;
+    m_agentBlocked = blocked;
+    if (!m_enabled || !m_agentTimer) return;
+    if (blocked) m_agentTimer->stop();
+    readAgentFeed(QDateTime::currentMSecsSinceEpoch());
+    if (!blocked && !m_agentFeedPath.isEmpty()) m_agentTimer->start();
+}
+
 void PromptNotifications::readAgentFeed(qint64 now)
 {
-    const auto result = m_agentFeedPath.isEmpty() ? AgentStatusFeed::Result{{}, "disabled"} : AgentStatusFeed::readLocal(m_agentFeedPath, now);
+    const auto result = m_agentFeedPath.isEmpty() ? AgentStatusFeed::Result{{}, "disabled"}
+        : m_agentBlocked ? AgentStatusFeed::Result{{}, "blocked"} : AgentStatusFeed::readLocal(m_agentFeedPath, now);
     if (m_agentStatus != result.status) { m_agentStatus = result.status; Q_EMIT agentFeedChanged(); }
     if (m_agentRows != result.rows) { m_agentRows = result.rows; refreshActivities(now); }
 }

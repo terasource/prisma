@@ -1,6 +1,7 @@
 import QtQuick
 import "."
 import "Language.js" as Language
+import "AgentObservation.js" as AgentObservation
 import "NoticePrivacy.js" as NoticePrivacy
 import "NotificationFilters.js" as NotificationFilters
 import "PerformancePolicy.js" as PerformancePolicy
@@ -715,10 +716,11 @@ Window {
     readonly property real tokenCount: measuredTokens.reduce((sum, row) => sum + row.input + row.output, 0)
     readonly property var allPromptActivities: previewActivities ?? (promptNotifications
         ? promptNotifications.activities : tokens ? tokens.activities : [])
-    readonly property var promptActivities: presentationMode ? [] : !focusQuiet ? allPromptActivities
-        : allPromptActivities.filter(item => (focusApprovals && ["approval", "question"].includes(item.phase))
+    readonly property var privacyPromptActivities: tools?.clipboardPrivate === true ? allPromptActivities.filter(item => !item.agentFeed) : allPromptActivities
+    readonly property var promptActivities: presentationMode ? [] : !focusQuiet ? privacyPromptActivities
+        : privacyPromptActivities.filter(item => (focusApprovals && ["approval", "question"].includes(item.phase))
             || (focusCompletions && item.phase === "finished"))
-    readonly property var promptActivity: presentationMode ? null : (previewPrompt ?? (promptActivities.length ? promptActivities[0] : null))
+    readonly property var promptActivity: presentationMode ? null : ((tools?.clipboardPrivate === true && previewPrompt?.agentFeed ? null : previewPrompt) ?? (promptActivities.length ? promptActivities[0] : null))
     readonly property bool hasActivePrompt: !!promptActivity?.active
     readonly property bool awaitingPromptEvent: hasActivePrompt && clock.getTime() - promptActivity.updated > 90000
     readonly property var usageBrand: measuredTokens.length === 1
@@ -1728,7 +1730,7 @@ Window {
                 ? [338, (nativeShell ? 532 : 458) + controlsPowerRoom + controlsDisplayRoom]
                 : [nativeShell ? 520 : 436, (nativeShell ? 348 : 280) + (nativeShell ? 0 : controlsDisplayRoom) + controlsPowerRoom],
         calendar: [360, 350], appearanceIntent: [428, 291], appearance: [568, 452], rules: [404, 425], profiles: [374, 314],
-        sessions: [436, sessionHistory ? 394 : 330], widgets: [384, 283], widgetPacks: [436, 390],
+        sessions: [436, sessionHistory ? 394 : (promptActivities.some(row => row.agentFeed) ? 374 : 330)], widgets: [384, 283], widgetPacks: [436, 390],
         sites: [436, 250], chat: [422, 395], studio: [440, 405], dashboard: Look.smoothPanels ? [366, 590] : [366, 476], overview: [436, 430], day: [388, 440], mixer: [388, 420], battery: [388, 392], notes: [400, 440], record: [436, 206 + 46 * Math.ceil(deckShown.length / 3)], downloads: [420, 452], tools: [436, 360], wallpapers: [470, 500],
         metrics: [392, 430], system: [492, 540], project: [436, 440], icons: [450, 510], translate: [436, 330], tour: [436, 330],
         // The list keeps room for at least four rows whatever stands above it.
@@ -1859,6 +1861,7 @@ Window {
     }
 
     function promptElapsed(activity) {
+        if (activity.agentFeed) return AgentObservation.elapsed(activity)
         if (!activity.started)
             return ""
         const end = activity.active ? clock.getTime() : activity.updated

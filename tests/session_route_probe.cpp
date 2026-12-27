@@ -7,6 +7,7 @@
 #include <LayerShellQt/Window>
 
 #include <QElapsedTimer>
+#include <QDateTime>
 #include <QSettings>
 #include <QTemporaryDir>
 #include <QTimer>
@@ -62,6 +63,35 @@ QString activeApp(LayoutProfiles &layouts)
     }
     return {};
 }
+bool verifyAgentFeed(TokenUsage &tokens, LayoutProfiles &layouts)
+{
+    QSettings().remove(QStringLiteral("panel/agentStatusFile"));
+    PromptNotifications optionalFeed(tokens, layouts, true);
+    const auto *poll = optionalFeed.findChild<QTimer *>(QStringLiteral("agentFeedPoll"));
+    if (!poll || poll->isActive() || optionalFeed.agentFeedEnabled()) return false;
+    QTemporaryDir fixture;
+    QFile data(fixture.filePath(QStringLiteral("agents.json")));
+    const auto now = QDateTime::currentMSecsSinceEpoch();
+    const auto body = QString(R"({"version":1,"agents":[{"id":"fixture","label":"Worker","state":"running","updatedAt":%1,"provider":"codex","task":"Tests"}]})").arg(now).toUtf8();
+    if (!fixture.isValid() || !data.open(QIODevice::WriteOnly) || data.write(body) != body.size()) return false;
+    data.close();
+    if (!optionalFeed.chooseAgentFeed(QUrl::fromLocalFile(data.fileName())) || !poll->isActive()
+        || optionalFeed.agentFeedStatus() != u"ready" || optionalFeed.activities().size() != 1) return false;
+    optionalFeed.setAgentFeedBlocked(true);
+    if (poll->isActive() || !optionalFeed.agentFeedEnabled() || optionalFeed.agentFeedStatus() != u"blocked"
+        || !optionalFeed.activities().isEmpty() || optionalFeed.chooseAgentFeed(QUrl::fromLocalFile(data.fileName()))) return false;
+    // A fresh controller created while privacy is already active must not read the saved source.
+    {
+        PromptNotifications blocked(tokens, layouts, true, true);
+        const auto *blockedPoll = blocked.findChild<QTimer *>(QStringLiteral("agentFeedPoll"));
+        if (!blockedPoll || blockedPoll->isActive() || blocked.agentFeedStatus() != u"blocked" || !blocked.activities().isEmpty()) return false;
+    }
+    optionalFeed.setAgentFeedBlocked(false);
+    if (!poll->isActive() || optionalFeed.agentFeedStatus() != u"ready" || optionalFeed.activities().size() != 1) return false;
+    optionalFeed.removeAgentFeed();
+    return !poll->isActive() && !optionalFeed.agentFeedEnabled() && optionalFeed.agentFeedStatus() == u"disabled";
+}
+
 }
 
 int main(int argc, char **argv)
@@ -70,6 +100,13 @@ int main(int argc, char **argv)
         || !qEnvironmentVariable("XDG_RUNTIME_DIR").contains(QStringLiteral("prizma-dock-smoke-")))
         return 2;
     QGuiApplication app(argc, argv);
+    if (argc == 2 && qstrcmp(argv[1], "--agent-feed-only") == 0) {
+        LayoutProfiles layouts(false);
+        TokenUsage tokens(false, false);
+        const bool ok = verifyAgentFeed(tokens, layouts);
+        std::fputs(ok ? "Agent feed lifecycle/privacy PASS\n" : "Agent feed lifecycle/privacy FAIL\n", stderr);
+        return ok ? 0 : 3;
+    }
     if (argc == 3) {
         app.setDesktopFileName(QString::fromLocal8Bit(argv[2]));
         Fixture window;
@@ -171,33 +208,7 @@ int main(int argc, char **argv)
     const auto session = QStringLiteral("11111111-2222-4333-8444-555555555555");
     LayoutProfiles layouts(true);
     TokenUsage tokens(false, false);
-    // The probe only runs in an isolated profile. Ensure an optional feed
-    // never leaves a polling timer running when it has no selected source.
-    {
-        QSettings().remove(QStringLiteral("panel/agentStatusFile"));
-        PromptNotifications optionalFeed(tokens, layouts, true);
-        const auto *poll = optionalFeed.findChild<QTimer *>(QStringLiteral("agentFeedPoll"));
-        if (!poll || poll->isActive() || optionalFeed.agentFeedEnabled()) {
-            std::fputs("FAIL: disabled agent feed polls\n", stderr);
-            return 3;
-        }
-        QTemporaryDir fixture;
-        QFile data(fixture.filePath(QStringLiteral("agents.json")));
-        const QByteArray body = R"({"version":1,"agents":[]})";
-        if (!fixture.isValid() || !data.open(QIODevice::WriteOnly) || data.write(body) != body.size())
-            return 3;
-        data.close();
-        if (!optionalFeed.chooseAgentFeed(QUrl::fromLocalFile(data.fileName())) || !poll->isActive()
-            || optionalFeed.agentFeedStatus() != u"ready") {
-            std::fputs("FAIL: enabled agent feed does not poll\n", stderr);
-            return 3;
-        }
-        optionalFeed.removeAgentFeed();
-        if (poll->isActive() || optionalFeed.agentFeedEnabled() || optionalFeed.agentFeedStatus() != u"disabled") {
-            std::fputs("FAIL: removed agent feed still polls\n", stderr);
-            return 3;
-        }
-    }
+    if (!verifyAgentFeed(tokens, layouts)) return 3;
     PromptNotifications notifications(tokens, layouts, false);
     if (!waitFor([&] { return layouts.available(); }))
         return 3;
