@@ -6866,6 +6866,8 @@ class PanelTest(unittest.TestCase):
         planner = EventEditorPlanner()
         self.engine.rootContext().setContextProperty("prizmaPlanner",planner)
         self.window.setWidth(360)
+        self.window.setProperty("custom",json.dumps({"theme":"buzlu","textSize":120}))
+        self.window.setProperty("reducedMotion",True)
         self.window.setProperty("mode","calendar")
         QTest.qWait(300)
         pane=self.find_item("calendarPane")
@@ -6905,6 +6907,10 @@ class PanelTest(unittest.TestCase):
         self.assertFalse(self.find_item("calendarEditSave").isEnabled())
         self.find_item("calendarEditEnd").setProperty("text","12:30")
         self.find_item("calendarEditTitle").setProperty("text","Edited interval")
+        dialog = self.window.findChild(QObject,"calendarEventEditorDialog")
+        self.assertIsNotNone(dialog)
+        self.assertEqual(dialog.property("background").property("color").alpha(),255,
+            "modal form must not reveal calendar rows beneath translucent glass")
         self.capture("calendar-event-editor")
         self.click("calendarEditSave")
         self.assertEqual(planner.updated[-1],("review-timed",day,"10:00","12:30","Edited interval",""))
@@ -9151,6 +9157,47 @@ class PanelTest(unittest.TestCase):
         self.assertTrue(self.layouts.remember)
         self.click("rememberScreens")
         self.assertFalse(self.layouts.remember)
+
+    def test_narrow_capability_and_shortcut_labels_remain_readable_at_large_text(self):
+        self.window.setWidth(312)
+        self.window.setProperty("language","tr")
+        self.window.setProperty("reducedMotion",True)
+        self.desktop.shortcut_report = [
+            {"id":"command-palette","sequences":["Ctrl+Space","Meta+K","Ctrl+Alt+Shift+F12"]},
+            {"id":"clipboard-history","sequences":["Meta+K"]}]
+        problems = []
+        def check_text(item):
+            for child in item.childItems():
+                value = child.property("text")
+                if child.isVisible() and isinstance(value,str) and value and child.property("truncated") is not None:
+                    if child.property("truncated") or child.property("contentHeight") > child.height() + 1:
+                        problems.append((theme, item.objectName(), value, child.width(), child.height()))
+                check_text(child)
+        for theme in ("klasik","inci","buzlu"):
+            self.window.setProperty("custom",json.dumps({"theme":theme,"textSize":120}))
+            self.window.setProperty("mode","appearance")
+            QTest.qWait(250)
+            self.click("settingsSection3")
+            toggle=self.find_item("capabilitiesToggle")
+            if not toggle.parentItem().property("expanded"):
+                self.click("capabilitiesToggle")
+            self.assertTrue(self.find_item("capability-remoteCatalog").isVisible())
+            for key in ("dockProfiles","calendarEdit","remoteCatalog","agents"):
+                check_text(self.find_item("capability-"+key))
+            row=self.find_item("capability-remoteCatalog")
+            view=row.parentItem()
+            while view is not None and view.property("contentY") is None: view=view.parentItem()
+            top=row.mapToItem(view,QPointF(0,0)).y()
+            view.setProperty("contentY",max(0,min(view.property("contentHeight")-view.height(),view.property("contentY")+top-view.height()/2)))
+            QTest.qWait(80)
+            self.capture("capability-large-text-"+theme)
+            self.click("settingsSection8")
+            QTest.qWait(100)
+            for key in ("command-palette","clipboard-history","snip"):
+                check_text(self.find_item("shortcutRow-"+key))
+            self.capture("shortcut-large-text-"+theme)
+        self.assertEqual(problems, [], problems)
+        self.assertEqual(self.desktop.settings_opened, [])
 
     def test_platform_capabilities_report_live_state_without_performing_actions(self):
         self.window.setProperty("mode", "appearance")

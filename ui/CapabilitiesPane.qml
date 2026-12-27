@@ -107,11 +107,37 @@ ColumnLayout {
                 id: details
                 anchors { left: parent.left; right: parent.right; top: parent.top; margins: Look.gap }
                 spacing: Look.unit
-                RowLayout {
-                    Layout.fillWidth: true; spacing: Look.gap
-                    Text { Layout.fillWidth:true; text:row.modelData.title; color:Look.ink; elide:Text.ElideRight; textFormat:Text.PlainText; font {family:Look.family;pixelSize:Look.bodySize;weight:Font.DemiBold} }
-                    Rectangle { width:Look.unit*2; height:width; radius:width/2; color:capabilities.tone(row.stateCode) }
-                    Text { text:capabilities.label(row.stateCode); color:capabilities.tone(row.stateCode); font {family:Look.family;pixelSize:Look.captionSize;weight:Font.Medium} }
+                GridLayout {
+                    id: heading
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                    columns: 2
+                    columnSpacing: Look.gap
+                    rowSpacing: Look.unit
+                    // Never sacrifice the capability name to its (potentially
+                    // long) status. Stack the status when either cannot fit.
+                    readonly property bool stacked: width < titleLabel.implicitWidth + stateLabel.implicitWidth + columnSpacing
+                    Text {
+                        id: titleLabel
+                        Layout.row: 0; Layout.column: 0; Layout.columnSpan: heading.stacked ? 2 : 1
+                        Layout.fillWidth: true; Layout.minimumWidth: 0
+                        text: row.modelData.title; color: Look.ink
+                        wrapMode: Text.Wrap; textFormat: Text.PlainText
+                        font {family:Look.family;pixelSize:Look.bodySize;weight:Font.DemiBold}
+                    }
+                    RowLayout {
+                        id: stateLabel
+                        Layout.row: heading.stacked ? 1 : 0; Layout.column: heading.stacked ? 0 : 1
+                        Layout.columnSpan: heading.stacked ? 2 : 1
+                        Layout.fillWidth: heading.stacked
+                        spacing: Look.unit
+                        Rectangle { Layout.preferredWidth: Look.unit*2; Layout.preferredHeight: Look.unit*2; radius: width/2; color: capabilities.tone(row.stateCode) }
+                        Text {
+                            Layout.fillWidth: heading.stacked; Layout.minimumWidth: 0
+                            text: capabilities.label(row.stateCode); color: capabilities.tone(row.stateCode); wrapMode: Text.Wrap
+                            font {family:Look.family;pixelSize:Look.captionSize;weight:Font.Medium}
+                        }
+                    }
                 }
                 Text { Layout.fillWidth:true; text:row.modelData.hint; wrapMode:Text.WordWrap; textFormat:Text.PlainText; color:Look.quiet; font {family:Look.family;pixelSize:Look.captionSize} }
             }

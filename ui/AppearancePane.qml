@@ -1577,7 +1577,8 @@ ColumnLayout {
                                 readonly property string duplicateText: appearance.shortcutText(reading?.duplicates ?? [])
                                 offered: (modelData[0] !== "dictate" || appearance.speech?.ready === true || reading !== undefined)
                                     && (modelData[0] !== "close-page" || reading !== undefined)
-                                implicitHeight: hint ? 38 : 30
+                                wrapCopy: true
+                                implicitHeight: Math.max(hint ? 38 : 30, copyHeight + 2 * Look.unit)
                                 text: modelData[1]
                                 hint: appearance.shortcutText(reading?.sequences ?? [])
                                 words: Language.text("Kısayollar") + " " + hint + " " + badge
@@ -1666,6 +1667,8 @@ ColumnLayout {
             property string text
             property string hint: ""
             property string words: ""
+            property bool wrapCopy: false
+            readonly property real copyHeight: copy.implicitHeight
             property bool offered: true
             default property alias controls: holder.data
             readonly property bool wanted: offered && appearance.fits(text + " " + hint + " " + words)
@@ -1673,10 +1676,19 @@ ColumnLayout {
             Layout.fillWidth: true
             implicitHeight: 40
             Column {
+                id: copy
                 anchors { left: parent.left; leftMargin: 2; right: holder.left; rightMargin: 8; verticalCenter: parent.verticalCenter }
                 spacing: 1
-                Text { width: parent.width; text: line.text; textFormat: Text.PlainText; elide: Text.ElideRight; color: appearance.panel.ink; font { family: appearance.panel.typeface; pixelSize: Look.bodySize } }
-                Text { width: parent.width; visible: text !== ""; text: line.hint; textFormat: Text.PlainText; elide: Text.ElideRight; color: Look.quiet; font { family: appearance.panel.typeface; pixelSize: Look.type(10) } }
+                Text {
+                    width: parent.width; text: line.text; textFormat: Text.PlainText
+                    wrapMode: line.wrapCopy ? Text.Wrap : Text.NoWrap; elide: line.wrapCopy ? Text.ElideNone : Text.ElideRight
+                    color: appearance.panel.ink; font { family: appearance.panel.typeface; pixelSize: Look.bodySize }
+                }
+                Text {
+                    width: parent.width; visible: text !== ""; text: line.hint; textFormat: Text.PlainText
+                    wrapMode: line.wrapCopy ? Text.Wrap : Text.NoWrap; elide: line.wrapCopy ? Text.ElideNone : Text.ElideRight
+                    color: Look.quiet; font { family: appearance.panel.typeface; pixelSize: Look.type(10) }
+                }
             }
             RowLayout { id: holder; anchors { right: parent.right; verticalCenter: parent.verticalCenter } spacing: 5 }
             Rectangle { anchors.fill: parent; radius: Look.corner(8); color: "transparent"; border.color: appearance.panel.accent; border.width: 1; visible: appearance.highlightedRow === line }

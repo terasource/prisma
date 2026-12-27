@@ -51,7 +51,13 @@ Dialog {
             font { family: Look.family; pixelSize: Look.headingSize; weight: Font.DemiBold }
         }
     }
-    background: PanelCard { radius: Look.outer(12); border.color: Look.hairline; border.width: 1 }
+    background: PanelCard {
+        radius: Look.outer(12); border.color: Look.hairline; border.width: 1
+        // A modal editor cannot composite a translucent card over the
+        // calendar's text and controls. Keep the same theme tone on an
+        // opaque ground; the surrounding window may still use glass.
+        color: Qt.tint(Look.ground, base)
+    }
     onOpened: { eventEditTitle.forceActiveFocus(); eventEditTitle.selectAll() }
     contentItem: ColumnLayout {
         spacing: Look.gap
