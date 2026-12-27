@@ -55,8 +55,12 @@ Window {
                                                 id => desktop.windowApp(id, ""))
     // Several pinned programs can share one place, as a folder.
     readonly property var pins: foldPins(pinnedApps, island.dockFolders)
-    // Every drawn size follows one setting, in percent.
-    readonly property real unit: Math.max(smallestSize, Math.min(largestSize, island.dockSize ?? 80)) / 100
+    // The actual dock screen, not the island's screen, determines its local
+    // visual override. A preview/synthetic host without this helper uses globals.
+    readonly property var visualProfile: typeof island.dockVisualForOutput === "function"
+        ? island.dockVisualForOutput(screen?.name ?? "")
+        : ({ size: island.dockSize ?? 80, gap: Look.get("dockGap"), localSize: false, localGap: false, target: null })
+    readonly property real unit: Math.max(smallestSize, Math.min(largestSize, visualProfile.size)) / 100
     function px(size) { return Math.max(1, Math.round(size * unit)) }
     function type(size) { return Math.max(8, Math.round(size * unit)) }
     readonly property var hiddenParts: island.dockHidden ?? []
@@ -65,7 +69,7 @@ Window {
     // The tray floats inside a larger window that leaves room for its glow and for growing icons.
     readonly property int trayHeight: px(46)
     readonly property int bottomGap: Look.get("dockBottom")
-    readonly property int iconRoom: Look.get("dockGap")
+    readonly property int iconRoom: visualProfile.gap
     readonly property int iconPixels: px(Look.get("dockIcon"))
     // Read by the window's owner, which fastens it to that side.
     readonly property string place: Look.get("dockPlace")
@@ -787,13 +791,17 @@ Window {
             preventStealing: true
             cursorShape: Qt.SizeVerCursor
             property real startSize: 0
+            property bool localResize: false
+            property var startTarget: null
             property real startDistance: -1
             property real lastDistance: 0
             property int growth: 0
             property bool grown: false
             function distance(mouse) { const y = mapToItem(null, mouse.x, mouse.y).y; return dock.atTop ? y : dock.height - y }
             onPressed: {
-                startSize = dock.island.dockSize ?? 80
+                startSize = dock.visualProfile.size
+                localResize = dock.visualProfile.localSize
+                startTarget = dock.visualProfile.target
                 startDistance = -1
                 const before = dock.height
                 dock.resizing = true
@@ -814,11 +822,15 @@ Window {
                 }
                 lastDistance = now
                 const size = Math.round(startSize + (now - startDistance) / 46 * 100)
-                dock.island.dockSize = Math.max(dock.smallestSize, Math.min(dock.largestSize, size))
+                const bounded = Math.max(dock.smallestSize, Math.min(dock.largestSize, size))
+                if (localResize) dock.island.setDockOutputPreference(startTarget, "size", bounded)
+                else dock.island.dockSize = bounded
             }
             onReleased: dock.resizing = false
             onCanceled: dock.resizing = false
-            onDoubleClicked: dock.island.dockSize = 80
+            onDoubleClicked: if (dock.visualProfile.localSize)
+                dock.island.setDockOutputPreference(dock.visualProfile.target, "size", null)
+            else dock.island.dockSize = 80
         }
     }
 

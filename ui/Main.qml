@@ -9,6 +9,7 @@ import "WorkspaceRules.js" as WorkspaceRules
 import "Tones.js" as Tones
 import "Themes.js" as Themes
 import "AppearanceIntent.js" as AppearanceIntent
+import "DockOutputProfiles.js" as DockOutputProfiles
 import "DesktopOrganizer.js" as Organizer
 import "ThemePacks.js" as ThemePacks
 import QtCore
@@ -32,7 +33,7 @@ Window {
     property var primary: null
     readonly property bool mirror: primary !== null
     readonly property var sharedKeys: ["language", "supportReminders", "autoCool", "reducedMotion", "lowEffects", "gameLightEffects", "dockOnAllOutputs", "slimWhenMaximized",
-        "softwareRendering", "rememberTab", "clearedHistoryAt", "notchMode", "notchOnAllOutputs", "coverGlow", "dockGrouping", "dockMagnify", "dockStatus", "dockSize", "dockHiddenParts", "dockAddedParts", "lyricsShown", "lyricsInIsland", "dockLimitSource", "dockBadges", "systemWarnings", "dockAutoHide", "dockAlwaysHide", "dockMinimize", "recordSound", "recordMicrophone", "recordOutput", "momentMode", "momentSeconds", "dockFolders", "custom",
+        "softwareRendering", "rememberTab", "clearedHistoryAt", "notchMode", "notchOnAllOutputs", "coverGlow", "dockGrouping", "dockMagnify", "dockStatus", "dockSize", "dockOutputProfileStore", "dockHiddenParts", "dockAddedParts", "lyricsShown", "lyricsInIsland", "dockLimitSource", "dockBadges", "systemWarnings", "dockAutoHide", "dockAlwaysHide", "dockMinimize", "recordSound", "recordMicrophone", "recordOutput", "momentMode", "momentSeconds", "dockFolders", "custom",
         "reserveTop", "focusQuietEnabled", "completionPopups", "focusApprovals", "focusCompletions", "focusBuildFailures",
         "focusObsStatus", "suggestOnSecondMonitor", "monitorSuggestionProfile", "adaptOnDisconnect", "dockProjectPins",
         "suggestContextBattery", "suggestContextFocus", "suggestContextGame", "suggestContextLate",
@@ -274,6 +275,38 @@ Window {
     function dismissFileSuggestion(id) {
         if (!fileSuggestionsBlocked && mode === "fileSuggestions" && fileSuggestionRows.some(row => row.id === id))
             fileSuggestions.dismiss(id)
+    }
+    // Machine-local visual connector slots. No serial numbers or geometry
+    // are stored; Backup::travels excludes the runtime/ category.
+    Settings {
+        id: dockOutputPreferences
+        category: "runtime/dockAppearance"
+        property string profiles: ""
+    }
+    property alias dockOutputProfileStore: dockOutputPreferences.profiles
+    readonly property var dockOutputProfileState: DockOutputProfiles.parse(dockOutputProfileStore)
+    readonly property var dockOutputTargets: DockOutputProfiles.targets(
+        Array.from(Qt.application.screens ?? []).map(screen => ({
+            name: screen.name, manufacturer: screen.manufacturer ?? "", model: screen.model ?? "" })),
+        Array.from(desktop.panelOutputs ?? []))
+    function dockVisualForOutput(output) {
+        const target = safeMode ? null : dockOutputTargets.find(row => row.name === output) ?? null
+        const visual = DockOutputProfiles.effective(dockOutputProfileState, target,
+            { size: dockSize, gap: Look.get("dockGap") })
+        return Object.assign({ target }, visual)
+    }
+    function setDockOutputPreference(target, field, value) {
+        if (safeMode || !dockOutputTargets.some(row => DockOutputProfiles.sameTarget(row, target))) return false
+        const changed = DockOutputProfiles.setPreference(dockOutputProfileState, target, field, value)
+        const encoded = DockOutputProfiles.encode(changed)
+        if (encoded === null) return false
+        dockOutputProfileStore = encoded
+        return true
+    }
+    function resetDockOutputProfiles() {
+        if (safeMode) return false
+        dockOutputProfileStore = DockOutputProfiles.encode(DockOutputProfiles.empty())
+        return true
     }
     property alias dockProjectPins: dockPreferences.projectPins
     property alias language: preferences.language

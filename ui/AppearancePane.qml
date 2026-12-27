@@ -977,6 +977,14 @@ ColumnLayout {
 
                     }
                     Group {
+                        title: Language.text("Ekrana özel görünüm")
+                        DockOutputSettings {
+                            panel: appearance.panel
+                            wanted: appearance.fits(Language.text("Ekrana özel görünüm ekran çıkışı monitör boyut ikon aralığı alt bar"))
+                            Layout.fillWidth: true
+                        }
+                    }
+                    Group {
                         title: Language.text("Uygulama ikonları")
                         Toggle { text: Language.text("Aynı uygulamanın pencereleri tek ikonda"); checked: appearance.panel.dockGrouping; onToggled: appearance.panel.dockGrouping = checked }
                         Toggle { text: Language.text("İkonlar işaretçinin altında büyüsün"); checked: appearance.panel.dockMagnify; onToggled: appearance.panel.dockMagnify = checked }
