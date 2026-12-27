@@ -11,14 +11,14 @@ eylemleri, ancak yetenek destekliyse ve kullanıcı açıkça seçerse çalış�
 | --- | --- |
 | Tema galerisi | Ayarlar → Görünüm → Topluluk temaları → Yerel örnek katalog. Önce karşılaştır, Ekle veya İptal; görünümü değiştirmek ayrı adımdır. |
 | Widget paketi | Bugün/Genel görünüm → Widget paketleri. Örnek veri manifestini seç, önizle, ekle. CPU/RAM/pil/saat/odak; desteklenmeyen değer çizgi olarak kalır. |
-| Masa grupları | Araçlar → Masa grupları → Pano. Açıkça seçilen dosya ve uygulama referanslarını grupla; kaynak dosyalar taşınmaz. |
-| Today | Pano üzerindeki Bugün sağ/sol/kapalı düğmesi ve kart seçimi. Başlat'ta `Günümü sağa ekle` komutu ayrı yerleşim önizlemesi açar. |
+| Masa grupları | Araçlar → Masa grupları → Pano. Açıkça seçilen dosya ve uygulama referanslarını grupla; kaynak dosyalar taşınmaz. Yeni dosya kuralında öneri varsayılan; ayrı yerel otomatik mod onayı yalnız grup referansını ekler, durdur+geri al mümkündür. |
+| Today | Pano üzerindeki Bugün sağ/sol/kapalı düğmesi, kart seçme/sıralama ve açık Start/Pause/Resume. Başlat'ta `Günümü sağa ekle` komutu ayrı yerleşim önizlemesi açar. |
 | Birim dönüştürme | Başlat: `birim 5 km -> m`, `unit 1 MB -> Mbit`; sonucu Enter ile açıkça kopyala. |
 | Pencere/profil | Pencereler veya Başlat'ta kayıtlı profil arama; kesin seçimi doğrula ve ayrı önizleme ekranında Uygula/İptal. |
 | Notlar ve takvim | Notlarda Ctrl+F, etiket; Takvim → Yapılacaklar checklist ve açık silme geri alma. Takvimde Yerel/ICS kaynak filtresi. |
 | Mini araçlar | Araçlar → Dosya gezgini (seçilmiş klasör), Sistem → Süreç listesi (Linux, salt okunur). Dosya açma yalnız açıkça seçilen doğrulanmış sıradan dosyalar için. |
 | Geçici raf | Dosyaları seç, tekli ayrıntı/önizleme veya çoklu referans kopyalama. PDF ilk sayfası yalnız QtPdf ile açık derleme seçeneğinde. |
-| Yerel ajan | KDE'de Genel ayarlarında oturumluk opt-in MCP. Tema ve Today değişikliğini yalnız önizleme için ister, son işlemi kullanıcı yerel UI'da yapar. |
+| Yerel ajan | KDE'de Genel ayarlarında oturumluk opt-in MCP. Tema/Today ve yeni dosya kuralı uzantısını yalnız önizleme için ister; klasör/grup ve Start/Apply kullanıcıdadır. |
 | Tanı | Genel → Yetenekler veya Device Studio → Tanı; kişisel veri içermeyen durum özeti önce görünür, sonra kullanıcı kopyalar. |
 
 Windows/macOS preview arayüzü ve gerçek API/donanım yetenekleri ayrı
