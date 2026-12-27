@@ -1,4 +1,4 @@
-# Built by scripts/make-package.sh, which fills in the version and adds the source archive.
+# Built by scripts/make-package.sh, which fills in the version and adds and hashes the committed source archive.
 pkgname=prizma
 pkgver=0
 pkgrel=1
@@ -36,5 +36,13 @@ build() {
 }
 
 package() {
-    DESTDIR="$pkgdir" cmake --install build
+    DESTDIR="$pkgdir" cmake --install build || return 1
+    # Check the actual staged package before makepkg creates its metadata.
+    # The package owns only /usr paths, not any live user data or config.
+    python3 "$srcdir/prizma/scripts/release_manifest.py" linux "$pkgdir/usr" || return 1
+    local -a roots
+    shopt -s dotglob nullglob
+    roots=("$pkgdir"/*)
+    shopt -u dotglob nullglob
+    [[ ${#roots[@]} == 1 && "${roots[0]}" == "$pkgdir/usr" ]]
 }

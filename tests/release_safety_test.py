@@ -31,6 +31,118 @@ class ReleaseSafetyTest(unittest.TestCase):
             self.assertEqual(shell_env["XDG_STATE_HOME"], temp + "/state")
             self.assertEqual(env["T3CODE_HOME"], "/fake/live-t3")
 
+    def test_package_builder_pins_recipe_and_never_installs_or_overwrites(self):
+        # Tiny synthetic Git fixture and fake makepkg; never invoke a real
+        # packaging/build/install command or inspect the host's dist folder.
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp) / "repo"
+            (root / "scripts").mkdir(parents=True)
+            (root / "packaging/arch").mkdir(parents=True)
+            shutil.copyfile(ROOT / "scripts/make-package.sh", root / "scripts/make-package.sh")
+            recipe = root / "packaging/arch/PKGBUILD"
+            recipe.write_text("pkgver=0\nsha256sums=('SKIP')\n# committed recipe\n")
+            (root / ".gitignore").write_text("dist/\n")
+            git_env = dict(os.environ, GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL="/dev/null")
+            def git(*args):
+                return subprocess.run(["git", "-C", str(root), *args], env=git_env,
+                                      check=True, capture_output=True, text=True)
+            git("init", "-q")
+            git("add", ".")
+            git("-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "commit", "-qm", "fixture")
+            recipe.write_text("pkgver=dirty\n# working recipe must not be used\n")
+            fake_bin = Path(temp) / "bin"
+            fake_bin.mkdir()
+            fake = fake_bin / "makepkg"
+            fake.write_text("#!" + sys.executable + "\n" + '''
+import hashlib, os, pathlib, re, sys, tarfile
+assert sys.argv[1:] == ["--nodeps", "--nocheck", "--nosign"], sys.argv
+recipe = pathlib.Path("PKGBUILD").read_text()
+assert "# committed recipe" in recipe and "working recipe" not in recipe
+archive = pathlib.Path("prizma.tar.gz")
+digest = hashlib.sha256(archive.read_bytes()).hexdigest()
+assert "sha256sums=('" + digest + "')" in recipe
+with tarfile.open(archive) as tar:
+    assert b"committed recipe" in tar.extractfile("prizma/packaging/arch/PKGBUILD").read()
+version = re.search(r"(?m)^pkgver=(.+)$", recipe)[1]
+destination = pathlib.Path(os.environ["PKGDEST"])
+mode = os.environ.get("PRIZMA_FIXTURE_MODE", "ok")
+assert "dist" not in destination.parts
+if mode != "missing":
+    path = destination / f"prizma-{version}-1-x86_64.pkg.tar.zst"
+    if mode == "linked":
+        path.symlink_to(archive.resolve())
+    else:
+        path.write_bytes(b"fixture archive")
+    if mode == "duplicate":
+        (destination / f"prizma-{version}-2-x86_64.pkg.tar.zst").write_bytes(b"duplicate")
+''')
+            fake.chmod(0o755)
+            env = dict(git_env, PATH=str(fake_bin) + os.pathsep + os.environ["PATH"])
+            def build(*args, mode="ok"):
+                return subprocess.run(["bash", str(root / "scripts/make-package.sh"), *args],
+                                      env=dict(env, PRIZMA_FIXTURE_MODE=mode), capture_output=True, text=True)
+            # Legacy passthrough install/sign flags must never reach makepkg.
+            for flag in ("--install", "--syncdeps", "--sign", "--force"):
+                self.assertEqual(build(flag).returncode, 2)
+                self.assertFalse((root / "dist").exists())
+            for mode in ("missing", "linked", "duplicate"):
+                self.assertNotEqual(build(mode=mode).returncode, 0)
+                self.assertFalse((root / "dist").exists())
+            built = build()
+            self.assertEqual(built.returncode, 0, built.stderr)
+            files = list((root / "dist").iterdir())
+            self.assertEqual(len(files), 1)
+            self.assertEqual(files[0].read_bytes(), b"fixture archive")
+            files[0].write_bytes(b"existing fixture")
+            again = build()
+            self.assertNotEqual(again.returncode, 0)
+            self.assertEqual(files[0].read_bytes(), b"existing fixture")
+            self.assertEqual(list((root / "dist").iterdir()), files)
+            files[0].unlink()
+            (root / "dist").rmdir()
+            outside = Path(temp) / "outside"
+            outside.mkdir()
+            (root / "dist").symlink_to(outside, target_is_directory=True)
+            self.assertNotEqual(build().returncode, 0)
+            self.assertEqual(list(outside.iterdir()), [])
+
+    def test_arch_recipe_checks_the_staged_prefix_and_rejects_extra_root(self):
+        from release_manifest import LINUX_FILES
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            source = root / "src/prizma/scripts"
+            source.mkdir(parents=True)
+            shutil.copyfile(ROOT / "scripts/release_manifest.py", source / "release_manifest.py")
+            fake_bin = root / "bin"
+            fake_bin.mkdir()
+            fake = fake_bin / "cmake"
+            fake.write_text("#!" + sys.executable + "\n" + '''
+import os, pathlib, sys
+assert sys.argv[1:] == ["--install", "build"]
+stage = pathlib.Path(os.environ["DESTDIR"])
+for name in ''' + repr(sorted(LINUX_FILES)) + ''':
+    path = stage / "usr" / name
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(b"fixture")
+    if name.startswith("bin/"):
+        path.chmod(0o755)
+mode = os.environ.get("PRIZMA_FIXTURE_MODE", "ok")
+if mode == "extra-prefix":
+    (stage / "usr/private.txt").write_bytes(b"fixture")
+if mode == "extra-root":
+    (stage / "unexpected").write_bytes(b"fixture")
+''')
+            fake.chmod(0o755)
+            for mode in ("ok", "extra-prefix", "extra-root"):
+                package_root = root / mode
+                package_root.mkdir()
+                env = dict(os.environ, PATH=str(fake_bin) + os.pathsep + os.environ["PATH"],
+                           pkgdir=str(package_root), srcdir=str(root / "src"), PRIZMA_FIXTURE_MODE=mode)
+                result = subprocess.run(["bash", "-c", 'source "$1"; package', "fixture",
+                                         str(ROOT / "packaging/arch/PKGBUILD")], env=env,
+                                        capture_output=True, text=True)
+                self.assertEqual(result.returncode == 0, mode == "ok", (mode, result.stderr))
+
     def test_linux_stage_manifest_rejects_missing_extra_and_linked_files(self):
         from release_manifest import LINUX_FILES, inspect_tree
         with tempfile.TemporaryDirectory() as temp:

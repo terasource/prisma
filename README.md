@@ -82,7 +82,16 @@ Arch ve CachyOS için tek dosyalık paket üretir:
 bash scripts/make-package.sh
 ```
 
-Paket `dist/` klasörüne çıkar. Diğer bilgisayara kopyala ve orada `sudo pacman -U prizma-….pkg.tar.zst` ile kur; eksik kütüphaneler kendiliğinden gelir. Sonra uygulama menüsünden **Prizma**’yı aç, her oturumda açılsın istersen Ayarlar → Genel → **Oturum açılışında çalıştır**’ı işaretle. Kaldırmak için `sudo pacman -R prizma`. KDE Plasma 6 ve Wayland gerekir; notların, ayarların ve kayıtların pakete girmez.
+Paket `dist/` klasörüne çıkar. Betik aynı commit'in kaynaklarını ve paket tarifini kullanır, kaynak arşivinin SHA-256 değerini doğrular ve geçici kurulum ağacını kontrol eder. Kurulum, bağımlılık yükleme veya imzalama seçeneği kabul etmez; var olan aynı adlı arşivin üzerine yazmaz. Testler ayrıdır; paket derlemek testlerin geçtiğini göstermez. Diğer bilgisayara kopyala ve orada `sudo pacman -U prizma-….pkg.tar.zst` ile kur; eksik kütüphaneler kendiliğinden gelir. Sonra uygulama menüsünden **Prizma**’yı aç, her oturumda açılsın istersen Ayarlar → Genel → **Oturum açılışında çalıştır**’ı işaretle. KDE Plasma 6 ve Wayland gerekir; notların, ayarların ve kayıtların pakete girmez.
+
+### Kaldırma ve ayarları koruma
+
+- Linux: önce açık Prizma'da **Oturum açılışında çalıştır** seçeneğini kapat. Etkinleştirdiysen **Blender render’larını izle** özelliğini de kapat. Normal çıkış yap ve Plasma panelinin geri göründüğünü doğrula; panel hâlâ görünmüyorsa kaldırmadan önce sorunu çöz. Ardından Arch paketini `sudo pacman -R prizma` ile kaldır. Bu işlem kullanıcı ayarlarını, notları veya kayıtları silmek için tasarlanmamıştır.
+- Prizma'nın Plasma panel köprüsü oturum hizmeti kapandığında paneli geri gösterir. Köprü bileşenine ait kayıt KDE panel düzeninde kalabilir; KDE düzenini sıfırlama veya bütün Plasma ayar dosyanı silme. Düzenleme modunda görünen yalnız Prizma köprü bileşenini kaldırmak isteğe bağlıdır.
+- Kaynaktan `integration/setup_live_capture.py` veya başka bir manuel entegrasyon kurduysan, bunların kullanıcı düzeyindeki dosyaları paket yöneticisinin sahip olduğu dosyalar değildir. Kaldırmadan önce tarayıcıda yalnız Prizma eklentisini devre dışı bırak, Kate'te Prizma eklentisinin seçimini kaldır ve mevcut özel Kate başlatıcısındaki yalnız Prizma sarmalayıcısına yönelen çalıştırma kaydını kendi eski durumuna getir. Başka tarayıcı/Kate ayarlarını veya özel başlatıcıyı bütünüyle silme.
+- Windows/macOS: varsa otomatik başlatmayı uygulamanın ayarlarından kapat; Prizma'dan çık, sonra yalnız kurduğun uygulama klasörünü veya uygulama paketini kaldır. Native Prizma sistem görev çubuğunu/Dock'u gizlemez. `--restore` görünüm kurtarmasıdır, kaldırıcı değildir.
+
+Uygulama ayarlarını ve kişisel dosyaları ayrı tut. Kaldırma davranışları gerçek temiz işletim sistemi hesaplarında ayrıca doğrulanmalıdır; bu adımlar toplu ayar sıfırlama komutu değildir.
 
 Ekran kaydı için `gpu-screen-recorder`, yazı kopyalama için `spectacle` ile `tesseract-data-tur` ve `tesseract-data-eng` paketleri ayrıca kurulmalıdır.
 
