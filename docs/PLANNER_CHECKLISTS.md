@@ -20,3 +20,32 @@ The task list and checklist editor do not display task content, undo controls, o
 This release deliberately does not add nested subtasks, per-item reminders, cloud synchronization, automatic completion, or batch task deletion.
 
 Verification: the focused C++ QtTest fixture covers legacy and project-task compatibility, bounds/malformed data, independent completion, deletion undo, exact stale-state checks, and restart behavior. The offscreen Qt UI test exercises actual Add/check/delete/undo controls and private/safe/presentation transitions; existing calendar, project task and Today task-entry fixtures also pass. Actual native Windows/macOS runtime behavior remains untested.
+
+## Export one task
+
+Open a task's checklist, then **Export**. The editor switches to a read-only
+preview inside the same bounded dialog. The plain-text checklist includes
+the selected parent title and its independent completion marker, plus its
+ordered subtask titles and checked markers. A task without subtasks exports
+just its parent line. No IDs, project associations, timestamps, other tasks,
+unknown record fields, or unfinished editor text are included. The export
+format is a clipboard checklist, not an import format or a database backup.
+
+Click **Copy** only after reviewing the exact text. No external file, network
+request, sharing service, note mutation or new storage is involved. The
+clipboard adapter reports that a copy was requested; delivery to another app
+is not implied. Back returns to the retained editor draft. Changing the
+reviewed task's title, completion state, checklist order/content/identity,
+or deleting it invalidates the preview. Copy rechecks the current planner
+record for the exact selected task, even when no change signal arrived.
+Reverting an observed change does not revive a prior preview. This uses the
+existing local planner model, not cross-process synchronization. Private clipboard, presentation, safe mode and closing the
+dialog clear the review immediately.
+
+The text projection rejects malformed records and non-single-line/control
+characters instead of silently truncating, with at most a 2,048-character
+parent title and the existing 24 × 160-character checklist limit.
+Existing tasks remain untouched. Focused verification: Node
+tests/task_export.test.js covers exact projection, order, bounds and stale
+identity; the offscreen Calendar checklist fixture exercises preview, copy,
+stale suppression and privacy with synthetic records.
