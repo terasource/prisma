@@ -63,7 +63,7 @@ const english = {
     "Hava efekti": "Weather effect",
     "Yağmur": "Rain",
     "Kar": "Snow",
-    "Yalnızca görsel efekt; gerçek havayı takip etmez.": "Visual effect only; does not track actual weather.",
+    "Otomatik, seçili şehir için son 30 dk içinde alınmış hava bilgisini kullanır; yeni sorgu yapmaz.": "Auto uses selected-city weather already fetched in the last 30 minutes; makes no new requests.",
     "Yerel saate göre hafif renk tonu": "Subtle tint by local time",
     "Saat kullanır; ağ, konum ve hava durumu kullanmaz.": "Uses the clock, not network, location or weather.",
     "Klasörde çok fazla öğe var; daha küçük bir klasör seç.": "Too many entries in this folder; choose a smaller folder.",

@@ -218,7 +218,7 @@ ColumnLayout {
             font { family: gallery.panel.typeface; pixelSize: Look.captionSize }
         }
         Repeater {
-            model: [{id:"off", label:"Kapalı"}, {id:"rain", label:"Yağmur"}, {id:"snow", label:"Kar"}]
+            model: [{id:"off", label:"Kapalı"}, {id:"rain", label:"Yağmur"}, {id:"snow", label:"Kar"}, {id:"auto", label:"Otomatik"}]
             delegate: PanelButton {
                 required property var modelData
                 objectName: "ambientEffect-" + modelData.id
@@ -233,7 +233,7 @@ ColumnLayout {
     Text {
         Layout.fillWidth: true
         visible: gallery.moving && typeof gallery.live?.ambientEffect === "string"
-        text: Language.text("Yalnızca görsel efekt; gerçek havayı takip etmez.")
+        text: Language.text("Otomatik, seçili şehir için son 30 dk içinde alınmış hava bilgisini kullanır; yeni sorgu yapmaz.")
         color: Look.quiet
         wrapMode: Text.WordWrap
         font { family: gallery.panel.typeface; pixelSize: Look.captionSize }

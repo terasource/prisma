@@ -24,6 +24,7 @@ public:
     QUrl video() const { return m_video; }
     QString ambientEffect() const { return m_ambientEffect; }
     void setAmbientEffect(const QString &effect);
+    void updateWeatherDecoration(const QVariantMap &weather);
     bool ambientTint() const { return m_ambientTint; }
     void setAmbientTint(bool wanted);
     bool lockFace() const { return m_lockFace; }
@@ -38,9 +39,9 @@ public:
     void pause(const QStringList &corners, bool everywhere);
     static bool install(const QString &folder);
     static QString pauseScript(const QStringList &corners, bool everywhere);
-    static QString applyScript(const QString &scene, const QString &file, bool ambientTint = false, const QString &effect = QStringLiteral("off"));
+    static QString applyScript(const QString &scene, const QString &file, bool ambientTint = false, const QString &effect = QStringLiteral("off"), qint64 expiry = 0);
     static QString ambientScript(bool wanted);
-    static QString effectScript(const QString &effect);
+    static QString effectScript(const QString &effect, qint64 expiry = 0);
     static QString removeScript(const QVariantMap &before);
 
 Q_SIGNALS:
@@ -49,10 +50,15 @@ Q_SIGNALS:
 
 private:
     void run(const QString &script, std::function<void(bool, const QString &)> done = {});
+    struct EffectChoice { QString kind; qint64 until; };
+    EffectChoice resolvedEffect() const;
+    void syncEffect();
     void writeLock();
     static QString shelf();
     bool m_live, m_lockFace = false, m_paused = false;
     QString m_scene, m_weather, m_ambientEffect = QStringLiteral("off");
+    QString m_weatherDecoration = QStringLiteral("off");
+    qint64 m_weatherDecorationUntil = 0;
     QUrl m_video;
     QStringList m_pausedCorners;
     bool m_english = false, m_ambientTint = false;

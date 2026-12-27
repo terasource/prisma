@@ -625,9 +625,10 @@ int main(int argc, char *argv[])
               && !ambient.contains("wallpaperPlugin ="), "ambient setting only updates the active Prizma wallpaper");
         check(QFile::exists(place + "/contents/ui/WeatherOverlay.qml"), "weather layer is installed");
         check(script.contains(R"(writeConfig("AmbientEffect", "off"))"), "weather effect defaults off");
-        const auto effect = LiveWallpaper::effectScript("rain");
+        const auto effect = LiveWallpaper::effectScript("rain", 1720000000000LL);
         check(effect.contains(R"(wallpaperPlugin !== "app.prizma.live")") && effect.contains(R"(writeConfig("AmbientEffect", "rain"))")
-              && !effect.contains("wallpaperPlugin ="), "weather effect only changes the active Prizma wallpaper");
+              && effect.contains(R"(writeConfig("AmbientEffectUntil", "1720000000000"))")
+              && !effect.contains("wallpaperPlugin ="), "weather effect only changes the active Prizma wallpaper and includes bounded expiry");
         check(LiveWallpaper::effectScript("bad input").contains(R"(writeConfig("AmbientEffect", "off"))"),
               "unknown effect cannot become script content");
         check(LiveWallpaper::applyScript("waves", "", true, "snow").contains(R"(writeConfig("AmbientEffect", "snow"))"),

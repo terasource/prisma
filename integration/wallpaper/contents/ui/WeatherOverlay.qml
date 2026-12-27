@@ -9,7 +9,15 @@ Item {
     property bool surfaceVisible: true
     readonly property bool rain: effect === "rain"
     readonly property bool snow: effect === "snow"
-    readonly property bool scheduled: playing && surfaceVisible && (rain || snow)
+    property double expiresAt: 0
+    property double currentTime: Date.now()
+    readonly property bool validExpiry: expiresAt === 0
+        || (Number.isFinite(expiresAt) && expiresAt > currentTime && expiresAt - currentTime <= 1800000)
+    readonly property bool scheduled: playing && surfaceVisible && validExpiry && (rain || snow)
+    onExpiresAtChanged: currentTime = Date.now()
+    onPlayingChanged: currentTime = Date.now()
+    onSurfaceVisibleChanged: currentTime = Date.now()
+    onEffectChanged: currentTime = Date.now()
     readonly property int particleCount: scheduled ? (rain ? 26 : 18) : 0
     property int phase: 0
     clip: true
@@ -18,7 +26,10 @@ Item {
         running: layer.scheduled
         repeat: true
         interval: 40
-        onTriggered: layer.phase = (layer.phase + 1) % 12000
+        onTriggered: {
+            if (layer.expiresAt !== 0) layer.currentTime = Date.now()
+            layer.phase = (layer.phase + 1) % 12000
+        }
     }
     Repeater {
         model: layer.particleCount

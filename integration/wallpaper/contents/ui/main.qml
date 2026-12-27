@@ -26,6 +26,7 @@ WallpaperItem {
     WeatherOverlay {
         anchors.fill: parent
         effect: root.lockFace ? "off" : (root.configuration.AmbientEffect || "off")
+        expiresAt: Number(root.configuration.AmbientEffectUntil || "0")
         playing: root.playing
         surfaceVisible: root.visible
     }

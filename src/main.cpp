@@ -1379,6 +1379,7 @@ int main(int argc, char *argv[])
     ReleaseUpdates releaseUpdates(ReleaseUpdates::buildConfig(desktopSession && !liveProbe));
     LiveWallpaper live(desktopSession && !liveProbe && !safeMode);
     NotchOverview overview;
+    QObject::connect(&overview, &NotchOverview::weatherChanged, &live, [&] { live.updateWeatherDecoration(overview.weather()); });
     NotchTools tools;
     std::unique_ptr<FileSuggestions> fileSuggestions;
     if (desktopSession && !liveProbe && !safeMode)

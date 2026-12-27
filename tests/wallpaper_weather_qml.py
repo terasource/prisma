@@ -39,4 +39,17 @@ overlay.setProperty("effect", "untrusted")
 assert not overlay.property("scheduled") and overlay.property("particleCount") == 0
 overlay.setProperty("effect", "off")
 assert not overlay.property("scheduled")
+# Auto weather shares only a bounded expiry with the local plugin.
+import time
+overlay.setProperty("effect", "rain")
+overlay.setProperty("expiresAt", int(time.time() * 1000) - 1)
+assert not overlay.property("scheduled"), "stale weather must not animate"
+overlay.setProperty("expiresAt", int(time.time() * 1000) + 120)
+assert overlay.property("scheduled")
+QTest.qWait(200)
+assert not overlay.property("scheduled"), "expiry must stop the animation without the panel"
+overlay.setProperty("expiresAt", int(time.time() * 1000) + 3600001)
+assert not overlay.property("scheduled"), "invalid distant expiry is refused"
+overlay.setProperty("expiresAt", 0)
+assert overlay.property("scheduled"), "manual effect has no weather expiry"
 print("Weather overlay: explicit modes, bounded shapes, pause, hidden and invalid PASS")

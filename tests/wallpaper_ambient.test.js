@@ -51,13 +51,13 @@ test('the preference updates only existing Prizma wallpapers, and old wallpaper 
     assert.deepEqual(old.config, {Image: 'fixture://untouched'})
     assert.deepEqual(moving.config, {Scene: 'video', Video: 'fixture://video', Playing: false, AmbientTint: true})
     assert.equal(old.wallpaperPlugin, 'org.kde.image')
-    Function('desktops', script('effectScript').replace('%1', '"rain"'))(desktops)
+    Function('desktops', script('effectScript').replace('%1', '"rain"').replace('%2', '"0"'))(desktops)
     assert.deepEqual(old.config, {Image: 'fixture://untouched'})
     assert.equal(moving.config.AmbientEffect, 'rain')
     assert.equal(moving.config.Playing, false)
 
     let saved
-    Function('desktops', 'print', script('applyScript').replace('%1', '"waves"').replace('%2', '""').replace('%3', 'false').replace('%4', '"off"'))(
+    Function('desktops', 'print', script('applyScript').replace('%1', '"waves"').replace('%2', '""').replace('%3', 'false').replace('%4', '"off"').replace('%5', '"0"'))(
         desktops, value => { saved = JSON.parse(value) })
     assert.deepEqual(saved, {'1': 'org.kde.image'})
     assert.equal(old.config.AmbientTint, false)
