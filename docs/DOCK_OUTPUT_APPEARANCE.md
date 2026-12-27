@@ -59,6 +59,22 @@ Qt's virtual-desktop height hint is bounded by the dock screen's own height to
 avoid placing a shorter screen's dock below that screen. Physical monitor/layer-shell behavior is not
 claimed from this synthetic fixture.
 
+The separate opt-in private KWin smoke exercises the actual layer-shell
+backend on two virtual outputs with a top-left and a bottom-right dock.
+It checks compositor-reported frame bounds, the protocol's anchor and input
+mask, zero exclusive zone and keyboard interactivity, then independently
+starts and closes a synthetic fullscreen window on each output. The unrelated
+dock must retain its layer surface generation and frame identity, and the
+hidden dock must remap at its original edge. It uses only a fresh temporary
+profile and private DBus/Wayland sessions (no live desktop configuration):
+
+```sh
+PRIZMA_SMOKE_REQUIRE_DEPS=1 python3 tests/kwin_dock_output_profile_smoke.py /path/to/prizma-preview
+```
+
+This also runs with `PRIZMA_VERIFY_KWIN=1 scripts/verify-local.sh`. Physical
+monitor/hotplug acceptance is separate.
+
 The normal Linux verification also runs this targeted fixture in a separate isolated offscreen process. Requiring the named screens prevents a false green from an unsupported or misconfigured Qt offscreen backend.
 
 The shared compact group editor is also used for the global dock order. A local
