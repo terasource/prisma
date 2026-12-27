@@ -12,7 +12,18 @@ ColumnLayout {
     readonly property var desktops: menu.desktops ?? []
     readonly property var outputs: menu.outputs ?? []
     readonly property var groupIds: panel.transientWindowGroup ?? []
-    readonly property var liveGroup: groupIds.filter(id => (menu.windows ?? []).some(window => window.id === id))
+    // The list can be reordered by the backend's periodic refresh. Keep a
+    // unique live ID, never a positional index, as the actionable selection.
+    readonly property var liveWindowIndex: {
+        const map = new Map()
+        for (const window of menu.windows ?? []) {
+            const id = window?.id
+            if (typeof id !== "string" || !id) continue
+            map.set(id, map.has(id) ? null : window)
+        }
+        return map
+    }
+    readonly property var liveGroup: groupIds.filter(id => !!liveWindow(id))
     readonly property bool tilePresetOnly: api.tilePresetPreviewOnly === true && typeof api.previewTilePreset === "function"
     readonly property bool tileSupported: !tilePresetOnly && typeof api.previewTile === "function"
     readonly property string tileOutput: tilePresetOnly ? panel.outputName : (outputs.find(output => output.current)?.id ?? "")
@@ -22,8 +33,19 @@ ColumnLayout {
         if (tileSupported && tileDialog.visible && tileDialog.ids.some(id => !tileCandidates.some(window => window.id === id)))
             tileDialog.choose(tileDialog.ids.filter(id => tileCandidates.some(window => window.id === id)))
     }
-    property var actionWindow: null
+    property string selectedWindowId: ""
+    property bool selectionLost: false
+    property bool queryResetPending: false
+    property bool showFilterHelp: false
+    property string actionWindowId: ""
+    property string actionFingerprint: ""
+    readonly property var actionWindow: liveWindow(actionWindowId)
     readonly property var results: filterWindows(menu.windows ?? [], search.text, lookupApp)
+    readonly property int selectedIndex: resultIndex(selectedWindowId)
+    onResultsChanged: reconcileSelection()
+    onSelectedIndexChanged: Qt.callLater(syncGrid)
+    onMenuChanged: if (windowActions && windowActions.visible && currentActionFingerprint() !== actionFingerprint) windowActions.close()
+    onActionWindowChanged: if (windowActions && windowActions.visible && !actionWindow) windowActions.close()
     spacing: 9
 
     function tilePresets(count) {
@@ -92,29 +114,101 @@ ColumnLayout {
                 { kind: "half", id: "right", label: "" }]
     }
 
+    function liveWindow(id) {
+        return typeof id === "string" && id ? liveWindowIndex.get(id) ?? null : null
+    }
+    function resultIndex(id) {
+        return liveWindow(id) ? results.findIndex(window => window.id === id) : -1
+    }
+    function syncGrid() {
+        if (!windows) return
+        const at = selectedIndex
+        if (at >= windows.count) return
+        if (windows.currentIndex !== at) {
+            windows.currentIndex = at
+            if (at >= 0) windows.positionViewAtIndex(at, GridView.Contain)
+        }
+    }
+    function selectIndex(index) {
+        const row = index >= 0 && index < results.length ? results[index] : null
+        if (!row || !liveWindow(row.id)) return false
+        selectedWindowId = row.id
+        selectionLost = false
+        if (windows && index < windows.count) {
+            windows.currentIndex = index
+            windows.positionViewAtIndex(index, GridView.Contain)
+        }
+        Qt.callLater(syncGrid)
+        return true
+    }
+    function firstSelection(reverse = false) {
+        selectionLost = false
+        const start = reverse ? results.length - 1 : 0
+        for (let step = 0; step < results.length; step++)
+            if (selectIndex(start + (reverse ? -step : step))) return
+        selectedWindowId = ""
+        Qt.callLater(syncGrid)
+    }
+    function finishQuerySelection() {
+        if (!queryResetPending) return
+        queryResetPending = false
+        firstSelection()
+    }
+    function reconcileSelection() {
+        if (queryResetPending) finishQuerySelection()
+        else if (selectedWindowId && resultIndex(selectedWindowId) < 0) {
+            // Do not silently select the neighbor after a close or ambiguous
+            // update. The next deliberate navigation/search chooses again.
+            selectedWindowId = ""
+            selectionLost = true
+        } else if (!selectedWindowId && !selectionLost) firstSelection()
+        Qt.callLater(syncGrid)
+    }
+    function currentActionFingerprint() {
+        const window = liveWindow(actionWindowId)
+        return window ? JSON.stringify([window.id, window.output ?? "",
+            (menu.outputs ?? []).map(output => [output.id, output.name]),
+            (menu.desktops ?? []).map(desktop => [desktop.id, desktop.name])]) : ""
+    }
     function openWindowActions(window) {
-        if (api.busy || !window)
-            return
-        actionWindow = window
+        const at = window ? resultIndex(window.id) : -1
+        if (!api.available || api.busy || at < 0) return
+        selectIndex(at)
+        actionWindowId = window.id
+        actionFingerprint = currentActionFingerprint()
         windowActions.open()
     }
-
     function focusSearch() { search.forceActiveFocus() }
-
     function jump(event) {
         const index = event.key - Qt.Key_1
         if (event.modifiers !== Qt.AltModifier || index < 0 || index > 8 || index >= results.length) return false
         event.accepted = true
-        if (!event.isAutoRepeat) activate(index)
+        if (!event.isAutoRepeat) activateIndex(index)
         return true
     }
-
-    function activate(index) {
-        if (!api.busy && index >= 0 && index < results.length)
-            api.focusWindow(results[index].id, panel.outputName)
+    function activateWindow(id) {
+        if (api.available && !api.busy && resultIndex(id) >= 0) api.focusWindow(id, panel.outputName)
+    }
+    function activateIndex(index) {
+        if (selectIndex(index)) activateWindow(selectedWindowId)
+    }
+    function activateSelected() {
+        finishQuerySelection()
+        if (!selectedWindowId && !selectionLost) firstSelection()
+        activateWindow(selectedWindowId)
+    }
+    function navigate(key) {
+        const at = selectedIndex
+        if (key === Qt.Key_Home || key === Qt.Key_End) { firstSelection(key === Qt.Key_End); return }
+        if (key === Qt.Key_Up && at < windows.columnCount) { focusSearch(); return }
+        if (at < 0) { firstSelection(); return }
+        const delta = key === Qt.Key_Right ? 1 : key === Qt.Key_Left ? -1
+            : key === Qt.Key_Down ? windows.columnCount : -windows.columnCount
+        for (let next = at + delta; next >= 0 && next < results.length; next += delta)
+            if (selectIndex(next)) return
     }
 
-    Component.onCompleted: api.refreshWindows(panel.outputName)
+    Component.onCompleted: { firstSelection(); api.refreshWindows(panel.outputName) }
     Timer {
         interval: 1800
         repeat: true
@@ -260,7 +354,7 @@ ColumnLayout {
                         x: Look.gap; anchors.verticalCenter: parent.verticalCenter
                         width: 20; height: width; radius: Look.smallRadius
                         color: candidate.checked ? pane.panel.accent : Look.raised
-                        Text { anchors.centerIn: parent; text: candidate.checked ? String(candidate.rank + 1) : "＋"; color: candidate.checked ? Look.onAccent : Look.quiet; font.pixelSize: Look.captionSize }
+                        Text { objectName: "tileRank" + candidate.index; anchors.centerIn: parent; text: candidate.checked ? String(candidate.rank + 1) : "＋"; color: candidate.checked ? Look.foregroundFor(pane.panel.accent) : Look.quiet; font.pixelSize: Look.captionSize }
                     }
                     contentItem: Text {
                         leftPadding: 34; rightPadding: Look.gap
@@ -427,51 +521,103 @@ ColumnLayout {
         }
     }
 
-    PanelTextField {
-        id: search
-        objectName: "windowSearch"
+    RowLayout {
         Layout.fillWidth: true
-        Layout.preferredHeight: 35
-        leftPadding: 32
-        placeholderText: Language.text("Açık pencerelerde ara")
-        Accessible.name: placeholderText
-        Accessible.description: Qt.uiLanguage === "en"
-            ? 'Filters: app:kate desktop:"Work Space" output:DP-1'
-            : 'Filtreler: uygulama:kate masaüstü:"Çalışma Alanı" ekran:DP-1'
-        ToolTip.visible: hovered && !activeFocus
-        ToolTip.text: Accessible.description
-        placeholderTextColor: pane.panel.muted
-        color: pane.panel.ink
-        selectByMouse: true
-        enabled: pane.api.available
-        font { family: pane.panel.typeface; pixelSize: Look.bodySize }
-        onTextChanged: Qt.callLater(() => {
-            windows.currentIndex = windows.count > 0 ? 0 : -1
-        })
-        Keys.onPressed: event => { pane.jump(event) }
-        onAccepted: pane.activate(windows.currentIndex < 0 ? 0 : windows.currentIndex)
-        Keys.onDownPressed: event => {
-            if (windows.count > 0) {
-                if (windows.currentIndex < 0)
-                    windows.currentIndex = 0
-                windows.forceActiveFocus()
-            } else {
-                event.accepted = false
+        spacing: Look.unit
+        PanelTextField {
+            id: search
+            objectName: "windowSearch"
+            Layout.fillWidth: true
+            Layout.preferredHeight: 35
+            leftPadding: 32
+            placeholderText: Language.text("Açık pencerelerde ara")
+            Accessible.name: placeholderText
+            Accessible.description: Qt.uiLanguage === "en"
+                ? 'Filters: app:kate desktop:"Work Space" output:DP-1'
+                : 'Filtreler: uygulama:kate masaüstü:"Çalışma Alanı" ekran:DP-1'
+            ToolTip.visible: hovered && !activeFocus
+            ToolTip.text: Accessible.description
+            placeholderTextColor: pane.panel.muted
+            color: pane.panel.ink
+            selectByMouse: true
+            enabled: pane.api.available
+            font { family: pane.panel.typeface; pixelSize: Look.bodySize }
+            onTextChanged: {
+                pane.queryResetPending = true
+                pane.selectedWindowId = ""
+                pane.selectionLost = false
+                Qt.callLater(pane.finishQuerySelection)
+            }
+            Keys.onPressed: event => { pane.jump(event) }
+            onAccepted: pane.activateSelected()
+            Keys.onDownPressed: event => {
+                if (windows.count > 0) {
+                    pane.finishQuerySelection()
+                    if (pane.selectedIndex < 0) pane.firstSelection()
+                    windows.forceActiveFocus()
+                } else event.accepted = false
+            }
+            Keys.onEscapePressed: event => {
+                if (text) clear()
+                else event.accepted = false
+            }
+            SymbolIcon {
+                anchors.left: parent.left
+                anchors.leftMargin: 10
+                anchors.verticalCenter: parent.verticalCenter
+                width: 14; height: 14
+                name: "search"
             }
         }
-        Keys.onEscapePressed: event => {
-            if (text)
-                clear()
-            else
-                event.accepted = false
+        PanelButton {
+            objectName: "windowSearchClear"
+            visible: search.text !== ""
+            Layout.preferredWidth: Look.controlHeight
+            Layout.preferredHeight: 35
+            iconOnly: true; symbol: "close"; text: Language.text("Aramayı temizle")
+            enabled: pane.api.available
+            onClicked: { search.clear(); pane.focusSearch() }
         }
-        SymbolIcon {
-            anchors.left: parent.left
-            anchors.leftMargin: 10
-            anchors.verticalCenter: parent.verticalCenter
-            width: 14
-            height: 14
-            name: "search"
+        PanelButton {
+            objectName: "windowFilterHelpButton"
+            Layout.preferredWidth: Look.controlHeight
+            Layout.preferredHeight: 35
+            iconOnly: true; symbol: "sliders"; text: Language.text("Filtre örnekleri")
+            selected: pane.showFilterHelp
+            Accessible.checkable: true
+            Accessible.checked: selected
+            onClicked: pane.showFilterHelp = !pane.showFilterHelp
+        }
+    }
+    Text {
+        objectName: "windowFilterHint"
+        Layout.fillWidth: true
+        visible: pane.showFilterHelp
+        text: search.Accessible.description
+        textFormat: Text.PlainText
+        wrapMode: Text.WordWrap
+        color: Look.quiet
+        font { family: pane.panel.typeface; pixelSize: Look.captionSize }
+    }
+    RowLayout {
+        Layout.fillWidth: true
+        spacing: Look.unit
+        Text {
+            objectName: "windowResultCount"
+            Layout.fillWidth: true
+            Layout.minimumWidth: 0
+            text: pane.selectionLost ? Language.text("Seçim artık geçerli değil · yeniden seç")
+                : Language.text("%1 / %2 pencere").arg(pane.results.length).arg((pane.menu.windows ?? []).length)
+            textFormat: Text.PlainText
+            elide: Text.ElideRight
+            color: pane.selectionLost ? Look.ink : Look.quiet
+            font { family: pane.panel.typeface; pixelSize: Look.captionSize }
+        }
+        Text {
+            visible: pane.width >= 350
+            text: "↑↓←→ · Enter · Alt+1–9"
+            color: Look.quiet
+            font { family: pane.panel.typeface; pixelSize: Look.type(10) }
         }
     }
 
@@ -481,34 +627,36 @@ ColumnLayout {
         Layout.fillWidth: true
         Layout.fillHeight: true
         model: pane.results
-        cellWidth: width / Math.max(1, Math.floor(width / 165))
+        readonly property int columnCount: Math.max(1, Math.floor(width / 165))
+        cellWidth: width / columnCount
         cellHeight: 123
         clip: true
-        keyNavigationEnabled: true
+        keyNavigationEnabled: false
+        currentIndex: -1
+        onCountChanged: Qt.callLater(pane.syncGrid)
         boundsBehavior: Flickable.StopAtBounds
         ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
-        Keys.onReturnPressed: pane.activate(currentIndex)
-        Keys.onEnterPressed: pane.activate(currentIndex)
+        Keys.onReturnPressed: pane.activateSelected()
+        Keys.onEnterPressed: pane.activateSelected()
         Keys.onPressed: event => {
             if (pane.jump(event)) return
-            if (currentIndex < 0 || currentIndex >= pane.results.length)
+            if ([Qt.Key_Left, Qt.Key_Right, Qt.Key_Up, Qt.Key_Down, Qt.Key_Home, Qt.Key_End].includes(event.key)) {
+                pane.navigate(event.key)
+                event.accepted = true
                 return
+            }
+            const selected = pane.liveWindow(pane.selectedWindowId)
+            if (!selected || pane.selectedIndex < 0) return
             if (event.key === Qt.Key_Delete && !event.modifiers && typeof pane.api.closeWindow === "function") {
                 event.accepted = true
-                if (!event.isAutoRepeat && !pane.api.busy)
-                    pane.api.closeWindow(pane.results[currentIndex].id, pane.panel.outputName)
+                if (!event.isAutoRepeat && pane.api.available && !pane.api.busy)
+                    pane.api.closeWindow(selected.id, pane.panel.outputName)
                 return
             }
             if (event.key === Qt.Key_Menu || (event.key === Qt.Key_F10 && (event.modifiers & Qt.ShiftModifier))) {
-                pane.openWindowActions(pane.results[currentIndex])
+                pane.openWindowActions(selected)
                 event.accepted = true
             }
-        }
-        Keys.onUpPressed: event => {
-            if (currentIndex === 0)
-                search.forceActiveFocus()
-            else
-                event.accepted = false
         }
 
         Popup {
@@ -525,7 +673,11 @@ ColumnLayout {
                 actionList.currentIndex = actionList.count ? 0 : -1
                 actionList.forceActiveFocus()
             }
-            onClosed: if (pane.visible && pane.panel.mode === "windows") windows.forceActiveFocus()
+            onClosed: {
+                pane.actionWindowId = ""
+                pane.actionFingerprint = ""
+                if (pane.visible && pane.panel.mode === "windows") windows.forceActiveFocus()
+            }
             contentItem: ListView {
                 id: actionList
                 objectName: "windowActionList"
@@ -563,6 +715,11 @@ ColumnLayout {
                         }
                     }
                     onClicked: {
+                        if (!pane.api.available || pane.api.busy || !pane.actionWindow
+                            || pane.currentActionFingerprint() !== pane.actionFingerprint) {
+                            windowActions.close()
+                            return
+                        }
                         if (modelData.kind === "group")
                             pane.panel.transientWindowGroup = pane.groupToggle(pane.liveGroup, modelData.id)
                         else
@@ -581,30 +738,35 @@ ColumnLayout {
             width: GridView.view.cellWidth - 5
             height: 118
             text: modelData.title || appEntry.name || modelData.app
-            enabled: pane.api.available && !pane.api.busy
+            enabled: pane.api.available && !pane.api.busy && !!pane.liveWindow(modelData.id)
             hoverEnabled: true
-            highlighted: GridView.isCurrentItem
+            highlighted: row.modelData.id === pane.selectedWindowId
             Accessible.name: text
             Accessible.description: [modelData.desktop, modelData.output,
                                      pane.caption("Shift+F10 for window actions", "Pencere işlemleri için Shift+F10"),
-                                     modelData.minimized ? Language.text("Küçültülmüş") : ""].filter(Boolean).join(" · ")
-            onClicked: pane.api.focusWindow(modelData.id, pane.panel.outputName)
+                                     modelData.minimized ? Language.text("Küçültülmüş") : "",
+                                     previewFrame.hasPreview ? "" : Language.text("Önizleme yok")].filter(Boolean).join(" · ")
+            onClicked: {
+                const at = pane.resultIndex(modelData.id)
+                if (at >= 0) pane.activateIndex(at)
+            }
             MouseArea {
                 anchors.fill: parent
                 acceptedButtons: Qt.RightButton
                 cursorShape: Qt.PointingHandCursor
                 onClicked: pane.openWindowActions(row.modelData)
             }
-            background: PanelCard { radius: Look.corner(10); hovered: row.hovered; lit: row.highlighted; pressed: row.down }
+            background: PanelCard { radius: Look.corner(10); hovered: row.hovered; lit: row.highlighted; pressed: row.down; focused: row.highlighted && windows.activeFocus }
             contentItem: ColumnLayout {
                 spacing: Look.gap
                 Rectangle {
+                    id: previewFrame
                     Layout.fillWidth: true
                     Layout.preferredHeight: 60
                     radius: 6
                     color: "#18eeeae5"
                     Rectangle {
-                        visible: row.index < 9
+                        visible: row.index < 9 && row.enabled
                         anchors { top: parent.top; right: parent.right; margins: 3 }
                         z: 1
                         color: Look.ground
@@ -632,19 +794,30 @@ ColumnLayout {
                             ? "image://window-previews/" + row.modelData.id : ""
                     }
                     Image {
-                        anchors.centerIn: parent
-                        visible: !parent.hasPreview
-                        width: 16
-                        height: 16
-                        sourceSize: Qt.size(40, 40)
-                        source: row.appEntry.icon ? "image://desktop-icons/app/" + row.appEntry.icon : ""
+                        id: fallbackIcon
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        anchors.top: parent.top; anchors.topMargin: 8
+                        visible: !previewFrame.hasPreview && status === Image.Ready
+                        width: 24; height: 24
+                        sourceSize: Qt.size(48, 48)
+                        source: !previewFrame.hasPreview && row.appEntry.icon ? "image://desktop-icons/app/" + row.appEntry.icon : ""
                     }
                     SymbolIcon {
-                        anchors.centerIn: parent
-                        visible: !parent.hasPreview && !row.appEntry.icon
-                        width: 15
-                        height: 15
-                        name: "windows"
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        anchors.top: parent.top; anchors.topMargin: 10
+                        visible: !previewFrame.hasPreview && fallbackIcon.status !== Image.Ready
+                        width: 20; height: 20
+                        name: "windows"; ink: Look.quiet
+                    }
+                    Text {
+                        objectName: "windowPreviewUnavailable-" + row.modelData.id
+                        visible: !previewFrame.hasPreview
+                        anchors { left: parent.left; right: parent.right; bottom: parent.bottom; margins: 4 }
+                        text: Language.text(thumbnail.status === Image.Loading ? "Önizleme yükleniyor…" : "Önizleme yok")
+                        horizontalAlignment: Text.AlignHCenter
+                        color: Look.soft
+                        elide: Text.ElideRight
+                        font { family: pane.panel.typeface; pixelSize: Look.type(10) }
                     }
                 }
                 ColumnLayout {
@@ -675,7 +848,7 @@ ColumnLayout {
         Text {
             anchors.centerIn: parent
             visible: windows.count === 0 && pane.api.windowStatus === ""
-            text: !pane.api.available ? Language.text("KDE oturumu gerekli.")
+            text: !pane.api.available ? Language.text("Pencere listesi kullanılamıyor.")
                 : pane.menu.windows === undefined ? Language.text("Açık pencereler okunuyor…")
                 : search.text.trim() ? Language.text("Eşleşen pencere yok.") : Language.text("Açık pencere yok.")
             color: pane.panel.muted

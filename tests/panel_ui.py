@@ -1358,6 +1358,76 @@ class PanelTest(unittest.TestCase):
         QTest.keyClick(self.window, Qt.Key_2, Qt.AltModifier)
         self.assertEqual(self.layouts.navigation[-1], ("window", "terminal"))
 
+    def test_window_chooser_keeps_exact_selection_across_refresh_and_closes_stale_actions(self):
+        a = {"id": "fixture-a", "app": "kate", "title": "Fixture Alpha", "output": "DP-1"}
+        b = {"id": "fixture-b", "app": "konsole", "title": "Fixture Beta", "output": "DP-2"}
+        self.layouts.extra_windows = [a, b]
+        self.layouts.windowMenuChanged.emit()
+        self.window.setProperty("mode", "windows")
+        QTest.qWait(350)
+        search = self.find_item("windowSearch")
+        search.setProperty("text", "title:Fixture")
+        QTest.qWait(80)
+        self.assertIn("2", self.find_item("windowResultCount").property("text"))
+        QTest.keyClick(self.window, Qt.Key_Down)
+        QTest.keyClick(self.window, Qt.Key_Right)
+        grid = self.find_item("windowSearchResults")
+        self.assertEqual(grid.property("currentIndex"), 1)
+        self.layouts.extra_windows = [b, a]
+        self.layouts.windowMenuChanged.emit()
+        QTest.qWait(120)
+        self.assertEqual(grid.property("currentIndex"), 0, "selection must follow ID, not array index")
+        QTest.keyClick(self.window, Qt.Key_Return)
+        self.assertEqual(self.layouts.navigation, [("window", "fixture-b")])
+        self.window.setProperty("mode", "windows")
+        QTest.qWait(350)
+        self.find_item("windowSearch").setProperty("text", "title:Fixture")
+        QTest.qWait(80)
+        QTest.keyClick(self.window, Qt.Key_Down)
+        QTest.keyClick(self.window, Qt.Key_F10, Qt.ShiftModifier)
+        QTest.qWait(200)
+        actions = self.find_item("windowActionList")
+        self.assertTrue(actions.isVisible())
+        self.layouts.extra_windows = [a]
+        self.layouts.windowMenuChanged.emit()
+        QTest.qWait(200)
+        self.assertFalse(actions.isVisible())
+        grid = self.find_item("windowSearchResults")
+        self.assertEqual(grid.property("currentIndex"), -1)
+        self.assertIn("yeniden seç", self.find_item("windowResultCount").property("text"))
+        QTest.keyClick(self.window, Qt.Key_Return)
+        QTest.keyClick(self.window, Qt.Key_Delete)
+        self.assertEqual(self.layouts.navigation, [("window", "fixture-b")], "no neighboring window action after removal")
+        QTest.keyClick(self.window, Qt.Key_Down)
+        self.assertEqual(grid.property("currentIndex"), 0)
+        self.assertTrue(self.find_item("windowPreviewUnavailable-fixture-a").isVisible())
+        self.capture("window-chooser-fallback")
+        QTest.keyClick(self.window, Qt.Key_F10, Qt.ShiftModifier)
+        QTest.qWait(150)
+        actions = self.find_item("windowActionList")
+        self.assertTrue(actions.isVisible())
+        self.layouts.tile_outputs = [{"id": "DP-3", "name": "New output"}]
+        self.layouts.windowMenuChanged.emit()
+        QTest.qWait(150)
+        self.assertFalse(actions.isVisible(), "changed action destinations require reopening the menu")
+        self.assertEqual(grid.property("currentIndex"), 0)
+        self.click("windowFilterHelpButton")
+        self.assertIn("uygulama:kate", self.find_item("windowFilterHint").property("text"))
+        self.click("windowFilterHelpButton")
+        self.click("windowSearchClear")
+        self.assertEqual(self.find_item("windowSearch").property("text"), "")
+        self.assertEqual(grid.property("count"), 3)
+        QTest.qWait(80)
+        self.assertTrue(self.find_item("windowSearch").hasActiveFocus())
+        self.find_item("windowSearch").setProperty("text", "title:Fixture")
+        QTest.qWait(80)
+        self.layouts.extra_windows = [a, dict(a, title="Fixture duplicate")]
+        self.layouts.windowMenuChanged.emit()
+        QTest.qWait(100)
+        QTest.keyClick(self.window, Qt.Key_1, Qt.AltModifier)
+        QTest.keyClick(self.window, Qt.Key_Return)
+        self.assertEqual(self.layouts.navigation, [("window", "fixture-b")], "ambiguous IDs are never acted on")
+
     def test_window_search_activates_the_matching_window_by_keyboard(self):
         self.click("windowsButton")
         self.assertEqual(self.window.property("mode"), "windows")
@@ -1523,6 +1593,25 @@ class PanelTest(unittest.TestCase):
         self.click("tileUndoButton")
         self.assertEqual(self.layouts.tile_actions[-1],("undo",))
         self.assertEqual(self.layouts.navigation,[],"tiling cannot focus or move through navigation APIs")
+
+    def test_tile_rank_ink_follows_selected_theme_fill(self):
+        self.layouts.tile_outputs = [{"id":"DP-1","name":"DP-1","current":True}]
+        self.layouts.extra_windows = [
+            {"id":"tile-a","app":"a","title":"Editor","output":"DP-1","isCurrent":True,"tileable":True},
+            {"id":"tile-b","app":"b","title":"Terminal","output":"DP-1","isCurrent":True,"tileable":True},
+        ]
+        self.layouts.windowMenuChanged.emit()
+        for theme, ink in (("inci", "#ffffff"), ("gece", "#141416")):
+            self.wear_design(theme)
+            self.window.setProperty("mode", "windows")
+            QTest.qWait(350)
+            self.click("tileOpen")
+            self.click("tileWindow0")
+            self.assertEqual(self.find_item("tileRank0").property("color"), QColor(ink))
+            QTest.keyClick(self.window, Qt.Key_Escape)
+            QTest.qWait(150)
+        self.assertEqual(self.layouts.tile_actions, [])
+        self.assertEqual(self.layouts.navigation, [])
 
     def test_native_tile_presets_are_examples_without_window_mutation(self):
         self.layouts.native_tile_example = True
