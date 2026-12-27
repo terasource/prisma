@@ -35,6 +35,7 @@
 #include "emoji_book.h"
 #include "system_updates.h"
 #include "release_updates.h"
+#include "remote_theme_catalog.h"
 #include "live_wallpaper.h"
 #include "shot_editor.h"
 #include "snap_zones.h"
@@ -1395,6 +1396,7 @@ int main(int argc, char *argv[])
     EmojiBook emoji({QStandardPaths::locate(QStandardPaths::GenericDataLocation, QStringLiteral("plasma/emoji/tr.dict")),
                      QStandardPaths::locate(QStandardPaths::GenericDataLocation, QStringLiteral("plasma/emoji/en.dict"))});
     SystemUpdates updates(desktopSession && !liveProbe);
+    RemoteThemeCatalog remoteThemeCatalog(RemoteThemeCatalog::buildConfig(desktopSession && !liveProbe && !safeMode));
     ReleaseUpdates releaseUpdates(ReleaseUpdates::buildConfig(desktopSession && !liveProbe));
     LiveWallpaper live(desktopSession && !liveProbe && !safeMode);
     NotchOverview overview;
@@ -1548,6 +1550,7 @@ int main(int argc, char *argv[])
     engine.rootContext()->setContextProperty("prizmaEmoji", &emoji);
     engine.rootContext()->setContextProperty("prizmaUpdates", &updates);
     engine.rootContext()->setContextProperty("prizmaReleaseUpdates", &releaseUpdates);
+    engine.rootContext()->setContextProperty("prizmaRemoteThemeCatalog", &remoteThemeCatalog);
     engine.rootContext()->setContextProperty("prizmaLive", desktopSession && !liveProbe && !safeMode ? &live : nullptr);
     engine.rootContext()->setContextProperty("prizmaShots", nullptr);
     engine.rootContext()->setContextProperty("prizmaSnap", nullptr);

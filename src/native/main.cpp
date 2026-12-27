@@ -20,6 +20,7 @@
 #include "linux_host_policy.h"
 #include "panel_performance_scenario.h"
 #include "release_updates.h"
+#include "remote_theme_catalog.h"
 
 #include <QtConcurrentRun>
 #include <QDir>
@@ -277,6 +278,7 @@ int main(int argc, char **argv)
         }
         qInfo() << "Hardware probe: displays" << ids.size() << "metrics" << metrics.keys();
     }
+    RemoteThemeCatalog remoteThemeCatalog(RemoteThemeCatalog::buildConfig(!check && !safeMode && !trying));
     ReleaseUpdates releaseUpdates(ReleaseUpdates::buildConfig(!check));
     NativeDesktop desktop(island, check);
     NativeSession session(check);
@@ -335,6 +337,7 @@ int main(int argc, char **argv)
     auto *ctx = engine.rootContext();
     ctx->setContextProperty("prizmaSafeMode", safeMode);
     ctx->setContextProperty("prizmaReleaseUpdates", &releaseUpdates);
+    ctx->setContextProperty("prizmaRemoteThemeCatalog", &remoteThemeCatalog);
     ctx->setContextProperty("desktop", &desktop);
     ctx->setContextProperty("prizmaNative", &hub);
     ctx->setContextProperty("prizmaDesktopFeed", &hub);

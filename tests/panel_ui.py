@@ -2713,6 +2713,73 @@ class PanelTest(unittest.TestCase):
         QTest.qWait(100)
         self.assertTrue(self.find_item("communityThemeManual").property("activeFocus"))
 
+    def test_remote_theme_catalog_is_explicit_preview_only_with_local_fallback(self):
+        class Catalog(QObject):
+            changed = Signal()
+            status = "idle"
+            checks = 0
+            state = Property(str, lambda self: self.status, notify=changed)
+            sourceHost = Property(str, lambda self: "catalog.example.invalid", constant=True)
+            errorKind = Property(str, lambda self: "metadata" if self.status == "error" else "", notify=changed)
+            entries = Property("QVariantList", lambda self: [{"id":"community.remote", "name":"Remote example"}] if self.status == "ready" else [], notify=changed)
+            @Slot()
+            def check(self):
+                self.checks += 1
+                self.status = "checking"
+                self.changed.emit()
+            @Slot()
+            def clear(self):
+                self.status = "idle"
+                self.changed.emit()
+        class Privacy(QObject):
+            changed = Signal()
+            private = False
+            clipboardPrivate = Property(bool, lambda self: self.private, notify=changed)
+            presentationMode = Property(bool, lambda self: False, constant=True)
+        catalog, privacy = Catalog(), Privacy()
+        self.engine.rootContext().setContextProperty("prizmaRemoteThemeCatalog", catalog)
+        self.engine.rootContext().setContextProperty("notchTools", privacy)
+        self.window.setProperty("themePackStore", "[]")
+        self.window.setProperty("settingsSection", 0)
+        self.window.setProperty("mode", "appearance")
+        QTest.qWait(350)
+        before = self.window.property("custom")
+        self.click("themeCatalogToggle")
+        self.assertEqual(catalog.checks, 0)
+        self.assertTrue(self.find_item("remoteThemeIndexCheck").isEnabled())
+        self.click("remoteThemeIndexCheck")
+        self.assertEqual(catalog.checks, 1)
+        self.assertFalse(self.find_item("remoteThemeIndexCheck").isEnabled())
+        catalog.status = "ready"
+        catalog.changed.emit()
+        QTest.qWait(150)
+        self.assertIn("Remote example", self.find_item("remoteThemeIndexPreview").property("text"))
+        self.assertTrue(self.find_item("themeCatalog-community.boreal").isVisible())
+        self.assertFalse(self.find_item("communityThemeInstall").isEnabled())
+        self.assertEqual(json.loads(self.window.property("themePackStore")), [])
+        self.assertEqual(self.window.property("custom"), before)
+        self.capture("remote-theme-index")
+        catalog.status = "error"
+        catalog.changed.emit()
+        QTest.qWait(100)
+        self.assertFalse(self.find_item("remoteThemeIndexPreview").isVisible())
+        self.assertTrue(self.find_item("themeCatalog-community.boreal").isVisible())
+        self.click("remoteThemeIndexCheck")
+        privacy.private = True
+        privacy.changed.emit()
+        QTest.qWait(100)
+        self.assertEqual(catalog.status, "idle")
+        self.assertFalse(self.find_item("remoteThemeIndexCheck").isVisible())
+        self.assertEqual(catalog.checks, 2)
+        privacy.private = False
+        privacy.changed.emit()
+        QTest.qWait(60)
+        self.click("themeCatalogToggle")
+        self.click("remoteThemeIndexCheck")
+        self.click("themeCatalogToggle")
+        self.assertEqual(catalog.status, "idle")
+        self.assertEqual(catalog.checks, 3)
+
     def test_local_theme_catalog_previews_before_install_and_never_applies_automatically(self):
         class Privacy(QObject):
             changed = Signal()

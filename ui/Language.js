@@ -1,6 +1,20 @@
 .pragma library
 
 const english = {
+    "Uzak katalog · yalnızca liste": "Remote catalog · index only",
+    "Listeyi kontrol et": "Check index",
+    "Uzak kaynak henüz yapılandırılmamış.": "Remote source not configured yet.",
+    "%1 tema listelendi · içerik doğrulanmadı.": "%1 themes listed · content not verified.",
+    "Katalog bilgisi alınıyor…": "Checking catalog index…",
+    "Katalog isteği zaman aşımına uğradı.": "Catalog request timed out.",
+    "Katalog yönlendirmesi reddedildi.": "Catalog redirect refused.",
+    "Geçersiz veya çok büyük katalog bilgisi.": "Invalid or oversized catalog metadata.",
+    "Güvenli katalog bağlantısı kurulamadı.": "Secure catalog connection failed.",
+    "Sunucu geçerli katalog yanıtı vermedi.": "Server returned an invalid catalog response.",
+    "Katalog kaynağına ulaşılamadı.": "Catalog source unavailable.",
+    "Yalnızca isteğinle · %1": "Only on request · %1",
+    "+%1 diğer tema": "+%1 more themes",
+    "İndirme veya kurulum yok; yerel örnekler kullanılabilir.": "No download or installation; local examples remain available.",
     "Ekrana özel grup sırası": "Display-specific group order",
     "Yalnız seçilen ekran · dar ekranda eski düzen": "Selected display only · narrow displays use legacy layout",
     "Genel grup sırasına dön": "Return to global group order",

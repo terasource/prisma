@@ -19,6 +19,7 @@ qt_add_executable(prizma-preview WIN32 MACOSX_BUNDLE
     src/usage_limits.cpp src/limit_feed_transport.cpp src/limit_feed_transport.h src/theme_pack_files.h src/token_usage.cpp src/token_counts.cpp src/prompt_activity.cpp
     src/gemini_sessions.cpp src/cover_art.cpp src/exchange_rates.cpp)
 prizma_release_sources(prizma-preview)
+prizma_catalog_sources(prizma-preview)
 prizma_file_suggestions_sources(prizma-preview)
 prizma_organizer_folder_sources(prizma-preview)
 prizma_stash_pdf(prizma-preview)
@@ -68,6 +69,7 @@ install(TARGETS prizma-preview BUNDLE DESTINATION . RUNTIME DESTINATION ${CMAKE_
 include(CTest)
 if(BUILD_TESTING)
     prizma_release_tests()
+    prizma_catalog_tests()
     prizma_file_suggestions_tests()
     prizma_organizer_folder_tests()
     prizma_notes_tests()

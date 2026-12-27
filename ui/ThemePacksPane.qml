@@ -21,6 +21,12 @@ PanelCard {
     readonly property var preview: !catalogBlocked && candidateCode.length <= ThemePacks.maxCode ? ThemePacks.parse(candidateCode) : null
     readonly property bool catalogBlocked: panel.safeMode || panel.presentationMode || panel.tools?.clipboardPrivate === true
     property bool catalogOpen: false
+    readonly property var remoteIndex: typeof prizmaRemoteThemeCatalog === "undefined" ? null : prizmaRemoteThemeCatalog
+    readonly property string remoteState: remoteIndex?.state ?? "disabled"
+    readonly property var remoteEntries: catalogOpen && !catalogBlocked && remoteState === "ready" ? Array.from(remoteIndex?.entries ?? []) : []
+    onCatalogOpenChanged: if (!catalogOpen) remoteIndex?.clear()
+    onVisibleChanged: if (!visible && catalogOpen) catalogOpen = false
+    Component.onDestruction: if (catalogOpen) remoteIndex?.clear()
     readonly property var catalog: catalogOpen && !catalogBlocked ? ThemeCatalog.checked(ThemeCatalog.manifest, ThemePacks.valid) : []
     onCatalogBlockedChanged: if (catalogBlocked) { catalogOpen = false; clearCatalogSelection() }
     function clearCatalogSelection() {
@@ -144,6 +150,64 @@ PanelCard {
                         }
                     }
                 }
+            }
+        }
+        ColumnLayout {
+            Layout.fillWidth: true
+            visible: packs.catalogOpen && !packs.catalogBlocked
+            spacing: 4
+            RowLayout {
+                Layout.fillWidth: true
+                Text {
+                    Layout.fillWidth: true
+                    text: Language.text("Uzak katalog · yalnızca liste")
+                    color: Look.ink; elide: Text.ElideRight
+                    font { family: Look.family; pixelSize: Look.bodySize; weight: Font.DemiBold }
+                }
+                PanelButton {
+                    objectName: "remoteThemeIndexCheck"
+                    visible: packs.remoteState !== "disabled" && packs.catalogOpen && !packs.catalogBlocked
+                    enabled: visible && packs.remoteState !== "checking"
+                    text: packs.remoteState === "checking" ? Language.text("Bakılıyor…") : Language.text("Listeyi kontrol et")
+                    Layout.preferredHeight: Look.controlHeight
+                    onClicked: if (packs.catalogOpen && !packs.catalogBlocked && packs.remoteState !== "checking") packs.remoteIndex?.check()
+                }
+            }
+            Text {
+                objectName: "remoteThemeIndexStatus"
+                Layout.fillWidth: true
+                text: packs.remoteState === "disabled" ? Language.text("Uzak kaynak henüz yapılandırılmamış.")
+                    : packs.remoteState === "ready" ? Language.text("%1 tema listelendi · içerik doğrulanmadı.").arg(packs.remoteEntries.length)
+                    : packs.remoteState === "checking" ? Language.text("Katalog bilgisi alınıyor…")
+                    : packs.remoteState === "error" ? (({
+                        timeout: Language.text("Katalog isteği zaman aşımına uğradı."),
+                        redirect: Language.text("Katalog yönlendirmesi reddedildi."),
+                        metadata: Language.text("Geçersiz veya çok büyük katalog bilgisi."),
+                        tls: Language.text("Güvenli katalog bağlantısı kurulamadı."),
+                        http: Language.text("Sunucu geçerli katalog yanıtı vermedi.")
+                    })[packs.remoteIndex?.errorKind] ?? Language.text("Katalog kaynağına ulaşılamadı."))
+                    : Language.text("Yalnızca isteğinle · %1").arg(packs.remoteIndex?.sourceHost ?? "")
+                textFormat: Text.PlainText; wrapMode: Text.Wrap
+                color: Look.quiet
+                font { family: Look.family; pixelSize: Look.captionSize }
+            }
+            Text {
+                objectName: "remoteThemeIndexPreview"
+                Layout.fillWidth: true
+                visible: packs.remoteState === "ready" && packs.remoteEntries.length > 0
+                text: packs.remoteEntries.slice(0, 6).map(row => row.name + " · " + row.id).join("\n")
+                    + (packs.remoteEntries.length > 6 ? "\n" + Language.text("+%1 diğer tema").arg(packs.remoteEntries.length - 6) : "")
+                textFormat: Text.PlainText; wrapMode: Text.Wrap
+                color: Look.ink
+                font { family: Look.family; pixelSize: Look.captionSize }
+            }
+            Text {
+                visible: packs.remoteState !== "disabled"
+                Layout.fillWidth: true
+                text: Language.text("İndirme veya kurulum yok; yerel örnekler kullanılabilir.")
+                textFormat: Text.PlainText; wrapMode: Text.WordWrap
+                color: Look.quiet
+                font { family: Look.family; pixelSize: Look.captionSize }
             }
         }
         RowLayout {

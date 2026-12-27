@@ -29,7 +29,7 @@ Start from [Boreal](../examples/themes/boreal.prizmatheme), [Copper Dusk](../exa
 | `settings` | only `pace` (25–250) and `dockOpacity` (60–100) |
 | `glass` | complete bounded appearance values; blur/transparency are kept restrained |
 
-The static catalog manifest (`prizma-theme-catalog`, version 1) is bundled with the application, bounded to six entries, checked by the existing theme validator and compared exactly against the repository's local example files by `tests/theme_catalog.test.js`. It has no download URLs, code, catalog service or remote refresh. Catalog browsing and candidate comparison are unavailable during safe/private/presentation modes.
+The static catalog manifest (`prizma-theme-catalog`, version 1) is bundled with the application, bounded to six entries, checked by the existing theme validator and compared exactly against the repository's local example files by `tests/theme_catalog.test.js`. It has no download URLs, code, or remote refresh, and remains available independently of the remote metadata pilot below. Catalog browsing and candidate comparison are unavailable during safe/private/presentation modes.
 
 All fields in the sample are required. Unknown fields are rejected, as are invalid colors, namespaces, unsafe or unreadable palettes. Names are bounded, the file is capped at 8 KiB, and at most 12 packs can be installed. Invalid persisted entries do not break startup. Safe mode ignores every community pack. There is no automatic download or update of third-party packs.
 
@@ -88,3 +88,50 @@ for the proposed example and evidence.
 Topluluk paketinden farklı olan eski kişisel görünüm kayıtları okunurken en fazla 128 KiB JSON ve son 12 benzersiz ad değerlendirilir. Bilinen ve aralık içindeki cam/tema ayarları korunur; eski kısmi kayıtlar geçerlidir. Eksik topluluk temasına başvuran görünüm, paket geri gelene kadar görünmez fakat okuma ham kayıtları değiştirmez. Sadece kullanıcının yeni kayıt/kaldırma eylemi normalleştirilmiş listeyi kaydeder. Renk, animasyon hızı, cam ve yerel ikon paketi kimliği dışında veri uygulanmaz.
 
 Geçerli import kodu bulunduğunda galeri ile aynı statik `ThemePreview` yapısı iki sütunda görüntülenir: aktif temel tema ve yeni paket. Halka/çubuk, sekme, kart yapısı, cut ve cam karşılaştırılır; kişisel ayarların birebir görselini iddia etmez. Önizleme dosyayı kurmaz veya aktif görünümü değiştirmez. Geçersiz/boş kodda örnekler yüklenmez.
+
+## Optional remote index pilot (metadata only)
+
+An official catalog host and publishing/review process have **not** been chosen.
+The `PRIZMA_THEME_CATALOG_INDEX` build-time CMake variable defaults to empty;
+source and unconfigured package builds therefore display “Remote source not
+configured yet.” No endpoint, telemetry, automatic refresh, user accounts,
+or asset downloads are supplied. The bundled gallery is always the fallback.
+
+A future maintainer-approved configuration can point at one HTTPS index
+(no credentials, explicit port, query, fragment or redirect). Opening the
+gallery does not contact it; pressing **Check index** makes a single anonymous
+GET, with cookies, authentication reuse and caching disabled. The 8-second
+absolute deadline, 64 KiB response cap, and 64-entry bound cannot be changed
+by the server. Closing the gallery, leaving the appearance pane or entering
+private/presentation/safe mode clears the ephemeral preview and cancels its
+pending request. Failures clear the preview without affecting local examples.
+
+Version 1 index example (synthetic metadata, not a deployed service):
+
+```json
+{
+  "format": "prizma-theme-index",
+  "version": 1,
+  "entries": [{
+    "id": "community.boreal",
+    "name": "Boreal",
+    "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "manifest": "themes/boreal.prizmatheme"
+  }]
+}
+```
+
+Unknown fields, wrong versions, duplicate IDs or paths, invalid IDs/names,
+non-lowercase-hex SHA-256 values and unsafe manifest paths reject the whole
+index. IDs and names follow the local pack namespace and length constraints.
+Manifest paths must be relative to the configured index directory and use
+simple ASCII segments and the .prizmatheme extension; absolute paths, parent
+traversal, escapes, fragments, queries and cross-origin URLs are rejected.
+The digest is only validated for syntax. The preview exposes six inert names
+and IDs plus a total count; it does not fetch/link the manifests, verify
+their bytes or offer installation. Hash-verified retrieval, content review,
+publication, rollback, and a real endpoint remain deferred. The existing local
+preview/install/remove workflow is unchanged.
+
+The CTest `remote-theme-catalog` exercises the actual client via an injected
+synthetic Qt transport. No real external URL is used in tests.
