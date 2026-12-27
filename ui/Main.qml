@@ -429,12 +429,15 @@ Window {
         // failing customization. The saved value and connector store stay intact.
         const visual = DockOutputProfiles.effective(dockOutputProfileState, target,
             { size: safeMode ? 80 : dockSize, gap: Look.get("dockGap"), groupOrder: Look.get("dockGroupOrder"), alignment: Look.get("dockPlace"), edge: Look.get("dockTop") ? "top" : "bottom" })
-        return Object.assign({ target }, visual)
+        const canHide = DockOutputProfiles.canHide(dockOutputProfileState, target, dockOutputTargets, dockOnAllOutputs)
+        return Object.assign({ target, canHide, outputHidden: canHide && visual.localVisibility }, visual)
     }
     function setDockOutputPreference(target, field, value) {
-        const placement = field === "alignment" || field === "edge"
+        const placement = field === "alignment" || field === "edge" || field === "visibility"
         if (safeMode || (field === "groupOrder" || placement) && presentationMode
             || placement && tools?.clipboardPrivate === true || !dockOutputTargets.some(row => DockOutputProfiles.sameTarget(row, target))) return false
+        if (field === "visibility" && value !== null
+            && !DockOutputProfiles.canHide(dockOutputProfileState, target, dockOutputTargets, dockOnAllOutputs)) return false
         const changed = DockOutputProfiles.setPreference(dockOutputProfileState, target, field, value)
         const encoded = DockOutputProfiles.encode(changed)
         if (encoded === null) return false

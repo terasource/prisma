@@ -3,7 +3,7 @@
 Settings → Dock → Per-output appearance lets the user explicitly choose one
 currently connected output and set its visual scale (60–130%), icon spacing
 (0–16 px), horizontal alignment (left/centre/right), dock edge (top/bottom),
-and independent four-group order (apps/readings/tray/clock). Each value independently inherits
+hide-only visibility, and independent four-group order (apps/readings/tray/clock). Each value independently inherits
 the global dock setting until explicitly overridden. The small undo button
 restores inheritance for that value; Reset clears only the output overrides.
 Alignment and edge overrides apply only to the selected connector's dock
@@ -11,6 +11,20 @@ window; global alignment in Measurements and the global top-edge switch remain
 the defaults. Changing an effective edge closes only that dock's old popup
 windows so the next opening is anchored correctly. Existing fullscreen rules,
 global pins, window management and OS work areas are not modified.
+
+The visibility override suppresses only an existing Prizma dock; it is never
+used to create a dock on an output that the global policy does not select.
+It applies only while **Separate dock on every display** is enabled and at
+least one other uniquely identified connector has a visible-by-default dock.
+Attempting to hide the last eligible dock is rejected; if that other output
+is unplugged, identifiers become ambiguous, global single-dock mode is
+selected, or an all-hidden store is loaded, the relevant hide preferences
+are suspended, not erased. This does not override the separate temporary
+fullscreen policy. The visible notch/settings stay available; choose the
+hidden connector and use **Return to global default** to restore it without
+altering its other preferences. Safe mode ignores local hides, and private
+or presentation mode rejects hide/reset edits. Neither the OS taskbar nor
+any window or monitor configuration is changed.
 
 The resize grip acts on an output's local scale only if that scale was
 explicitly overridden; otherwise it keeps the existing global behavior. A
@@ -31,9 +45,10 @@ At most 16 versioned records are stored in the machine-local
 theme/profile exports. No serial number is queried or stored. Existing version-1 size/gap records remain valid without rewriting; the new
 optional groupOrder field accepts only a complete four-group permutation, and
 the optional alignment field accepts only left, centre or right, and the
-optional edge field only top or bottom. Resetting one field preserves every
-other override and resumes the current global setting. Alignment and edge
-changes and full local reset are blocked in private and
+optional edge field only top or bottom, and visibility only the literal hide
+value (no local force-show policy). Resetting one field preserves every
+other override and resumes the current global setting. Alignment, edge and
+visibility changes and full local reset are blocked in private and
 presentation modes as well as safe mode. An older application binary may not
 understand the optional fields. Malformed data
 fails closed to global defaults and is not silently rewritten; the explicit
@@ -53,7 +68,10 @@ global inheritance, separate local group positions and actual per-screen
 horizontal dock x and vertical y positions, top/bottom coverage and hover
 reveal, correct popup anchor coordinates, narrow fit fallback,
 ambiguity/disconnection, private and safe-mode rejection, and independent field
-reset. It drives the actual settings/keyboard and resize grip. The existing
+reset. The fixture also maps/unmaps the two actual Qt windows via their
+outputHidden/fullscreenHidden change notifications, using a small offscreen
+host in place of the native DockManager, and checks last-dock protection and
+independent hide/restore. It drives the actual settings/keyboard and resize grip. The existing
 LayerShellQt manager updates the edge anchor on a per-dock atTopChanged signal.
 Qt's virtual-desktop height hint is bounded by the dock screen's own height to
 avoid placing a shorter screen's dock below that screen. Physical monitor/layer-shell behavior is not
@@ -73,7 +91,9 @@ PRIZMA_SMOKE_REQUIRE_DEPS=1 python3 tests/kwin_dock_output_profile_smoke.py /pat
 ```
 
 This also runs with `PRIZMA_VERIFY_KWIN=1 scripts/verify-local.sh`. Physical
-monitor/hotplug acceptance is separate.
+monitor/hotplug acceptance is separate. The native layer-shell hide-only
+override still needs a run against a binary rebuilt with that field; the
+existing smoke verifies edge/alignment and temporary fullscreen behavior.
 
 The normal Linux verification also runs this targeted fixture in a separate isolated offscreen process. Requiring the named screens prevents a false green from an unsupported or misconfigured Qt offscreen backend.
 

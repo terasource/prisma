@@ -19,7 +19,7 @@ ColumnLayout {
     readonly property bool editable: !panel.safeMode && !!panel.dockOutputProfileState && !!selected
     readonly property bool privateMode: panel.presentationMode || panel.tools?.clipboardPrivate === true
     readonly property var visual: selected ? panel.dockVisualForOutput(selected.name)
-        : ({ size: panel.dockSize, gap: Look.get("dockGap"), localSize: false, localGap: false, groupOrder: Look.get("dockGroupOrder"), localGroupOrder: false, alignment: Look.get("dockPlace"), localAlignment: false, edge: Look.get("dockTop") ? "top" : "bottom", localEdge: false })
+        : ({ size: panel.dockSize, gap: Look.get("dockGap"), localSize: false, localGap: false, groupOrder: Look.get("dockGroupOrder"), localGroupOrder: false, alignment: Look.get("dockPlace"), localAlignment: false, edge: Look.get("dockTop") ? "top" : "bottom", localEdge: false, canHide: false, outputHidden: false, localVisibility: false })
     spacing: Look.unit
 
     RowLayout {
@@ -204,6 +204,44 @@ ColumnLayout {
         values: ["bottom", "top"]; labels: [Language.text("Alt kenar"), Language.text("Üst kenar")]
         settingValue: options.visual.edge
         customValue: options.visual.localEdge
+    }
+    RowLayout {
+        Layout.fillWidth: true
+        visible: !!options.selected
+        enabled: options.editable && !options.privateMode
+        spacing: Look.unit
+        ColumnLayout {
+            Layout.fillWidth: true
+            Layout.minimumWidth: 0
+            spacing: 1
+            Text {
+                Layout.fillWidth: true
+                text: Language.text("Ekrana özel alt bar görünürlüğü")
+                color: Look.ink
+                font { family: Look.family; pixelSize: Look.bodySize }
+                elide: Text.ElideRight
+            }
+            Text {
+                objectName: "dockOutputVisibilityHint"
+                Layout.fillWidth: true
+                text: Language.text(options.visual.outputHidden ? "Bu ekranda gizli"
+                    : options.visual.localVisibility ? "Gizleme askıda · en az bir bar kalmalı"
+                    : options.visual.canHide ? "Genel ayar · görünür"
+                    : "Her ekranda ayrı bar ve en az bir başka bar gerekli")
+                color: Look.quiet
+                font { family: Look.family; pixelSize: Look.captionSize }
+                wrapMode: Text.WordWrap
+            }
+        }
+        PanelButton {
+            objectName: "dockOutputVisibility"
+            Layout.preferredHeight: Look.controlHeight
+            Layout.maximumWidth: 158
+            text: Language.text(options.visual.localVisibility ? "Genel ayara dön" : "Bu ekranda gizle")
+            symbol: options.visual.localVisibility ? "undo" : ""
+            enabled: options.editable && !options.privateMode && (options.visual.localVisibility || options.visual.canHide)
+            onClicked: options.panel.setDockOutputPreference(options.selected, "visibility", options.visual.localVisibility ? null : "hide")
+        }
     }
     DockGroupOrderEditor {
         visible: !!options.selected && options.panel.dockStatus

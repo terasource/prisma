@@ -1008,6 +1008,7 @@ ColumnLayout {
                                 || appearance.fits(Language.text("Ekrana özel grup sırası"))
                                 || appearance.fits(Language.text("Ekrana özel hizalama"))
                                 || appearance.fits(Language.text("Ekrana özel kenar"))
+                                || appearance.fits(Language.text("Ekrana özel alt bar görünürlüğü"))
                             Layout.fillWidth: true
                         }
                     }

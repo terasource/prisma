@@ -96,6 +96,7 @@ private Q_SLOTS:
             dock->setScreen(screen);
             m_docks[screen] = dock;
             connect(dock, SIGNAL(fullscreenHiddenChanged()), this, SLOT(sync()));
+            connect(dock, SIGNAL(outputHiddenChanged()), this, SLOT(sync()));
             connect(dock, SIGNAL(inputAreaChanged()), this, SLOT(sync()));
             connect(screen, &QScreen::availableGeometryChanged, dock, [this] { sync(); });
         }
@@ -105,7 +106,7 @@ private Q_SLOTS:
     {
         for (auto *dock : std::as_const(m_docks)) {
             dock->setMask(dock->property("inputArea").toRectF().toAlignedRect());
-            dock->setVisible(!dock->property("fullscreenHidden").toBool());
+            dock->setVisible(!dock->property("fullscreenHidden").toBool() && !dock->property("outputHidden").toBool());
         }
     }
 private:

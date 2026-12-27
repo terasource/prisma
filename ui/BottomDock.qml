@@ -60,7 +60,11 @@ Window {
     // visual override. A preview/synthetic host without this helper uses globals.
     readonly property var visualProfile: typeof island.dockVisualForOutput === "function"
         ? island.dockVisualForOutput(screen?.name ?? "")
-        : ({ size: island.dockSize ?? 80, gap: Look.get("dockGap"), localSize: false, localGap: false, groupOrder: Look.get("dockGroupOrder"), localGroupOrder: false, alignment: Look.get("dockPlace"), localAlignment: false, edge: Look.get("dockTop") ? "top" : "bottom", localEdge: false, target: null })
+        : ({ size: island.dockSize ?? 80, gap: Look.get("dockGap"), localSize: false, localGap: false, groupOrder: Look.get("dockGroupOrder"), localGroupOrder: false, alignment: Look.get("dockPlace"), localAlignment: false, edge: Look.get("dockTop") ? "top" : "bottom", localEdge: false, outputHidden: false, target: null })
+    // DockManager owns visibility and never creates an output solely because
+    // of a local profile. This policy only suppresses a globally selected dock.
+    readonly property bool outputHidden: visualProfile.outputHidden === true
+    readonly property bool canOpenPopup: visible && !outputHidden && !fullscreenHidden
     readonly property real unit: Math.max(smallestSize, Math.min(largestSize, visualProfile.size)) / 100
     function px(size) { return Math.max(1, Math.round(size * unit)) }
     function type(size) { return Math.max(8, Math.round(size * unit)) }
@@ -432,7 +436,7 @@ Window {
         return ["application-x-executable", "application-default-icon", "wayland", "xorg", "unknown"].includes(icon) ? "" : icon ?? ""
     }
     function openReadingMenu(anchor, part, spot) {
-        if (inPresentation || !statusLaneShown || !anchor?.visible) return
+        if (!canOpenPopup || inPresentation || !statusLaneShown || !anchor?.visible) return
         readingMenu.part = part
         readingMenu.spot = spot
         readingMenu.anchor = anchor
@@ -440,7 +444,7 @@ Window {
         readingMenu.popup(anchor, 0, dock.popupY(anchor, readingMenu.implicitHeight, 8))
     }
     function openPartMenu(anchor) {
-        if (inPresentation || !anchor?.visible) return
+        if (!canOpenPopup || inPresentation || !anchor?.visible) return
         partMenu.anchor = anchor
         tipsBlocked = true
         partMenu.popup(anchor, 0, dock.popupY(anchor, partMenu.implicitHeight, 8))
@@ -583,7 +587,7 @@ Window {
         if (!keyboardDismissal)
             return
         Qt.callLater(() => {
-            if (!visible || fullscreenHidden)
+            if (!canOpenPopup)
                 return
             requestActivate()
             const target = anchor?.visible ? anchor : launcherButton
@@ -592,13 +596,16 @@ Window {
     }
 
     function openEntryMenu(entry, anchor, fromOverflow = false, keyboard = false) {
-        if (!floatingMenus)
+        if (!floatingMenus || !canOpenPopup)
             return false
         if (entry.item.folder) {
             preview.dismiss()
             folderMenu.place = entry.item
             folderMenu.anchor = anchor
-            Qt.callLater(() => folderMenu.popup(anchor, 0, dock.popupY(anchor, folderMenu.implicitHeight, 8)))
+            Qt.callLater(() => {
+                if (dock.canOpenPopup)
+                    folderMenu.popup(anchor, 0, dock.popupY(anchor, folderMenu.implicitHeight, 8))
+            })
             if (fromOverflow) overflow.close()
             return true
         }
@@ -618,7 +625,7 @@ Window {
             overflow.returnFocus = false
             overflow.close()
             Qt.callLater(() => {
-                if (!dock.fullscreenHidden)
+                if (dock.canOpenPopup)
                     projectMenu.popup(anchor, 0, dock.popupY(anchor, projectMenu.implicitHeight, 8))
             })
         } else {
@@ -659,6 +666,7 @@ Window {
     }
 
     function openFolder(place, anchor, renaming = false) {
+        if (!canOpenPopup) return
         preview.dismiss()
         folder.placeId = place.id
         folder.anchor = anchor
@@ -2765,7 +2773,7 @@ Window {
     onInPresentationChanged: if (inPresentation) { projectMenu.close(); quick.close(); folder.close() }
     // Native popup windows cannot follow the dock to the opposite edge.
     // Close only this dock's surfaces; the next opening gets the new anchor.
-    onAtTopChanged: {
+    function closeDockPopups() {
         trayPopup?.close()
         readingMenu?.close()
         partMenu?.close()
@@ -2777,6 +2785,8 @@ Window {
         projectMenu?.close()
         preview?.dismiss()
     }
+    onAtTopChanged: closeDockPopups()
+    onOutputHiddenChanged: if (outputHidden) closeDockPopups()
     onOverflowingChanged: if (!overflowing) overflow.close()
     onFullscreenHiddenChanged: if (fullscreenHidden) {
         overflow.close()

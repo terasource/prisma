@@ -70,6 +70,7 @@ private Q_SLOTS:
             connect(dock, SIGNAL(atTopChanged()), this, SLOT(syncSender()));
             connect(dock, SIGNAL(placeChanged()), this, SLOT(syncSender()));
             connect(dock, SIGNAL(fullscreenHiddenChanged()), this, SLOT(syncSender()));
+            connect(dock, SIGNAL(outputHiddenChanged()), this, SLOT(syncSender()));
             connect(dock, &QWindow::heightChanged, this, [this, dock] { sync(dock); });
             connect(dock, SIGNAL(inputAreaChanged()), this, SLOT(syncSender()));
             m_docks.insert(screen, dock);
@@ -86,7 +87,10 @@ private Q_SLOTS:
 private:
     void sync(QQuickWindow *dock) const
     {
-        const bool hidden = dock->property("fullscreenHidden").toBool();
+        // Local hides only affect real globally selected dock surfaces, not
+        // snapshot/preview windows.
+        const bool hidden = dock->property("fullscreenHidden").toBool()
+            || (m_native && dock->property("outputHidden").toBool());
         if (m_native) {
             const auto place = dock->property("place").toString();
             LayerShellQt::Window::Anchors edges = dock->property("atTop").toBool() ? LayerShellQt::Window::AnchorTop : LayerShellQt::Window::AnchorBottom;
