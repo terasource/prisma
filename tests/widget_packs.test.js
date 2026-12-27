@@ -81,5 +81,25 @@ test('clock and focus manifests have explicit styles and bounded numeric reading
     assert.equal(widgetReading(focus,null),null)
     assert.deepEqual(widgetReading(cpu,24),{text:'24%',progress:24})
     assert.ok(examples.every(code=>parse(code)))
-    assert.equal(new Set(examples.map(code=>parse(code).metric)).size,5)
+    assert.equal(new Set(examples.map(code=>parse(code).metric)).size,6)
+})
+
+
+test('home volume available percentage is declarative, bounded and never exposes bytes or paths',()=>{
+    const disk={...cpu,id:'community.widget.home-disk-free',metric:'homeDiskFree',style:'bar'}
+    assert.deepEqual(parse(encode(disk)),disk)
+    assert.ok(parse(encode({...disk,style:'number'})))
+    assert.equal(encode({...disk,style:'bytes'}),'')
+    assert.equal(parse(JSON.stringify({...disk,path:'/private/home'})),null)
+    assert.equal(parse(JSON.stringify({...disk,metric:'diskTotal'})),null)
+    assert.equal(parse(JSON.stringify({...disk,metric:'rxBytesPerSecond'})),null)
+    assert.deepEqual(sampleReading(disk),{text:'42%',progress:42})
+    assert.deepEqual(widgetReading(disk,{total:1_000_000,free:250_000}),{text:'25%',progress:25})
+    assert.deepEqual(widgetReading(disk,{total:1_000_000,free:0}),{text:'0%',progress:0})
+    assert.deepEqual(widgetReading(disk,{total:100,free:100}),{text:'100%',progress:100})
+    assert.deepEqual(widgetReading(disk,{total:3,free:2}),{text:'67%',progress:67})
+    for(const bad of [null,25,{}, {total:0,free:0},{total:100,free:-1},{total:100,free:101},{total:'100',free:25},{total:100,free:'25'},{total:Infinity,free:25},{total:Number.MAX_SAFE_INTEGER+1,free:25},{total:100,free:2.5}])
+        assert.equal(widgetReading(disk,bad),null,JSON.stringify(bad))
+    assert.equal(metricValue(disk,{homeDiskFree:42}),null,'disk requires validated pair, not an arbitrary scalar')
+    assert.ok(examples.some(code=>parse(code).metric==='homeDiskFree'))
 })

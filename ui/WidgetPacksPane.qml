@@ -30,7 +30,7 @@ ColumnLayout {
             spacing: Look.gap
             Text {
                 Layout.fillWidth: true
-                text: Language.text("Yerel işlemci, bellek, pil, saat ve odak süresi. Kod veya ağ erişimi yok.")
+                text: Language.text("Yerel işlemci, bellek, pil, disk boş alanı, saat ve odak süresi. Kod veya ağ erişimi yok.")
                 color: Look.quiet
                 wrapMode: Text.WordWrap
                 font { family: page.panel.typeface; pixelSize: Look.captionSize }
@@ -62,7 +62,7 @@ ColumnLayout {
                     objectName: "widgetPackExampleType"
                     Accessible.name: Language.text("Örnek widget türü")
                     model: [Language.text("İşlemci"), Language.text("Bellek"), Language.text("Pil"),
-                        Language.text("Saat"), Language.text("Odak")]
+                        Language.text("Saat"), Language.text("Odak"), Language.text("Disk")]
                     enabled: !page.blocked && page.panel.widgetPackState.ok
                     Layout.preferredWidth: 93
                     Layout.preferredHeight: Look.controlHeight

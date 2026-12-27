@@ -2497,6 +2497,67 @@ class PanelTest(unittest.TestCase):
         self.assertEqual(self.window.property("widgetPackStore"), "{broken", "invalid stored data is preserved")
         self.window.setProperty("widgetPackStore", "[]")
 
+    def test_widget_home_disk_available_preview_live_unavailable_and_private(self):
+        class Privacy(QObject):
+            changed = Signal()
+            private = False
+            clipboardPrivate = Property(bool, lambda self: self.private, notify=changed)
+            presentationMode = Property(bool, lambda self: False, constant=True)
+        privacy, clips = Privacy(), ClipsBoundary()
+        self.engine.rootContext().setContextProperty("notchTools", privacy)
+        self.engine.rootContext().setContextProperty("prizmaClips", clips)
+        previous_language = self.window.property("language")
+        previous_store = self.window.property("widgetPackStore")
+        saved_readings = dict(self.session.readings)
+        try:
+            self.window.setProperty("language", "tr")
+            self.window.setProperty("widgetPackStore", "[]")
+            self.session.readings.update(diskTotal=1000, diskFree=260)
+            self.session.metricsChanged.emit()
+            self.window.setProperty("mode", "widgetPacks")
+            QTest.qWait(350)
+            selector = self.find_item("widgetPackExampleType")
+            selector.setProperty("currentIndex", 5)
+            self.click("widgetPackExample")
+            self.assertEqual(self.find_item("widgetPackPreviewValue").property("text"), "42%")
+            preview = self.find_item("widgetPackPreviewCard")
+            self.assertEqual(preview.property("label"), "Disk boş alanı")
+            self.assertEqual(json.loads(self.window.property("widgetPackStore")), [])
+            self.capture("widget-home-disk-preview")
+            self.click("widgetPackInstall")
+            manifest = {"format":"prizma-widget","version":1,"id":"community.widget.home-disk-free","metric":"homeDiskFree","style":"bar"}
+            self.assertEqual(json.loads(self.window.property("widgetPackStore")), [manifest])
+            self.click("widgetPackCopy-community.widget.home-disk-free")
+            self.assertEqual(clips.calls, [("copy", "PrizmaWidget/1 " + json.dumps(manifest,separators=(",",":")))])
+            self.click("widgetPackBack")
+            card = self.find_item("widgetPackCard-community.widget.home-disk-free")
+            value = self.find_item("widgetPackValue-community.widget.home-disk-free")
+            self.assertEqual(value.property("text"), "26%")
+            self.assertEqual(card.property("progress"), 26)
+            self.capture("widget-home-disk-live")
+            for total, free, expected in ((1000,0,"0%"),(1000,1000,"100%"),(0,0,"—"),(1000,-1,"—"),(1000,1001,"—"),(1000,450,"45%")):
+                self.session.readings.update(diskTotal=total,diskFree=free)
+                self.session.metricsChanged.emit()
+                QTest.qWait(45)
+                self.assertEqual(value.property("text"), expected)
+            del self.session.readings["diskFree"]
+            self.session.metricsChanged.emit()
+            QTest.qWait(60)
+            self.assertEqual(value.property("text"), "—", "missing source must not retain old reading")
+            self.window.setProperty("language", "en")
+            QTest.qWait(60)
+            self.assertEqual(card.property("label"), "Disk available")
+            privacy.private = True
+            privacy.changed.emit()
+            QTest.qWait(60)
+            self.assertFalse(self.find_item("overviewWidgetPackCards").isVisible())
+            self.assertEqual(json.loads(self.window.property("widgetPackStore")), [manifest])
+        finally:
+            self.session.readings = saved_readings
+            self.session.metricsChanged.emit()
+            self.window.setProperty("widgetPackStore", previous_store)
+            self.window.setProperty("language", previous_language)
+
     def test_widget_clock_focus_manifest_values_and_privacy(self):
         class Privacy(QObject):
             changed = Signal()

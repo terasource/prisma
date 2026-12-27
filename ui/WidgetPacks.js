@@ -14,7 +14,7 @@ function valid(pack) {
         && Object.keys(pack).length === fields.length && fields.every(key => Object.prototype.hasOwnProperty.call(pack,key))
         && pack.format === "prizma-widget" && pack.version === 1
         && typeof pack.id === "string" && /^community\.widget\.[a-z0-9][a-z0-9-]{0,31}$/.test(pack.id)
-        && ([...percentageMetrics, "focus"].includes(pack.metric) && ["number", "bar"].includes(pack.style)
+        && ([...percentageMetrics, "focus", "homeDiskFree"].includes(pack.metric) && ["number", "bar"].includes(pack.style)
             || pack.metric === "clock" && pack.style === "number")
 }
 function canonical(pack) {
@@ -36,7 +36,8 @@ function parse(code) {
 function encode(pack) { return valid(pack) ? prefix + JSON.stringify(canonical(pack)) : "" }
 const examples = [
     ["cpu-bar", "cpu", "bar"], ["memory-bar", "memory", "bar"], ["battery-bar", "battery", "bar"],
-    ["clock", "clock", "number"], ["focus", "focus", "bar"]
+    ["clock", "clock", "number"], ["focus", "focus", "bar"],
+    ["home-disk-free", "homeDiskFree", "bar"]
 ].map(row => encode({format:"prizma-widget", version:1, id:"community.widget." + row[0], metric:row[1], style:row[2]}))
 const example = examples[0]
 function decodeStore(raw) {
@@ -92,7 +93,13 @@ function widgetReading(pack, value) {
         return {text:digits(Math.floor(seconds / 60)) + ":" + digits(seconds % 60),
             progress:seconds / (minutes * 60) * 100}
     }
+    if (pack.metric === "homeDiskFree") {
+        const total = value?.total, free = value?.free
+        if (!Number.isSafeInteger(total) || total <= 0 || !Number.isSafeInteger(free) || free < 0 || free > total) return null
+        const available = Math.round(free / total * 100)
+        return {text:available + "%", progress:available}
+    }
     const n = metricValue(pack, {[pack.metric]:value})
     return n === null ? null : {text:n + "%",progress:n}
 }
-function symbol(metric) { return metric === "focus" ? "timer" : metric }
+function symbol(metric) { return metric === "focus" ? "timer" : metric === "homeDiskFree" ? "folder" : metric }

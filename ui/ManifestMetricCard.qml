@@ -15,6 +15,7 @@ PanelWidgetSurface {
     readonly property var reading: {
         if (!ready) return null
         if (sample) return WidgetPacks.sampleReading(pack)
+        if (metric === "homeDiskFree") return WidgetPacks.widgetReading(pack, panel.homeVolume)
         if (metric === "clock") return WidgetPacks.widgetReading(pack, panel.clock)
         if (metric === "focus") return WidgetPacks.widgetReading(pack, {
             active: panel.timerRunning === true || panel.focusSessionStarted === true || panel.timerFinished === true,
@@ -24,7 +25,7 @@ PanelWidgetSurface {
     }
     readonly property string metric: ready ? pack.metric : ""
     readonly property string label: ({cpu:Language.text("İşlemci"),memory:Language.text("Bellek"),battery:Language.text("Pil"),
-        clock:Language.text("Saat"),focus:Language.text("Odak süresi (kalan)")})[metric] ?? ""
+        clock:Language.text("Saat"),focus:Language.text("Odak süresi (kalan)"),homeDiskFree:Language.text("Disk boş alanı")})[metric] ?? ""
     readonly property bool bar: ready && pack.style === "bar"
     readonly property string displayed: reading?.text ?? "—"
     readonly property real progress: reading?.progress ?? 0
@@ -33,6 +34,8 @@ PanelWidgetSurface {
     implicitHeight: 62
     radius: Look.controlRadius
     Accessible.name: label + " · " + displayed + (sample ? " · " + Language.text("Örnek değer") : "")
+    Accessible.description: metric === "homeDiskFree" ? Language.text("Ev dizininin bulunduğu disk")
+        + (sample || !reading ? "" : " · " + Language.text("Son alınan ölçüm; zamanı bilinmiyor")) : ""
 
     ColumnLayout {
         anchors.fill: parent
@@ -67,10 +70,12 @@ PanelWidgetSurface {
             }
             Item { Layout.fillWidth: true }
             Text {
-                visible: card.sample
-                text: Language.text("Örnek değer")
+                visible: card.sample || (card.metric === "homeDiskFree" && !!card.reading)
+                text: Language.text(card.sample ? "Örnek değer" : "Son ölçüm")
                 color: Look.quiet
                 font.pixelSize: Look.type(10)
+                elide: Text.ElideRight
+                Layout.maximumWidth: Math.max(0, card.width - 58)
             }
         }
         Rectangle {
