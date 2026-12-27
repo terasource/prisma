@@ -3999,6 +3999,25 @@ class PanelTest(unittest.TestCase):
         self.click("rememberScreens")
         self.assertFalse(self.layouts.remember)
 
+    def test_platform_capabilities_report_live_state_without_performing_actions(self):
+        self.window.setProperty("mode", "appearance")
+        QTest.qWait(350)
+        self.click("settingsSection3")
+        self.click("capabilitiesToggle")
+        resume=self.find_item("capability-resume")
+        desktop=self.find_item("capability-desktop")
+        self.assertEqual(resume.property("stateCode"),"off")
+        self.assertEqual(desktop.property("stateCode"),"unavailable")
+        self.layouts.resume_opt_in=True
+        self.layouts.resumeChanged.emit()
+        self.layouts.desktop_supported=True
+        self.layouts.showDesktopCapabilityChanged.emit()
+        QTest.qWait(100)
+        self.assertEqual(self.find_item("capability-resume").property("stateCode"),"ready")
+        self.assertEqual(self.find_item("capability-desktop").property("stateCode"),"ready")
+        self.assertEqual(self.layouts.desktop_toggle_calls,0)
+        self.assertEqual(self.layouts.resume_actions,[])
+
     def test_settings_open_on_the_section_asked_for(self):
         QMetaObject.invokeMethod(self.window, "openSettings", Q_ARG("QVariant", 2))
         QTest.qWait(400)

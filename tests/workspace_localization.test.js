@@ -3,7 +3,7 @@ const {resolve} = require('node:path')
 const assert = require('node:assert/strict')
 const {test} = require('node:test')
 
-const files = ('AppearancePane WorkspaceRulesPane ProfilesPane NotchToolsPane NotchOverviewPane'
+const files = ('AppearancePane CapabilitiesPane WorkspaceRulesPane ProfilesPane NotchToolsPane NotchOverviewPane'
     + ' DeviceStudioPane TokensPane ActivityPane BottomDock LauncherPane WindowsPane DayPane MixerPane BatteryPane NotesPane RecordPane DownloadsPane SitesPane FocusPane CallPane WidgetGrid NotchNavigation SessionsPane ActivityIsland ClipboardPane ControlsPane CalendarPane Main').split(' ')
 const readUi = name => readFileSync(resolve(__dirname, '../ui', name), 'utf8')
 

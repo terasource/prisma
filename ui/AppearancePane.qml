@@ -956,6 +956,12 @@ ColumnLayout {
                             onToggled: if (!desktop.setStartsAtLogin(checked)) { checked = !checked; appearance.panel.report(Language.text("Başlangıç ayarı kaydedilemedi.")) } }
                         Toggle { text: Language.text("Yazılımsal çizim (sonraki açılışta)"); hint: Language.text("Yalnız ekranda bozulma varsa aç"); checked: appearance.panel.softwareRendering; onToggled: appearance.panel.softwareRendering = checked }
                     }
+                    CapabilitiesPane {
+                        panel: appearance.panel
+                        wanted: appearance.fits(Language.text("Platform desteği") + " " + Language.text("Entegrasyonlar"))
+                        visible: wanted
+                        Layout.fillWidth: true
+                    }
                     Group {
                         id: backups
                         title: Language.text("Yedek")
