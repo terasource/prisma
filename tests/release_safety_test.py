@@ -221,6 +221,26 @@ if mode == "extra-root":
             with self.assertRaises(ValueError):
                 inspect_tree(app, "mac-app")
 
+    def test_windows_manifest_requires_headless_trial_platform_plugin(self):
+        from release_manifest import WINDOWS_REQUIRED, inspect_tree
+        # Run 18 deployed only the normal platform plugin. The isolated
+        # packaged --try --check-try needs the offscreen plugin as well.
+        plugin = "platforms/qoffscreen.dll"
+        with tempfile.TemporaryDirectory() as temp:
+            stage = Path(temp)
+            for name in WINDOWS_REQUIRED - {plugin}:
+                path = stage / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(b"fixture")
+            with self.assertRaisesRegex(ValueError, "Missing package files: platforms/qoffscreen.dll"):
+                inspect_tree(stage, "windows")
+            offscreen = stage / plugin
+            offscreen.touch()
+            with self.assertRaisesRegex(ValueError, "Empty required package file: platforms/qoffscreen.dll"):
+                inspect_tree(stage, "windows")
+            offscreen.write_bytes(b"fixture")
+            self.assertIn(plugin, {item["path"] for item in inspect_tree(stage, "windows")})
+
     def test_native_manifest_rejects_private_file_names_and_escaping_links(self):
         from release_manifest import WINDOWS_REQUIRED, inspect_tree
         with tempfile.TemporaryDirectory() as temp:

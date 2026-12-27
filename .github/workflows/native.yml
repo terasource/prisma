@@ -56,10 +56,18 @@ jobs:
         run: |
           New-Item -ItemType Directory output
           Copy-Item build-native/prizma-preview.exe output/Prizma.exe
-          windeployqt --release --qmldir ui output/Prizma.exe
+          # The normal backend is deployed by default; the headless packaged
+          # trial check needs a second QPA plugin from the same Qt SDK.
+          windeployqt --release --include-plugins qoffscreen --qmldir ui output/Prizma.exe
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          foreach ($plugin in @('qwindows.dll', 'qoffscreen.dll')) {
+            $path = Join-Path 'output/platforms' $plugin
+            if (!(Test-Path $path -PathType Leaf) -or (Get-Item $path).Length -eq 0) {
+              throw "Missing or empty required Qt platform plugin: $path"
+            }
+          }
           $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
-          Remove-Item Env:QT_PLUGIN_PATH, Env:QML2_IMPORT_PATH, Env:QML_IMPORT_PATH -ErrorAction SilentlyContinue
+          Remove-Item Env:QT_PLUGIN_PATH, Env:QT_QPA_PLATFORM_PLUGIN_PATH, Env:QML2_IMPORT_PATH, Env:QML_IMPORT_PATH -ErrorAction SilentlyContinue
           $env:QT_QUICK_BACKEND = 'software'
           $process = Start-Process -FilePath output/Prizma.exe -ArgumentList '--check-panels','--check-devices','--check-log' -PassThru
           if (!$process.WaitForExit(90000)) {
@@ -71,12 +79,20 @@ jobs:
             throw "Packaged app failed with exit code $($process.ExitCode)"
           }
           $env:QT_QPA_PLATFORM = 'offscreen'
-          $preview = Start-Process -FilePath output/Prizma.exe -ArgumentList '--try','--check-try' -PassThru
+          # Qt's GUI subsystem may otherwise hide plugin startup diagnostics.
+          $env:QT_FORCE_STDERR_LOGGING = '1'
+          $env:QT_DEBUG_PLUGINS = '1'
+          $trialLog = Join-Path $env:RUNNER_TEMP 'prizma-packaged-trial-stderr.log'
+          $preview = Start-Process -FilePath output/Prizma.exe -ArgumentList '--try','--check-try' -RedirectStandardError $trialLog -PassThru
           if (!$preview.WaitForExit(30000)) {
             Stop-Process -Id $preview.Id -Force -ErrorAction SilentlyContinue
+            Get-Content $trialLog -Tail 100 -ErrorAction SilentlyContinue
             throw "Packaged visual trial timed out"
           }
-          if ($preview.ExitCode) { throw "Packaged visual trial failed with exit code $($preview.ExitCode)" }
+          if ($preview.ExitCode) {
+            Get-Content $trialLog -Tail 100 -ErrorAction SilentlyContinue
+            throw "Packaged visual trial failed with exit code $($preview.ExitCode)"
+          }
       - if: runner.os == 'macOS'
         run: python scripts/release_manifest.py mac-dmg output --manifest output/release-manifest.json
       - if: runner.os == 'Windows'

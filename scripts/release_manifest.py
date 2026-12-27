@@ -25,6 +25,7 @@ LINUX_FILES = frozenset({
 })
 WINDOWS_REQUIRED = frozenset({
     "Prizma.exe", "Qt6Core.dll", "Qt6Gui.dll", "Qt6Qml.dll", "Qt6Quick.dll", "platforms/qwindows.dll",
+    "platforms/qoffscreen.dll",
 })
 REQUIRED = {
     "linux": LINUX_FILES,
