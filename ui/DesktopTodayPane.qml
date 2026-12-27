@@ -1,0 +1,299 @@
+pragma ComponentBehavior: Bound
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Layouts
+import "."
+import "Language.js" as Language
+import "TodayData.js" as Today
+
+// Opt-in board rail. Read-only projections of the existing panel's live data.
+// The board owner handles the navigation signal; no independent data source,
+// polling, provider/account access, launching, or desktop control occurs here.
+ScrollView {
+    id: rail
+    objectName: "desktopTodayPane"
+    required property var panel
+    property bool privacyMode: false
+    readonly property bool restricted: privacyMode || panel.safeMode === true
+        || panel.presentationMode === true || panel.tools?.presentationMode === true
+    signal shortcutRequested(string mode)
+    implicitWidth: 264
+    implicitHeight: Math.min(560, stack.implicitHeight)
+    contentWidth: availableWidth
+    contentHeight: stack.implicitHeight
+    clip: true
+    padding: 0
+    ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+    ScrollBar.vertical.policy: ScrollBar.AsNeeded
+
+    readonly property color accent: panel.accent ?? Window.window?.accent ?? Look.ink
+    readonly property color readingInk: Qt.tint(Look.ink, Qt.alpha(accent,.62))
+    readonly property var now: panel.clock
+    readonly property bool clockKnown: !!Today.dateKey(now)
+    readonly property string clockReading: !clockKnown ? "—" : typeof panel.timeText === "function"
+        ? panel.timeText(now) : Qt.formatTime(now, "HH:mm")
+    readonly property bool plannerReady: !restricted && !!panel.planner
+    readonly property var agenda: !plannerReady ? ({total:0, rows:[]})
+        : Today.agenda(panel.plannerEvents ?? panel.planner.events ?? [], now)
+    readonly property var tasks: !plannerReady ? ({total:0, rows:[]}) : Today.tasks(panel.planner.tasks ?? [])
+    readonly property var weather: restricted ? null : Today.weather(panel.overview?.weather ?? {})
+    readonly property string weatherStatus: restricted || !panel.overview ? "" : Today.text(panel.overview.weatherStatus, 100)
+    readonly property var media: restricted ? null : Today.media(panel.session?.media ?? {})
+    readonly property bool focusKnown: !restricted && typeof panel.timerRunning === "boolean"
+    readonly property bool focusActive: focusKnown && (panel.timerRunning === true || panel.focusSessionStarted === true)
+    readonly property bool focusFinished: focusKnown && panel.timerFinished === true
+    readonly property int battery: Today.percent(panel.batteryPercent ?? panel.metrics?.battery ?? panel.session?.metrics?.battery) ?? -1
+    readonly property int cpu: restricted ? -1 : Today.percent(panel.cpuPercent ?? panel.metrics?.cpu ?? panel.session?.metrics?.cpu) ?? -1
+    readonly property int ram: restricted ? -1 : Today.percent(panel.memoryPercent ?? panel.metrics?.memory ?? panel.session?.metrics?.memory) ?? -1
+    function request(mode) { if (Today.shortcut(mode, restricted)) shortcutRequested(mode) }
+
+    component Line: Text {
+        Layout.fillWidth: true
+        color: Look.ink
+        font { family: Look.family; pixelSize: Look.bodySize; weight: Font.Medium }
+        textFormat: Text.PlainText
+        elide: Text.ElideRight
+        maximumLineCount: 1
+    }
+    component Caption: Line {
+        color: Look.quiet
+        font.pixelSize: Look.captionSize
+        font.weight: Font.Normal
+    }
+    component Card: PanelCard {
+        id: card
+        default property alias body: column.data
+        property string heading
+        property string glyph
+        property string destination
+        Layout.fillWidth: true
+        implicitHeight: column.implicitHeight + 2 * Look.inset
+        radius: Look.cardRadius
+        ColumnLayout {
+            id: column
+            anchors.fill: parent
+            anchors.margins: Look.inset
+            spacing: Look.unit
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: Look.gap
+                SymbolIcon {
+                    Layout.preferredWidth: 16; Layout.preferredHeight: 16
+                    name: card.glyph; ink: Look.quiet
+                }
+                Line { text: card.heading; font.weight: Font.DemiBold }
+                PanelButton {
+                    objectName: "todayShortcut_" + card.objectName
+                    visible: !!card.destination && !rail.restricted
+                    enabled: visible
+                    Layout.preferredWidth: Look.controlHeight
+                    Layout.preferredHeight: 24
+                    iconOnly: true
+                    symbol: "forward"
+                    tipText: Language.text("Aç: %1").arg(card.heading)
+                    text: tipText
+                    onClicked: rail.request(card.destination)
+                }
+            }
+        }
+    }
+    component Meter: RowLayout {
+        id: meter
+        required property int reading
+        required property string label
+        required property string glyph
+        visible: reading >= 0
+        Layout.fillWidth: true
+        spacing: Look.gap
+        SymbolIcon { Layout.preferredWidth: 14; Layout.preferredHeight: 14; name: meter.glyph; ink: Look.quiet }
+        Caption { Layout.fillWidth: false; Layout.preferredWidth: 34; text: meter.label }
+        Rectangle {
+            Layout.fillWidth: true; Layout.preferredHeight: 5; radius: 3; color: Look.raised
+            Rectangle {
+                width: parent.width * Math.max(0, meter.reading) / 100
+                height: parent.height; radius: 3; color: rail.readingInk
+            }
+        }
+        Caption { Layout.fillWidth: false; Layout.preferredWidth: 35; horizontalAlignment: Text.AlignRight; text: meter.reading < 0 ? "" : meter.reading + "%" }
+    }
+
+    ColumnLayout {
+        id: stack
+        width: rail.availableWidth
+        spacing: Look.gap
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: Look.gap
+            Line { text: Language.text("Bugün"); font.pixelSize: Look.headingSize; font.weight: Font.DemiBold }
+            Caption {
+                Layout.fillWidth: false; visible: rail.restricted
+                text: Language.text("Özel görünüm")
+            }
+        }
+        Card {
+            objectName: "todayClock"
+            heading: rail.clockKnown ? Language.locale().toString(rail.now, "dddd") : Language.text("Saat")
+            glyph: "calendar"
+            destination: "calendar"
+            stain: "rust"
+            Line {
+                objectName: "todayClockText"
+                text: rail.clockReading
+                font.pixelSize: Look.type(38)
+                font.weight: Font.Light
+            }
+            Caption { text: rail.clockKnown ? Language.locale().toString(rail.now, "d MMMM yyyy") : Language.text("Kullanılamıyor") }
+        }
+        Card {
+            objectName: "todayWeather"
+            visible: !rail.restricted && !!rail.weather
+            heading: Language.text("Hava durumu")
+            glyph: "sun"; destination: "overview"; stain: "navy"
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: Look.gap
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    spacing: 1
+                    Line {
+                        objectName: "todayWeatherValue"
+                        text: rail.weather ? rail.weather.temperature + "°" : ""
+                        font.pixelSize: Look.type(26); font.weight: Font.Light
+                    }
+                    Caption { objectName: "todayWeatherCity"; text: rail.weather?.city || "" }
+                    Caption { visible: !!text; text: rail.weather?.condition || "" }
+                }
+                WeatherArt {
+                    visible: !!rail.weather?.condition
+                    Layout.preferredWidth: 44; Layout.preferredHeight: 44
+                    condition: rail.weather?.condition || ""
+                    night: rail.clockKnown && (rail.now.getHours() < 7 || rail.now.getHours() >= 20)
+                }
+            }
+            Caption {
+                visible: !!rail.weather && rail.weather.high !== null && rail.weather.low !== null
+                text: visible ? Language.text("Yüksek %1° · Düşük %2°").arg(rail.weather.high).arg(rail.weather.low) : ""
+            }
+            Caption {
+                // Source exposes a cached reading, but not an age timestamp.
+                objectName: "todayWeatherStatus"
+                text: rail.weather ? Language.text("Son bilinen hava") + (rail.weatherStatus ? " · " + rail.weatherStatus : "") : ""
+            }
+        }
+        Card {
+            objectName: "todayAgenda"
+            visible: rail.plannerReady
+            heading: Language.text("Bugünkü program")
+            glyph: "calendar"; destination: "calendar"; stain: "rust"
+            Caption {
+                visible: rail.agenda.total === 0
+                text: visible ? Language.text("Kalan etkinlik yok") : ""
+            }
+            Repeater {
+                model: rail.agenda.rows
+                delegate: RowLayout {
+                    required property var modelData
+                    Layout.fillWidth: true
+                    spacing: Look.gap
+                    Caption {
+                        Layout.fillWidth: false
+                        Layout.preferredWidth: 44
+                        text: modelData.allDay ? Language.text("Tüm gün") : modelData.time
+                    }
+                    Line { text: modelData.title }
+                }
+            }
+            Caption {
+                visible: rail.agenda.total > rail.agenda.rows.length
+                text: visible ? Language.text("+%1 etkinlik").arg(rail.agenda.total - rail.agenda.rows.length) : ""
+            }
+        }
+        Card {
+            objectName: "todayTasks"
+            visible: rail.plannerReady
+            heading: Language.text("Açık görevler") + (rail.plannerReady ? " · " + rail.tasks.total : "")
+            glyph: "check"; destination: "dashboard"; stain: "teal"
+            Caption { visible: rail.tasks.total === 0; text: visible ? Language.text("Açık görev yok") : "" }
+            Repeater {
+                model: rail.tasks.rows
+                delegate: RowLayout {
+                    required property var modelData
+                    spacing: Look.gap
+                    Layout.fillWidth: true
+                    Rectangle { Layout.preferredWidth: 6; Layout.preferredHeight: 6; radius: 3; color: rail.readingInk }
+                    Line { text: modelData.title }
+                }
+            }
+            Caption {
+                visible: rail.tasks.total > rail.tasks.rows.length
+                text: visible ? Language.text("+%1 görev").arg(rail.tasks.total - rail.tasks.rows.length) : ""
+            }
+        }
+        Card {
+            objectName: "todayFocus"
+            visible: rail.focusKnown
+            heading: Language.text("Odak")
+            glyph: "timer"; destination: "focus"; stain: "ochre"
+            RowLayout {
+                Layout.fillWidth: true
+                Line {
+                    objectName: "todayFocusValue"
+                    text: !rail.focusKnown ? "" : rail.focusFinished ? Language.text("Süre doldu")
+                        : rail.focusActive ? (Today.text(rail.panel.timerText, 16) || "—")
+                        : Language.text("Hazır")
+                    font.pixelSize: Look.type(24); font.weight: Font.Light
+                }
+                Caption {
+                    Layout.fillWidth: false
+                    text: !rail.focusKnown || !rail.focusActive ? ""
+                        : rail.panel.timerRunning ? Language.text("Odaklanıyor") : Language.text("Duraklatıldı")
+                }
+            }
+            Rectangle {
+                Layout.fillWidth: true; Layout.preferredHeight: 5; radius: 3
+                visible: rail.focusActive && rail.panel.timerMinutes > 0 && Number.isFinite(rail.panel.remainingSeconds)
+                color: Look.raised
+                Rectangle {
+                    height: parent.height; radius: 3; color: rail.readingInk
+                    width: parent.visible ? parent.width * Math.max(0, Math.min(1, rail.panel.remainingSeconds / (rail.panel.timerMinutes * 60))) : 0
+                }
+            }
+        }
+        Card {
+            objectName: "todayMedia"
+            visible: !!rail.media
+            heading: Language.text("Medya")
+            glyph: "music"; destination: "activity"; stain: "rose"
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: Look.gap
+                PanelCard {
+                    Layout.preferredWidth: 40; Layout.preferredHeight: 40
+                    lit: rail.media?.playing === true
+                    SymbolIcon { anchors.centerIn: parent; width: 20; height: 20; name: rail.media?.playing ? "play" : "music"; ink: Look.ink }
+                }
+                ColumnLayout {
+                    Layout.fillWidth: true; spacing: 1
+                    Line { objectName: "todayMediaTitle"; text: rail.media?.title || rail.media?.artist || "" }
+                    Caption { objectName: "todayMediaArtist"; text: rail.media?.title ? rail.media.artist : ""; visible: !!text }
+                    Caption { text: rail.media ? Language.text(rail.media.playing ? "Çalıyor" : "Duraklatıldı") : "" }
+                }
+            }
+        }
+        Card {
+            objectName: "todaySystem"
+            visible: rail.cpu >= 0 || rail.ram >= 0 || rail.battery >= 0
+            heading: rail.restricted ? Language.text("Pil") : Language.text("Sistem")
+            glyph: rail.restricted ? "battery" : "cpu"
+            destination: rail.cpu >= 0 || rail.ram >= 0 ? "metrics" : "battery"
+            stain: "green"
+            Meter { label: "CPU"; glyph: "cpu"; reading: rail.cpu }
+            Meter { label: "RAM"; glyph: "memory"; reading: rail.ram }
+            Meter { label: Language.text("Pil"); glyph: "battery"; reading: rail.battery }
+            Caption {
+                visible: rail.battery >= 0 && (rail.panel.charging === true || rail.panel.metrics?.charging === true)
+                text: visible ? Language.text("Şarj oluyor") : ""
+            }
+        }
+    }
+}

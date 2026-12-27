@@ -1,0 +1,64 @@
+.pragma library
+
+// Display-only projections. Never return links, paths, task IDs or provider data.
+function text(value, limit = 100) {
+    return typeof value === "string"
+        ? value.replace(/[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/g, " ").replace(/\s+/g, " ").trim().slice(0, limit)
+        : ""
+}
+function percent(value) {
+    return typeof value === "number" && Number.isFinite(value) && value >= 0 && value <= 100
+        ? Math.round(value) : null
+}
+function temperature(value) {
+    return typeof value === "number" && Number.isFinite(value) && value >= -100 && value <= 100
+        ? Math.round(value) : null
+}
+function dateKey(date) {
+    if (!date || typeof date.getTime !== "function" || !Number.isFinite(date.getTime())) return ""
+    return String(date.getFullYear()).padStart(4, "0") + "-" +
+        String(date.getMonth() + 1).padStart(2, "0") + "-" + String(date.getDate()).padStart(2, "0")
+}
+function clockLabel(date) {
+    return String(date.getHours()).padStart(2, "0") + ":" + String(date.getMinutes()).padStart(2, "0")
+}
+function agenda(events, now) {
+    const date = dateKey(now)
+    if (!date) return { total: 0, rows: [] }
+    const firstMinute = Math.floor(now.getTime() / 60000) * 60000 - 600000
+    const items = []
+    for (const row of events || []) {
+        if (!row || !text(row.title) || row.kind === "reminder") continue
+        if (row.allDay === true) {
+            if (row.date === date) items.push({ title: text(row.title), time: "", allDay: true, order: -1 })
+            continue
+        }
+        const time = typeof row.time === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(row.time) ? row.time : ""
+        const at = typeof row.at === "number" && row.at > 0 && Number.isFinite(row.at) ? row.at
+            : row.date === date && time ? new Date(date + "T" + time + ":00").getTime() : NaN
+        const start = new Date(at)
+        if (!Number.isFinite(at) || at < firstMinute || dateKey(start) !== date) continue
+        items.push({ title: text(row.title), time: clockLabel(start), allDay: false, order: at })
+    }
+    items.sort((a,b) => a.order - b.order)
+    return { total: items.length, rows: items.slice(0,3).map(({title,time,allDay}) => ({title,time,allDay})) }
+}
+function tasks(rows) {
+    const items = (rows || []).filter(row => row && row.completed === false && text(row.title))
+    return { total: items.length, rows: items.slice(0,2).map(row => ({ title: text(row.title) })) }
+}
+function weather(row) {
+    const value = temperature(row?.temperature)
+    if (value === null) return null
+    return { temperature: value, condition: text(row.condition, 60), city: text(row.city, 60),
+        high: temperature(row.high), low: temperature(row.low) }
+}
+function media(row) {
+    if (row?.available !== true) return null
+    const title = text(row.title), artist = text(row.artist)
+    if (!title && !artist) return null
+    return { title, artist, playing: row.playing === true }
+}
+function shortcut(mode, restricted) {
+    return !restricted && ["calendar","dashboard","focus","activity","metrics","battery","overview"].includes(mode)
+}

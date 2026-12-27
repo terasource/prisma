@@ -30,6 +30,7 @@ python3 tests/release_safety_test.py
 python3 tests/performance_report_test.py
 mkdir -p "$state/panels"
 PRIZMA_UI_CAPTURES="$state/panels" dbus-run-session -- python3 tests/panel_ui.py
+PRIZMA_UI_CAPTURES="$state/panels" dbus-run-session -- python3 tests/desktop_today_pane_test.py
 dbus-run-session -- python3 tests/appearance_spacing_test.py
 dbus-run-session -- python3 tests/project_shelf_search_test.py
 dbus-run-session -- python3 tests/token_project_search_test.py

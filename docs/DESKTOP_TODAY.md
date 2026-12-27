@@ -1,0 +1,26 @@
+# Desktop Today rail
+
+Integrate as an **optional** compact read-only column in the board. The component is a ScrollView, designed around a 264 px width; assign its allocated height/width from the board and it will scroll instead of overflowing. No Main/board integration is part of this slice.
+
+```qml
+DesktopTodayPane {
+    panel: primaryPanel
+    privacyMode: boardPrivate
+    onShortcutRequested: mode => {
+        // The board owner validates eligibility/current privacy again,
+        // then opens one existing Prizma page if the user clicked its shortcut.
+        if (!boardPrivate && !primaryPanel.safeMode && !primaryPanel.presentationMode)
+            primaryPanel.toggle(mode, true)
+    }
+}
+```
+
+The component consumes the existing panel's `clock`, optional `timeText(date)`, `overview.weather/weatherStatus`, `planner.tasks` and `plannerEvents` (or `planner.events`), `timerRunning/focusSessionStarted/timerFinished/timerText/timerMinutes/remainingSeconds`, `session.media`, `cpuPercent/memoryPercent/batteryPercent/charging` (with metrics fallback), and optional `accent`. It does not request any refresh, run timers, load media artwork/URLs, launch anything, connect to a provider, read account data or write preferences. Missing sources are omitted; absent time is an em dash, not fabricated. Weather displays a last-known label as the source does not expose an observation timestamp.
+
+Agenda shows today's all-day and upcoming timed events, keeping recently started entries for ten minutes, sorted and bounded to three. It excludes planner reminders (handled by the existing reminder surface). Open tasks are explicitly labeled as open rather than due today, and limited to two; the remaining count is visible. No event URLs, task paths, IDs, cover artwork, or private provider metadata survive display projection. Text is plain and bounded.
+
+Setting `privacyMode`, the existing panel's safe/presentation mode, or its tool presentation mode hides weather/location, task/event content and counts, focus state, media title/artist, and CPU/RAM activity. Only clock/date and available battery remain. No shortcut is emitted in those modes. This protects this rail only; the board host must independently apply the same privacy policy to its other content.
+
+The only explicit shortcut signals are `calendar`, `dashboard`, `focus`, `activity`, `metrics`, `battery`, and `overview`. No navigation occurs automatically or inside the component. No global launch, playback, timer or desktop manipulation is provided.
+
+Verification: `node --test tests/today_data.test.js` exercises projections, sorting, limits, data validity and shortcut allowlist. `python3 tests/desktop_today_pane_test.py` uses an offscreen synthetic QML fixture, checks actual pointer-click navigation signal, privacy/safe/presentation transitions, missing data, and no QML warnings. Both are included in `scripts/verify-local.sh`. Actual board integration is still pending.

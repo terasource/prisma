@@ -1,6 +1,20 @@
 .pragma library
 
 const english = {
+    "Özel görünüm": "Private view",
+    "Aç: %1": "Open: %1",
+    "Yüksek %1° · Düşük %2°": "High %1° · Low %2°",
+    "Son bilinen hava": "Last known weather",
+    "Bugünkü program": "Today's agenda",
+    "Kalan etkinlik yok": "No remaining events",
+    "+%1 etkinlik": "+%1 events",
+    "Açık görevler": "Open tasks",
+    "Açık görev yok": "No open tasks",
+    "+%1 görev": "+%1 tasks",
+    "Odaklanıyor": "Focusing",
+    "Duraklatıldı": "Paused",
+    "Çalıyor": "Playing",
+
     "İş": "Work",
     "Geçersiz gruplama önerisi": "Invalid grouping proposal",
     "Düzen değişti; yeniden önizle.": "Layout changed; preview again.",

@@ -1,0 +1,53 @@
+const {readFileSync} = require('node:fs')
+const {resolve} = require('node:path')
+const assert = require('node:assert/strict')
+const {test} = require('node:test')
+const vm = require('node:vm')
+const context = vm.createContext({})
+vm.runInContext(readFileSync(resolve(__dirname, '../ui/TodayData.js'), 'utf8').replace('.pragma library',''),context)
+const plain = value => JSON.parse(JSON.stringify(value))
+
+test('today agenda handles all-day and recent events, sorts and caps, never projects links or IDs', () => {
+    const now = new Date(2026,11,27,13,10,22)
+    const date = context.dateKey(now)
+    const rows = [
+      {title:'Tomorrow',date:'2026-12-28',time:'15:00'},
+      {title:'Earlier',date,time:'12:59'},
+      {title:'Third',date,time:'15:00',link:'https://private.invalid',id:'private-id'},
+      {title:'All day',date,allDay:true,link:'secret'},
+      {title:'In progress',date,time:'13:02'},
+      {title:'Later',at:new Date(2026,11,27,16,00).getTime(),date,time:'01:00'},
+      {title:'Invalid',date,time:'25:10'},
+      {title:'Reminder',date,time:'13:30',kind:'reminder'}
+    ]
+    const found = plain(context.agenda(rows,now))
+    assert.equal(found.total,4)
+    assert.deepEqual(found.rows,[{title:'All day',time:'',allDay:true},{title:'In progress',time:'13:02',allDay:false},{title:'Third',time:'15:00',allDay:false}])
+    assert.equal(JSON.stringify(found).includes('private'),false)
+    assert.deepEqual(plain(context.agenda(rows,null)),{total:0,rows:[]})
+})
+test('tasks and cached snapshots omit private metadata and reject missing data',()=>{
+    const list = plain(context.tasks([
+      {title:'A',completed:false,id:'secret',projectPath:'/private/project'},
+      {title:'B',completed:true}, {title:'C',completed:false}, {title:'D',completed:false},
+      {title:'Unknown state'}, {title:'',completed:false}
+    ]))
+    assert.deepEqual(list,{total:3,rows:[{title:'A'},{title:'C'}]})
+    for (const invalid of [-1,101,NaN,Infinity,null,'25']) assert.equal(context.percent(invalid),null)
+    assert.equal(context.percent(0),0)
+    assert.equal(context.percent(99.5),100)
+    assert.equal(context.temperature(null),null)
+    assert.equal(context.weather({city:'No value'}),null)
+    assert.deepEqual(plain(context.weather({temperature:-3,city:'Fixture',high:5,low:null,request:'secret'})),{temperature:-3,city:'Fixture',condition:'',high:5,low:null})
+    assert.equal(context.media({available:false,title:'hidden'}),null)
+    assert.deepEqual(plain(context.media({available:true,title:'Music',artist:'Artist',playing:true,artwork:'private-url'})),{title:'Music',artist:'Artist',playing:true})
+})
+test('display projection sanitizes control marks and restricted shortcuts cannot fire',()=>{
+    assert.equal(context.text('hi\u202e\n there\u0000 world'),'hi there world')
+    assert.equal(context.text('a'.repeat(101)).length,100)
+    for(const accepted of ['calendar','dashboard','focus','activity','metrics','battery','overview']){
+        assert.equal(context.shortcut(accepted,false),true)
+        assert.equal(context.shortcut(accepted,true),false)
+    }
+    for(const rejected of ['launch','settings','clipboard','https://example.com','']) assert.equal(context.shortcut(rejected,false),false)
+})
