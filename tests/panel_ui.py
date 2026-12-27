@@ -4989,6 +4989,77 @@ class PanelTest(unittest.TestCase):
         QTest.qWait(200)
         self.assertTrue(self.find_item("launcherResults").isVisible(), "back in the list")
 
+    def test_desktop_organizer_reference_ui_privacy_and_explicit_open(self):
+        class OrganizerTools(QObject):
+            privacyChanged = Signal()
+
+            def __init__(self):
+                super().__init__()
+                self.private = False
+                self.presenting = False
+                self.opened = []
+
+            clipboardPrivate = Property(bool, lambda self: self.private, notify=privacyChanged)
+            presentationMode = Property(bool, lambda self: self.presenting, notify=privacyChanged)
+
+            @Slot(QUrl, result=bool)
+            def openLocalFile(self, url):
+                self.opened.append(url.toString())
+                return True
+
+        tools = self.keep = OrganizerTools()
+        self.engine.rootContext().setContextProperty("notchTools", tools)
+        previous = self.window.property("organizerStore")
+        try:
+            self.window.setProperty("organizerStore", "")
+            self.window.setProperty("mode", "organizer")
+            QTest.qWait(350)
+            self.click("organizerNew")
+            self.find_item("organizerName").setProperty("text", "Work")
+            self.click("organizerNameSave")
+            self.click("organizerApps")
+            self.click("organizerApp-browser.desktop")
+            pane = self.find_item("desktopOrganizerPane")
+            # A fixture for the exact dialog-acceptance path; no native dialog,
+            # real file probing, Desktop enumeration or OS app opening.
+            self.assertTrue(pane.addReference("file", "file:///fixtures/report.txt", "g1"))
+            self.assertFalse(pane.addReference("file", "https://example.test/private", "g1"))
+            self.assertEqual(self.desktop.launched, [])
+            self.assertEqual(tools.opened, [])
+            self.capture("organizer-reference-list")
+            self.click("organizerOpen-1")
+            self.assertEqual(tools.opened, ["file:///fixtures/report.txt"])
+            self.click("organizerOpen-0")
+            self.assertEqual(self.desktop.launched, ["browser.desktop"])
+            self.window.setProperty("mode", "organizer")
+            QTest.qWait(300)
+            self.click("organizerRename")
+            self.find_item("organizerName").setProperty("text", "Writing")
+            self.click("organizerNameSave")
+            self.assertEqual(json.loads(self.window.property("organizerStore"))["groups"][0]["name"], "Writing")
+            pane = self.find_item("desktopOrganizerPane")
+            saved = self.window.property("organizerStore")
+            tools.private = True
+            tools.privacyChanged.emit()
+            QTest.qWait(100)
+            self.assertIsNone(pane.property("modelState"))
+            self.assertFalse(pane.addReference("folder", "file:///fixtures/docs", "g1"))
+            self.assertEqual(self.window.property("organizerStore"), saved)
+            tools.private = False
+            tools.privacyChanged.emit()
+            QTest.qWait(100)
+            self.click("organizerRemove-1")
+            self.assertEqual(len(json.loads(self.window.property("organizerStore"))["groups"][0]["items"]), 1)
+            self.click("organizerRemoveGroup")
+            self.click("organizerConfirmRemove")
+            self.assertEqual(json.loads(self.window.property("organizerStore"))["groups"], [])
+            tools.presenting = True
+            tools.privacyChanged.emit()
+            QTest.qWait(100)
+            self.assertNotEqual(self.window.property("mode"), "organizer")
+        finally:
+            self.window.setProperty("organizerStore", previous)
+
     def test_time_limits_page(self):
         class Limits(QObject):
             changed = Signal()

@@ -1,0 +1,38 @@
+# Desktop organizer (first in-Prizma pane)
+
+Open the grid button in the File shelf header to see Desktop groups. Create,
+rename and remove your own groups and add an application from the installed
+catalogue, or a local file/folder from the explicit system picker. Open one
+reference intentionally, or remove it without touching the original. Removing
+a group confirms that only references are removed. No shell command, automatic
+file scan, desktop icon change, file copy or file move is performed by this
+module.
+
+This is a reference organiser **inside Prizma**, not a native desktop layer or
+replacement for the Windows/macOS/KDE desktop. It depends on the host's existing
+app and local-file open APIs. An application ID must match a current trusted
+catalogue/favourite before launch. File references reject remote or UNC URLs,
+path traversal, encoded separators, known launcher/script suffixes and
+ambiguous Windows path syntax; opening an accepted file or folder delegates to
+the existing explicit local-file backend. It does not inspect file contents.
+
+The v1 data model stores at most 12 groups, 24 items per group, 120 total items,
+48-character group names, 80-character display labels, 2,048-character refs,
+and 131,072 UTF-16 code units of serialized JSON. Group IDs are monotonically
+allocated, duplicate names (case-insensitive) and duplicate group references
+are refused, and corruption/unknown versions are not silently repaired or
+overwritten. The application picker offers at most 80 of the first 2,048
+trusted catalogue rows, with search.
+
+Reference metadata is machine-local under the Qt settings category
+runtime/organizer (Prizma's backup excludes runtime/), not exported as a theme
+or profile. Presentation mode, private clipboard mode and safe mode hide the
+panel data and prevent mutation/opening. Entering a blocked mode closes any
+open file/folder picker and clears transient selections; existing saved
+references are retained. The normal OS file picker may display paths to the
+user as part of explicitly choosing a reference.
+
+Verification on this slice: pure JavaScript model tests cover safe persistence,
+catalogue identity, canonical references, duplicates and limits. The
+mocked Qt UI fixture is prepared in panel_ui.py but must be run later, when a
+GUI test/compile is allowed. Physical desktop integration is not implemented.

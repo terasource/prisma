@@ -32,7 +32,7 @@ Window {
         "softwareRendering", "rememberTab", "clearedHistoryAt", "notchMode", "notchOnAllOutputs", "coverGlow", "dockGrouping", "dockMagnify", "dockStatus", "dockSize", "dockHiddenParts", "dockAddedParts", "lyricsShown", "lyricsInIsland", "dockLimitSource", "dockBadges", "systemWarnings", "dockAutoHide", "dockAlwaysHide", "dockMinimize", "recordSound", "recordMicrophone", "recordOutput", "momentMode", "momentSeconds", "dockFolders", "custom",
         "reserveTop", "focusQuietEnabled", "completionPopups", "focusApprovals", "focusCompletions", "focusBuildFailures",
         "focusObsStatus", "suggestOnSecondMonitor", "monitorSuggestionProfile", "adaptOnDisconnect", "dockProjectPins",
-        "activeProfile", "glassPreferences", "widgetRevision", "savedThemes", "themePackStore", "lookBefore", "chosenProject", "tourSeen", "dockIconStyle", "tabIconStyle", "iconChoices", "appIconPack", "openMusic", "coverBackdrop", "quickHidden", "quickHiddenPrograms"]
+        "activeProfile", "glassPreferences", "widgetRevision", "organizerStore", "savedThemes", "themePackStore", "lookBefore", "chosenProject", "tourSeen", "dockIconStyle", "tabIconStyle", "iconChoices", "appIconPack", "openMusic", "coverBackdrop", "quickHidden", "quickHiddenPrograms"]
     readonly property var followedKeys: ["watchStarted", "watchElapsed", "timerMinutes", "pausedSeconds", "timerDeadline", "timerFinishedUntil",
         "focusProjectName", "focusSessionStarted"]
     property var links: []
@@ -126,6 +126,13 @@ Window {
         category: "dock"
         property var projectPins: ({})
     }
+    // Machine-local references: Backup::travels intentionally excludes runtime/.
+    Settings {
+        id: organizerPreferences
+        category: "runtime/organizer"
+        property string groups: ""
+    }
+    property alias organizerStore: organizerPreferences.groups
     property alias dockProjectPins: dockPreferences.projectPins
     property alias language: preferences.language
     property alias chosenProject: preferences.chosenProject
@@ -1485,6 +1492,7 @@ Window {
         mail: [400, Math.min(420, Math.max(244, 170 + shell.mailActivity.rows.length * 70))],
         clipboardSettings: [470, 360],
         stash: [360, Math.min(350, Math.max(216, 156 + (shell.tools?.stashEntries?.length ?? 0) * 52))],
+        organizer: [460, 410],
         search: Look.smoothPanels ? [514, 474] : [508, 535], windows: [650, Math.min(430, 200 + Math.ceil(Math.max(1, openWindowCount) / 3) * 123)],
         activity: [436, lyricsShown && song && !!lyrics ? 390 : 188], emoji: [452, 420], code: [400, 440], disk: [450, 520], limits: [400, 420], updates: [420, 400], game: [470, 262 + 30 * Math.min(2, (studio?.audio?.players ?? []).length)], focus: [400, focusQuietEnabled ? 307 : 276], phone: [436, 330], call: [436, 214], approval: [420, 268], clipboard: [470, 280], controls: controlsRingLevels
             ? [nativeShell ? 520 : 436, (nativeShell ? 424 : 360) + (nativeShell ? 0 : controlsDisplayRoom)
@@ -2101,6 +2109,7 @@ Window {
                 case "record": return recordPane
                 case "downloads": return downloadsPane
                 case "stash": return stashPane
+                case "organizer": return organizerPane
                 case "tools": return toolsPane
                 case "wallpapers": return wallpapersPane
                 case "widgets": return widgetsPane
@@ -2155,6 +2164,7 @@ Window {
         Component { id: mailPane; MailPane { panel: shell } }
         Component { id: overviewPane; NotchOverviewPane { panel: shell } }
         Component { id: toolsPane; NotchToolsPane { tools: shell.tools; panel: shell; onHideRequested: shell.mode = "" } }
+        Component { id: organizerPane; DesktopOrganizerPane { panel: shell } }
         Component { id: wallpapersPane; WallpapersPane { panel: shell } }
         Component { id: widgetsPane; WidgetArrangementPane { panel: shell; bridge: desktop } }
     }

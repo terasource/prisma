@@ -216,6 +216,8 @@ ColumnLayout {
         Text {
             Layout.fillWidth: true
             text: pane.currentTab === 1 ? Language.text("Kayıtlı parçalar") : Language.text("Dosya rafı")
+            Layout.minimumWidth: 0
+            elide: Text.ElideRight
             color: "#f5f5f7"
             font { family: pane.typeface; pixelSize: Look.type(15); weight: Font.DemiBold }
         }
@@ -239,6 +241,14 @@ ColumnLayout {
             hasIndicator: (pane.tools?.stashEntries?.length ?? 0) > 0
             Layout.preferredWidth: 30; Layout.preferredHeight: 28
             onClicked: pane.panel.toggle("stash", true)
+        }
+        PanelButton {
+            objectName: "openDesktopOrganizer"
+            visible: !!pane.panel && !!pane.tools && !pane.panel.safeMode && !pane.panel.presentationMode
+                && pane.tools.clipboardPrivate === false && pane.tools.presentationMode === false
+            iconOnly: true; symbol: "grid"; text: Language.text("Masa grupları")
+            Layout.preferredWidth: 30; Layout.preferredHeight: 28
+            onClicked: pane.panel.toggle("organizer", true)
         }
         PanelButton {
             objectName: "shelfSnippets"
