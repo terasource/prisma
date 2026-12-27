@@ -32,8 +32,7 @@ Button {
     property color ground: Look.card
     property int fontSize: 12
     readonly property bool filled: selected && !plain && !soft
-    readonly property color face: !filled ? Look.ink
-        : accent.r * 0.299 + accent.g * 0.587 + accent.b * 0.114 < 0.55 ? "#ffffff" : "#141416"
+    readonly property color face: !filled ? Look.ink : Look.foregroundFor(accent)
     // Buttons with a label rest on a faint plate; icons stay bare until they are pointed at.
     property bool quiet: iconOnly
     property bool hasIndicator: false

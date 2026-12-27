@@ -182,7 +182,7 @@ class WallpaperBoundary(QObject):
 
     def __init__(self):
         super().__init__()
-        self.colors = {"left": "#433025", "center": "#302a27", "right": "#252d3d", "accent": "#dfa785"}
+        self.colors = {"left": "#433025", "center": "#302a27", "right": "#252d3d", "accent": "#dfa785", "themeAccent": "#dfa785"}
 
     tones = Property("QVariantMap", lambda self: self.colors, notify=changed)
 
@@ -4520,6 +4520,50 @@ class PanelTest(unittest.TestCase):
         self.assertEqual(island.property("rimColor"), QColor("#b5d6ff"))
         self.assertAlmostEqual(island.property("rimOpacity"), 0.31)
         self.assertAlmostEqual(island.property("rimWidth"), 0.666)
+
+    def test_theme_gallery_uses_responsive_four_pixel_grid(self):
+        self.window.setProperty("custom", '{"theme":"hale"}')
+        self.window.setProperty("mode", "appearance")
+        QTest.qWait(400)
+        gallery = self.find_item("themeGallery")
+        self.assertEqual(gallery.property("columnSpacing"), 8)
+        self.assertEqual(gallery.property("rowSpacing"), 8)
+        self.assertEqual(gallery.property("columns"), 4 if gallery.width() >= 400 else 3)
+        self.capture("visual-gallery-dark")
+        self.window.setProperty("custom", '{"theme":"inci","pageSize":90}')
+        QTest.qWait(400)
+        gallery = self.find_item("themeGallery")
+        self.assertEqual(gallery.property("columns"), 4 if gallery.width() >= 400 else 3 if gallery.width() >= 264 else 2)
+        chosen = self.find_item("theme-inci")
+        self.assertTrue(chosen.property("chosen"))
+        self.assertGreater(chosen.width(), 48)
+        self.capture("visual-gallery-light")
+
+    def test_wallpaper_accent_is_opt_in_live_and_manual_accent_wins(self):
+        self.window.setProperty("custom", '{"theme":"hale"}')
+        self.window.setProperty("mode", "appearance")
+        QTest.qWait(350)
+        self.assertEqual(self.window.property("accent"), QColor("#ffcf70"))
+        self.click("custom-wallpaperAccent")
+        self.assertTrue(json.loads(self.window.property("custom"))["wallpaperAccent"])
+        self.assertEqual(self.window.property("accent"), QColor("#dfa785"))
+        self.wallpaper.colors = dict(self.wallpaper.colors, themeAccent="#8acaff")
+        self.wallpaper.changed.emit()
+        QTest.qWait(90)
+        self.assertEqual(self.window.property("accent"), QColor("#8acaff"))
+        self.window.customize("accent", "#aa4422")
+        self.wallpaper.colors = dict(self.wallpaper.colors, themeAccent="#83eed0")
+        self.wallpaper.changed.emit()
+        self.assertEqual(self.window.property("accent"), QColor("#aa4422"))
+        self.window.customize("accent", "")
+        self.assertEqual(self.window.property("accent"), QColor("#83eed0"))
+        self.wallpaper.colors = {"accent": "#bbc6d9"}  # legacy default preset is not a known wallpaper
+        self.wallpaper.changed.emit()
+        self.assertEqual(self.window.property("accent"), QColor("#ffcf70"))
+        self.assertTrue(self.find_item("custom-wallpaperAccent").isEnabled(), "can turn off unavailable source")
+        self.click("custom-wallpaperAccent")
+        self.assertFalse(json.loads(self.window.property("custom")).get("wallpaperAccent", False))
+        self.assertEqual(self.window.property("accent"), QColor("#ffcf70"))
 
     def test_automatic_glass_uses_wallpaper_tones_without_overriding_a_preset(self):
         left = self.find_item("appsGlass")

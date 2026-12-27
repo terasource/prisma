@@ -177,3 +177,45 @@ function fromCode(source, extensions = []) {
     const tab = data.icons?.tab
     return {base: data.base, preset: data.preset, values, look, icons: {tab: tab === "color" ? "color" : "line"}}
 }
+
+
+// Resolve a wallpaper accent (never a theme or saved-user value). CSS/Qt
+// colours are opaque or Qt's #AARRGGBB, and no unsupported source is invented.
+function colorComponents(hex) {
+    if (typeof hex !== "string" || !/^#[0-9a-f]{6}(?:[0-9a-f]{2})?$/i.test(hex)) return null
+    const digits = hex.slice(-6)
+    return { rgb: [0, 2, 4].map(i => parseInt(digits.slice(i, i + 2), 16)),
+        alpha: hex.length === 9 ? parseInt(hex.slice(1, 3), 16) / 255 : 1 }
+}
+function luminance(rgb) {
+    return rgb.map(byte => { const c = byte / 255
+        return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
+    }).reduce((sum, c, i) => sum + c * [0.2126, 0.7152, 0.0722][i], 0)
+}
+function contrastRatio(a, b) {
+    const one = luminance(a), other = luminance(b)
+    return (Math.max(one, other) + 0.05) / (Math.min(one, other) + 0.05)
+}
+function adaptiveAccent(seed, ground, card, light) {
+    const color = colorComponents(seed), base = colorComponents(ground), tile = colorComponents(card)
+    if (!color || color.alpha !== 1 || !base) return ""
+    const backgrounds = [base.rgb]
+    if (tile) backgrounds.push(tile.rgb.map((c, i) => c * tile.alpha + base.rgb[i] * (1 - tile.alpha)))
+    const target = light ? 0 : 255
+    // Keep the source hue whenever possible; blend only enough to achieve
+    // minimum 3:1 non-text contrast on the ordinary theme surfaces.
+    for (let step = 0; step <= 100; step++) {
+        const rgb = color.rgb.map(c => Math.round(c + (target - c) * step / 100))
+        if (backgrounds.every(bg => contrastRatio(rgb, bg) >= 3))
+            return "#" + rgb.map(c => c.toString(16).padStart(2, "0")).join("")
+    }
+    return "" // The selected palette remains in effect when no safe tone exists.
+}
+function accentForeground(hex) {
+    const color = colorComponents(hex)
+    if (!color) return "#141416"
+    const darkRatio = contrastRatio(color.rgb, [20, 20, 22])
+    const whiteRatio = contrastRatio(color.rgb, [255, 255, 255])
+    if (whiteRatio >= Math.max(4.5, darkRatio)) return "#ffffff"
+    return darkRatio >= 4.5 ? "#141416" : "#000000"
+}

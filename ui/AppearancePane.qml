@@ -174,9 +174,11 @@ ColumnLayout {
                         visible: !appearance.trial
                         enabled: !appearance.panel.safeMode
                         Layout.fillWidth: true
-                        columns: 4
-                        columnSpacing: 7
-                        rowSpacing: 7
+                        objectName: "themeGallery"
+                        columns: width >= 400 ? 4 : width >= 264 ? 3 : 2
+                        columnSpacing: Look.gap
+                        rowSpacing: Look.gap
+                        uniformCellWidths: true
                         Repeater {
                             model: appearance.panel.availableThemes
                             Button {
@@ -185,8 +187,9 @@ ColumnLayout {
                                 readonly property bool chosen: Look.theme.id === modelData.id
                                 objectName: "theme-" + modelData.id
                                 Layout.fillWidth: true
-                                Layout.preferredWidth: 80
-                                Layout.preferredHeight: 74
+                                Layout.minimumWidth: 0
+                                Layout.preferredWidth: Look.unit * 20
+                                Layout.preferredHeight: Look.unit * 20
                                 padding: 0
                                 hoverEnabled: true
                                 Accessible.name: Language.text("Tema") + ": " + Language.text(modelData.name) + ". " + Language.text(modelData.about)
@@ -202,7 +205,7 @@ ColumnLayout {
                                     color: themeTile.modelData.ground
                                     // Something behind the glass to see through it.
                                     gradient: clear && Qt.color(themeTile.modelData.ground).hslLightness < 0.6 ? behind : null
-                                    Gradient { id: behind; orientation: Gradient.Horizontal; GradientStop { position: 0; color: "#33507f" } GradientStop { position: 0.55; color: "#7a5570" } GradientStop { position: 1; color: "#a5745a" } }
+                                    Gradient { id: behind; orientation: Gradient.Horizontal; GradientStop { position: 0; color: "#253852" } GradientStop { position: 0.55; color: "#49374b" } GradientStop { position: 1; color: "#614939" } }
                                     border { width: themeTile.chosen || themeTile.visualFocus ? 2 : 1; color: themeTile.chosen ? appearance.panel.accent : themeTile.hovered ? "#8affffff" : "#3affffff" }
                                 }
                                 // The page in small: the bright tab, a wide card and two below it.
@@ -219,11 +222,18 @@ ColumnLayout {
                                         Rectangle { visible: small.one.cards === "line"; anchors { left: parent.left; right: parent.right; bottom: parent.bottom } height: 1.5; color: Look.spectrum[bit.tile * 2] }
                                         CutCorner { visible: small.one.cards === "cut"; size: 5; ground: small.one.ground }
                                     }
-                                    Rectangle { x: 11; y: 9; width: 14; height: small.one.tabs === "words" ? 2 : 7; radius: small.one.cards === "cut" ? 0 : 2; color: small.one.bright || "#f0efea" }
-                                    Bit { x: 11; y: 20; width: parent.width - 22; height: 13 }
-                                    Bit { tile: 1; x: 11; y: 36; width: (parent.width - 25) / 2; height: 13 }
-                                    Bit { tile: 2; x: 14 + (parent.width - 25) / 2; y: 36; width: (parent.width - 25) / 2; height: 13 }
-                                    Text { anchors { left: parent.left; right: parent.right; bottom: parent.bottom; bottomMargin: 6 } horizontalAlignment: Text.AlignHCenter; text: Language.text(small.one.name); elide: Text.ElideRight; color: (Qt.color(small.one.ground).hslLightness > 0.6 ? "#19182b" : "#f5f5f7"); font { family: Look.family; pixelSize: Look.captionSize; weight: Font.DemiBold } }
+                                    Rectangle { x: Look.inset; y: Look.gap; width: 4 * Look.unit; height: small.one.tabs === "words" ? 2 : Look.gap; radius: small.one.cards === "cut" ? 0 : 2; color: small.one.bright || "#f0efea" }
+                                    Bit { x: Look.inset; y: 5 * Look.unit; width: Math.max(0, parent.width - 2 * Look.inset); height: 3 * Look.unit }
+                                    Bit { tile: 1; x: Look.inset; y: 9 * Look.unit; width: Math.max(0, (parent.width - 2 * Look.inset - Look.unit) / 2); height: 3 * Look.unit }
+                                    Bit { tile: 2; x: Look.inset + (parent.width - 2 * Look.inset + Look.unit) / 2; y: 9 * Look.unit; width: Math.max(0, (parent.width - 2 * Look.inset - Look.unit) / 2); height: 3 * Look.unit }
+                                    Text { anchors { left: parent.left; right: parent.right; bottom: parent.bottom; margins: Look.gap } horizontalAlignment: Text.AlignHCenter; text: Language.text(small.one.name); textFormat: Text.PlainText; elide: Text.ElideRight; color: Look.foregroundFor(small.one.ground); font { family: Look.family; pixelSize: Look.captionSize; weight: Font.DemiBold } }
+                                    Rectangle {
+                                        anchors { top: parent.top; right: parent.right; margins: Look.unit }
+                                        visible: themeTile.chosen
+                                        width: 4 * Look.unit; height: width; radius: width / 2
+                                        color: appearance.panel.accent
+                                        SymbolIcon { anchors.centerIn: parent; width: 10; height: 10; name: "check"; ink: Look.foregroundFor(parent.color) }
+                                    }
                                 }
                             }
                         }
@@ -627,7 +637,15 @@ ColumnLayout {
                     }
                     Group {
                         title: Language.text("Renk ve yazı")
-                        Colour { key: "accent"; text: Language.text("Vurgu rengi"); hint: Language.text("Boşsa seçili tema rengi"); choices: ["#0a84ff", "#30d158", "#ff9f0a", "#ff453a", "#bf5af2", "#ff2d92", "#f0efea"] }
+                        Option {
+                            key: "wallpaperAccent"
+                            text: Language.text("Duvar kâğıdını izle")
+                            enabled: !appearance.panel.safeMode && (Look.wallpaperAvailable || checked)
+                            hint: Language.text(!Look.wallpaperAvailable ? "Bu platformda duvar kâğıdı rengi alınamıyor"
+                                : Look.accent ? "Özel vurgu öncelikli; geri alınca duvar kâğıdı izlenir"
+                                : "Vurgu, ana ekranın duvar kâğıdından gelir")
+                        }
+                        Colour { key: "accent"; text: Language.text("Vurgu rengi"); hint: Language.text("Boşsa duvar kâğıdı veya tema rengi"); choices: ["#0a84ff", "#30d158", "#ff9f0a", "#ff453a", "#bf5af2", "#ff2d92", "#f0efea"] }
                         Colour { key: "ground"; text: Language.text("Zemin rengi"); hint: Language.text("Koyu kalır, yazılar okunsun diye"); choices: ["#000000", "#121214", "#0b1220", "#0d1a14", "#1a0f1f", "#1f140d", "#1c1c1e"] }
                         Line {
                             text: Language.text("Yazı tipi")
@@ -1306,20 +1324,20 @@ ColumnLayout {
             Layout.fillWidth: true
             spacing: Look.unit
             Text {
-                Layout.leftMargin: 4
+                Layout.leftMargin: Look.unit
                 text: group.title
                 color: Look.quiet
                 font { family: appearance.panel.typeface; pixelSize: Look.captionSize; weight: Font.DemiBold }
             }
             Rectangle {
                 Layout.fillWidth: true
-                Layout.preferredHeight: stack.implicitHeight + 8
-                radius: Look.corner(14)
+                Layout.preferredHeight: stack.implicitHeight + 2 * Look.unit
+                radius: Look.cardRadius
                 color: Look.card
                 ColumnLayout {
                     id: stack
-                    anchors { fill: parent; leftMargin: 11; rightMargin: 9; topMargin: 4; bottomMargin: 4 }
-                    spacing: 1
+                    anchors { fill: parent; leftMargin: Look.inset; rightMargin: Look.gap; topMargin: Look.unit; bottomMargin: Look.unit }
+                    spacing: 0
                 }
             }
         }

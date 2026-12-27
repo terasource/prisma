@@ -12,6 +12,11 @@ const english = {
     "Görünüm veya paket alanları geçersiz. Kontrastı, kimliği ve cam ayarlarını kontrol et.": "Invalid appearance or metadata. Check contrast, ID and glass settings.",
     "Paketi önizle": "Preview pack",
 
+    "Duvar kâğıdını izle": "Follow wallpaper",
+    "Bu platformda duvar kâğıdı rengi alınamıyor": "Wallpaper colour unavailable on this platform",
+    "Özel vurgu öncelikli; geri alınca duvar kâğıdı izlenir": "Custom accent takes priority until reset",
+    "Vurgu, ana ekranın duvar kâğıdından gelir": "Accent follows the main display wallpaper",
+    "Boşsa duvar kâğıdı veya tema rengi": "Wallpaper or theme accent when empty",
     "Tema dosyasını seç": "Choose theme file",
     "Tema dosyasını kaydet": "Save theme file",
     "Tema dosyası okunamadı": "Could not read theme file",

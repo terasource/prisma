@@ -88,7 +88,7 @@ Ayrıca yazı tipi ve boyutu, sekme sırası, gizlenenler, saat biçimi, sayfa b
 
 ### Kim kazanır
 
-**Kullanıcının değişikliği → tema → olağan değer.**
+**Kullanıcının değişikliği → tema → olağan değer.** Vurgu için ayrıca yerel, isteğe bağlı “Duvar kâğıdını izle” tercihi vardır: açık olduğunda ve özel vurgu yoksa renk ana ekranın mevcut KDE duvar kâğıdı paletinden türetilir. Tema kartları ve zemin korunur; renk normal kart/zemine karşı en az 3:1 olacak şekilde ayarlanır, dolgu üzerindeki yazı için okunabilir siyah/beyaz renk seçilir. Palet okunamazsa (henüz Windows/macOS portları dâhil) tema kendi rengini kullanır. Bu seçim tema paylaşımına veya topluluk eklentilerine dâhil edilmez.
 
 - Tema seçilince temaya ait değişiklikler (`Themes.owned`) sıfırlanır, kalanı durur.
 - "Önceki görünüme dön" her şeyi geri getirir, ada ikonları dahil.

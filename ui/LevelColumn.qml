@@ -47,7 +47,7 @@ LevelInput {
             visible: !level.dialStyle
             anchors { horizontalCenter: parent.horizontalCenter; horizontalCenterOffset: Look.smoothPanels ? parent.width/2-30 : 0; verticalCenter: parent.verticalCenter; verticalCenterOffset: Look.smoothPanels ? 0 : 18-parent.height/2 }
             text: Math.round(level.value) + "%"
-            color: level.share > 0.88 ? Look.light ? "#ffffff" : "#1a1a1c" : Look.ink
+            color: level.share > 0.88 ? Look.foregroundFor(Look.smoothPanels || Look.light ? Look.bright : "#f0efea") : Look.ink
             font { family: Look.family; pixelSize: Look.captionSize; weight: Font.Medium; features: ({ "tnum": 1 }) }
         }
         SymbolIcon {
@@ -55,7 +55,7 @@ LevelInput {
             anchors { horizontalCenter: parent.horizontalCenter; horizontalCenterOffset: Look.smoothPanels ? 20-parent.width/2 : 0; verticalCenter: parent.verticalCenter; verticalCenterOffset: Look.smoothPanels ? 0 : parent.height/2-21 }
             width: 19; height: 19
             name: level.symbol
-            ink: level.share > 0.16 ? Look.light ? "#ffffff" : "#1a1a1c" : Look.ink
+            ink: level.share > 0.16 ? Look.foregroundFor(Look.smoothPanels || Look.light ? Look.bright : "#f0efea") : Look.ink
         }
     }
     handle: Item {}

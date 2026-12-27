@@ -559,6 +559,7 @@ Window {
     Binding { target: Look; property: "motionOff"; value: shell.motionDisabled; when: !shell.mirror }
     Binding { target: Look; property: "extensions"; value: shell.safeMode ? [] : shell.communityThemes; when: !shell.mirror }
     Binding { target: Look; property: "values"; value: shell.safeMode ? ({}) : shell.customized; when: !shell.mirror }
+    Binding { target: Look; property: "wallpaperTone"; value: shell.safeMode ? "" : String(shell.wallpaper.themeAccent ?? ""); when: !shell.mirror }
     Binding { target: Look; property: "roundness"; value: shell.cornerRoundness; when: !shell.mirror }
     Binding { target: Look; property: "clearness"; value: shell.glassPreferences.glassTransparency / 100; when: !shell.mirror }
     Binding { target: Look; property: "blurred"; value: shell.blurEnabled; when: !shell.mirror }

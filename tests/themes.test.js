@@ -79,7 +79,7 @@ test('old settings lead to the theme they came from', () => {
 
 test('theme codes carry visual settings only and reject out-of-range data', () => {
     const read = new Function(source + '\nreturn fromCode')()
-    const data = {base:'inci', preset:-1, values:{...find('inci').glass}, look:{pace:120,dockTop:true}, command:'ignored'}
+    const data = {base:'inci', preset:-1, values:{...find('inci').glass}, look:{pace:120,dockTop:true,wallpaperAccent:true}, command:'ignored'}
     const code = () => 'Prizma/1 ' + JSON.stringify(data)
     assert.deepEqual(read(code()).look, {pace:120})
     assert.equal(read(code()).command, undefined)
@@ -87,4 +87,24 @@ test('theme codes carry visual settings only and reject out-of-range data', () =
     assert.equal(read(code()), null)
     assert.equal(read('Prizma/1 {'), null)
     assert.equal(read('Prizma/2 {}'), null)
+})
+
+
+test('wallpaper accents retain a readable foreground in light and dark themes', () => {
+    const {adaptiveAccent, accentForeground} = new Function(source + '\nreturn {adaptiveAccent, accentForeground}')()
+    const backgrounds = [['#161618', '#323336', false], ['#f2f1fb', '#dedcf3', true]]
+    for (const [ground, card, pale] of backgrounds) {
+        for (const seed of ['#252525', '#eeeeee', '#ff0000', '#00ff00', '#0000ff', '#dfa785', '#000000', '#ffffff']) {
+            const tone = adaptiveAccent(seed, ground, card, pale)
+            assert.match(tone, /^#[0-9a-f]{6}$/)
+            assert.ok(contrast(parse(tone).rgb, parse(ground).rgb) >= 3, `ground ${seed} ${tone}`)
+            assert.ok(contrast(parse(tone).rgb, parse(card).rgb) >= 3, `card ${seed} ${tone}`)
+            assert.ok(contrast(parse(tone).rgb, parse(accentForeground(tone)).rgb) >= 4.5)
+        }
+    }
+    assert.equal(adaptiveAccent('unavailable', '#000000', '#111111', false), '')
+    assert.equal(adaptiveAccent('#ffcf70', '#101215', '#22262b', false), '#ffcf70')
+    assert.equal(adaptiveAccent('#225577', '#f2f1fb', '#dedcf3', true), '#225577')
+    for (const seed of ['#777777','#ffff00','#0055aa','#ff0000','#292929'])
+        assert.ok(contrast(parse(seed).rgb, parse(accentForeground(seed)).rgb) >= 4.5)
 })

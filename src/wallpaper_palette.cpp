@@ -127,7 +127,8 @@ QVariantMap computePalette(QRect screen, int screenIndex, int screenCount)
             break;
         }
     }
-    if (image.isEmpty() && !solid.isValid()) {
+    const bool knownWallpaper = !image.isEmpty() || solid.isValid();
+    if (!knownWallpaper) {
         image = QStandardPaths::locate(QStandardPaths::GenericDataLocation, QStringLiteral("wallpapers/Next"),
                                        QStandardPaths::LocateDirectory);
     }
@@ -148,12 +149,17 @@ QVariantMap computePalette(QRect screen, int screenIndex, int screenCount)
     const auto color = [&thumbnail, fallback](qreal start, qreal end) {
         return thumbnail.isNull() ? fallback : sample(thumbnail, start, end);
     };
-    return {
+    QVariantMap tones {
         {QStringLiteral("left"), glassShade(color(0.00, 0.22))},
         {QStringLiteral("center"), glassShade(color(0.36, 0.64))},
         {QStringLiteral("right"), glassShade(color(0.78, 1.0))},
         {QStringLiteral("accent"), mix(QColor("#f5f0eb"), color(0.14, 0.86), 0.34)},
     };
+    // Keep the historical soft preset accent above. Adaptive themes use the
+    // actual wallpaper colour, never the generic readability fallback.
+    if (knownWallpaper && (!thumbnail.isNull() || solid.isValid()))
+        tones.insert(QStringLiteral("themeAccent"), color(0.14, 0.86));
+    return tones;
 }
 }
 

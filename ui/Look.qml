@@ -9,7 +9,7 @@ QtObject {
     property var values: ({})
     property var extensions: []
     readonly property var usual: ({
-        theme: "klasik", githubUser: "", islandAlerts: false, homeDashboard: false, themeIcons: true, accent: "", ground: "", family: "", textSize: 100, pace: 100,
+        theme: "klasik", githubUser: "", islandAlerts: false, homeDashboard: false, themeIcons: true, wallpaperAccent: false, accent: "", ground: "", family: "", textSize: 100, pace: 100,
         clock12: false, clockSeconds: false, idle: "clock", trackRest: 60, pageSize: 100, peekDelay: 110, leaveDelay: 420, messages: 100, lip: true, lipWidth: 124,
         tabOrder: "", tabsHidden: "",
         dockGap: 2, dockRadius: 16, dockBottom: 5, dockIcon: 30, dockGrow: 30, dockPlace: "centre", dockOpacity: 100, dockLines: true, middleClose: false, dockTop: false, dockIslands: false,
@@ -52,12 +52,20 @@ QtObject {
     readonly property bool filledTabs: theme.tabs === "fill"
     readonly property bool dottedTabs: theme.tabs === "dot"
 
+    // The wallpaper source is managed by the host. It is not imported, saved
+    // in a theme pack, nor sampled repeatedly by the UI.
+    property string wallpaperTone: ""
+    readonly property bool wallpaperAvailable: hex(wallpaperTone) !== ""
     readonly property string accent: hex(get("accent"))
-    // The one bright colour. Klasik has none of its own and takes the chosen preset's.
-    readonly property string bright: accent || theme.bright
+    readonly property string adaptiveBright: get("wallpaperAccent") && wallpaperAvailable && !accent
+        ? Themes.adaptiveAccent(wallpaperTone, String(ground), String(slab), light) : ""
+    // Explicit user colour wins; unavailable host and invalid input fall
+    // back to the selected theme (or the Klasik preset).
+    readonly property string bright: accent || adaptiveBright || theme.bright
     readonly property bool light: Qt.color(theme.ground).hslLightness > 0.65
     readonly property color ink: light ? "#19182b" : "#f5f5f7"
-    readonly property color onAccent: light || Qt.color(bright || "#ffffff").hslLightness < 0.6 ? "#ffffff" : "#141416"
+    function foregroundFor(tone) { return Themes.accentForeground(String(tone)) }
+    readonly property color onAccent: foregroundFor(bright || "#ffffff")
     readonly property bool ownGround: hex(get("ground")) !== ""
     readonly property color ground: {
         const tone = Qt.color(hex(get("ground")) || theme.ground)
@@ -119,7 +127,7 @@ QtObject {
         return { ground: plain(ground), tones: stained ? Object.values(panes) : [lined ? plain(ground) : plain(slab)],
             edges: neon ? Object.values(tubes) : frosted ? [plain(theme.edge)] : lined ? ["#3a3a3a"] : [],
             underline: lined, cut: cut, light: theme.switcherLight,
-            chosen: quietFill ? plain(raised) : String(Qt.color(chosen)), chosenEdge: quietFill ? String(Qt.color(chosen)) : "", chosenInk: quietFill ? "#f5f5f7" : ownGround || theme.bright ? plain(ground) : "#141416",
+            chosen: quietFill ? plain(raised) : String(Qt.color(chosen)), chosenEdge: quietFill ? String(Qt.color(chosen)) : "", chosenInk: quietFill ? "#f5f5f7" : foregroundFor(chosen),
             quiet: plain(quiet), outer: cut ? 0 : ownCorners ? Math.min(40, scaled(theme.outer)) : 34, inner: cut ? 0 : ownCorners ? Math.min(24, scaled(theme.inner)) : 20,
             family: family, heavy: heavy }
     }

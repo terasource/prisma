@@ -6,7 +6,7 @@ import QtQuick.Layouts
 // One line of settings: the words on the left, a small switch on the right.
 CheckBox {
     id: control
-    property color ink: "#f5f3f1"
+    property color ink: Look.ink
     property color accent: Window.window?.accent ?? "#c9c5ff"
     // What the switch changes, in one small line below the words.
     property string hint: ""
@@ -35,7 +35,7 @@ CheckBox {
             x: control.checked ? parent.width - width - 2.5 : 2.5
             anchors.verticalCenter: parent.verticalCenter
             width: 11; height: 11; radius: 5.5
-            color: control.checked ? "#141416" : "#f0efea"
+            color: control.checked ? Look.foregroundFor(control.accent) : "#f0efea"
             Behavior on x { NumberAnimation { duration: Look.time(130); easing.type: Easing.OutCubic } }
         }
     }
