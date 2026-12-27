@@ -221,6 +221,11 @@ class LayoutBoundary(QObject):
     rememberScreens = Property(bool, lambda self: self.remember, set_remember, notify=rememberChanged)
 
     windowMenuChanged = Signal()
+    showDesktopCapabilityChanged = Signal()
+    showDesktopPendingChanged = Signal()
+    showDesktopFinished = Signal(bool)
+    showDesktopSupported = Property(bool, lambda self: self.desktop_supported, notify=showDesktopCapabilityChanged)
+    showDesktopPending = Property(bool, lambda self: self.desktop_pending, notify=showDesktopPendingChanged)
     coveredOutputsChanged = Signal()
     coveredOutputs = Property("QStringList", lambda self: getattr(self, "covered", []), notify=coveredOutputsChanged)
     dockOutputsChanged = Signal()
@@ -247,6 +252,10 @@ class LayoutBoundary(QObject):
         self.project = {}
         self.urls = []
         self.extra_windows = []
+        self.desktop_supported = False
+        self.desktop_pending = False
+        self.desktop_showing = False
+        self.desktop_toggle_calls = 0
         self.report_rows = []
         self.retry_rows = []
         self.version_details = []
@@ -381,6 +390,21 @@ class LayoutBoundary(QObject):
     @Slot(str)
     def refreshWindows(self, output):
         self.window_requests.append(output)
+
+    @Slot(result=bool)
+    def toggleDesktop(self):
+        if not self.desktop_supported or self.desktop_pending:
+            return False
+        self.desktop_pending = True
+        self.desktop_toggle_calls += 1
+        self.showDesktopPendingChanged.emit()
+        def finish():
+            self.desktop_pending = False
+            self.desktop_showing = not self.desktop_showing
+            self.showDesktopPendingChanged.emit()
+            self.showDesktopFinished.emit(True)
+        QTimer.singleShot(160, finish)
+        return True
 
     @Slot(str, str)
     def focusWindow(self, window_id, _output):
@@ -3039,6 +3063,47 @@ class PanelTest(unittest.TestCase):
         finally:
             self.window.setProperty("dockStatus", True)
             self.window.setProperty("dockMagnify", True)
+            dock.close()
+            dock.deleteLater()
+
+    def test_optional_show_desktop_button_uses_one_supported_backend_toggle(self):
+        self.window.setProperty("dockStatus", True)
+        self.window.setProperty("reducedMotion", True)
+        self.layouts.desktop_supported = True
+        self.layouts.showDesktopCapabilityChanged.emit()
+        component = QQmlComponent(self.engine, QUrl.fromLocalFile(
+            str(Path(__file__).resolve().parents[1] / "ui/BottomDock.qml")))
+        dock = component.createWithInitialProperties({"island": self.window})
+        self.assertIsNotNone(dock, component.errorString())
+        try:
+            dock.show()
+            dock.setProperty("availableWidth", 1560)
+            QTest.qWait(120)
+            button = dock.findChild(QObject, "dockShowDesktop")
+            self.assertIsNotNone(button)
+            self.assertFalse(button.isVisible(), "opt-in, not silently added")
+            self.window.setDockPart("desktop", True)
+            QTest.qWait(120)
+            self.assertTrue(button.isVisible())
+            pos = button.mapToScene(QPointF(button.width()/2, button.height()/2)).toPoint()
+            QTest.mouseClick(dock, Qt.LeftButton, Qt.NoModifier, pos)
+            self.assertFalse(button.isEnabled(), "one request at a time")
+            QTest.mouseClick(dock, Qt.LeftButton, Qt.NoModifier, pos)
+            self.assertEqual(self.layouts.desktop_toggle_calls, 1)
+            QTest.qWait(220)
+            self.assertTrue(self.layouts.desktop_showing)
+            button.forceActiveFocus()
+            QTest.keyClick(dock, Qt.Key_Space)
+            QTest.qWait(220)
+            self.assertFalse(self.layouts.desktop_showing)
+            self.assertEqual(self.layouts.desktop_toggle_calls, 2)
+            self.assertEqual(self.layouts.navigation, [], "never minimize or move individual windows")
+            self.layouts.desktop_supported = False
+            self.layouts.showDesktopCapabilityChanged.emit()
+            QTest.qWait(100)
+            self.assertFalse(button.isVisible(), "don't offer inaccessible system APIs")
+        finally:
+            self.window.setDockPart("desktop", False)
             dock.close()
             dock.deleteLater()
 

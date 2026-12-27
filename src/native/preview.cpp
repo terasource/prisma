@@ -13,6 +13,8 @@ int topInset(QQuickWindow *) { return 0; }
 void configure(QQuickWindow *) {}
 void activate(QQuickWindow *window) { window->requestActivate(); }
 Windows windows() { return {}; }
+bool showDesktopSupported() { return false; }
+bool toggleDesktop() { return false; }
 bool windowAction(const QVariantMap &, const QString &, const QString &) { return false; }
 QVariantMap readings() { return {}; }
 QVariantMap media(const QString &, qint64) { return {}; }

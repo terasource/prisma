@@ -25,6 +25,8 @@ class NativeDesktop final : public QObject
     Q_PROPERTY(QStringList dockOutputs READ dockOutputs NOTIFY windowsChanged)
     Q_PROPERTY(bool rememberScreens READ rememberScreens WRITE setRememberScreens NOTIFY rememberScreensChanged)
     Q_PROPERTY(bool available READ available CONSTANT)
+    Q_PROPERTY(bool showDesktopSupported READ showDesktopSupported NOTIFY windowsChanged)
+    Q_PROPERTY(bool showDesktopPending READ showDesktopPending NOTIFY showDesktopPendingChanged)
     Q_PROPERTY(bool busy READ busy CONSTANT)
     Q_PROPERTY(QString windowStatus READ windowStatus CONSTANT)
     Q_PROPERTY(QVariantMap sessionActions READ sessionActions CONSTANT)
@@ -38,6 +40,8 @@ public:
     void setRememberScreens(bool enabled);
     bool available() const { return !m_island; }
     bool busy() const { return false; }
+    bool showDesktopSupported() const { return !m_testing && !m_island && Platform::showDesktopSupported(); }
+    bool showDesktopPending() const { return m_desktopPending; }
     QString windowStatus() const { return {}; }
     QVariantMap sessionActions() const { return {{"canReboot", false}, {"canShutdown", false}, {"canSuspend", false}}; }
     QString accountName() const;
@@ -74,6 +78,7 @@ public:
     QStringList fullscreenOutputs() const { return m_windows.fullscreen; }
     QStringList dockOutputs() const { return m_windows.dock; }
     Q_INVOKABLE void refreshWindows(const QString &output = {});
+    Q_INVOKABLE bool toggleDesktop();
     Q_INVOKABLE void focusWindow(const QString &id, const QString &output);
     Q_INVOKABLE void minimizeWindow(const QString &id, const QString &output);
     Q_INVOKABLE void closeWindow(const QString &id, const QString &output);
@@ -85,11 +90,14 @@ Q_SIGNALS:
     void pinsChanged();
     void appsChanged();
     void windowsChanged();
+    void showDesktopPendingChanged();
+    void showDesktopFinished(bool success);
     void windowNavigationCompleted(const QString &action, bool success);
 private:
     ScreenMemory m_memory;
     QHash<QString, QVariantMap> m_tracked;
     bool m_initialWindows = true;
+    bool m_desktopPending = false;
     void rememberWindows(const QVariantList &windows);
     void place();
     void action(const QString &id, const QString &kind, const QString &target = {});

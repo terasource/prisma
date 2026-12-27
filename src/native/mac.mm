@@ -248,5 +248,7 @@ QVariantMap media(const QString &command, qint64 position)
 
 // macOS owns window switching, the Dock.
 Windows windows() { return {}; }
+bool showDesktopSupported() { return false; }
+bool toggleDesktop() { return false; }
 bool windowAction(const QVariantMap &, const QString &, const QString &) { return false; }
 }

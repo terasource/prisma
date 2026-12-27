@@ -126,6 +126,27 @@ Window {
         return chosen ? [chosen] : rows.sort((a, b) => b.left - a.left).slice(0, 1)
     }
     readonly property int limitRoom: limitRows.length ? 125 : 0
+    property bool requestedDesktopToggle: false
+    function desktopToggleFailed() {
+        island.flash("close", Language.text("Masaüstü değiştirilemedi"), -1, "#ffad9d", 3500)
+    }
+    function toggleDesktopView() {
+        if (prizmaLayouts.showDesktopSupported !== true || prizmaLayouts.showDesktopPending === true) return
+        requestedDesktopToggle = true
+        if (!prizmaLayouts.toggleDesktop()) {
+            requestedDesktopToggle = false
+            desktopToggleFailed()
+        }
+    }
+    Connections {
+        target: prizmaLayouts
+        ignoreUnknownSignals: true
+        function onShowDesktopFinished(success) {
+            if (!dock.requestedDesktopToggle) return
+            dock.requestedDesktopToggle = false
+            if (!success) dock.desktopToggleFailed()
+        }
+    }
     readonly property var weather: island.overview?.weather ?? ({})
     readonly property int systemRoom: (hiddenParts.includes("sound") ? 0 : 37) + (hiddenParts.includes("battery") ? 0 : 88)
     readonly property bool showsSystem: systemRoom > 0 && spare >= systemRoom
@@ -135,7 +156,7 @@ Window {
         if (inPresentation) return []
         const metrics = island.metrics ?? ({})
         const next = island.nextEvent
-        const wanted = [["updates", 48, (island.updates?.count ?? 0) > 0], ["event", 132, !!next],
+        const wanted = [["desktop", 42, prizmaLayouts.showDesktopSupported === true], ["updates", 48, (island.updates?.count ?? 0) > 0], ["event", 132, !!next],
             ["network", 84, (metrics.rxBytesPerSecond ?? -1) >= 0], ["heat", (metrics.gpuTemp ?? -1) >= 0 && (metrics.cpuTemp ?? -1) >= 0 ? 92 : 58, (metrics.cpuTemp ?? -1) >= 0 || (metrics.gpuTemp ?? -1) >= 0],
             ["load", 62, (metrics.cpu ?? -1) >= 0]]
         const fits = []
@@ -1234,7 +1255,7 @@ Window {
         // even when the compact dock hides the title.
         readonly property var readingEntries: [
             limits, updatesReading, eventReading, networkReading, heatReading, loadReading,
-            memoryReading, weatherReading, music, downloadsReading, notesReading, sound, batteryReading
+            memoryReading, weatherReading, music, downloadsReading, notesReading, sound, batteryReading, desktopReading
         ].map(reading => ({
             id: reading === music ? "music" : reading.part,
             x: reading.x,
@@ -1574,6 +1595,20 @@ Window {
                     }
                 }
                 ReadingText { anchors.verticalCenter: parent.verticalCenter; text: dock.island.batteryPercent + "%" }
+            }
+        }
+        Reading {
+            id: desktopReading
+            objectName: "dockShowDesktop"
+            part: "desktop"
+            visible: dock.showsExtra("desktop")
+            enabled: prizmaLayouts.showDesktopPending !== true
+            opacity: enabled ? 1 : 0.45
+            tip: Language.text("Masaüstünü göster / geri getir")
+            onClicked: dock.toggleDesktopView()
+            contentItem: Item {
+                implicitWidth: dock.px(20)
+                SymbolIcon { anchors.centerIn: parent; width: dock.px(18); height: width; name: "windows"; ink: Look.ink }
             }
         }
         Item {

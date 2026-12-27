@@ -1650,6 +1650,20 @@ void LayoutProfiles::refreshWindows(const QString &output)
     }
 }
 
+bool LayoutProfiles::toggleDesktop()
+{
+    if (!available() || showDesktopPending()) return false;
+    const auto owner = m_kwinOwner;
+    if (!m_desktopToggle.request(owner, [this, owner](bool success, bool showing) {
+        const bool verified = success && owner == m_kwinOwner;
+        if (verified) setShowingDesktop(showing);
+        Q_EMIT showDesktopPendingChanged();
+        Q_EMIT showDesktopFinished(verified);
+    })) return false;
+    Q_EMIT showDesktopPendingChanged();
+    return true;
+}
+
 void LayoutProfiles::focusWindow(const QString &id, const QString &output)
 {
     if (!id.isEmpty()) {

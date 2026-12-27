@@ -157,12 +157,13 @@ Window {
     function openSettings(section) { settingsSection = section; mode = "appearance" }
     // Sound and battery once went together.
     // Readings of the bar that are there only once they were asked for.
-    readonly property var dockExtras: ["event", "network", "heat", "load"]
+    readonly property var dockExtras: ["event", "network", "heat", "load", "desktop"]
     readonly property var dockCatalog: [["clock", Language.text("Saat"), "timer"], ["music", Language.text("Müzik"), "music"], ["sound", Language.text("Ses"), "volume"],
         ["battery", Language.text("Pil"), "battery"], ["downloads", Language.text("İndirilenler"), "download"], ["notes", Language.text("Notlar"), "note"],
         ["memory", Language.text("Bellek"), "memory"], ["limits", Language.text("AI limitleri"), "tokens"], ["weather", Language.text("Hava durumu"), "weather"],
         ["event", Language.text("Sıradaki etkinlik"), "calendar"], ["network", Language.text("İnternet hızı"), "wifi"], ["heat", Language.text("Sıcaklık"), "sun"],
-        ["load", Language.text("İşlemci"), "cpu"], ["updates", Language.text("Güncellemeler"), "refresh"]]
+        ["load", Language.text("İşlemci"), "cpu"], ["updates", Language.text("Güncellemeler"), "refresh"]].concat(prizmaLayouts.showDesktopSupported === true
+            ? [["desktop", Language.text("Masaüstünü göster"), "windows"]] : [])
     readonly property var dockHidden: {
         const added = dockAddedParts.split(",")
         const parts = dockHiddenParts.split(",").concat(dockExtras.filter(part => !added.includes(part))).filter(Boolean)

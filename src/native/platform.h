@@ -21,6 +21,8 @@ int topInset(QQuickWindow *window);
 void configure(QQuickWindow *window);
 void activate(QQuickWindow *window);
 Windows windows();
+bool showDesktopSupported();
+bool toggleDesktop();
 bool windowAction(const QVariantMap &window, const QString &operation, const QString &target = {});
 QVariantMap readings();
 QVariantMap media(const QString &command = {}, qint64 position = 0);

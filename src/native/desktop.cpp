@@ -279,6 +279,23 @@ void NativeDesktop::refreshWindows(const QString &)
     m_windows = next;
     Q_EMIT windowsChanged();
 }
+bool NativeDesktop::toggleDesktop()
+{
+    if (!showDesktopSupported() || m_desktopPending) return false;
+    m_desktopPending = true;
+    Q_EMIT showDesktopPendingChanged();
+    auto *watcher = new QFutureWatcher<bool>(this);
+    connect(watcher, &QFutureWatcherBase::finished, this, [this, watcher] {
+        const bool success = watcher->result();
+        watcher->deleteLater();
+        m_desktopPending = false;
+        Q_EMIT showDesktopPendingChanged();
+        Q_EMIT showDesktopFinished(success);
+    });
+    watcher->setFuture(QtConcurrent::run(Platform::toggleDesktop));
+    return true;
+}
+
 void NativeDesktop::action(const QString &id, const QString &kind, const QString &target)
 {
     for (const auto &entry : std::as_const(m_windows.rows)) {

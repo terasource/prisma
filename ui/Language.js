@@ -89,6 +89,9 @@ const english = {
     "Tema paketini kaldır": "Remove theme pack",
 
     "Alt barda bilgiler": "Show dock readings",
+    "Masaüstünü göster": "Show desktop",
+    "Masaüstünü göster / geri getir": "Show desktop / restore windows",
+    "Masaüstü değiştirilemedi": "Could not toggle desktop",
     "Her alt barda tüm açık pencereler": "All open windows on every dock",
     "Kapalıyken yalnız o ekrandakiler görünür; sabitlenen uygulamalar her zaman ortak": "Otherwise only that display's windows are shown; pinned apps are always shared",
     "Bilgi adalarının konumu": "Reading island position",

@@ -6,6 +6,7 @@
 #include <highlevelmonitorconfigurationapi.h>
 #include <lowlevelmonitorconfigurationapi.h>
 #include <mmdeviceapi.h>
+#include <shldisp.h>
 #include <wrl/client.h>
 #include "windows_brightness.h"
 #if defined(_MSC_VER) || __has_include(<winrt/Windows.Media.Control.h>)
@@ -151,6 +152,23 @@ BOOL CALLBACK physical(HMONITOR handle, HDC, LPRECT, LPARAM context)
 
 namespace Platform {
 void prepare() {}
+bool showDesktopSupported() { return GetShellWindow() != nullptr; }
+bool toggleDesktop()
+{
+    if (!showDesktopSupported()) return false;
+    // Shell.Application IShellDispatch4 exposes the supported native toggle.
+    // The shell preserves the previous window state itself.
+    struct Apartment {
+        HRESULT status = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
+        ~Apartment() { if (SUCCEEDED(status)) CoUninitialize(); }
+    } apartment;
+    if (FAILED(apartment.status) && apartment.status != RPC_E_CHANGED_MODE) return false;
+    CLSID clsid{};
+    if (FAILED(CLSIDFromProgID(L"Shell.Application", &clsid))) return false;
+    ComPtr<IShellDispatch4> shell;
+    return SUCCEEDED(CoCreateInstance(clsid, nullptr, CLSCTX_ALL, IID_PPV_ARGS(&shell)))
+        && shell && SUCCEEDED(shell->ToggleDesktop());
+}
 bool loginSupported() { return true; }
 static const auto runKey = QStringLiteral("HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Run");
 static QString loginCommand()

@@ -1,5 +1,6 @@
 #pragma once
 #include "screen_memory.h"
+#include "kwin_desktop_toggle.h"
 
 #include "workspace_content.h"
 #include <QDeadlineTimer>
@@ -30,6 +31,8 @@ class LayoutProfiles final : public QObject, protected QDBusContext
     Q_PROPERTY(QString maximizedOutput READ maximizedOutput NOTIFY maximizedOutputChanged)
     Q_PROPERTY(bool rememberScreens READ rememberScreens WRITE setRememberScreens NOTIFY rememberScreensChanged)
     Q_PROPERTY(bool available READ available NOTIFY availableChanged)
+    Q_PROPERTY(bool showDesktopSupported READ available NOTIFY availableChanged)
+    Q_PROPERTY(bool showDesktopPending READ showDesktopPending NOTIFY showDesktopPendingChanged)
     Q_PROPERTY(bool busy READ busy NOTIFY busyChanged)
     Q_PROPERTY(bool canUndo READ canUndo NOTIFY canUndoChanged)
     Q_PROPERTY(QVariantList restoreReport READ restoreReport NOTIFY restoreReportChanged)
@@ -64,6 +67,7 @@ public:
     void setRememberScreens(bool enabled);
     bool available() const { return m_exported && !m_kwinOwner.isEmpty(); }
     bool busy() const { return !m_token.isEmpty(); }
+    bool showDesktopPending() const { return m_desktopToggle.pending(); }
     bool canUndo() const { return !m_undoWindows.isEmpty(); }
     QVariantList restoreReport() const { return m_restoreReport; }
     QString status() const { return m_status; }
@@ -118,6 +122,7 @@ public:
     Q_INVOKABLE bool bindProject(const QString &id, const QString &path);
     Q_INVOKABLE bool unbindProject(const QString &id, const QString &path);
     Q_INVOKABLE void refreshWindows(const QString &output);
+    Q_INVOKABLE bool toggleDesktop();
     Q_INVOKABLE void moveWindow(const QString &id, const QString &kind, const QString &destination);
     Q_INVOKABLE void focusWindowGroup(const QStringList &ids, const QString &output);
     Q_INVOKABLE void focusWindow(const QString &id, const QString &output);
@@ -138,6 +143,8 @@ Q_SIGNALS:
     void pointerZoneChanged();
     void fullscreenChanged();
     void availableChanged();
+    void showDesktopPendingChanged();
+    void showDesktopFinished(bool success);
     void busyChanged();
     void statusChanged();
     void canUndoChanged();
@@ -196,6 +203,7 @@ private:
     QString m_maximizedOutput;
     QStringList m_coveredOutputs, m_dockOutputs;
     bool m_showingDesktop = false;
+    KWinDesktopToggle m_desktopToggle;
     QString m_pointerZone;
     QStringList m_fullscreenOutputs;
     QString m_fullscreenApp;

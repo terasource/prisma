@@ -3,7 +3,7 @@
 // The permanent slots are independent of the current visibility of a reading.
 // Clock, live recording and rewind indicators are deliberately fixed.
 const defaultOrder = Object.freeze(["limits", "updates", "event", "network", "heat", "load",
-    "memory", "weather", "music", "downloads", "notes", "sound", "battery"])
+    "memory", "weather", "music", "downloads", "notes", "sound", "battery", "desktop"])
 
 function normalized(saved) {
     const order = []

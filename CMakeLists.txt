@@ -289,6 +289,15 @@ if(BUILD_TESTING)
         KF6::ConfigCore PkgConfig::GIO PkgConfig::LZ4)
     add_test(NAME layout-projects COMMAND layout-projects-test)
 
+    find_program(PRIZMA_DBUS_RUN_SESSION dbus-run-session)
+    if(PRIZMA_DBUS_RUN_SESSION)
+        add_executable(kwin-desktop-toggle-test tests/kwin_desktop_toggle_test.cpp)
+        target_include_directories(kwin-desktop-toggle-test PRIVATE src)
+        target_compile_definitions(kwin-desktop-toggle-test PRIVATE QT_NO_KEYWORDS)
+        target_link_libraries(kwin-desktop-toggle-test PRIVATE Qt6::DBus)
+        add_test(NAME kwin-desktop-toggle COMMAND ${PRIZMA_DBUS_RUN_SESSION} -- $<TARGET_FILE:kwin-desktop-toggle-test>)
+    endif()
+
     add_executable(kwin-layout-probe tests/kwin_layout_probe.cpp src/layout_profiles.cpp
         src/workspace_content.cpp src/browser_sessions.cpp src/app_launcher.cpp)
     target_include_directories(kwin-layout-probe PRIVATE src)
