@@ -255,14 +255,16 @@ std::optional<QVariantList> expand(const QMap<QString, Property> &fields, const 
         const auto eq = part.indexOf('=');
         const auto key = part.left(eq);
         if (eq <= 0 || eq == part.size()-1 || parts.contains(key)
-            || !QSet<QString>{"FREQ", "INTERVAL", "COUNT", "UNTIL", "BYDAY", "BYMONTHDAY", "WKST"}.contains(key)) return std::nullopt;
+            || !QSet<QString>{"FREQ", "INTERVAL", "COUNT", "UNTIL", "BYDAY", "BYMONTHDAY", "BYMONTH", "WKST"}.contains(key)) return std::nullopt;
         parts.insert(key, part.mid(eq+1));
     }
     const bool weekly = parts.value("FREQ") == "WEEKLY";
     const bool monthly = parts.value("FREQ") == "MONTHLY";
-    if (!weekly && !monthly && parts.value("FREQ") != "DAILY") return std::nullopt;
+    const bool yearly = parts.value("FREQ") == "YEARLY";
+    if (!weekly && !monthly && !yearly && parts.value("FREQ") != "DAILY") return std::nullopt;
     if (parts.contains("COUNT") == parts.contains("UNTIL") || (!weekly && parts.contains("BYDAY"))
-        || (!monthly && parts.contains("BYMONTHDAY"))
+        || (!yearly && parts.contains("BYMONTH"))
+        || (!monthly && !(yearly && parts.contains("BYMONTH")) && parts.contains("BYMONTHDAY"))
         || parts.value("WKST", "MO") != "MO") return std::nullopt;
     const auto integer = [](const QString &text, int max) {
         for (const auto c : text) if (c < '0' || c > '9') return 0;
@@ -274,9 +276,14 @@ std::optional<QVariantList> expand(const QMap<QString, Property> &fields, const 
     const int count = parts.contains("COUNT") ? integer(parts.value("COUNT"), maxEvents) : 0;
     if (!interval || (parts.contains("COUNT") && !count)) return std::nullopt;
     const int monthDay = start->date.day();
-    // Support only a single positive BYMONTHDAY consistent with DTSTART.
-    // An unsynchronized DTSTART has undefined recurrence semantics (RFC 5545).
-    if (monthly && parts.contains("BYMONTHDAY") && integer(parts.value("BYMONTHDAY"), 31) != monthDay)
+    const int yearMonth = start->date.month();
+    // Support only single positive matching date selectors. An unsynchronized
+    // DTSTART has undefined recurrence semantics (RFC 5545). A YEARLY
+    // BYMONTHDAY without BYMONTH expands across months, not just DTSTART's
+    // month; reject that form above rather than guess a monthly selection.
+    if (parts.contains("BYMONTH") && integer(parts.value("BYMONTH"), 12) != yearMonth)
+        return std::nullopt;
+    if (parts.contains("BYMONTHDAY") && integer(parts.value("BYMONTHDAY"), 31) != monthDay)
         return std::nullopt;
     std::optional<Start> until;
     if (parts.contains("UNTIL")) {
@@ -327,7 +334,13 @@ std::optional<QVariantList> expand(const QMap<QString, Property> &fields, const 
         const auto date = start->date.addDays(delta);
         if (!date.isValid()) return std::nullopt;
         if (until && date > until->date.addDays(start->allDay ? 0 : 1)) return finish();
-        if (monthly) {
+        if (yearly) {
+            const int elapsedYears = date.year() - start->date.year();
+            // Like monthly recurrence, walk real civil dates: a leap-day
+            // anniversary exists only in leap years, and absent dates do
+            // not consume COUNT. INTERVAL remains anchored to DTSTART.
+            if (elapsedYears % interval != 0 || date.month() != yearMonth || date.day() != monthDay) continue;
+        } else if (monthly) {
             const int elapsedMonths = (date.year() - start->date.year()) * 12 + date.month() - start->date.month();
             // Walking actual calendar dates (not QDate::addMonths, which can
             // clamp invalid days) skips absent month-days before COUNT.

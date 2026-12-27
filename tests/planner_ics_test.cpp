@@ -28,6 +28,9 @@ private Q_SLOTS:
     void monthlyFiniteRecurrence();
     void monthlyDetachedAndExclusions();
     void monthlySafety();
+    void yearlyFiniteRecurrence();
+    void yearlyDetachedAndExclusions();
+    void yearlySafety();
     void recurrenceSafety();
     void recurrenceDeduplication();
     void detachedTimedExceptions();
@@ -531,7 +534,7 @@ void PlannerIcsTest::recurrenceSafety()
 {
     QByteArray body;
     body += meeting("infinite", "RRULE:FREQ=DAILY\r\n");
-    body += meeting("unsupported", "RRULE:FREQ=YEARLY;COUNT=2\r\n");
+    body += meeting("unsupported", "RRULE:FREQ=HOURLY;COUNT=2\r\n");
     body += meeting("too-many", "RRULE:FREQ=DAILY;COUNT=501\r\n");
     body += meeting("too-far", "RRULE:FREQ=WEEKLY;INTERVAL=366;COUNT=2\r\n");
     body += meeting("overridden", "RRULE:FREQ=DAILY;COUNT=3\r\n");
@@ -710,6 +713,152 @@ void PlannerIcsTest::monthlySafety()
     rejects(master + detached("miss-month", "RECURRENCE-ID;VALUE=DATE:20270531", "STATUS:CANCELLED\r\n"), 2);
     QCOMPARE(PlannerIcs::parse(calendar(meeting("month-cap", "RRULE:FREQ=MONTHLY;COUNT=60\r\n")
         + meeting("day-cap", "RRULE:FREQ=DAILY;COUNT=441\r\n"))).error, QString("size"));
+}
+
+void PlannerIcsTest::yearlyFiniteRecurrence()
+{
+    const QByteArray leap = "BEGIN:VEVENT\r\nUID:leap-year\r\nSUMMARY:Leap festival\r\n"
+        "DTSTART;VALUE=DATE:20280229\r\nDTEND;VALUE=DATE:20280302\r\n"
+        "RRULE:FREQ=YEARLY;COUNT=2\r\nEND:VEVENT\r\n";
+    const auto parsed = PlannerIcs::parse(calendar(leap));
+    QCOMPARE(parsed.error, QString());
+    QCOMPARE(parsed.skipped, 0);
+    QCOMPARE(parsed.events.size(), 2);
+    const auto first = parsed.events.first().toMap(), second = parsed.events.last().toMap();
+    QCOMPARE(first.value("date"), QVariant("2028-02-29"));
+    QCOMPARE(second.value("date"), QVariant("2032-02-29"));
+    QCOMPARE(second.value("endDate"), QVariant("2032-03-02"));
+    QVERIFY(second.value("allDay").toBool());
+    QVERIFY(!second.contains("at"));
+    QVERIFY(first.value("icsKey") != second.value("icsKey"));
+
+    auto explicitYear = leap;
+    explicitYear.replace("COUNT=2", "COUNT=2;BYMONTH=2;BYMONTHDAY=29");
+    QCOMPARE(PlannerIcs::parse(calendar(explicitYear)).events, parsed.events);
+    auto monthOnly = leap;
+    monthOnly.replace("COUNT=2", "COUNT=2;BYMONTH=2");
+    QCOMPARE(PlannerIcs::parse(calendar(monthOnly)).events, parsed.events);
+    auto leapInterval = leap;
+    leapInterval.replace("COUNT=2", "COUNT=2;INTERVAL=2");
+    QCOMPARE(PlannerIcs::parse(calendar(leapInterval)).events, parsed.events);
+
+    auto leapUntil = leap;
+    leapUntil.replace("COUNT=2","UNTIL=20320229");
+    QCOMPARE(PlannerIcs::parse(calendar(leapUntil)).events, parsed.events);
+    leapUntil.replace("20320229","20320228");
+    QCOMPARE(PlannerIcs::parse(calendar(leapUntil)).events.size(), 1);
+    auto leapExcluded = leap;
+    leapExcluded.replace("END:VEVENT\r\n","EXDATE;VALUE=DATE:20280229\r\nEND:VEVENT\r\n");
+    const auto remaining = PlannerIcs::parse(calendar(leapExcluded));
+    QCOMPARE(remaining.skipped, 0);
+    QCOMPARE(remaining.events.size(), 1);
+    QCOMPARE(remaining.events.first(), parsed.events.last());
+
+    // 2100 is not a leap year. A finite UNTIL inside the cap must not
+    // invent Feb 28 or Mar 1 as replacement dates.
+    const auto century = PlannerIcs::parse(calendar(meeting("century", "RRULE:FREQ=YEARLY;UNTIL=21010228\r\n",
+        "DTSTART;VALUE=DATE:20960229")));
+    QCOMPARE(century.skipped, 0);
+    QCOMPARE(century.events.size(), 1);
+    QCOMPARE(century.events.first().toMap().value("date"), QVariant("2096-02-29"));
+
+    const auto step = PlannerIcs::parse(calendar(meeting("every-other-year", "RRULE:FREQ=YEARLY;INTERVAL=2;COUNT=3\r\n",
+        "DTSTART;VALUE=DATE:20270131")));
+    QCOMPARE(step.events.size(), 3);
+    QCOMPARE(step.events.at(1).toMap().value("date"), QVariant("2029-01-31"));
+    QCOMPARE(step.events.at(2).toMap().value("date"), QVariant("2031-01-31"));
+    const auto zonedSource = QByteArray("BEGIN:VEVENT\r\nUID:annual-zone\r\nSUMMARY:Annual\r\n"
+        "DTSTART;TZID=Europe/Warsaw:20270326T090000\r\nDTEND;TZID=Europe/Warsaw:20270326T103000\r\n"
+        "RRULE:FREQ=YEARLY;UNTIL=20290326T070000Z\r\nEND:VEVENT\r\n");
+    const auto zoned = PlannerIcs::parse(calendar(zonedSource));
+    QCOMPARE(zoned.events.size(), 3);
+    const QList<int> utcHours{8,7,7}; // Before DST in 2027, after the spring transition in 2028/29.
+    for (int i=0;i<3;++i) {
+        const auto row = zoned.events.at(i).toMap();
+        QCOMPARE(row.value("at").toLongLong(), instant(QDate(2027+i,3,26), QTime(utcHours.at(i),0)));
+        QCOMPARE(row.value("endsAt").toLongLong()-row.value("at").toLongLong(), qint64(5400000));
+    }
+    auto early = zonedSource;
+    early.replace("20290326T070000Z", "20290326T065959Z");
+    QCOMPARE(PlannerIcs::parse(calendar(early)).events.size(), 2);
+    const auto floating = PlannerIcs::parse(calendar(meeting("annual-local","RRULE:FREQ=YEARLY;COUNT=2\r\n",
+        "DTSTART:20270328T123456")));
+    QCOMPARE(floating.events.size(), 2);
+    const auto local = QDateTime::fromMSecsSinceEpoch(floating.events.last().toMap().value("at").toLongLong());
+    QCOMPARE(local.date(), QDate(2028,3,28));
+    QCOMPARE(local.time(), QTime(12,34,56));
+}
+
+void PlannerIcsTest::yearlyDetachedAndExclusions()
+{
+    const auto master = meeting("annual-series", "RRULE:FREQ=YEARLY;COUNT=5\r\n",
+        "DTSTART;VALUE=DATE:20270131");
+    const auto generated = PlannerIcs::parse(calendar(master));
+    QCOMPARE(generated.events.size(), 5);
+    auto withExclusion = master;
+    withExclusion.replace("END:VEVENT\r\n", "EXDATE;VALUE=DATE:20290131\r\nEND:VEVENT\r\n");
+    const auto move = detached("annual-series", "RECURRENCE-ID;VALUE=DATE:20280131",
+        "SUMMARY:Moved yearly\r\nDTSTART;VALUE=DATE:20280202\r\n");
+    const auto cancel = detached("annual-series", "RECURRENCE-ID;VALUE=DATE:20300131", "STATUS:CANCELLED\r\n");
+    const auto snapshot = calendar(move + withExclusion + cancel);
+    const auto parsed = PlannerIcs::parse(snapshot);
+    QCOMPARE(parsed.skipped, 0);
+    QCOMPARE(parsed.events.size(), 3);
+    QCOMPARE(parsed.events.first(), generated.events.first());
+    QCOMPARE(parsed.events.at(1).toMap().value("date"), QVariant("2028-02-02"));
+    QCOMPARE(parsed.events.at(1).toMap().value("icsKey"), generated.events.at(1).toMap().value("icsKey"));
+    QCOMPARE(parsed.events.last(), generated.events.last());
+
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    QSettings::setDefaultFormat(QSettings::IniFormat);
+    QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, dir.path());
+    QCoreApplication::setOrganizationName("PrizmaIcsTest");
+    QCoreApplication::setApplicationName("Calendar");
+    Planner planner;
+    const auto file = dir.filePath("annual.ics");
+    QVERIFY(put(file, snapshot));
+    auto preview = planner.previewIcs(QUrl::fromLocalFile(file));
+    QCOMPARE(preview.value("count").toInt(), 3);
+    QCOMPARE(planner.confirmIcs(preview.value("token").toString()), 3);
+    preview = planner.previewIcs(QUrl::fromLocalFile(file));
+    QCOMPARE(preview.value("duplicates").toInt(), 3);
+    QCOMPARE(preview.value("count").toInt(), 0);
+}
+
+void PlannerIcsTest::yearlySafety()
+{
+    const QByteArray date = "DTSTART;VALUE=DATE:20270131";
+    const auto rejects = [](const QByteArray &body, int skipped = 1) {
+        const auto parsed = PlannerIcs::parse(calendar(body + meeting("unrelated", "")));
+        QCOMPARE(parsed.error, QString());
+        QCOMPARE(parsed.skipped, skipped);
+        QCOMPARE(parsed.events.size(), 1);
+    };
+    for (const QByteArray &rule : {
+        QByteArray("FREQ=YEARLY"), QByteArray("FREQ=YEARLY;COUNT=2;UNTIL=20290131"),
+        QByteArray("FREQ=YEARLY;COUNT=2;BYMONTH=2"), QByteArray("FREQ=YEARLY;COUNT=2;BYMONTH=1,2"),
+        QByteArray("FREQ=YEARLY;COUNT=2;BYMONTH=0"), QByteArray("FREQ=YEARLY;COUNT=2;BYMONTH=13"),
+        QByteArray("FREQ=YEARLY;COUNT=2;BYMONTH=+1"), QByteArray("FREQ=YEARLY;COUNT=2;BYMONTHDAY=31"),
+        QByteArray("FREQ=YEARLY;COUNT=2;BYMONTH=1;BYMONTHDAY=30"),
+        QByteArray("FREQ=YEARLY;COUNT=2;BYMONTH=1;BYMONTHDAY=31,15"),
+        QByteArray("FREQ=YEARLY;COUNT=2;BYMONTH=1;BYMONTHDAY=-1"),
+        QByteArray("FREQ=YEARLY;COUNT=2;BYMONTH=1;BYMONTHDAY=+31"),
+        QByteArray("FREQ=YEARLY;COUNT=2;BYDAY=MO"), QByteArray("FREQ=YEARLY;COUNT=2;BYWEEKNO=1"),
+        QByteArray("FREQ=YEARLY;COUNT=2;BYYEARDAY=31"), QByteArray("FREQ=YEARLY;COUNT=2;BYSETPOS=1"),
+        QByteArray("FREQ=YEARLY;COUNT=2;WKST=SU"), QByteArray("FREQ=YEARLY;COUNT=2;INTERVAL=6"),
+        QByteArray("FREQ=YEARLY;COUNT=500"), QByteArray("FREQ=YEARLY;UNTIL=20350131"),
+        QByteArray("FREQ=DAILY;COUNT=2;BYMONTH=1"), QByteArray("FREQ=WEEKLY;COUNT=2;BYMONTH=1")})
+        rejects(meeting("bad-year", "RRULE:" + rule + "\r\n", date));
+    rejects(meeting("leap-over-cap","RRULE:FREQ=YEARLY;COUNT=3\r\n","DTSTART;VALUE=DATE:20280229"));
+    rejects(meeting("century-skip","RRULE:FREQ=YEARLY;COUNT=2\r\n","DTSTART;VALUE=DATE:20960229"));
+    rejects(meeting("year-gap","RRULE:FREQ=YEARLY;COUNT=2\r\n","DTSTART;TZID=Europe/Warsaw:20260328T023000"));
+    rejects(meeting("year-fold","RRULE:FREQ=YEARLY;COUNT=2\r\n","DTSTART;TZID=Europe/Warsaw:20271029T023000"));
+    const auto master = meeting("miss-year", "RRULE:FREQ=YEARLY;COUNT=2\r\n", "DTSTART;VALUE=DATE:20280229");
+    rejects(master + detached("miss-year", "RECURRENCE-ID;VALUE=DATE:20290228", "STATUS:CANCELLED\r\n"), 2);
+    rejects(master + detached("miss-year", "RECURRENCE-ID;VALUE=DATE:20360229", "STATUS:CANCELLED\r\n"), 2);
+    QCOMPARE(PlannerIcs::parse(calendar(meeting("year-cap", "RRULE:FREQ=YEARLY;COUNT=3\r\n")
+        + meeting("day-cap", "RRULE:FREQ=DAILY;COUNT=498\r\n"))).error, QString("size"));
 }
 
 void PlannerIcsTest::detachedTimedExceptions()
