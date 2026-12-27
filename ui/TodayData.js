@@ -119,6 +119,19 @@ function moveOrder(encoded, hiddenEncoded, id, delta) {
     return dropOrder(encoded, hiddenEncoded, id, ordered[target]);
 }
 
+// An independent local presentation preference. Empty means the legacy normal
+// cards; a malformed value uses the normal layout but is not silently repaired.
+function readDensity(encoded) {
+    if (encoded === "" || encoded === "normal") return "normal";
+    return encoded === "compact" ? "compact" : null;
+}
+function changeDensity(encoded, desired) {
+    if (desired !== "normal" && desired !== "compact") return null;
+    const current = readDensity(encoded);
+    if (current === desired || (current === null && desired !== "normal")) return null;
+    return desired === "normal" ? "" : "compact";
+}
+
 // Classify the existing countdown, not the stopwatch. No timer is created or
 // mutated here; the board owner must revalidate the expected action on click.
 function focusAction(state) {

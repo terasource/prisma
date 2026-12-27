@@ -28,6 +28,7 @@ ApplicationWindow {
         property bool safeMode: false
         property string cardStore: ""
         property string orderStore: ""
+        property string densityStore: ""
         property bool presentationMode: false
         property var overview: ({weather:{temperature:7,condition:"Bulutlu",city:"Private City",high:10,low:3}, weatherStatus:""})
         property var planner: ({tasks:[
@@ -59,6 +60,11 @@ ApplicationWindow {
         cardSettings: fixture.cardStore
         orderConfigurable: true
         orderSettings: fixture.orderStore
+        densityConfigurable: true
+        densitySettings: fixture.densityStore
+        onDensityRequested: (desired, snapshot) => {
+            if (fixture.densityStore === snapshot) fixture.densityStore = desired === "normal" ? "" : desired
+        }
         onOrderSettingsRequested: encoded => fixture.orderStore = encoded
         onCardSettingsRequested: encoded => fixture.cardStore = encoded
     }
@@ -313,6 +319,115 @@ class TodayPaneTest(unittest.TestCase):
             self.assertFalse(button.isVisible())
             rail.requestFocusAction("start")
             self.assertEqual(actions,["pause","resume"])
+        finally:
+            root.close()
+            root.deleteLater()
+            QTest.qWait(20)
+
+    def test_compact_density_reduces_real_cards_and_keeps_other_settings_independent(self):
+        engine = QQmlEngine()
+        problems = []
+        engine.warnings.connect(lambda errors: problems.extend(map(str, errors)))
+        component = QQmlComponent(engine)
+        component.setData(QML, QUrl.fromLocalFile(str(Path(__file__).resolve().parent / "today_fixture.qml")))
+        root = component.create()
+        self.assertIsNotNone(root, component.errorString())
+        try:
+            QTest.qWait(100)
+            fixture = root.property("fixture")
+            rail = root.findChild(QObject, "desktopTodayPane")
+            def item(name):
+                result = root.findChild(QObject, name)
+                self.assertIsNotNone(result, name)
+                return result
+            def activate(name):
+                button = item(name)
+                self.assertTrue(button.isVisible(), name)
+                self.assertTrue(button.isEnabled(), name)
+                button.forceActiveFocus()
+                QTest.keyClick(root, Qt.Key_Space)
+                QTest.qWait(80)
+            def variant(value):
+                return value.toVariant() if isinstance(value, QJSValue) else value
+
+            fixture.setProperty("plannerEvents", [
+                {"title":"First", "date":"2026-12-27", "time":"14:15"},
+                {"title":"Second", "date":"2026-12-27", "time":"15:20"},
+                {"title":"Third", "date":"2026-12-27", "time":"16:25"},
+            ])
+            fixture.setProperty("cardStore", '["media"]')
+            order = '["focus","weather","agenda","tasks","media","system"]'
+            fixture.setProperty("orderStore", order)
+            QTest.qWait(80)
+            height_normal = rail.property("contentHeight")
+            clock_height = item("todayClock").height()
+            self.assertFalse(rail.property("compactMode"))
+            self.assertEqual(len(variant(rail.property("agendaRows"))), 3)
+            self.assertEqual(len(variant(rail.property("taskRows"))), 2)
+            activate("todayCardSettings")
+            self.assertTrue(item("todayDensityNormal").property("selected"))
+            activate("todayDensityCompact")
+            self.assertEqual(fixture.property("densityStore"), "compact")
+            self.assertEqual(fixture.property("cardStore"), '["media"]')
+            self.assertEqual(fixture.property("orderStore"), order)
+            activate("todayCardSettings")
+            self.assertTrue(rail.property("compactMode"))
+            self.assertEqual(item("todayClock").height(), clock_height, "clock is unchanged")
+            self.assertGreater(height_normal - rail.property("contentHeight"), 45)
+            self.assertEqual(len(variant(rail.property("agendaRows"))), 1)
+            self.assertEqual(len(variant(rail.property("taskRows"))), 1)
+            self.assertIn("+2", item("todayAgendaRemaining").property("text"))
+            self.assertIn("+1", item("todayTasksRemaining").property("text"))
+            summary = item("todaySystemSummary")
+            self.assertTrue(summary.isVisible())
+            for part in ("25%", "47%", "83%"):
+                self.assertIn(part, summary.property("text"))
+            self.assertFalse(item("todayCpuMeter").isVisible())
+            self.assertFalse(item("todayMedia").isVisible())
+            self.assertTrue(item("todayFocusToggle").isVisible())
+            self.assertEqual(item("todayFocusToggle").property("actionId"), "pause")
+            if folder := os.environ.get("PRIZMA_UI_CAPTURES"):
+                root.grabWindow().save(str(Path(folder) / "desktop-today-compact.png"))
+            rail.setDensity("normal")
+            self.assertEqual(fixture.property("densityStore"), "compact", "closed setting cannot write")
+            activate("todayCardSettings")
+            fixture.setProperty("presentationMode", True)
+            QTest.qWait(60)
+            self.assertFalse(rail.property("editingCards"))
+            self.assertFalse(rail.property("compactMode"))
+            self.assertFalse(item("todayDensityCompact").isVisible())
+            rail.setDensity("normal")
+            self.assertEqual(fixture.property("densityStore"), "compact")
+            self.assertEqual(summary.property("text"), "", "private system summary clears")
+            fixture.setProperty("presentationMode", False)
+            QTest.qWait(60)
+            activate("todayCardSettings")
+            activate("todayCardReset")
+            self.assertEqual(fixture.property("densityStore"), "compact", "reset card visibility/order is independent")
+            self.assertEqual(fixture.property("cardStore"), "[]")
+            self.assertEqual(fixture.property("orderStore"), "")
+            fixture.setProperty("cardStore", '["media"]')
+            fixture.setProperty("orderStore", order)
+            activate("todayDensityNormal")
+            self.assertEqual(fixture.property("densityStore"), "")
+            self.assertEqual(fixture.property("cardStore"), '["media"]')
+            self.assertEqual(fixture.property("orderStore"), order)
+            activate("todayCardSettings")
+            self.assertEqual(rail.property("contentHeight"), height_normal)
+            fixture.setProperty("densityStore", "invalid")
+            QTest.qWait(60)
+            self.assertFalse(rail.property("compactMode"))
+            activate("todayCardSettings")
+            self.assertTrue(item("todayDensityInvalid").isVisible())
+            self.assertFalse(item("todayDensityCompact").isEnabled())
+            rail.setDensity("compact")
+            self.assertEqual(fixture.property("densityStore"), "invalid")
+            activate("todayDensityNormal")
+            self.assertEqual(fixture.property("densityStore"), "")
+            self.assertFalse(item("todayDensityInvalid").isVisible())
+            self.assertEqual(fixture.property("cardStore"), '["media"]')
+            self.assertEqual(fixture.property("orderStore"), order)
+            self.assertEqual(problems, [], problems)
         finally:
             root.close()
             root.deleteLater()

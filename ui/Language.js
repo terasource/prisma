@@ -76,6 +76,8 @@ const english = {
     "Aşağı taşı: %1": "Move down: %1",
     "Saat her zaman görünür.": "Clock is always visible.",
     "Kart ayarı geçersiz; sıfırla.": "Invalid card settings; reset them.",
+    "Kart yoğunluğu": "Card density",
+    "Yoğunluk ayarı geçersiz; Normal ile sıfırla.": "Invalid density; reset with Normal.",
     "Kartları sıfırla": "Reset cards",
     "Mini dosya gezgini": "Mini file explorer",
     "Yalnızca seçili klasör · salt okunur": "Selected folder only · read-only",

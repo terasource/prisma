@@ -19,12 +19,23 @@ ScrollView {
     property string cardSettings: ""
     property bool orderConfigurable: false
     property string orderSettings: ""
+    property bool densityConfigurable: false
+    property string densitySettings: ""
+    readonly property var savedDensity: Today.readDensity(densitySettings)
+    readonly property bool compactMode: savedDensity === "compact" && !restricted
     property bool editingCards: false
     readonly property var hiddenCards: Today.readHidden(cardSettings)
     readonly property var savedOrder: Today.readOrder(orderSettings)
     readonly property var cardOrder: savedOrder ?? Today.readOrder("")
     signal cardSettingsRequested(string encoded)
     signal orderSettingsRequested(string encoded)
+    signal densityRequested(string desired, string snapshot)
+    function setDensity(desired) {
+        if (!configurable || !densityConfigurable || restricted || !editingCards || !visible
+                || Today.changeDensity(densitySettings, desired) === null) return
+        cancelDrag()
+        densityRequested(desired, densitySettings)
+    }
     property string dragSource: ""
     property string dragTarget: ""
     property string dragOrderSnapshot: ""
@@ -69,6 +80,7 @@ ScrollView {
     }
     onOrderSettingsChanged: cancelDrag()
     onCardSettingsChanged: cancelDrag()
+    onDensitySettingsChanged: cancelDrag()
     onEditingCardsChanged: if (!editingCards) cancelDrag()
     onVisibleChanged: if (!visible) cancelDrag()
     onWidthChanged: cancelDrag()
@@ -132,6 +144,8 @@ ScrollView {
     readonly property var agenda: !plannerReady || !cardEnabled("agenda") ? ({total:0, rows:[]})
         : Today.agenda(panel.plannerEvents ?? panel.planner.events ?? [], now)
     readonly property var tasks: !plannerReady || !cardEnabled("tasks") ? ({total:0, rows:[]}) : Today.tasks(panel.planner.tasks ?? [])
+    readonly property var agendaRows: agenda.rows.slice(0, compactMode ? 1 : 3)
+    readonly property var taskRows: tasks.rows.slice(0, compactMode ? 1 : 2)
     readonly property var weather: restricted || !cardEnabled("weather") ? null : Today.weather(panel.overview?.weather ?? {})
     readonly property string weatherStatus: restricted || !panel.overview ? "" : Today.text(panel.overview.weatherStatus, 100)
     readonly property var media: restricted || !cardEnabled("media") ? null : Today.media(panel.session?.media ?? {})
@@ -167,14 +181,16 @@ ScrollView {
         property string heading
         property string glyph
         property string destination
+        property bool compact: rail.compactMode
+        readonly property int cardInset: compact ? Look.gap : Look.inset
         Layout.fillWidth: true
-        implicitHeight: column.implicitHeight + 2 * Look.inset
+        implicitHeight: column.implicitHeight + 2 * cardInset
         radius: Look.cardRadius
         ColumnLayout {
             id: column
             anchors.fill: parent
-            anchors.margins: Look.inset
-            spacing: Look.unit
+            anchors.margins: card.cardInset
+            spacing: card.compact ? Math.max(2, Look.unit / 2) : Look.unit
             RowLayout {
                 Layout.fillWidth: true
                 spacing: Look.gap
@@ -264,6 +280,41 @@ ScrollView {
                     visible: rail.hiddenCards === null || rail.savedOrder === null
                     text: Language.text("Kart ayarı geçersiz; sıfırla.")
                     wrapMode: Text.WordWrap
+                }
+                RowLayout {
+                    visible: rail.densityConfigurable
+                    Layout.fillWidth: true
+                    spacing: Look.unit
+                    Caption { text: Language.text("Kart yoğunluğu"); Layout.minimumWidth: 0 }
+                    PanelButton {
+                        objectName: "todayDensityNormal"
+                        text: Language.text("Normal")
+                        selected: rail.savedDensity === "normal"
+                        Accessible.name: Language.text("Kart yoğunluğu") + " · " + text
+                        Accessible.checkable: true
+                        Accessible.checked: selected
+                        Layout.preferredHeight: 28
+                        Layout.preferredWidth: 64
+                        onClicked: rail.setDensity("normal")
+                    }
+                    PanelButton {
+                        objectName: "todayDensityCompact"
+                        text: Language.text("Kompakt")
+                        enabled: rail.savedDensity !== null
+                        selected: rail.savedDensity === "compact"
+                        Accessible.name: Language.text("Kart yoğunluğu") + " · " + text
+                        Accessible.checkable: true
+                        Accessible.checked: selected
+                        Layout.preferredHeight: 28
+                        Layout.preferredWidth: 76
+                        onClicked: rail.setDensity("compact")
+                    }
+                }
+                Caption {
+                    objectName: "todayDensityInvalid"
+                    visible: rail.densityConfigurable && rail.savedDensity === null
+                    text: Language.text("Yoğunluk ayarı geçersiz; Normal ile sıfırla.")
+                    wrapMode: Text.WordWrap; elide: Text.ElideNone; maximumLineCount: 2
                 }
                 Repeater {
                     id: choiceRows
@@ -369,6 +420,7 @@ ScrollView {
         }
         Card {
             objectName: "todayClock"
+            compact: false
             Layout.row: 2; Layout.column: 0
             visible: !rail.editingCards
             heading: rail.clockKnown ? Language.locale().toString(rail.now, "dddd") : Language.text("Saat")
@@ -398,20 +450,21 @@ ScrollView {
                     Line {
                         objectName: "todayWeatherValue"
                         text: rail.weather ? rail.weather.temperature + "°" : ""
-                        font.pixelSize: Look.type(26); font.weight: Font.Light
+                        font.pixelSize: Look.type(rail.compactMode ? 21 : 26); font.weight: Font.Light
                     }
                     Caption { objectName: "todayWeatherCity"; text: rail.weather?.city || "" }
                     Caption { visible: !!text; text: rail.weather?.condition || "" }
                 }
                 WeatherArt {
                     visible: !!rail.weather?.condition
-                    Layout.preferredWidth: 44; Layout.preferredHeight: 44
+                    Layout.preferredWidth: rail.compactMode ? 32 : 44
+                    Layout.preferredHeight: Layout.preferredWidth
                     condition: rail.weather?.condition || ""
                     night: rail.clockKnown && (rail.now.getHours() < 7 || rail.now.getHours() >= 20)
                 }
             }
             Caption {
-                visible: !!rail.weather && rail.weather.high !== null && rail.weather.low !== null
+                visible: !rail.compactMode && !!rail.weather && rail.weather.high !== null && rail.weather.low !== null
                 text: visible ? Language.text("Yüksek %1° · Düşük %2°").arg(rail.weather.high).arg(rail.weather.low) : ""
             }
             Caption {
@@ -431,7 +484,7 @@ ScrollView {
                 text: visible ? Language.text("Kalan etkinlik yok") : ""
             }
             Repeater {
-                model: rail.agenda.rows
+                model: rail.agendaRows
                 delegate: RowLayout {
                     required property var modelData
                     Layout.fillWidth: true
@@ -445,8 +498,9 @@ ScrollView {
                 }
             }
             Caption {
-                visible: rail.agenda.total > rail.agenda.rows.length
-                text: visible ? Language.text("+%1 etkinlik").arg(rail.agenda.total - rail.agenda.rows.length) : ""
+                objectName: "todayAgendaRemaining"
+                visible: rail.agenda.total > rail.agendaRows.length
+                text: visible ? Language.text("+%1 etkinlik").arg(rail.agenda.total - rail.agendaRows.length) : ""
             }
         }
         Card {
@@ -457,7 +511,7 @@ ScrollView {
             glyph: "check"; destination: "dashboard"; stain: "teal"
             Caption { visible: rail.tasks.total === 0; text: visible ? Language.text("Açık görev yok") : "" }
             Repeater {
-                model: rail.tasks.rows
+                model: rail.taskRows
                 delegate: RowLayout {
                     required property var modelData
                     spacing: Look.gap
@@ -467,8 +521,9 @@ ScrollView {
                 }
             }
             Caption {
-                visible: rail.tasks.total > rail.tasks.rows.length
-                text: visible ? Language.text("+%1 görev").arg(rail.tasks.total - rail.tasks.rows.length) : ""
+                objectName: "todayTasksRemaining"
+                visible: rail.tasks.total > rail.taskRows.length
+                text: visible ? Language.text("+%1 görev").arg(rail.tasks.total - rail.taskRows.length) : ""
             }
         }
         Card {
@@ -484,7 +539,7 @@ ScrollView {
                     text: !rail.focusKnown ? "" : rail.focusFinished ? Language.text("Süre doldu")
                         : rail.focusActive ? (Today.text(rail.panel.timerText, 16) || "—")
                         : Language.text("Hazır")
-                    font.pixelSize: Look.type(24); font.weight: Font.Light
+                    font.pixelSize: Look.type(rail.compactMode ? 20 : 24); font.weight: Font.Light
                 }
                 Caption {
                     Layout.fillWidth: false
@@ -527,7 +582,8 @@ ScrollView {
                 Layout.fillWidth: true
                 spacing: Look.gap
                 PanelCard {
-                    Layout.preferredWidth: 40; Layout.preferredHeight: 40
+                    Layout.preferredWidth: rail.compactMode ? 30 : 40
+                    Layout.preferredHeight: Layout.preferredWidth
                     lit: rail.media?.playing === true
                     SymbolIcon { anchors.centerIn: parent; width: 20; height: 20; name: rail.media?.playing ? "play" : "music"; ink: Look.ink }
                 }
@@ -547,9 +603,17 @@ ScrollView {
             glyph: rail.restricted ? "battery" : "cpu"
             destination: rail.cpu >= 0 || rail.ram >= 0 ? "metrics" : "battery"
             stain: "green"
-            Meter { label: "CPU"; glyph: "cpu"; reading: rail.cpu }
-            Meter { label: "RAM"; glyph: "memory"; reading: rail.ram }
-            Meter { label: Language.text("Pil"); glyph: "battery"; reading: rail.battery }
+            Meter { objectName: "todayCpuMeter"; visible: !rail.compactMode && reading >= 0; label: "CPU"; glyph: "cpu"; reading: rail.cpu }
+            Meter { visible: !rail.compactMode && reading >= 0; label: "RAM"; glyph: "memory"; reading: rail.ram }
+            Meter { visible: !rail.compactMode && reading >= 0; label: Language.text("Pil"); glyph: "battery"; reading: rail.battery }
+            Caption {
+                objectName: "todaySystemSummary"
+                visible: rail.compactMode && !!text
+                text: !rail.compactMode ? "" : [rail.cpu < 0 ? "" : "CPU " + rail.cpu + "%",
+                    rail.ram < 0 ? "" : "RAM " + rail.ram + "%",
+                    rail.battery < 0 ? "" : Language.text("Pil") + " " + rail.battery + "%"].filter(Boolean).join(" · ")
+                wrapMode: Text.WordWrap; elide: Text.ElideNone; maximumLineCount: 2
+            }
             Caption {
                 visible: rail.battery >= 0 && (rail.panel.charging === true || rail.panel.metrics?.charging === true)
                 text: visible ? Language.text("Şarj oluyor") : ""

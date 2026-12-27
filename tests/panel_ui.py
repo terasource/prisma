@@ -9274,6 +9274,7 @@ class PanelTest(unittest.TestCase):
         previous_today = self.window.property("organizerTodaySide")
         previous_cards = self.window.property("organizerTodayCards")
         previous_order = self.window.property("organizerTodayOrder")
+        previous_density = self.window.property("organizerTodayDensity")
         fixture = {"version": 1, "nextId": 3, "groups": [
             {"id": "g1", "name": "Work", "items": [
                 {"kind": "file", "ref": "file:///fixtures/Report.txt", "label": "Report.txt"},
@@ -9286,6 +9287,7 @@ class PanelTest(unittest.TestCase):
             self.window.setProperty("organizerTodaySide", "off")
             self.window.setProperty("organizerTodayCards", "")
             self.window.setProperty("organizerTodayOrder", "")
+            self.window.setProperty("organizerTodayDensity", "")
             self.window.setProperty("mode", "organizer")
             QTest.qWait(350)
             self.assertIsNone(self.window.findChild(QObject, "desktopOrganizerBoard"))
@@ -9353,6 +9355,11 @@ class PanelTest(unittest.TestCase):
             self.assertTrue(item("desktopTodayPane").isVisible())
             self.grab(board, "desktop-board-today")
             click_board("todayCardSettings")
+            rail = item("desktopTodayPane")
+            rail.densityRequested.emit("compact", "wrong-snapshot")
+            self.assertEqual(self.window.property("organizerTodayDensity"), "")
+            click_board("todayDensityCompact")
+            self.assertEqual(self.window.property("organizerTodayDensity"), "compact")
             click_board("todayToggle_media")
             self.assertEqual(self.window.property("organizerTodayCards"), '["media"]')
             click_board("todayMoveUp_system")
@@ -9363,12 +9370,20 @@ class PanelTest(unittest.TestCase):
             self.assertFalse(item("todayMedia").isVisible())
             click_board("boardToday")
             self.assertTrue(item("boardTodayRailLeft").property("active"))
+            self.assertTrue(item("desktopTodayPane").property("compactMode"))
+            self.assertEqual(self.window.property("organizerTodayDensity"), "compact")
+            rail = item("desktopTodayPane")
+            rail.densityRequested.emit("normal", "compact")
+            self.assertEqual(self.window.property("organizerTodayDensity"), "compact", "closed editor rejects a stale control")
             self.assertEqual(self.window.property("organizerTodayOrder"), moved_order)
             self.assertFalse(item("todayMedia").isVisible())
             click_board("todayCardSettings")
             click_board("todayCardReset")
             self.assertEqual(self.window.property("organizerTodayCards"), "[]")
             self.assertEqual(self.window.property("organizerTodayOrder"), "")
+            self.assertEqual(self.window.property("organizerTodayDensity"), "compact")
+            click_board("todayDensityNormal")
+            self.assertEqual(self.window.property("organizerTodayDensity"), "")
             click_board("todayCardSettings")
             click_board("boardToday")
             self.assertEqual(self.window.property("organizerTodaySide"), "off")
@@ -9417,6 +9432,7 @@ class PanelTest(unittest.TestCase):
             self.window.setProperty("organizerTodaySide", previous_today)
             self.window.setProperty("organizerTodayCards", previous_cards)
             self.window.setProperty("organizerTodayOrder", previous_order)
+            self.window.setProperty("organizerTodayDensity", previous_density)
 
     def test_time_limits_page(self):
         class Limits(QObject):

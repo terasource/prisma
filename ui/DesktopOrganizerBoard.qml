@@ -159,6 +159,14 @@ Window {
             cardSettings: board.panel.organizerTodayCards ?? ""
             orderConfigurable: typeof board.panel.organizerTodayOrder === "string"
             orderSettings: board.panel.organizerTodayOrder ?? ""
+            densityConfigurable: typeof board.panel.organizerTodayDensity === "string"
+            densitySettings: board.panel.organizerTodayDensity ?? ""
+            onDensityRequested: (desired, snapshot) => {
+                if (!board.allowed || !board.todayVisible || !visible || restricted || !editingCards
+                        || !densityConfigurable || board.panel.organizerTodayDensity !== snapshot) return
+                const next = Today.changeDensity(snapshot, desired)
+                if (next !== null) board.panel.organizerTodayDensity = next
+            }
             onOrderSettingsRequested: encoded => {
                 if (board.allowed && board.todayVisible && orderConfigurable && Today.readOrder(encoded) !== null)
                     board.panel.organizerTodayOrder = encoded

@@ -40,10 +40,24 @@ assert not board.applyFocusAction("start"), "sample board must not invoke a host
 assert window.property("organizerTodayOrder") == ""
 window.setProperty("organizerTodayOrder", '["system","weather","agenda","tasks","focus","media"]')
 QTest.qWait(80)
-assert board.findChild(QObject, "desktopTodayPane").property("orderSettings") == window.property("organizerTodayOrder")
+rail = board.findChild(QObject, "desktopTodayPane")
+assert rail.property("orderSettings") == window.property("organizerTodayOrder")
+assert window.property("organizerTodayDensity") == ""
+rail.setProperty("editingCards", True)
+rail.densityRequested.emit("compact", "stale")
+assert window.property("organizerTodayDensity") == "", "board rejects stale density snapshots"
+rail.setDensity("compact")
+QTest.qWait(80)
+assert window.property("organizerTodayDensity") == "compact"
+assert rail.property("compactMode")
+assert window.property("organizerTodayOrder") == '["system","weather","agenda","tasks","focus","media"]'
+rail.setProperty("editingCards", False)
+rail.densityRequested.emit("normal", "compact")
+assert window.property("organizerTodayDensity") == "compact", "closed editor cannot write"
 window.resetDemo()
 assert window.property("organizerLayout") == ""
 assert window.property("organizerTodayOrder") == ""
+assert window.property("organizerTodayDensity") == ""
 window.closeSampleBoard()
 window.close()
 print("PASS: actual visual-only trial loaded with sample controls and board; no native tool context")
