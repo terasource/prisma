@@ -14,6 +14,9 @@ private Q_SLOTS:
     void skippedEvents();
     void invalidFiles();
     void explicitImport();
+    void finiteRecurrence();
+    void recurrenceSafety();
+    void recurrenceDeduplication();
 };
 namespace {
 QByteArray calendar(const QByteArray &body)
@@ -116,6 +119,71 @@ void PlannerIcsTest::explicitImport()
     QCOMPARE(preview.value("token").toString(), QString());
     Planner reopened;
     QCOMPARE(reopened.events().size(), 3);
+}
+namespace {
+const QByteArray recurring = calendar(
+    "BEGIN:VEVENT\r\nUID:weekly@example.test\r\nSUMMARY:Weekly study\r\n"
+    "DTSTART;TZID=Europe/Warsaw:20270322T100000\r\nDTEND;TZID=Europe/Warsaw:20270322T110000\r\n"
+    "RRULE:FREQ=WEEKLY;BYDAY=MO,WE;COUNT=5\r\nEXDATE;TZID=Europe/Warsaw:20270324T100000\r\n"
+    "EXDATE:20270331T080000Z\r\nEND:VEVENT\r\n"
+    "BEGIN:VEVENT\r\nUID:daily@example.test\r\nSUMMARY:Daily study\r\n"
+    "DTSTART;VALUE=DATE:20270101\r\nDTEND;VALUE=DATE:20270103\r\n"
+    "RRULE:FREQ=DAILY;INTERVAL=2;UNTIL=20270105\r\nEND:VEVENT\r\n");
+QByteArray meeting(const QByteArray &uid, const QByteArray &extra, const QByteArray &date = "DTSTART:20270101T090000Z")
+{
+    return "BEGIN:VEVENT\r\nUID:" + uid + "\r\nSUMMARY:Fixture\r\n" + date + "\r\n" + extra + "END:VEVENT\r\n";
+}
+}
+void PlannerIcsTest::finiteRecurrence()
+{
+    const auto parsed = PlannerIcs::parse(recurring);
+    QVERIFY(parsed.error.isEmpty());
+    QCOMPARE(parsed.skipped, 0);
+    QCOMPARE(parsed.events.size(), 6);
+    for (int i = 0; i < 3; ++i) {
+        const auto row = parsed.events.at(i).toMap();
+        const auto day = QDate(2027, 3, 22).addDays(7*i);
+        QCOMPARE(row.value("at").toLongLong(), QDateTime(day, QTime(i ? 8 : 9, 0), QTimeZone::UTC).toMSecsSinceEpoch());
+        QCOMPARE(row.value("endsAt").toLongLong() - row.value("at").toLongLong(), qint64(3600000));
+    }
+    for (int i = 0; i < 3; ++i) {
+        const auto row = parsed.events.at(i + 3).toMap();
+        QCOMPARE(row.value("date").toString(), QDate(2027, 1, 1).addDays(2*i).toString(Qt::ISODate));
+        QCOMPARE(row.value("endDate").toString(), QDate(2027, 1, 3).addDays(2*i).toString(Qt::ISODate));
+    }
+    const auto until = PlannerIcs::parse(calendar(meeting("timed", "RRULE:FREQ=DAILY;UNTIL=20270103T080000Z\r\n", "DTSTART;TZID=Europe/Warsaw:20270101T090000")));
+    QCOMPARE(until.events.size(), 3);
+}
+void PlannerIcsTest::recurrenceSafety()
+{
+    QByteArray body;
+    body += meeting("infinite", "RRULE:FREQ=DAILY\r\n");
+    body += meeting("unsupported", "RRULE:FREQ=MONTHLY;COUNT=2\r\n");
+    body += meeting("too-many", "RRULE:FREQ=DAILY;COUNT=501\r\n");
+    body += meeting("too-far", "RRULE:FREQ=WEEKLY;INTERVAL=366;COUNT=2\r\n");
+    body += meeting("overridden", "RRULE:FREQ=DAILY;COUNT=3\r\n");
+    body += meeting("overridden", "RECURRENCE-ID:20270102T090000Z\r\nSTATUS:CANCELLED\r\n");
+    body += meeting("gap", "RRULE:FREQ=DAILY;COUNT=3\r\n", "DTSTART;TZID=Europe/Warsaw:20270327T023000");
+    body += meeting("bad-ex", "RRULE:FREQ=DAILY;COUNT=2\r\nEXDATE;TZID=Invalid/Zone:20270102T090000\r\n");
+    body += meeting("good", "");
+    const auto parsed = PlannerIcs::parse(calendar(body));
+    QCOMPARE(parsed.skipped, 8);
+    QCOMPARE(parsed.events.size(), 1);
+    QVERIFY(PlannerIcs::parse(calendar(meeting("a", "RRULE:FREQ=DAILY;COUNT=500\r\n") + meeting("b", ""))).error == "size");
+}
+void PlannerIcsTest::recurrenceDeduplication()
+{
+    QTemporaryDir dir;
+    QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, dir.path());
+    Planner planner;
+    const auto file = dir.filePath("series.ics");
+    QVERIFY(put(file, recurring));
+    auto preview = planner.previewIcs(QUrl::fromLocalFile(file));
+    QCOMPARE(preview.value("count").toInt(), 6);
+    QCOMPARE(planner.confirmIcs(preview.value("token").toString()), 6);
+    preview = planner.previewIcs(QUrl::fromLocalFile(file));
+    QCOMPARE(preview.value("duplicates").toInt(), 6);
+    QCOMPARE(preview.value("count").toInt(), 0);
 }
 QTEST_GUILESS_MAIN(PlannerIcsTest)
 #include "planner_ics_test.moc"

@@ -146,6 +146,117 @@ std::optional<QVariantMap> eventRecord(const QMap<QString, Property> &fields)
     }
     return record;
 }
+// Bounded one-time materialization, never ongoing recurrence evaluation.
+std::optional<QVariantList> expand(const QMap<QString, Property> &fields, const QList<Property> &exdates)
+{
+    if (!fields.contains("RRULE")) {
+        if (!exdates.isEmpty()) return std::nullopt;
+        if (const auto record = eventRecord(fields)) return QVariantList{*record};
+        return std::nullopt;
+    }
+    for (const auto &key : {"RDATE", "EXRULE", "RECURRENCE-ID", "DURATION"})
+        if (fields.contains(key)) return std::nullopt;
+    auto base = fields;
+    base.remove("RRULE");
+    const auto original = eventRecord(base);
+    const auto start = startOf(fields.value("DTSTART"));
+    if (!original || !start) return std::nullopt;
+    const auto rule = fields.value("RRULE");
+    if (!rule.params.isEmpty()) return std::nullopt;
+    QMap<QString, QString> parts;
+    for (const auto &part : rule.value.toUpper().split(';')) {
+        const auto eq = part.indexOf('=');
+        const auto key = part.left(eq);
+        if (eq <= 0 || eq == part.size()-1 || parts.contains(key)
+            || !QSet<QString>{"FREQ", "INTERVAL", "COUNT", "UNTIL", "BYDAY", "WKST"}.contains(key)) return std::nullopt;
+        parts.insert(key, part.mid(eq+1));
+    }
+    const bool weekly = parts.value("FREQ") == "WEEKLY";
+    if (!weekly && parts.value("FREQ") != "DAILY") return std::nullopt;
+    if (parts.contains("COUNT") == parts.contains("UNTIL") || (!weekly && parts.contains("BYDAY"))
+        || parts.value("WKST", "MO") != "MO") return std::nullopt;
+    const auto integer = [](const QString &text, int max) {
+        for (const auto c : text) if (c < '0' || c > '9') return 0;
+        bool ok = false;
+        const auto n = text.toInt(&ok);
+        return ok && n > 0 && n <= max ? n : 0;
+    };
+    const int interval = integer(parts.value("INTERVAL", "1"), 366);
+    const int count = parts.contains("COUNT") ? integer(parts.value("COUNT"), maxEvents) : 0;
+    if (!interval || (parts.contains("COUNT") && !count)) return std::nullopt;
+    std::optional<Start> until;
+    if (parts.contains("UNTIL")) {
+        auto boundary = fields.value("DTSTART");
+        boundary.value = parts.value("UNTIL");
+        // Zoned DTSTART requires UTC UNTIL. Floating DTSTART requires floating UNTIL.
+        const bool zoned = boundary.params.contains("TZID") || fields.value("DTSTART").value.endsWith('Z');
+        if (!start->allDay && zoned != boundary.value.endsWith('Z')) return std::nullopt;
+        if (zoned) boundary.params.remove("TZID");
+        until = startOf(boundary);
+        if (!until || (start->allDay ? until->date < start->date : until->instant < start->instant)) return std::nullopt;
+    }
+    const QStringList weekdays{"MO", "TU", "WE", "TH", "FR", "SA", "SU"};
+    QSet<int> days{start->date.dayOfWeek()};
+    if (weekly && parts.contains("BYDAY")) {
+        days.clear();
+        for (const auto &day : parts.value("BYDAY").split(',')) {
+            const int value = weekdays.indexOf(day) + 1;
+            if (!value || days.contains(value)) return std::nullopt;
+            days.insert(value);
+        }
+        if (!days.contains(start->date.dayOfWeek())) return std::nullopt;
+    }
+    QSet<QString> excluded;
+    const auto occurrenceKey = [](const Start &occurrence) {
+        return occurrence.allDay ? occurrence.date.toString(Qt::ISODate) : QString::number(occurrence.instant.toMSecsSinceEpoch());
+    };
+    for (const auto &property : exdates) {
+        for (const auto &value : property.value.split(',')) {
+            auto exclusion = property;
+            exclusion.value = value;
+            const auto date = startOf(exclusion);
+            if (!date || date->allDay != start->allDay || excluded.size() >= maxEvents) return std::nullopt;
+            excluded.insert(occurrenceKey(*date));
+        }
+    }
+    QVariantList expanded;
+    int generated = 0;
+    constexpr int scanLimit = 5*366;
+    const auto startField = base.value("DTSTART");
+    const int offset = start->date.dayOfWeek() - 1;
+    const auto duration = original->value("endsAt").toLongLong() - original->value("at").toLongLong();
+    const auto daySpan = start->allDay && original->contains("endDate")
+        ? start->date.daysTo(QDate::fromString(original->value("endDate").toString(), Qt::ISODate)) : 0;
+    for (int delta = 0; delta <= scanLimit; ++delta) {
+        const auto date = start->date.addDays(delta);
+        if (!date.isValid()) return std::nullopt;
+        if (until && date > until->date.addDays(start->allDay ? 0 : 1)) return expanded;
+        if (weekly ? (((delta + offset) / 7) % interval != 0 || !days.contains(date.dayOfWeek())) : delta % interval != 0) continue;
+        auto occurrenceField = startField;
+        occurrenceField.value = date.toString("yyyyMMdd") + startField.value.mid(8);
+        const auto occurrence = startOf(occurrenceField);
+        // Reject the whole series rather than silently guess at ambiguous DST times.
+        if (!occurrence) return std::nullopt;
+        if (until && (start->allDay ? date > until->date : occurrence->instant > until->instant)) return expanded;
+        if (++generated > maxEvents) return std::nullopt;
+        if (!excluded.contains(occurrenceKey(*occurrence))) {
+            auto record = *original;
+            const auto local = occurrence->instant.toLocalTime();
+            record["date"] = (start->allDay ? date : local.date()).toString(Qt::ISODate);
+            if (!start->allDay) {
+                record["time"] = local.time().toString("HH:mm");
+                record["at"] = occurrence->instant.toMSecsSinceEpoch();
+                if (record.contains("endsAt")) record["endsAt"] = occurrence->instant.toMSecsSinceEpoch() + duration;
+            } else if (daySpan) record["endDate"] = date.addDays(daySpan).toString(Qt::ISODate);
+            const auto raw = fields.value("UID").value.trimmed().toUtf8() + '\0' + occurrenceKey(*occurrence).toUtf8();
+            record["icsKey"] = QString::fromLatin1(QCryptographicHash::hash(raw, QCryptographicHash::Sha256).toHex());
+            expanded.append(record);
+        }
+        if (count && generated == count) return expanded;
+    }
+    return std::nullopt; // Series extends beyond the scan limit; no partial import.
+}
+
 }
 
 Result parse(const QByteArray &bytes)
@@ -169,6 +280,10 @@ Result parse(const QByteArray &bytes)
     QMap<QString, Property> fields;
     QSet<QString> seen;
     Result result;
+    struct Pending { QMap<QString, Property> fields; QList<Property> exclusions; bool invalid; };
+    QList<Pending> pending;
+    QList<Property> exclusions;
+    QSet<QString> overridden;
     bool rootStarted = false, rootEnded = false, version = false, cancelled = false, eventInvalid = false;
     int eventCount = 0;
     for (const auto &line : lines) {
@@ -189,6 +304,7 @@ Result parse(const QByteArray &bytes)
                 if (components != QStringList{"VCALENDAR"}) return {{}, 0, "format"};
                 if (++eventCount > maxEvents) return {{}, 0, "size"};
                 fields.clear();
+                exclusions.clear();
                 eventInvalid = false;
             }
             components.append(component);
@@ -196,12 +312,8 @@ Result parse(const QByteArray &bytes)
         } else if (p.name == "END") {
             if (components.isEmpty() || components.last() != p.value.toUpper()) return {{}, 0, "format"};
             if (components.last() == "VEVENT") {
-                const auto record = eventInvalid ? std::optional<QVariantMap>{} : eventRecord(fields);
-                if (!record || seen.contains(record->value("icsKey").toString())) ++result.skipped;
-                else {
-                    seen.insert(record->value("icsKey").toString());
-                    result.events.append(*record);
-                }
+                if (fields.contains("RECURRENCE-ID")) overridden.insert(fields.value("UID").value.trimmed());
+                pending.append({fields, exclusions, eventInvalid});
             }
             components.removeLast();
             if (components.isEmpty()) rootEnded = true;
@@ -212,7 +324,8 @@ Result parse(const QByteArray &bytes)
             static const QSet<QString> supported{"UID", "SUMMARY", "DTSTART", "DTEND", "URL", "STATUS",
                 "RRULE", "RDATE", "EXRULE", "EXDATE", "RECURRENCE-ID", "DURATION"};
             if (supported.contains(p.name)) {
-                if (fields.contains(p.name)) eventInvalid = true;
+                if (p.name == "EXDATE") exclusions.append(p);
+                else if (fields.contains(p.name)) eventInvalid = true;
                 else fields.insert(p.name, p);
             }
         } else if (components.isEmpty()) return {{}, 0, "format"};
@@ -221,6 +334,19 @@ Result parse(const QByteArray &bytes)
     }
     if (!rootStarted || !rootEnded || !components.isEmpty() || !version || cancelled)
         return {{}, 0, "format"};
+    for (const auto &entry : pending) {
+        if (entry.invalid || overridden.contains(entry.fields.value("UID").value.trimmed())) { ++result.skipped; continue; }
+        const auto records = expand(entry.fields, entry.exclusions);
+        if (!records || records->isEmpty()) { ++result.skipped; continue; }
+        // Whole import is rejected if the total materialized event cap is exceeded.
+        for (const auto &record : *records) {
+            const auto key = record.toMap().value("icsKey").toString();
+            if (seen.contains(key)) { ++result.skipped; continue; }
+            if (result.events.size() >= maxEvents) return {{}, 0, "size"};
+            seen.insert(key);
+            result.events.append(record);
+        }
+    }
     return result;
 }
 
