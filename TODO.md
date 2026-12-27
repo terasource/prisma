@@ -104,12 +104,20 @@ Bu dosya **tek sıralı iş listesi**; ayrıntılar [SOZLESME](docs/SOZLESME.md)
 - [x] Stash, pano pin, media player, bildirim filtre, native capture/edit, ICS tekrar, mail activity (inbox değil). `9687db4`, `bcd2a59`, `8fddb92`, `79ba953`, `46bc869`, `abf90e3`, `6761dee`, `627df40`, `aadaf8d`.
 - [x] Native --try/recovery, platform capability listesi, release check, CI ve performans aracı, English README/synthetic screenshots. `9e3b7ed`, `305390e`, `c70adc0`, `aabfe41`, `d32e055`, `4095cbc`, `df8f0cc`.
 
-**Son test kanıtı:** `b24a17d` 62 JS, 155/156 arayüz (1 skip), 3 ek kontrol; `aabfe41` 21/21 Linux CTest; `305390e` iki native deneme hedefi tekrar geçti; `abf90e3` 70 JS, 10 hedefli UI; son altı geliştirme klonunun ayrı testleri geçti. Son kaynak `bce6de6` üzerinde izole, düşük öncelikli ve seri JS testleri **79/79** geçti (2,68 sn; daha önce `339d89b` 77/77; read-only ilk deneme geçici fixture yazamadığından izole profile geçildi). `baed838` tam seri JS **98/98** (3,63 sn). `84e5e32` ve `d1c004d` sonrası birleşik KDE C++ **25/25**, Qt-only Linux native **9/9** ve native izolasyon kontrolü geçti. 9 hedefli QML testinin ilk turunda QV4 spread hatası yakalandı ve `135e006` ile düzeltildi; ikinci tur 7/9, organizer hedefi sonraki tur geçti; tam UI regresyonu sürüyor. Gerçek Windows/macOS, gerçek AI rota ve farklı donanım doğrulaması **bekliyor**. Oyun sırasında derleme yapılmamıştı; 12:27 açık izin sonrası yapıldı.
+**Son test kanıtı (13:10):**
+- `e09e231`: 114 JS / 28 KDE / 10 native / 181 Qt UI geçti, 1 capture-only skip. Native örnek ayarları değiştirmedi.
+- `dfbf735`: 122 JS / 29 KDE / 11 native / 186 Qt UI geçti, 1 capture-only skip; 5 kaynak + 5 release, 15 Linux paket dosyası, MCP helper runtime hazır. Yeni gruplama, Today/arama, öneriler ve tema önizlemesi doğrulandı.
+- `1261d3a`: 127 JS / 31 KDE / 12 native / 13 hedefli Qt UI geçti; 3 wrapper Python + 5 release; QtPdf ON ayrı hedefi geçti, varsayılan OFF paket doğrulandı. Native ilk turda Find kısayolu Qt uyarısı yakalandı, düzeltme sonrası 12/12 ve native izolasyon yeşil. Tam günlük araç UI regresyonu ve özel KWin probe sürüyor.
+- Gerçek Windows/macOS donanım testi, gerçek AI oturum rotası ve performans bütçesi **ayrı bekliyor**. Kurulu canlı panel veya kullanıcı ayarları değiştirilmedi; yayın/push yok.
 
 ## İlerleme kaydı (en yeni önce)
 
 | Tarih | Kimlik | Durum / kanıt |
 |---|---|---|
+| 27 Aralık 13:10 | P0-02 | `1261d3a`: 127 JS, 31 KDE, 12 native, 13 hedefli UI; PDF ON ve OFF testleri, paket manifesti. Tam UI devam. |
+| 27 Aralık 13:06 | P2-06/07/10/25; P1-12/17 | `b3ea4f5`, `c0ad31a`, `eeccef0`, `070fcce`, `2a45402`, `fa727a9`: takvim istisnaları, not araması/etiket, derleme geçmişi, PDF ve çoklu raf, yerel snooze, ilk açılış. |
+| 27 Aralık 13:05 | P0-02 | `dfbf735`: 186/187 Qt UI (1 capture-only), 122 JS, 29 KDE, 11 native, paket doğrulaması. |
+| 27 Aralık 12:56 | P0-02 | `e09e231`: 181/182 Qt UI (1 capture-only), 114 JS, 28 KDE, 10 native. |
 | 27 Aralık | P0-02 | `84e5e32`: KDE 25/25, Qt-only native 9/9 + izolasyon. Güvenli --try penceresi Alp için açıldı; tam UI çalışıyor. |
 | 27 Aralık | P2-18/19/22/23 | `96292da`, `f5c9105`, `baed838`, `7c81524`: grup modeli/pane, akıllı referans ayırma, doğal dil tema, offline komut sözleşmesi. JS 98/98; QV4 ve fixture ayrımları düzeltildi. |
 | 27 Aralık | P1-02/07 | `ac25763`, `49b5578`: paket karşılaştırması + üç yeni tema. Tema JS 10/10; UI/render bekliyor. |
