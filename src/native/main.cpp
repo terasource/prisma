@@ -8,6 +8,7 @@
 #include "island_chat.h"
 #include "notch_tools.h"
 #include "file_suggestions.h"
+#include "organizer_folder_listing.h"
 #include "shot_editor.h"
 #include "notes.h"
 #include "planner.h"
@@ -277,6 +278,15 @@ int main(int argc, char **argv)
     if (!check && !safeMode && !trying)
         fileSuggestions = std::make_unique<FileSuggestions>();
 #endif
+    std::unique_ptr<OrganizerFolderListing> organizerFolderListing;
+    if (fileSuggestions) {
+        organizerFolderListing = std::make_unique<OrganizerFolderListing>();
+        const auto folderGuard = [&tools, listing = organizerFolderListing.get()] {
+            listing->setBlocked(tools.clipboardPrivate() || tools.presentationMode());
+        };
+        QObject::connect(&tools, &NotchTools::clipboardPrivacyChanged, organizerFolderListing.get(), folderGuard);
+        folderGuard();
+    }
     if (fileSuggestions) {
         const auto guard = [&tools, watcher = fileSuggestions.get()] {
             watcher->setPresentationMode(tools.clipboardPrivate() || tools.presentationMode());
@@ -324,6 +334,7 @@ int main(int argc, char **argv)
     ctx->setContextProperty("prizmaShots", nullptr);
     ctx->setContextProperty("notchTools", &tools);
     ctx->setContextProperty("prizmaFileSuggestions", fileSuggestions.get());
+    ctx->setContextProperty("prizmaOrganizerFolderListing", organizerFolderListing.get());
     ctx->setContextProperty("prizmaPlanner", &planner);
     ctx->setContextProperty("prizmaChat", &chat);
     ctx->setContextProperty("prizmaNotes", &notes);

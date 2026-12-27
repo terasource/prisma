@@ -5388,6 +5388,100 @@ class PanelTest(unittest.TestCase):
             watcher.stop()
             self.window.setProperty("organizerStore", previous)
 
+    def test_organizer_selected_folder_listing_reviews_revalidates_and_clears(self):
+        class Privacy(QObject):
+            changed = Signal()
+            private = False
+            presenting = False
+            clipboardPrivate = Property(bool, lambda self: self.private, notify=changed)
+            presentationMode = Property(bool, lambda self: self.presenting, notify=changed)
+
+        class Listing(QObject):
+            changed = Signal()
+            completed = Signal(str, "QVariantMap")
+            private = False
+            calls = []
+            sequence = 0
+            accepted = True
+
+            def set_blocked(self, value):
+                self.private = value
+                if value:
+                    self.cancel()
+                self.changed.emit()
+            blocked = Property(bool, lambda self: self.private, set_blocked, notify=changed)
+
+            @Slot(QUrl, result=str)
+            def request(self, url):
+                self.sequence += 1
+                self.calls.append(("request", url.toString()))
+                return "token-" + str(self.sequence)
+
+            @Slot()
+            def cancel(self):
+                self.calls.append(("cancel",))
+
+            @Slot(str, "QVariantList", result=bool)
+            def verify(self, token, rows):
+                self.calls.append(("verify", token, rows))
+                return self.accepted
+
+        privacy, listing = Privacy(), Listing()
+        self.engine.rootContext().setContextProperty("notchTools", privacy)
+        self.engine.rootContext().setContextProperty("prizmaOrganizerFolderListing", listing)
+        original = self.window.property("organizerStore")
+        rows = [{"kind": "file", "ref": "file:///fixtures/folder/report.pdf"},
+                {"kind": "folder", "ref": "file:///fixtures/folder/code"}]
+        result = {"status": "ok", "items": rows, "skipped": 2, "truncated": False}
+        try:
+            self.window.setProperty("organizerStore", "")
+            self.window.setProperty("mode", "organizer")
+            QTest.qWait(350)
+            pane = self.find_item("desktopOrganizerPane")
+            self.assertEqual(listing.calls, [], "opening the page does not scan")
+            self.assertFalse(pane.scanFolder(QUrl("https://example.test/files")))
+            self.assertTrue(pane.scanFolder(QUrl("file:///fixtures/folder")))
+            self.assertTrue(self.find_item("organizerFolderScanning").isVisible())
+            self.assertEqual(self.window.property("organizerStore"), "")
+            listing.completed.emit("token-1", result)
+            QTest.qWait(150)
+            self.assertEqual(self.find_item("organizerSmartRows").property("count"), 2)
+            self.assertEqual(self.window.property("organizerStore"), "", "preview never writes")
+            self.click("organizerSmartRow-0")
+            listing.accepted = False
+            self.click("organizerSmartApply")
+            self.assertEqual(self.window.property("organizerStore"), "")
+            self.assertTrue(any(call[0] == "verify" for call in listing.calls))
+            self.assertIn("değişti", pane.property("feedback"))
+            self.assertTrue(pane.scanFolder(QUrl("file:///fixtures/folder")))
+            listing.completed.emit("token-2", result)
+            QTest.qWait(100)
+            self.click("organizerSmartRow-0")
+            self.click("organizerSmartRow-1")
+            listing.accepted = True
+            self.click("organizerSmartApply")
+            state = json.loads(self.window.property("organizerStore"))
+            self.assertEqual(sum(len(group["items"]) for group in state["groups"]), 2)
+            self.assertEqual(self.desktop.launched, [])
+            self.click("organizerSmartUndo")
+            self.assertEqual(self.window.property("organizerStore"), "")
+            self.assertTrue(pane.scanFolder(QUrl("file:///fixtures/folder")))
+            listing.completed.emit("token-3", {"status": "folder-limit", "items": []})
+            QTest.qWait(100)
+            self.assertIsNone(pane.property("smartPlan"))
+            self.assertIn("512", pane.property("feedback"))
+            self.assertTrue(pane.scanFolder(QUrl("file:///fixtures/folder")), "failure permits an explicit retry")
+            privacy.private = True
+            privacy.changed.emit()
+            QTest.qWait(100)
+            listing.completed.emit("token-4", result)
+            QTest.qWait(100)
+            self.assertIsNone(pane.property("smartPlan"))
+            self.assertFalse(pane.scanFolder(QUrl("file:///fixtures/folder")))
+            self.assertEqual(self.window.property("organizerStore"), "")
+        finally:
+            self.window.setProperty("organizerStore", original)
+
     def test_desktop_organizer_reference_ui_privacy_and_explicit_open(self):
         class OrganizerTools(QObject):
             privacyChanged = Signal()

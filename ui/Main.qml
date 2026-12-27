@@ -148,6 +148,15 @@ Window {
         appearanceIntentPlan = null
         if (mode === "appearanceIntent") mode = ""
     }
+    readonly property var organizerFolderListing: !mirror && typeof prizmaOrganizerFolderListing !== "undefined"
+        ? prizmaOrganizerFolderListing : null
+    Binding {
+        target: shell.organizerFolderListing
+        property: "blocked"
+        when: !!shell.organizerFolderListing && !shell.mirror
+        value: !shell.organizerAvailable
+        restoreMode: Binding.RestoreNone
+    }
     function organizerCatalog() {
         if (!organizerAvailable) return []
         return Array.from(desktop.favorites?.() ?? []).concat(typeof desktop.allApps === "function" ? Array.from(desktop.allApps()) : [])

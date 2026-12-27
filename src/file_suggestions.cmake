@@ -2,7 +2,8 @@
 function(prizma_file_suggestions_sources target)
     target_sources(${target} PRIVATE
         "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/file_suggestions.cpp"
-        "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/file_suggestions.h")
+        "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/file_suggestions.h"
+        "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/local_folder_guard.h")
 endfunction()
 
 function(prizma_file_suggestions_tests)

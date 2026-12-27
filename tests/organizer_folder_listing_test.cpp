@@ -1,0 +1,122 @@
+#include "organizer_folder_listing.h"
+
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
+#include <QSignalSpy>
+#include <QTemporaryDir>
+#include <QTest>
+#include <QVariantMap>
+
+class OrganizerFolderListingTest final : public QObject
+{
+    Q_OBJECT
+    static QUrl folder(const QTemporaryDir &dir)
+    {
+        return QUrl::fromLocalFile(QFileInfo(dir.path()).canonicalFilePath());
+    }
+    static QString put(const QTemporaryDir &dir, const QString &name, const QByteArray &bytes = "fixture")
+    {
+        const auto path = QDir(dir.path()).filePath(name);
+        QFile file(path);
+        if (!file.open(QIODevice::WriteOnly) || file.write(bytes) != bytes.size()) return {};
+        return path;
+    }
+    static QVariantMap result(const QSignalSpy &spy)
+    {
+        return spy.constLast().at(1).toMap();
+    }
+
+private Q_SLOTS:
+    void immediateOnlyAndRejectsExecutableSymlink()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const auto report = put(dir, "Report & notes.pdf");
+        QVERIFY(!report.isEmpty());
+        QVERIFY(QDir(dir.path()).mkdir("Project"));
+        QVERIFY(!put(dir, "Project/nested.txt").isEmpty());
+        QVERIFY(!put(dir, "script.sh").isEmpty());
+        QVERIFY(!put(dir, "pretend.exe").isEmpty());
+        QVERIFY(!put(dir, ".private.txt").isEmpty());
+#ifndef Q_OS_WIN
+        const auto exe = put(dir, "executable.txt");
+        QVERIFY(QFile::setPermissions(exe, QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ExeOwner));
+        QVERIFY(QFile::link(report, QDir(dir.path()).filePath("linked.pdf")));
+        QVERIFY(QFile::link(QDir(dir.path()).filePath("Project"), QDir(dir.path()).filePath("linked-dir")));
+#endif
+        OrganizerFolderListing listing;
+        QSignalSpy completed(&listing, &OrganizerFolderListing::completed);
+        const auto token = listing.request(folder(dir));
+        QVERIFY(!token.isEmpty());
+        QTRY_COMPARE_WITH_TIMEOUT(completed.size(), 1, 4000);
+        const auto rows = result(completed).value("items").toList();
+        QCOMPARE(rows.size(), 2);
+        QCOMPARE(result(completed).value("status").toString(), "ok");
+        const auto project = rows.first().toMap();
+        QCOMPARE(project.value("kind").toString(), "folder");
+        const auto file = rows.last().toMap();
+        QCOMPARE(file.value("kind").toString(), "file");
+        QVERIFY(listing.verify(token, rows));
+        // Organizer's canonical encoder escapes characters QUrl may retain.
+        auto canonical = file;
+        canonical["ref"] = QUrl::fromLocalFile(report).toString(QUrl::FullyEncoded).replace("&", "%26");
+        QVERIFY(listing.verify(token, {project, canonical}));
+        // Preview is not durable authority: any selected entry changed afterwards is stale.
+        QVERIFY(!put(dir, "Report & notes.pdf", "changed contents").isEmpty());
+        QVERIFY(!listing.verify(token, rows));
+        QVERIFY(QFileInfo::exists(report));
+        listing.cancel();
+        QVERIFY(!listing.verify(token, {project}));
+    }
+
+    void boundedListingAndInvalidUrls()
+    {
+        OrganizerFolderListing listing;
+        QVERIFY(listing.request(QUrl("https://example.invalid/files")).isEmpty());
+        QVERIFY(listing.request(QUrl("file://server/share")).isEmpty());
+        QTemporaryDir dir;
+        for (int i = 0; i < OrganizerFolderListing::MaxItems + 5; ++i)
+            QVERIFY(!put(dir, QString("%1.pdf").arg(i, 3, 10, QChar('0'))).isEmpty());
+        QSignalSpy completed(&listing, &OrganizerFolderListing::completed);
+        QVERIFY(!listing.request(folder(dir)).isEmpty());
+        QTRY_COMPARE_WITH_TIMEOUT(completed.size(), 1, 4000);
+        QCOMPARE(result(completed).value("items").toList().size(), OrganizerFolderListing::MaxItems);
+        QVERIFY(result(completed).value("truncated").toBool());
+        listing.cancel();
+        QTemporaryDir huge;
+        for (int i = 0; i <= OrganizerFolderListing::MaxEntries; ++i)
+            QVERIFY(!put(huge, QString::number(i)).isEmpty());
+        QVERIFY(!listing.request(folder(huge)).isEmpty());
+        QTRY_COMPARE_WITH_TIMEOUT(completed.size(), 2, 4000);
+        QCOMPARE(result(completed).value("status").toString(), "folder-limit");
+        QVERIFY(result(completed).value("items").toList().isEmpty());
+    }
+
+    void blockingCancelsPendingAndRevokesResult()
+    {
+        QTemporaryDir dir;
+        QVERIFY(!put(dir, "doc.pdf").isEmpty());
+        OrganizerFolderListing listing;
+        QSignalSpy completed(&listing, &OrganizerFolderListing::completed);
+        const auto token = listing.request(folder(dir));
+        QVERIFY(!token.isEmpty());
+        listing.setBlocked(true);
+        QVERIFY(!listing.busy());
+        QVERIFY(listing.request(folder(dir)).isEmpty());
+        QTest::qWait(300);
+        QCOMPARE(completed.size(), 0);
+        listing.setBlocked(false);
+        const auto fresh = listing.request(folder(dir));
+        QVERIFY(!fresh.isEmpty());
+        QTRY_COMPARE_WITH_TIMEOUT(completed.size(), 1, 4000);
+        const auto rows = result(completed).value("items").toList();
+        QVERIFY(listing.verify(fresh, rows));
+        QVERIFY(!listing.verify(token, rows));
+        listing.setBlocked(true);
+        QVERIFY(!listing.verify(fresh, rows));
+    }
+};
+
+QTEST_GUILESS_MAIN(OrganizerFolderListingTest)
+#include "organizer_folder_listing_test.moc"

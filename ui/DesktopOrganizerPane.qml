@@ -27,11 +27,23 @@ ColumnLayout {
     property var smartPlan: null
     property var smartSelection: []
     property var smartUndo: null
+    readonly property var folderListing: panel.organizerFolderListing
+    property string folderRequest: ""
+    property string folderReview: ""
+    property int folderSkipped: 0
+    property bool folderTruncated: false
     readonly property var appRows: available && editMode === "app"
         ? Organizer.appChoices(catalogRows, appSearch.text).slice(0, 80) : []
     spacing: Look.gap
 
-    function clearEditor() {
+    function clearEditor(keepFolder = false) {
+        if (!keepFolder) {
+            if (folderRequest || folderReview) folderListing?.cancel()
+            folderRequest = ""
+            folderReview = ""
+            folderSkipped = 0
+            folderTruncated = false
+        }
         editMode = ""
         editTarget = ""
         removeTarget = ""
@@ -41,6 +53,7 @@ ColumnLayout {
         nameInput?.clear()
         appSearch?.clear()
     }
+    Component.onDestruction: if (folderRequest || folderReview) folderListing?.cancel()
     onAvailableChanged: if (!available) {
         if (filePicker) { filePicker.target = ""; filePicker.close() }
         if (folderPicker) { folderPicker.target = ""; folderPicker.close() }
@@ -66,10 +79,47 @@ ColumnLayout {
     function groupLabel(aliases, fallback) {
         return groups.find(entry => aliases.some(alias => entry.name.toLocaleLowerCase() === alias.toLocaleLowerCase()))?.name ?? fallback
     }
-    function startSmart(selection) {
+    function scanFolder(url) {
+        if (!available || !folderListing || !Organizer.localReference("folder", String(url))) return false
+        clearEditor()
+        const token = folderListing.request(url)
+        if (!token) {
+            feedback = Language.text("Klasör okunamadı veya önceki istek sürüyor.")
+            return false
+        }
+        folderRequest = token
+        feedback = ""
+        return true
+    }
+    Connections {
+        target: pane.folderListing
+        ignoreUnknownSignals: true
+        function onCompleted(token, result) {
+            if (!pane.available || token !== pane.folderRequest) return
+            pane.folderRequest = ""
+            if (result.status !== "ok" || !(result.items?.length > 0)) {
+                pane.folderListing.cancel()
+                pane.feedback = Language.text(result.status === "folder-limit"
+                    ? "Klasörde 512 öğeden fazla var; daha küçük bir klasör seç."
+                    : result.status === "ok" ? "Gruplanabilecek başvuru bulunamadı."
+                    : "Klasör okunamadı veya artık erişilemiyor.")
+                return
+            }
+            if (!pane.prepareSmart(result.items, token)) {
+                pane.folderListing.cancel()
+                pane.folderReview = ""
+                return
+            }
+            pane.folderSkipped = result.skipped ?? 0
+            pane.folderTruncated = result.truncated === true
+        }
+    }
+    function startSmart(selection) { return prepareSmart(selection, "") }
+    function prepareSmart(selection, reviewToken) {
         if (!available || !modelState || !selection || typeof selection.length !== "number" || selection.length > Organizer.maxTotal) return false
         const input = Array.from(selection)
-        clearEditor()
+        clearEditor(!!reviewToken)
+        folderReview = reviewToken
         const labels = {
             work: groupLabel(["Work", "İş"], Language.text("İş")),
             apps: groupLabel(["Apps", "Uygulamalar"], Language.text("Uygulamalar")),
@@ -78,7 +128,9 @@ ColumnLayout {
         const catalogue = input.some(item=>item.kind === "app") ? currentCatalog() : []
         smartPlan = Grouping.propose(modelState, input, catalogue, labels)
         if (!smartPlan) { feedback = Language.text("Geçersiz gruplama önerisi"); return false }
-        smartSelection = smartPlan.rows.map((row,index)=>row.status === "ready" ? index : -1).filter(index=>index >= 0)
+        // Directory previews can contain many entries. Require the user to pick
+        // the matching references instead of preselecting beyond group capacity.
+        smartSelection = reviewToken ? [] : smartPlan.rows.map((row,index)=>row.status === "ready" ? index : -1).filter(index=>index >= 0)
         return true
     }
     function toggleSmart(index) {
@@ -87,6 +139,12 @@ ColumnLayout {
     }
     function applySmart() {
         if (!available || !smartPlan || !smartSelection.length) return false
+        if (folderReview && !folderListing?.verify(folderReview,
+                smartSelection.map(index => ({kind: smartPlan.rows[index]?.item.kind, ref: smartPlan.rows[index]?.item.ref})))) {
+            clearEditor()
+            feedback = Language.text("Klasör içeriği değişti; yeniden önizle.")
+            return false
+        }
         const catalogue = smartPlan.rows.some(row=>row.item.kind === "app") ? currentCatalog() : []
         const result = Grouping.apply(modelState, smartPlan, smartSelection, catalogue)
         if (!result.state) {
@@ -191,7 +249,10 @@ ColumnLayout {
     FolderDialog {
         id: smartFolder
         title: Language.text("Gruplamak için klasör seç")
-        onAccepted: if (pane.available) pane.startSmart([{kind:"folder",ref:String(selectedFolder)}])
+        onAccepted: if (pane.available) {
+            if (pane.folderListing) pane.scanFolder(selectedFolder)
+            else pane.startSmart([{kind:"folder",ref:String(selectedFolder)}])
+        }
     }
 
     component Caption: Text {
@@ -249,16 +310,18 @@ ColumnLayout {
         Layout.fillHeight: true
         spacing: Look.gap
         RowLayout {
-            visible: !pane.smartPlan
+            visible: !pane.smartPlan && !pane.folderRequest
             Layout.fillWidth: true
             spacing: Look.unit
             Action { objectName:"organizerSmartFiles"; Layout.fillWidth:true; Layout.minimumWidth:0; text:Language.text("Dosyaları ayır"); symbol:"grid"; onClicked:{ pane.clearEditor(); smartFiles.open() } }
-            Action { Layout.fillWidth:true; Layout.minimumWidth:0; text:Language.text("Klasörü öner"); symbol:"folder"; onClicked:{ pane.clearEditor(); smartFolder.open() } }
+            Action { objectName:"organizerSmartFolder"; Layout.fillWidth:true; Layout.minimumWidth:0
+                text:Language.text(pane.folderListing ? "Klasörü tara" : "Klasörü öner")
+                symbol:"folder"; onClicked:{ pane.clearEditor(); smartFolder.open() } }
             Action { Layout.fillWidth:true; Layout.minimumWidth:0; text:Language.text("Favorileri grupla"); symbol:"apps"; onClicked:pane.startSmart(Organizer.appChoices(Array.from(desktop.favorites?.() ?? [])).slice(0,Organizer.maxTotal).map(row=>({kind:"app",ref:row.id}))) }
             Action { objectName:"organizerSmartUndo"; visible:!!pane.smartUndo; iconOnly:true; symbol:"history"; text:Language.text("Gruplamayı geri al"); Layout.preferredWidth:Look.controlHeight; onClicked:pane.undoSmart() }
         }
         RowLayout {
-            visible: !pane.smartPlan
+            visible: !pane.smartPlan && !pane.folderRequest
             Layout.fillWidth: true
             spacing: Look.unit
             PanelComboBox {
@@ -357,7 +420,7 @@ ColumnLayout {
             }
         }
         RowLayout {
-            visible: !!pane.group && pane.editMode !== "app" && !pane.smartPlan
+            visible: !!pane.group && pane.editMode !== "app" && !pane.smartPlan && !pane.folderRequest
             Layout.fillWidth: true
             spacing: Look.unit
             Action {
@@ -404,7 +467,7 @@ ColumnLayout {
         ListView {
             id: refs
             objectName: "organizerItems"
-            visible: pane.editMode !== "app" && !pane.smartPlan
+            visible: pane.editMode !== "app" && !pane.smartPlan && !pane.folderRequest
             Layout.fillWidth: true
             Layout.fillHeight: true
             Layout.minimumHeight: 56
@@ -530,9 +593,29 @@ ColumnLayout {
             }
         }
         ColumnLayout {
+            objectName: "organizerFolderScanning"
+            visible: !!pane.folderRequest
+            Layout.fillWidth: true; Layout.fillHeight: true
+            Caption {
+                Layout.fillWidth: true
+                text: Language.text("Seçili klasör okunuyor · yalnızca doğrudan öğeler")
+            }
+            BusyIndicator { Layout.alignment: Qt.AlignHCenter; running: !!pane.folderRequest }
+            Action { Layout.alignment: Qt.AlignHCenter; text: Language.text("Vazgeç"); symbol: "close"; onClicked: pane.clearEditor() }
+        }
+        ColumnLayout {
             visible: !!pane.smartPlan
             Layout.fillWidth: true; Layout.fillHeight: true; spacing: Look.gap
             Caption { Layout.fillWidth: true; text: Language.text("Gruplama önizlemesi · dosyalar taşınmaz") }
+            Caption {
+                Layout.fillWidth: true; visible: !!pane.folderReview
+                text: Language.text("Eklenecek öğeleri seç · en çok 120 başvuru")
+            }
+            Caption {
+                Layout.fillWidth: true; visible: pane.folderSkipped > 0 || pane.folderTruncated
+                text: Language.text("%1 uygun olmayan öğe atlandı").arg(pane.folderSkipped)
+                    + (pane.folderTruncated ? " · " + Language.text("İlk 120 öğe gösteriliyor") : "")
+            }
             ListView {
                 id: smartRows
                 objectName: "organizerSmartRows"

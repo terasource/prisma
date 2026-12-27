@@ -15,6 +15,7 @@
 #include "notch_overview.h"
 #include "notch_tools.h"
 #include "file_suggestions.h"
+#include "organizer_folder_listing.h"
 #include "session.h"
 #include "token_usage.h"
 #include "prompt_notifications.h"
@@ -1382,6 +1383,15 @@ int main(int argc, char *argv[])
     std::unique_ptr<FileSuggestions> fileSuggestions;
     if (desktopSession && !liveProbe && !safeMode)
         fileSuggestions = std::make_unique<FileSuggestions>();
+    std::unique_ptr<OrganizerFolderListing> organizerFolderListing;
+    if (fileSuggestions) {
+        organizerFolderListing = std::make_unique<OrganizerFolderListing>();
+        const auto folderGuard = [&tools, listing = organizerFolderListing.get()] {
+            listing->setBlocked(tools.clipboardPrivate() || tools.presentationMode());
+        };
+        QObject::connect(&tools, &NotchTools::clipboardPrivacyChanged, organizerFolderListing.get(), folderGuard);
+        folderGuard();
+    }
     if (fileSuggestions) {
         const auto guard = [&tools, watcher = fileSuggestions.get()] {
             watcher->setPresentationMode(tools.clipboardPrivate() || tools.presentationMode());
@@ -1514,6 +1524,7 @@ int main(int argc, char *argv[])
     engine.rootContext()->setContextProperty(QStringLiteral("prizmaOverview"), &overview);
     engine.rootContext()->setContextProperty(QStringLiteral("notchTools"), &tools);
     engine.rootContext()->setContextProperty("prizmaFileSuggestions", fileSuggestions.get());
+    engine.rootContext()->setContextProperty("prizmaOrganizerFolderListing", organizerFolderListing.get());
     engine.rootContext()->setContextProperty(QStringLiteral("prizmaWallpaper"), &wallpaper);
     engine.rootContext()->setContextProperty(QStringLiteral("prizmaSession"), &session);
     engine.rootContext()->setContextProperty(QStringLiteral("prizmaTokens"), &tokens);

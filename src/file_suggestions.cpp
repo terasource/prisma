@@ -1,35 +1,20 @@
 #include "file_suggestions.h"
+#include "local_folder_guard.h"
 
 #include <QDateTime>
 #include <QDir>
 #include <QDirIterator>
 #include <QFileInfo>
 #include <QRegularExpression>
-#include <QStorageInfo>
 #include <QUuid>
 #include <QVariantMap>
 
 #include <algorithm>
 
-#ifdef Q_OS_WIN
-#ifndef NOMINMAX
-#define NOMINMAX
-#endif
-#include <windows.h>
-#endif
-
 namespace {
 constexpr int coalesceMs = 180;
 constexpr int settleMs = 750;
 constexpr int expireMs = 120000;
-
-bool plain(const QString &text, qsizetype maximum)
-{
-    return !text.isEmpty() && text.size() <= maximum
-        && std::none_of(text.cbegin(), text.cend(), [](QChar ch) {
-            return ch.category() == QChar::Other_Control || ch.category() == QChar::Other_Format;
-        });
-}
 }
 
 FileSuggestions::FileSuggestions(QObject *parent) : QObject(parent)
@@ -54,50 +39,7 @@ FileSuggestions::FileSuggestions(QObject *parent) : QObject(parent)
 
 bool FileSuggestions::localFolder(const QString &path)
 {
-    if (path.isEmpty() || !QDir::isAbsolutePath(path) || path.startsWith(u"//"))
-        return false;
-    // Fail closed rather than touching uncertain/network filesystems. In particular,
-    // mapped Windows network drives may otherwise report a misleading FS type.
-#ifdef Q_OS_WIN
-    if (!QRegularExpression(QStringLiteral("^[A-Za-z]:/")).match(path).hasMatch())
-        return false;
-    const auto root = QDir::toNativeSeparators(path.left(3));
-    const auto kind = GetDriveTypeW(reinterpret_cast<LPCWSTR>(root.utf16()));
-    if (kind != DRIVE_FIXED && kind != DRIVE_REMOVABLE && kind != DRIVE_RAMDISK)
-        return false;
-#endif
-    // Check ancestors root-first. A symlink in a parent must never cause a
-    // scan of its target. Collecting the parent names here is lexical only.
-    QStringList ancestors;
-    auto parent = path;
-    while (true) {
-        ancestors.prepend(parent);
-        const auto next = QDir::cleanPath(QFileInfo(parent).absolutePath());
-        if (next == parent)
-            break;
-        parent = next;
-    }
-    for (const auto &ancestor : ancestors) {
-        const QFileInfo info(ancestor);
-        if (info.isSymLink() || info.isJunction())
-            return false;
-    }
-    const QStorageInfo volume(path);
-    static const QSet<QByteArray> localTypes{
-        "ext2", "ext3", "ext4", "btrfs", "xfs", "zfs", "f2fs", "jfs", "reiserfs",
-        "tmpfs", "ramfs", "overlay", "apfs", "hfs", "hfsplus", "ntfs", "ntfs3",
-        "refs", "fat", "fat32", "vfat", "msdos", "exfat", "ufs"
-    };
-    if (!volume.isValid() || !volume.isReady() || !localTypes.contains(volume.fileSystemType().toLower()))
-        return false;
-    const QFileInfo folder(path);
-    if (!folder.exists() || !folder.isDir() || !folder.isReadable())
-        return false;
-#ifdef Q_OS_WIN
-    return QString::compare(folder.canonicalFilePath(), path, Qt::CaseInsensitive) == 0;
-#else
-    return folder.canonicalFilePath() == path;
-#endif
+    return LocalFolderGuard::localFolder(path);
 }
 
 bool FileSuggestions::folderUnchanged() const
@@ -110,7 +52,7 @@ bool FileSuggestions::folderUnchanged() const
 
 bool FileSuggestions::validName(const QString &name)
 {
-    return plain(name, 255) && name != u"." && name != u".." && !name.contains(u'/') && !name.contains(u'\\');
+    return LocalFolderGuard::validName(name);
 }
 
 FileSuggestions::Stamp FileSuggestions::stamp(const QString &file)
@@ -137,7 +79,7 @@ QList<FileSuggestions::Rule> FileSuggestions::parseRules(const QVariantList &rul
         const auto data = value.toMap();
         const auto id = data.value("id").toString(), label = data.value("label").toString().trimmed();
         const auto extensions = data.value("extensions").toList();
-        if (!idPattern.match(id).hasMatch() || ids.contains(id) || !plain(label, 64)
+        if (!idPattern.match(id).hasMatch() || ids.contains(id) || !LocalFolderGuard::plain(label, 64)
                 || extensions.isEmpty() || extensions.size() > MaxExtensions)
             return {};
         Rule rule{id, label, {}};
@@ -216,19 +158,7 @@ bool FileSuggestions::start(const QUrl &local, const QVariantList &rules)
     reset(m_presentation ? QStringLiteral("presentation") : QStringLiteral("idle"));
     if (m_presentation)
         return false;
-    if (!local.isLocalFile() || !local.host().isEmpty() || local.hasQuery() || local.hasFragment()) {
-        reset(QStringLiteral("invalid-folder"));
-        return false;
-    }
-    const auto raw = QDir::fromNativeSeparators(local.toLocalFile());
-    const auto parts = raw.split(u'/');
-    // Do not normalize away dot segments: a path with a symlink and ".."
-    // could otherwise be interpreted as a different directory.
-    if (!plain(raw, 4096) || parts.contains(QStringLiteral(".")) || parts.contains(QStringLiteral(".."))) {
-        reset(QStringLiteral("invalid-folder"));
-        return false;
-    }
-    const auto path = QDir::cleanPath(raw);
+    const auto path = LocalFolderGuard::pathFromUrl(local);
     if (!localFolder(path)) {
         reset(QStringLiteral("invalid-folder"));
         return false;
