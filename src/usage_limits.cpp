@@ -103,9 +103,20 @@ void UsageLimits::refreshInternal(bool manual)
     if (!m_live) return;
     const auto home = qEnvironmentVariable("T3CODE_HOME", QDir::home().filePath(QStringLiteral(".t3")));
     const auto now = QDateTime::currentMSecsSinceEpoch();
-    auto limits = read(QDir(home).filePath(QStringLiteral("caches")), now);
+    QMap<QString, QString> uniqueStreams;
+    auto limits = read(QDir(home).filePath(QStringLiteral("caches")), now, &uniqueStreams);
+    applyRunway(limits, uniqueStreams, now);
     CustomResult custom{{}, QStringLiteral("disabled")};
     qint64 next = pollMs;
+    for (const auto &entry : std::as_const(limits)) {
+        const auto row = entry.toMap();
+        const auto sample = m_samples.value(row.value("source").toString());
+        for (const auto &item : row.value("windows").toList()) {
+            const auto forecast = item.toMap().value("estimatedExhaustionAt").toLongLong();
+            if (forecast > now) next = qMin(next, qMax(qint64(1), qMin(forecast,
+                sample.older.value("checkedAt").toLongLong() + maxAge) - now));
+        }
+    }
     bool request = false;
     quint64 requestedId = 0;
     if (!m_customPath.isEmpty()) custom = readCustom(m_customPath, now);
@@ -124,7 +135,7 @@ void UsageLimits::refreshInternal(bool manual)
         // Expiration may wake the timer earlier than the poll. It never creates
         // an automatic retry loop against a server with already-expired data.
         if (!m_fetching && m_lastFetch.isValid())
-            next = qMax(qint64(1), pollMs - m_lastFetch.elapsed());
+            next = qMin(next, qMax(qint64(1), pollMs - m_lastFetch.elapsed()));
     }
     if (custom.validUntil > 0)
         next = qMin(next, qMax(qint64(1), custom.validUntil - QDateTime::currentMSecsSinceEpoch()));
@@ -189,16 +200,22 @@ void UsageLimits::remoteFinished(quint64 requestId, const QByteArray &bytes, con
     refreshInternal(false);
 }
 
-QVariantList UsageLimits::read(const QString &directory, qint64 now)
+QVariantList UsageLimits::read(const QString &directory, qint64 now, QMap<QString, QString> *uniqueStreams)
 {
     // A provider can have several accounts; the most recently checked one speaks for it.
     QMap<QString, QPair<qint64, QVariantMap>> latest;
+    QMap<QString, int> counts;
+    if (uniqueStreams) uniqueStreams->clear();
     const auto files = QDir(directory).entryInfoList({QStringLiteral("*.json")}, QDir::Files | QDir::Readable);
     for (const auto &info : files) {
         const auto name = info.completeBaseName();
         const auto source = name.startsWith(u"claudeAgent") ? QStringLiteral("Claude Code")
             : name.startsWith(u"codex") ? QStringLiteral("Codex")
             : name.startsWith(u"antigravity") ? QStringLiteral("Antigravity") : QString();
+        if (uniqueStreams && !source.isEmpty()) {
+            if (++counts[source] == 1) uniqueStreams->insert(source, info.absoluteFilePath());
+            else uniqueStreams->remove(source);
+        }
         QFile file(info.filePath());
         if (source.isEmpty() || info.size() > 8 * 1024 * 1024 || !file.open(QIODevice::ReadOnly))
             continue;
@@ -215,7 +232,8 @@ QVariantList UsageLimits::read(const QString &directory, qint64 now)
                 continue;
             windows.append(QVariantMap{{"used", qBound(0, qRound(window.value("usedPercent").toDouble()), 100)},
                 {"resetsAt", resets.toMSecsSinceEpoch()}, {"minutes", window.value("windowDurationMins").toInt()},
-                {"label", window.value("label").toString().left(60)}});
+                {"label", window.value("label").toString().left(60)},
+                {"paceEligible", window.value("usedPercent").toDouble() >= 0 && window.value("usedPercent").toDouble() <= 100}});
         }
         const bool unavailable = !usage.value("unavailable").toObject().isEmpty();
         if (windows.isEmpty() && !unavailable)
@@ -229,6 +247,70 @@ QVariantList UsageLimits::read(const QString &directory, qint64 now)
     for (const auto &entry : std::as_const(latest))
         rows.append(entry.second);
     return rows;
+}
+
+qint64 UsageLimits::estimateExhaustion(const QVariantMap &previous, const QVariantMap &current,
+                                      const QVariantMap &window, qint64 now)
+{
+    const auto from = previous.value("checkedAt").toLongLong();
+    const auto to = current.value("checkedAt").toLongLong();
+    if (!fresh(from, now) || !fresh(to, now) || to > now || to - from < 2 * pollMs
+        || previous.value("source") != current.value("source")
+        || previous.value("unavailable").toBool() || current.value("unavailable").toBool()) return 0;
+    const auto reset = window.value("resetsAt").toLongLong();
+    const auto minutes = window.value("minutes").toInt();
+    const auto name = window.value("label").toString();
+    if (reset <= now || minutes <= 0 || minutes > 525600 || name.isEmpty() || !window.value("paceEligible").toBool()) return 0;
+    if (from < reset - qint64(minutes) * pollMs) return 0;
+    const auto matches = [&](const QVariantMap &row) {
+        QVariantList matching;
+        for (const auto &entry : row.value("windows").toList()) {
+            const auto candidate = entry.toMap();
+            if (candidate.value("label") == name && candidate.value("minutes").toInt() == minutes
+                && candidate.value("resetsAt").toLongLong() == reset) matching.append(entry);
+        }
+        return matching;
+    };
+    const auto old = matches(previous), latest = matches(current);
+    if (old.size() != 1 || latest.size() != 1 || !old.first().toMap().value("paceEligible").toBool()) return 0;
+    const int used = window.value("used").toInt();
+    const int change = used - old.first().toMap().value("used").toInt();
+    if (change < 2 || used < 0 || used >= 100) return 0;
+    const auto forecast = to + qint64(std::ceil(double(100-used) * double(to-from) / change));
+    // No claim of exhaustion when the line reaches 100 after reset, or would
+    // already be exhausted without a fresh confirming reading.
+    return forecast > now && forecast < reset ? forecast : 0;
+}
+
+void UsageLimits::applyRunway(QVariantList &rows, const QMap<QString, QString> &streams, qint64 now)
+{
+    QMap<QString, Samples> next;
+    for (auto &entry : rows) {
+        auto row = entry.toMap();
+        const auto provider = row.value("source").toString();
+        const auto stream = streams.value(provider);
+        if (stream.isEmpty() || row.value("unavailable").toBool() || !fresh(row.value("checkedAt").toLongLong(), now)) continue;
+        auto sample = m_samples.value(provider);
+        const auto checked = row.value("checkedAt").toLongLong();
+        const auto latest = sample.newer.value("checkedAt").toLongLong();
+        if (sample.stream != stream || checked < latest || (checked == latest && sample.newer != row)) sample = {};
+        if (checked != sample.newer.value("checkedAt").toLongLong()) {
+            sample.older = sample.newer;
+            sample.newer = row;
+        }
+        sample.stream = stream;
+        next.insert(provider, sample);
+        QVariantList windows;
+        for (const auto &item : row.value("windows").toList()) {
+            auto window = item.toMap();
+            if (const auto forecast = estimateExhaustion(sample.older, row, window, now); forecast > 0)
+                window.insert("estimatedExhaustionAt", forecast);
+            windows.append(window);
+        }
+        row.insert("windows", windows);
+        entry = row;
+    }
+    m_samples = std::move(next);
 }
 
 bool UsageLimits::chooseCustomFeed(const QUrl &url)

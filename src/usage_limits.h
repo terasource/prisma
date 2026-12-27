@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QObject>
+#include <QMap>
 #include <QElapsedTimer>
 #include <QByteArray>
 #include <QTimer>
@@ -22,7 +23,9 @@ class UsageLimits final : public QObject
 public:
     explicit UsageLimits(bool live, QObject *parent = nullptr, LimitFeedTransport *transport = nullptr);
     QVariantList limits() const { return m_limits; }
-    static QVariantList read(const QString &directory, qint64 now);
+    static QVariantList read(const QString &directory, qint64 now, QMap<QString, QString> *uniqueStreams = nullptr);
+    static qint64 estimateExhaustion(const QVariantMap &previous, const QVariantMap &current,
+                                     const QVariantMap &window, qint64 now);
 
     struct CustomResult { QVariantList rows; QString status; qint64 validUntil = 0; };
     static CustomResult readCustom(const QString &path, qint64 now);
@@ -47,6 +50,9 @@ private:
     void stopRemote();
     void expireRemote(qint64 now);
     void remoteFinished(quint64 requestId, const QByteArray &bytes, const QString &error);
+    void applyRunway(QVariantList &rows, const QMap<QString, QString> &streams, qint64 now);
+    struct Samples { QString stream; QVariantMap older; QVariantMap newer; };
+    QMap<QString, Samples> m_samples;
     bool m_live;
     LimitFeedTransport *m_transport = nullptr;
     QUrl m_httpsUrl;

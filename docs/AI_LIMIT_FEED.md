@@ -36,7 +36,9 @@ The sample reset timestamp is illustrative; a real producer must set its actual 
 - One local regular JSON file is supported, up to 128 KiB, eight accounts and eight windows per account. Symlinks, remote URLs/UNC paths, non-JSON files, oversized or malformed feeds are rejected. No file watcher or provider authentication is installed.
 - Data from a custom account stays separate from the legacy T3 Code provider record. The existing T3 integration still selects the latest account per provider until account identity can be established reliably.
 
-The panel shows every available window, scrolls a long list, and displays the exact reset when supplied. The existing dock chooses a single account according to the existing dock preference and its tightest window. ## Optional HTTPS source
+The panel shows every available window, scrolls a long list, and displays the exact reset when supplied. The existing dock chooses a single account according to the existing dock preference and its tightest window.
+
+## Optional HTTPS source
 
 The globe button in **Model usage → Plan limits** reveals an address field. Typing or editing an endpoint does not contact it. **Enable** explicitly selects that URL and replaces any local-file source. Choosing a file similarly disables/cancels HTTPS, and the remove button disconnects either source. At most one custom source is active.
 
@@ -46,3 +48,7 @@ The globe button in **Model usage → Plan limits** reveals an address field. Ty
 - A response must be HTTP 200 and valid, fresh JSON. Invalid data, timeout, TLS errors or any non-200 response clear the previous custom results. During refresh only still-current readings remain visible; each window/account expires at its reset/freshness deadline without requesting the endpoint more frequently. Only sanitized reading fields are cached in memory, never the raw response body. Disabling or changing the source aborts the request and ignores late responses. The dock continues to hide limits in presentation mode.
 
 Authenticated provider adapters are not included. Keep the endpoint public to your intended network (without exposing secrets in the quota JSON), and use the local file mode for private/authenticated providers.
+
+## Estimated runway (legacy T3 only)
+
+Prizma never infers account identity from cache filenames. When a provider has exactly one cache file, two consecutive fresh observations can show an approximate exhaustion time in Model usage. The measurement must be at least two minutes apart, increase by at least two percentage points, use the same unique labeled window, positive duration and exact reset timestamp, both belong to that window, and project exhaustion before reset. An unchanged timestamp does not add a sample. The in-memory estimate disappears if observations or identities become ambiguous, stale, unavailable, or changed; no history, telemetry, or identifiers are written or shown. This is a conditional linear extrapolation, not a promised quota or an account-level forecast.

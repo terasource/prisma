@@ -1570,6 +1570,22 @@ class PanelTest(unittest.TestCase):
         self.assertEqual(address.property("text"), "")
         self.assertEqual(self.find_item("localLimitStatus").property("text"), "HTTPS limit kaynağı okunuyor")
 
+    def test_t3_runway_only_shows_when_estimated(self):
+        limits = LimitsBoundary()
+        now = QDateTime.currentMSecsSinceEpoch()
+        window = {"label": "Session", "minutes": 300, "used": 50, "resetsAt": now + 3600000,
+                  "estimatedExhaustionAt": now + 1200000}
+        limits.rows = [{"source": "Codex", "windows": [window]}]
+        self.engine.rootContext().setContextProperty("prizmaLimits", limits)
+        self.window.setProperty("mode", "tokens")
+        QTest.qWait(400)
+        self.assertTrue(self.find_item("limitRunwayEstimate").isVisible())
+        self.assertIn("Bu tempoda tahmini limit", self.find_item("limitRunwayEstimate").property("text"))
+        window.pop("estimatedExhaustionAt")
+        limits.limitsChanged.emit()
+        QTest.qWait(120)
+        self.assertFalse(self.find_item("limitRunwayEstimate").isVisible())
+
     def test_local_json_limits_show_every_window_and_can_be_removed(self):
         limits = CustomLimitsBoundary()
         self.engine.rootContext().setContextProperty("prizmaLimits", limits)

@@ -50,6 +50,7 @@ const english = {
     "Özel vurgu öncelikli; geri alınca duvar kâğıdı izlenir": "Custom accent takes priority until reset",
     "Vurgu, ana ekranın duvar kâğıdından gelir": "Accent follows the main display wallpaper",
     "Boşsa duvar kâğıdı veya tema rengi": "Wallpaper or theme accent when empty",
+    "Bu tempoda tahmini limit: %1": "At this pace, estimated limit: %1",
     "HTTPS limit kaynağı": "HTTPS limit feed",
     "HTTPS limit adresi": "HTTPS limit address",
     "HTTPS limit kaynağını kaldır": "Remove HTTPS limit feed",

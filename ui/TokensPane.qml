@@ -313,6 +313,15 @@ ColumnLayout {
                             }
                         }
                         GlowBar { Layout.fillWidth: true; tone: limit.tone; progress: limit.remaining / 100 }
+                        Text {
+                            objectName: "limitRunwayEstimate"
+                            Layout.fillWidth: true
+                            visible: (limit.modelData.tight.estimatedExhaustionAt ?? 0) > pane.panel.clock.getTime()
+                            text: visible ? Language.text("Bu tempoda tahmini limit: %1").arg(pane.panel.resetText(limit.modelData.tight.estimatedExhaustionAt)) : ""
+                            textFormat: Text.PlainText
+                            color: pane.panel.muted
+                            font { family: pane.panel.typeface; pixelSize: Look.type(10) }
+                        }
                         HoverHandler { id: limitHover }
                         PanelToolTip { parent: limit; text: limit.modelData.all; visible: limitHover.hovered }
                     }

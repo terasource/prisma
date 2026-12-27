@@ -3,6 +3,7 @@
 #include <QCoreApplication>
 #include <QDateTime>
 #include <QFile>
+#include <QDir>
 #include <QSettings>
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
@@ -18,6 +19,8 @@ private Q_SLOTS:
     void multipleAccounts();
     void invalidAndExpired();
     void legacyUnchanged();
+    void runwayRequiresReliablePace();
+    void runwayClearsForAmbiguousStream();
     void httpsPolicy();
     void httpsOptInAndCancellation();
     void httpsReplyBoundaries();
@@ -116,6 +119,62 @@ void LimitsTest::legacyUnchanged()
     auto rows = UsageLimits::read(temp.path(), 1800000000000);
     QCOMPARE(rows.size(), 1);
     QCOMPARE(rows.first().toMap().value("windows").toList().first().toMap().value("used").toInt(), 39);
+}
+void LimitsTest::runwayRequiresReliablePace()
+{
+    const qint64 now = 1800000000000, minute = 60000, reset = now + 60*minute;
+    const QVariantMap window{{"label", "Daily"}, {"minutes", 300}, {"resetsAt", reset}, {"used", 50}, {"paceEligible", true}};
+    QVariantMap oldWindow = window;
+    oldWindow["used"] = 40;
+    const QVariantMap old{{"source", "Claude Code"}, {"checkedAt", now - 5*minute}, {"windows", QVariantList{oldWindow}}};
+    const QVariantMap current{{"source", "Claude Code"}, {"checkedAt", now}, {"windows", QVariantList{window}}};
+    QCOMPARE(UsageLimits::estimateExhaustion(old, current, window, now), now + 25*minute);
+    QCOMPARE(UsageLimits::estimateExhaustion(old, current, window, now + 11*minute), qint64(0));
+    auto changed = old;
+    changed["checkedAt"] = now - minute;
+    QCOMPARE(UsageLimits::estimateExhaustion(changed, current, window, now), qint64(0));
+    changed = old;
+    changed["windows"] = QVariantList{oldWindow, oldWindow};
+    QCOMPARE(UsageLimits::estimateExhaustion(changed, current, window, now), qint64(0));
+    changed = old; oldWindow["used"] = 49; changed["windows"] = QVariantList{oldWindow};
+    QCOMPARE(UsageLimits::estimateExhaustion(changed, current, window, now), qint64(0));
+    oldWindow["used"] = 40; oldWindow["resetsAt"] = reset + minute; changed["windows"] = QVariantList{oldWindow};
+    QCOMPARE(UsageLimits::estimateExhaustion(changed, current, window, now), qint64(0));
+    auto noReset = window; noReset["resetsAt"] = 0;
+    QCOMPARE(UsageLimits::estimateExhaustion(old, current, noReset, now), qint64(0));
+    auto slow = window; slow["used"] = 42;
+    auto slowRow = current; slowRow["windows"] = QVariantList{slow};
+    QCOMPARE(UsageLimits::estimateExhaustion(old, slowRow, slow, now), qint64(0));
+}
+void LimitsTest::runwayClearsForAmbiguousStream()
+{
+    QTemporaryDir temp;
+    QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, temp.path());
+    qputenv("T3CODE_HOME", temp.path().toUtf8());
+    QVERIFY(QDir(temp.path()).mkdir("caches"));
+    const auto path = temp.filePath("caches/codex_1.json");
+    const auto now = QDateTime::currentDateTimeUtc();
+    const auto reading = [&](int used, int age) {
+        return QString(R"({"usageLimits":{"checkedAt":"%1","windows":[{"label":"Session","windowDurationMins":300,"usedPercent":%2,"resetsAt":"%3"}]}})")
+            .arg(now.addSecs(-age).toString(Qt::ISODateWithMs)).arg(used).arg(now.addSecs(3600).toString(Qt::ISODateWithMs)).toUtf8();
+    };
+    QVERIFY(put(path, reading(40, 300)));
+    UsageLimits limits(true);
+    limits.refresh();
+    const auto estimate = [&]() { return limits.limits().first().toMap().value("windows").toList().first().toMap().value("estimatedExhaustionAt").toLongLong(); };
+    QCOMPARE(estimate(), qint64(0));
+    QVERIFY(put(path, reading(50, 0)));
+    limits.refresh();
+    QVERIFY(estimate() > 0);
+    limits.refresh();
+    QVERIFY(estimate() > 0);
+    const auto other = temp.filePath("caches/codex_2.json");
+    QVERIFY(put(other, reading(55, 1)));
+    limits.refresh();
+    QCOMPARE(estimate(), qint64(0));
+    QVERIFY(QFile::remove(other));
+    limits.refresh();
+    QCOMPARE(estimate(), qint64(0));
 }
 class FakeFeed final : public LimitFeedTransport {
 public:
