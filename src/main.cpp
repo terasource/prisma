@@ -1459,6 +1459,11 @@ int main(int argc, char *argv[])
     QObject::connect(&app, &QCoreApplication::aboutToQuit, &agentControl, &PanelAgentControl::disable);
     WallpaperPalette wallpaper;
     PanelSession session(!rendering);
+    const auto memoryAppsPrivacy = [&] {
+        session.setMemoryAppsBlocked(!desktopSession || liveProbe || safeMode || tools.clipboardPrivate() || tools.presentationMode());
+    };
+    QObject::connect(&tools, &NotchTools::clipboardPrivacyChanged, &session, memoryAppsPrivacy);
+    memoryAppsPrivacy();
     QObject::connect(&studio, &DeviceStudio::inputLevelChanged, &session, &PanelSession::microphoneEvent);
     QTimer volumeEvents;
     volumeEvents.setSingleShot(true);

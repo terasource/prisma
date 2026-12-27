@@ -40,3 +40,15 @@ Offline report/validation regression tests: `python3 tests/performance_report_te
 KDE oyun modu etkinken yeni `gameLightEffects` tercihi (varsayılan açık) mevcut hafif cam yolunu geçici olarak kullanır. Bulanıklık, gölge ve ışıma azaltılır; kullanıcının seçtiği tema ve kalıcı hafif görünüm ayarı yeniden yazılmaz. Oyundan çıkınca kendi görünümü geri döner. Ayarlar → Görünüm → Rahatlık içinde kapatılabilir; animasyon azaltma yine çalışır. Yeni profillerde son an kayıt tamponu varsayılan kapalıdır (`games`/`always` açıkça seçilirse var olan davranış sürer); kayıtlı tercihler değiştirilmez.
 
 Kaynak politikası saf JS testleriyle kontrol edilir. Gerçek UI geçişi ve oyun sırasında kaynak kullanımı ilgili regresyon/benchmark turunda doğrulanacaktır; bu değişikliğin FPS etkisi henüz ölçülmedi.
+
+Memory application details are collected on demand: the visible, enabled
+Metrics page requests new rows on open and every five seconds, and only the
+primary island samples while a critical memory warning is pending (not more
+than once in five seconds, and no more reads after the episode is announced).
+The aggregate memory warning remains independent of app names. Background
+warning reads are suppressed while gaming; the explicit Metrics page can
+still be opened. Presentation, private clipboard, safe and non-live
+preview/probe paths cannot start a live memory application scan or publish
+previously requested rows after privacy was entered. A running worker may
+finish internally, but its generation is revoked. There is no process
+control, and aggregate metrics collection is unchanged.

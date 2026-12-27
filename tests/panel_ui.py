@@ -5706,6 +5706,81 @@ class PanelTest(unittest.TestCase):
         QTest.qWait(400)
         self.assertFalse(downloads.seen)
 
+    def test_memory_app_reads_follow_warning_and_pane_privacy(self):
+        class MemorySession(SessionBoundary):
+            memoryAppsChanged = Signal()
+            memoryApps = Property("QVariantList", lambda self: [
+                {"name":"Synthetic Memory Fixture", "kib":1024, "processes":1}
+            ], notify=memoryAppsChanged)
+
+            def __init__(self):
+                super().__init__()
+                self.memory_reads = 0
+
+            @Slot()
+            def refreshMemoryApps(self):
+                self.memory_reads += 1
+
+        source, privacy = MemorySession(), ScreenPrivacyBoundary()
+        self.engine.rootContext().setContextProperty("prizmaSession", source)
+        self.engine.rootContext().setContextProperty("notchTools", privacy)
+        self.window.setProperty("flashed", None)
+        healthy = {"totalKiB":100000, "availableKiB":50000}
+        low = {"totalKiB":100000, "availableKiB":5000}
+
+        self.window.checkSystem(low, 1000)
+        self.assertEqual(source.memory_reads, 1)
+        self.window.checkSystem(low, 2000)
+        self.assertEqual(source.memory_reads, 1, "low memory must not scan every metrics tick")
+        self.window.checkSystem(low, 8000)
+        notice = self.window.property("flashed").toVariant()
+        self.assertIn("Synthetic Memory Fixture", notice["text"])
+        reads = source.memory_reads
+        privacy.presenting = True
+        privacy.changed.emit()
+        self.assertIsNone(self.window.property("flashed"), "presentation immediately revokes name-bearing notice")
+        privacy.presenting = False
+        privacy.changed.emit()
+        self.window.checkSystem(low, 9000)
+        self.assertEqual(source.memory_reads, reads, "announced memory episode must stop background reads")
+
+        self.window.checkSystem(healthy, 10000)
+        privacy.presenting = True
+        privacy.changed.emit()
+        self.window.checkSystem(low, 11000)
+        self.window.checkSystem(low, 18000)
+        self.assertEqual(source.memory_reads, reads, "presentation must not request app names")
+        privacy.presenting = False
+        privacy.private = True
+        privacy.changed.emit()
+        self.window.checkSystem(healthy, 19000)
+        self.window.checkSystem(low, 20000)
+        self.window.checkSystem(low, 27000)
+        self.assertEqual(source.memory_reads, reads, "private mode must not request app names")
+        aggregate = self.window.property("flashed").toVariant()
+        self.assertIn("Bellek", aggregate["text"])
+        self.assertNotIn("Synthetic Memory Fixture", aggregate["text"])
+
+        self.window.setProperty("mode", "metrics")
+        QTest.qWait(400)
+        self.assertEqual(self.find_item("memoryApps").property("count"), 0)
+        self.assertEqual(source.memory_reads, reads, "private metrics pane must not request or display app names")
+        privacy.private = False
+        privacy.changed.emit()
+        QTest.qWait(100)
+        self.assertEqual(source.memory_reads, reads + 1, "re-enabled active pane starts a fresh request")
+        self.assertEqual(self.find_item("memoryApps").property("count"), 1)
+        self.window.setProperty("mode", "")
+        QTest.qWait(5300)
+        self.assertEqual(source.memory_reads, reads + 1, "closed pane must not poll")
+        game = GameBoundary()
+        self.engine.rootContext().setContextProperty("prizmaGame", game)
+        game.set_manual(True)
+        self.window.checkSystem(healthy, 28000)
+        self.window.checkSystem(low, 29000)
+        self.assertEqual(source.memory_reads, reads + 1, "game-suppressed warning must not scan app names")
+        self.window.setProperty("flashed", None)
+
     def test_system_troubles_are_told_once(self):
         def tell(now, **changes):
             values = {"diskTotal": 500e9, "diskFree": 200e9, "totalKiB": 32e6, "availableKiB": 16e6, "cpuTemp": 60, **changes}

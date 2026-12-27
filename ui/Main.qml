@@ -1631,6 +1631,13 @@ Window {
         return days === 0 ? time : days === 1 ? Language.text("Yarın %1").arg(time) : Language.locale().toString(new Date(at), "d MMM ddd ") + time
     }
 
+    // Per-process names are optional details, unlike aggregate system readings.
+    readonly property bool memoryDetailsAllowed: !safeMode && !presentationMode && tools?.clipboardPrivate !== true
+    property double memoryReadAskedAt: -1
+    onMemoryDetailsAllowedChanged: if (!memoryDetailsAllowed) {
+        memoryReadAskedAt = -1
+        if (flashed?.memoryAppDetail) flashed = null
+    }
     // Each trouble is announced once and again only after it has clearly passed.
     property var troubles: ({})
     onMetricsChanged: {
@@ -1705,11 +1712,19 @@ Window {
         }
         if (m.totalKiB > 0 && m.availableKiB >= 0) {
             const free = m.availableKiB / m.totalKiB
-            if (free < 0.1 && free >= 0) session.refreshMemoryApps?.()
+            if (free > 0.15) memoryReadAskedAt = -1
+            // Only the primary requests optional app names for an unannounced
+            // critical pressure episode. Explicit metrics pages own their
+            // separate visible lifecycle. Aggregate warnings never need names.
+            if (!mirror && !gameMode && memoryDetailsAllowed && free >= 0 && free < 0.07 && !troubles.memory?.told
+                    && (memoryReadAskedAt < 0 || now - memoryReadAskedAt >= 5000)) {
+                memoryReadAskedAt = now
+                session.refreshMemoryApps?.()
+            }
             trouble("memory", free < 0.07, free > 0.15, 6000, now, () => {
-                const most = session.memoryApps?.[0]
+                const most = memoryDetailsAllowed ? session.memoryApps?.[0] : null
                 flash("memory", Language.text("Bellek dolmak üzere") + (most ? " · " + most.name + " " + Language.locale().formattedDataSize(most.kib * 1024, 1) : ""),
-                    -1, "#ffad9d", 9000, { target: "metrics" })
+                    -1, "#ffad9d", 9000, { target: "metrics", memoryAppDetail: !!most })
             })
         }
         trouble("ram", m.ramLimit > 0 && m.ramTemp >= m.ramLimit, !(m.ramTemp >= m.ramLimit - 5), 30000, now, () =>

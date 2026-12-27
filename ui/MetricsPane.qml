@@ -10,7 +10,10 @@ ColumnLayout {
     id: pane
     required property var panel
     readonly property var m: panel.metrics
-    readonly property var programs: Array.from(panel.session.memoryApps ?? [])
+    readonly property bool detailsRequested: visible && enabled && panel.mode === "metrics" && panel.memoryDetailsAllowed
+    readonly property var programs: detailsRequested ? Array.from(panel.session.memoryApps ?? []) : []
+    property bool detailsReady: false
+    onDetailsRequestedChanged: if (detailsReady && detailsRequested) panel.session.refreshMemoryApps?.()
     readonly property real heaviest: Math.max(1, programs[0]?.kib ?? 1)
     function size(kib) { return Language.locale().formattedDataSize(Math.max(0, kib) * 1024, 1) }
     spacing: 9
@@ -80,9 +83,12 @@ ColumnLayout {
         }
     }
     Words { visible: !pane.panel.hasMetrics; text: Language.text("Sistem verileri henüz hazır değil."); color: Look.quiet }
-    Words { text: Language.text("En çok bellek kullananlar"); color: Look.quiet; font.pixelSize: Look.captionSize; Layout.topMargin: 2 }
-    Component.onCompleted: pane.panel.session.refreshMemoryApps?.()
-    Timer { interval: 5000; running: pane.visible; repeat: true; onTriggered: pane.panel.session.refreshMemoryApps?.() }
+    Words { visible: pane.detailsRequested; text: Language.text("En çok bellek kullananlar"); color: Look.quiet; font.pixelSize: Look.captionSize; Layout.topMargin: 2 }
+    Component.onCompleted: {
+        detailsReady = true
+        if (detailsRequested) panel.session.refreshMemoryApps?.()
+    }
+    Timer { interval: 5000; running: pane.detailsRequested; repeat: true; onTriggered: pane.panel.session.refreshMemoryApps?.() }
     ListView {
         id: apps
         objectName: "memoryApps"

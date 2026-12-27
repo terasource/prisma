@@ -33,6 +33,7 @@ public:
 
     QVariantList memoryApps() const { return m_memoryApps; }
     Q_INVOKABLE void refreshMemoryApps();
+    void setMemoryAppsBlocked(bool blocked);
     void refreshVolume();
     void microphoneEvent(bool deviceChanged = false);
     int volume() const { return m_volume; }
@@ -90,7 +91,8 @@ private:
     void sendBrightness(const QString &id, int percent, int maximum);
 
     QVariantList m_memoryApps;
-    bool m_memoryScanning = false;
+    bool m_memoryScanning = false, m_memoryBlocked = false;
+    quint64 m_memoryGeneration = 0;
     void watchHeadset();
     bool m_headsetMuted = false;
     bool m_headsetConnected = false;

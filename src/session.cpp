@@ -791,17 +791,37 @@ void PanelSession::notifyReminder(const QString &text)
     QDBusConnection::sessionBus().asyncCall(message, 1200);
 }
 
+void PanelSession::setMemoryAppsBlocked(bool blocked)
+{
+    if (m_memoryBlocked == blocked)
+        return;
+    m_memoryBlocked = blocked;
+    ++m_memoryGeneration;
+    if (blocked && !m_memoryApps.isEmpty()) {
+        m_memoryApps.clear();
+        Q_EMIT memoryAppsChanged();
+    }
+}
+
 void PanelSession::refreshMemoryApps()
 {
-    if (m_memoryScanning)
+    if (!m_live || m_memoryBlocked || m_memoryScanning)
         return;
     m_memoryScanning = true;
     auto *watcher = new QFutureWatcher<QVariantList>(this);
-    connect(watcher, &QFutureWatcher<QVariantList>::finished, this, [this, watcher] {
-        m_memoryApps = watcher->result();
+    connect(watcher, &QFutureWatcher<QVariantList>::finished, this, [this, watcher, generation = m_memoryGeneration] {
         m_memoryScanning = false;
         watcher->deleteLater();
-        Q_EMIT memoryAppsChanged();
+        // A worker started before privacy was entered must not publish even
+        // if the private session has already ended. Never start a second
+        // worker while the old read is still finishing.
+        if (m_memoryBlocked || generation != m_memoryGeneration)
+            return;
+        const auto rows = watcher->result();
+        if (m_memoryApps != rows) {
+            m_memoryApps = rows;
+            Q_EMIT memoryAppsChanged();
+        }
     });
     watcher->setFuture(QtConcurrent::run([] { return SystemReadings().applicationMemory(); }));
 }
