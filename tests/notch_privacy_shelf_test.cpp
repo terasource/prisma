@@ -140,6 +140,90 @@ private Q_SLOTS:
         QVERIFY(tools.projectShelf(first).isEmpty());
     }
 
+    void stashMetadataAndPreviewAreExplicitBoundedAndPrivate()
+    {
+        QTemporaryDir files;
+        QVERIFY(files.isValid());
+        const auto imagePath = files.filePath("fixture.png");
+        QImage original(640, 400, QImage::Format_ARGB32);
+        original.fill(Qt::blue);
+        QVERIFY(original.save(imagePath, "PNG"));
+        QFile source(imagePath);
+        QVERIFY(source.open(QIODevice::ReadOnly));
+        const auto originalBytes = source.readAll();
+        source.close();
+        QFile fake(files.filePath("fake.png"));
+        QVERIFY(fake.open(QIODevice::WriteOnly));
+        fake.write("not an image"); fake.close();
+        QFile pdf(files.filePath("fixture.pdf"));
+        QVERIFY(pdf.open(QIODevice::WriteOnly));
+        pdf.write("%PDF-1.7 synthetic fixture"); pdf.close();
+        const auto jpegPath = files.filePath("fixture.jpg");
+        QVERIFY(original.save(jpegPath, "JPEG"));
+        QFile oversized(files.filePath("large.jpg"));
+        QVERIFY(oversized.open(QIODevice::WriteOnly));
+        QVERIFY(oversized.resize(4 * 1024 * 1024 + 1)); oversized.close();
+
+        NotchTools tools;
+        QCOMPARE(tools.addStashFiles({QUrl::fromLocalFile(imagePath), QUrl::fromLocalFile(fake.fileName()),
+                                     QUrl::fromLocalFile(pdf.fileName()), QUrl::fromLocalFile(oversized.fileName()),
+                                     QUrl::fromLocalFile(jpegPath)}), 5);
+        const auto entries = tools.stashEntries();
+        const auto id = entries.at(0).toMap().value("id").toString();
+        const auto fakeId = entries.at(1).toMap().value("id").toString();
+        const auto pdfId = entries.at(2).toMap().value("id").toString();
+        const auto largeId = entries.at(3).toMap().value("id").toString();
+        const auto jpegId = entries.at(4).toMap().value("id").toString();
+        QVERIFY(tools.stashPreview().isEmpty());
+        const auto metadata = tools.stashMetadata(id);
+        QCOMPARE(metadata.value("name").toString(), QString("fixture.png"));
+        QCOMPARE(metadata.value("bytes").toLongLong(), qint64(originalBytes.size()));
+        QVERIFY(metadata.value("previewEligible").toBool());
+        QVERIFY(!metadata.contains("path"));
+        QVERIFY(tools.stashMetadata("unknown").isEmpty());
+        QVERIFY(!tools.stashMetadata(pdfId).value("previewEligible").toBool());
+        QVERIFY(!tools.stashMetadata(largeId).value("previewEligible").toBool());
+        QVERIFY(tools.stashPreview().isEmpty()); // metadata alone never decodes
+        QVERIFY(!tools.requestStashPreview(pdfId));
+        QVERIFY(!tools.requestStashPreview(largeId));
+        QVERIFY(tools.requestStashPreview(fakeId));
+        QTRY_VERIFY_WITH_TIMEOUT(!tools.stashPreviewBusy(), 3000);
+        QCOMPARE(tools.stashPreview().value("state").toString(), QString("unsupported"));
+        QVERIFY(!tools.stashPreview().contains("image"));
+
+        QVERIFY(tools.requestStashPreview(id));
+        QTRY_VERIFY_WITH_TIMEOUT(!tools.stashPreviewBusy(), 3000);
+        QCOMPARE(tools.stashPreview().value("state").toString(), QString("ready"));
+        QVERIFY(tools.stashPreview().value("image").toString().startsWith("data:image/png;base64,"));
+        QVERIFY(tools.stashPreview().value("width").toInt() <= 320);
+        QVERIFY(tools.stashPreview().value("height").toInt() <= 200);
+        QVERIFY(source.open(QIODevice::ReadOnly));
+        QCOMPARE(source.readAll(), originalBytes);
+        source.close();
+        QVERIFY(tools.requestStashPreview(jpegId));
+        QTRY_VERIFY_WITH_TIMEOUT(!tools.stashPreviewBusy(), 3000);
+        QCOMPARE(tools.stashPreview().value("state").toString(), QString("ready"));
+        QCOMPARE(tools.stashPreview().value("originalWidth").toInt(), 640);
+
+        // Enter and leave privacy before the asynchronous completion arrives.
+        tools.clearStashPreview();
+        QVERIFY(tools.requestStashPreview(id));
+        tools.setClipboardPrivate(true);
+        QVERIFY(tools.stashPreview().isEmpty());
+        QVERIFY(tools.stashMetadata(id).isEmpty());
+        tools.setClipboardPrivate(false);
+        QTRY_VERIFY_WITH_TIMEOUT(!tools.stashPreviewBusy(), 3000);
+        QVERIFY(tools.stashPreview().isEmpty());
+        QVERIFY(!tools.requestStashPreview(id)); // private transition removed the reference
+        QCOMPARE(tools.addStashFiles({QUrl::fromLocalFile(imagePath)}), 1);
+        const auto nextId = tools.stashEntries().first().toMap().value("id").toString();
+        QVERIFY(tools.requestStashPreview(nextId));
+        tools.setPresentationMode(true);
+        QTRY_VERIFY_WITH_TIMEOUT(!tools.stashPreviewBusy(), 3000);
+        QVERIFY(tools.stashPreview().isEmpty());
+        QVERIFY(QFile::exists(imagePath));
+    }
+
     void temporaryStashIsBoundedPrivateAndExpires()
     {
         QTemporaryDir files;

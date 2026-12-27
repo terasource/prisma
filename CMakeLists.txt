@@ -231,7 +231,7 @@ if(BUILD_TESTING)
     add_executable(notch-privacy-shelf-test tests/notch_privacy_shelf_test.cpp src/notch_tools.cpp)
     target_include_directories(notch-privacy-shelf-test PRIVATE src)
     target_compile_definitions(notch-privacy-shelf-test PRIVATE QT_NO_KEYWORDS)
-    target_link_libraries(notch-privacy-shelf-test PRIVATE Qt6::Core Qt6::Gui Qt6::Test)
+    target_link_libraries(notch-privacy-shelf-test PRIVATE Qt6::Core Qt6::Gui Qt6::Concurrent Qt6::Test)
     add_test(NAME notch-privacy-shelf COMMAND notch-privacy-shelf-test)
     set_tests_properties(notch-privacy-shelf PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 

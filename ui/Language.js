@@ -1,6 +1,14 @@
 .pragma library
 
 const english = {
+    "Dosya ayrıntıları": "File details",
+    "Değiştirildi: %1": "Modified: %1",
+    "Görsel önizleme": "Image preview",
+    "Önizleme hazırlanıyor…": "Preparing preview…",
+    "Bu görsel önizlenemiyor": "This image cannot be previewed",
+    "PNG/JPEG · En fazla 4 MB": "PNG/JPEG · Up to 4 MB",
+    "Dosyayı kopyala": "Copy file",
+
     "Bu denemede gerçek dosyalar veya uygulamalar açılmaz.": "This trial does not open real files or applications.",
     "Bugün paneli: kapalı, sağ veya sol": "Today rail: off, right or left",
     "Bugün paneli için pencereyi genişlet.": "Widen the window to show Today.",

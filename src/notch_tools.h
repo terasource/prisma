@@ -9,6 +9,8 @@
 #include <QVariantList>
 #include <functional>
 #include <memory>
+#include <atomic>
+#include <QVariantMap>
 #include "capture_transaction.h"
 
 class QProcess;
@@ -17,6 +19,8 @@ class NotchTools final : public QObject
 {
     Q_OBJECT
     Q_PROPERTY(QVariantList stashEntries READ stashEntries NOTIFY stashChanged)
+    Q_PROPERTY(QVariantMap stashPreview READ stashPreview NOTIFY stashPreviewChanged)
+    Q_PROPERTY(bool stashPreviewBusy READ stashPreviewBusy NOTIFY stashPreviewChanged)
     Q_PROPERTY(bool stashAvailable READ stashAvailable NOTIFY clipboardPrivacyChanged)
     Q_PROPERTY(QVariantList shelfEntries READ shelfEntries NOTIFY shelfChanged)
     Q_PROPERTY(QVariantList clipboardEntries READ clipboardEntries NOTIFY clipboardChanged)
@@ -45,6 +49,11 @@ public:
     Q_INVOKABLE QUrl stashDragUrl(const QString &id) const;
     Q_INVOKABLE QString stashDragUri(const QString &id) const { return QString::fromLatin1(stashDragUrl(id).toEncoded()); }
     Q_INVOKABLE bool copyStashEntry(const QString &id);
+    Q_INVOKABLE QVariantMap stashMetadata(const QString &id) const;
+    Q_INVOKABLE bool requestStashPreview(const QString &id);
+    Q_INVOKABLE void clearStashPreview();
+    QVariantMap stashPreview() const { return stashAvailable() ? m_stashPreview : QVariantMap{}; }
+    bool stashPreviewBusy() const { return m_stashPreviewBusy; }
     QVariantList shelfEntries() const;
     QVariantList clipboardEntries() const;
     QVariantList snippets() const { return m_presentationMode ? QVariantList{} : m_snippets; }
@@ -88,6 +97,7 @@ public:
 
 Q_SIGNALS:
     void stashChanged();
+    void stashPreviewChanged();
     void shelfChanged();
     void snippetsChanged();
     void clipboardChanged();
@@ -129,6 +139,10 @@ private:
     void finishScreenshot(CaptureEpoch::Token token, const ScreenshotStage &stage, bool completed);
 
     QList<StashEntry> m_stash;
+    QVariantMap m_stashPreview;
+    std::shared_ptr<std::atomic_bool> m_stashPreviewCancel;
+    QString m_stashPreviewId;
+    bool m_stashPreviewBusy = false;
     QTimer m_stashExpiry;
     QStringList m_shelfPaths;
     QVariantList m_snippets;

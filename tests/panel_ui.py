@@ -2179,15 +2179,45 @@ class PanelTest(unittest.TestCase):
         self.window.setProperty("custom", previous)
 
     def test_temporary_stash_dashboard_controls_respect_privacy(self):
+        from PySide6.QtCore import QBuffer, QByteArray, QIODevice
+        fixture = QPixmap(32, 20)
+        fixture.fill(QColor("#71a7dd"))
+        encoded = QByteArray()
+        buffer = QBuffer(encoded)
+        buffer.open(QIODevice.WriteOnly)
+        fixture.save(buffer, "PNG")
+        image_uri = "data:image/png;base64," + bytes(encoded.toBase64()).decode("ascii")
+
         class Stash(QObject):
             stashChanged = Signal()
+            stashPreviewChanged = Signal()
             clipboardPrivacyChanged = Signal()
-            rows = [{"id": "one", "name": "fixture.txt", "kept": False, "available": True}]
+            rows = [{"id": "one", "name": "fixture.png", "kept": False, "available": True}]
             calls = []
             private = False
+            preview = {}
+            stashPreview = Property("QVariantMap", lambda self: self.preview, notify=stashPreviewChanged)
+            stashPreviewBusy = Property(bool, lambda self: False, notify=stashPreviewChanged)
             stashAvailable = Property(bool, lambda self: not self.private, notify=clipboardPrivacyChanged)
             stashEntries = Property("QVariantList", lambda self: [] if self.private else self.rows, notify=stashChanged)
             presentationMode = Property(bool, lambda self: False, constant=True)
+
+            @Slot(str, result="QVariantMap")
+            def stashMetadata(self, id):
+                self.calls.append(("metadata", id))
+                return {"id": id, "name": "fixture.png", "bytes": 1024, "suffix": "PNG", "modified": 1000, "previewEligible": True}
+
+            @Slot(str, result=bool)
+            def requestStashPreview(self, id):
+                self.calls.append(("preview", id))
+                self.preview = {"id": id, "state": "ready", "image": image_uri}
+                self.stashPreviewChanged.emit()
+                return True
+
+            @Slot()
+            def clearStashPreview(self):
+                self.preview = {}
+                self.stashPreviewChanged.emit()
 
             @Slot(str, bool, result=bool)
             def keepStashEntry(self, id, keep):
@@ -2235,10 +2265,24 @@ class PanelTest(unittest.TestCase):
         self.assertEqual(stash.calls[-1], ("keep", "one", True))
         press("stashCopy0")
         self.assertEqual(stash.calls[-1], ("copy", "one"))
+        press("stashDetails0")
+        self.assertEqual(stash.calls[-1], ("metadata", "one"))
+        self.assertFalse(any(action[0] == "preview" for action in stash.calls))
+        self.assertEqual(self.window.findChild(QObject, "stashMetadataName").property("text"), "fixture.png")
+        self.assertIn("KB", self.window.findChild(QObject, "stashMetadataSize").property("text"))
+        press("stashPreviewRequest")
+        self.assertEqual(stash.calls[-1], ("preview", "one"))
+        image = self.window.findChild(QObject, "stashPreviewImage")
+        self.assertTrue(image.isVisible())
+        self.assertTrue(image.property("source").toString().startswith("data:image/png;base64,"))
+        self.capture("temporary-stash-preview")
         stash.private = True
         stash.clipboardPrivacyChanged.emit()
         QTest.qWait(100)
         self.assertEqual(self.window.findChild(QObject, "stashList").property("count"), 0)
+        self.assertEqual(stash.preview, {})
+        self.assertEqual(self.window.findChild(QObject, "stashMetadataName").property("text"), "")
+        self.assertFalse(self.window.findChild(QObject, "stashPreviewImage").isVisible())
         self.assertFalse(self.window.findChild(QObject, "stashClear").isEnabled())
 
     def test_mail_activity_groups_search_dismiss_and_privacy(self):

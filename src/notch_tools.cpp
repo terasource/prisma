@@ -1,5 +1,8 @@
 #include "notch_tools.h"
 #include "clipboard_kinds.h"
+#include "stash_preview.h"
+#include <QFutureWatcher>
+#include <QtConcurrentRun>
 
 #include <QBuffer>
 #include <QClipboard>
@@ -145,14 +148,17 @@ bool NotchTools::keepStashEntry(const QString &id, bool keep)
 void NotchTools::removeStashEntry(const QString &id)
 {
     if (!stashAvailable()) return;
-    if (m_stash.removeIf([&id](const StashEntry &entry) { return entry.id == id; }))
+    if (m_stash.removeIf([&id](const StashEntry &entry) { return entry.id == id; })) {
+        if (m_stashPreviewId == id) clearStashPreview();
         Q_EMIT stashChanged();
+    }
     scheduleStashExpiry();
 }
 
 void NotchTools::clearStash()
 {
     m_stashExpiry.stop();
+    clearStashPreview();
     if (m_stash.isEmpty()) return;
     m_stash.clear();
     Q_EMIT stashChanged();
@@ -181,6 +187,60 @@ bool NotchTools::copyStashEntry(const QString &id)
     return true;
 }
 
+QVariantMap NotchTools::stashMetadata(const QString &id) const
+{
+    const auto url = stashDragUrl(id);
+    if (url.isEmpty()) return {};
+    const QFileInfo info(url.toLocalFile());
+    return {{"id", id}, {"name", info.fileName()}, {"bytes", info.size()},
+            {"suffix", info.suffix().left(24).toUpper()}, {"modified", info.lastModified().toMSecsSinceEpoch()},
+            {"previewEligible", StashPreview::eligible(info)}};
+}
+
+void NotchTools::clearStashPreview()
+{
+    if (m_stashPreviewCancel) m_stashPreviewCancel->store(true);
+    m_stashPreviewId.clear();
+    if (m_stashPreview.isEmpty()) return;
+    m_stashPreview.clear();
+    Q_EMIT stashPreviewChanged();
+}
+
+bool NotchTools::requestStashPreview(const QString &id)
+{
+    if (!stashAvailable() || m_stashPreviewBusy) return false;
+    const auto url = stashDragUrl(id);
+    if (url.isEmpty() || !StashPreview::eligible(QFileInfo(url.toLocalFile()))) return false;
+    clearStashPreview();
+    const auto cancelled = std::make_shared<std::atomic_bool>(false);
+    m_stashPreviewCancel = cancelled;
+    m_stashPreviewId = id;
+    m_stashPreviewBusy = true;
+    m_stashPreview = {{"id", id}, {"state", u"loading"_s}};
+    Q_EMIT stashPreviewChanged();
+    auto *watcher = new QFutureWatcher<QVariantMap>(this);
+    connect(watcher, &QFutureWatcherBase::finished, this, [this, watcher, cancelled, id, url] {
+        m_stashPreviewBusy = false;
+        if (m_stashPreviewCancel == cancelled && !cancelled->load() && stashDragUrl(id) == url) {
+            auto result = watcher->result();
+            if (!result.isEmpty()) {
+                result.insert("id", id);
+                m_stashPreview = result;
+            }
+        } else {
+            m_stashPreview.clear();
+            m_stashPreviewId.clear();
+        }
+        m_stashPreviewCancel.reset();
+        watcher->deleteLater();
+        Q_EMIT stashPreviewChanged();
+    });
+    watcher->setFuture(QtConcurrent::run([path = url.toLocalFile(), cancelled] {
+        return StashPreview::read(path, *cancelled);
+    }));
+    return true;
+}
+
 void NotchTools::scheduleStashExpiry()
 {
     m_stashExpiry.stop();
@@ -194,8 +254,10 @@ void NotchTools::scheduleStashExpiry()
 void NotchTools::expireStash()
 {
     const auto now = clipboardTime();
-    if (m_stash.removeIf([now](const StashEntry &entry) { return !entry.kept && entry.expiresAt <= now; }))
+    if (m_stash.removeIf([now](const StashEntry &entry) { return !entry.kept && entry.expiresAt <= now; })) {
+        if (!m_stashPreviewId.isEmpty() && stashDragUrl(m_stashPreviewId).isEmpty()) clearStashPreview();
         Q_EMIT stashChanged();
+    }
     scheduleStashExpiry();
 }
 
