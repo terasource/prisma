@@ -4756,6 +4756,15 @@ class PanelTest(unittest.TestCase):
         self.assertEqual(self.find_item("capability-desktop").property("stateCode"),"ready")
         self.assertEqual(self.layouts.desktop_toggle_calls,0)
         self.assertEqual(self.layouts.resume_actions,[])
+        self.desktop.native = True
+        self.desktop.nativeShellChanged.emit()
+        self.layouts.native_tile_example = True
+        self.layouts.tilePreviewChanged.emit()
+        QTest.qWait(100)
+        self.assertEqual(self.find_item("capability-tile").property("stateCode"), "preview")
+        self.assertEqual(self.find_item("capability-capture").property("stateCode"), "unsupported")
+        self.assertEqual(self.find_item("capability-agents").property("stateCode"), "unsupported")
+        self.assertEqual(self.desktop.settings_opened, [], "status view must not open system settings")
 
     def test_settings_open_on_the_section_asked_for(self):
         QMetaObject.invokeMethod(self.window, "openSettings", Q_ARG("QVariant", 2))

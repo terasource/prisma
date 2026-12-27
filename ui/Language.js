@@ -1,6 +1,12 @@
 .pragma library
 
 const english = {
+    "Yalnız önizleme": "Preview only",
+    "Yerleşim örneği; pencereleri değiştirmez.": "Layout example; does not modify windows.",
+    "Ekran izni yalnız yakalama isteğinde kontrol edilir.": "Screen permission is checked only on a capture request.",
+    "Yerel ajan durum kaynağı": "Local agent status feed",
+    "Yalnız durum; oturumu açmaz veya onay vermez.": "Status only; does not open sessions or grant approvals.",
+    "Yalnız sistemin bildirdiği seçenekler; arama veya denetimlerden açılır.": "Only system-reported options; open via search or controls.",
     "Oyunda hafif görünüm": "Light appearance while gaming",
     "Oyun sırasında gölge, ışıma ve bulanıklığı geçici kapatır. Tema ve ayarlar korunur.": "Temporarily disables shadows, glow and blur while gaming. Your theme and settings are preserved.",
     "Etkinleştir": "Enable",
