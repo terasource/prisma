@@ -81,7 +81,7 @@ Bu dosya **tek sıralı iş listesi**; ayrıntılar [SOZLESME](docs/SOZLESME.md)
 
 ## P3 — açık kaynak, dağıtım ve genişleme
 
-- [ ] **P3-01 — Lisans ve varlık envanteri (KOŞULLU).** `src`, font, ikon, duvar kâğıdı, bağımlılıklar, üçüncü taraf bildirimler ve örnek theme-pack lisansı; Smooth GPL kaynak/varlığı kopyalanmasın. Proje lisansının seçimi Alp'e ait; yayın yok.
+- [ ] **P3-01 — Lisans ve varlık envanteri (KOŞULLU; yerel ön envanter hazır).** `src`, font, ikon, duvar kâğıdı, bağımlılıklar, üçüncü taraf bildirimler ve örnek theme-pack lisansı; Smooth GPL kaynak/varlığı kopyalanmasın. Proje lisansının seçimi Alp'e ait; yayın yok. [ASSET_PROVENANCE.md](docs/ASSET_PROVENANCE.md): 24 takip edilen medya dosyası gruplandırıldı; lisans/provenance ve logo kullanım hakları açık.
 - [ ] **P3-02 — CI/iş yükü düzeni (KOD).** Linux KDE, Windows x64, macOS native matrix; kaynak cache, artifact SHA, PR güvenliği; hızlı lint/JS ayrı, yavaş C++ nightly veya elle. CI'ı gerçek çalıştırmadan badge yeşil iddia etme. Yerel düşük kaynak prosedürü.
 - [ ] **P3-03 — Güvenli paketler ve kaldırma (KISMİ).** Arch/CachyOS/Qt-only önizleme; Windows portable ZIP, macOS app/dmg; imza/notarization ürün kararı; clean install, uninstall, update rollback, --try/--restore/--safe-mode, user data korunur. Fiziksel Windows ve macOS'ta test olmadan çıkış yok.
 - [ ] **P3-04 — Sürüm ve güncelleme (KISMİ).** Opt-in metadata kontrolü mevcut. Sürüm adı/checksum/manifest, changelog, indirme kaynağı doğrulama, explicit onay, rollback. Otomatik yükleme yok, resmî release kaynağı ancak Alp yayınlayınca.
