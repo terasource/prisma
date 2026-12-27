@@ -2427,6 +2427,17 @@ Window {
             anchors.bottomMargin: 19
             opacity: 1
             transform: Translate { id: paneEntrance }
+            // Durations are selected at animation start. A live policy change must
+            // also settle an already-running entrance, not leave a faded pane.
+            function finishEntrance() {
+                showPane.stop()
+                opacity = 1
+                paneEntrance.y = 0
+            }
+            Connections {
+                target: shell
+                function onMotionDisabledChanged() { if (shell.motionDisabled) pane.finishEntrance() }
+            }
             ParallelAnimation {
                 id: showPane
                 NumberAnimation { target: pane; property: "opacity"; from: 0; to: 1; duration: Look.time(210); easing.type: Easing.OutCubic }
@@ -2490,7 +2501,8 @@ Window {
                 }
             }
             onLoaded: {
-                if (!shell.motionDisabled) showPane.restart()
+                if (shell.motionDisabled) finishEntrance()
+                else showPane.restart()
                 if (item.focusSearch && ["search", "windows", "clipboard", "notes", "translate", "emoji", "code", "limits"].includes(shell.mode))
                     Qt.callLater(item.focusSearch)
             }

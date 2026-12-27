@@ -11,7 +11,19 @@ Window {
     color: "transparent"
     flags: Qt.FramelessWindowHint | Qt.Tool | Qt.WindowTransparentForInput | Qt.WindowDoesNotAcceptFocus
     width: Screen.width; height: Screen.height
-    onVisibleChanged: if (visible) arriving.restart()
+    function finishEntrance() {
+        arriving.stop()
+        shift.y = 0
+        card.opacity = 1
+    }
+    onVisibleChanged: {
+        if (visible && !Look.motionOff) arriving.restart()
+        else finishEntrance()
+    }
+    Connections {
+        target: Look
+        function onMotionOffChanged() { if (Look.motionOff) overlay.finishEntrance() }
+    }
 
     // Where the window would go.
     Rectangle {
@@ -23,10 +35,10 @@ Window {
         radius: 18
         color: "#33f0efea"
         border { width: 1.5; color: "#b3f0efea" }
-        Behavior on x { enabled: overlay.snap.zone >= 0; NumberAnimation { duration: Look.time(130); easing.type: Easing.OutCubic } }
-        Behavior on y { enabled: overlay.snap.zone >= 0; NumberAnimation { duration: Look.time(130); easing.type: Easing.OutCubic } }
-        Behavior on width { enabled: overlay.snap.zone >= 0; NumberAnimation { duration: Look.time(130); easing.type: Easing.OutCubic } }
-        Behavior on height { enabled: overlay.snap.zone >= 0; NumberAnimation { duration: Look.time(130); easing.type: Easing.OutCubic } }
+        Behavior on x { enabled: overlay.snap.zone >= 0 && !Look.motionOff; NumberAnimation { duration: Look.time(130); easing.type: Easing.OutCubic } }
+        Behavior on y { enabled: overlay.snap.zone >= 0 && !Look.motionOff; NumberAnimation { duration: Look.time(130); easing.type: Easing.OutCubic } }
+        Behavior on width { enabled: overlay.snap.zone >= 0 && !Look.motionOff; NumberAnimation { duration: Look.time(130); easing.type: Easing.OutCubic } }
+        Behavior on height { enabled: overlay.snap.zone >= 0 && !Look.motionOff; NumberAnimation { duration: Look.time(130); easing.type: Easing.OutCubic } }
     }
     Rectangle {
         id: card
@@ -54,7 +66,7 @@ Window {
                 width: modelData.width; height: modelData.height
                 radius: 8
                 color: aimed ? "#f0efea" : Look.chip
-                Behavior on color { ColorAnimation { duration: Look.time(90) } }
+                Behavior on color { enabled: !Look.motionOff; ColorAnimation { duration: Look.time(90) } }
             }
         }
     }

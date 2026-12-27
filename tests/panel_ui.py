@@ -8021,6 +8021,59 @@ class PanelTest(unittest.TestCase):
             initial = next(child for child in account.property("background").childItems() if child.property("text") is not None)
             self.assertEqual(initial.property("color"), QColor(expected), design + " launcher")
 
+    def test_motion_suppression_finishes_active_pane_entrance_immediately(self):
+        game = GameBoundary()
+        self.engine.rootContext().setContextProperty("prizmaGame", game)
+        self.window.setProperty("custom", '{"theme":"klasik","pace":25,"motionPreset":"personal"}')
+        self.window.setProperty("reducedMotion", False)
+        self.window.setProperty("lowEffects", False)
+        self.window.setProperty("gameLightEffects", False)
+        for suppress, restore in (
+                (lambda: self.window.setProperty("reducedMotion", True), lambda: self.window.setProperty("reducedMotion", False)),
+                (lambda: self.window.setProperty("lowEffects", True), lambda: self.window.setProperty("lowEffects", False)),
+                (lambda: game.set_manual(True), lambda: game.set_manual(False))):
+            self.window.setProperty("mode", "controls")
+            QTest.qWait(1200)
+            self.window.setProperty("mode", "search")
+            QTest.qWait(100)
+            pane = self.find_item("commandQuery")
+            while pane and "QQuickLoader" not in pane.metaObject().className():
+                pane = pane.parentItem()
+            self.assertIsNotNone(pane, "search must have a real pane Loader")
+            self.assertLess(pane.opacity(), 0.99, "fixture must catch the active entrance")
+            suppress()
+            self.assertTrue(self.window.property("motionDisabled"))
+            self.assertAlmostEqual(pane.opacity(), 1.0, places=5)
+            self.window.setProperty("mode", "controls")
+            QTest.qWait(80)
+            self.assertAlmostEqual(pane.opacity(), 1.0, places=5)
+            restore()
+            self.assertFalse(self.window.property("motionDisabled"))
+
+    def test_motion_suppression_settles_visible_snap_picker(self):
+        self.window.setProperty("custom", '{"theme":"klasik","pace":25,"motionPreset":"personal"}')
+        self.window.setProperty("reducedMotion", False)
+        self.window.setProperty("lowEffects", False)
+        component = QQmlComponent(self.engine)
+        component.setData(b'import QtQuick\nimport "."\nSnapOverlay { snap: QtObject { property int zone: 0; property rect target: Qt.rect(0,0,500,400); property rect box: Qt.rect(0,20,200,100); property var zones: [] } }',
+                          QUrl.fromLocalFile(str(Path(__file__).resolve().parents[1] / "ui/snap_motion_probe.qml")))
+        overlay = component.create()
+        self.assertIsNotNone(overlay, component.errorString())
+        try:
+            card = overlay.findChild(QObject, "snapCard")
+            self.assertIsNotNone(card)
+            overlay.show()
+            QTest.qWait(100)
+            self.assertLess(card.property("opacity"), 0.99)
+            self.window.setProperty("reducedMotion", True)
+            self.assertAlmostEqual(card.property("opacity"), 1.0, places=5)
+            overlay.hide()
+            overlay.show()
+            self.assertAlmostEqual(card.property("opacity"), 1.0, places=5)
+        finally:
+            overlay.close()
+            overlay.deleteLater()
+
     def test_motion_presets_preserve_custom_pace_and_reduced_motion(self):
         self.window.setProperty("custom", '{"theme":"inci","pace":120}')
         self.window.setProperty("mode", "appearance")
