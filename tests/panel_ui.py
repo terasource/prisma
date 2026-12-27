@@ -2753,7 +2753,7 @@ class PanelTest(unittest.TestCase):
         catalog.status = "ready"
         catalog.changed.emit()
         QTest.qWait(150)
-        self.assertIn("Remote example", self.find_item("remoteThemeIndexPreview").property("text"))
+        self.assertIn("Remote example", self.find_item("remoteThemeName-community.remote").property("text"))
         self.assertTrue(self.find_item("themeCatalog-community.boreal").isVisible())
         self.assertFalse(self.find_item("communityThemeInstall").isEnabled())
         self.assertEqual(json.loads(self.window.property("themePackStore")), [])
@@ -2762,7 +2762,7 @@ class PanelTest(unittest.TestCase):
         catalog.status = "error"
         catalog.changed.emit()
         QTest.qWait(100)
-        self.assertFalse(self.find_item("remoteThemeIndexPreview").isVisible())
+        self.assertFalse(self.window.findChild(QObject, "remoteThemeName-community.remote") is not None)
         self.assertTrue(self.find_item("themeCatalog-community.boreal").isVisible())
         self.click("remoteThemeIndexCheck")
         privacy.private = True
@@ -2779,6 +2779,120 @@ class PanelTest(unittest.TestCase):
         self.click("themeCatalogToggle")
         self.assertEqual(catalog.status, "idle")
         self.assertEqual(catalog.checks, 3)
+
+    def test_remote_theme_selected_hash_bound_preview_install_and_stale_guard(self):
+        class Catalog(QObject):
+            changed = Signal()
+            status, token, pack_status, selected, code = "idle", "", "idle", "", ""
+            requests = []
+            state = Property(str, lambda self: self.status, notify=changed)
+            generation = Property(str, lambda self: self.token, notify=changed)
+            sourceHost = Property(str, lambda self: "catalog.example.invalid", constant=True)
+            errorKind = Property(str, lambda self: "", notify=changed)
+            entries = Property("QVariantList", lambda self: ([{"id":"community.remote", "name":"Remote example"}]
+                + [{"id":f"community.other-{i}", "name":f"Other {i}"} for i in range(6)]) if self.status == "ready" else [], notify=changed)
+            packState = Property(str, lambda self: self.pack_status, notify=changed)
+            packError = Property(str, lambda self: "hash" if self.pack_status == "error" else "", notify=changed)
+            packId = Property(str, lambda self: self.selected, notify=changed)
+            packCode = Property(str, lambda self: self.code, notify=changed)
+            @Slot()
+            def check(self):
+                self.status, self.token = "checking", ""
+                self.pack_status, self.selected, self.code = "idle", "", ""
+                self.changed.emit()
+            @Slot(str, str)
+            def fetch(self, theme_id, token):
+                self.requests.append((theme_id, token))
+                self.pack_status, self.selected, self.code = "checking", theme_id, ""
+                self.changed.emit()
+            @Slot()
+            def discardPack(self):
+                self.pack_status, self.selected, self.code = "idle", "", ""
+                self.changed.emit()
+            @Slot()
+            def clear(self):
+                self.status, self.token = "idle", ""
+                self.discardPack()
+        class Privacy(QObject):
+            changed = Signal()
+            private = False
+            clipboardPrivate = Property(bool, lambda self: self.private, notify=changed)
+            presentationMode = Property(bool, lambda self: False, constant=True)
+        catalog, privacy = Catalog(), Privacy()
+        self.engine.rootContext().setContextProperty("prizmaRemoteThemeCatalog", catalog)
+        self.engine.rootContext().setContextProperty("notchTools", privacy)
+        self.window.setProperty("themePackStore", "[]")
+        self.window.setProperty("settingsSection", 0)
+        self.window.setProperty("mode", "appearance")
+        QTest.qWait(350)
+        before = self.window.property("custom")
+        self.click("themeCatalogToggle")
+        self.click("remoteThemeIndexCheck")
+        catalog.status, catalog.token = "ready", "1"
+        catalog.changed.emit()
+        QTest.qWait(100)
+        self.click("remoteThemeNext")
+        self.assertTrue(self.find_item("remoteThemeFetch-community.other-5").isVisible())
+        self.assertFalse(self.find_item("remoteThemeNext").isEnabled())
+        self.click("remoteThemePrevious")
+        self.assertTrue(self.find_item("remoteThemeFetch-community.remote").isVisible())
+        self.assertEqual(catalog.requests, [])
+        self.click("remoteThemeFetch-community.remote")
+        self.assertEqual(catalog.requests, [("community.remote", "1")])
+        self.assertFalse(self.find_item("communityThemeInstall").isEnabled())
+        # Digest-verified bytes from backend still require existing strict JS validator.
+        catalog.pack_status, catalog.code = "ready", '{"theme":{"id":"community.remote","name":"Remote example"},"code":"forbidden"}'
+        catalog.changed.emit()
+        QTest.qWait(100)
+        self.assertFalse(self.find_item("communityThemeInstall").isEnabled())
+        self.click("remoteThemeFetch-community.remote")
+        sample = json.loads((Path(__file__).resolve().parents[1] / "examples/themes/boreal.prizmatheme").read_text())
+        sample["theme"]["id"], sample["theme"]["name"] = "community.remote", "Remote example"
+        catalog.pack_status, catalog.code = "ready", json.dumps(sample)
+        catalog.changed.emit()
+        QTest.qWait(200)
+        self.assertTrue(self.find_item("communityThemeCompareCandidate").isVisible())
+        self.assertTrue(self.find_item("communityThemeInstall").isEnabled())
+        self.assertTrue(self.find_item("communityCatalogSelection").property("activeFocus"))
+        self.assertEqual(json.loads(self.window.property("themePackStore")), [])
+        self.assertEqual(self.window.property("custom"), before)
+        self.capture("remote-theme-candidate")
+        QTest.keyClick(self.window, Qt.Key_Return)
+        self.assertEqual(json.loads(self.window.property("themePackStore")), [])
+        # Refresh invalidates a previously valid candidate immediately.
+        self.click("remoteThemeIndexCheck")
+        self.assertFalse(self.find_item("communityThemeInstall").isEnabled())
+        catalog.status, catalog.token = "ready", "2"
+        catalog.changed.emit()
+        QTest.qWait(100)
+        self.click("remoteThemeFetch-community.remote")
+        self.assertEqual(catalog.requests[-1], ("community.remote", "2"))
+        privacy.private = True
+        privacy.changed.emit()
+        QTest.qWait(100)
+        self.assertEqual(catalog.pack_status, "idle")
+        self.assertFalse(self.find_item("communityThemeInstall").isEnabled())
+        # A late synthetic response cannot resurrect the blocked preview.
+        catalog.pack_status, catalog.selected, catalog.code = "ready", "community.remote", json.dumps(sample)
+        catalog.changed.emit()
+        QTest.qWait(60)
+        self.assertFalse(self.find_item("communityThemeInstall").isEnabled())
+        privacy.private = False
+        privacy.changed.emit()
+        QTest.qWait(60)
+        self.click("themeCatalogToggle")
+        self.click("remoteThemeIndexCheck")
+        catalog.status, catalog.token = "ready", "3"
+        catalog.changed.emit()
+        QTest.qWait(60)
+        self.click("remoteThemeFetch-community.remote")
+        catalog.pack_status, catalog.code = "ready", json.dumps(sample)
+        catalog.changed.emit()
+        QTest.qWait(120)
+        self.click("communityThemeInstall")
+        self.assertEqual(json.loads(self.window.property("themePackStore")), [sample])
+        self.assertEqual(self.window.property("custom"), before)
+        self.assertEqual(catalog.pack_status, "idle")
 
     def test_local_theme_catalog_previews_before_install_and_never_applies_automatically(self):
         class Privacy(QObject):

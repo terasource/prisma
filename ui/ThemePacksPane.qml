@@ -16,22 +16,75 @@ PanelCard {
     signal catalogPreviewSelected(Item anchor)
     property string catalogCode: ""
     property bool inspectCatalogCode: false
-    readonly property bool catalogSelected: catalogCode !== ""
-    readonly property string candidateCode: catalogSelected ? catalogCode : code.text.trim()
+    readonly property bool catalogSelected: catalogCode !== "" || remoteSelectionId !== ""
+    readonly property string candidateCode: remoteSelectionId !== "" ? (remoteMatches ? remoteIndex.packCode : "")
+        : catalogCode !== "" ? catalogCode : code.text.trim()
     readonly property var preview: !catalogBlocked && candidateCode.length <= ThemePacks.maxCode ? ThemePacks.parse(candidateCode) : null
     readonly property bool catalogBlocked: panel.safeMode || panel.presentationMode || panel.tools?.clipboardPrivate === true
     property bool catalogOpen: false
     readonly property var remoteIndex: typeof prizmaRemoteThemeCatalog === "undefined" ? null : prizmaRemoteThemeCatalog
     readonly property string remoteState: remoteIndex?.state ?? "disabled"
-    readonly property var remoteEntries: catalogOpen && !catalogBlocked && remoteState === "ready" ? Array.from(remoteIndex?.entries ?? []) : []
-    onCatalogOpenChanged: if (!catalogOpen) remoteIndex?.clear()
+    readonly property string remoteGeneration: remoteIndex?.generation ?? ""
+    readonly property string remotePackState: remoteIndex?.packState ?? "idle"
+    readonly property var remoteEntries: catalogOpen && !catalogBlocked && remoteState === "ready"
+        ? Array.from(remoteIndex?.entries ?? []).map(row => ({id: row.id, name: row.name, generation: remoteGeneration})) : []
+    property int remotePage: 0
+    property string remoteSelectionId: ""
+    property string remoteSelectionName: ""
+    property string remoteSelectionGeneration: ""
+    readonly property var remoteValidated: !catalogBlocked && catalogOpen && remoteState === "ready"
+        && remoteSelectionId !== "" && remoteSelectionGeneration === remoteGeneration
+        && remotePackState === "ready" && remoteIndex?.packId === remoteSelectionId
+        ? ThemePacks.parse(remoteIndex.packCode) : null
+    readonly property bool remoteMatches: !!remoteValidated && remoteValidated.theme.id === remoteSelectionId
+        && remoteValidated.theme.name === remoteSelectionName
+    onRemoteMatchesChanged: if (remoteMatches) revealComparison()
+    onRemoteGenerationChanged: {
+        remotePage = 0
+        if (remoteSelectionId && remoteSelectionGeneration !== remoteGeneration) clearRemoteSelection()
+    }
+    onCatalogOpenChanged: if (!catalogOpen) { clearRemoteSelection(); remoteIndex?.clear() }
     onVisibleChanged: if (!visible && catalogOpen) catalogOpen = false
     Component.onDestruction: if (catalogOpen) remoteIndex?.clear()
+    function clearRemoteSelection() {
+        if (remoteSelectionId !== "") inspectCatalogCode = false
+        remoteSelectionId = ""
+        remoteSelectionName = ""
+        remoteSelectionGeneration = ""
+        remoteIndex?.discardPack?.()
+    }
+    function chooseRemote(row) {
+        if (catalogBlocked || !catalogOpen || remoteState !== "ready" || remotePackState === "checking"
+            || !row.generation || row.generation !== remoteGeneration
+            || !remoteEntries.some(entry => entry.id === row.id && entry.name === row.name)) return
+        clearCatalogSelection()
+        remoteSelectionId = row.id
+        remoteSelectionName = row.name
+        remoteSelectionGeneration = row.generation
+        result.text = ""
+        remoteIndex.fetch(row.id, row.generation)
+    }
+    function currentRemoteCode() {
+        if (catalogBlocked || !catalogOpen || remoteSelectionId === "" || remoteIndex?.state !== "ready"
+            || remoteIndex?.generation !== remoteSelectionGeneration || remoteIndex?.packState !== "ready"
+            || remoteIndex?.packId !== remoteSelectionId) return ""
+        const pack = ThemePacks.parse(remoteIndex.packCode)
+        return pack && pack.theme.id === remoteSelectionId && pack.theme.name === remoteSelectionName ? remoteIndex.packCode : ""
+    }
+    function revealComparison() {
+        Qt.callLater(() => {
+            if (!packs.catalogBlocked && packs.catalogSelected && !!packs.preview) {
+                catalogSummary.forceActiveFocus(Qt.TabFocusReason)
+                packs.catalogPreviewSelected(importStrip)
+            }
+        })
+    }
     readonly property var catalog: catalogOpen && !catalogBlocked ? ThemeCatalog.checked(ThemeCatalog.manifest, ThemePacks.valid) : []
     onCatalogBlockedChanged: if (catalogBlocked) { catalogOpen = false; clearCatalogSelection() }
     function clearCatalogSelection() {
         catalogCode = ""
         inspectCatalogCode = false
+        clearRemoteSelection()
     }
     function chooseExample(pack) {
         if (catalogBlocked || !catalogOpen || !catalog.some(row => row.theme.id === pack.theme.id)) return
@@ -39,19 +92,12 @@ PanelCard {
         const encoded = ThemePacks.encode(chosen)
         if (!encoded) return
         // Enter the existing compare/validate flow. No install or apply here.
+        clearCatalogSelection()
         catalogCode = encoded
         inspectCatalogCode = false
         result.text = ""
         catalogOpen = false
-        Qt.callLater(() => {
-            if (!packs.catalogBlocked && packs.catalogSelected && !!packs.preview) {
-                // The selected tile has been destroyed. Focus an inert,
-                // named summary rather than Add: repeated activation keys
-                // must not turn a preview into an installation.
-                catalogSummary.forceActiveFocus(Qt.TabFocusReason)
-                packs.catalogPreviewSelected(importStrip)
-            }
-        })
+        revealComparison()
     }
     readonly property bool duplicate: !!preview && panel.availableThemes.some(theme => theme.id === preview.theme.id)
     Layout.preferredHeight: contents.implicitHeight + 2 * Look.inset
@@ -160,7 +206,7 @@ PanelCard {
                 Layout.fillWidth: true
                 Text {
                     Layout.fillWidth: true
-                    text: Language.text("Uzak katalog · yalnızca liste")
+                    text: Language.text("Uzak katalog")
                     color: Look.ink; elide: Text.ElideRight
                     font { family: Look.family; pixelSize: Look.bodySize; weight: Font.DemiBold }
                 }
@@ -170,7 +216,10 @@ PanelCard {
                     enabled: visible && packs.remoteState !== "checking"
                     text: packs.remoteState === "checking" ? Language.text("Bakılıyor…") : Language.text("Listeyi kontrol et")
                     Layout.preferredHeight: Look.controlHeight
-                    onClicked: if (packs.catalogOpen && !packs.catalogBlocked && packs.remoteState !== "checking") packs.remoteIndex?.check()
+                    onClicked: if (packs.catalogOpen && !packs.catalogBlocked && packs.remoteState !== "checking") {
+                        packs.clearRemoteSelection()
+                        packs.remoteIndex?.check()
+                    }
                 }
             }
             Text {
@@ -191,21 +240,85 @@ PanelCard {
                 color: Look.quiet
                 font { family: Look.family; pixelSize: Look.captionSize }
             }
-            Text {
-                objectName: "remoteThemeIndexPreview"
+            Repeater {
+                model: packs.remoteEntries.slice(packs.remotePage * 6, packs.remotePage * 6 + 6)
+                RowLayout {
+                    id: remoteRow
+                    required property var modelData
+                    Layout.fillWidth: true
+                    ColumnLayout {
+                        Layout.fillWidth: true; Layout.minimumWidth: 0; spacing: 1
+                        Text {
+                            objectName: "remoteThemeName-" + remoteRow.modelData.id
+                            Layout.fillWidth: true
+                            text: remoteRow.modelData.name
+                            textFormat: Text.PlainText; elide: Text.ElideRight
+                            color: Look.ink
+                            font { family: Look.family; pixelSize: Look.bodySize }
+                        }
+                        Text {
+                            Layout.fillWidth: true
+                            text: remoteRow.modelData.id
+                            textFormat: Text.PlainText; elide: Text.ElideRight
+                            color: Look.quiet
+                            font { family: Look.family; pixelSize: Look.captionSize }
+                        }
+                    }
+                    PanelButton {
+                        objectName: "remoteThemeFetch-" + remoteRow.modelData.id
+                        enabled: !!remoteRow.modelData.generation && packs.remotePackState !== "checking"
+                            && !(packs.remoteMatches && packs.remoteSelectionId === remoteRow.modelData.id)
+                        text: Language.text("İndir ve önizle")
+                        Accessible.name: text + " · " + remoteRow.modelData.name + " · " + remoteRow.modelData.id
+                        Layout.preferredHeight: Look.controlHeight
+                        onClicked: packs.chooseRemote(remoteRow.modelData)
+                    }
+                }
+            }
+            RowLayout {
                 Layout.fillWidth: true
-                visible: packs.remoteState === "ready" && packs.remoteEntries.length > 0
-                text: packs.remoteEntries.slice(0, 6).map(row => row.name + " · " + row.id).join("\n")
-                    + (packs.remoteEntries.length > 6 ? "\n" + Language.text("+%1 diğer tema").arg(packs.remoteEntries.length - 6) : "")
-                textFormat: Text.PlainText; wrapMode: Text.Wrap
-                color: Look.ink
-                font { family: Look.family; pixelSize: Look.captionSize }
+                visible: packs.remoteEntries.length > 6
+                PanelButton {
+                    objectName: "remoteThemePrevious"
+                    text: Language.text("Önceki")
+                    enabled: packs.remotePage > 0
+                    onClicked: --packs.remotePage
+                }
+                Text {
+                    Layout.fillWidth: true; horizontalAlignment: Text.AlignHCenter
+                    text: (packs.remotePage + 1) + " / " + Math.ceil(packs.remoteEntries.length / 6)
+                    color: Look.quiet
+                    font { family: Look.family; pixelSize: Look.captionSize }
+                }
+                PanelButton {
+                    objectName: "remoteThemeNext"
+                    text: Language.text("Sonraki")
+                    enabled: (packs.remotePage + 1) * 6 < packs.remoteEntries.length
+                    onClicked: ++packs.remotePage
+                }
             }
             Text {
                 visible: packs.remoteState !== "disabled"
                 Layout.fillWidth: true
-                text: Language.text("İndirme veya kurulum yok; yerel örnekler kullanılabilir.")
+                text: Language.text("Yalnız seçilen paket indirilir; ekleme ayrıca onaylanır.")
                 textFormat: Text.PlainText; wrapMode: Text.WordWrap
+                color: Look.quiet
+                font { family: Look.family; pixelSize: Look.captionSize }
+            }
+            Text {
+                objectName: "remoteThemePackStatus"
+                visible: packs.remoteSelectionId !== ""
+                Layout.fillWidth: true
+                text: packs.remotePackState === "checking" ? Language.text("Seçilen paket indiriliyor…")
+                    : packs.remoteMatches ? Language.text("Paket özeti doğrulandı · eklemeden önce incele.")
+                    : packs.remotePackState === "ready" ? Language.text("Paket tema doğrulamasından geçemedi.")
+                    : packs.remotePackState === "error" ? (({
+                        hash: Language.text("Paket özeti eşleşmedi."),
+                        metadata: Language.text("Geçersiz veya çok büyük tema paketi."),
+                        redirect: Language.text("Paket yönlendirmesi reddedildi."),
+                        timeout: Language.text("Paket isteği zaman aşımına uğradı.")
+                    })[packs.remoteIndex?.packError] ?? Language.text("Tema paketi alınamadı.")) : ""
+                textFormat: Text.PlainText; wrapMode: Text.Wrap
                 color: Look.quiet
                 font { family: Look.family; pixelSize: Look.captionSize }
             }
@@ -238,7 +351,8 @@ PanelCard {
                 Layout.fillWidth: true
                 Layout.minimumWidth: 0
                 elide: Text.ElideRight; textFormat: Text.PlainText
-                text: Language.text("Yerel örnek") + " · " + (packs.preview?.theme.name ?? "")
+                text: (packs.remoteSelectionId ? (packs.remoteMatches ? Language.text("Özeti doğrulandı") : Language.text("Uzak tema")) : Language.text("Yerel örnek"))
+                    + " · " + (packs.preview?.theme.name ?? packs.remoteSelectionName)
                 color: Look.ink
                 font { family: Look.family; pixelSize: Look.bodySize; weight: Font.DemiBold }
             }
@@ -267,11 +381,15 @@ PanelCard {
                 text: Language.text("Ekle")
                 symbol: "plus"
                 enabled: !packs.catalogBlocked && !!packs.preview && !packs.duplicate && packs.panel.communityPacks.length < ThemePacks.maximum
-                onClicked: if (packs.panel.installThemePack(packs.candidateCode)) {
-                    if (packs.catalogSelected) packs.clearCatalogSelection()
-                    else code.clear()
-                    result.text = Language.text("Tema eklendi; galeriden seçebilirsin")
-                    code.forceActiveFocus(Qt.TabFocusReason)
+                onClicked: {
+                    if (packs.catalogBlocked) return
+                    const candidate = packs.remoteSelectionId ? packs.currentRemoteCode() : packs.candidateCode
+                    if (candidate && packs.panel.installThemePack(candidate)) {
+                        if (packs.catalogSelected) packs.clearCatalogSelection()
+                        else code.clear()
+                        result.text = Language.text("Tema eklendi; galeriden seçebilirsin")
+                        code.forceActiveFocus(Qt.TabFocusReason)
+                    }
                 }
             }
         }
@@ -351,7 +469,10 @@ PanelCard {
                 iconOnly: true; symbol: "copy"
                 text: Language.text("Tema paketini kopyala")
                 enabled: !!packs.panel.clips && !packs.catalogBlocked && !!packs.preview
-                onClicked: packs.panel.clips.copy(packs.catalogCode)
+                onClicked: {
+                    const candidate = packs.remoteSelectionId ? packs.currentRemoteCode() : packs.candidateCode
+                    if (!packs.catalogBlocked && candidate) packs.panel.clips.copy(candidate)
+                }
             }
         }
         ScrollView {
@@ -361,7 +482,7 @@ PanelCard {
             clip: true
             TextArea {
                 objectName: "communityThemeManifest"
-                text: packs.catalogCode
+                text: packs.candidateCode
                 readOnly: true; selectByMouse: true
                 textFormat: TextEdit.PlainText; wrapMode: TextEdit.Wrap
                 color: Look.ink; background: null

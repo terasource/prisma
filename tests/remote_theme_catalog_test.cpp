@@ -1,5 +1,6 @@
 #include "remote_theme_catalog.h"
 #include <QCoreApplication>
+#include <QCryptographicHash>
 #include <QEventLoop>
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
@@ -78,6 +79,65 @@ int main(int argc, char **argv) {
     require(preview.size() == 1 && preview[0].toMap().value("id") == "community.boreal"
         && preview[0].toMap().value("name") == "Boreal" && preview[0].toMap().size() == 2,
         "preview contains only inert ID and name, not fetched manifests or links");
+    require(!catalog.generation().isEmpty(), "ready index must have generation token");
+    const auto oldGeneration = catalog.generation();
+    const QByteArray manifest = R"({"format":"prizma-theme","version":1,"theme":{"id":"community.boreal","name":"Boreal"}})";
+    const QByteArray hash = QCryptographicHash::hash(manifest, QCryptographicHash::Sha256).toHex();
+    QByteArray boundEntry = entry; boundEntry.replace(QByteArray(64, 'a'), hash);
+    fake.body = prefix + boundEntry + "]}"; catalog.check(); settle(catalog);
+    require(catalog.generation() != oldGeneration, "refresh must replace index generation");
+    const auto generation = catalog.generation();
+    const auto count = fake.requests;
+    catalog.fetch("community.boreal", oldGeneration);
+    catalog.fetch("community.unknown", generation);
+    require(fake.requests == count, "stale generation and unknown ID cannot fetch");
+    fake.body = manifest;
+    catalog.fetch("community.boreal", generation);
+    catalog.fetch("community.boreal", generation);
+    QEventLoop packLoop;
+    QObject::connect(&catalog, &RemoteThemeCatalog::changed, &packLoop, [&] { if (catalog.packState() != "checking") packLoop.quit(); });
+    auto settlePack = [&] { QTimer::singleShot(1000, &packLoop, &QEventLoop::quit); if (catalog.packState() == "checking") packLoop.exec(); };
+    settlePack();
+    require(fake.requests == count + 1 && fake.last.url() == QUrl("https://catalog.example.invalid/v1/themes/boreal.prizmatheme"),
+        "one exact configured same-origin GET for selected entry");
+    require(fake.last.rawHeader("Accept-Encoding") == "identity"
+        && fake.last.attribute(QNetworkRequest::RedirectPolicyAttribute).toInt() == QNetworkRequest::ManualRedirectPolicy
+        && fake.last.attribute(QNetworkRequest::AuthenticationReuseAttribute).toInt() == QNetworkRequest::Manual
+        && fake.last.attribute(QNetworkRequest::CookieLoadControlAttribute).toInt() == QNetworkRequest::Manual
+        && fake.last.attribute(QNetworkRequest::CookieSaveControlAttribute).toInt() == QNetworkRequest::Manual,
+        "manifest uses same anonymous bounded transport policy");
+    require(catalog.packState() == "ready" && catalog.packId() == "community.boreal" && catalog.packCode().toUtf8() == manifest,
+        "only verified bytes returned for strict QML ThemePacks parser");
+    fake.body = manifest + " "; catalog.fetch("community.boreal", generation); settlePack();
+    require(catalog.packState() == "error" && catalog.packError() == "hash" && catalog.packCode().isEmpty(),
+        "even whitespace changes break indexed exact-byte digest");
+    fake.body = QByteArray(8193, 'x'); catalog.fetch("community.boreal", generation); settlePack();
+    require(catalog.packError() == "metadata" && catalog.packCode().isEmpty(), "manifest byte cap");
+    fake.body = manifest; fake.status = 302; catalog.fetch("community.boreal", generation); settlePack();
+    require(catalog.packError() == "redirect" && catalog.packCode().isEmpty(), "no manifest redirects");
+    fake.status = 200; fake.delay = 500;
+    catalog.fetch("community.boreal", generation); catalog.discardPack(); settlePack();
+    require(catalog.packState() == "idle" && catalog.packCode().isEmpty() && catalog.state() == "ready", "cancel pack retains index only");
+    catalog.fetch("community.boreal", generation); fake.delay = 0; fake.body = prefix + boundEntry + "]}";
+    catalog.check(); settle(catalog);
+    require(catalog.state() == "ready" && catalog.generation() != generation && catalog.packState() == "idle"
+        && catalog.packCode().isEmpty(), "index refresh invalidates in-flight pack");
+    auto wrong = manifest; wrong.replace("community.boreal", "community.other");
+    auto wrongEntry = entry; wrongEntry.replace(QByteArray(64, 'a'), QCryptographicHash::hash(wrong, QCryptographicHash::Sha256).toHex());
+    fake.body = prefix + wrongEntry + "]}"; catalog.check(); settle(catalog);
+    fake.body = wrong; catalog.fetch("community.boreal", catalog.generation()); settlePack();
+    require(catalog.packError() == "metadata" && catalog.packCode().isEmpty(), "matching hash with wrong identity rejected");
+    auto wrongName = manifest; wrongName.replace("Boreal", "Other");
+    auto nameEntry = entry; nameEntry.replace(QByteArray(64, 'a'), QCryptographicHash::hash(wrongName, QCryptographicHash::Sha256).toHex());
+    fake.body = prefix + nameEntry + "]}"; catalog.check(); settle(catalog);
+    fake.body = wrongName; catalog.fetch("community.boreal", catalog.generation()); settlePack();
+    require(catalog.packError() == "metadata" && catalog.packCode().isEmpty(), "hash-matched wrong name rejected");
+
+    fake.body = prefix + boundEntry + "]}"; catalog.check(); settle(catalog);
+    fake.body = manifest; fake.delay = 500; catalog.fetch("community.boreal", catalog.generation()); catalog.clear();
+    require(catalog.state() == "idle" && catalog.packState() == "idle" && catalog.generation().isEmpty()
+        && catalog.packCode().isEmpty(), "clear invalidates all pending retrieval and index state");
+    fake.delay = 0;
     auto reject = [&](QByteArray body) {
         fake.body = body; catalog.check(); settle(catalog);
         require(catalog.state() == "error" && catalog.errorKind() == "metadata" && catalog.entries().isEmpty(), "invalid index must fail closed");
@@ -108,5 +168,13 @@ int main(int argc, char **argv) {
     require(timeout.errorKind() == "timeout" && timeout.entries().isEmpty(), "deadline enforced");
     fake.delay = 500; catalog.check(); catalog.clear(); settle(catalog);
     require(catalog.state() == "idle" && catalog.entries().isEmpty(), "privacy clear aborts request");
-    qInfo("Remote catalog metadata fixtures passed; no real network used.");
+    fake.delay = 0; fake.body = prefix + boundEntry + "]}";
+    RemoteThemeCatalog packTimeout({source, 30}, &fake); packTimeout.check(); settle(packTimeout);
+    fake.body = manifest; fake.delay = 500; packTimeout.fetch("community.boreal", packTimeout.generation());
+    QEventLoop timeoutLoop;
+    QObject::connect(&packTimeout, &RemoteThemeCatalog::changed, &timeoutLoop, [&] { if (packTimeout.packState() != "checking") timeoutLoop.quit(); });
+    QTimer::singleShot(1000, &timeoutLoop, &QEventLoop::quit); timeoutLoop.exec();
+    require(packTimeout.packError() == "timeout" && packTimeout.packCode().isEmpty() && packTimeout.state() == "ready",
+        "manifest timeout retains index but no candidate");
+    qInfo("Remote catalog metadata and digest-bound retrieval fixtures passed; no real network used.");
 }

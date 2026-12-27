@@ -89,7 +89,7 @@ Topluluk paketinden farklı olan eski kişisel görünüm kayıtları okunurken 
 
 Geçerli import kodu bulunduğunda galeri ile aynı statik `ThemePreview` yapısı iki sütunda görüntülenir: aktif temel tema ve yeni paket. Halka/çubuk, sekme, kart yapısı, cut ve cam karşılaştırılır; kişisel ayarların birebir görselini iddia etmez. Önizleme dosyayı kurmaz veya aktif görünümü değiştirmez. Geçersiz/boş kodda örnekler yüklenmez.
 
-## Optional remote index pilot (metadata only)
+## Optional remote catalog (index and digest-bound review)
 
 An official catalog host and publishing/review process have **not** been chosen.
 The `PRIZMA_THEME_CATALOG_INDEX` build-time CMake variable defaults to empty;
@@ -103,8 +103,10 @@ gallery does not contact it; pressing **Check index** makes a single anonymous
 GET, with cookies, authentication reuse and caching disabled. The 8-second
 absolute deadline, 64 KiB response cap, and 64-entry bound cannot be changed
 by the server. Closing the gallery, leaving the appearance pane or entering
-private/presentation/safe mode clears the ephemeral preview and cancels its
-pending request. Failures clear the preview without affecting local examples.
+private/presentation/safe mode clears the ephemeral index and candidate and
+cancels pending requests. Failures clear the affected preview without affecting
+local examples. Index refresh cancels any in-flight manifest and replaces the
+generation token; old IDs alone cannot authorize a fetch.
 
 Version 1 index example (synthetic metadata, not a deployed service):
 
@@ -127,11 +129,23 @@ index. IDs and names follow the local pack namespace and length constraints.
 Manifest paths must be relative to the configured index directory and use
 simple ASCII segments and the .prizmatheme extension; absolute paths, parent
 traversal, escapes, fragments, queries and cross-origin URLs are rejected.
-The digest is only validated for syntax. The preview exposes six inert names
-and IDs plus a total count; it does not fetch/link the manifests, verify
-their bytes or offer installation. Hash-verified retrieval, content review,
-publication, rollback, and a real endpoint remain deferred. The existing local
-preview/install/remove workflow is unchanged.
+The index shows names and IDs in pages of six. Selecting **Fetch and preview**
+sends one separate anonymous GET for the exact listed ID and current generation
+only; the destination is the private, validated same-origin path, never a URL
+supplied by a theme. This uses the same 8-second deadline and redirect/cookie/
+authentication/cache controls with an 8 KiB response limit. SHA-256 must match
+the indexed digest over the exact received bytes before any decoding or JSON
+parse. The UTF-8 JSON must identify the exact listed ID and name. The shared
+strict ThemePacks validator then validates the declarative data and contrast
+before showing the normal current-vs-candidate comparison. Code, assets,
+external references and unknown fields are not supported. Adding a pack is a
+separate explicit action; applying its appearance remains separate again.
+Discarding a candidate, closing the gallery, privacy, or refreshing the index
+invalidates the review; late results are ignored. Existing local examples,
+manual import and removal remain intact. A digest binding bytes to an index is
+not a signature, endorsement or identity proof. A real reviewed source,
+publication/review policy and remote rollout are still deferred.
 
-The CTest `remote-theme-catalog` exercises the actual client via an injected
-synthetic Qt transport. No real external URL is used in tests.
+The CTest `remote-theme-catalog` exercises the actual index and exact-byte retrieval client via an injected
+synthetic Qt transport; the Qt UI suite exercises strict validator integration,
+explicit add and stale/privacy cancellation. No real external URL is used in tests.

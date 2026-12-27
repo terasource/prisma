@@ -1,5 +1,7 @@
 #include "remote_theme_catalog.h"
 #include "prizma_catalog_config.h"
+#include <QCryptographicHash>
+#include <QStringDecoder>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -13,7 +15,7 @@
 #include <optional>
 
 namespace {
-constexpr qsizetype maxBytes = 64 * 1024;
+constexpr qsizetype maxIndexBytes = 64 * 1024, maxPackBytes = 8 * 1024;
 constexpr int maxEntries = 64, maxDeadline = 8000;
 
 bool endpoint(const QUrl &url) {
@@ -41,7 +43,9 @@ bool manifestValid(const QString &relative, const QUrl &index) {
     const auto url = index.resolved(QUrl(relative, QUrl::StrictMode));
     return endpoint(url) && url.scheme() == index.scheme() && url.host() == index.host() && url.port() == index.port();
 }
-std::optional<QVariantList> parse(const QByteArray &data, const QUrl &index) {
+}
+
+std::optional<QVector<RemoteThemeCatalog::Entry>> RemoteThemeCatalog::parseIndex(const QByteArray &data, const QUrl &index) {
     static const QRegularExpression idGrammar(R"(\Acommunity\.[a-z0-9][a-z0-9-]{0,47}\z)");
     static const QRegularExpression hashGrammar(R"(\A[0-9a-f]{64}\z)");
     const auto doc = QJsonDocument::fromJson(data);
@@ -51,7 +55,7 @@ std::optional<QVariantList> parse(const QByteArray &data, const QUrl &index) {
         || !root.value("entries").isArray()) return std::nullopt;
     const auto entries = root.value("entries").toArray();
     if (entries.size() > maxEntries) return std::nullopt;
-    QVariantList result;
+    QVector<Entry> result;
     QSet<QString> ids, paths;
     for (const auto &value : entries) {
         const auto row = value.toObject();
@@ -61,11 +65,9 @@ std::optional<QVariantList> parse(const QByteArray &data, const QUrl &index) {
         if (!idGrammar.match(id).hasMatch() || !nameValid(name) || !hashGrammar.match(hash).hasMatch()
             || !manifestValid(path, index) || ids.contains(id) || paths.contains(path)) return std::nullopt;
         ids.insert(id); paths.insert(path);
-        // Never expose remote paths/URLs or imply that content hashes have been verified.
-        result.append(QVariantMap{{"id", id}, {"name", name}});
+        result.append(Entry{id, name, hash.toLatin1(), index.resolved(QUrl(path, QUrl::StrictMode))});
     }
     return result;
-}
 }
 
 RemoteThemeCatalog::Config RemoteThemeCatalog::buildConfig(bool enabled) {
@@ -76,11 +78,44 @@ RemoteThemeCatalog::RemoteThemeCatalog(Config config, QNetworkAccessManager *tra
     m_config.deadlineMs = std::clamp(m_config.deadlineMs, 1, maxDeadline);
     if (endpoint(m_config.index)) m_state = "idle";
 }
+QVariantList RemoteThemeCatalog::entries() const {
+    QVariantList result;
+    for (const auto &entry : m_index) result.append(QVariantMap{{"id", entry.id}, {"name", entry.name}});
+    return result;
+}
+void RemoteThemeCatalog::cancelRequest() {
+    auto reply = m_reply;
+    m_reply.clear(); m_data.clear();
+    if (reply) { reply->abort(); reply->deleteLater(); }
+}
+void RemoteThemeCatalog::resetPack() {
+    m_selected.reset(); m_packCode.clear(); m_packError.clear(); m_packState = "idle";
+}
 void RemoteThemeCatalog::check() {
     if (m_state == "disabled" || m_state == "checking") return;
-    m_state = "checking"; m_entries.clear(); m_error.clear(); m_data.clear();
-    m_oversize = false; m_timedOut = false; m_started.start();
-    QNetworkRequest request(m_config.index);
+    cancelRequest(); resetPack();
+    m_state = "checking"; m_index.clear(); m_error.clear();
+    startRequest(m_config.index, RequestKind::Index);
+}
+void RemoteThemeCatalog::fetch(const QString &id, const QString &token) {
+    if (m_state != "ready" || token.isEmpty() || token != generation() || m_packState == "checking") return;
+    const auto found = std::find_if(m_index.cbegin(), m_index.cend(), [&](const Entry &entry) { return entry.id == id; });
+    if (found == m_index.cend()) return;
+    resetPack();
+    m_selected = *found;
+    m_packState = "checking";
+    startRequest(m_selected->manifest, RequestKind::Manifest);
+}
+void RemoteThemeCatalog::discardPack() {
+    if (m_packState == "idle") return;
+    if (m_requestKind == RequestKind::Manifest) cancelRequest();
+    resetPack(); Q_EMIT changed();
+}
+void RemoteThemeCatalog::startRequest(const QUrl &url, RequestKind kind) {
+    m_requestUrl = url; m_requestKind = kind;
+    m_byteLimit = kind == RequestKind::Index ? maxIndexBytes : maxPackBytes;
+    m_data.clear(); m_oversize = false; m_timedOut = false; m_started.start();
+    QNetworkRequest request(url);
     request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::ManualRedirectPolicy);
     request.setAttribute(QNetworkRequest::CookieLoadControlAttribute, QNetworkRequest::Manual);
     request.setAttribute(QNetworkRequest::CookieSaveControlAttribute, QNetworkRequest::Manual);
@@ -88,10 +123,13 @@ void RemoteThemeCatalog::check() {
     request.setAttribute(QNetworkRequest::CacheLoadControlAttribute, QNetworkRequest::AlwaysNetwork);
     request.setAttribute(QNetworkRequest::CacheSaveControlAttribute, false);
     request.setRawHeader("Accept", "application/json");
-    request.setRawHeader("User-Agent", "Prizma-theme-index");
+    // Prefer uncompressed representation so the digest covers the literal
+    // manifest file bytes and the bounded reader need not inflate a payload.
+    request.setRawHeader("Accept-Encoding", "identity");
+    request.setRawHeader("User-Agent", "Prizma-theme-catalog");
     request.setTransferTimeout(m_config.deadlineMs);
     auto *reply = m_transport->get(request);
-    reply->setReadBufferSize(maxBytes + 1);
+    reply->setReadBufferSize(m_byteLimit + 1);
     m_reply = reply;
     connect(reply, &QNetworkReply::readyRead, this, [this, reply] { consume(reply); });
     connect(reply, &QNetworkReply::finished, this, [this, reply] { finish(reply); });
@@ -105,33 +143,58 @@ void RemoteThemeCatalog::check() {
 }
 void RemoteThemeCatalog::clear() {
     if (m_state == "disabled" || m_state == "idle") return;
-    auto reply = m_reply;
-    m_reply.clear(); m_entries.clear(); m_data.clear(); m_error.clear(); m_state = "idle";
-    if (reply) { reply->abort(); reply->deleteLater(); }
+    cancelRequest(); resetPack(); m_index.clear(); m_error.clear(); m_state = "idle";
     Q_EMIT changed();
 }
 void RemoteThemeCatalog::consume(QNetworkReply *reply) {
     if (m_reply != reply || m_oversize) return;
-    m_data += reply->read(maxBytes + 1 - m_data.size());
-    if (m_data.size() > maxBytes) {
+    m_data += reply->read(m_byteLimit + 1 - m_data.size());
+    if (m_data.size() > m_byteLimit) {
         m_oversize = true;
         if (!reply->isFinished()) reply->abort();
     }
 }
 void RemoteThemeCatalog::finish(QNetworkReply *reply) {
     if (m_reply != reply) return;
-    consume(reply); m_reply.clear(); m_state = "error";
+    consume(reply); m_reply.clear();
     const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
     const auto error = reply->error();
-    if (m_oversize) m_error = "metadata";
-    else if (m_timedOut || m_started.elapsed() >= m_config.deadlineMs || error == QNetworkReply::TimeoutError) m_error = "timeout";
-    else if (reply->url() != m_config.index || (status >= 300 && status < 400)) m_error = "redirect";
-    else if (error == QNetworkReply::SslHandshakeFailedError) m_error = "tls";
-    else if (status > 0 && status != 200) m_error = "http";
-    else if (error != QNetworkReply::NoError) m_error = "network";
-    else if (status != 200) m_error = "http";
-    else if (auto entries = parse(m_data, m_config.index)) {
-        m_entries = *entries; m_state = "ready";
-    } else m_error = "metadata";
+    QString failure;
+    if (m_oversize) failure = "metadata";
+    else if (m_timedOut || m_started.elapsed() >= m_config.deadlineMs || error == QNetworkReply::TimeoutError) failure = "timeout";
+    else if (reply->url() != m_requestUrl || (status >= 300 && status < 400)) failure = "redirect";
+    else if (error == QNetworkReply::SslHandshakeFailedError) failure = "tls";
+    else if (status > 0 && status != 200) failure = "http";
+    else if (error != QNetworkReply::NoError) failure = "network";
+    else if (status != 200) failure = "http";
+    if (m_requestKind == RequestKind::Index) {
+        if (failure.isEmpty()) {
+            if (auto entries = parseIndex(m_data, m_config.index)) {
+                m_index = std::move(*entries); ++m_generation;
+            } else failure = "metadata";
+        }
+        m_error = failure; m_state = failure.isEmpty() ? "ready" : "error";
+    } else {
+        // Verify the exact received bytes before any decoding or JSON parse.
+        // The indexed digest is not a signature or publication endorsement.
+        if (failure.isEmpty()) {
+            if (!m_selected || QCryptographicHash::hash(m_data, QCryptographicHash::Sha256).toHex() != m_selected->sha256)
+                failure = "hash";
+            else {
+                QStringDecoder decoder(QStringDecoder::Utf8);
+                const QString decoded = decoder(m_data);
+                const auto doc = QJsonDocument::fromJson(m_data);
+                const auto obj = doc.object();
+                const auto theme = obj.value("theme").toObject();
+                if (decoder.hasError() || !doc.isObject() || theme.value("id").toString() != m_selected->id
+                    || theme.value("name").toString() != m_selected->name)
+                    failure = "metadata";
+                else m_packCode = decoded;
+                // Full data schema/contrast validation occurs in ThemePacks
+                // before the UI exposes any comparison or explicit Add.
+            }
+        }
+        m_packError = failure; m_packState = failure.isEmpty() ? "ready" : "error";
+    }
     m_data.clear(); reply->deleteLater(); Q_EMIT changed();
 }
