@@ -41,6 +41,7 @@ QtObject {
     // The theme that is worn, in full. What the user changed on top of it wins: values, then theme, then the usual.
     readonly property var theme: Themes.find(get("theme"))
     readonly property bool smoothPanels: theme.id === "inci" || theme.id === "gece"
+    readonly property bool dialLevels: theme.levels === "ring"
     readonly property bool pebbles: theme.id === "nane"
     readonly property bool stained: theme.cards === "pane"
     readonly property bool lined: theme.cards === "line"

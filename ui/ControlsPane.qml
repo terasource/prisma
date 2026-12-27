@@ -82,20 +82,21 @@ ColumnLayout {
         dimmer: controls.panel.nativeShell ? controls.actions : null
     }
     GridLayout {
-        columns: Look.smoothPanels ? 1 : 3
+        columns: Look.dialLevels ? 2 : Look.smoothPanels ? 1 : 3
         Layout.fillWidth: true
-        Layout.preferredHeight: Look.smoothPanels ? (controls.panel.nativeShell ? 322 : 260) : 166
+        Layout.preferredHeight: Look.dialLevels ? 278 : Look.smoothPanels ? (controls.panel.nativeShell ? 322 : 260) : 166
         Layout.fillHeight: false
         columnSpacing: Look.gap; rowSpacing: Look.gap
         LevelColumn {
+            id: brightness
             objectName: "brightnessSlider"
             Layout.row: Look.smoothPanels ? 1 : 0
             Layout.column: Look.smoothPanels ? 0 : 0
             commitOnRelease: !controls.panel.nativeShell
             visible: !controls.panel.nativeShell || display.reading >= 0
             Layout.preferredWidth: 64
-            Layout.fillWidth: Look.smoothPanels
-            Layout.preferredHeight: Look.smoothPanels ? 34 : 166
+            Layout.fillWidth: Look.smoothPanels || Look.dialLevels
+            Layout.preferredHeight: Look.dialLevels ? 104 : Look.smoothPanels ? 34 : 166
             Layout.fillHeight: true
             symbol: "sun"
             enabled: display.reading >= 0
@@ -109,10 +110,11 @@ ColumnLayout {
         LevelColumn {
             objectName: "volumeSlider"
             Layout.row: Look.smoothPanels ? 2 : 0
-            Layout.column: Look.smoothPanels ? 0 : 1
+            Layout.column: Look.smoothPanels || Look.dialLevels && !brightness.visible ? 0 : 1
+            Layout.columnSpan: Look.dialLevels && !brightness.visible ? 2 : 1
             Layout.preferredWidth: 64
-            Layout.fillWidth: Look.smoothPanels
-            Layout.preferredHeight: Look.smoothPanels ? 34 : 166
+            Layout.fillWidth: Look.smoothPanels || Look.dialLevels
+            Layout.preferredHeight: Look.dialLevels ? 104 : Look.smoothPanels ? 34 : 166
             Layout.fillHeight: true
             symbol: controls.panel.session.muted ? "muted" : "volume"
             enabled: controls.panel.session.audioReady === true
@@ -121,8 +123,9 @@ ColumnLayout {
             onAdjusted: percent => controls.panel.session.setVolume(percent)
         }
         GridLayout {
-            Layout.row: 0
-            Layout.column: Look.smoothPanels ? 0 : 2
+            Layout.row: Look.dialLevels ? 1 : 0
+            Layout.column: Look.smoothPanels || Look.dialLevels ? 0 : 2
+            Layout.columnSpan: Look.dialLevels ? 2 : 1
             Layout.preferredHeight: Look.smoothPanels ? (controls.panel.nativeShell ? 236 : 174) : 166
             Layout.fillWidth: true
             Layout.fillHeight: true

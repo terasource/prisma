@@ -62,6 +62,7 @@ Tema ile tasarım ayrı şeyler değildir. Hepsi `ui/Themes.js` içindedir, Ayar
 | **Kutup** | lacivert | buz mavisi cam | nokta | 18 / 11 | lacivert | hızlı |
 | **Köz** | grafit | sıcak gri | dolgu | 16 / 9 | grafit | normal |
 | **Nane** | petrol | koyu yeşil | yazı | 11 / 7 | petrol | hızlı |
+| **Hale** | antrasit | grafit, kehribar halkalar | yazı | 20 / 12 | grafit | hızlı |
 
 ### Bir tema neyi belirler
 
@@ -77,6 +78,7 @@ Hepsini belirlemek zorundadır, eksik bırakamaz:
 8. Başlat kartının renkleri, animasyon hızı, büyük rakamların kalınlığı
 9. Ada sekmelerinin ikon stili (ayarlardan kapatılabilir)
 10. Alt+Tab penceresinin renkleri ve köşeleri (`Look.switcher`)
+11. Seviye göstergesi (`levels`: `bar` veya `ring`); halka aynı klavye ve fare denetimini kullanır.
 
 ### Bir tema neye dokunamaz
 

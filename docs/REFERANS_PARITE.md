@@ -1,0 +1,65 @@
+# Prizma: referans paritesi ve platform sözleşmesi
+
+27 Aralık 2026 · Başlangıç revizyonu `c37a943`.
+
+## Tasarım kaynakları ve kararlar
+
+- [Apple HIG](https://developer.apple.com/design/human-interface-guidelines/) — işletim sistemine doğal uyum, güvenli alan, klavye ve erişilebilirlik; masaüstünde dokunma hedefi ile fare hedefini ayır. Yazıda mevcut `Look.family` ve `Look.type()` kullanılır; küçük metinlerde aşırı ince ağırlık yok.
+- [Fluent 2 Layout](https://fluent2.microsoft.design/layout) — 4 mantıksal piksel temel; birlikte çalışan öğelerde 4/8, bölüm içlerinde 12/16, bölüm aralarında 16/24. İkon optik hizası dışında yeni 5/7/9 gibi keyfi boşluklar ekleme.
+- [Ant Design Grid](https://ant.design/components/grid/) — sütun oranları: geniş panolarda 24 parçaya bölünebilen 12/12, 8/8/8, 6/18; küçük adada iki eşit sütun veya tek sütun. Sayfaları mekanik olarak 24 sabit sütuna bölme.
+- [Material 3](https://m3.material.io/) — pencere genişliği ve gerçek içerik ihtiyacına göre liste/kart/iki sütun; dar alanda taşma değil kaydırma. Birincil eylem sabit kalır.
+- [Atlassian spacing](https://atlassian.design/foundations/spacing/) — 8/16/24 boşluk ritmi; Fluent'in 4 tabanının katı olarak aynı ölçeği kullanır.
+- [IBM Carbon spacing](https://www.carbondesignsystem.com/building-blocks/foundations/spacing/overview) — semantik boşluk tokenları, tekrar eden kartların eşit hizası. `Look.unit`, `gap`, `inset`, `controlHeight`, `bodySize`, `captionSize`, `headingSize` mevcut ortak kaynaktır. Yeni bileşenlerde bu tokenlar kullanılır.
+- [X referansı](https://x.com/maxinspo/status/2136754550472056863): 18 saniyelik örnek, cam navigasyon/güvenli alan (0 s), uyarlanabilir medya kartı (3 s), 4 piksel ikon ızgarası (6 s), dalga (9 s), medya listesinde boşluk seçimi (11–13 s). Her temada tutarlı hiyerarşi; farklı tasarım sistemlerinin bileşenlerini gelişigüzel karıştırma.
+- Refract, kullanıcının `ssstwitter.com_1798354044937.mp4` dosyası, 105.5 saniye, 2560×1440. 5 saniye aralıklı kareler ve ses çözümlemesi: konuşma tespit edilmedi. Yeniden sıralanan bar, görünüm ve renk (0–20 s), oturum dönüşü (25–35 s), posta ve kodlar (40–45 s), telefon bildirimleri ve çağrılar (~50–55 s), müzik temaları (60–65 s), notlar (~70 s), hesap makinesi (75 s), bildirim ve takvim (80 s), pencere döşeme (~90 s).
+- [Smooth](https://github.com/fursonek/smooth), 0.6 README, GPL-3.0. Özellik davranışları referans alınır; kaynak kodu, markası ve varlıkları kopyalanmaz. Prizma'nın C++/Qt mimarisi korunur.
+
+## Ortak uygulama kuralları
+
+- Semantik renkler ve geometri `Look.qml`, tam temalar `Themes.js`, davranış mevcut C++ servisleri. Başka bir platformun API'sini arayüzden çağırma. Tema asla kalıcı pencere yerleşimini, kısayolları, kullanıcı verisini değiştirmez.
+- Varsayılan açık gereksiz ağ istekleri yok. Posta, telefon, bildirim kodları, AI kaynakları ayrı ve isteğe bağlı; sunum/özel modda hassas içerik gizli. Bir entegrasyon yoksa sahte veri gösterilmez.
+- Windows ve KDE bar + ada; macOS ortak ada ve izinli yerel entegrasyonlar. macOS sistem Dock, Mission Control ve global kısayollar varsayılan olarak korunur. Daha geniş Linux compositor desteği ayrı arka uç gerektirir.
+- Her özellik: önce ortak arayüz ve veri sözleşmesi, sonra platform uygulaması, sonra izolasyon ve gerçek donanım testleri. Uygun değilse sistem ayarına yönlendirme veya kullanılamıyor açıklaması. Kurulu kabuk ve oturum otomasyonu test sırasında değiştirilmez.
+
+## Parite tablosu
+
+K = kaynakta mevcut; P = kısmi/eksik; A = açık. K gerçek platform testinin tamamlandığı anlamına gelmez. Native portlarda özellik eşitliği ayrı doğrulanmalıdır.
+
+| Özellik | Durum ve kalan iş |
+|---|---|
+| Serbest dock adası sırası, ikon sürükleme, merkezleme | P: ikonlar ve iki/üç ada var; tüm durum adalarının bağımsız sırası, ekran başına düzen, dar alanda taşma |
+| Üst/alt bar, tüm veya ana ekran, görünür pencereler filtresi | P: mevcut dock politikalarını platform bazında doğrula |
+| Kenara gelince açılma, akıllı gizlenme, tam ekran | K/P: temel var; işaretçi merkezinden çift yönlü açılış ve native regresyon |
+| Hover magnify, tıklama yaylanması, açılış hop, sakin ve üç hız | P: mevcut hareket ve azaltma ayarı var; açılan pencere gelince animasyon durması, sistem azaltılmış hareket, sade etkiler |
+| Cam, açık/koyu, duvar kâğıdı vurgu, tema kodu | P: mevcut tema listesi, kod ve otomatik tonlar; ekran bazlı vurgu, kontrast ve kullanıcı seçimine saygı |
+| Refract Glow / dairesel ses ve parlaklık | K: Hale (ortak QML), yatay sürgü, yüzde ve kullanılamıyor; fiziksel Windows/macOS doğrulaması bekleniyor |
+| Medya kapak temaları, gerçek dalga, seek ve hover player | P: kaynakta var; eşleşen medya oturumu, farklı sağlayıcılarda doğrulama |
+| Dinamik ada: müzik, zamanlayıcı, etkinlik, bildirim, ses, mikrofon/kamera, kod | P: mevcut olay türleri var; kamera kullanım algılama ve öncelik/izinler tüm platformlarda doğrulanacak |
+| Home: medya, odak, stash, görev, bildirim, takvim ve doğal tarih | K/P: mevcut dashboard ve doğal giriş; ICS kaynakları, süreli dosya transferleri ve native parite |
+| Pano araması, tür filtreleri, pin, Win+V ve kısayollar | P: geçmiş/özel mod var; tüm türler, klavye ve OS devirleri, güvenli gizli pano davranışı |
+| Ekran görüntüsü animasyonu, drag-out, küçük önizleme, editör | P: mevcut ekran görüntüsü/editör ve sürükleme; native editör ve screenshot yakalama gizlilik izinleri |
+| Start/arama: uygulama, Steam, ayar, dosya, hesap, timer, yt/gh/web | P: birçok mevcut; sistem ayarı indeksleme, kısayolu OS'ye döndürme, sağ menü izinleri ve kaldırma doğrulaması |
+| Alt+Tab: canlı önizleme, yazıyla filtre, sayı ile seçim, Delete | P: mevcut KDE/Windows bileşenleri; native canlı görüntüler, izinler, Esc iptali; macOS sistem geçişi kalır |
+| Pencere önizlemesini drag-to-place, başka monitör, Esc | P: kaynakta temel var; kayıtlı yerleşim önizleme, geri alma, gerçek çoklu monitör |
+| Oturum dönüşü ve otomatik döşeme | P: profil kayıt/geri alma ve snap zones; isteğe bağlı açılış önerisi, pencere eşleşmesi, uygulama yeniden açma, kullanıcı verilerini kaydetmeme |
+| AI limit halkaları, tüm hesaplar, reset, hız öngörüsü, T3/Claude/Codex/özel JSON/HTTPS | P: T3 sağlayıcı başına son veri; gerçek ayrı hesaplar, kaynak bağlama, dosya/HTTPS güvenliği, geri sayım ve tempo |
+| Ajan bitiş/soru/izin ve ilgili oturuma dön | P: yerel olaylar ve rotalar; T3 çoklu oturumların kesin kimlikle eşlenmesi, gerçek sağlayıcı testleri |
+| Quick settings: Wi-Fi, Bluetooth, ses aygıtı, per-app mixer, parlaklık, güç, renk seçimi, night light, tray | P: mevcut backend ve kartlar; aygıt/platform yeteneği, hatada geri okuma, native tray eylemleri |
+| GitHub etkinliği, ekran süresi, disk/CPU/RAM/ağ ve duvar kâğıdı adaları | P: veri panelleri var; bağımsız ekle/sırala/kapat, arka plan sorgusunu durdur |
+| Bildirim alanı pin/taşma, göster masaüstü | P: tray mevcut; pin/grup taşma ve göster/geri getir platform davranışı |
+| Birleşik posta, telefon mesajı yanıtı/çağrı | P: yerel telefon ve bildirim yüzeyi; sağlayıcı bağlantısı, şifre yerine güvenli yetkilendirme, cihaz izni, canlı test |
+| Not defterleri, checklist, hatırlatma, hesap makinesi | P: not/hatırlatma/hesap mevcut; defter kategorileri, ortak arama, erişilebilir klavye |
+| Erişilebilirlik ve yerelleştirme | P: Türkçe/İngilizce, ölçek ve azaltılmış hareket; klavye testi tüm yüzeylerde, ekran okuyucu, diğer diller |
+| --try, her kısayolu geri verme, crash guard, --restore, uninstall | P: önizleme ve kurtarma var; Windows kabuk/tuş restorasyonu gerçek crash ve kaldırma testi, ayrı platform izinleri |
+| Güncelleme bildirimi, açık onay, geri dönüş | P: sistem güncellemeleri mevcut; Prizma sürüm imzası, otomatik kurmama, hatada son sürüme dönüş |
+| Yayın performansı ve açık kaynak | A: platform CI, boşta CPU/RAM ve açılış ölçümü, güvenli yayın/kurulum, lisans ve varlık envanteri; kullanımdan önce gönüllü beta |
+
+## Sıralı uygulama
+
+1. [x] Hale halka göstergesi, mevcut `LevelInput` erişilebilir slider ve aygıt yazma politikası korunur. Temayı ayarlardan seç, kaynak görünüm testi, fare ayarı, devre dışı aygıt ve cam temaya geri geçiş; eski dock şekli değişmemeli.
+2. [ ] Ortak tasarım tokenları ve tema galerisi: yeni bileşenlerin 4'lük ızgarası, medya kartları/ince işaretçi ışığı, dar/normal ekran ve açık/koyu kontrast.
+3. [ ] Bağımsız dock adası verisi, sürükleyerek sıralama, kaydetme, klavye, taşma; modüllerin arka plan sorguları görünürlük politikasına bağlanır.
+4. [ ] AI çoklu hesap ve özel feed (yerel önce, sonra opt-in HTTPS), gizlilik ve toplam/hesap ayrımı.
+5. [ ] Oturum dönüşü, güvenli döşeme, geçici stash, hızlı arama, bildirim alanı ve sistem kontrolleri tamamlanır.
+6. [ ] Native servis eşitliği (Windows, macOS, KDE) ve gerçek izin/hardware doğrulaması; kısayol/kurulum/kurtarma.
+7. [ ] Lisans seçimi, bağımlılık envanteri, CI, imzalı sürüm ve beta ölçümleri. Smooth'dan kaynak alınacaksa GPL yükümlülükleri ayrıca değerlendirilmeli; bu aşamada alınmadı.

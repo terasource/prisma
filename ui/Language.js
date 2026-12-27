@@ -1,6 +1,8 @@
 .pragma library
 
 const english = {
+    "Hale": "Halo",
+    "Antrasit yüzeyler, kehribar halkalar ve ölçülü ışık": "Graphite surfaces, amber rings and a restrained glow",
     "Uygulama, dosya veya web’de ara": "Search apps, files and the web",
     "Kulaklık mikrofonu kapalı": "Headset microphone muted",
     "Sunum": "Presentation",

@@ -143,6 +143,7 @@ class SessionBoundary(QObject):
     def __init__(self):
         super().__init__()
         self.mute_requests = 0
+        self.volume_requests = []
         self.media_requests = []
         self.readings = {"cpu": 24, "memory": 51, "battery": 76, "charging": True}
         self.playing = {"available": True, "playing": True, "pausable": True,
@@ -162,6 +163,10 @@ class SessionBoundary(QObject):
         self.metricsChanged.emit()
 
     metrics = Property("QVariantMap", lambda self: self.readings, notify=metricsChanged)
+
+    @Slot(int)
+    def setVolume(self, percent):
+        self.volume_requests.append(percent)
 
     @Slot()
     def toggleMute(self):
@@ -1477,6 +1482,34 @@ class PanelTest(unittest.TestCase):
         self.click("activityButton")
         self.assertEqual(clips.calls, [("copy", "123456")])
 
+    def test_hale_theme_uses_ring_levels_without_changing_controls(self):
+        self.window.setProperty("mode", "appearance")
+        QTest.qWait(400)
+        self.click("theme-hale")
+        self.window.setProperty("mode", "controls")
+        QTest.qWait(500)
+        volume = self.find_item("volumeSlider")
+        self.assertTrue(volume.property("dialStyle"))
+        dial = volume.findChild(QObject, "levelRing")
+        self.assertTrue(dial.isVisible())
+        self.assertAlmostEqual(dial.property("share"), 0.63)
+        self.assertEqual(volume.property("value"), 63)
+        brightness_slider = self.find_item("brightnessSlider")
+        brightness = brightness_slider.findChild(QObject, "levelRing")
+        self.assertFalse(brightness.property("available"))
+        self.assertEqual(brightness.findChild(QObject, "levelRingReading").property("text"), "—")
+        self.capture("hale-controls")
+        click = volume.mapToScene(QPointF(volume.width() * .75, volume.height() - 12)).toPoint()
+        QTest.mouseClick(self.window, Qt.LeftButton, Qt.NoModifier, click)
+        QTest.qWait(150)
+        self.assertTrue(self.session.volume_requests)
+        self.assertAlmostEqual(self.session.volume_requests[-1], 78, delta=3)
+
+        self.window.setProperty("custom", '{"theme":"gece"}')
+        QTest.qWait(300)
+        self.assertFalse(volume.property("dialStyle"))
+        self.assertGreater(volume.width(), 4 * volume.height())
+
     def test_glass_pages_use_horizontal_levels_and_inline_apps(self):
         previous = self.window.property("custom")
         self.window.setProperty("custom", '{"theme":"gece"}')
@@ -2467,14 +2500,14 @@ class PanelTest(unittest.TestCase):
             QTest.qWait(150)
             before = shape()
             looks = set()
-            for theme in ("buzlu", "vitray", "tayf", "kesme", "neon", "aksam", "sade", "morufuk", "kutup", "koz", "nane", "inci", "gece", "klasik"):
+            for theme in ("buzlu", "vitray", "tayf", "kesme", "neon", "aksam", "sade", "morufuk", "kutup", "koz", "nane", "inci", "gece", "hale", "klasik"):
                 self.click("theme-" + theme)
                 QTest.qWait(60)
                 self.assertEqual(shape(), before, theme)
                 looks.add(self.window.property("switcherLook"))
-            self.assertEqual(len(looks), 14, "Alt+Tab wears each theme differently")
+            self.assertEqual(len(looks), 15, "Alt+Tab wears each theme differently")
         if folder := os.environ.get("PRIZMA_LOOKS"):
-            for theme in ("buzlu", "vitray", "tayf", "kesme", "neon", "aksam", "sade", "morufuk", "kutup", "koz", "nane", "inci", "gece", "klasik"):
+            for theme in ("buzlu", "vitray", "tayf", "kesme", "neon", "aksam", "sade", "morufuk", "kutup", "koz", "nane", "inci", "gece", "hale", "klasik"):
                 self.click("theme-" + theme)
                 Path(folder, theme + ".json").write_text(self.window.property("switcherLook"))
         dock.close()

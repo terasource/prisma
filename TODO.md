@@ -23,13 +23,16 @@ Prizma’yı ortak bir tema ve ayarlar altında çalışan bir masaüstü araçl
 
 | İş | Windows ve Linux | macOS |
 | --- | --- | --- |
-| Mor Ufuk, Kutup, Köz, Nane, İnci ve Gece | Eklendi | Ada ayarlarına eklendi |
+| Mor Ufuk, Kutup, Köz, Nane, İnci, Gece ve Hale | Eklendi | Ada ayarlarına eklendi |
 | Uygulama ve durum adalarını ayırma | İsteğe bağlı eklendi | Alt bar yok |
 | Tema arama, GitHub ve YouTube komutları | Başlat aramasına eklendi | Başlat yok |
 | Numarayla pencere seçme ve kapatma | Pencereler görünümüne eklendi | Sistem geçişi korunuyor |
 
+Ayrıntılı üç kaynak karşılaştırması, platform kısıtları ve sıralı uygulama: [REFERANS_PARITE.md](docs/REFERANS_PARITE.md).
+
 ### Eklenen işlevler
 
+- [x] Hale: dairesel ses/parlaklık göstergesi, gerçek yatay slider, eksik aygıt için — ve ortak QML tema sözleşmesi.
 - [x] Açık İnci ve koyu Gece paletleri, görünüm kodu paylaşımı ve geri alma.
 - [x] Ortak ana sayfada medya, odak, pano, görev, bildirim, posta bildirimleri ve haftalık takvim.
 - [x] Takvime Türkçe ve İngilizce tek cümleyle etkinlik ekleme ve kayıt öncesi tarih önizlemesi.

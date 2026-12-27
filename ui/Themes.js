@@ -10,7 +10,7 @@ const owned = ["accent", "ground", "pace"]
 const list = [
     {
         id: "klasik", name: "Klasik", about: "Saf siyah ada, gri kartlar, sıcak başlat kartı",
-        cards: "solid", tabs: "dot", start: "warm", figures: "bold", switcherLight: true, preset: 3,
+        levels: "bar", cards: "solid", tabs: "dot", start: "warm", figures: "bold", switcherLight: true, preset: 3,
         ground: "#000000", bright: "", card: "#1c1c1e", raised: "#2b2b2e", chip: "#333336", pressed: "#3a3a3d",
         quiet: "#8e8e93", soft: "#a5a5aa", faint: "#77777c", edge: "",
         outer: 0, inner: 0,
@@ -19,7 +19,7 @@ const list = [
         glass: { cornerRoundness: 100, glassTransparency: 7, shadowStrength: 45, glowStrength: 0, rimThickness: 0, rimTransparency: 100, rimColor: 0, blurBehind: 1, widgetSpacing: 8 }
     }, {
         id: "buzlu", name: "Buzlu cam", about: "Arkası bulanık görünen cam: ada, kartlar, alt bar ve başlat kartı",
-        cards: "glass", tabs: "fill", start: "own", figures: "bold", switcherLight: false, preset: -1,
+        levels: "bar", cards: "glass", tabs: "fill", start: "own", figures: "bold", switcherLight: false, preset: -1,
         ground: "#121624", bright: "#ffffff", card: "#17ffffff", raised: "#2effffff", chip: "#3affffff", pressed: "#48ffffff",
         quiet: "#ccd2e0", soft: "#dce1ec", faint: "#b4bccd", edge: "#33ffffff",
         outer: 22, inner: 14,
@@ -28,7 +28,7 @@ const list = [
         glass: { cornerRoundness: 50, glassTransparency: 30, shadowStrength: 50, glowStrength: 0, rimThickness: 55, rimTransparency: 45, rimColor: 0, blurBehind: 1, widgetSpacing: 10 }
     }, {
         id: "vitray", name: "Vitray", about: "Her sayfa ve kart kendi renginde bir cam parçası",
-        cards: "pane", tabs: "fill", start: "own", figures: "bold", switcherLight: false, preset: 1,
+        levels: "bar", cards: "pane", tabs: "fill", start: "own", figures: "bold", switcherLight: false, preset: 1,
         ground: "#17101f", bright: "#f2c14e", card: "", raised: "", chip: "", pressed: "",
         quiet: "#d3cbdb", soft: "#e0dae6", faint: "#bdb3c9", edge: "",
         outer: 12, inner: 6,
@@ -37,7 +37,7 @@ const list = [
         glass: { cornerRoundness: 50, glassTransparency: 7, shadowStrength: 60, glowStrength: 45, rimThickness: 0, rimTransparency: 100, rimColor: 0, blurBehind: 0, widgetSpacing: 6 }
     }, {
         id: "tayf", name: "Tayf", about: "Kutu yok: ince çizgiler, ince rakamlar, yazılı sekmeler",
-        cards: "line", tabs: "words", start: "own", figures: "light", switcherLight: false, preset: 3,
+        levels: "bar", cards: "line", tabs: "words", start: "own", figures: "light", switcherLight: false, preset: 3,
         ground: "#050505", bright: "#f5f5f5", card: "#1a1a1a", raised: "#272727", chip: "#303030", pressed: "#383838",
         quiet: "#8f8f8f", soft: "#a8a8a8", faint: "#787878", edge: "",
         outer: 6, inner: 3,
@@ -46,7 +46,7 @@ const list = [
         glass: { cornerRoundness: 50, glassTransparency: 0, shadowStrength: 30, glowStrength: 0, rimThickness: 0, rimTransparency: 100, rimColor: 0, blurBehind: 0, widgetSpacing: 8 }
     }, {
         id: "kesme", name: "Kesme", about: "Düz kenarlar, kesik köşe, kesikte renk tayfı",
-        cards: "cut", tabs: "fill", start: "own", figures: "bold", switcherLight: false, preset: 0,
+        levels: "bar", cards: "cut", tabs: "fill", start: "own", figures: "bold", switcherLight: false, preset: 0,
         ground: "#0c0f16", bright: "#dfe7f5", card: "#1c212c", raised: "#282e3b", chip: "#323947", pressed: "#3b4353",
         quiet: "#8b95a7", soft: "#a6afbf", faint: "#76808f", edge: "",
         outer: 0, inner: 0,
@@ -55,7 +55,7 @@ const list = [
         glass: { cornerRoundness: 50, glassTransparency: 0, shadowStrength: 40, glowStrength: 0, rimThickness: 0, rimTransparency: 100, rimColor: 0, blurBehind: 0, widgetSpacing: 6 }
     }, {
         id: "neon", name: "Neon", about: "Koyu mor zemin, kenarları yanan kartlar, güçlü ışıma",
-        cards: "neon", tabs: "fill", start: "own", figures: "bold", switcherLight: false, preset: 2,
+        levels: "bar", cards: "neon", tabs: "fill", start: "own", figures: "bold", switcherLight: false, preset: 2,
         ground: "#08060f", bright: "#3df5ff", card: "#130f20", raised: "#201833", chip: "#2c2146", pressed: "#38295a",
         quiet: "#a99fc7", soft: "#c3bade", faint: "#8f85ad", edge: "",
         outer: 16, inner: 10,
@@ -64,7 +64,7 @@ const list = [
         glass: { cornerRoundness: 50, glassTransparency: 0, shadowStrength: 70, glowStrength: 100, rimThickness: 70, rimTransparency: 20, rimColor: 0, blurBehind: 0, widgetSpacing: 8 }
     }, {
         id: "aksam", name: "Akşam", about: "Kahve ve kehribar, yumuşak köşeler, ağır hareket",
-        cards: "solid", tabs: "fill", start: "warm", figures: "bold", switcherLight: true, preset: 1,
+        levels: "bar", cards: "solid", tabs: "fill", start: "warm", figures: "bold", switcherLight: true, preset: 1,
         ground: "#1c120b", bright: "#e8ae74", card: "#382c22", raised: "#4a3b2e", chip: "#58473a", pressed: "#645240",
         quiet: "#c4b09c", soft: "#d8c6b3", faint: "#ae9a85", edge: "",
         outer: 24, inner: 16,
@@ -73,7 +73,7 @@ const list = [
         glass: { cornerRoundness: 50, glassTransparency: 7, shadowStrength: 70, glowStrength: 60, rimThickness: 0, rimTransparency: 100, rimColor: 0, blurBehind: 0, widgetSpacing: 10 }
     }, {
         id: "sade", name: "Sade", about: "Işık ve gölge yok, düz gri, hızlı açılış",
-        cards: "solid", tabs: "dot", start: "own", figures: "bold", switcherLight: false, preset: 3,
+        levels: "bar", cards: "solid", tabs: "dot", start: "own", figures: "bold", switcherLight: false, preset: 3,
         ground: "#161618", bright: "#e4e4e6", card: "#222225", raised: "#2e2e32", chip: "#38383c", pressed: "#424247",
         quiet: "#98989d", soft: "#adadb2", faint: "#828288", edge: "",
         outer: 8, inner: 5,
@@ -82,7 +82,7 @@ const list = [
         glass: { cornerRoundness: 50, glassTransparency: 0, shadowStrength: 0, glowStrength: 0, rimThickness: 0, rimTransparency: 100, rimColor: 0, blurBehind: 0, widgetSpacing: 6 }
     }, {
         id: "morufuk", name: "Mor Ufuk", about: "Mor cam, lavanta ışığı ve yuvarlak kartlar",
-        cards: "glass", tabs: "fill", start: "own", figures: "bold", switcherLight: false, preset: -1,
+        levels: "bar", cards: "glass", tabs: "fill", start: "own", figures: "bold", switcherLight: false, preset: -1,
         ground: "#190f29", bright: "#e2bbff", card: "#21d8acff", raised: "#36d8acff", chip: "#45d8acff", pressed: "#58d8acff",
         quiet: "#c7cbd8", soft: "#e1e5ef", faint: "#aeb7c8", edge: "#36e2bbff",
         outer: 24, inner: 16,
@@ -91,7 +91,7 @@ const list = [
         glass: { cornerRoundness: 72, glassTransparency: 19, shadowStrength: 45, glowStrength: 40, rimThickness: 25, rimTransparency: 65, rimColor: 0, blurBehind: 1, widgetSpacing: 8 }
     }, {
         id: "kutup", name: "Kutup", about: "Gece mavisi cam ve buz mavisi vurgular",
-        cards: "glass", tabs: "dot", start: "own", figures: "bold", switcherLight: false, preset: -1,
+        levels: "bar", cards: "glass", tabs: "dot", start: "own", figures: "bold", switcherLight: false, preset: -1,
         ground: "#081c30", bright: "#9ae5ff", card: "#19bdefff", raised: "#33bdefff", chip: "#41bdefff", pressed: "#58bdefff",
         quiet: "#c7cbd8", soft: "#e1e5ef", faint: "#aeb7c8", edge: "#369ae5ff",
         outer: 18, inner: 11,
@@ -100,7 +100,7 @@ const list = [
         glass: { cornerRoundness: 54, glassTransparency: 21, shadowStrength: 45, glowStrength: 10, rimThickness: 25, rimTransparency: 65, rimColor: 0, blurBehind: 1, widgetSpacing: 8 }
     }, {
         id: "koz", name: "Köz", about: "Koyu grafit yüzeyler ve mercan rengi kontroller",
-        cards: "solid", tabs: "fill", start: "own", figures: "bold", switcherLight: false, preset: -1,
+        levels: "bar", cards: "solid", tabs: "fill", start: "own", figures: "bold", switcherLight: false, preset: -1,
         ground: "#181519", bright: "#ffa17d", card: "#282328", raised: "#382f34", chip: "#47383b", pressed: "#564245",
         quiet: "#c7cbd8", soft: "#e1e5ef", faint: "#aeb7c8", edge: "#36ffa17d",
         outer: 16, inner: 9,
@@ -109,7 +109,7 @@ const list = [
         glass: { cornerRoundness: 48, glassTransparency: 3, shadowStrength: 45, glowStrength: 20, rimThickness: 25, rimTransparency: 65, rimColor: 0, blurBehind: 0, widgetSpacing: 8 }
     }, {
         id: "nane", name: "Nane", about: "Pebbles · nane yeşili anahtarlar ve yuvarlak denetimler",
-        cards: "solid", tabs: "words", start: "own", figures: "light", switcherLight: false, preset: -1,
+        levels: "bar", cards: "solid", tabs: "words", start: "own", figures: "light", switcherLight: false, preset: -1,
         ground: "#0b0b0e", bright: "#52fab0", card: "#232327", raised: "#313136", chip: "#393940", pressed: "#325c5b",
         quiet: "#c7cbd8", soft: "#e1e5ef", faint: "#aeb7c8", edge: "#3691f6ce",
         outer: 26, inner: 21,
@@ -118,7 +118,7 @@ const list = [
         glass: { cornerRoundness: 33, glassTransparency: 0, shadowStrength: 45, glowStrength: 0, rimThickness: 25, rimTransparency: 65, rimColor: 0, blurBehind: 0, widgetSpacing: 8 }
     }, {
         id: "inci", name: "İnci", about: "Açık leylak cam ve mor vurgular",
-        cards: "glass", tabs: "fill", start: "own", figures: "bold", switcherLight: true, preset: -1,
+        levels: "bar", cards: "glass", tabs: "fill", start: "own", figures: "bold", switcherLight: true, preset: -1,
         ground: "#f2f1fb", bright: "#6346db", card: "#bcffffff", raised: "#dedcf3", chip: "#d6d4ee", pressed: "#c8c4e6",
         quiet: "#53526a", soft: "#46445d", faint: "#67657a", edge: "#607f77a8",
         outer: 19, inner: 10, icons: { tab: "line" },
@@ -126,12 +126,21 @@ const list = [
         glass: { cornerRoundness: 50, glassTransparency: 12, shadowStrength: 50, glowStrength: 0, rimThickness: 35, rimTransparency: 60, rimColor: 0, blurBehind: 1, widgetSpacing: 7 }
     }, {
         id: "gece", name: "Gece", about: "Gece moru cam ve menekşe vurgular",
-        cards: "glass", tabs: "fill", start: "own", figures: "bold", switcherLight: false, preset: -1,
+        levels: "bar", cards: "glass", tabs: "fill", start: "own", figures: "bold", switcherLight: false, preset: -1,
         ground: "#100f22", bright: "#9181ff", card: "#18c6c5ff", raised: "#39c6c1ff", chip: "#46c7c2ff", pressed: "#59c6c1ff",
         quiet: "#c9c6ee", soft: "#e7e3ff", faint: "#beb8db", edge: "#45dedaff",
         outer: 21, inner: 10, icons: { tab: "line" },
         settings: { pace: 115, dockOpacity: 83 },
         glass: { cornerRoundness: 50, glassTransparency: 22, shadowStrength: 60, glowStrength: 15, rimThickness: 30, rimTransparency: 65, rimColor: 0, blurBehind: 1, widgetSpacing: 7 }
+    }, {
+        id: "hale", name: "Hale", about: "Antrasit yüzeyler, kehribar halkalar ve ölçülü ışık",
+        levels: "ring", cards: "solid", tabs: "words", start: "own", figures: "bold", switcherLight: false, preset: -1,
+        ground: "#101215", bright: "#ffcf70", card: "#22262b", raised: "#30353d", chip: "#3d444e", pressed: "#4e5662",
+        quiet: "#bbc3cd", soft: "#dce1e7", faint: "#9aa4b1", edge: "#38ffcf70",
+        outer: 20, inner: 12,
+        icons: { tab: "line" },
+        settings: { pace: 120, dockOpacity: 95 },
+        glass: { cornerRoundness: 55, glassTransparency: 4, shadowStrength: 55, glowStrength: 0, rimThickness: 35, rimTransparency: 65, rimColor: 0, blurBehind: 0, widgetSpacing: 8 }
     }
 ]
 
