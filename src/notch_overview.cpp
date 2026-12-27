@@ -1,5 +1,6 @@
 #include "notch_overview.h"
 #include "workspace_content.h"
+#include "wallpaper_weather.h"
 #include <QFutureWatcher>
 #include <QUuid>
 #include <QtConcurrentRun>
@@ -47,18 +48,6 @@ QString description(int code)
     if (code <= 77) return NotchOverview::tr("Karlı");
     if (code <= 86) return NotchOverview::tr("Sağanak");
     return NotchOverview::tr("Gök gürültülü");
-}
-
-// Only explicit WMO precipitation codes decorate the wallpaper. Unknown and
-// non-precipitation codes remain off; translated labels are never parsed.
-QString precipitationEffect(int code)
-{
-    switch (code) {
-    case 71: case 73: case 75: case 77: case 85: case 86: return QStringLiteral("snow");
-    case 51: case 53: case 55: case 56: case 57: case 61: case 63: case 65:
-    case 66: case 67: case 80: case 81: case 82: case 95: case 96: case 99: return QStringLiteral("rain");
-    default: return QStringLiteral("off");
-    }
 }
 
 QString localImagePath(const QUrl &url)
@@ -445,10 +434,11 @@ void NotchOverview::refreshWeather()
             }
             m_weather.remove("ambientEffect");
             m_weather.remove("ambientUntil");
+            m_weather.remove("condition");
             if (current.value("weather_code").isDouble()) {
                 const int code = current.value("weather_code").toInt(-1);
-                m_weather.insert(QStringLiteral("condition"), description(code));
-                const auto effect = precipitationEffect(code);
+                if (code >= 0 && code <= 99) m_weather.insert(QStringLiteral("condition"), description(code));
+                const auto effect = WallpaperWeather::precipitationEffect(code);
                 if (effect != u"off") {
                     m_weather.insert("ambientEffect", effect);
                     m_weather.insert("ambientUntil", m_weatherAt + 30 * 60 * 1000);

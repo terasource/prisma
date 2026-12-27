@@ -9,6 +9,7 @@
 #include "emoji_book.h"
 #include "system_updates.h"
 #include "live_wallpaper.h"
+#include "wallpaper_weather.h"
 #include "shot_editor.h"
 #include "snap_zones.h"
 #include "gif_recorder.h"
@@ -624,6 +625,9 @@ int main(int argc, char *argv[])
         check(ambient.contains("wallpaperPlugin !== \"app.prizma.live\"") && ambient.contains("writeConfig(\"AmbientTint\", true)")
               && !ambient.contains("wallpaperPlugin ="), "ambient setting only updates the active Prizma wallpaper");
         check(QFile::exists(place + "/contents/ui/WeatherOverlay.qml"), "weather layer is installed");
+        check(WallpaperWeather::precipitationEffect(61) == u"rain" && WallpaperWeather::precipitationEffect(86) == u"snow"
+              && WallpaperWeather::precipitationEffect(45) == u"off" && WallpaperWeather::precipitationEffect(-1) == u"off"
+              && WallpaperWeather::precipitationEffect(100) == u"off", "weather code classification is explicit and unknown is off");
         check(script.contains(R"(writeConfig("AmbientEffect", "off"))"), "weather effect defaults off");
         const auto effect = LiveWallpaper::effectScript("rain", 1720000000000LL);
         check(effect.contains(R"(wallpaperPlugin !== "app.prizma.live")") && effect.contains(R"(writeConfig("AmbientEffect", "rain"))")
