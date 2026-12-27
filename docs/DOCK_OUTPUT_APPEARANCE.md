@@ -96,8 +96,12 @@ also seeds the actual persisted local preference on each virtual output in
 turn. It disables/re-enables only the other virtual output to exercise the
 live visibility notification: the sole remaining dock must remap, and must
 hide again on reconnect. It checks all-hidden records and global single-dock
-mode. This phase requires a binary rebuilt with the hide-only field; the
-offscreen fixture separately validates explicit edit rejection and reset.
+mode. It counts configured layer generations rather than unconfigured
+transient allocations during hotplug, and checks the settled primary dock
+against the rail output. Every observed dock generation must avoid reserving
+workspace or requesting keyboard interactivity. This phase passed twice
+against the rebuilt Linux binary at `967e7b3`; the offscreen fixture
+separately validates explicit edit rejection and reset.
 
 The normal Linux verification also runs this targeted fixture in a separate isolated offscreen process. Requiring the named screens prevents a false green from an unsupported or misconfigured Qt offscreen backend.
 

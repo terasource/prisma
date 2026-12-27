@@ -133,11 +133,12 @@ def tracked(log, output):
     return [row for row in surfaces(log) if row["output"] == output and row["anchor"] == EXPECTED[output]]
 
 
-def assert_surface(record):
+def assert_surface(record, stable=True):
     width, height = record["size"]
     assert width > 0 and height > 0, record
     assert record["zone"] == record["keyboard"] == 0 and not record["unsafe"], record
-    assert record["anchors"] == {EXPECTED[record["output"]]}, record
+    expected=EXPECTED[record["output"]]
+    assert (record["anchors"] == {expected} if stable else expected in record["anchors"]), record
     assert record["mask"] and all(x >= 0 and y >= 0 and x+w <= width and y+h <= height
                                   and w > 0 and h > 0 for x,y,w,h in record["mask"]), record
 
@@ -270,12 +271,19 @@ callDBus('app.prizma.EdgeFixture','/EdgeFixture','app.prizma.EdgeFixture','repor
             def screen_command(*commands):
                 subprocess.run(["kscreen-doctor", *commands], env=env, check=True,
                                capture_output=True, timeout=8)
+            def mapped(output):
+                # On output removal Qt can change the old surface's anchor
+                # before destroying it, or allocate a transient surface that
+                # never receives configure. Count actual configured dock
+                # generations, not a final anchor or unconfigured allocation.
+                return [row for row in surfaces(read()) if row["output"]==output
+                        and configured(row) and row["anchors"]-{1}]
             def active(output):
-                rows = [row for row in tracked(read(),output) if not row["destroyed"]]
+                rows=[row for row in mapped(output) if not row["destroyed"]]
                 assert len(rows)<=1, rows
-                return rows[0] if rows and configured(rows[0]) else None
+                return rows[0] if rows and rows[0]["anchor"]==EXPECTED[output] else None
             def absent(output):
-                return not any(not row["destroyed"] for row in tracked(read(),output))
+                return not any(not row["destroyed"] for row in mapped(output))
             def assert_absent_frame(snapshot, output):
                 # Rail has full screen width; local dock's configured width is
                 # smaller. Do not treat the still-visible rail as a dock.
@@ -285,8 +293,15 @@ callDBus('app.prizma.EdgeFixture','/EdgeFixture','app.prizma.EdgeFixture','repor
                                    for row in snapshot["docks"]), snapshot
             def assert_generations():
                 for row in surfaces(read()):
-                    if row["anchor"] != 1:
-                        assert_surface(row)
+                    if row["anchors"]-{1}:
+                        assert not row["unsafe"], row
+                        if not configured(row):
+                            assert row["size"] is None and row["destroyed"], row
+                        else:
+                            # The retired surface can fall back to a default
+                            # anchor when its connector descriptor vanishes.
+                            # Live surfaces must retain the exact local anchor.
+                            assert_surface(row,stable=not row["destroyed"])
             for target in EXPECTED:
                 other=next(name for name in EXPECTED if name!=target)
                 seed(target)
@@ -302,16 +317,16 @@ callDBus('app.prizma.EdgeFixture','/EdgeFixture','app.prizma.EdgeFixture','repor
                 assert_surface(visible)
                 other_frame=frame_of(before,visible)
                 assert_absent_frame(before,target)
-                assert absent(target),tracked(read(),target)
+                assert absent(target),mapped(target)
                 # Stable visibility before simulated hotplug; no surprise
                 # reservation or unrelated remap while the override applies.
-                assert active(other)==visible and len(tracked(read(),other))==1
+                assert active(other)==visible and len(mapped(other))==1
                 print(f"{target}: persisted hide leaves {other} mapped at {other_frame['frame']}")
-                count=len(tracked(read(),target))
+                count=len(mapped(target))
                 screen_command(f"output.{other}.disable")
                 recovered=wait_for(f"{target} did not reappear when only it remained",
                     lambda: active(target) if absent(other) else None,timeout=12,process=panel)
-                assert len(tracked(read(),target))==count+1,tracked(read(),target)
+                assert len(mapped(target))==count+1,mapped(target)
                 assert_surface(recovered)
                 time.sleep(.5)
                 disconnected=observe()
@@ -321,8 +336,8 @@ callDBus('app.prizma.EdgeFixture','/EdgeFixture','app.prizma.EdgeFixture','repor
                 screen_command(f"output.{other}.enable")
                 returned=wait_for(f"{target} did not hide again when {other} returned",
                     lambda: active(other) if absent(target) else None,timeout=12,process=panel)
-                assert len(tracked(read(),target))==count+1 and tracked(read(),target)[-1]["destroyed"]
-                assert len(tracked(read(),other))==2,tracked(read(),other)
+                assert len(mapped(target))==count+1 and mapped(target)[-1]["destroyed"]
+                assert len(mapped(other))==2,mapped(other)
                 assert_surface(returned)
                 time.sleep(.5)
                 reconnected=observe()
@@ -352,7 +367,17 @@ callDBus('app.prizma.EdgeFixture','/EdgeFixture','app.prizma.EdgeFixture','repor
                 for row in present:
                     assert_surface(row)
                     frame_of(snapshot,row)
-                assert len([row for row in surfaces(read()) if row["anchor"]!=1])==count
+                # KWin may restore a different primary after our virtual
+                # hotplug sequence; startup can map a dock on the provisional
+                # primary and retire it once the rail moves. Require exactly
+                # the *current* globally selected set, not a historical count.
+                live=[row for name in EXPECTED for row in mapped(name) if not row["destroyed"]]
+                assert len(live)==count,live
+                if not all_outputs:
+                    rail_outputs={row["output"] for row in snapshot["docks"]
+                                  if row["frame"][2]==snapshot["screens"][row["output"]][2]}
+                    assert rail_outputs=={live[0]["output"]},(rail_outputs,live)
+                    assert_absent_frame(snapshot,next(name for name in EXPECTED if name!=live[0]["output"]))
                 assert_generations()
                 print(f"all-hidden profile: {count} globally selected dock(s) remain visible")
                 terminate(panel)
@@ -361,7 +386,9 @@ callDBus('app.prizma.EdgeFixture','/EdgeFixture','app.prizma.EdgeFixture','repor
     except (AssertionError, OSError, RuntimeError, TimeoutError, ValueError, subprocess.SubprocessError) as exc:
         print(f"FAIL: {exc}", file=sys.stderr)
         if log.exists():
-            print("layer surface observations:",surfaces(log.read_text(errors="replace")),file=sys.stderr)
+            print("layer surface observations:",
+                  [{**row, "mask":len(row["mask"] or [])} for row in surfaces(log.read_text(errors="replace"))],
+                  file=sys.stderr)
         for path in (root/"kwin.log",log,results):
             print(f"--- {path.name} ---\n{tail(path)[-4000:]}", file=sys.stderr)
         return 1
