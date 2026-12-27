@@ -4,7 +4,7 @@
 #include <QTemporaryDir>
 
 // Session-only controller: external clients may ask the trusted local UI to
-// prepare a theme preview, not apply it. No settings, tokens or approval state
+// prepare a theme or Today placement preview, not apply it. No settings, tokens or approval state
 // are persisted. The synchronous acknowledgement must come from that UI.
 class PanelAgentControl final : public QObject {
     Q_OBJECT
@@ -29,16 +29,18 @@ public:
     Q_INVOKABLE void disable();
     void setBlocked(bool blocked);
     Q_INVOKABLE void acknowledgePreview(const QString &themeId);
+    Q_INVOKABLE void acknowledgeTodayPreview(const QString &side);
     QString endpointForTest() const { return enabled() ? m_server.fullName() : QString(); }
 Q_SIGNALS:
     void changed();
     void previewRequested(const QString &themeId);
+    void todayPreviewRequested(const QString &side);
 private:
     LocalAgent::PreviewDecision preview(const QString &action, const QJsonObject &args);
     const bool m_supported;
     const QString m_runtimeRoot;
     bool m_blocked = false, m_acknowledged = false;
-    QString m_pendingTheme;
+    QString m_pendingTheme, m_pendingToday;
     QString m_status = QStringLiteral("disabled");
     std::unique_ptr<QTemporaryDir> m_directory;
     LocalAgent::Server m_server;

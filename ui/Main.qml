@@ -2028,16 +2028,19 @@ Window {
     function appearanceIntentState() {
         return { look: currentLook(""), themeIcons: Look.get("themeIcons") }
     }
-    function externalAppearanceAllowed(plan) {
-        return !plan?.external || (agentControl?.enabled === true && agentControl?.blocked !== true
-            && tools?.clipboardPrivate !== true && !gameMode && !approvalId)
+    readonly property bool externalReviewContextAllowed: agentControl?.enabled === true && agentControl?.blocked !== true
+        && tools?.clipboardPrivate !== true && !safeMode && !mirror && !presentationMode && !gameMode && !(approvalSource?.pending?.length > 0)
+    onExternalReviewContextAllowedChanged: if (!externalReviewContextAllowed && appearanceIntentPlan?.external) {
+        appearanceIntentPlan = null
+        if (mode === "appearanceIntent") mode = ""
     }
+    function externalAppearanceAllowed(plan) { return !plan?.external || externalReviewContextAllowed }
     function todayPlacementState() { return { side: organizerTodaySide } }
     function appearanceReviewAllowed(plan, applied) {
         if (!plan) return false
         if (plan.kind === "today")
             return AppearanceIntent.todayAllowed(plan, todayPlacementState(),
-                !todayPlacementAvailable || mode !== "appearanceIntent", applied)
+                !todayPlacementAvailable || mode !== "appearanceIntent", applied, externalReviewContextAllowed)
         return externalAppearanceAllowed(plan) && AppearanceIntent.allowed(plan, appearanceIntentState(),
             safeMode || mirror || mode !== "appearanceIntent", presentationMode, applied)
     }
@@ -2049,19 +2052,30 @@ Window {
         const candidate = intent && Themes.list.find(theme => theme.id === intent.id)
         if (candidate) return prepareAppearanceReview(candidate, intent.intent, false)
         const today = AppearanceIntent.resolveToday(phrase)
+        return prepareTodayReview(today, false)
+    }
+    function prepareTodayReview(today, external) {
         if (!today || !todayPlacementAvailable) return false
         const snapshot = todayPlacementState()
         appearanceIntentPlan = { kind: "today", side: today.side, beforeSide: snapshot.side,
-            intent: today.intent, external: false, signature: AppearanceIntent.stable(snapshot), applied: false }
+            intent: today.intent, external, signature: AppearanceIntent.stable(snapshot), applied: false }
         mode = "appearanceIntent"
         return true
     }
     function beginExternalAppearanceIntent(themeId) {
-        if (safeMode || mirror || presentationMode || tools?.clipboardPrivate === true || gameMode || approvalId
-            || agentControl?.enabled !== true || agentControl?.blocked === true || mode !== "" || appearanceIntentPlan) return false
+        if (!externalReviewContextAllowed || mode !== "" || appearanceIntentPlan) return false
         const candidate = Themes.list.find(theme => theme.id === themeId)
         if (!candidate) return false
         if (!prepareAppearanceReview(candidate, "Yerel ajan isteği", true)) return false
+        return verifyExternalReview()
+    }
+    function beginExternalTodayIntent(side) {
+        if (!externalReviewContextAllowed || mode !== "" || appearanceIntentPlan || !todayPlacementAvailable) return false
+        const today = AppearanceIntent.todayVocabulary.find(entry => entry.side === side)
+        if (!today || side === organizerTodaySide || !prepareTodayReview(today, true)) return false
+        return verifyExternalReview()
+    }
+    function verifyExternalReview() {
         // Only acknowledge an actual, locally visible review with the Apply gate prepared.
         if (!appearanceIntentCanApply || popover.displayMode !== "appearanceIntent") {
             appearanceIntentPlan = null
@@ -2122,6 +2136,9 @@ Window {
         ignoreUnknownSignals: true
         function onPreviewRequested(themeId) {
             if (shell.beginExternalAppearanceIntent(themeId)) shell.agentControl.acknowledgePreview(themeId)
+        }
+        function onTodayPreviewRequested(side) {
+            if (shell.beginExternalTodayIntent(side)) shell.agentControl.acknowledgeTodayPreview(side)
         }
         function onChanged() {
             if (shell.appearanceIntentPlan?.external && shell.agentControl?.enabled !== true) {

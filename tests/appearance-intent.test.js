@@ -59,6 +59,8 @@ test('Today plans require local valid destinations, unchanged side and explicit 
     assert.ok(!todayAllowed(plan,after,false,false))
     assert.ok(!todayAllowed(plan,before,true,false))
     assert.ok(!todayAllowed({...plan,external:true},before,false,false))
+    assert.ok(todayAllowed({...plan,external:true},before,false,false,true))
+    assert.ok(!todayAllowed({...plan,external:true},before,true,false,true))
     assert.ok(!todayAllowed({...plan,side:'anything'},before,false,false))
     assert.ok(!todayAllowed({...plan,beforeSide:'left'},before,false,false))
     assert.ok(!todayAllowed({...plan,beforeSide:'right',signature:stable(after)},after,false,false))

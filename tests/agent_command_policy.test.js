@@ -33,3 +33,8 @@ test('a preview token cannot authorize a write by itself, after revision changes
     assert.equal(mayApply(record, apply(), 'r1',10000,true),false)
     assert.equal(mayApply(record, parseRequest(req('apply',{token:'b'.repeat(48)})),'r1',9000,true),false)
 })
+
+test('bounded global Today placement wire shape', () => {
+    for (const side of ['left','right','off']) assert.ok(parseRequest(req('preview',{action:'today.place',arguments:{side}})))
+    for (const args of [{side:'north'},{side:'right',outputId:'screen'}, {side:'left',approved:true}, {side:['left']}, {}]) assert.equal(parseRequest(req('preview',{action:'today.place',arguments:args})),null)
+})

@@ -3117,6 +3117,7 @@ class PanelTest(unittest.TestCase):
         class AgentBoundary(QObject):
             changed = Signal()
             previewRequested = Signal(str)
+            todayPreviewRequested = Signal(str)
             active = False
             installed = True
             accepted = []
@@ -3139,6 +3140,9 @@ class PanelTest(unittest.TestCase):
             @Slot(str)
             def acknowledgePreview(self, theme):
                 self.accepted.append(theme)
+            @Slot(str)
+            def acknowledgeTodayPreview(self, side):
+                self.accepted.append("today:"+side)
         agent = AgentBoundary()
         self.engine.rootContext().setContextProperty("prizmaAgentControl", agent)
         self.window.setProperty("settingsSection", 3)
@@ -3181,6 +3185,50 @@ class PanelTest(unittest.TestCase):
         agent.disable()
         self.assertEqual(self.window.property("mode"), "")
         self.assertEqual(self.window.property("custom"), before)
+        class PlacementTools(QObject):
+            changed = Signal()
+            private = False
+            presenting = False
+            clipboardPrivate = Property(bool, lambda self: self.private, notify=changed)
+            presentationMode = Property(bool, lambda self: self.presenting, notify=changed)
+        placement_tools = self.keep = PlacementTools()
+        self.engine.rootContext().setContextProperty("notchTools", placement_tools)
+        self.window.setProperty("organizerTodaySide", "off")
+        agent.enable()
+        agent.todayPreviewRequested.emit("off")
+        agent.todayPreviewRequested.emit("unknown")
+        self.assertEqual(self.window.property("mode"), "")
+        agent.todayPreviewRequested.emit("left")
+        QTest.qWait(350)
+        self.assertEqual(agent.accepted[-1], "today:left")
+        self.assertEqual(self.window.property("organizerTodaySide"), "off")
+        self.assertEqual(self.window.property("mode"), "appearanceIntent")
+        agent.todayPreviewRequested.emit("right")
+        self.assertEqual(agent.accepted[-1], "today:left")
+        self.click("appearanceIntentCancel")
+        self.assertEqual(self.window.property("organizerTodaySide"), "off")
+        agent.todayPreviewRequested.emit("right")
+        QTest.qWait(350)
+        self.click("appearanceIntentApply")
+        self.assertEqual(self.window.property("organizerTodaySide"), "right")
+        self.click("appearanceIntentUndo")
+        self.assertEqual(self.window.property("organizerTodaySide"), "off")
+        agent.todayPreviewRequested.emit("left")
+        QTest.qWait(350)
+        placement_tools.private = True
+        placement_tools.changed.emit()
+        self.assertEqual(self.window.property("mode"), "")
+        self.assertEqual(self.window.property("organizerTodaySide"), "off")
+        placement_tools.private = False
+        placement_tools.changed.emit()
+        agent.todayPreviewRequested.emit("left")
+        QTest.qWait(350)
+        self.window.setProperty("organizerTodaySide", "right")
+        self.assertFalse(self.find_item("appearanceIntentApply").property("enabled"))
+        agent.disable()
+        self.assertEqual(self.window.property("mode"), "")
+        self.assertEqual(self.window.property("organizerTodaySide"), "right")
+        self.window.setProperty("organizerTodaySide", "off")
 
     def test_local_appearance_intent_requires_review_and_supports_undo(self):
         # Production desktops return every glass option. Keep the older partial

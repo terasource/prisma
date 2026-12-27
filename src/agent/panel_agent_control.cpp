@@ -54,6 +54,7 @@ bool PanelAgentControl::enable()
 void PanelAgentControl::disable()
 {
     m_pendingTheme.clear();
+    m_pendingToday.clear();
     m_acknowledged = false;
     m_server.stop();
     m_directory.reset();
@@ -71,16 +72,27 @@ void PanelAgentControl::acknowledgePreview(const QString &themeId)
 {
     if (enabled() && !m_blocked && !m_pendingTheme.isEmpty() && themeId == m_pendingTheme) m_acknowledged = true;
 }
+void PanelAgentControl::acknowledgeTodayPreview(const QString &side)
+{
+    if (enabled() && !m_blocked && !m_pendingToday.isEmpty() && side == m_pendingToday) m_acknowledged = true;
+}
 LocalAgent::PreviewDecision PanelAgentControl::preview(const QString &action, const QJsonObject &args)
 {
-    if (!enabled() || m_blocked || action != "theme.select" || !m_pendingTheme.isEmpty()) return LocalAgent::PreviewDecision::Unsupported;
-    m_pendingTheme = args.value("themeId").toString();
+    if (!enabled() || m_blocked || !m_pendingTheme.isEmpty() || !m_pendingToday.isEmpty()
+        || (action != "theme.select" && action != "today.place")) return LocalAgent::PreviewDecision::Unsupported;
     m_acknowledged = false;
     // Direct GUI-thread signal. An external caller cannot acknowledge; no
     // response is successful unless the QML review surface actually accepted.
-    Q_EMIT previewRequested(m_pendingTheme);
+    if (action == "theme.select") {
+        m_pendingTheme = args.value("themeId").toString();
+        Q_EMIT previewRequested(m_pendingTheme);
+    } else {
+        m_pendingToday = args.value("side").toString();
+        Q_EMIT todayPreviewRequested(m_pendingToday);
+    }
     const bool prepared = enabled() && !m_blocked && m_acknowledged;
     m_pendingTheme.clear();
+    m_pendingToday.clear();
     m_acknowledged = false;
     return prepared ? LocalAgent::PreviewDecision::Accepted : LocalAgent::PreviewDecision::Unsupported;
 }

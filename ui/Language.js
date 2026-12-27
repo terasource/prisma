@@ -271,7 +271,7 @@ const english = {
 
     "Yerel ajan önizlemesi (MCP)": "Local agent preview (MCP)",
     "Bu oturumda ajan önizlemesine izin ver": "Allow agent previews this session",
-    "Yalnızca tema önerisi · Otomatik uygulama yok": "Theme proposal only · Never auto-applies",
+    "Tema ve Bugün önerisi · Otomatik uygulama yok": "Theme and Today suggestions · Never auto-applies",
     "Yerel bağlantı açık": "Local connection enabled",
     "Özel modda kapalı": "Disabled in private mode",
     "Yerel bağlantı başlatılamadı": "Could not start local connection",

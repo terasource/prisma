@@ -57,6 +57,7 @@ bool validIntent(const QJsonObject &params)
     if (action == "group.create") return exact(args, {"name"}) && name(args.value("name"));
     if (action == "group.rule") return exact(args, {"selectionId", "groupId", "extension"}) && identifier(args.value("selectionId"))
         && matches(args.value("groupId"), "\\Ag[1-9][0-9]{0,8}\\z") && matches(args.value("extension"), "\\A[a-z0-9]{1,12}\\z");
+    if (action == "today.place") return exact(args, {"side"}) && (args.value("side") == "left" || args.value("side") == "right" || args.value("side") == "off");
     if (action == "today.anchor") return exact(args, {"side", "outputId"}) && identifier(args.value("outputId"))
         && (args.value("side") == "left" || args.value("side") == "right");
     if (action == "workspace.restore") return exact(args, {"profileId"}) && identifier(args.value("profileId"));
@@ -115,12 +116,12 @@ QJsonObject handleRequest(const QByteArray &bytes, const PreviewController &prev
     const auto modeName = live ? QStringLiteral("local-preview") : QStringLiteral("fixture-only");
     if (method == "capabilities" && params.isEmpty()) {
         QJsonObject capabilities{{"mode", modeName}, {"methods", QJsonArray{"capabilities", "preview"}}, {"apply", false}, {"undo", false}};
-        if (live) capabilities.insert("actions", QJsonArray{"theme.select"});
+        if (live) capabilities.insert("actions", QJsonArray{"theme.select", "today.place"});
         return response(id, capabilities);
     }
     if (method == "preview" && validIntent(params)) {
         const auto action = params.value("action").toString();
-        if (live && action != "theme.select") return error(id, "preview_unsupported");
+        if (live && action != "theme.select" && action != "today.place") return error(id, "preview_unsupported");
         try {
             if (!preview || preview(action, params.value("arguments").toObject()) != PreviewDecision::Accepted)
                 return error(id, "preview_unsupported");

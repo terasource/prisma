@@ -9,8 +9,8 @@ const vocabulary = [
     { id: "inci", intent: "Daha aydınlık", phrases: ["daha aydinlik yap", "daha parlak yap", "make it brighter", "make it feel brighter", "brighter"] }
 ]
 
-// Separate from theme vocabulary: these local board preferences are never
-// valid external theme IDs or executable actions.
+// Separate from theme vocabulary: local board preferences may only be
+// requested as a distinct today.place review, never as theme IDs.
 const todayVocabulary = [
     { side: "right", intent: "Bugün sağda", phrases: ["gunumu saga ekle", "bugun panelini saga ekle", "add today to the right", "move today to the right"] },
     { side: "left", intent: "Bugün solda", phrases: ["gunumu sola ekle", "bugun panelini sola ekle", "add today to the left", "move today to the left"] },
@@ -48,9 +48,9 @@ function allowed(plan, current, safe, presentation, applied) {
 
 
 // The only permitted local board change is a single placement value. A
-// no-op, externally supplied plan, corrupted target or stale side cannot apply.
-function todayAllowed(plan, current, blocked, applied) {
-    return !blocked && !!plan && plan.kind === "today" && plan.external === false
+// no-op, untrusted external plan, corrupted target or stale side cannot apply.
+function todayAllowed(plan, current, blocked, applied, externalAllowed) {
+    return !blocked && !!plan && plan.kind === "today" && (plan.external === false || plan.external === true && externalAllowed === true)
         && plan.applied === applied && validTodaySide(plan.beforeSide) && plan.beforeSide !== plan.side
         && todayVocabulary.some(entry => entry.side === plan.side && entry.intent === plan.intent)
         && current?.side === (applied ? plan.side : plan.beforeSide)

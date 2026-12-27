@@ -94,6 +94,29 @@ private Q_SLOTS:
         control.disable();
         QVERIFY(!control.enabled());
     }
+    void todayReviewCannotCrossAcknowledge() {
+        QTemporaryDir root;
+        PanelAgentControl control(true, root.path());
+        QVERIFY(control.enable());
+        const auto endpoint = control.endpointForTest();
+        QByteArray today = R"({"version":1,"id":"request","method":"preview","params":{"action":"today.place","arguments":{"side":"off"}}})";
+        int requested = 0;
+        bool correct = false;
+        connect(&control, &PanelAgentControl::todayPreviewRequested, this, [&](const QString &side) {
+            ++requested;
+            QCOMPARE(side, QString("off"));
+            control.acknowledgePreview(side);
+            control.acknowledgeTodayPreview("right");
+            if (correct) control.acknowledgeTodayPreview(side);
+        });
+        QCOMPARE(request(endpoint, today).value("error").toString(), QString("preview_unsupported"));
+        correct = true;
+        QCOMPARE(request(endpoint, today).value("result").toObject().value("status").toString(), QString("review-prepared"));
+        QCOMPARE(requested, 2);
+        auto bad = today; bad.replace("off","/private/path");
+        QCOMPARE(request(endpoint, bad).value("error").toString(), QString("invalid_request"));
+        QCOMPARE(requested, 2);
+    }
     void onlyTrustedUiCanAcknowledge() {
         QTemporaryDir root;
         PanelAgentControl control(true, root.path());
