@@ -3694,6 +3694,7 @@ class PanelTest(unittest.TestCase):
         pane.beginImport(QUrl.fromLocalFile("/tmp/sample.ics"))
         QTest.qWait(120)
         self.assertTrue(self.find_item("calendarImportPreview").isVisible())
+        self.assertIn("Mevcut kayıtlar değişmez", self.find_item("calendarImportAddOnly").property("text"))
         self.assertEqual(planner.applied, [])
         self.click("calendarCancelImport")
         self.assertEqual(planner.cancelled, ["reviewed"])

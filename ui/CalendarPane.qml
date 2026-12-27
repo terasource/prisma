@@ -351,6 +351,15 @@ ColumnLayout {
                 color: calendar.panel.muted
                 font { family: calendar.panel.typeface; pixelSize: Look.captionSize }
             }
+            Text {
+                objectName: "calendarImportAddOnly"
+                Layout.fillWidth: true
+                wrapMode: Text.WordWrap
+                textFormat: Text.PlainText
+                text: Language.text("Yalnız yeni etkinlikler eklenir. Mevcut kayıtlar değişmez.")
+                color: calendar.panel.muted
+                font { family: calendar.panel.typeface; pixelSize: Look.captionSize }
+            }
             RowLayout {
                 Item { Layout.fillWidth: true }
                 PanelButton {

@@ -264,6 +264,7 @@ const english = {
     "%1 etkinlik içe aktarıldı": "%1 events imported",
     "%1 yeni · %2 mevcut · %3 atlandı": "%1 new · %2 existing · %3 skipped",
     "ICS içe aktar": "Import ICS",
+    "Yalnız yeni etkinlikler eklenir. Mevcut kayıtlar değişmez.": "Only new events are added. Existing records stay unchanged.",
     "Tüm gün": "All day",
 
     "Yerel JSON limit kaynağı kapalı": "Local JSON limit feed is off",

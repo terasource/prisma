@@ -23,6 +23,11 @@ struct Property {
     QString name, value;
     QMap<QString, QString> params;
 };
+struct PendingEvent {
+    QMap<QString, Property> fields;
+    QList<Property> exclusions;
+    bool invalid = false;
+};
 std::optional<Property> contentLine(const QString &line)
 {
     // Parameter values may be quoted and contain ':' or ';'.
@@ -146,11 +151,87 @@ std::optional<QVariantMap> eventRecord(const QMap<QString, Property> &fields)
     }
     return record;
 }
+QString occurrenceKey(const Start &occurrence)
+{
+    return occurrence.allDay ? occurrence.date.toString(Qt::ISODate)
+                             : QString::number(occurrence.instant.toMSecsSinceEpoch());
+}
+
+QString recurrenceHash(const QString &uid, const QString &key)
+{
+    return QString::fromLatin1(QCryptographicHash::hash(uid.toUtf8() + '\0' + key.toUtf8(),
+                                                        QCryptographicHash::Sha256).toHex());
+}
+
+struct Exception {
+    bool cancelled = false;
+    QVariantMap replacement;
+};
+
+bool sameReferenceForm(const Property &master, const Property &reference)
+{
+    // RFC 5545 3.8.4.4 requires the original value/type of DTSTART (not
+    // the moved start) and the same local-vs-UTC form. Our bounded subset
+    // additionally requires the same explicit TZID, never a guessed zone.
+    for (auto it = reference.params.cbegin(); it != reference.params.cend(); ++it)
+        if (it.key() != "VALUE" && it.key() != "TZID") return false; // including RANGE
+    return master.params.value("TZID") == reference.params.value("TZID")
+        && master.value.endsWith('Z') == reference.value.endsWith('Z');
+}
+
+std::optional<QMap<QString, Exception>> exceptionsFor(const QMap<QString, Property> &master,
+    const Start &masterStart, const QList<PendingEvent> &detached)
+{
+    QMap<QString, Exception> result;
+    const auto uid = master.value("UID").value.trimmed();
+    const auto masterField = master.value("DTSTART");
+    for (const auto &entry : detached) {
+        const auto &fields = entry.fields;
+        if (entry.invalid || !entry.exclusions.isEmpty() || fields.value("UID").value.trimmed() != uid
+            || !fields.contains("RECURRENCE-ID")) return std::nullopt;
+        // No new recurring set inside a detached instance, no durations we
+        // cannot interpret, and no range/group scheduling action.
+        for (const auto &key : {"RRULE", "RDATE", "EXRULE", "DURATION"})
+            if (fields.contains(key)) return std::nullopt;
+        const auto reference = fields.value("RECURRENCE-ID");
+        const auto original = startOf(reference);
+        if (!original || original->allDay != masterStart.allDay || !sameReferenceForm(masterField, reference))
+            return std::nullopt;
+        const auto key = occurrenceKey(*original);
+        if (result.contains(key)) return std::nullopt; // no version/SEQUENCE guessing
+
+        const auto status = fields.value("STATUS").value.toUpper();
+        if (status == "CANCELLED") {
+            // The exact occurrence reference alone establishes cancellation.
+            // No replacement title, date, URL or other metadata is imported.
+            result.insert(key, Exception{true, {}});
+            continue;
+        }
+        if (fields.contains("STATUS") && status != "CONFIRMED" && status != "TENTATIVE")
+            return std::nullopt;
+
+        // A replacement is a complete detached event: require its explicit
+        // title/start and, when the master has an end, its own explicit end.
+        // We never infer inherited fields or change date-vs-time semantics.
+        auto replacement = fields;
+        replacement.remove("RECURRENCE-ID");
+        const auto changedStart = startOf(replacement.value("DTSTART"));
+        if (!changedStart || changedStart->allDay != masterStart.allDay
+            || (master.contains("DTEND") && !replacement.contains("DTEND"))) return std::nullopt;
+        auto record = eventRecord(replacement);
+        if (!record) return std::nullopt;
+        record->insert("icsKey", recurrenceHash(uid, key));
+        result.insert(key, Exception{false, *record});
+    }
+    return result;
+}
+
 // Bounded one-time materialization, never ongoing recurrence evaluation.
-std::optional<QVariantList> expand(const QMap<QString, Property> &fields, const QList<Property> &exdates)
+std::optional<QVariantList> expand(const QMap<QString, Property> &fields, const QList<Property> &exdates,
+    const QList<PendingEvent> &detached = {})
 {
     if (!fields.contains("RRULE")) {
-        if (!exdates.isEmpty()) return std::nullopt;
+        if (!exdates.isEmpty() || !detached.isEmpty()) return std::nullopt;
         if (const auto record = eventRecord(fields)) return QVariantList{*record};
         return std::nullopt;
     }
@@ -161,6 +242,12 @@ std::optional<QVariantList> expand(const QMap<QString, Property> &fields, const 
     const auto original = eventRecord(base);
     const auto start = startOf(fields.value("DTSTART"));
     if (!original || !start) return std::nullopt;
+    const auto exceptions = exceptionsFor(base, *start, detached);
+    if (!exceptions) return std::nullopt;
+    QSet<QString> unmatched;
+    for (auto it = exceptions->cbegin(); it != exceptions->cend(); ++it)
+        unmatched.insert(it.key());
+    const auto uid = fields.value("UID").value.trimmed();
     const auto rule = fields.value("RRULE");
     if (!rule.params.isEmpty()) return std::nullopt;
     QMap<QString, QString> parts;
@@ -207,9 +294,6 @@ std::optional<QVariantList> expand(const QMap<QString, Property> &fields, const 
         if (!days.contains(start->date.dayOfWeek())) return std::nullopt;
     }
     QSet<QString> excluded;
-    const auto occurrenceKey = [](const Start &occurrence) {
-        return occurrence.allDay ? occurrence.date.toString(Qt::ISODate) : QString::number(occurrence.instant.toMSecsSinceEpoch());
-    };
     for (const auto &property : exdates) {
         for (const auto &value : property.value.split(',')) {
             auto exclusion = property;
@@ -220,6 +304,11 @@ std::optional<QVariantList> expand(const QMap<QString, Property> &fields, const 
         }
     }
     QVariantList expanded;
+    // Do not return any partial recurrence if an exception points outside the
+    // generated finite set or there is an unresolved conflict.
+    const auto finish = [&]() -> std::optional<QVariantList> {
+        return unmatched.isEmpty() ? std::optional<QVariantList>(expanded) : std::nullopt;
+    };
     int generated = 0;
     constexpr int scanLimit = 5*366;
     const auto startField = base.value("DTSTART");
@@ -230,16 +319,26 @@ std::optional<QVariantList> expand(const QMap<QString, Property> &fields, const 
     for (int delta = 0; delta <= scanLimit; ++delta) {
         const auto date = start->date.addDays(delta);
         if (!date.isValid()) return std::nullopt;
-        if (until && date > until->date.addDays(start->allDay ? 0 : 1)) return expanded;
+        if (until && date > until->date.addDays(start->allDay ? 0 : 1)) return finish();
         if (weekly ? (((delta + offset) / 7) % interval != 0 || !days.contains(date.dayOfWeek())) : delta % interval != 0) continue;
         auto occurrenceField = startField;
         occurrenceField.value = date.toString("yyyyMMdd") + startField.value.mid(8);
         const auto occurrence = startOf(occurrenceField);
         // Reject the whole series rather than silently guess at ambiguous DST times.
         if (!occurrence) return std::nullopt;
-        if (until && (start->allDay ? date > until->date : occurrence->instant > until->instant)) return expanded;
+        if (until && (start->allDay ? date > until->date : occurrence->instant > until->instant)) return finish();
         if (++generated > maxEvents) return std::nullopt;
-        if (!excluded.contains(occurrenceKey(*occurrence))) {
+        const auto key = occurrenceKey(*occurrence);
+        const auto exception = exceptions->constFind(key);
+        if (exception != exceptions->cend()) {
+            unmatched.remove(key);
+            if (!exception->cancelled) {
+                // EXDATE excludes an original occurrence. Do not choose a
+                // conflicting replacement over an explicit exclusion.
+                if (excluded.contains(key)) return std::nullopt;
+                expanded.append(exception->replacement);
+            }
+        } else if (!excluded.contains(key)) {
             auto record = *original;
             const auto local = occurrence->instant.toLocalTime();
             record["date"] = (start->allDay ? date : local.date()).toString(Qt::ISODate);
@@ -248,11 +347,10 @@ std::optional<QVariantList> expand(const QMap<QString, Property> &fields, const 
                 record["at"] = occurrence->instant.toMSecsSinceEpoch();
                 if (record.contains("endsAt")) record["endsAt"] = occurrence->instant.toMSecsSinceEpoch() + duration;
             } else if (daySpan) record["endDate"] = date.addDays(daySpan).toString(Qt::ISODate);
-            const auto raw = fields.value("UID").value.trimmed().toUtf8() + '\0' + occurrenceKey(*occurrence).toUtf8();
-            record["icsKey"] = QString::fromLatin1(QCryptographicHash::hash(raw, QCryptographicHash::Sha256).toHex());
+            record["icsKey"] = recurrenceHash(uid, key);
             expanded.append(record);
         }
-        if (count && generated == count) return expanded;
+        if (count && generated == count) return finish();
     }
     return std::nullopt; // Series extends beyond the scan limit; no partial import.
 }
@@ -280,11 +378,10 @@ Result parse(const QByteArray &bytes)
     QMap<QString, Property> fields;
     QSet<QString> seen;
     Result result;
-    struct Pending { QMap<QString, Property> fields; QList<Property> exclusions; bool invalid; };
-    QList<Pending> pending;
+    QList<PendingEvent> pending;
     QList<Property> exclusions;
-    QSet<QString> overridden;
-    bool rootStarted = false, rootEnded = false, version = false, cancelled = false, eventInvalid = false;
+    QSet<QString> withExceptions;
+    bool rootStarted = false, rootEnded = false, version = false, cancelled = false, eventInvalid = false, ambiguousUid = false;
     int eventCount = 0;
     for (const auto &line : lines) {
         if (line.isEmpty()) continue;
@@ -312,7 +409,13 @@ Result parse(const QByteArray &bytes)
         } else if (p.name == "END") {
             if (components.isEmpty() || components.last() != p.value.toUpper()) return {{}, 0, "format"};
             if (components.last() == "VEVENT") {
-                if (fields.contains("RECURRENCE-ID")) overridden.insert(fields.value("UID").value.trimmed());
+                if (fields.contains("RECURRENCE-ID")) {
+                    const auto uid = fields.value("UID").value.trimmed();
+                    // A missing/invalid detached UID cannot be matched to any
+                    // specific master. Fail the file, not an arbitrary subset.
+                    if (uid.isEmpty() || uid.size() > 1024) return {{}, 0, "format"};
+                    withExceptions.insert(uid);
+                }
                 pending.append({fields, exclusions, eventInvalid});
             }
             components.removeLast();
@@ -325,19 +428,51 @@ Result parse(const QByteArray &bytes)
                 "RRULE", "RDATE", "EXRULE", "EXDATE", "RECURRENCE-ID", "DURATION"};
             if (supported.contains(p.name)) {
                 if (p.name == "EXDATE") exclusions.append(p);
-                else if (fields.contains(p.name)) eventInvalid = true;
-                else fields.insert(p.name, p);
+                else if (fields.contains(p.name)) {
+                    eventInvalid = true;
+                    if (p.name == "UID" && fields.value("UID").value.trimmed() != p.value.trimmed())
+                        ambiguousUid = true;
+                } else fields.insert(p.name, p);
             }
         } else if (components.isEmpty()) return {{}, 0, "format"};
         // VALARM, attendees, attachments, description and timezone definitions
         // never become executable actions or stored private metadata.
     }
-    if (!rootStarted || !rootEnded || !components.isEmpty() || !version || cancelled)
+    if (!rootStarted || !rootEnded || !components.isEmpty() || !version || cancelled
+        || (ambiguousUid && !withExceptions.isEmpty()))
         return {{}, 0, "format"};
+    // Group detached events before expansion so file order is irrelevant.
+    // Only UID groups that actually contain an exception use this stricter
+    // path; ordinary duplicate snapshot handling remains unchanged.
+    QMap<QString, QList<PendingEvent>> groups;
     for (const auto &entry : pending) {
-        if (entry.invalid || overridden.contains(entry.fields.value("UID").value.trimmed())) { ++result.skipped; continue; }
-        const auto records = expand(entry.fields, entry.exclusions);
-        if (!records || records->isEmpty()) { ++result.skipped; continue; }
+        const auto uid = entry.fields.value("UID").value.trimmed();
+        if (withExceptions.contains(uid)) groups[uid].append(entry);
+    }
+    QSet<QString> handled;
+    for (const auto &entry : pending) {
+        const auto uid = entry.fields.value("UID").value.trimmed();
+        std::optional<QVariantList> records;
+        int groupSize = 1;
+        if (withExceptions.contains(uid)) {
+            if (handled.contains(uid)) continue;
+            handled.insert(uid);
+            const auto &group = groups[uid];
+            groupSize = group.size();
+            QList<PendingEvent> masters, exceptions;
+            for (const auto &part : group) {
+                if (part.fields.contains("RECURRENCE-ID")) exceptions.append(part);
+                else masters.append(part);
+            }
+            if (masters.size() == 1 && !masters.first().invalid)
+                records = expand(masters.first().fields, masters.first().exclusions, exceptions);
+        } else if (!entry.invalid) {
+            records = expand(entry.fields, entry.exclusions);
+        }
+        // Invalid/orphan/ambiguous exceptions discard the entire affected UID,
+        // including the master, instead of resurrecting canceled instances.
+        if (!records) { result.skipped += groupSize; continue; }
+        // Valid exclusions/cancellations may intentionally yield no events.
         // Whole import is rejected if the total materialized event cap is exceeded.
         for (const auto &record : *records) {
             const auto key = record.toMap().value("icsKey").toString();

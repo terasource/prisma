@@ -17,6 +17,10 @@ private Q_SLOTS:
     void finiteRecurrence();
     void recurrenceSafety();
     void recurrenceDeduplication();
+    void detachedTimedExceptions();
+    void detachedAllDayAndFloating();
+    void detachedExceptionSafety();
+    void detachedImportRemainsAddOnly();
 };
 namespace {
 QByteArray calendar(const QByteArray &body)
@@ -162,7 +166,7 @@ void PlannerIcsTest::recurrenceSafety()
     body += meeting("too-many", "RRULE:FREQ=DAILY;COUNT=501\r\n");
     body += meeting("too-far", "RRULE:FREQ=WEEKLY;INTERVAL=366;COUNT=2\r\n");
     body += meeting("overridden", "RRULE:FREQ=DAILY;COUNT=3\r\n");
-    body += meeting("overridden", "RECURRENCE-ID:20270102T090000Z\r\nSTATUS:CANCELLED\r\n");
+    body += meeting("overridden", "RECURRENCE-ID;RANGE=THISANDFUTURE:20270102T090000Z\r\nSTATUS:CANCELLED\r\n");
     body += meeting("gap", "RRULE:FREQ=DAILY;COUNT=3\r\n", "DTSTART;TZID=Europe/Warsaw:20270327T023000");
     body += meeting("bad-ex", "RRULE:FREQ=DAILY;COUNT=2\r\nEXDATE;TZID=Invalid/Zone:20270102T090000\r\n");
     body += meeting("good", "");
@@ -184,6 +188,168 @@ void PlannerIcsTest::recurrenceDeduplication()
     preview = planner.previewIcs(QUrl::fromLocalFile(file));
     QCOMPARE(preview.value("duplicates").toInt(), 6);
     QCOMPARE(preview.value("count").toInt(), 0);
+}
+namespace {
+QByteArray detached(const QByteArray &uid, const QByteArray &reference, const QByteArray &extra)
+{
+    return "BEGIN:VEVENT\r\nUID:" + uid + "\r\n" + reference + "\r\n" + extra + "END:VEVENT\r\n";
+}
+QByteArray timedMaster()
+{
+    return "BEGIN:VEVENT\r\nUID:series\r\nSUMMARY:Morning seminar\r\n"
+        "DTSTART;TZID=Europe/Warsaw:20270322T100000\r\nDTEND;TZID=Europe/Warsaw:20270322T110000\r\n"
+        "RRULE:FREQ=WEEKLY;BYDAY=MO,WE;COUNT=5\r\nEND:VEVENT\r\n";
+}
+qint64 instant(const QDate &date, const QTime &time)
+{
+    return QDateTime(date, time, QTimeZone::UTC).toMSecsSinceEpoch();
+}
+}
+
+void PlannerIcsTest::detachedTimedExceptions()
+{
+    const auto base = PlannerIcs::parse(calendar(timedMaster()));
+    QCOMPARE(base.events.size(), 5);
+    // Detached exceptions can precede their master; canceled VEVENTs need only
+    // a trustworthy UID and recurrence identifier, not a fabricated title/start.
+    const auto cancel = detached("series", "RECURRENCE-ID;TZID=Europe/Warsaw:20270324T100000",
+                                  "STATUS:CANCELLED\r\n");
+    const auto move = detached("series", "RECURRENCE-ID;TZID=Europe/Warsaw:20270331T100000",
+        "SUMMARY:Rescheduled seminar\r\nDTSTART;TZID=Europe/Warsaw:20270401T140000\r\n"
+        "DTEND;TZID=Europe/Warsaw:20270401T153000\r\nURL:https://example.test/new\r\n"
+        "ATTENDEE:mailto:secret@example.test\r\nSTATUS:CONFIRMED\r\n");
+    const auto parsed = PlannerIcs::parse(calendar(cancel + timedMaster() + move));
+    QCOMPARE(parsed.error, QString());
+    QCOMPARE(parsed.skipped, 0);
+    QCOMPARE(parsed.events.size(), 4);
+    QCOMPARE(parsed.events.at(0).toMap().value("at").toLongLong(), instant(QDate(2027,3,22),QTime(9,0)));
+    QCOMPARE(parsed.events.at(1).toMap().value("at").toLongLong(), instant(QDate(2027,3,29),QTime(8,0)));
+    const auto replaced = parsed.events.at(2).toMap();
+    QCOMPARE(replaced.value("title").toString(), QString("Rescheduled seminar"));
+    QCOMPARE(replaced.value("at").toLongLong(), instant(QDate(2027,4,1),QTime(12,0)));
+    QCOMPARE(replaced.value("endsAt").toLongLong()-replaced.value("at").toLongLong(), qint64(90*60000));
+    QCOMPARE(replaced.value("link").toString(), QString("https://example.test/new"));
+    QCOMPARE(replaced.value("icsKey"), base.events.at(3).toMap().value("icsKey"));
+    QVERIFY(!replaced.contains("attendee") && !replaced.contains("uid") && !replaced.contains("recurrenceId"));
+    QCOMPARE(parsed.events.at(3).toMap().value("at").toLongLong(), instant(QDate(2027,4,5),QTime(8,0)));
+}
+
+void PlannerIcsTest::detachedAllDayAndFloating()
+{
+    const auto all = "BEGIN:VEVENT\r\nUID:day\r\nSUMMARY:Study days\r\nDTSTART;VALUE=DATE:20270101\r\n"
+        "DTEND;VALUE=DATE:20270103\r\nRRULE:FREQ=DAILY;COUNT=3\r\nEND:VEVENT\r\n";
+    const auto parsed = PlannerIcs::parse(calendar(all
+        + detached("day", "RECURRENCE-ID;VALUE=DATE:20270102", "STATUS:CANCELLED\r\n")
+        + detached("day", "RECURRENCE-ID;VALUE=DATE:20270101", "SUMMARY:Moved day\r\n"
+            "DTSTART;VALUE=DATE:20270110\r\nDTEND;VALUE=DATE:20270111\r\n")));
+    QCOMPARE(parsed.skipped, 0);
+    QCOMPARE(parsed.events.size(), 2);
+    QCOMPARE(parsed.events.first().toMap().value("date"), QVariant("2027-01-10"));
+    QCOMPARE(parsed.events.first().toMap().value("endDate"), QVariant("2027-01-11"));
+    QCOMPARE(parsed.events.first().toMap().value("icsKey"), PlannerIcs::parse(calendar(all)).events.first().toMap().value("icsKey"));
+    QVERIFY(parsed.events.first().toMap().value("allDay").toBool());
+    QVERIFY(!parsed.events.first().toMap().contains("at"));
+    const auto floating = meeting("floating", "RRULE:FREQ=DAILY;COUNT=2\r\n", "DTSTART:20270101T090000");
+    const auto floatingParsed = PlannerIcs::parse(calendar(floating
+        + detached("floating", "RECURRENCE-ID:20270102T090000", "SUMMARY:Later local\r\nDTSTART:20270102T120000\r\n")));
+    QCOMPARE(floatingParsed.events.size(), 2);
+    QCOMPARE(floatingParsed.events.last().toMap().value("time"), QVariant("12:00"));
+    const auto redundant = PlannerIcs::parse(calendar(meeting("redundant", "RRULE:FREQ=DAILY;COUNT=2\r\nEXDATE:20270102T090000Z\r\n")
+        + detached("redundant", "RECURRENCE-ID:20270102T090000Z", "STATUS:CANCELLED\r\n")));
+    QCOMPARE(redundant.skipped, 0);
+    QCOMPARE(redundant.events.size(), 1);
+    const auto allCancelled = PlannerIcs::parse(calendar(meeting("all-cancel", "RRULE:FREQ=DAILY;COUNT=1\r\n")
+        + detached("all-cancel", "RECURRENCE-ID:20270101T090000Z", "STATUS:CANCELLED\r\n")));
+    QCOMPARE(allCancelled.skipped, 0);
+    QVERIFY(allCancelled.events.isEmpty());
+    const auto until = PlannerIcs::parse(calendar(meeting("until", "RRULE:FREQ=DAILY;UNTIL=20270103T090000Z\r\n")
+        + detached("until", "RECURRENCE-ID:20270103T090000Z", "STATUS:CANCELLED\r\n")));
+    QCOMPARE(until.skipped, 0);
+    QCOMPARE(until.events.size(), 2);
+    const auto cap = PlannerIcs::parse(calendar(meeting("cap", "RRULE:FREQ=DAILY;COUNT=500\r\n")
+        + detached("cap", "RECURRENCE-ID:20270101T090000Z", "STATUS:CANCELLED\r\n") + meeting("single","")));
+    QCOMPARE(cap.error, QString());
+    QCOMPARE(cap.events.size(),500);
+}
+
+void PlannerIcsTest::detachedExceptionSafety()
+{
+    const auto master = [](const QByteArray &uid) { return meeting(uid,"RRULE:FREQ=DAILY;COUNT=2\r\n"); };
+    const auto cancellation = [](const QByteArray &uid, const QByteArray &rid) { return detached(uid,rid,"STATUS:CANCELLED\r\n"); };
+    const QByteArray rid = "RECURRENCE-ID:20270102T090000Z";
+    const auto rejects = [&](const QByteArray &body, int skipped) {
+        const auto parsed = PlannerIcs::parse(calendar(body + meeting("unrelated","")));
+        QCOMPARE(parsed.error, QString());
+        QCOMPARE(parsed.skipped, skipped);
+        QCOMPARE(parsed.events.size(), 1);
+        QCOMPARE(parsed.events.first().toMap().value("title").toString(), QString("Fixture"));
+    };
+    rejects(cancellation("orphan",rid),1);
+    rejects(master("unmatched") + cancellation("unmatched","RECURRENCE-ID:20270103T090000Z"),2);
+    rejects(master("duplicates") + cancellation("duplicates",rid) + cancellation("duplicates",rid),3);
+    rejects(master("double-master") + master("double-master") + cancellation("double-master",rid),3);
+    rejects(master("range") + cancellation("range","RECURRENCE-ID;RANGE=THISANDFUTURE:20270102T090000Z"),2);
+    rejects(master("wrong-type") + cancellation("wrong-type","RECURRENCE-ID;VALUE=DATE:20270102"),2);
+    rejects(master("bad-zone") + cancellation("bad-zone","RECURRENCE-ID;TZID=Invalid/Zone:20270102T090000"),2);
+    rejects(meeting("floating", "RRULE:FREQ=DAILY;COUNT=2\r\n", "DTSTART:20270101T090000") + cancellation("floating",rid),2);
+    rejects(timedMaster() + cancellation("series","RECURRENCE-ID:20270324T090000Z"),2);
+    rejects(master("no-summary") + detached("no-summary",rid,"DTSTART:20270102T120000Z\r\n"),2);
+    rejects(master("unknown-status") + detached("unknown-status",rid,
+        "SUMMARY:Moved\r\nDTSTART:20270102T120000Z\r\nSTATUS:UNKNOWN\r\n"),2);
+    rejects(timedMaster() + detached("series","RECURRENCE-ID;TZID=Europe/Warsaw:20270324T100000",
+        "SUMMARY:No end\r\nDTSTART;TZID=Europe/Warsaw:20270324T120000\r\n"),2);
+    rejects(meeting("excluded","RRULE:FREQ=DAILY;COUNT=2\r\nEXDATE:20270102T090000Z\r\n")
+        + detached("excluded",rid,"SUMMARY:Conflict\r\nDTSTART:20270102T120000Z\r\n"),2);
+    rejects(master("malformed") + detached("malformed",rid,"STATUS:CANCELLED\r\nRECURRENCE-ID:20270101T090000Z\r\n"),2);
+    rejects(timedMaster() + detached("series","RECURRENCE-ID;TZID=Europe/Warsaw:20270324T100000",
+        "SUMMARY:DST gap\r\nDTSTART;TZID=Europe/Warsaw:20270328T023000\r\nDTEND;TZID=Europe/Warsaw:20270328T033000\r\n"),2);
+    // Untrustworthy UIDs prevent safe group attribution, so reject the file
+    // rather than accidentally resurrecting an exception's unknown master.
+    const QByteArray missingUid = "BEGIN:VEVENT\r\nRECURRENCE-ID:20270102T090000Z\r\nSTATUS:CANCELLED\r\nEND:VEVENT\r\n";
+    QCOMPARE(PlannerIcs::parse(calendar(master("maybe")+missingUid)).error,QString("format"));
+    QCOMPARE(PlannerIcs::parse(calendar(master("a")+master("b")
+        + detached("a",rid,"UID:b\r\nSTATUS:CANCELLED\r\n"))).error,QString("format"));
+    auto methodCancel = calendar(master("scheduling")+cancellation("scheduling",rid));
+    methodCancel.replace("VERSION:2.0\r\n","VERSION:2.0\r\nMETHOD:CANCEL\r\n");
+    QCOMPARE(PlannerIcs::parse(methodCancel).error,QString("format"));
+}
+
+void PlannerIcsTest::detachedImportRemainsAddOnly()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    QSettings::setDefaultFormat(QSettings::IniFormat);
+    QSettings::setPath(QSettings::IniFormat,QSettings::UserScope,dir.path());
+    Planner planner;
+    const auto file = dir.filePath("exceptions.ics");
+    const auto master = meeting("update","RRULE:FREQ=DAILY;COUNT=3\r\n");
+    const auto canceled = detached("update","RECURRENCE-ID:20270102T090000Z","STATUS:CANCELLED\r\n");
+    const auto moved = detached("update","RECURRENCE-ID:20270103T090000Z","SUMMARY:Moved\r\nDTSTART:20270104T120000Z\r\n");
+    QVERIFY(put(file,calendar(master)));
+    auto preview = planner.previewIcs(QUrl::fromLocalFile(file));
+    QCOMPARE(preview.value("count").toInt(),3);
+    QCOMPARE(planner.confirmIcs(preview.value("token").toString()),3);
+    const auto original = planner.events();
+    QVERIFY(put(file,calendar(master+canceled+moved)));
+    preview = planner.previewIcs(QUrl::fromLocalFile(file));
+    QCOMPARE(preview.value("count").toInt(),0);
+    QCOMPARE(preview.value("duplicates").toInt(),2);
+    QCOMPARE(preview.value("token").toString(),QString());
+    QCOMPARE(planner.events(),original);
+    // An initial import of the same snapshot has the actual final occurrence
+    // set, with preview/cancel keeping the local calendar unchanged.
+    const auto secondFile = dir.filePath("fresh.ics");
+    QByteArray fresh = calendar(master+canceled+moved);
+    fresh.replace("UID:update", "UID:fresh");
+    QVERIFY(put(secondFile,fresh));
+    preview = planner.previewIcs(QUrl::fromLocalFile(secondFile));
+    QCOMPARE(preview.value("count").toInt(),2);
+    QCOMPARE(planner.events(),original);
+    planner.cancelIcs(preview.value("token").toString());
+    QCOMPARE(planner.events(),original);
+    preview = planner.previewIcs(QUrl::fromLocalFile(secondFile));
+    QCOMPARE(planner.confirmIcs(preview.value("token").toString()),2);
+    QCOMPARE(planner.events().size(),5);
 }
 QTEST_GUILESS_MAIN(PlannerIcsTest)
 #include "planner_ics_test.moc"
