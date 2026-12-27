@@ -25,7 +25,7 @@ set(panel_files
         ui/LauncherPane.qml ui/ActivityPane.qml ui/FocusPane.qml ui/CoverBackdrop.qml ui/BrightnessTarget.qml ui/LevelInput.qml ui/LevelColumn.qml ui/LevelRing.qml ui/SegmentRow.qml ui/DashedBox.qml ui/WidgetGrid.qml ui/CallPane.qml ui/PhonePane.qml ui/EmojiPane.qml ui/QrPane.qml ui/DiskPane.qml ui/AppRemovalPane.qml ui/LimitsPane.qml ui/SnapOverlay.qml ui/RegionPicker.qml ui/UpdatesPane.qml ui/GamePane.qml ui/LyricsView.qml ui/ShotCard.qml ui/ShotEditor.qml ui/ProjectPane.qml ui/Tones.js ui/Themes.js ui/ThemePacks.js ui/ThemeCatalog.js ui/ThemePacksPane.qml ui/ThemePreview.qml ui/AppearanceIntent.js ui/AppearanceIntentPane.qml ui/TodayPlacementPreview.qml ui/ThemePackDraftPane.qml ui/DesktopOrganizer.js ui/DesktopGrouping.js ui/DesktopOrganizerPane.qml ui/MiniExplorerPane.qml ui/MiniExplorer.js ui/DesktopBoardLayout.js ui/DesktopOrganizerBoard.qml ui/FileSuggestionsPane.qml ui/Packs.js ui/QuickCard.qml ui/Glyph.qml ui/CoverStandIn.qml ui/WeatherArt.qml ui/IconsPane.qml ui/TranslatePane.qml ui/TourPane.qml ui/ActivityIsland.qml ui/ControlsPane.qml ui/CalendarPane.qml ui/AppearancePane.qml ui/CapabilitiesPane.qml
         ui/ProfilesPane.qml ui/WindowsPane.qml ui/SessionsPane.qml ui/WidgetArrangementPane.qml
         ui/NotchNavigation.qml ui/NavCapsule.qml ui/MailActivityState.qml ui/MailPane.qml ui/DashboardPane.qml ui/DesktopTodayPane.qml ui/TodayData.js ui/StashPane.qml ui/NotchOverviewPane.qml ui/NotchToolsPane.qml ui/WallpapersPane.qml
-        ui/SymbolIcon.qml ui/MetricReading.qml ui/WidgetPacks.js ui/WidgetPacksPane.qml ui/ManifestMetricCard.qml ui/MetricsPane.qml ui/SystemPane.qml ui/TokensPane.qml
+        ui/SymbolIcon.qml ui/MetricReading.qml ui/WidgetPacks.js ui/WidgetPacksPane.qml ui/ManifestMetricCard.qml ui/MetricsPane.qml ui/SystemPane.qml ui/ProcessPane.qml ui/TokensPane.qml
 )
 
 # On Linux the optional Qt-only build exercises both native window layouts
@@ -69,6 +69,7 @@ qt_add_executable(prizma-preview
     src/workspace_content.cpp src/workspace_content.h
     src/wallpaper_palette.cpp src/wallpaper_palette.h
     src/system_readings.cpp src/system_readings.h
+    src/process_monitor.cpp src/process_monitor.h
     src/sensors.cpp src/sensors.h src/process_app.h
     src/token_counts.cpp src/token_counts.h
     src/token_usage.cpp src/token_usage.h
@@ -315,6 +316,12 @@ if(BUILD_TESTING)
     target_include_directories(profile-content-test PRIVATE src)
     target_link_libraries(profile-content-test PRIVATE Qt6::Core PkgConfig::LZ4)
     add_test(NAME profile-content COMMAND profile-content-test)
+    add_executable(process-mini-test tests/process_mini_test.cpp src/process_monitor.cpp src/process_monitor.h)
+    target_include_directories(process-mini-test PRIVATE src)
+    target_compile_definitions(process-mini-test PRIVATE QT_NO_KEYWORDS)
+    target_link_libraries(process-mini-test PRIVATE Qt6::Core Qt6::Concurrent Qt6::Test)
+    add_test(NAME process-mini COMMAND process-mini-test)
+
     add_executable(system-readings-test tests/system_readings_test.cpp src/system_readings.cpp)
     target_include_directories(system-readings-test PRIVATE src)
     target_link_libraries(system-readings-test PRIVATE Qt6::Core)

@@ -3381,6 +3381,84 @@ class PanelTest(unittest.TestCase):
         QTest.qWait(400)
         self.assertFalse(battery.opened)
 
+    def test_read_only_process_pane_is_explicit_sorted_and_privacy_gated(self):
+        class Processes(QObject):
+            changed = Signal()
+            calls = []
+            open = False
+            supported = Property(bool, lambda self: True, constant=True)
+            blocked = Property(bool, lambda self: False, constant=True)
+            busy = Property(bool, lambda self: False, constant=True)
+            sampleAvailable = Property(bool, lambda self: self.open, notify=changed)
+            partial = Property(bool, lambda self: True, constant=True)
+            rows = Property("QVariantList", lambda self: [
+                {"pid": 101, "name": "fixture-alpha", "cpu": -1, "ramBytes": 8192000},
+                {"pid": 102, "name": "fixture-beta", "cpu": 12.5, "ramBytes": 1024000}
+            ] if self.open else [], notify=changed)
+            @Slot(bool)
+            def watch(self, active):
+                self.calls.append(active)
+                self.open = active
+                self.changed.emit()
+
+        class Privacy(QObject):
+            clipboardPrivacyChanged = Signal()
+            private = False
+            clipboardPrivate = Property(bool, lambda self: self.private, notify=clipboardPrivacyChanged)
+            presentationMode = Property(bool, lambda self: False, constant=True)
+
+        source, privacy = Processes(), Privacy()
+        self.engine.rootContext().setContextProperty("prizmaProcesses", source)
+        self.engine.rootContext().setContextProperty("notchTools", privacy)
+        self.window.setProperty("mode", "system")
+        QTest.qWait(350)
+        self.assertEqual(source.calls, [])
+        button = self.window.findChild(QObject, "systemProcesses")
+        self.assertIsNotNone(button)
+        self.assertTrue(button.isEnabled())
+        pos = button.mapToScene(QPointF(button.width() / 2, button.height() / 2))
+        QTest.mouseClick(self.window, Qt.LeftButton, Qt.NoModifier, QPoint(round(pos.x()), round(pos.y())))
+        QTest.qWait(350)
+        self.assertEqual(self.window.property("mode"), "processes")
+        self.assertEqual(source.calls, [True])
+        pane = self.window.findChild(QObject, "processMiniPane")
+        self.assertEqual(pane.property("rows").toVariant()[0]["pid"], 102)
+        pane.setProperty("sorting", "ram")
+        QTest.qWait(100)
+        self.assertEqual(pane.property("rows").toVariant()[0]["pid"], 101)
+        self.capture("process-mini-fixture")
+        search = self.window.findChild(QObject, "processSearch")
+        search.setProperty("text", "102")
+        QTest.qWait(100)
+        self.assertEqual(self.window.findChild(QObject, "processMiniList").property("count"), 1)
+        privacy.private = True
+        privacy.clipboardPrivacyChanged.emit()
+        QTest.qWait(120)
+        self.assertEqual(source.calls[-1], False)
+        self.assertEqual(self.window.findChild(QObject, "processMiniList").property("count"), 0)
+        self.assertEqual(search.property("text"), "")
+        privacy.private = False
+        privacy.clipboardPrivacyChanged.emit()
+        QTest.qWait(120)
+        self.assertEqual(source.calls[-1], True)
+        self.window.setProperty("mode", "")
+        QTest.qWait(350)
+        self.assertEqual(source.calls[-1], False)
+        self.engine.rootContext().setContextProperty("prizmaProcesses", None)
+        self.window.setProperty("mode", "search")
+        QTest.qWait(350)
+        query = self.window.findChild(QObject, "commandQuery")
+        query.forceActiveFocus()
+        query.setProperty("text", "processes")
+        QTest.qWait(100)
+        QTest.keyClick(self.window, Qt.Key_Return)
+        QTest.qWait(350)
+        self.assertEqual(self.window.property("mode"), "processes")
+        unsupported = self.window.findChild(QObject, "processMiniPane")
+        self.assertFalse(unsupported.property("supported"))
+        self.assertFalse(unsupported.property("requested"))
+        self.assertEqual(self.window.findChild(QObject, "processMiniList").property("count"), 0)
+
     def test_system_page_shows_every_part_of_the_machine(self):
         class SensorsBoundary(QObject):
             changed = Signal()

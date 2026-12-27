@@ -1197,6 +1197,7 @@ Window {
     }
 
     readonly property var sensors: typeof prizmaSensors === "undefined" ? null : prizmaSensors
+    readonly property var processMonitor: typeof prizmaProcesses === "undefined" ? null : prizmaProcesses
     readonly property var notes: typeof prizmaNotes === "undefined" ? null : prizmaNotes
     readonly property var screenTools: typeof prizmaScreenTools === "undefined" ? null : prizmaScreenTools
     readonly property var updates: typeof prizmaUpdates === "undefined" ? null : prizmaUpdates
@@ -1750,7 +1751,7 @@ Window {
         calendar: [360, 350], appearanceIntent: [428, 291], appearance: [568, 452], rules: [404, 425], profiles: [374, 314],
         sessions: [436, sessionHistory ? 394 : (promptActivities.some(row => row.agentFeed) ? 374 : 330)], widgets: [384, 283], widgetPacks: [436, 390],
         sites: [436, 250], chat: [422, 395], studio: [440, 405], dashboard: Look.smoothPanels ? [366, 590] : [366, 476], overview: [436, 430], day: [388, 440], mixer: [388, 420], battery: [388, 392], notes: [400, 440], record: [436, 206 + 46 * Math.ceil(deckShown.length / 3)], downloads: [420, 452], tools: [436, 360], wallpapers: [470, 500],
-        metrics: [392, 430], system: [492, 540], project: [436, 440], icons: [450, 510], translate: [436, 330], tour: [436, 330],
+        metrics: [392, 430], system: [492, 540], processes: [430, 360], project: [436, 440], icons: [450, 510], translate: [436, 330], tour: [436, 330],
         // The list keeps room for at least four rows whatever stands above it.
         tokens: [400, 118 + (promptActivity ? 58 : 0)
             + (limits.length || limitSource?.customFeedSupported
@@ -2487,6 +2488,7 @@ Window {
                 case "profiles": return profilesPane
                 case "metrics": return metricsPane
                 case "system": return systemPane
+                case "processes": return processPane
                 case "tokens": return tokensPane
                 case "sessions": return sessionsPane
                 case "studio": return studioPane
@@ -2547,6 +2549,7 @@ Window {
         Component { id: profilesPane; ProfilesPane { panel: shell } }
         Component { id: metricsPane; MetricsPane { panel: shell } }
         Component { id: systemPane; SystemPane { panel: shell } }
+        Component { id: processPane; ProcessPane { panel: shell } }
         Component { id: tokensPane; TokensPane { panel: shell } }
         Component { id: sessionsPane; SessionsPane { panel: shell } }
         Component { id: studioPane; DeviceStudioPane { panel: shell } }

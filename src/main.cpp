@@ -65,6 +65,7 @@
 #include "battery_info.h"
 #include "notes.h"
 #include "sensors.h"
+#include "process_monitor.h"
 #include "screen_tools.h"
 #include "screen_recorder.h"
 #include "recent_folder.h"
@@ -1381,6 +1382,11 @@ int main(int argc, char *argv[])
     NotchOverview overview;
     QObject::connect(&overview, &NotchOverview::weatherChanged, &live, [&] { live.updateWeatherDecoration(overview.weather()); });
     NotchTools tools;
+    ProcessMonitor processes(desktopSession && !rendering && !liveProbe && !safeMode);
+    processes.setBlocked(tools.clipboardPrivate() || tools.presentationMode());
+    QObject::connect(&tools, &NotchTools::clipboardPrivacyChanged, &processes, [&] {
+        processes.setBlocked(tools.clipboardPrivate() || tools.presentationMode());
+    });
     std::unique_ptr<FileSuggestions> fileSuggestions;
     if (desktopSession && !liveProbe && !safeMode)
         fileSuggestions = std::make_unique<FileSuggestions>();
@@ -1504,6 +1510,7 @@ int main(int argc, char *argv[])
     engine.rootContext()->setContextProperty("prizmaScreenTools", &screenTools);
     engine.rootContext()->setContextProperty("prizmaNotes", &notes);
     engine.rootContext()->setContextProperty("prizmaSensors", &sensors);
+    engine.rootContext()->setContextProperty("prizmaProcesses", &processes);
     engine.rootContext()->setContextProperty("prizmaRecorder", &recorder);
     engine.rootContext()->setContextProperty("prizmaDownloads", &downloads);
     engine.rootContext()->setContextProperty("prizmaBackup", desktopSession && !liveProbe ? &backup : nullptr);

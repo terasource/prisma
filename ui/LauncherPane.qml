@@ -253,7 +253,9 @@ ColumnLayout {
             { mode: "windows", name: Language.text("Pencerelerde ara"), icon: "windows",
               aliases: ["pencere", "pencereler", "window", "windows"] },
             { mode: "controls", name: Language.text("Ses denetimleri"), icon: "volume",
-              aliases: ["ses", "ses denetimleri", "audio", "volume"] }
+              aliases: ["ses", "ses denetimleri", "audio", "volume"] },
+            { mode: "processes", name: Language.text("Süreç listesi (salt okunur)"), icon: "terminal",
+              aliases: ["processes", "process list", "surecler", "surec listesi", "prizma gorev yoneticisi"] }
         ]
         for (const command of pages) {
             if (command.aliases.includes(queryText))

@@ -145,7 +145,18 @@ ColumnLayout {
         }
     }
 
-    SectionHeading { panel: pane.panel; title: Language.text("Sistem"); Layout.fillWidth: true }
+    SectionHeading {
+        panel: pane.panel; title: Language.text("Sistem"); Layout.fillWidth: true
+        PanelButton {
+            objectName: "systemProcesses"
+            visible: pane.panel.processMonitor?.supported === true
+            enabled: !pane.panel.safeMode && !pane.panel.presentationMode && pane.panel.tools?.clipboardPrivate !== true
+            iconOnly: true; symbol: "terminal"; text: Language.text("Süreç listesi")
+            Layout.preferredWidth: Look.controlHeight
+            Layout.preferredHeight: Look.controlHeight
+            onClicked: pane.panel.toggle("processes", true)
+        }
+    }
     Words { visible: !pane.ready && !(pane.part === "disk" && pane.homeVolume); text: pane.source ? Language.text("Ölçülüyor…") : Language.text("Sistem verileri henüz hazır değil."); color: Look.quiet }
 
     Grid {
