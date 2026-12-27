@@ -8,11 +8,13 @@ ColumnLayout {
     required property var panel
     readonly property var plan: panel.appearanceIntentPlan
     readonly property bool today: plan?.kind === "today"
+    readonly property bool dockClock: plan?.kind === "dock-clock"
+    readonly property var groupNames: ({apps:"Uygulamalar",status:"Bilgiler",tray:"Bildirim alanı",clock:"Saat"})
     objectName: "appearanceIntentPane"
     spacing: Look.gap
     Text {
         Layout.fillWidth: true
-        text: Language.text(page.today ? "Bugün yerleşimi" : "Görünüm önerisi") + (page.plan ? " · " + Language.text(page.plan.intent) : "")
+        text: Language.text(page.dockClock ? "Genel dock yerleşimi" : page.today ? "Bugün yerleşimi" : "Görünüm önerisi") + (page.plan ? " · " + Language.text(page.plan.intent) : "")
         color: page.panel.ink
         elide: Text.ElideRight
         font { family: page.panel.typeface; pixelSize: Look.bodySize; weight: Font.DemiBold }
@@ -22,11 +24,11 @@ ColumnLayout {
         Layout.fillWidth: true
         text: !page.plan ? "" : page.today && !page.plan.applied && page.plan.beforeSide === page.plan.side && page.panel.organizerTodaySide === page.plan.side
             ? Language.text("Bugün zaten bu konumda.")
-            : page.plan.applied && page.panel.appearanceIntentCanUndo ? Language.text(page.today ? "Bugün yerleşimi uygulandı" : "Görünüm uygulandı")
-            : page.panel.appearanceIntentCanApply ? Language.text(page.plan.external ? "Ajan yalnızca önizleme istedi · Uygulama sana ait" : page.today
+            : page.plan.applied && page.panel.appearanceIntentCanUndo ? Language.text(page.dockClock ? "Genel dock yerleşimi uygulandı" : page.today ? "Bugün yerleşimi uygulandı" : "Görünüm uygulandı")
+            : page.panel.appearanceIntentCanApply ? Language.text(page.plan.external ? "Ajan yalnızca önizleme istedi · Uygulama sana ait" : page.dockClock ? "Yalnızca genel sıra · Ekrana özel sıralar değişmez" : page.today
                 ? (page.plan.side === "off" ? "Yerel yerleşim · Pano açılmaz" : "Pano açılmaz · 640 px ve üstünde görünür")
                 : "Yerel eşleştirme · Yalnızca önizleme")
-              : Language.text(page.today ? "Yerleşim değişti; yeniden önizle" : "Görünüm değişti; yeniden önizle")
+              : Language.text(page.today || page.dockClock ? "Yerleşim değişti; yeniden önizle" : "Görünüm değişti; yeniden önizle")
         color: page.panel.muted
         wrapMode: Text.WordWrap
         font { family: page.panel.typeface; pixelSize: Look.captionSize }
@@ -35,9 +37,9 @@ ColumnLayout {
         Layout.fillWidth: true
         Layout.fillHeight: true
         spacing: Look.gap
-        visible: !page.today
+        visible: !page.today && !page.dockClock
         Repeater {
-            model: page.plan && !page.today ? [{ theme: page.plan.currentSpecimen, label: "Mevcut görünüm", prefix: "intentCurrent" },
+            model: page.plan && !page.today && !page.dockClock ? [{ theme: page.plan.currentSpecimen, label: "Mevcut görünüm", prefix: "intentCurrent" },
                 { theme: page.plan.candidate, label: "Önerilen tema", prefix: "intentCandidate" }] : []
             delegate: ColumnLayout {
                 required property var modelData
@@ -95,6 +97,61 @@ ColumnLayout {
             }
         }
     }
+    ColumnLayout {
+        visible: page.dockClock
+        Layout.fillWidth: true
+        Layout.fillHeight: true
+        spacing: Look.unit
+        Repeater {
+            model: page.dockClock ? [{label:"Mevcut yerleşim", order:page.plan.beforeOrder, name:"intentDockBefore"},
+                {label:"Önerilen yerleşim", order:page.plan.afterOrder, name:"intentDockAfter"}] : []
+            delegate: ColumnLayout {
+                required property var modelData
+                id: orderPreview
+                objectName: modelData.name
+                property var order: modelData.order
+                Layout.fillWidth: true
+                spacing: 3
+                Text {
+                    Layout.fillWidth: true
+                    text: Language.text(modelData.label)
+                    color: page.panel.muted
+                    font { family: page.panel.typeface; pixelSize: Look.captionSize }
+                }
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 3
+                    Repeater {
+                        model: orderPreview.order
+                        delegate: PanelCard {
+                            id: groupChip
+                            required property string modelData
+                            Layout.fillWidth: true
+                            Layout.preferredHeight: 36
+                            accent: page.panel.accent
+                            lit: modelData === "clock"
+                            Text {
+                                anchors.fill: parent; anchors.margins: 3
+                                text: Language.text(page.groupNames[groupChip.modelData])
+                                color: Look.ink
+                                elide: Text.ElideRight
+                                horizontalAlignment: Text.AlignHCenter
+                                verticalAlignment: Text.AlignVCenter
+                                font { family: Look.family; pixelSize: Look.captionSize; weight: Font.Medium }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        Text {
+            Layout.fillWidth: true
+            text: Language.text("Genel sırayı kullanan ekranlar değişir. Ekrana özel sıra ve diğer dock ayarları korunur.")
+            color: page.panel.muted
+            wrapMode: Text.WordWrap
+            font { family: page.panel.typeface; pixelSize: Look.captionSize }
+        }
+    }
     RowLayout {
         Layout.fillWidth: true
         PanelButton {
@@ -120,7 +177,7 @@ ColumnLayout {
             Layout.preferredHeight: 32
             visible: page.plan?.applied === true
             enabled: page.panel.appearanceIntentCanUndo
-            text: Language.text(page.today ? "Önceki yerleşime dön" : "Önceki görünüme dön")
+            text: Language.text(page.today || page.dockClock ? "Önceki yerleşime dön" : "Önceki görünüme dön")
             symbol: "undo"
             onClicked: page.panel.undoAppearanceIntent()
         }

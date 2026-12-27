@@ -3498,6 +3498,68 @@ class PanelTest(unittest.TestCase):
         self.assertEqual(self.window.property("activeProfile"), before_preset)
         self.assertEqual(self.window.property("tabIconStyle"), before_icons)
 
+    def test_local_dock_clock_intent_preserves_output_overrides_and_requires_review(self):
+        class PlacementTools(QObject):
+            changed = Signal()
+            private = False
+            clipboardPrivate = Property(bool, lambda self: self.private, notify=changed)
+            presentationMode = Property(bool, lambda self: False, constant=True)
+        tools = self.keep = PlacementTools()
+        self.engine.rootContext().setContextProperty("notchTools", tools)
+        self.window.setProperty("dockStatus", True)
+        self.window.setDockPart("clock", True)
+        self.window.customize("dockReadingSide","right")
+        self.window.customize("dockGroupOrder","")
+        self.window.customize("dockGap",9)
+        old = self.window.property("dockOutputProfileStore")
+        local = json.dumps({"version":1,"entries":[{"name":"Fixture","manufacturer":"","model":"","size":None,"gap":None,"groupOrder":"tray,apps,clock,status"}]})
+        self.window.setProperty("dockOutputProfileStore",local)
+        before=json.loads(self.window.property("custom"))
+        def request(words, expect=True):
+            self.window.setProperty("mode","search")
+            self.window.requestActivate()
+            QTest.qWait(300)
+            self.find_item("commandQuery").setProperty("text",words)
+            self.assertEqual(json.loads(self.window.property("custom")),before)
+            QTest.keyClick(self.window,Qt.Key_Return)
+            QTest.qWait(300)
+            self.assertEqual(self.window.property("mode"),"appearanceIntent" if expect else "search")
+        try:
+            request("Move dock clock right",False)
+            request("Saat dock'ta sola")
+            first=self.find_item("intentDockBefore").property("order")
+            after=self.find_item("intentDockAfter").property("order")
+            self.assertEqual(first.toVariant() if isinstance(first,QJSValue) else first,["apps","status","tray","clock"])
+            self.assertEqual(after.toVariant() if isinstance(after,QJSValue) else after,["clock","apps","status","tray"])
+            self.click("appearanceIntentCancel")
+            self.assertEqual(json.loads(self.window.property("custom")),before)
+            request("Move dock clock left")
+            self.click("appearanceIntentApply")
+            changed=json.loads(self.window.property("custom"))
+            self.assertEqual(changed,{**before,"dockGroupOrder":"clock,apps,status,tray"})
+            self.assertEqual(self.window.property("dockOutputProfileStore"),local)
+            self.click("appearanceIntentUndo")
+            self.assertEqual(json.loads(self.window.property("custom")),before)
+            self.assertEqual(self.window.property("dockOutputProfileStore"),local)
+            request("Move dock clock left")
+            self.window.setProperty("dockOutputProfileStore","")
+            self.assertFalse(self.find_item("appearanceIntentApply").isEnabled(),"output inheritance changed")
+            self.click("appearanceIntentCancel")
+            self.window.setProperty("dockOutputProfileStore",local)
+            request("Dock saatini sola taşı")
+            tools.private=True
+            tools.changed.emit()
+            self.assertNotEqual(self.window.property("mode"),"appearanceIntent")
+            self.assertEqual(json.loads(self.window.property("custom")),before)
+            tools.private=False
+            tools.changed.emit()
+            self.window.setDockPart("clock",False)
+            request("Move dock clock left",False)
+        finally:
+            self.window.setDockPart("clock",True)
+            self.window.setProperty("dockOutputProfileStore",old)
+            self.window.setProperty("mode","")
+
     def test_local_today_placement_intent_is_preview_only_and_updates_board(self):
         class PlacementTools(QObject):
             changed = Signal()

@@ -83,3 +83,5 @@ See [theme documentation](docs/THEME_PACKS.md) for metadata, contrast, previews 
 ## Development and release
 
 The project is being prepared for a public open-source release. The project license, asset/dependency audit and verified native release assets are still pending; no license or binary publication is implied by this README. See [contribution notes](CONTRIBUTING.md), [security](SECURITY.md), [release checklist](docs/RELEASE_CHECKLIST.md), and [performance measurements](docs/PERFORMANCE.md).
+
+Local exact phrases such as `Move dock clock left` or `Move dock clock right` open a global dock-group review. Only the clock crosses the apps group; other relative order and per-output overrides remain intact. Apply and Undo are local user actions, not MCP commands.

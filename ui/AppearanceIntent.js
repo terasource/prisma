@@ -1,4 +1,5 @@
 .pragma library
+.import "DockReadings.js" as DockReadings
 
 // A tiny local intent vocabulary. Exact normalized phrases only; no inference,
 // model calls, arbitrary commands, or partial/compound instruction matching.
@@ -16,6 +17,39 @@ const todayVocabulary = [
     { side: "left", intent: "Bugün solda", phrases: ["gunumu sola ekle", "bugun panelini sola ekle", "add today to the left", "move today to the left"] },
     { side: "off", intent: "Bugün kapalı", phrases: ["gunumu kapat", "gunumu kaldir", "bugun panelini kapat", "turn off today", "hide today panel"] }
 ]
+const dockVocabulary = [
+    {side:"left", intent:"Saat uygulamaların solunda", phrases:["saat dock'ta sola","saat dockta sola","dock saatini sola tasi","move dock clock left","move dock clock to the left"]},
+    {side:"right", intent:"Saat uygulamaların sağında", phrases:["saat dock'ta saga","saat dockta saga","dock saatini saga tasi","move dock clock right","move dock clock to the right"]}
+]
+function resolveDock(input) {
+    const phrase=normalizedPhrase(input)
+    const match=dockVocabulary.find(entry=>entry.phrases.includes(phrase))
+    return match ? {side:match.side,intent:match.intent} : null
+}
+function validDockClockState(current) {
+    return !!current && typeof current.localStore === "string" && current.localStore.length <= 8192
+        && ["left","right"].includes(current.legacySide)
+        && (current.groupOrder === "" || DockReadings.validGroupOrder(current.groupOrder))
+}
+function prepareDockPlan(intent,current) {
+    if (!intent || !validDockClockState(current) || !dockVocabulary.some(entry=>entry.side===intent.side && entry.intent===intent.intent)) return null
+    const next=DockReadings.clockSideOrder(current.groupOrder,current.legacySide,intent.side)
+    if (!next) return null
+    return {kind:"dock-clock", external:false, applied:false, side:intent.side, intent:intent.intent,
+        beforeGroupOrder:current.groupOrder, beforeOrder:DockReadings.groupOrder(current.groupOrder,current.legacySide),
+        legacySide:current.legacySide, afterGroupOrder:next, afterOrder:next.split(","),
+        signature:stable(current)}
+}
+function dockAllowed(plan,current,blocked,applied) {
+    if (blocked || !plan || !validDockClockState(current) || plan.kind!=="dock-clock" || plan.external!==false || plan.applied!==applied
+        || !dockVocabulary.some(entry=>entry.side===plan.side && entry.intent===plan.intent)
+        || current.legacySide!==plan.legacySide || !matches(plan.signature,current)) return false
+    const candidate=DockReadings.clockSideOrder(plan.beforeGroupOrder,plan.legacySide,plan.side)
+    return !!candidate && candidate===plan.afterGroupOrder
+        && stable(plan.beforeOrder)===stable(DockReadings.groupOrder(plan.beforeGroupOrder,plan.legacySide))
+        && stable(plan.afterOrder)===stable(candidate.split(","))
+        && current.groupOrder===(applied ? candidate : plan.beforeGroupOrder)
+}
 function normalizedPhrase(input) {
     if (typeof input !== "string" || input.length > 80 || /[\r\n\t]/.test(input)) return ""
     return input.trim().toLowerCase().replace(/ı/g, "i").normalize("NFD")

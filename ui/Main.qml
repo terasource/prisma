@@ -2184,8 +2184,23 @@ Window {
     }
     function externalAppearanceAllowed(plan) { return !plan?.external || externalReviewContextAllowed }
     function todayPlacementState() { return { side: organizerTodaySide } }
+    readonly property bool dockClockReviewAvailable: !nativeShell && !safeMode && !mirror && !presentationMode
+        && tools?.clipboardPrivate === false && tools?.presentationMode === false && dockStatus && !dockHidden.includes("clock")
+        && !!dockOutputProfileState && AppearanceIntent.validDockClockState(dockClockState())
+    onDockClockReviewAvailableChanged: if (!dockClockReviewAvailable && appearanceIntentPlan?.kind === "dock-clock") {
+        appearanceIntentPlan = null
+        if (mode === "appearanceIntent") mode = ""
+    }
+    function dockClockState() {
+        return { groupOrder: Look.get("dockGroupOrder"), legacySide: Look.get("dockReadingSide"), localStore: dockOutputProfileStore }
+    }
+    function dockClockPreview(phrase) {
+        return dockClockReviewAvailable ? AppearanceIntent.prepareDockPlan(AppearanceIntent.resolveDock(phrase), dockClockState()) : null
+    }
     function appearanceReviewAllowed(plan, applied) {
         if (!plan) return false
+        if (plan.kind === "dock-clock")
+            return AppearanceIntent.dockAllowed(plan, dockClockState(), !dockClockReviewAvailable || mode !== "appearanceIntent", applied)
         if (plan.kind === "today")
             return AppearanceIntent.todayAllowed(plan, todayPlacementState(),
                 !todayPlacementAvailable || mode !== "appearanceIntent", applied, externalReviewContextAllowed)
@@ -2199,6 +2214,14 @@ Window {
         const intent = AppearanceIntent.resolve(phrase)
         const candidate = intent && Themes.list.find(theme => theme.id === intent.id)
         if (candidate) return prepareAppearanceReview(candidate, intent.intent, false)
+        const dock = AppearanceIntent.resolveDock(phrase)
+        if (dock) {
+            const plan = dockClockPreview(phrase)
+            if (!plan) return false
+            appearanceIntentPlan = plan
+            mode = "appearanceIntent"
+            return true
+        }
         const today = AppearanceIntent.resolveToday(phrase)
         return prepareTodayReview(today, false)
     }
@@ -2248,6 +2271,11 @@ Window {
     function confirmAppearanceIntent() {
         const plan = appearanceIntentPlan
         if (!appearanceReviewAllowed(plan, false)) return false
+        if (plan.kind === "dock-clock") {
+            customize("dockGroupOrder", plan.afterGroupOrder)
+            appearanceIntentPlan = Object.assign({}, plan, { applied: true, signature: AppearanceIntent.stable(dockClockState()) })
+            return true
+        }
         if (plan.kind === "today") {
             organizerTodaySide = plan.side
             appearanceIntentPlan = Object.assign({}, plan, { applied: true,
@@ -2266,6 +2294,7 @@ Window {
         const plan = appearanceIntentPlan
         if (!appearanceReviewAllowed(plan, true)) return false
         if (plan.kind === "today") organizerTodaySide = plan.beforeSide
+        else if (plan.kind === "dock-clock") customize("dockGroupOrder", plan.beforeGroupOrder)
         else applyTheme(plan.before, true)
         appearanceIntentPlan = null
         mode = ""

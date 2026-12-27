@@ -80,6 +80,17 @@ function moveGroup(order, id, step) {
     next.splice(target, 0, next.splice(index, 1)[0])
     return next
 }
+// A side request concerns the Apps lane, not connector coordinates. It moves
+// only the clock across Apps, keeping the other groups' relative arrangement.
+function clockSideOrder(saved, legacySide, side) {
+    if ((saved !== "" && !validGroupOrder(saved)) || !["left","right"].includes(legacySide)
+        || !["left","right"].includes(side)) return null
+    const current = groupOrder(saved,legacySide)
+    if ((current.indexOf("clock") < current.indexOf("apps")) === (side === "left")) return null
+    const next = current.filter(id => id !== "clock")
+    next.splice(next.indexOf("apps") + (side === "right" ? 1 : 0),0,"clock")
+    return next.join(",")
+}
 function groupLanes(order, widths, spacing, startPad, endPad, islandGap) {
     const apps = order.indexOf("apps")
     function lane(ids) {

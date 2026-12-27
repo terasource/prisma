@@ -224,7 +224,7 @@ ColumnLayout {
         const queryText = normalized(input)
         const actions = []
         if (presentation)
-            return desktop.search(input)
+            return AppearanceIntent.resolveDock(input) ? [{action:"appearance-intent-info", name:Language.text("Dock yerleşimi önizlemesi kullanılamıyor"), icon:"timer"}] : desktop.search(input)
         const profileRequest = ProfilePalette.parse(input)
         if (ProfilePalette.recognizes(input)) {
             if (!profileRequest) return [{action:"profile-preview-info", name:Language.text("Geçersiz profil sorgusu"), icon:"layouts"}]
@@ -233,10 +233,18 @@ ColumnLayout {
             const matches = ProfilePalette.candidates(panel.layouts?.profiles, profileRequest)
             return matches.length ? matches.map(profilePreviewResult) : [{action:"profile-preview-info", name:Language.text("Eşleşen profil yok"), icon:"layouts"}]
         }
+        if ((panel.safeMode || panel.mirror) && AppearanceIntent.resolveDock(input)) return [{action:"appearance-intent-info", name:Language.text("Dock yerleşimi önizlemesi kullanılamıyor"), icon:"timer"}]
         if (!panel.safeMode && !panel.mirror) {
             const intent = AppearanceIntent.resolve(input)
             if (intent) return [{ action: "appearance-intent", phrase: input,
                 name: Language.text(intent.intent), detail: Language.text("Görünümü önizle · Enter"), icon: "appearance" }]
+            const dock = AppearanceIntent.resolveDock(input)
+            if (dock) {
+                const candidate = panel.dockClockPreview(input)
+                return candidate ? [{action:"appearance-intent", phrase:input, name:Language.text(dock.intent),
+                    detail:Language.text("Genel dock yerleşimini önizle · Enter"), icon:"timer"}]
+                    : [{action:"appearance-intent-info", name:Language.text(panel.dockClockReviewAvailable ? "Saat zaten bu tarafta" : "Dock yerleşimi önizlemesi kullanılamıyor"), icon:"timer"}]
+            }
             const today = panel.todayPlacementAvailable ? AppearanceIntent.resolveToday(input) : null
             if (today) return [{ action: "appearance-intent", phrase: input,
                 name: Language.text(today.intent), detail: Language.text("Bugün yerleşimini önizle · Enter"), icon: "calendar" }]
@@ -400,6 +408,9 @@ ColumnLayout {
             break
         case "appearance-intent":
             panel.beginAppearanceIntent(selection.phrase)
+            break
+        case "appearance-intent-info":
+            query.forceActiveFocus()
             break
         case "theme":
             panel.applyTheme(selection.theme)

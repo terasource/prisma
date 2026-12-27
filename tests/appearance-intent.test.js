@@ -2,8 +2,9 @@ const {readFileSync} = require('node:fs')
 const {resolve: path} = require('node:path')
 const {test} = require('node:test')
 const assert = require('node:assert/strict')
-const load = (filename, fields) => new Function(readFileSync(path(__dirname, '../ui', filename), 'utf8').replace('.pragma library', '') + `\nreturn {${fields}}`)()
-const {resolve, vocabulary, stable, matches, allowed, resolveToday, todayVocabulary, todayAllowed} = load('AppearanceIntent.js', 'resolve,vocabulary,stable,matches,allowed,resolveToday,todayVocabulary,todayAllowed')
+const load = (filename, fields, readings) => new Function('DockReadings',readFileSync(path(__dirname, '../ui', filename), 'utf8').replace('.pragma library', '').replace('.import "DockReadings.js" as DockReadings','') + `\nreturn {${fields}}`)(readings)
+const readings = load('DockReadings.js','groupOrder,validGroupOrder,clockSideOrder')
+const {resolve, vocabulary, stable, matches, allowed, resolveToday, todayVocabulary, todayAllowed, resolveDock, prepareDockPlan, dockAllowed} = load('AppearanceIntent.js', 'resolve,vocabulary,stable,matches,allowed,resolveToday,todayVocabulary,todayAllowed,resolveDock,prepareDockPlan,dockAllowed',readings)
 const {list} = load('Themes.js', 'list')
 
 test('whole TR/EN phrases map to four distinct existing built-in themes', () => {
@@ -68,4 +69,30 @@ test('Today plans require local valid destinations, unchanged side and explicit 
     assert.ok(todayAllowed(applied,after,false,true))
     assert.ok(!todayAllowed(applied,before,false,true))
     assert.ok(!todayAllowed(applied,after,true,true))
+})
+
+test('dock clock moves only across the apps group, preserving all other order',()=>{
+    const before = {groupOrder:'',legacySide:'right',localStore:'fixture'}
+    for (const phrase of ["Saat dock'ta sola", 'Dock saatini sola taşı', 'Move dock clock left']) assert.equal(resolveDock(phrase).side,'left')
+    for (const phrase of ['Dock saatini sağa taşı','move dock clock right']) assert.equal(resolveDock(phrase).side,'right')
+    for (const phrase of ['clock left','move dock clock left and open app','move dock clock left on DP-3','move dock clock left; rm','dock saatini sola taşı\n']) assert.equal(resolveDock(phrase),null)
+    const plan=prepareDockPlan(resolveDock('move dock clock left'),before)
+    assert.deepEqual(plan.beforeOrder,['apps','status','tray','clock'])
+    assert.equal(plan.afterGroupOrder,'clock,apps,status,tray')
+    assert.ok(dockAllowed(plan,before,false,false))
+    assert.equal(prepareDockPlan(resolveDock('move dock clock right'),before),null)
+    assert.equal(prepareDockPlan(resolveDock('move dock clock left'),{...before,groupOrder:'invalid'}),null)
+    const legacyLeft={...before,legacySide:'left'}
+    const right=prepareDockPlan(resolveDock('move dock clock right'),legacyLeft)
+    assert.equal(right.afterGroupOrder,'status,tray,apps,clock')
+    assert.equal(readings.clockSideOrder('tray,apps,clock,status','right','left'),'tray,clock,apps,status')
+    assert.equal(readings.clockSideOrder('tray,clock,apps,status','right','left'),null)
+    const current={...before,groupOrder:plan.afterGroupOrder}
+    const applied={...plan,applied:true,signature:stable(current)}
+    assert.ok(dockAllowed(applied,current,false,true))
+    assert.ok(!dockAllowed(plan,{...before,localStore:'changed'},false,false))
+    assert.ok(!dockAllowed(plan,before,true,false))
+    assert.ok(!dockAllowed({...plan,external:true},before,false,false))
+    assert.ok(!dockAllowed({...plan,afterGroupOrder:'tray,clock,apps,status'},before,false,false))
+    assert.ok(!dockAllowed(applied,{...current,legacySide:'left'},false,true))
 })
