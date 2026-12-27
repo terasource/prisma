@@ -26,6 +26,7 @@ test('review and undo are allowed only against their unchanged snapshots', () =>
     const reordered = {themeIcons: true, look: {icons: {tab: 'line'}, values: {shadowStrength: 30, glowStrength: 0}, base: 'klasik'}}
     assert.ok(matches(plan.signature, reordered))
     assert.ok(allowed(plan, current, false, false, false))
+    assert.ok(!allowed({...plan, external:true, invalidated:true}, current, false, false, false))
     assert.ok(!allowed(plan, current, true, false, false))
     assert.ok(!allowed(plan, current, false, true, false))
     assert.ok(!allowed(plan, current, false, false, true))
@@ -61,6 +62,7 @@ test('Today plans require local valid destinations, unchanged side and explicit 
     assert.ok(!todayAllowed(plan,before,true,false))
     assert.ok(!todayAllowed({...plan,external:true},before,false,false))
     assert.ok(todayAllowed({...plan,external:true},before,false,false,true))
+    assert.ok(!todayAllowed({...plan,external:true,invalidated:true},before,false,false,true))
     assert.ok(!todayAllowed({...plan,external:true},before,true,false,true))
     assert.ok(!todayAllowed({...plan,side:'anything'},before,false,false))
     assert.ok(!todayAllowed({...plan,beforeSide:'left'},before,false,false))

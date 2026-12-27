@@ -3850,6 +3850,63 @@ class PanelTest(unittest.TestCase):
         self.assertEqual(self.window.property("organizerTodaySide"), "right")
         self.window.setProperty("organizerTodaySide", "off")
 
+    def test_external_theme_and_today_review_cannot_rearm_after_state_roundtrip(self):
+        class Agent(QObject):
+            changed=Signal()
+            previewRequested=Signal(str)
+            todayPreviewRequested=Signal(str)
+            enabled=Property(bool,lambda self:True,constant=True)
+            blocked=Property(bool,lambda self:False,constant=True)
+            accepted=[]
+            @Slot(str)
+            def acknowledgePreview(self,id): self.accepted.append("theme:"+id)
+            @Slot(str)
+            def acknowledgeTodayPreview(self,side): self.accepted.append("today:"+side)
+        agent,privacy=Agent(),ScreenPrivacyBoundary()
+        self.engine.rootContext().setContextProperty("prizmaAgentControl",agent)
+        self.engine.rootContext().setContextProperty("notchTools",privacy)
+        old={key:self.window.property(key) for key in ("tabIconStyle","organizerTodaySide","custom")}
+        try:
+            self.window.setProperty("mode","")
+            self.window.setProperty("tabIconStyle","line")
+            agent.previewRequested.emit("aksam")
+            QTest.qWait(300)
+            self.assertEqual(agent.accepted,["theme:aksam"])
+            self.assertTrue(self.find_item("appearanceIntentApply").isEnabled())
+            self.window.setProperty("tabIconStyle","color")
+            QTest.qWait(60)
+            self.assertFalse(self.find_item("appearanceIntentApply").isEnabled())
+            self.window.setProperty("tabIconStyle","line")
+            QTest.qWait(60)
+            self.assertFalse(self.find_item("appearanceIntentApply").isEnabled(),"external theme draft must remain invalid once its reviewed state changes")
+            self.assertFalse(self.window.confirmAppearanceIntent())
+            self.assertEqual(self.window.property("custom"),old["custom"])
+            self.click("appearanceIntentCancel")
+            self.window.setProperty("organizerTodaySide","off")
+            agent.todayPreviewRequested.emit("left")
+            QTest.qWait(300)
+            self.assertEqual(agent.accepted,["theme:aksam","today:left"])
+            self.assertTrue(self.find_item("appearanceIntentApply").isEnabled())
+            self.window.setProperty("organizerTodaySide","right")
+            QTest.qWait(60)
+            self.assertFalse(self.find_item("appearanceIntentApply").isEnabled())
+            self.window.setProperty("organizerTodaySide","off")
+            QTest.qWait(60)
+            self.assertFalse(self.find_item("appearanceIntentApply").isEnabled(),"external Today draft must remain invalid after state roundtrip")
+            self.assertFalse(self.window.confirmAppearanceIntent())
+            self.assertEqual(self.window.property("organizerTodaySide"),"off")
+            self.click("appearanceIntentCancel")
+            # A fresh request is still permitted and explicit local Apply/Undo works.
+            agent.todayPreviewRequested.emit("left")
+            QTest.qWait(280)
+            self.click("appearanceIntentApply")
+            self.assertEqual(self.window.property("organizerTodaySide"),"left")
+            self.click("appearanceIntentUndo")
+            self.assertEqual(self.window.property("organizerTodaySide"),"off")
+        finally:
+            self.window.setProperty("mode","")
+            for key,val in old.items(): self.window.setProperty(key,val)
+
     def test_external_dock_clock_only_prepares_explicit_global_review(self):
         class Agent(QObject):
             changed=Signal()

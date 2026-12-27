@@ -81,7 +81,8 @@ function stable(value) {
 
 function matches(review, current) { return !!review && review === stable(current) }
 function allowed(plan, current, safe, presentation, applied) {
-    return !safe && !presentation && !!plan && !!plan.applied === !!applied && matches(plan.signature, current)
+    return !safe && !presentation && !!plan && !(plan.external === true && plan.invalidated === true)
+        && !!plan.applied === !!applied && matches(plan.signature, current)
 }
 
 
@@ -89,6 +90,7 @@ function allowed(plan, current, safe, presentation, applied) {
 // no-op, untrusted external plan, corrupted target or stale side cannot apply.
 function todayAllowed(plan, current, blocked, applied, externalAllowed) {
     return !blocked && !!plan && plan.kind === "today" && (plan.external === false || plan.external === true && externalAllowed === true)
+        && !(plan.external === true && plan.invalidated === true)
         && plan.applied === applied && validTodaySide(plan.beforeSide) && plan.beforeSide !== plan.side
         && todayVocabulary.some(entry => entry.side === plan.side && entry.intent === plan.intent)
         && current?.side === (applied ? plan.side : plan.beforeSide)

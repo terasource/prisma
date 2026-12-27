@@ -2385,6 +2385,14 @@ Window {
             safeMode || mirror || mode !== "appearanceIntent", presentationMode, applied)
     }
     readonly property bool appearanceIntentCanApply: appearanceReviewAllowed(appearanceIntentPlan, false)
+    // Like external dock-clock drafts, a reviewed theme/Today snapshot is
+    // single-use. A changed state cannot become valid again by returning to
+    // the original values; it requires a new explicit review.
+    onAppearanceIntentCanApplyChanged: if (!appearanceIntentCanApply && mode === "appearanceIntent"
+            && appearanceIntentPlan?.external === true && !appearanceIntentPlan.applied && !appearanceIntentPlan.invalidated
+            && (appearanceIntentPlan.kind === "theme" || appearanceIntentPlan.kind === "today")) {
+        appearanceIntentPlan = Object.assign({}, appearanceIntentPlan, { invalidated: true })
+    }
     readonly property bool appearanceIntentCanUndo: appearanceReviewAllowed(appearanceIntentPlan, true)
     function beginAppearanceIntent(phrase) {
         if (safeMode || mirror || presentationMode || mode !== "search") return false
