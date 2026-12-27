@@ -94,6 +94,7 @@ PanelWidgetSurface {
     // An open page brings its own band of tabs. A question keeps the header of the session that asks, and the search
     // needs neither. A message, such as the volume, takes the band's place for its few seconds.
     readonly property bool plainPage: ["search", "tour"].includes(panel.mode)
+        || (Look.smoothPanels && !panel.showPanelTabs && ["dashboard", "controls"].includes(panel.mode) && !flashed && !hardwareNotice)
     readonly property bool headed: !expanded || ((!!flashed || hardwareNotice) && !plainPage) || panel.mode === "approval"
     readonly property bool banded: expanded && !headed && !plainPage
     property real compactHeight: expanded ? (plainPage ? 14 : 46) : strip ? 6 : showsTrackCard ? (showsTrackTime ? 78 : 56) : showsPrompt ? 40 : showsMusic ? (showsSeek ? 43 : 34) : hardwareNotice ? 34 : 28
@@ -103,6 +104,7 @@ PanelWidgetSurface {
     tint: showsPrompt ? Qt.tint(panel.accent, Qt.alpha(signalColor, 0.33)) : panel.accent
     shade: Qt.tint(panel.glass, "#b312131a")
     luminous: true
+    panelWash: expanded && Look.smoothPanels && !Look.hex(Look.get("ground"))
     polished: true
     // The island breathes in the colour of the session it shows.
     glowColor: flashed?.tone ? flashed.tone : showsPrompt ? signalColor : panel.timerFinished ? "#ffd39a" : panel.glowTone

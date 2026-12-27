@@ -428,6 +428,50 @@ ColumnLayout {
         }
     }
 
+    component AppTile: Button {
+        id: pin
+        required property var modelData
+        scale: Look.smoothPanels && down ? 0.92 : 1
+        Behavior on scale { NumberAnimation { duration: Look.time(115); easing.type: Easing.OutCubic } }
+        Layout.fillWidth: true
+        Layout.preferredWidth: 0
+        Layout.preferredHeight: Look.smoothPanels ? 69 : 76
+        text: modelData.name
+        Accessible.name: text
+        hoverEnabled: true
+        onClicked: launcher.activate(modelData)
+        Keys.onMenuPressed: launcher.openMenu(modelData, pin, width / 2, height / 2)
+        TapHandler { acceptedButtons: Qt.RightButton; onTapped: point => launcher.openMenu(pin.modelData, pin, point.position.x, point.position.y) }
+        ToolTip.visible: hovered
+        ToolTip.delay: 600
+        ToolTip.text: text
+        background: PanelCard {
+            radius: Look.corner(12)
+            opacity: pin.hovered || pin.activeFocus ? 1 : 0
+            hovered: pin.hovered
+            focused: pin.activeFocus
+            Behavior on opacity { NumberAnimation { duration: Look.time(130) } }
+        }
+        contentItem: ColumnLayout {
+            spacing: 2
+            AppIcon {
+                Layout.alignment: Qt.AlignHCenter
+                Layout.preferredWidth: Look.smoothPanels ? 34 : 42
+                Layout.preferredHeight: Look.smoothPanels ? 34 : 42
+                icon: pin.modelData.icon ?? ""
+                name: pin.text
+            }
+            Text {
+                Layout.fillWidth: true
+                horizontalAlignment: Text.AlignHCenter
+                elide: Text.ElideRight
+                text: pin.text
+                color: launcher.panel.ink
+                font { family: launcher.panel.typeface; pixelSize: Look.type(11) }
+            }
+        }
+    }
+
     component ShelfLabel: Text {
         color: launcher.panel.ink
         font { family: launcher.panel.typeface; pixelSize: Look.type(13); weight: Font.DemiBold }
@@ -453,15 +497,15 @@ ColumnLayout {
         objectName: "commandQuery"
         visible: launcher.plain
         Layout.fillWidth: true
-        Layout.preferredHeight: 45
+        Layout.preferredHeight: Look.smoothPanels ? 38 : 45
         leftPadding: 38
         rightPadding: 82
-        placeholderText: Language.text("Uygulama, dosya, 12*8, 100 dolar kaç tl…")
+        placeholderText: Look.smoothPanels ? Language.text("Uygulama, dosya veya web’de ara") : Language.text("Uygulama, dosya, 12*8, 100 dolar kaç tl…")
         Accessible.name: Language.text("Uygulama veya komut ara")
         placeholderTextColor: launcher.panel.muted
         color: launcher.panel.ink
         selectByMouse: true
-        font { family: launcher.panel.typeface; pixelSize: Look.type(16); weight: Font.Medium }
+        font { family: launcher.panel.typeface; pixelSize: Look.type(Look.smoothPanels ? 13 : 16); weight: Font.Medium }
         SymbolIcon {
             anchors.left: parent.left
             anchors.leftMargin: 13
@@ -487,7 +531,7 @@ ColumnLayout {
                 else launcher.library.startVoiceSearch()
             }
         }
-        background: Rectangle { radius: Look.corner(14); color: query.text ? Look.card : "transparent" }
+        background: Rectangle { radius: Look.corner(14); color: Look.smoothPanels ? Qt.alpha(Look.ink, 0.09) : query.text ? Look.card : "transparent" }
         PanelButton {
             anchors.right: parent.right
             anchors.rightMargin: 4
@@ -530,12 +574,13 @@ ColumnLayout {
 
         ColumnLayout {
             width: home.availableWidth
-            spacing: 13
+            spacing: Look.smoothPanels ? 6 : 13
 
             RowLayout {
                 Layout.fillWidth: true
                 ShelfLabel { text: Language.text("Sabitlenenler"); color: launcher.panel.muted; Layout.fillWidth: true }
                 PanelButton {
+                    visible: !Look.smoothPanels
                     objectName: "launcherAllApps"
                     text: Language.text("Tüm uygulamalar")
                     quiet: true
@@ -556,58 +601,22 @@ ColumnLayout {
                 Repeater {
                     id: pinnedTiles
                     model: launcher.pinnedApps
-                    delegate: Button {
-                        id: pin
-                        required property var modelData
-                        objectName: "launcherPinnedApp"
-                        Layout.fillWidth: true
-                        Layout.preferredWidth: 0
-                        Layout.preferredHeight: 76
-                        text: modelData.name
-                        Accessible.name: text
-                        hoverEnabled: true
-                        onClicked: launcher.activate(modelData)
-                        Keys.onMenuPressed: launcher.openMenu(modelData, pin, width / 2, height / 2)
-                        TapHandler { acceptedButtons: Qt.RightButton; onTapped: point => launcher.openMenu(pin.modelData, pin, point.position.x, point.position.y) }
-                        ToolTip.visible: hovered
-                        ToolTip.delay: 600
-                        ToolTip.text: text
-                        background: PanelCard {
-                            radius: Look.corner(12)
-                            opacity: pin.hovered || pin.activeFocus ? 1 : 0
-                            hovered: pin.hovered
-                            focused: pin.activeFocus
-                            Behavior on opacity { NumberAnimation { duration: Look.time(130) } }
-                        }
-                        contentItem: ColumnLayout {
-                            spacing: 2
-                            AppIcon {
-                                Layout.alignment: Qt.AlignHCenter
-                                Layout.preferredWidth: 42
-                                Layout.preferredHeight: 42
-                                icon: pin.modelData.icon ?? ""
-                                name: pin.text
-                            }
-                            Text {
-                                Layout.fillWidth: true
-                                horizontalAlignment: Text.AlignHCenter
-                                elide: Text.ElideRight
-                                text: pin.text
-                                color: launcher.panel.ink
-                                font { family: launcher.panel.typeface; pixelSize: Look.type(11) }
-                            }
-                        }
-                    }
+                    delegate: AppTile { objectName: "launcherPinnedApp" }
+                }
+                Repeater {
+                    model: Look.smoothPanels && pinnedTiles.count ? Math.max(0, pinnedGrid.columns - pinnedTiles.count) : 0
+                    Item { Layout.fillWidth: true; Layout.preferredWidth: 0 }
                 }
             }
 
             Repeater {
                 model: [
-                    {page: "files", name: Language.text("Son dosyalar"), glyph: "folder", entries: launcher.fileResults().slice(0, 6)},
+                    {page: "files", name: Language.text("Son dosyalar"), glyph: "folder", entries: launcher.fileResults().slice(0, Look.smoothPanels ? 2 : 6)},
                     {page: "sites", name: Language.text("Sabitlenen siteler"), glyph: "globe", entries: launcher.siteResults().slice(0, 4)}
                 ]
                 delegate: ColumnLayout {
                     id: section
+                    visible: !Look.smoothPanels || modelData.entries.length > 0
                     required property var modelData
                     Layout.fillWidth: true
                     spacing: 4
@@ -615,7 +624,7 @@ ColumnLayout {
                     PanelButton {
                         objectName: section.modelData.page === "sites" ? "launcherSites" : "launcherFiles"
                         text: section.modelData.name
-                        symbol: section.modelData.glyph
+                        symbol: Look.smoothPanels ? "" : section.modelData.glyph
                         iconInk: Tones.of(symbol)
                         iconSize: 15
                         quiet: true
@@ -638,7 +647,7 @@ ColumnLayout {
                                 objectName: modelData.action === "site" ? "launcherPinnedSite" : "launcherRecentFile"
                                 Layout.fillWidth: true
                                 Layout.preferredWidth: 0
-                                Layout.preferredHeight: 41
+                                Layout.preferredHeight: Look.smoothPanels ? 33 : 41
                                 // The style's own padding is taller than the row.
                                 padding: 0
                                 leftPadding: 8
@@ -648,7 +657,7 @@ ColumnLayout {
                                 onClicked: launcher.activate(modelData)
                                 background: Rectangle {
                                     radius: Look.corner(13)
-                                    color: shortcut.hovered || shortcut.visualFocus ? Look.raised : "#141416"
+                                    color: shortcut.hovered || shortcut.visualFocus ? Look.raised : Look.smoothPanels ? "transparent" : "#141416"
                                 }
                                 contentItem: RowLayout {
                                     spacing: 9
@@ -673,6 +682,7 @@ ColumnLayout {
                                         Text {
                                             Layout.fillWidth: true
                                             Layout.minimumWidth: 0
+                                            visible: !Look.smoothPanels
                                             text: shortcut.modelData.detail ?? ""
                                             color: launcher.panel.muted
                                             elide: shortcut.modelData.action === "file" ? Text.ElideLeft : Text.ElideRight
@@ -683,6 +693,44 @@ ColumnLayout {
                             }
                         }
                     }
+                }
+            }
+            RowLayout {
+                visible: Look.smoothPanels
+                Layout.fillWidth: true
+                ShelfLabel { text: Language.text("Tüm uygulamalar"); Layout.fillWidth: true }
+                PanelButton {
+                    text: Language.text("Tüm uygulamalar")
+                    iconOnly: true
+                    symbol: "grid"
+                    Layout.preferredHeight: 28
+                    onClicked: launcher.navigate("apps")
+                }
+                PanelButton {
+                    visible: !launcher.presentation
+                    text: Language.text("Siteler")
+                    iconOnly: true
+                    symbol: "globe"
+                    Layout.preferredHeight: 28
+                    onClicked: launcher.navigate("sites")
+                }
+            }
+            GridLayout {
+                visible: Look.smoothPanels
+                Layout.fillWidth: true
+                columns: pinnedGrid.columns
+                uniformCellWidths: true
+                columnSpacing: 4
+                rowSpacing: 2
+                Repeater {
+                    id: gridTiles
+                    model: Look.smoothPanels && home.visible
+                        ? launcher.unhidden(typeof desktop.allApps === "function" ? desktop.allApps() : desktop.search("")).slice(0, pinnedGrid.columns * 2) : []
+                    delegate: AppTile { objectName: "launcherGridApp" }
+                }
+                Repeater {
+                    model: Look.smoothPanels && gridTiles.count ? Math.max(0, pinnedGrid.columns - gridTiles.count) : 0
+                    Item { Layout.fillWidth: true; Layout.preferredWidth: 0 }
                 }
             }
         }
@@ -952,7 +1000,7 @@ ColumnLayout {
         Layout.preferredHeight: 52
         visible: !launcher.searching && launcher.page === "home"
         radius: Look.corner(18)
-        color: Look.card
+        color: Look.smoothPanels ? "transparent" : Look.card
         RowLayout {
             anchors.fill: parent
             anchors.margins: 9
@@ -967,9 +1015,9 @@ ColumnLayout {
                 HoverHandler { cursorShape: Qt.PointingHandCursor }
                 onClicked: launcher.panel.toggle("appearance", true)
                 background: Rectangle {
-                    radius: Look.corner(12)
-                    gradient: Gradient { GradientStop { position: 0; color: "#ffb36b" } GradientStop { position: 1; color: "#e8734a" } }
-                    Text { anchors.centerIn: parent; text: (desktop.accountName ?? "").charAt(0).toLocaleUpperCase() || "P"; color: "#2a1208"; font { family: launcher.panel.typeface; pixelSize: Look.type(16); weight: Look.heavy } }
+                    radius: Look.smoothPanels ? width / 2 : Look.corner(12)
+                    gradient: Gradient { GradientStop { position: 0; color: Look.smoothPanels ? Look.bright : "#ffb36b" } GradientStop { position: 1; color: Look.smoothPanels ? Look.bright : "#e8734a" } }
+                    Text { anchors.centerIn: parent; text: (desktop.accountName ?? "").charAt(0).toLocaleUpperCase() || "P"; color: Look.smoothPanels ? Look.onAccent : "#2a1208"; font { family: launcher.panel.typeface; pixelSize: Look.type(16); weight: Look.heavy } }
                 }
             }
             ShelfLabel {

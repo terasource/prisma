@@ -389,6 +389,7 @@ Window {
         rimColor: rimColors[glassPreferences.rimColor ?? 0].tone
     })
     property date clock: new Date()
+    property bool showPanelTabs: false
     property int dashboardDay: 0
     property int calendarMonth: clock.getMonth()
     property int calendarYear: clock.getFullYear()
@@ -1412,8 +1413,8 @@ Window {
     readonly property string activityTitle: timerFinished ? Language.text("Süre doldu") : timerRunning ? timerText : watchStarted && !songPlaying ? watchText
         : !presentationMode && songPlaying && session.media.title ? session.media.title : quietText
     readonly property var paneSizes: ({
-        search: [508, 535], windows: [650, Math.min(430, 200 + Math.ceil(Math.max(1, openWindowCount) / 3) * 123)],
-        activity: [436, lyricsShown && song && !!lyrics ? 390 : 188], emoji: [452, 420], code: [400, 440], disk: [450, 520], limits: [400, 420], updates: [420, 400], game: [470, 262 + 30 * Math.min(2, (studio?.audio?.players ?? []).length)], focus: [400, focusQuietEnabled ? 307 : 276], phone: [436, 330], call: [436, 214], approval: [420, 268], clipboard: [470, nativeShell ? 360 : 250], controls: Look.smoothPanels ? [338, (nativeShell ? 484 : 397) + ((session.devices?.brightnessDisplays?.length ?? 0) > 1 ? 39 : 0)] : [nativeShell ? 520 : 436, nativeShell ? 348 : (session.devices?.brightnessDisplays?.length ?? 0) > 1 ? 319 : 280],
+        search: Look.smoothPanels ? [514, 474] : [508, 535], windows: [650, Math.min(430, 200 + Math.ceil(Math.max(1, openWindowCount) / 3) * 123)],
+        activity: [436, lyricsShown && song && !!lyrics ? 390 : 188], emoji: [452, 420], code: [400, 440], disk: [450, 520], limits: [400, 420], updates: [420, 400], game: [470, 262 + 30 * Math.min(2, (studio?.audio?.players ?? []).length)], focus: [400, focusQuietEnabled ? 307 : 276], phone: [436, 330], call: [436, 214], approval: [420, 268], clipboard: [470, nativeShell ? 360 : 250], controls: Look.smoothPanels ? [338, (nativeShell ? 532 : 458) + ((session.devices?.powerProfiles?.length ?? 0) ? 40 : 0) + ((session.devices?.brightnessDisplays?.length ?? 0) > 1 ? 39 : 0)] : [nativeShell ? 520 : 436, nativeShell ? 348 : (session.devices?.brightnessDisplays?.length ?? 0) > 1 ? 319 : 280],
         calendar: [360, 350], appearance: [568, 452], rules: [385, 274], profiles: [374, 314],
         sessions: [436, 330], widgets: [384, 283],
         sites: [436, 250], chat: [422, 395], studio: [440, 405], dashboard: Look.smoothPanels ? [366, 590] : [366, 476], overview: [436, 430], day: [388, 440], mixer: [388, 420], battery: [388, 392], notes: [400, 440], record: [436, 206 + 46 * Math.ceil(deckShown.length / 3)], downloads: [420, 452], tools: [436, 360], wallpapers: [470, 500],
@@ -1789,6 +1790,7 @@ Window {
     }
 
     onModeChanged: {
+        showPanelTabs = false
         if (mode !== "search") typedAhead = ""
         if (mode === "") hadFocus = false
         if (rememberTab && ["activity","overview","sites","sessions","tools","calendar","controls","studio","chat","wallpapers"].includes(mode)) preferences.lastTab = mode
@@ -1944,7 +1946,7 @@ Window {
             parent: pageFrame
             anchors.fill: parent
             // Wide enough at the sides and below for the island's round corners.
-            anchors.leftMargin: shell.width < 420 ? 12 : 21
+            anchors.leftMargin: shell.width < 420 || (Look.smoothPanels && ["controls","dashboard","search"].includes(shell.mode)) ? 12 : 21
             anchors.rightMargin: anchors.leftMargin
             anchors.topMargin: 4
             anchors.bottomMargin: 19
@@ -1955,7 +1957,7 @@ Window {
                 NumberAnimation { target: pane; property: "opacity"; from: 0; to: 1; duration: Look.time(210); easing.type: Easing.OutCubic }
                 NumberAnimation {
                     target: paneEntrance; property: "y"
-                    from: -16; to: 0; duration: Look.time(290); easing.type: Easing.OutCubic
+                    from: Look.smoothPanels ? 10 : -16; to: 0; duration: Look.time(Look.smoothPanels ? 200 : 290); easing.type: Easing.OutCubic
                 }
             }
             sourceComponent: {

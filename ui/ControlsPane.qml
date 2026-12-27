@@ -250,9 +250,30 @@ ColumnLayout {
         Layout.fillWidth: true
         columnSpacing: 6; rowSpacing: 5
         component Small: PanelButton {
+            id: quick
+            property string caption: text
+            contentItem: Column {
+                spacing: 5
+                topPadding: Look.smoothPanels ? 6 : 2
+                SymbolIcon {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    width: 16; height: 16
+                    name: quick.symbol
+                    ink: quick.selected ? quick.face : quick.iconInk
+                }
+                Text {
+                    visible: Look.smoothPanels
+                    width: parent.width
+                    text: quick.caption
+                    horizontalAlignment: Text.AlignHCenter
+                    elide: Text.ElideRight
+                    color: quick.face
+                    font { family: Look.family; pixelSize: Look.type(10) }
+                }
+            }
             Layout.fillWidth: true
             Layout.preferredWidth: 40
-            Layout.preferredHeight: 34
+            Layout.preferredHeight: Look.smoothPanels ? 52 : 34
             iconOnly: true
             quiet: false
             iconSize: 16
@@ -264,9 +285,10 @@ ColumnLayout {
                 border.color: Look.bright
             }
         }
-        Small { objectName: "openMixer"; text: Language.text("Ses karıştırıcısı"); symbol: "sliders"; onClicked: controls.panel.toggle("mixer", true) }
+        Small { objectName: "openMixer"; text: Language.text("Ses karıştırıcısı"); symbol: "sliders"; caption: Language.text("Ses"); onClicked: controls.panel.toggle("mixer", true) }
         Small {
             objectName: "microphoneToggle"
+            caption: Language.text("Mikrofon")
             visible: !controls.panel.nativeShell || controls.deviceState.micReady === true
             text: controls.deviceState.micMuted ? Language.text("Mikrofonu aç") : Language.text("Mikrofonu kapat")
             symbol: controls.deviceState.micMuted ? "mic-muted" : "microphone"
@@ -277,15 +299,16 @@ ColumnLayout {
         Small {
             text: Language.text("Sunum modu")
             symbol: "windows"
+            caption: Language.text("Sunum")
             enabled: !!controls.panel.tools
             selected: controls.panel.presentationMode
             onClicked: controls.panel.tools.setPresentationMode(!selected)
         }
-        Small { objectName: "metricsFromControls"; visible: controls.panel.hasMetrics; text: Language.text("Sistem göstergeleri"); symbol: "cpu"; onClicked: controls.panel.showMetrics("controls") }
-        Small { objectName: "tokensFromControls"; visible: !!controls.panel.tokens; text: Language.text("LLM token kullanımı"); symbol: "tokens"; onClicked: controls.panel.toggle("tokens") }
+        Small { objectName: "metricsFromControls"; visible: controls.panel.hasMetrics; text: Language.text("Sistem göstergeleri"); symbol: "cpu"; caption: Language.text("Sistem"); onClicked: controls.panel.showMetrics("controls") }
+        Small { objectName: "tokensFromControls"; visible: !!controls.panel.tokens; text: Language.text("LLM token kullanımı"); symbol: "tokens"; caption: Language.text("Token"); onClicked: controls.panel.toggle("tokens") }
         Small { text: Language.text("Takvim"); symbol: "calendar"; onClicked: controls.panel.toggle("calendar", true) }
-        Small { visible: !controls.panel.nativeShell; text: Language.text("Duvar kâğıtları"); symbol: "picture"; onClicked: controls.panel.toggle("wallpapers", true) }
-        Small { visible: !controls.panel.islandOnly; text: Language.text("Sistem Ayarları"); symbol: "gear"; onClicked: controls.panel.launch("systemsettings.desktop") }
+        Small { visible: !controls.panel.nativeShell; text: Language.text("Duvar kâğıtları"); symbol: "picture"; caption: Language.text("Duvar kâğıdı"); onClicked: controls.panel.toggle("wallpapers", true) }
+        Small { visible: !controls.panel.islandOnly; text: Language.text("Sistem Ayarları"); symbol: "gear"; caption: Language.text("Ayarlar"); onClicked: controls.panel.launch("systemsettings.desktop") }
     }
     Text {
         Layout.fillWidth: true
@@ -296,4 +319,23 @@ ColumnLayout {
         font { family: controls.panel.typeface; pixelSize: Look.type(11) }
     }
     Item { Layout.fillHeight: true }
+    RowLayout {
+        visible: Look.smoothPanels
+        Layout.fillWidth: true
+        SymbolIcon {
+            visible: controls.panel.batteryPercent >= 0
+            name: controls.panel.charging ? "charging" : "battery"
+            ink: Look.ink
+            Layout.preferredWidth: 16; Layout.preferredHeight: 16
+        }
+        Text {
+            Layout.fillWidth: true
+            color: Look.soft
+            font { family: Look.family; pixelSize: Look.type(11) }
+            text: controls.panel.batteryPercent >= 0 ? controls.panel.batteryPercent + "%" : Language.text("Hızlı ayarlar")
+        }
+        PanelButton { objectName: "controlsTabs"; iconOnly: true; symbol: "grid"; text: Language.text("Sekmeler"); onClicked: controls.panel.showPanelTabs = !controls.panel.showPanelTabs }
+        PanelButton { iconOnly: true; symbol: "gear"; text: Language.text("Ayarlar"); onClicked: controls.panel.openSettings(0) }
+        PanelButton { iconOnly: true; symbol: "close"; text: Language.text("Kapat"); onClicked: controls.panel.mode = "" }
+    }
 }

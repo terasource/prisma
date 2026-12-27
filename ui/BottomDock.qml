@@ -104,6 +104,7 @@ Window {
     readonly property bool magnifies: island.dockMagnify !== false && !island.motionDisabled
     readonly property bool showsStatus: island.dockStatus !== false
     readonly property int islandGap: showsStatus && Look.get("dockIslands") ? px(8) : 0
+    readonly property bool separateReadings: islandGap > 0 && Look.smoothPanels
     readonly property int tailWidth: showsStatus ? Math.ceil(statusRow.implicitWidth) + px(11) + 3 + islandGap : 0
     readonly property int buttonStride: buttonWidth + iconRoom
     property int availableWidth: Math.max(12, screen.width - 24)
@@ -608,14 +609,24 @@ Window {
         }
         anchors.verticalCenter: parent?.verticalCenter
         padding: 0
-        leftPadding: dock.px(7)
-        rightPadding: dock.px(7)
+        leftPadding: dock.px(dock.separateReadings ? 11 : 7)
+        rightPadding: leftPadding
         height: dock.px(36)
         hoverEnabled: true
         focusPolicy: Qt.TabFocus
         Accessible.name: tip
         HoverHandler { cursorShape: Qt.PointingHandCursor }
-        background: Plate { button: reading; stain: Look.panes.plum; radius: dock.px(10) }
+        background: Plate {
+            button: reading; stain: Look.panes.plum
+            radius: dock.separateReadings ? height / 2 : dock.px(10)
+            Loader {
+                active: dock.separateReadings && reading.visible
+                anchors.centerIn: parent
+                width: parent.width
+                z: -1
+                sourceComponent: DockSurface {}
+            }
+        }
         PanelToolTip {
             parent: reading
             floating: dock.floatingMenus
@@ -704,7 +715,10 @@ Window {
     component DockSurface: Rectangle {
         id: surface
         height: dock.trayHeight
-        radius: dock.px(Look.get("dockRadius"))
+        radius: Look.smoothPanels && !("dockRadius" in Look.values) ? height / 2 : dock.px(Look.get("dockRadius"))
+        HoverHandler { id: overSurface; blocking: false }
+        scale: Look.smoothPanels && overSurface.hovered && !dock.island.motionDisabled ? 1 + Math.min(0.02, 3 / Math.max(width, 1)) : 1
+        Behavior on scale { NumberAnimation { duration: Look.time(155); easing.type: Easing.OutCubic } }
         // The rim: lit from above, gone at the bottom.
         gradient: Gradient {
             GradientStop { position: 0; color: Qt.alpha(Qt.tint("#4a4a4e", Qt.alpha(dock.glowTone, 0.22 * Math.min(1.4, dock.glow))), surface.cover) }
@@ -713,11 +727,11 @@ Window {
         }
         // A rim below a clear bar would shine through it.
         readonly property real cover: Look.get("dockOpacity") < 100 ? 0 : 1
-        GlassShadow { cornerRadius: surface.radius; floating: true; strength: surface.cover * 0.85 }
+        GlassShadow { cornerRadius: surface.radius; floating: true; strength: Look.smoothPanels ? 0.45 : surface.cover * 0.85 }
         Rectangle {
             anchors.fill: parent
-            anchors.margins: 1
-            radius: surface.radius - 1
+            anchors.margins: Look.smoothPanels ? 0 : 1
+            radius: surface.radius - anchors.margins
             color: Qt.alpha(Look.ground, dock.solidity)
         }
         // Tayf: the spectrum along the straight part of the top edge. The shape of the bar is the user's in every theme.
@@ -768,7 +782,7 @@ Window {
         }
         Loader {
             objectName: "dockStatusSurface"
-            active: dock.islandGap > 0
+            active: dock.islandGap > 0 && !dock.separateReadings
             anchors.right: parent.right
             anchors.rightMargin: tray.clockSpan
             width: Math.max(0, dock.tailWidth - dock.islandGap - tray.clockSpan)
@@ -1144,8 +1158,8 @@ Window {
         x: tray.x + tray.width - implicitWidth - dock.px(11)
         y: tray.y
         height: tray.height
-        spacing: dock.px(3)
-        Item { width: dock.px(5); height: parent.height; Divider { visible: !dock.islandGap; anchors.verticalCenter: parent.verticalCenter } }
+        spacing: dock.px(dock.separateReadings ? 7 : 3)
+        Item { visible: !dock.separateReadings; width: dock.px(5); height: parent.height; Divider { visible: !dock.islandGap; anchors.verticalCenter: parent.verticalCenter } }
         Reading {
             objectName: "dockRecording"
             visible: dock.island.recording === true
@@ -1337,7 +1351,15 @@ Window {
             padding: 0
             hoverEnabled: true
             focusPolicy: Qt.TabFocus
-            background: null
+            background: Item {
+                Loader {
+                    active: dock.separateReadings && music.visible
+                    anchors.verticalCenter: parent.verticalCenter
+                    x: -dock.px(5)
+                    width: music.width + dock.px(10) + (songSlot.visible ? songSlot.width : 0)
+                    sourceComponent: DockSurface {}
+                }
+            }
             Accessible.name: (media.playing ? Language.text("Duraklat") : Language.text("Oynat")) + " · " + (media.title ?? "")
             HoverHandler { cursorShape: Qt.PointingHandCursor }
             onClicked: dock.island.session.mediaCommand("PlayPause")
@@ -1369,6 +1391,7 @@ Window {
             }
         }
         Item {
+            id: songSlot
             // Not taken from the text inside: that one is never visible while this is hidden.
             visible: dock.showsSong && music.visible
             anchors.verticalCenter: parent.verticalCenter
@@ -1451,7 +1474,7 @@ Window {
         }
         Item {
             id: clockGap
-            visible: dock.islandGap > 0 && clockButton.visible && (music.visible || sound.visible || limits.visible)
+            visible: !dock.separateReadings && dock.islandGap > 0 && clockButton.visible && (music.visible || sound.visible || limits.visible)
             width: dock.islandGap + dock.px(16)
             height: parent.height
         }

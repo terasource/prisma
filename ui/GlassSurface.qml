@@ -4,6 +4,7 @@ import QtQuick.Shapes
 
 Rectangle {
     id: surface
+    property bool panelWash: false
     property color tint: "#c9c5ff"
     property color shade: "#202637"
     property bool luminous: false
@@ -88,7 +89,8 @@ Rectangle {
     gradient: Gradient {
         GradientStop {
             position: 0
-            color: Qt.alpha(Qt.tint(surface.body, Qt.alpha(surface.tint, surface.black ? 0 : 0.09)),
+            color: Qt.alpha(surface.panelWash ? Qt.tint(surface.body, Qt.alpha(Look.page === "search" ? "#ef7356" : "#8849ff", Look.light ? 0.09 : 0.15))
+                           : Qt.tint(surface.body, Qt.alpha(surface.tint, surface.black ? 0 : 0.09)),
                            surface.chipped ? 0 : surface.materialAlpha(surface.black ? 1 : 0.68))
         }
         GradientStop {
@@ -97,7 +99,8 @@ Rectangle {
         }
         GradientStop {
             position: 1
-            color: Qt.alpha(Qt.darker(surface.body, Look.light ? 1.035 : 1.5), surface.chipped ? 0 : surface.materialAlpha(surface.black ? 1 : 0.88))
+            color: Qt.alpha(surface.panelWash ? Qt.tint(surface.body, Qt.alpha("#1d579e", Look.light ? 0.08 : 0.22))
+                           : Qt.darker(surface.body, Look.light ? 1.035 : 1.5), surface.chipped ? 0 : surface.materialAlpha(surface.black ? 1 : 0.88))
         }
     }
 

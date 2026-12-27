@@ -1477,6 +1477,28 @@ class PanelTest(unittest.TestCase):
         self.click("activityButton")
         self.assertEqual(clips.calls, [("copy", "123456")])
 
+    def test_glass_pages_use_horizontal_levels_and_inline_apps(self):
+        previous = self.window.property("custom")
+        self.window.setProperty("custom", '{"theme":"gece"}')
+        self.window.setProperty("mode", "controls")
+        QTest.qWait(450)
+        volume = self.find_item("volumeSlider")
+        self.assertGreater(volume.width(), 4 * volume.height())
+        self.assertFalse(self.window.findChild(QObject, "islandTabs").isVisible())
+        self.click("controlsTabs")
+        QTest.qWait(300)
+        self.assertTrue(self.window.findChild(QObject, "islandTabs").isVisible())
+        self.window.setProperty("mode", "search")
+        QTest.qWait(400)
+        app = self.find_item("launcherGridApp")
+        self.assertTrue(app.isVisible())
+        self.assertLess(app.width(), self.find_item("commandQuery").width() / 4)
+        self.window.setProperty("mode", "dashboard")
+        QTest.qWait(400)
+        self.assertFalse(self.window.findChild(QObject, "islandTabs").isVisible())
+
+        self.window.setProperty("custom", previous)
+
     def test_dashboard_plans_and_starts_focus(self):
         planner = PlannerBoundary()
         self.engine.rootContext().setContextProperty("prizmaPlanner", planner)

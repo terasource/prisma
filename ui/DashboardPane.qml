@@ -53,6 +53,10 @@ ColumnLayout {
     }
     Timer { id: timeout; interval: 12000; onTriggered: home.cancelActivity() }
     spacing: 6
+    function timestamp(ms) {
+        const t = Math.floor(Math.max(0, ms || 0) / 1000)
+        return Math.floor(t / 60) + ":" + String(t % 60).padStart(2, "0")
+    }
     function focusFor(minutes) { panel.startFocusTimer(minutes) }
     onSectionChanged: {
         if (section === 0) clips?.refresh?.()
@@ -69,6 +73,9 @@ ColumnLayout {
     component Seek: PanelSlider {
         Layout.fillWidth: true
         Layout.minimumWidth: 40
+        slim: Look.smoothPanels
+        accent: Look.smoothPanels ? (Look.light ? "#985429" : "#e5b78b") : home.panel.accent
+        showsWhenDisabled: Look.smoothPanels && home.panel.mediaProgress >= 0
         enabled: home.media.canSeek === true && home.panel.mediaProgress >= 0
         from: 0; to: 1; follows: Math.max(0, home.panel.mediaProgress)
         live: false
@@ -94,6 +101,7 @@ ColumnLayout {
             LabelText { color: Look.quiet; text: Language.locale().toString(home.panel.clock, "dddd, d MMMM") }
         }
         LabelText { text: home.panel.timeText(); font { pixelSize: Look.type(21); weight: Font.DemiBold } }
+        Key { visible: Look.smoothPanels; iconOnly: true; symbol: "grid"; text: Language.text("Sekmeler"); onClicked: home.panel.showPanelTabs = !home.panel.showPanelTabs }
         Key { iconOnly: true; symbol: "gear"; text: Language.text("Ayarlar"); onClicked: home.panel.openSettings(0) }
     }
     PanelCard {
@@ -130,7 +138,14 @@ ColumnLayout {
                 Seek { visible: Look.smoothPanels; Layout.preferredHeight: 14 }
                 RowLayout {
                     Layout.fillWidth: true
-                    Item { visible: Look.smoothPanels; Layout.fillWidth: true }
+                    LabelText {
+                        visible: Look.smoothPanels
+                        Layout.fillWidth: true
+                        font.pixelSize: Look.type(10)
+                        color: Look.soft
+                        horizontalAlignment: Text.AlignLeft
+                        text: home.timestamp(home.panel.mediaProgress * home.media.duration)
+                    }
                     spacing: 2
                     Repeater {
                         model: [["Previous","previous",home.media.previous,Language.text("Önceki parça")],
@@ -148,29 +163,44 @@ ColumnLayout {
                             onClicked: home.panel.session.mediaCommand(modelData[0])
                         }
                     }
-                    Item { visible: Look.smoothPanels; Layout.fillWidth: true }
+                    LabelText {
+                        visible: Look.smoothPanels
+                        Layout.fillWidth: true
+                        font.pixelSize: Look.type(10)
+                        color: Look.soft
+                        horizontalAlignment: Text.AlignRight
+                        text: home.timestamp(home.media.duration)
+                    }
                     Seek { visible: !Look.smoothPanels }
                 }
             }
         }
     }
-    RowLayout {
+    Rectangle {
         Layout.fillWidth: true
-        Key {
-            Layout.fillWidth: true
-            text: home.panel.timerRunning ? home.panel.timerText : Language.text("Odak")
-            symbol: "timer"
-            onClicked: home.panel.toggle("focus", true)
-        }
-        Repeater {
-            model: [5, 15, 25]
+        Layout.preferredHeight: Look.smoothPanels ? 38 : 28
+        color: Look.smoothPanels ? Look.card : "transparent"
+        radius: 12
+        RowLayout {
+            anchors.fill: parent
+            anchors.margins: Look.smoothPanels ? 5 : 0
             Key {
-                required property int modelData
-                objectName: "homeTimer" + modelData
-                text: modelData + Language.text(" dk")
-                selected: modelData === 25
-                enabled: !home.panel.timerRunning
-                onClicked: home.focusFor(modelData)
+                Layout.fillWidth: true
+                text: home.panel.timerRunning ? home.panel.timerText : Language.text("Odak")
+                quiet: Look.smoothPanels
+                symbol: "timer"
+                onClicked: home.panel.toggle("focus", true)
+            }
+            Repeater {
+                model: [5, 15, 25]
+                Key {
+                    required property int modelData
+                    objectName: "homeTimer" + modelData
+                    text: Look.smoothPanels && modelData === 25 ? Language.text("Odak") + " 25" : modelData + Language.text(" dk")
+                    selected: modelData === 25
+                    enabled: !home.panel.timerRunning
+                    onClicked: home.focusFor(modelData)
+                }
             }
         }
     }
@@ -298,11 +328,25 @@ ColumnLayout {
         }
     }
     Repeater {
-        model: home.agenda.slice(0, 2)
+        model: home.agenda.slice(0, Look.smoothPanels ? 3 : 2)
         Key {
             required property var modelData
             Layout.fillWidth: true
             clip: true
+            id: appointment
+            contentItem: LabelText {
+                text: appointment.text
+                leftPadding: Look.smoothPanels ? 12 : 0
+                verticalAlignment: Text.AlignVCenter
+                horizontalAlignment: Look.smoothPanels ? Text.AlignLeft : Text.AlignHCenter
+                font.pixelSize: Look.type(11)
+                Rectangle {
+                    visible: Look.smoothPanels
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: 3; height: 16; radius: 1.5
+                    color: Look.bright
+                }
+            }
             text: home.panel.momentText(home.panel.eventStart(modelData)) + " · " + modelData.title
             onClicked: home.panel.toggle("calendar", true)
         }
