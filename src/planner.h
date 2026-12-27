@@ -22,6 +22,9 @@ public:
     QVariantMap taskUndo() const;
 
     Q_INVOKABLE bool addTask(const QString &title);
+    // Optional local date only. An empty string clears or omits the date.
+    Q_INVOKABLE bool addTaskWithDueDate(const QString &title, const QString &date);
+    Q_INVOKABLE bool setTaskDueDate(const QString &id, const QString &date, const QString &expected);
     Q_INVOKABLE bool addProjectTask(const QString &title, const QString &projectPath);
     Q_INVOKABLE bool setCompleted(const QString &id, bool completed);
     Q_INVOKABLE bool removeTask(const QString &id);
@@ -55,7 +58,7 @@ Q_SIGNALS:
     void eventsChanged();
 
 private:
-    bool saveTask(const QString &title, const QString &projectPath);
+    bool saveTask(const QString &title, const QString &projectPath, const QString &dueDate = {});
     bool saveEvent(const QString &date, const QString &time, const QString &title, const QString &link,
                    const QVariantMap &interval = {});
     QVariantMap storedTask(const QString &id) const;

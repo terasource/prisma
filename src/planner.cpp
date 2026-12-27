@@ -73,6 +73,22 @@ void setChecklist(QVariantMap &record, const QVariantList &items)
     else record.insert("checklist", items);
 }
 
+bool validDueDate(const QString &date)
+{
+    if (date.isEmpty()) return true;
+    if (date.size() != 10) return false;
+    const auto day = QDate::fromString(date, Qt::ISODate);
+    return day.isValid() && day.toString(Qt::ISODate) == date;
+}
+
+std::optional<QString> dueDateOf(const QVariantMap &record)
+{
+    if (!record.contains("dueDate")) return QString{};
+    const auto date = record.value("dueDate");
+    if (date.metaType().id() != QMetaType::QString || !validDueDate(date.toString())) return std::nullopt;
+    return date.toString();
+}
+
 QByteArray foldedLine(const QByteArray &line);
 
 QByteArray summaryLine(QString title)
@@ -128,11 +144,16 @@ QVariantList Planner::tasks() const
         if (!checklistOf(task)) {
             task.remove("checklist");
             task.insert("checklistUnavailable", true);
-            entry = task;
-        } else if (task.contains("checklistUnavailable")) {
+        } else {
             task.remove("checklistUnavailable");
-            entry = task;
         }
+        if (!dueDateOf(task)) {
+            task.remove("dueDate");
+            task.insert("dueDateUnavailable", true);
+        } else {
+            task.remove("dueDateUnavailable");
+        }
+        if (task != entry.toMap()) entry = task;
     }
     std::stable_sort(result.begin(), result.end(), [](const QVariant &a, const QVariant &b) {
         return a.toMap().value("created").toLongLong() < b.toMap().value("created").toLongLong();
@@ -187,6 +208,11 @@ bool Planner::addTask(const QString &title)
     return saveTask(title, {});
 }
 
+bool Planner::addTaskWithDueDate(const QString &title, const QString &date)
+{
+    return saveTask(title, {}, date);
+}
+
 bool Planner::addProjectTask(const QString &title, const QString &projectPath)
 {
     if (projectPath.isEmpty() || !QDir::isAbsolutePath(projectPath))
@@ -194,15 +220,17 @@ bool Planner::addProjectTask(const QString &title, const QString &projectPath)
     return saveTask(title, QDir::cleanPath(projectPath));
 }
 
-bool Planner::saveTask(const QString &title, const QString &projectPath)
+bool Planner::saveTask(const QString &title, const QString &projectPath, const QString &dueDate)
 {
     const auto name = title.trimmed();
-    if (name.isEmpty())
+    if (name.isEmpty() || !validDueDate(dueDate))
         return false;
     QVariantMap record{{"id", newId()}, {"title", name}, {"completed", false},
                        {"created", QDateTime::currentMSecsSinceEpoch()}};
     if (!projectPath.isEmpty())
         record.insert("projectPath", projectPath);
+    if (!dueDate.isEmpty())
+        record.insert("dueDate", dueDate);
     if (!save(taskGroup, record))
         return false;
     Q_EMIT tasksChanged();
@@ -244,6 +272,25 @@ bool Planner::setCompleted(const QString &id, bool completed)
     auto record = before;
     record.insert("completed", completed);
     if (!saveTaskChange(before, record)) return false;
+    invalidateTaskUndo(id);
+    Q_EMIT tasksChanged();
+    return true;
+}
+
+bool Planner::setTaskDueDate(const QString &id, const QString &date, const QString &expected)
+{
+    if (!validDueDate(date) || !validDueDate(expected)) return false;
+    m_settings.sync();
+    if (m_settings.status() != QSettings::NoError) return false;
+    const auto before = storedTask(id);
+    if (before.isEmpty()) return false;
+    const auto previous = dueDateOf(before);
+    if (!previous || *previous != expected) return false; // stale or malformed stored data
+    if (*previous == date) return true;
+    auto after = before;
+    if (date.isEmpty()) after.remove("dueDate");
+    else after.insert("dueDate", date);
+    if (!saveTaskChange(before, after)) return false;
     invalidateTaskUndo(id);
     Q_EMIT tasksChanged();
     return true;

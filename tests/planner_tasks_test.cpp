@@ -13,6 +13,8 @@ private Q_SLOTS:
     void boundedAndMalformedChecklist();
     void undoDeletionExactAndOneUse();
     void staleUndoDoesNotOverwrite();
+    void dueDatesPreserveLegacyChecklistAndUndo();
+    void invalidAndMalformedDueDatesAreNotOverwritten();
 };
 namespace {
 const QString group = "planner/tasks/";
@@ -186,6 +188,103 @@ void PlannerTasksTest::staleUndoDoesNotOverwrite()
     QSettings store; store.setValue(group+taskId,replacement); store.sync();
     QVERIFY(!planner.undoTaskDeletion(whole));
     QCOMPARE(taskById(planner,taskId),replacement);
+}
+// Invoke by name so the regression can be run on the old backend as well as
+// the feature implementation. This also exercises QML-callable signatures.
+namespace {
+bool addDated(Planner &planner, const QString &title, const QString &date)
+{
+    bool result = false;
+    QMetaObject::invokeMethod(&planner, "addTaskWithDueDate", Q_RETURN_ARG(bool, result),
+                              Q_ARG(QString, title), Q_ARG(QString, date));
+    return result;
+}
+bool setDueExpected(Planner &planner, const QString &id, const QString &date, const QString &expected)
+{
+    bool result = false;
+    QMetaObject::invokeMethod(&planner, "setTaskDueDate", Q_RETURN_ARG(bool, result),
+                              Q_ARG(QString, id), Q_ARG(QString, date), Q_ARG(QString, expected));
+    return result;
+}
+bool setDue(Planner &planner, const QString &id, const QString &date)
+{
+    return setDueExpected(planner,id,date,taskById(planner,id).value("dueDate").toString());
+}
+}
+void PlannerTasksTest::dueDatesPreserveLegacyChecklistAndUndo()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid()); settingsAt(dir);
+    const auto legacyId = id();
+    const QVariantMap legacy{{"id",legacyId},{"title","Old task"},{"completed",false},
+        {"created",qint64(100)},{"projectPath",dir.filePath("project")},{"customLegacy","preserve-me"}};
+    { QSettings settings; settings.setValue(group+legacyId,legacy); settings.sync(); }
+    Planner planner;
+    QCOMPARE(taskById(planner,legacyId),legacy);
+    QVERIFY(addDated(planner,"Timed only by date","2028-02-29"));
+    const auto datedId = planner.tasks().last().toMap().value("id").toString();
+    QCOMPARE(taskById(planner,datedId).value("dueDate").toString(),QString("2028-02-29"));
+    QVERIFY(addDated(planner,"Unscheduled",QString()));
+    for (const auto &entry : planner.tasks())
+        if (entry.toMap().value("title") == "Unscheduled") QVERIFY(!entry.toMap().contains("dueDate"));
+    QVERIFY(planner.addChecklistItem(legacyId,"Step one"));
+    QVERIFY(planner.addChecklistItem(legacyId,"Step two"));
+    QVERIFY(planner.removeChecklistItem(legacyId,itemId(checklist(planner,legacyId).first())));
+    const auto stale = token(planner);
+    QVERIFY(!stale.isEmpty());
+    QSignalSpy changed(&planner,&Planner::tasksChanged);
+    QVERIFY(setDue(planner,legacyId,"2027-01-01"));
+    QCOMPARE(changed.size(),1);
+    QVERIFY(!planner.undoTaskDeletion(stale));
+    QVERIFY(setDue(planner,legacyId,"2027-01-01"));
+    QCOMPARE(changed.size(),1); // no-op mutation is silent.
+    QVERIFY(!setDueExpected(planner,legacyId,"2027-01-03",QString()));
+    QCOMPARE(changed.size(),1);
+    QCOMPARE(taskById(planner,legacyId).value("dueDate").toString(),QString("2027-01-01"));
+    QVERIFY(planner.setCompleted(legacyId,true));
+    QVERIFY(planner.setChecklistItemCompleted(legacyId,itemId(checklist(planner,legacyId).first()),true));
+    auto saved = taskById(planner,legacyId);
+    QCOMPARE(saved.value("dueDate").toString(),QString("2027-01-01"));
+    QCOMPARE(saved.value("projectPath"),legacy.value("projectPath"));
+    QCOMPARE(saved.value("customLegacy"),legacy.value("customLegacy"));
+    QVERIFY(planner.removeTask(legacyId));
+    QVERIFY(planner.undoTaskDeletion(token(planner)));
+    QCOMPARE(taskById(planner,legacyId),saved);
+    Planner reopened;
+    QCOMPARE(taskById(reopened,legacyId),saved);
+    QVERIFY(setDue(reopened,legacyId,QString()));
+    saved.remove("dueDate");
+    QCOMPARE(taskById(reopened,legacyId),saved);
+    QVERIFY(reopened.events().isEmpty()); // no event or reminder is created.
+}
+void PlannerTasksTest::invalidAndMalformedDueDatesAreNotOverwritten()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid()); settingsAt(dir);
+    Planner planner;
+    QVERIFY(planner.addTask("Fixture"));
+    const auto taskId = planner.tasks().first().toMap().value("id").toString();
+    const auto original = taskById(planner,taskId);
+    QSignalSpy changed(&planner,&Planner::tasksChanged);
+    for (const QString &date : {QString("2027-02-29"), QString("2028-2-29"), QString("2027-13-01"),
+                               QString("0000-01-01"), QString("2027-12-31T00:00:00"), QString(" 2027-12-31 ")}) {
+        QVERIFY(!addDated(planner,"Invalid",date));
+        QVERIFY(!setDue(planner,taskId,date));
+    }
+    QVERIFY(!setDue(planner,id(),"2028-02-29"));
+    QVERIFY(!setDue(planner,"../anything","2028-02-29"));
+    QCOMPARE(changed.size(),0);
+    QCOMPARE(planner.tasks().size(),1);
+    QCOMPARE(taskById(planner,taskId),original);
+    auto corrupt=original;
+    corrupt.insert("dueDate",42);
+    QSettings store; store.setValue(group+taskId,corrupt); store.sync();
+    QVERIFY(taskById(planner,taskId).value("dueDateUnavailable").toBool());
+    QVERIFY(!taskById(planner,taskId).contains("dueDate"));
+    QVERIFY(!setDue(planner,taskId,"2028-02-29"));
+    QVERIFY(!setDue(planner,taskId,QString()));
+    QCOMPARE(store.value(group+taskId).toMap(),corrupt);
+    QCOMPARE(changed.size(),0);
 }
 QTEST_GUILESS_MAIN(PlannerTasksTest)
 #include "planner_tasks_test.moc"

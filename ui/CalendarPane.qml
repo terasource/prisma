@@ -4,6 +4,7 @@ import "."
 import "Language.js" as Language
 import "CalendarIntervals.js" as Intervals
 import "TaskExport.js" as TaskExport
+import "TaskDates.js" as TaskDates
 import QtQuick.Controls
 import QtQuick.Dialogs
 import QtQuick.Layouts
@@ -31,6 +32,51 @@ ColumnLayout {
         && typeof planner?.setChecklistItemCompleted === "function" && typeof planner?.removeChecklistItem === "function"
     readonly property var taskRows: page === "tasks" && !tasksPrivate ? Array.from(planner?.tasks ?? []) : []
     readonly property var taskUndo: page === "tasks" && !tasksPrivate ? (planner?.taskUndo ?? ({})) : ({})
+    readonly property bool dueDateCapable: typeof planner?.addTaskWithDueDate === "function"
+        && typeof planner?.setTaskDueDate === "function"
+    readonly property string localToday: Qt.formatDate(panel.clock, "yyyy-MM-dd")
+    property string dueTaskId: ""
+    property var dueTaskBefore: null
+    readonly property var selectedDueTask: !tasksPrivate && dueTaskId
+        ? taskRows.find(task => task.id === dueTaskId) ?? null : null
+    function openDueEditor(taskId) {
+        if (tasksPrivate || page !== "tasks" || !dueDateCapable) return
+        const task = taskRows.find(row => row.id === taskId)
+        const previous = TaskDates.current(task)
+        if (previous === null) return
+        dueTaskId = taskId
+        dueTaskBefore = previous
+        dueEdit.text = previous
+        dueEditError.text = ""
+        dueDialog.open()
+    }
+    function clearDueDraft() {
+        dueTaskId = ""
+        dueTaskBefore = null
+        dueEdit?.clear()
+        if (dueEditError) dueEditError.text = ""
+    }
+    function closeDueEditor() {
+        dueDialog?.close()
+        clearDueDraft()
+    }
+    function saveDueDate() {
+        if (tasksPrivate || page !== "tasks" || !dueDateCapable || !dueDialog.visible ||
+                !dueTaskId || !TaskDates.isOptionalDate(dueEdit.text)) return
+        // Re-read even without a change signal. A stale draft cannot overwrite
+        // a changed date or a deleted task. Backend also compares the old value.
+        const task = Array.from(planner.tasks ?? []).find(row => row.id === dueTaskId)
+        if (TaskDates.current(task) !== dueTaskBefore || dueTaskBefore === null) {
+            closeDueEditor()
+            panel.report(Language.text("Görev değişti. Tarihi yeniden düzenle."))
+            return
+        }
+        if (planner.setTaskDueDate(dueTaskId, dueEdit.text, dueTaskBefore)) closeDueEditor()
+        else dueEditError.text = Language.text("Son tarih kaydedilemedi.")
+    }
+    onSelectedDueTaskChanged: if (dueDialog?.visible && dueTaskId &&
+        TaskDates.current(selectedDueTask) !== dueTaskBefore) closeDueEditor()
+
     property string checklistTaskId: ""
     readonly property var selectedChecklistTask: !tasksPrivate && checklistTaskId
         ? taskRows.find(task => task.id === checklistTaskId) ?? null : null
@@ -114,6 +160,8 @@ ColumnLayout {
     onTasksPrivateChanged: if (tasksPrivate) {
         clearTaskExport()
         checklistDialog?.close()
+        closeDueEditor()
+        newDueDate?.clear()
         checklistTaskId = ""
         checklistDraft?.clear()
         titleInput?.clear()
@@ -196,6 +244,8 @@ ColumnLayout {
     function changePage(next) {
         if (next === "tasks" && tasksPrivate) return
         if (checklistDialog.visible) checklistDialog.close()
+        closeDueEditor()
+        newDueDate.clear()
         clearImport()
         page = next
         titleInput.clear()
@@ -206,12 +256,14 @@ ColumnLayout {
     function submit() {
         if (!addButton.enabled || tasksPrivate)
             return
-        const ok = page === "tasks" ? planner.addTask(titleInput.text)
+        const ok = page === "tasks" ? (dueDateCapable && newDueDate.text !== ""
+            ? planner.addTaskWithDueDate(titleInput.text,newDueDate.text) : planner.addTask(titleInput.text))
             : timedEventCapable && endInput.text !== ""
                 ? planner.addTimedEvent(selectedDate,timeInput.text,endInput.text,titleInput.text,linkInput.text)
                 : planner.addEvent(selectedDate, timeInput.text, titleInput.text, linkInput.text)
         if (ok) {
             titleInput.clear()
+            newDueDate.clear()
             linkInput.clear()
             endInput.clear()
             titleInput.forceActiveFocus()
@@ -412,15 +464,42 @@ ColumnLayout {
             Accessible.name: placeholderText
             onAccepted: calendar.submit()
         }
+        Field {
+            id: newDueDate
+            objectName: "plannerNewDueDate"
+            visible: calendar.page === "tasks" && calendar.dueDateCapable
+            Layout.preferredWidth: 122
+            Layout.minimumWidth: 96
+            maximumLength: 10
+            placeholderText: Language.text("Son tarih")
+            Accessible.name: Language.text("Son tarih (ops.)")
+            Accessible.description: Language.text("Geçerli tarihi YYYY-MM-DD biçiminde gir.")
+            PanelToolTip {
+                visible: newDueDate.hovered && !newDueDate.activeFocus
+                text: Language.text("Son tarih (ops.)") + " · YYYY-MM-DD"
+            }
+            onAccepted: calendar.submit()
+        }
         PanelButton {
             id: addButton
             objectName: "plannerAdd"
             Layout.preferredWidth: 34; Layout.preferredHeight: 34
             iconOnly: true; glyph: "list-add"; text: Language.text("Ekle")
             enabled: !!calendar.planner && !calendar.tasksPrivate && titleInput.text.trim() !== ""
-                && (calendar.page === "tasks" ? !calendar.tasksPrivate : timeInput.acceptableInput && !calendar.endError)
+                && (calendar.page === "tasks" ? (!calendar.dueDateCapable || TaskDates.isOptionalDate(newDueDate.text))
+                    : timeInput.acceptableInput && !calendar.endError)
             onClicked: calendar.submit()
         }
+    }
+    Text {
+        objectName: "plannerNewDueDateError"
+        visible: calendar.page === "tasks" && !calendar.tasksPrivate && calendar.dueDateCapable
+            && !TaskDates.isOptionalDate(newDueDate.text)
+        Layout.fillWidth: true
+        text: Language.text("Geçerli tarihi YYYY-MM-DD biçiminde gir.")
+        color: Look.light ? "#963c25" : "#ffad9d"
+        wrapMode: Text.WordWrap
+        font { family: calendar.panel.typeface; pixelSize: Look.captionSize }
     }
     Field {
         id: linkInput
@@ -478,6 +557,8 @@ ColumnLayout {
             readonly property var items: calendar.page === "tasks" ? Array.from(modelData.checklist ?? []) : []
             readonly property int checkedItems: items.filter(item => item.completed === true).length
             readonly property var timing: calendar.page === "day" ? Intervals.timeLabel(modelData,calendar.selectedDayBounds) : ({})
+            readonly property string dueStatus: calendar.page === "tasks" && !calendar.tasksPrivate
+                ? TaskDates.status(modelData, calendar.localToday) : "none"
             readonly property bool overlaps: calendar.page === "day" && !calendar.tasksPrivate && calendar.conflictIds.has(modelData.id)
             width: entries.width - 6
             spacing: 5
@@ -528,6 +609,21 @@ ColumnLayout {
                     font { family: calendar.panel.typeface; pixelSize: Look.type(13); strikeout: entry.modelData.completed ?? false }
                 }
                 Text {
+                    objectName: "plannerTaskDueText" + entry.index
+                    visible: calendar.page === "tasks" && !calendar.tasksPrivate && entry.dueStatus !== "none"
+                    Layout.fillWidth: true
+                    text: entry.dueStatus === "none" ? "" : entry.dueStatus === "unavailable"
+                        ? Language.text("Son tarih kullanılamıyor.")
+                        : Language.text(({overdue:"Gecikmiş · %1",today:"Bugün son · %1",
+                            upcoming:"Yaklaşan · %1",dated:"Son tarih · %1"})[entry.dueStatus] ?? "Son tarih · %1")
+                            .arg(entry.modelData.dueDate ?? "")
+                    color: entry.dueStatus === "overdue" ? (Look.light ? "#963c25" : "#ffad9d")
+                        : entry.dueStatus === "today" ? calendar.panel.accent : calendar.panel.muted
+                    textFormat: Text.PlainText; elide: Text.ElideRight
+                    font { family: calendar.panel.typeface; pixelSize: Look.captionSize }
+                    Accessible.name: text
+                }
+                Text {
                     objectName: "calendarEventConflict" + entry.index
                     visible: entry.overlaps
                     text: Language.text("Saat çakışması")
@@ -543,6 +639,16 @@ ColumnLayout {
                 color: calendar.panel.muted
                 font { family: calendar.panel.typeface; pixelSize: Look.captionSize }
                 Accessible.name: Language.text("İçe aktarılmış takvim kaydı")
+            }
+            PanelButton {
+                objectName: "plannerTaskDueEditor" + entry.index
+                visible: calendar.page === "tasks" && !calendar.tasksPrivate && calendar.dueDateCapable
+                enabled: entry.dueStatus !== "unavailable"
+                Layout.preferredWidth: 28; Layout.preferredHeight: 28
+                iconOnly: true; symbol: "calendar"; text: Language.text("Son tarihi düzenle")
+                Accessible.name: text + " · " + entry.modelData.title
+                accent: calendar.panel.accent
+                onClicked: calendar.openDueEditor(entry.modelData.id)
             }
             PanelButton {
                 objectName: "plannerChecklist" + entry.index
@@ -582,6 +688,86 @@ ColumnLayout {
                     const ok = calendar.page === "tasks" ? calendar.planner.removeTask(entry.modelData.id)
                         : calendar.planner.removeEvent(entry.modelData.id)
                     if (!ok) calendar.panel.report(Language.text("Kayıt silinemedi."))
+                }
+            }
+        }
+    }
+    Dialog {
+        id: dueDialog
+        objectName: "plannerTaskDueDialog"
+        parent: calendar
+        x: Math.max(0, Math.round((calendar.width - width) / 2))
+        y: Math.max(0, Math.round((calendar.height - height) / 2))
+        width: Math.min(344, calendar.width)
+        modal: true
+        padding: Look.inset
+        title: Language.text("Son tarihi düzenle")
+        header: Item {
+            implicitHeight: 36
+            Text {
+                anchors { fill: parent; leftMargin: Look.inset; rightMargin: Look.inset }
+                verticalAlignment: Text.AlignVCenter
+                text: dueDialog.title; color: Look.ink
+                font { family: Look.family; pixelSize: Look.headingSize; weight: Font.DemiBold }
+            }
+        }
+        background: PanelCard { radius: Look.outer(12); border.color: Look.hairline; border.width: 1 }
+        onOpened: dueEdit.forceActiveFocus()
+        onClosed: calendar.clearDueDraft()
+        contentItem: ColumnLayout {
+            spacing: Look.gap
+            Text {
+                Layout.fillWidth: true
+                text: calendar.selectedDueTask?.title ?? ""
+                textFormat: Text.PlainText; elide: Text.ElideRight
+                color: Look.ink
+                font { family: Look.family; pixelSize: Look.bodySize; weight: Font.DemiBold }
+            }
+            Field {
+                id: dueEdit
+                objectName: "plannerTaskDueEdit"
+                Layout.fillWidth: true
+                maximumLength: 10
+                placeholderText: "YYYY-MM-DD"
+                Accessible.name: Language.text("Son tarih")
+                Accessible.description: Language.text("Geçerli tarihi YYYY-MM-DD biçiminde gir.")
+                onAccepted: calendar.saveDueDate()
+            }
+            Text {
+                Layout.fillWidth: true
+                text: TaskDates.isOptionalDate(dueEdit.text) ? Language.text("Boş bırakılırsa son tarih olmaz. Hatırlatıcı oluşturulmaz.")
+                    : Language.text("Geçerli tarihi YYYY-MM-DD biçiminde gir.")
+                color: TaskDates.isOptionalDate(dueEdit.text) ? Look.quiet : (Look.light ? "#963c25" : "#ffad9d")
+                wrapMode: Text.WordWrap
+                font { family: Look.family; pixelSize: Look.captionSize }
+            }
+            Text {
+                id: dueEditError
+                Layout.fillWidth: true; visible: text !== ""
+                color: Look.light ? "#963c25" : "#ffad9d"
+                wrapMode: Text.WordWrap
+                font { family: Look.family; pixelSize: Look.captionSize }
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                PanelButton {
+                    objectName: "plannerTaskDueClear"
+                    Layout.preferredWidth: 30; Layout.preferredHeight: 30
+                    iconOnly: true; symbol: "close"; text: Language.text("Son tarihi temizle")
+                    enabled: dueEdit.text !== "" && !calendar.tasksPrivate
+                    onClicked: { dueEdit.clear(); dueEdit.forceActiveFocus() }
+                }
+                Item { Layout.fillWidth: true }
+                PanelButton {
+                    objectName: "plannerTaskDueCancel"
+                    text: Language.text("Vazgeç")
+                    onClicked: calendar.closeDueEditor()
+                }
+                PanelButton {
+                    objectName: "plannerTaskDueSave"
+                    text: Language.text("Kaydet"); accent: calendar.panel.accent
+                    enabled: !calendar.tasksPrivate && !!calendar.dueTaskId && TaskDates.isOptionalDate(dueEdit.text)
+                    onClicked: calendar.saveDueDate()
                 }
             }
         }

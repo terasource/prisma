@@ -4983,6 +4983,105 @@ class PanelTest(unittest.TestCase):
         QTest.qWait(40)
         self.assertIsNone(self.window.property("flashed"), "an event is announced once")
 
+    def test_planner_task_due_date_labels_explicit_edit_and_privacy(self):
+        today = QDateTime.currentDateTime().date()
+        past, current, future = [today.addDays(offset).toString("yyyy-MM-dd") for offset in (-1,0,1)]
+        class DatedPlanner(QObject):
+            tasksChanged = Signal()
+            eventsChanged = Signal()
+            def __init__(self):
+                super().__init__()
+                self.records = [{"id":"task-a","title":"Overdue fixture","completed":False,"dueDate":past},
+                                {"id":"task-b","title":"Today fixture","completed":False,"dueDate":current},
+                                {"id":"task-c","title":"Unscheduled fixture","completed":False}]
+                self.actions = []
+            tasks = Property("QVariantList",lambda self:self.records,notify=tasksChanged)
+            events = Property("QVariantList",lambda self:[],notify=eventsChanged)
+            @Slot(str,str,result=bool)
+            def addTaskWithDueDate(self,title,date):
+                self.actions.append(("add",title,date))
+                self.tasksChanged.emit()
+                return True
+            @Slot(str,result=bool)
+            def addTask(self,title):
+                self.actions.append(("legacy-add",title))
+                return True
+            @Slot(str,str,str,result=bool)
+            def setTaskDueDate(self,identifier,date,expected):
+                task = next((row for row in self.records if row["id"] == identifier), None)
+                if task is None or task.get("dueDate", "") != expected: return False
+                self.actions.append(("due",identifier,date,expected))
+                if date: task["dueDate"] = date
+                else: task.pop("dueDate",None)
+                self.tasksChanged.emit()
+                return True
+        planner = DatedPlanner()
+        self.engine.rootContext().setContextProperty("prizmaPlanner",planner)
+        previous_language = self.window.property("language")
+        self.window.setProperty("language","en")
+        try:
+            self.window.setProperty("mode","calendar")
+            QTest.qWait(350)
+            self.click("plannerTasks")
+            self.assertEqual(self.find_item("plannerTaskDueText0").property("text"),"Overdue · " + past)
+            self.assertEqual(self.find_item("plannerTaskDueText1").property("text"),"Due today · " + current)
+            self.assertFalse(self.find_item("plannerTaskDueText2").isVisible())
+            self.capture("planner-task-due-list")
+            self.window.setProperty("language","tr")
+            QTest.qWait(75)
+            self.assertEqual(self.find_item("plannerTaskDueText0").property("text"),"Gecikmiş · " + past)
+            self.window.setProperty("language","en")
+            add_date=self.find_item("plannerNewDueDate")
+            self.find_item("plannerTitle").setProperty("text","New dated task")
+            add_date.setProperty("text","2027-02-29")
+            QTest.qWait(70)
+            self.assertFalse(self.find_item("plannerAdd").isEnabled())
+            add_date.setProperty("text",future)
+            self.click("plannerAdd")
+            self.assertEqual(planner.actions[-1],("add","New dated task",future))
+            self.assertEqual(add_date.property("text"),"")
+            self.find_item("plannerTitle").setProperty("text","Undated")
+            self.click("plannerAdd")
+            self.assertEqual(planner.actions[-1],("legacy-add","Undated"))
+            self.click("plannerTaskDueEditor0")
+            editor=self.find_item("plannerTaskDueEdit")
+            self.assertEqual(editor.property("text"),past)
+            editor.setProperty("text",future)
+            self.click("plannerTaskDueSave")
+            self.assertEqual(planner.actions[-1],("due","task-a",future,past))
+            self.assertEqual(self.find_item("plannerTaskDueText0").property("text"),"Upcoming · " + future)
+            self.click("plannerTaskDueEditor0")
+            self.click("plannerTaskDueClear")
+            self.assertEqual(editor.property("text"),"")
+            self.assertEqual(planner.records[0]["dueDate"],future,"clear requires explicit Save")
+            self.click("plannerTaskDueSave")
+            self.assertEqual(planner.actions[-1],("due","task-a","",future))
+            self.assertFalse(self.find_item("plannerTaskDueText0").isVisible())
+            self.click("plannerTaskDueEditor1")
+            editor.setProperty("text",future)
+            before=list(planner.actions)
+            planner.records[1]["dueDate"] = past # stale selection, no notification
+            self.click("plannerTaskDueSave")
+            self.assertEqual(planner.actions,before)
+            QTest.qWait(60)
+            # A new open must use the latest projected value after notification.
+            planner.tasksChanged.emit()
+            QTest.qWait(80)
+            self.click("plannerTaskDueEditor1")
+            self.assertEqual(editor.property("text"),past)
+            editor.setProperty("text",future)
+            self.capture("planner-task-due-date")
+            self.engine.rootContext().setContextProperty("prizmaSafeMode",True)
+            QTest.qWait(180)
+            self.assertTrue(self.find_item("calendarPane").property("tasksPrivate"))
+            self.assertEqual(self.find_item("calendarPane").property("dueTaskId"),"")
+            self.assertEqual(editor.property("text"),"")
+            self.assertEqual(add_date.property("text"),"")
+            self.assertEqual(planner.actions,before)
+        finally:
+            self.engine.rootContext().setContextProperty("prizmaSafeMode",False)
+            self.window.setProperty("language",previous_language)
+
     def test_planner_checklist_explicit_steps_undo_and_private_mask(self):
         from copy import deepcopy
         class ChecklistPlanner(QObject):
