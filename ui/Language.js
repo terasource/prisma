@@ -370,6 +370,7 @@ const english = {
     "Yalnızca grup başvurusu değişir; dosyalar taşınmaz.": "Only the group reference changes; files are not moved.",
     "Uygun hedef yok · grup dolu veya başvuru zaten var.": "No eligible destination · group full or reference already exists.",
     "Başvuruyu taşı": "Move reference",
+    "Başvuruyu gruplar arasında sürükle · dosyalar taşınmaz": "Drag references between groups · files stay in place",
     "Başvuru taşındı; dosyalar aynı yerde.": "Reference moved; files stay in place.",
     "Gruplama geri alındı.": "Grouping undone.",
     "Gruplamak için dosyaları seç": "Choose files to group",

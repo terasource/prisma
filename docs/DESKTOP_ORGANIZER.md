@@ -68,3 +68,7 @@ organizer and does not parse group data while closed or blocked.
 
 This is a normal app window, not automatic desktop placement, icon
 management, always-on-bottom behavior, or a replacement desktop surface.
+
+### Direct board reference drag (review first)
+
+Drag a reference tile (list or icon grid) onto another visible group. The topmost card under the pointer is the only candidate; source, full and duplicate groups are not eligible. The target is highlighted, but release only opens a local review with the existing display label, source and destination names. Apply revalidates the original raw store and the exact `Organizer.previewMove`/`applyMove` plan, then writes the two changed group arrays atomically once; the reference retains its kind, label and exact identifier. Cancel, Escape, outside/invalid drop, source changes, privacy or hiding discard the draft. A dragged tile never triggers its click/open action. Keyboard users retain the organizer pane's explicit Move review; ordinary click/Space still opens one reference. The sample NativeTry board does not mutate read-only sample groups. No disk movement, scan, drag MIME/clipboard export, thumbnails, OS icon changes or app launches occur during a reference transfer.

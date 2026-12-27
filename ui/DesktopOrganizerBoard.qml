@@ -37,6 +37,97 @@ Window {
     property string frontId: ""
     property string draggingId: ""
     property string feedback: ""
+    property var referenceDrag: null
+    property string referenceDropTarget: ""
+    property var moveDraft: null
+    readonly property bool referenceMoveAvailable: allowed && visible && !!modelState
+        && panel.organizerPreviewOnly === false && panel.mirror !== true
+    readonly property bool moveFresh: referenceMoveAvailable && !!moveDraft
+        && panel.organizerStore === moveDraft.raw
+    function clearReferenceDrag() {
+        referenceDrag = null
+        referenceDropTarget = ""
+    }
+    function cancelReferenceMove() { moveDraft = null; clearReferenceDrag() }
+    function beginReferenceDrag(groupId, kind, ref, raw) {
+        clearReferenceDrag()
+        if (!referenceMoveAvailable || moveDraft || panel.organizerStore !== raw) return false
+        const targets = Organizer.moveTargets(modelState, groupId, kind, ref).map(row => row.id)
+        if (!targets.length) return false
+        referenceDrag = { source:groupId, kind, ref, raw, targets }
+        return true
+    }
+    function updateReferenceDrag(point) {
+        referenceDropTarget = ""
+        if (!referenceMoveAvailable || !referenceDrag || moveDraft || panel.organizerStore !== referenceDrag.raw) {
+            clearReferenceDrag()
+            return
+        }
+        if (point.x < 0 || point.x >= view.width || point.y < 0 || point.y >= view.height) return
+        // Only the topmost visible card under the pointer can be selected. An
+        // ineligible overlapping card must not reveal a hidden target beneath.
+        let top = null
+        for (let i = 0; i < groupRepeater.count; ++i) {
+            const candidate = groupRepeater.itemAt(i)
+            if (!candidate || !candidate.visible) continue
+            const at = candidate.mapFromItem(view, point.x, point.y)
+            if (at.x >= 0 && at.x < candidate.width && at.y >= 0 && at.y < candidate.height
+                    && (!top || candidate.z >= top.z)) top = candidate
+        }
+        if (top && referenceDrag.targets.includes(top.groupId)) referenceDropTarget = top.groupId
+    }
+    function finishReferenceDrag(point) {
+        updateReferenceDrag(point)
+        const drag = referenceDrag, target = referenceDropTarget
+        clearReferenceDrag()
+        if (!drag || !target || !referenceMoveAvailable || panel.organizerStore !== drag.raw) return false
+        const state = Organizer.parse(drag.raw)
+        const plan = Organizer.previewMove(state, drag.source, target, drag.kind, drag.ref)
+        if (!plan) return false
+        const source = state.groups.find(group => group.id === drag.source)
+        const destination = state.groups.find(group => group.id === target)
+        const item = source?.items.find(row => row.kind === drag.kind && row.ref === drag.ref)
+        if (!item || !destination) return false
+        moveDraft = { raw:drag.raw, plan, label:item.label, sourceName:source.name, targetName:destination.name }
+        feedback = ""
+        reviewCancel.forceActiveFocus(Qt.TabFocusReason)
+        return true
+    }
+    function applyReferenceMove() {
+        if (!moveFresh) { cancelReferenceMove(); return false }
+        const plan = moveDraft.plan, raw = moveDraft.raw
+        const next = Organizer.applyMove(Organizer.parse(panel.organizerStore), plan)
+        const encoded = next ? Organizer.encode(next) : null
+        cancelReferenceMove()
+        if (encoded === null || !referenceMoveAvailable || panel.organizerStore !== raw) {
+            feedback = Language.text("Düzen değişti; yeniden önizle.")
+            return false
+        }
+        panel.organizerStore = encoded
+        frontId = plan.target
+        feedback = Language.text("Başvuru taşındı; dosyalar aynı yerde.")
+        return true
+    }
+    Connections {
+        target: board.panel
+        ignoreUnknownSignals: true
+        function onOrganizerStoreChanged() {
+            if (board.referenceDrag || board.moveDraft) {
+                board.cancelReferenceMove()
+                board.feedback = Language.text("Düzen değişti; yeniden önizle.")
+            }
+        }
+    }
+    onWidthChanged: clearReferenceDrag()
+    onHeightChanged: clearReferenceDrag()
+    onLayoutStateChanged: clearReferenceDrag()
+    onTodaySideChanged: clearReferenceDrag()
+    Shortcut {
+        sequence: "Escape"
+        enabled: !!board.referenceDrag || !!board.moveDraft
+        context: Qt.WindowShortcut
+        onActivated: board.cancelReferenceMove()
+    }
     readonly property string todaySide: ["off", "left", "right"].includes(panel.organizerTodaySide) ? panel.organizerTodaySide : "off"
     readonly property bool todayVisible: allowed && visible && todaySide !== "off" && width >= 640
     readonly property bool todayFocusControlAvailable: allowed && todayVisible
@@ -83,8 +174,8 @@ Window {
             }
         }
     }
-    onAllowedChanged: if (!allowed && visible) close()
-    onVisibleChanged: if (!visible) { frontId = ""; draggingId = ""; feedback = "" }
+    onAllowedChanged: if (!allowed) { cancelReferenceMove(); if (visible) close() }
+    onVisibleChanged: if (!visible) { frontId = ""; draggingId = ""; feedback = ""; cancelReferenceMove() }
     onGroupsChanged: {
         if (!groupIds.includes(frontId)) frontId = ""
         if (!groupIds.includes(draggingId)) draggingId = ""
@@ -129,7 +220,7 @@ Window {
         }
     }
     function openItem(groupId, kind, ref) {
-        if (!allowed || !visible) return
+        if (!allowed || !visible || moveDraft) return
         if (panel.organizerPreviewOnly === true) {
             feedback = Language.text("Bu denemede gerçek dosyalar veya uygulamalar açılmaz.")
             return
@@ -229,7 +320,7 @@ Window {
                 anchors.margins: 2
                 contentWidth: board.metrics.width
                 contentHeight: board.metrics.height
-                interactive: board.draggingId === ""
+                interactive: board.draggingId === "" && !board.referenceDrag
                 boundsBehavior: Flickable.StopAtBounds
                 clip: true
                 ScrollBar.horizontal: ScrollBar { policy: ScrollBar.AsNeeded }
@@ -238,6 +329,7 @@ Window {
                     width: view.contentWidth
                     height: view.contentHeight
                     Repeater {
+                        id: groupRepeater
                         model: board.groups
                         delegate: Rectangle {
                             id: card
@@ -256,8 +348,14 @@ Window {
                             z: board.frontId === groupId ? 2 : 1
                             radius: Look.cardRadius
                             color: Qt.tint(Look.ground, Look.slab)
-                            border.width: board.frontId === groupId ? 2 : 1
-                            border.color: board.frontId === groupId ? board.accent : Look.hairline
+                            border.width: board.frontId === groupId || board.referenceDropTarget === groupId ? 2 : 1
+                            border.color: board.frontId === groupId || board.referenceDropTarget === groupId ? board.accent : Look.hairline
+                            Rectangle {
+                                anchors.fill: parent
+                                radius: parent.radius
+                                color: Qt.alpha(board.accent, 0.10)
+                                visible: board.referenceDropTarget === card.groupId
+                            }
                             ColumnLayout {
                                 anchors.fill: parent
                                 anchors.margins: Look.unit
@@ -320,7 +418,7 @@ Window {
                                         DragHandler {
                                             id: mover
                                             target: null
-                                            enabled: board.allowed && !!board.layoutState
+                                            enabled: board.allowed && !!board.layoutState && !board.referenceDrag && !board.moveDraft
                                             onActiveChanged: {
                                                 if (active) {
                                                     board.frontId = card.groupId
@@ -397,6 +495,7 @@ Window {
                                         height: contents.cellHeight - 2
                                         padding: Look.unit
                                         text: modelData.label
+                                        enabled: !board.moveDraft
                                         hoverEnabled: true
                                         focusPolicy: Qt.StrongFocus
                                         Accessible.name: Language.text("Aç") + ": " + text
@@ -409,7 +508,7 @@ Window {
                                         onClicked: board.openItem(card.groupId, modelData.kind, modelData.ref)
                                         background: Rectangle {
                                             radius: Look.smallRadius
-                                            color: reference.hovered ? Look.raised : Qt.alpha(Look.ink, 0.045)
+                                            color: reference.hovered || tilePointer.containsMouse ? Look.raised : Qt.alpha(Look.ink, 0.045)
                                             border.width: reference.visualFocus ? 1 : 0
                                             border.color: board.accent
                                         }
@@ -455,7 +554,50 @@ Window {
                                                 Layout.preferredWidth: 12; Layout.preferredHeight: 12
                                             }
                                         }
-                                        PanelToolTip { parent: reference; text: reference.text; visible: reference.hovered && !reference.down }
+                                        // A captured pointer distinguishes a click from a drag.
+                                        // The Button itself remains the keyboard/accessibility action.
+                                        MouseArea {
+                                            id: tilePointer
+                                            anchors.fill: parent
+                                            z: 2
+                                            acceptedButtons: Qt.LeftButton
+                                            preventStealing: true
+                                            scrollGestureEnabled: false
+                                            hoverEnabled: true
+                                            property point startPoint: Qt.point(0, 0)
+                                            property string pressRaw: ""
+                                            property bool moved: false
+                                            readonly property int threshold: Math.max(6, Qt.styleHints?.startDragDistance ?? 10)
+                                            cursorShape: pressed && moved ? Qt.ClosedHandCursor : Qt.PointingHandCursor
+                                            function track(point) {
+                                                if (!moved && (Math.abs(point.x - startPoint.x) + Math.abs(point.y - startPoint.y) >= threshold)) {
+                                                    moved = true
+                                                    board.beginReferenceDrag(card.groupId, reference.modelData.kind, reference.modelData.ref, pressRaw)
+                                                }
+                                                if (moved) board.updateReferenceDrag(point)
+                                            }
+                                            onPressed: mouse => {
+                                                moved = false
+                                                pressRaw = board.panel.organizerStore
+                                                startPoint = mapToItem(view, mouse.x, mouse.y)
+                                                board.frontId = card.groupId
+                                            }
+                                            onPositionChanged: mouse => { if (pressed) track(mapToItem(view, mouse.x, mouse.y)) }
+                                            onReleased: mouse => {
+                                                const point = mapToItem(view, mouse.x, mouse.y)
+                                                track(point)
+                                                if (moved) board.finishReferenceDrag(point)
+                                                else if (mouse.x >= 0 && mouse.x < width && mouse.y >= 0 && mouse.y < height
+                                                        && pressRaw === board.panel.organizerStore) {
+                                                    const groupId = card.groupId, kind = reference.modelData.kind, ref = reference.modelData.ref
+                                                    reference.forceActiveFocus(Qt.MouseFocusReason)
+                                                    board.openItem(groupId, kind, ref)
+                                                }
+                                                pressRaw = ""
+                                            }
+                                            onCanceled: { moved = true; pressRaw = ""; board.clearReferenceDrag() }
+                                        }
+                                        PanelToolTip { parent: reference; text: reference.text; visible: (reference.hovered || tilePointer.containsMouse) && !tilePointer.pressed && !board.referenceDrag && !board.moveDraft }
                                     }
                                     Text {
                                         anchors.centerIn: parent
@@ -490,9 +632,60 @@ Window {
                 sourceComponent: todayRail
             }
         }
+        PanelCard {
+            objectName: "boardMoveReview"
+            Layout.fillWidth: true
+            visible: board.moveFresh
+            implicitHeight: reviewBody.implicitHeight + 2 * Look.inset
+            ColumnLayout {
+                id: reviewBody
+                anchors.fill: parent
+                anchors.margins: Look.inset
+                spacing: Look.unit
+                Text {
+                    Layout.fillWidth: true
+                    text: Language.text("Başvuru taşıma önizlemesi")
+                    color: Look.ink
+                    font { family: Look.family; pixelSize: Look.bodySize; weight: Font.DemiBold }
+                }
+                Text {
+                    objectName: "boardMoveReviewLabel"
+                    Layout.fillWidth: true
+                    text: board.moveFresh ? board.moveDraft.label + " · " + board.moveDraft.sourceName + " → " + board.moveDraft.targetName : ""
+                    textFormat: Text.PlainText; wrapMode: Text.Wrap
+                    color: Look.ink
+                    font { family: Look.family; pixelSize: Look.bodySize }
+                }
+                Text {
+                    Layout.fillWidth: true
+                    text: Language.text("Yalnızca grup başvurusu değişir; dosyalar taşınmaz.")
+                    textFormat: Text.PlainText; wrapMode: Text.WordWrap
+                    color: Look.quiet
+                    font { family: Look.family; pixelSize: Look.captionSize }
+                }
+                RowLayout {
+                    Layout.fillWidth: true
+                    PanelButton {
+                        id: reviewCancel
+                        objectName: "boardMoveCancel"
+                        text: Language.text("Vazgeç"); symbol: "back"
+                        Layout.preferredHeight: Look.controlHeight
+                        onClicked: board.cancelReferenceMove()
+                    }
+                    Item { Layout.fillWidth: true }
+                    PanelButton {
+                        objectName: "boardMoveApply"
+                        text: Language.text("Başvuruyu taşı"); symbol: "forward"
+                        Layout.preferredHeight: Look.controlHeight
+                        enabled: board.moveFresh; selected: enabled
+                        onClicked: board.applyReferenceMove()
+                    }
+                }
+            }
+        }
         Text {
             Layout.fillWidth: true
-            text: board.feedback || (board.todaySide !== "off" && !board.todayVisible ? Language.text("Bugün paneli için pencereyi genişlet.") : Language.text(board.layoutState ? "Yalnızca başvurular · dosyalar taşınmaz"
+            text: board.feedback || (board.todaySide !== "off" && !board.todayVisible ? Language.text("Bugün paneli için pencereyi genişlet.") : Language.text(board.layoutState ? board.referenceMoveAvailable ? "Başvuruyu gruplar arasında sürükle · dosyalar taşınmaz" : "Yalnızca başvurular · dosyalar taşınmaz"
                 : "Düzen okunamadı; varsayılan görünüm gösteriliyor"))
             color: Look.quiet
             textFormat: Text.PlainText

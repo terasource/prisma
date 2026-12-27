@@ -8462,6 +8462,141 @@ class PanelTest(unittest.TestCase):
             for k, value in previous.items():
                 self.window.setProperty(k, value)
 
+    def test_desktop_board_pointer_reference_drop_requires_atomic_review(self):
+        class BoardTools(QObject):
+            privacyChanged = Signal()
+            private = False
+            opened = []
+            clipboardPrivate = Property(bool, lambda self: self.private, notify=privacyChanged)
+            presentationMode = Property(bool, lambda self: False, constant=True)
+            @Slot(QUrl, result=bool)
+            def openLocalFile(self, url):
+                self.opened.append(url.toString())
+                return True
+        tools = BoardTools()
+        self.engine.rootContext().setContextProperty("notchTools", tools)
+        keys = ("organizerStore", "organizerLayout", "organizerTodaySide")
+        previous = {k:self.window.property(k) for k in keys}
+        report = {"kind":"file","ref":"file:///fixture/Report.txt","label":"Report.txt"}
+        fixture = {"version":1,"nextId":5,"groups":[
+            {"id":"g1","name":"Source","items":[report,{"kind":"app","ref":"browser.desktop","label":"Firefox"}]},
+            {"id":"g2","name":"Target","items":[{"kind":"folder","ref":"file:///fixture/Code","label":"Code"}]},
+            {"id":"g3","name":"Duplicate","items":[report]},
+            {"id":"g4","name":"Full","items":[{"kind":"file","ref":f"file:///fixture/full{i}.txt","label":f"full{i}.txt"} for i in range(24)]}]}
+        board = None
+        try:
+            original = json.dumps(fixture)
+            self.window.setProperty("organizerStore", original)
+            writes = []
+            self.window.organizerStoreChanged.connect(lambda: writes.append(self.window.property("organizerStore")))
+            self.window.setProperty("organizerLayout", '{"version":1,"entries":[{"id":"g1","x":null,"y":null,"size":"regular","collapsed":false,"view":"grid"}]}')
+            self.window.setProperty("organizerTodaySide", "off")
+            self.assertTrue(self.window.openOrganizerBoard())
+            QTest.qWait(150)
+            board = self.window.findChild(QObject,"desktopOrganizerBoard")
+            board.setWidth(800); board.setHeight(640)
+            QTest.qWait(80)
+            def item(name):
+                def walk(parent):
+                    for child in parent.childItems():
+                        yield child
+                        yield from walk(child)
+                return next(obj for obj in walk(board.contentItem()) if obj.objectName() == name)
+            def center(name):
+                obj = item(name)
+                return obj.mapToScene(QPointF(obj.width()/2,obj.height()/2)).toPoint()
+            def click(name):
+                QTest.mouseClick(board, Qt.LeftButton, Qt.NoModifier, center(name))
+                QTest.qWait(80)
+            def begin_drag(source, target):
+                start, end = center(source), center(target)
+                QTest.mousePress(board, Qt.LeftButton, Qt.NoModifier, start)
+                for step in range(1,7):
+                    QTest.mouseMove(board, start+(end-start)*step/6, delay=20)
+                QTest.qWait(30)
+                return end
+            def finish_drag(end):
+                QTest.mouseRelease(board, Qt.LeftButton, Qt.NoModifier, end)
+                QTest.qWait(80)
+            click("boardOpen-g1-0")
+            self.assertEqual(tools.opened,[report["ref"]], "simple click opens exactly one reference")
+            end = begin_drag("boardOpen-g1-0", "boardGroup-g2")
+            self.assertEqual(board.property("referenceDropTarget"), "g2")
+            self.assertEqual(self.window.property("organizerStore"), original)
+            self.grab(board,"desktop-board-refdrag-target")
+            finish_drag(end)
+            self.assertTrue(item("boardMoveReview").isVisible())
+            self.assertEqual(item("boardMoveReviewLabel").property("text"), "Report.txt · Source → Target")
+            self.assertEqual(self.window.property("organizerStore"), original, "drop is draft only")
+            self.grab(board,"desktop-board-refdrag-review")
+            click("boardMoveCancel")
+            self.assertEqual(self.window.property("organizerStore"), original)
+            for target in ("boardGroup-g3", "boardGroup-g4"):
+                end = begin_drag("boardOpen-g1-0", target)
+                self.assertEqual(board.property("referenceDropTarget"), "", target)
+                finish_drag(end)
+                self.assertFalse(item("boardMoveReview").isVisible())
+                self.assertEqual(self.window.property("organizerStore"), original)
+            # A hidden eligible card underneath an ineligible top card must
+            # not be chosen by rectangular hit testing.
+            before_layout = self.window.property("organizerLayout")
+            overlap = json.loads(before_layout)
+            overlap["entries"] += [{"id":id,"x":0.45,"y":0,"size":"regular","collapsed":False} for id in ("g2","g3")]
+            self.window.setProperty("organizerLayout", json.dumps(overlap))
+            QTest.qWait(60)
+            end = begin_drag("boardOpen-g1-0", "boardGroup-g2")
+            self.assertEqual(board.property("referenceDropTarget"), "")
+            finish_drag(end)
+            self.assertFalse(item("boardMoveReview").isVisible())
+            self.window.setProperty("organizerLayout", before_layout)
+            QTest.qWait(60)
+            start = center("boardOpen-g1-0")
+            outside = QPoint(1, board.height()-1)
+            QTest.mousePress(board, Qt.LeftButton, Qt.NoModifier, start)
+            QTest.mouseMove(board, outside, delay=30)
+            finish_drag(outside)
+            self.assertFalse(item("boardMoveReview").isVisible())
+            self.assertEqual(writes, [], "outside drop cannot write or open")
+            end = begin_drag("boardOpen-g1-0", "boardGroup-g2")
+            QTest.keyClick(board, Qt.Key_Escape)
+            finish_drag(end)
+            self.assertFalse(item("boardMoveReview").isVisible())
+            self.assertEqual(self.window.property("organizerStore"), original)
+            end = begin_drag("boardOpen-g1-0", "boardGroup-g2")
+            finish_drag(end)
+            click("boardMoveApply")
+            moved = json.loads(self.window.property("organizerStore"))
+            self.assertEqual(len(writes), 1, "Apply commits both group arrays with one assignment")
+            self.assertFalse(board.applyReferenceMove(), "review is single-use")
+            self.assertEqual(len(writes), 1)
+            self.assertEqual(moved["groups"][0]["items"], fixture["groups"][0]["items"][1:])
+            self.assertEqual(moved["groups"][1]["items"], fixture["groups"][1]["items"] + [report])
+            self.assertEqual(tools.opened,[report["ref"]], "drag/drop/apply itself never opens any reference")
+            self.assertEqual(self.desktop.launched,[])
+            # The reverse move is now draft; unrelated source change invalidates it.
+            end = begin_drag("boardOpen-g2-1", "boardGroup-g1")
+            finish_drag(end)
+            self.assertTrue(item("boardMoveReview").isVisible())
+            moved["groups"][2]["name"] = "Changed"
+            stale = json.dumps(moved)
+            self.window.setProperty("organizerStore", stale)
+            QTest.qWait(80)
+            self.assertFalse(item("boardMoveReview").isVisible())
+            self.assertFalse(board.applyReferenceMove())
+            self.assertEqual(self.window.property("organizerStore"),stale)
+            end = begin_drag("boardOpen-g2-1", "boardGroup-g1")
+            finish_drag(end)
+            self.assertTrue(item("boardMoveReview").isVisible())
+            tools.private = True
+            tools.privacyChanged.emit()
+            QTest.qWait(80)
+            self.assertFalse(board.isVisible())
+            self.assertFalse(board.applyReferenceMove())
+            self.assertEqual(self.window.property("organizerStore"),stale)
+        finally:
+            if board is not None: board.close()
+            for k,v in previous.items(): self.window.setProperty(k,v)
+
     def test_desktop_board_icon_grid_is_per_group_and_routes_exact_references(self):
         class BoardTools(QObject):
             privacyChanged = Signal()
