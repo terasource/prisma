@@ -24,6 +24,8 @@ Linux ve Windows’ta Ayarlar → Genel içindeki “Son ekranı hatırla” ba�
 
 Windows ve macOS pil kartı güç kaynağını ve sistemin sunduğu kalan süreyi gösterir. Düşük pil uyarıları bildirim geçmişine eklenir.
 
+G733 (046d:0ab5) alıcısı iki yönde de aynı 08 00 raporunu gönderir. Prizma başlangıçta açık kabul eder, basışlarla tahmini durumu değiştirir ve aynı alıcı bağlı kaldıkça yeniden başlatmalarda son değeri hatırlar. USB okuma izni gerekir.
+
 Varsayılan mikrofonun sistem veya kulaklık üzerinden değişen sessiz durumu adada 650 ms gösterilir. İlk okuma ve aygıt değişikliği mesaj üretmez.
 
 Ses çıkışının seviyesi veya sessiz durumu değiştiğinde ada simge, seviye çubuğu ve yüzde gösterir. İlk okuma bildirim oluşturmaz.

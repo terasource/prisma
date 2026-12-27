@@ -17,6 +17,15 @@
 #include <QUrl>
 
 #include <memory>
+#include <QSocketNotifier>
+#include <QSettings>
+#include <QFile>
+#include <QDir>
+#include <fcntl.h>
+#include <unistd.h>
+#include <sys/stat.h>
+#include <linux/hidraw.h>
+#include <sys/ioctl.h>
 
 namespace {
 const auto sink = QStringLiteral("@DEFAULT_AUDIO_SINK@");
@@ -96,6 +105,10 @@ PanelSession::PanelSession(bool live)
 
     refreshMetrics();
     if (m_live) {
+        auto *headsets = new QTimer(this);
+        connect(headsets, &QTimer::timeout, this, &PanelSession::watchHeadset);
+        headsets->start(5000);
+        watchHeadset();
         m_micDelay.setSingleShot(true);
         m_micDelay.setInterval(35);
         connect(&m_micDelay, &QTimer::timeout, this, &PanelSession::refreshMicrophone);
@@ -136,6 +149,55 @@ void PanelSession::refreshMetrics()
     if (metrics != m_metrics) {
         m_metrics = metrics;
         Q_EMIT metricsChanged();
+    }
+}
+
+void PanelSession::watchHeadset()
+{
+    if (m_headsetConnected) return;
+    const QDir devices("/dev/input/by-id");
+    for (const auto &name : devices.entryList({"usb-Logitech_G733_Gaming_Headset-*-hidraw"}, QDir::System | QDir::Files)) {
+        const auto path = devices.filePath(name);
+        const int fd = ::open(QFile::encodeName(path).constData(), O_RDONLY | O_NONBLOCK | O_CLOEXEC);
+        if (fd < 0) continue;
+        hidraw_devinfo info{};
+        struct stat st{};
+        if (ioctl(fd, HIDIOCGRAWINFO, &info) < 0 || info.vendor != 0x046d || info.product != 0x0ab5 || fstat(fd, &st)) {
+            ::close(fd);
+            continue;
+        }
+        // The receiver reports a press, not the resulting state. Keep the estimate
+        // across Prizma restarts only for this attachment of this receiver.
+        QFile boot("/proc/sys/kernel/random/boot_id");
+        boot.open(QIODevice::ReadOnly);
+        const auto instance = QString::fromLatin1(boot.readAll().trimmed()) + "-" + QString::number(st.st_ino);
+        QSettings settings;
+        const bool initial = settings.value("headset/g733Instance").toString() == instance
+            && settings.value("headset/g733Muted").toBool();
+        m_headsetConnected = true;
+        auto *watch = new QSocketNotifier(fd, QSocketNotifier::Read, this);
+        connect(watch, &QObject::destroyed, [fd] { ::close(fd); });
+        connect(watch, &QSocketNotifier::activated, this, [this, watch, fd, instance, muted = initial]() mutable {
+            unsigned char report[128];
+            for (;;) {
+                const auto size = ::read(fd, report, sizeof(report));
+                if (size < 0 && errno == EINTR) continue;
+                if (size < 0 && errno == EAGAIN) return;
+                if (size <= 0) {
+                    watch->setEnabled(false);
+                    watch->deleteLater();
+                    m_headsetConnected = false;
+                    return;
+                }
+                if (size != 2 || report[0] != 0x08 || report[1] != 0x00) continue;
+                muted = !muted;
+                QSettings state;
+                state.setValue("headset/g733Instance", instance);
+                state.setValue("headset/g733Muted", muted);
+                Q_EMIT microphoneFeedback(muted);
+            }
+        });
+        return;
     }
 }
 

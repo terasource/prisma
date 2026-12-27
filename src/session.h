@@ -78,6 +78,8 @@ private:
 
     QVariantList m_memoryApps;
     bool m_memoryScanning = false;
+    void watchHeadset();
+    bool m_headsetConnected = false;
     void refreshMicrophone();
     QTimer m_micDelay;
     QProcess m_micMonitor;
