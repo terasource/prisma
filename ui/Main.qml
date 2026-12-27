@@ -919,6 +919,19 @@ Window {
     readonly property var emoji: typeof prizmaEmoji === "undefined" ? null : prizmaEmoji
     readonly property var live: typeof prizmaLive === "undefined" ? null : prizmaLive
     readonly property var shots: typeof prizmaShots === "undefined" ? null : prizmaShots
+    Connections {
+        target: shell.shots
+        function onCaptureFailed(reason) {
+            const messages = {
+                permission: Language.text("Sistem Ayarları > Gizlilik ve Güvenlik > Ekran Kaydı iznini kontrol et."),
+                unavailable: Language.text("Ekran görüntüsü alınamadı."),
+                storage: Language.text("Geçici görüntü kaydedilemedi."),
+                limit: Language.text("20 geçici görüntü sınırı doldu. Görüntüleri temizle."),
+                unsupported: Language.text("Sistem ekran görüntüsü aracını kullan")
+            }
+            shell.flash("camera", messages[reason] ?? Language.text("Ekran görüntüsü alınamadı."), -1, "#ffad9d", 6000)
+        }
+    }
     readonly property var lyrics: typeof prizmaLyrics === "undefined" ? null : prizmaLyrics
     readonly property bool song: session.media?.available === true && isMusic(session.media)
     // The words are fetched only while there is a place that shows them.

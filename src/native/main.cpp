@@ -339,6 +339,17 @@ int main(int argc, char **argv)
             || shots->discard(QUrl::fromLocalFile(fixtureFile)))
             fail("Screenshot private-mode guard is unavailable");
         shots->setBlocked(!tools.stashAvailable());
+        if (QGuiApplication::platformName() == u"offscreen") {
+            // Offscreen runs cannot and must not attempt to capture the real desktop.
+            if (shots->nativeCaptureAvailable()) fail("Native screen capture enabled in offscreen test");
+            QString failure;
+            const auto connection = QObject::connect(shots, &ShotEditor::captureFailed, &app,
+                [&failure](const QString &reason) { failure = reason; });
+            shots->captureCurrentScreen();
+            QObject::disconnect(connection);
+            if (!shots->blocked() && (failure != u"unsupported" || shots->hasTemporaryCaptures()))
+                fail("Unsupported capture must not create any image");
+        }
         if (NativeSession::brightnessStep(36, {0, 10, 25, 50, 100}) != 25
             || NativeSession::brightnessStep(40, {0, 25, 50, 100}) != 50
             || NativeSession::brightnessStep(-1, {}) != 1

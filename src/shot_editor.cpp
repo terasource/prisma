@@ -7,6 +7,10 @@
 #include <QClipboard>
 #include <QGuiApplication>
 #include <QScreen>
+#include <QTimer>
+#if defined(PRIZMA_PORTABLE_SHOTS) && defined(Q_OS_MACOS)
+#include <CoreGraphics/CoreGraphics.h>
+#endif
 #include <QBuffer>
 #include <QFileInfo>
 #include <QFile>
@@ -28,9 +32,10 @@ void ShotCanvas::setSource(const QUrl &source)
     if (source == m_source)
         return;
     m_source = source;
-    QImageReader reader(source.toLocalFile());
+    const bool local = source.isLocalFile() && source.host().isEmpty();
+    QImageReader reader(local ? source.toLocalFile() : QString());
     reader.setAutoTransform(true);
-    const auto dimensions = reader.size();
+    const auto dimensions = local ? reader.size() : QSize();
     if (!source.isLocalFile() || !source.host().isEmpty() || !dimensions.isValid() || qint64(dimensions.width()) * dimensions.height() > 40000000) {
         m_picture = {}; m_drawn = {}; m_marks.clear(); m_draft.clear();
         Q_EMIT sourceChanged(); Q_EMIT marksChanged(); update(); return;
@@ -196,22 +201,28 @@ QImage ShotCanvas::exported() const
     return m_drawn.copy(crop(false));
 }
 
+QUrl ShotCanvas::saveAs(const QUrl &target) const
+{
+    if (!target.isLocalFile() || !target.host().isEmpty()) return {};
+    const QFileInfo info(target.toLocalFile());
+    if (!info.isAbsolute() || info.suffix().compare(QStringLiteral("png"), Qt::CaseInsensitive) != 0) return {};
+    const auto image = exported();
+    if (image.isNull()) return {};
+    QFile output(info.absoluteFilePath());
+    if (!output.open(QIODevice::WriteOnly | QIODevice::NewOnly)) return {};
+    if (image.save(&output, "PNG") && output.flush()) return target;
+    output.remove();
+    return {};
+}
+
 QUrl ShotCanvas::save() const
 {
     const QFileInfo original(m_source.toLocalFile());
-    const auto image = exported();
-    if (image.isNull() || !original.dir().exists())
-        return {};
+    if (!isEnabled() || m_drawn.isNull() || !original.dir().exists()) return {};
     for (int i = 1; i < 1000; ++i) {
         const auto path = original.dir().filePath(QStringLiteral("%1-%2.png").arg(original.completeBaseName()).arg(i));
-        QFile output(path);
-        if (!output.open(QIODevice::WriteOnly | QIODevice::NewOnly)) {
-            if (QFileInfo::exists(path)) continue;
-            return {};
-        }
-        if (image.save(&output, "PNG") && output.flush()) return QUrl::fromLocalFile(path);
-        output.remove();
-        return {};
+        if (QFileInfo::exists(path)) continue;
+        return saveAs(QUrl::fromLocalFile(path));
     }
     return {};
 }
@@ -252,7 +263,67 @@ static bool validImage(const QUrl &file)
 }
 
 bool ShotEditor::copy(const QUrl &file) const { return !m_blocked && validImage(file) && copyImage(QImage(file.toLocalFile())); }
-bool ShotEditor::discard(const QUrl &file) const { return !m_blocked && file == m_captureFile && validImage(file) && QFile::moveToTrash(file.toLocalFile()); }
+bool ShotEditor::discard(const QUrl &file)
+{
+    if (m_blocked || file != m_captureFile || !validImage(file)) return false;
+    if (!m_captureStore.owns(file)) return QFile::moveToTrash(file.toLocalFile());
+    if (!m_captureStore.remove(file)) return false;
+    Q_EMIT temporaryCapturesChanged();
+    return true;
+}
+
+bool ShotEditor::nativeCaptureAvailable() const
+{
+#if defined(PRIZMA_PORTABLE_SHOTS) && defined(Q_OS_MACOS)
+    return QGuiApplication::platformName() == u"cocoa";
+#elif defined(PRIZMA_PORTABLE_SHOTS) && defined(Q_OS_WIN)
+    return QGuiApplication::platformName() == u"windows";
+#else
+    return false;
+#endif
+}
+
+void ShotEditor::captureCurrentScreen()
+{
+    if (m_blocked || m_capturePending) return;
+    if (!nativeCaptureAvailable()) { Q_EMIT captureFailed(QStringLiteral("unsupported")); return; }
+    m_capturePending = true;
+    const auto generation = ++m_captureGeneration;
+    Q_EMIT capturePendingChanged();
+    // The explicit button closes its popover first. No polling and no background capture.
+    QTimer::singleShot(260, this, [this, generation] {
+        if (generation != m_captureGeneration || m_blocked) return;
+        m_capturePending = false;
+        Q_EMIT capturePendingChanged();
+        const auto result = m_captureStore.capture(!m_blocked, [this]() -> ShotCaptureFrame {
+#if defined(PRIZMA_PORTABLE_SHOTS) && defined(Q_OS_MACOS)
+            // Preflight only. Never request the Screen Recording permission.
+            if (!CGPreflightScreenCaptureAccess()) return {{}, QStringLiteral("permission")};
+#endif
+#if defined(PRIZMA_PORTABLE_SHOTS) && (defined(Q_OS_MACOS) || defined(Q_OS_WIN))
+            if (m_panel && m_panel->screen()) return {m_panel->screen()->grabWindow(0).toImage(), {}};
+#endif
+            return {{}, QStringLiteral("unsupported")};
+        });
+        if (result.file.isEmpty()) { Q_EMIT captureFailed(result.error); return; }
+        if (!offer(result.file)) {
+            m_captureStore.remove(result.file);
+            Q_EMIT captureFailed(QStringLiteral("unavailable"));
+        }
+        Q_EMIT temporaryCapturesChanged();
+    });
+}
+
+void ShotEditor::clearTemporaryCaptures()
+{
+    ++m_captureGeneration;
+    if (m_capturePending) { m_capturePending = false; Q_EMIT capturePendingChanged(); }
+    for (auto *window : findChildren<QQuickWindow *>(Qt::FindDirectChildrenOnly)) {
+        if (m_captureStore.owns(window->property("file").toUrl())) window->hide();
+    }
+    m_captureStore.clear();
+    Q_EMIT temporaryCapturesChanged();
+}
 
 void ShotEditor::setBlocked(bool blocked)
 {
@@ -260,6 +331,7 @@ void ShotEditor::setBlocked(bool blocked)
     m_blocked = blocked;
     if (blocked) {
         m_captureFile = QUrl();
+        clearTemporaryCaptures();
         for (auto *window : findChildren<QQuickWindow *>(Qt::FindDirectChildrenOnly)) window->hide();
     }
     Q_EMIT blockedChanged();

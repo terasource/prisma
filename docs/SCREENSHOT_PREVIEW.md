@@ -28,3 +28,30 @@ offscreen clipboard. The Qt-only host's native-panel and native-island checks
 open both real QML windows from this fixture and assert privacy blocking.
 Physical Windows/macOS window positioning, OS file-dialog and inter-app drag
 and drop still require manual host testing.
+
+## Optional native screen capture
+
+On Windows (Qt windows platform) or macOS (Qt cocoa platform), choose
+**Capture this screen** in the shelf camera menu. A single explicit click
+closes the panel popover, waits 260 ms for it to retract and captures the
+screen containing the panel. There is no periodic recording, automatic
+capture, permission prompt, or automatic clipboard write. On macOS the
+system screen-capture permission is checked before accessing the screen;
+if denied, Prizma explains where to enable it. On unsupported hosts and
+offscreen test platforms, use the operating system's screenshot shortcut
+and select that saved image instead.
+
+The native capture is a fresh temporary PNG, and the preview card expires
+after eight seconds of inactivity. Temporary files last until the session
+ends, the owner selects **Clear temporary captures**, deletes the individual
+temporary capture, or enables private/presentation mode. A maximum of 20
+captures is retained; clearing allows new ones. Privacy activation also
+cancels a capture still waiting for the popover to retract. Temporary images
+are not moved to the trash. Editing a temporary capture offers a Save Copy
+dialog for an explicitly chosen permanent PNG destination; existing files
+are never overwritten. Dragging the original capture out is a copy action.
+There is no claim of secure erasure of system-level temporary storage.
+
+The tests inject synthetic images and permission failures into the storage
+boundary; the offscreen native smoke confirms actual capture is unavailable
+there. Physical macOS and Windows screen capture has not been tested.

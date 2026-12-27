@@ -3,6 +3,7 @@ import QtQuick
 import "."
 import QtQuick.Controls
 import QtQuick.Window
+import QtQuick.Dialogs
 import Prizma
 import "Language.js" as Language
 
@@ -29,11 +30,29 @@ Window {
     function undo() { const all = Array.from(canvas.marks); if (!all.length) return; undone = undone.concat([all.pop()]); canvas.marks = all }
     function redo() { if (!undone.length) return; const rest = undone.slice(); const mark = rest.pop(); undone = rest; canvas.marks = Array.from(canvas.marks).concat([mark]) }
     function copy() { words.finish(); if (canvas.copy()) { panel.flash("clipboard", Language.text("Panoya alındı"), -1, "#a5edc5", 1600); close() } }
+    function savedCopy(saved) {
+        if (String(saved)) { panel.flash("check", Language.text("Kaydedildi: %1").arg(decodeURIComponent(String(saved)).split("/").pop()), -1, "#a5edc5", 4000); close() }
+        else panel.flash("close", Language.text("Kaydedilemedi"), -1, "#ffad9d", 4000)
+    }
     function save() {
         words.finish()
-        const saved = String(canvas.save())
-        if (saved) { panel.flash("check", Language.text("Kaydedildi: %1").arg(decodeURIComponent(saved).split("/").pop()), -1, "#a5edc5", 4000); close() }
-        else panel.flash("close", Language.text("Kaydedilemedi"), -1, "#ffad9d", 4000)
+        if (prizmaShots.temporaryCapture(file)) saveDialog.open()
+        else savedCopy(canvas.save())
+    }
+    FileDialog {
+        id: saveDialog
+        title: Language.text("Kopyasını kaydet")
+        fileMode: FileDialog.SaveFile
+        nameFilters: ["PNG (*.png)"]
+        defaultSuffix: "png"
+        onAccepted: if (!prizmaShots.blocked) editor.savedCopy(canvas.saveAs(selectedFile))
+    }
+    Connections {
+        target: prizmaShots
+        function onBlockedChanged() { if (prizmaShots.blocked) saveDialog.close() }
+        function onTemporaryCapturesChanged() {
+            if (!editor.visible) saveDialog.close()
+        }
     }
     Shortcut { sequences: [StandardKey.Undo]; onActivated: editor.undo() }
     Shortcut { sequences: [StandardKey.Redo]; onActivated: editor.redo() }

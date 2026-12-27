@@ -28,7 +28,7 @@ ColumnLayout {
         target: pane.tools
         function onShelfChanged() { pane.shelfRevision++ }
         function onClipboardPrivacyChanged() {
-            if (!pane.tools.stashAvailable) imagePicker.close()
+            if (!pane.tools.stashAvailable) { imagePicker.close(); shotMenu.close() }
             if (pane.tools.presentationMode) {
                 shelfValue.clear()
                 shelfSearch.clear()
@@ -65,6 +65,30 @@ ColumnLayout {
         nameFilters: ["Images (*.png *.jpg *.jpeg *.webp *.bmp)"]
         onAccepted: {
             if (pane.panel?.shots?.preview(selectedFile)) pane.hideRequested()
+        }
+    }
+
+    PanelMenu {
+        id: shotMenu
+        PanelMenuItem {
+            text: Language.text("Görüntü seç ve önizle")
+            onTriggered: imagePicker.open()
+        }
+        PanelMenuItem {
+            objectName: "shotNativeCapture"
+            visible: !!pane.panel?.nativeShell
+            enabled: !!pane.panel?.shots?.nativeCaptureAvailable && !pane.panel.shots.capturePending && !pane.panel.shots.blocked
+            text: enabled ? Language.text("Bu ekranın görüntüsünü al") : Language.text("Sistem ekran görüntüsü aracını kullan")
+            onTriggered: {
+                const shots = pane.panel.shots
+                pane.hideRequested()
+                shots.captureCurrentScreen()
+            }
+        }
+        PanelMenuItem {
+            visible: !!pane.panel?.shots?.hasTemporaryCaptures
+            text: Language.text("Geçici görüntüleri temizle")
+            onTriggered: pane.panel.shots.clearTemporaryCaptures()
         }
     }
 
@@ -204,9 +228,9 @@ ColumnLayout {
         PanelButton {
             objectName: "shotPreview"
             visible: !!pane.panel?.shots && !pane.panel.shots.blocked
-            iconOnly: true; symbol: "camera"; text: Language.text("Görüntü seç ve önizle")
+            iconOnly: true; symbol: "camera"; text: Language.text("Ekran görüntüsü araçları")
             Layout.preferredWidth: 30; Layout.preferredHeight: 28
-            onClicked: imagePicker.open()
+            onClicked: shotMenu.popup()
         }
         PanelButton {
             objectName: "shelfTemporary"

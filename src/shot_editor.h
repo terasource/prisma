@@ -6,6 +6,7 @@
 #include <QQuickPaintedItem>
 #include <QUrl>
 #include <QVariantList>
+#include "shot_capture.h"
 
 // A picture and the marks drawn on it. What is shown and what is saved come from the same drawing.
 class ShotCanvas : public QQuickPaintedItem
@@ -29,6 +30,7 @@ public:
     void paint(QPainter *painter) override;
     // Next to the original, whose picture stays as it was.
     Q_INVOKABLE QUrl save() const;
+    Q_INVOKABLE QUrl saveAs(const QUrl &target) const;
     Q_INVOKABLE bool copy() const;
     static QImage draw(const QImage &picture, const QVariantList &marks);
 
@@ -58,17 +60,29 @@ class ShotEditor final : public QObject
 public:
     ShotEditor(QQmlEngine &engine, QQuickWindow *panel, qreal scale, QObject *parent);
     Q_INVOKABLE bool offer(const QUrl &file);
+    Q_PROPERTY(bool nativeCaptureAvailable READ nativeCaptureAvailable CONSTANT)
+    Q_PROPERTY(bool capturePending READ capturePending NOTIFY capturePendingChanged)
+    Q_PROPERTY(bool hasTemporaryCaptures READ hasTemporaryCaptures NOTIFY temporaryCapturesChanged)
+    bool nativeCaptureAvailable() const;
+    bool capturePending() const { return m_capturePending; }
+    bool hasTemporaryCaptures() const { return m_captureStore.hasFiles(); }
+    Q_INVOKABLE void captureCurrentScreen();
+    Q_INVOKABLE void clearTemporaryCaptures();
+    Q_INVOKABLE bool temporaryCapture(const QUrl &file) const { return m_captureStore.owns(file); }
     Q_PROPERTY(bool blocked READ blocked WRITE setBlocked NOTIFY blockedChanged)
     bool blocked() const { return m_blocked; }
     void setBlocked(bool blocked);
     Q_INVOKABLE bool preview(const QUrl &file);
     Q_INVOKABLE bool edit(const QUrl &file);
     Q_INVOKABLE bool copy(const QUrl &file) const;
-    Q_INVOKABLE bool discard(const QUrl &file) const;
+    Q_INVOKABLE bool discard(const QUrl &file);
     static bool copyImage(const QImage &image);
 
 Q_SIGNALS:
     void blockedChanged();
+    void capturePendingChanged();
+    void temporaryCapturesChanged();
+    void captureFailed(const QString &reason);
 
 private:
     bool showCard(const QUrl &file, bool captured);
@@ -79,4 +93,7 @@ private:
     QPointer<QQuickWindow> m_card;
     QUrl m_captureFile;
     bool m_blocked = false;
+    bool m_capturePending = false;
+    quint64 m_captureGeneration = 0;
+    ShotCaptureStore m_captureStore;
 };
