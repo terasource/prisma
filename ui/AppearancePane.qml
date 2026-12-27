@@ -792,9 +792,9 @@ ColumnLayout {
                             key: "wallpaperAccent"
                             text: Language.text("Duvar kâğıdını izle")
                             enabled: !appearance.panel.safeMode && (Look.wallpaperAvailable || checked)
-                            hint: Language.text(!Look.wallpaperAvailable ? "Bu platformda duvar kâğıdı rengi alınamıyor"
+                            hint: Language.text(!Look.wallpaperAvailable ? "Güvenilir duvar kâğıdı kaynağı doğrulanmadı"
                                 : Look.accent ? "Özel vurgu öncelikli; geri alınca duvar kâğıdı izlenir"
-                                : "Vurgu, ana ekranın duvar kâğıdından gelir")
+                                : "Vurgu, doğrulanan tek ekranın duvar kâğıdından gelir")
                         }
                         Colour { key: "accent"; text: Language.text("Vurgu rengi"); hint: Language.text("Boşsa duvar kâğıdı veya tema rengi"); choices: ["#0a84ff", "#30d158", "#ff9f0a", "#ff453a", "#bf5af2", "#ff2d92", "#f0efea"] }
                         Colour { key: "ground"; text: Language.text("Zemin rengi"); hint: Language.text("Koyu kalır, yazılar okunsun diye"); choices: ["#000000", "#121214", "#0b1220", "#0d1a14", "#1a0f1f", "#1f140d", "#1c1c1e"] }

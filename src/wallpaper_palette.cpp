@@ -6,6 +6,7 @@
 #include <QDBusConnection>
 #include <QDBusMessage>
 #include <QDBusReply>
+#include <QDBusServiceWatcher>
 #include <QDir>
 #include <QFileInfo>
 #include <QGuiApplication>
@@ -29,6 +30,7 @@ QDBusMessage plasmaCall(const QString &method, uint screen)
     auto call = QDBusMessage::createMethodCall(QString::fromLatin1(shellService), QString::fromLatin1(shellObject),
                                                QStringLiteral("org.kde.PlasmaShell"), method);
     call << screen;
+    call.setAutoStartService(false); // A passive sample never launches a shell.
     return QDBusConnection::sessionBus().call(call, QDBus::Block, 250);
 }
 
@@ -108,6 +110,14 @@ QVariantMap computePalette(QRect screen, int screenIndex, int screenCount)
     }
     const QDBusReply<QVariantMap> wallpaper = plasmaCall(QStringLiteral("wallpaper"), plasmaIndex);
     const auto parameters = wallpaper.value();
+    // wallpaper(uint) is a public indexed API, not an exact connector/current
+    // activity mapping. In a multi-output topology even geometry equality
+    // cannot establish which physical output the returned source belongs to.
+    // Only a singleton live Qt screen and its direct shell reply can feed the
+    // existing *global* adaptive theme. The legacy soft glass fallback below
+    // remains unchanged and must never be promoted as output identity.
+    const bool adaptiveSource = screenCount == 1 && screenIndex == 0 && !screen.isEmpty()
+        && wallpaper.isValid() && !parameters.isEmpty();
     QString image = localPath(parameters.value(QStringLiteral("Image")).toString());
     QColor solid = parameters.value(QStringLiteral("Color")).value<QColor>();
     if (parameters.isEmpty()) {
@@ -133,13 +143,16 @@ QVariantMap computePalette(QRect screen, int screenIndex, int screenCount)
                                        QStandardPaths::LocateDirectory);
     }
 
-    QImageReader reader(chooseImage(image, aspect));
-    reader.setAutoTransform(true);
-    const auto size = reader.size();
-    if (!size.isEmpty()) {
-        reader.setScaledSize(size.scaled(320, 240, Qt::KeepAspectRatio));
+    QImage thumbnail;
+    const auto source = chooseImage(image, aspect);
+    if (!source.isEmpty()) {
+        QImageReader reader(source);
+        reader.setAutoTransform(true);
+        const auto size = reader.size();
+        if (!size.isEmpty())
+            reader.setScaledSize(size.scaled(320, 240, Qt::KeepAspectRatio));
+        thumbnail = reader.read();
     }
-    auto thumbnail = reader.read();
     if (!thumbnail.isNull()) {
         const auto width = qBound(1, qRound(thumbnail.height() * aspect), thumbnail.width());
         const auto height = qBound(1, qRound(thumbnail.width() / aspect), thumbnail.height());
@@ -157,7 +170,7 @@ QVariantMap computePalette(QRect screen, int screenIndex, int screenCount)
     };
     // Keep the historical soft preset accent above. Adaptive themes use the
     // actual wallpaper colour, never the generic readability fallback.
-    if (knownWallpaper && (!thumbnail.isNull() || solid.isValid()))
+    if (adaptiveSource && knownWallpaper && (!thumbnail.isNull() || solid.isValid()))
         tones.insert(QStringLiteral("themeAccent"), color(0.14, 0.86));
     return tones;
 }
@@ -171,6 +184,11 @@ WallpaperPalette::WallpaperPalette(QObject *parent)
     connect(&m_reload, &QTimer::timeout, this, &WallpaperPalette::refresh);
     connect(&m_files, &QFileSystemWatcher::fileChanged, this, &WallpaperPalette::scheduleRefresh);
     connect(&m_read, &QFutureWatcher<QVariantMap>::finished, this, [this] {
+        m_readActive = false;
+        // A file, activity, or screen transition may occur while the worker
+        // is reading. Such a result is never the current source again, even
+        // on a roundtrip back to the previous screen.
+        if (m_readGeneration != m_generation) return;
         const auto tones = m_read.result();
         if (tones != m_tones) {
             m_tones = tones;
@@ -178,37 +196,72 @@ WallpaperPalette::WallpaperPalette(QObject *parent)
         }
     });
     auto bus = QDBusConnection::sessionBus();
+    auto *owners = new QDBusServiceWatcher(this);
+    owners->setConnection(bus);
+    owners->setWatchMode(QDBusServiceWatcher::WatchForOwnerChange);
+    owners->addWatchedService(QString::fromLatin1(shellService));
+    owners->addWatchedService(QStringLiteral("org.kde.ActivityManager"));
+    connect(owners, &QDBusServiceWatcher::serviceOwnerChanged, this, [this] { scheduleRefresh(); });
     bus.connect(QString::fromLatin1(shellService), QString::fromLatin1(shellObject), QStringLiteral("org.kde.PlasmaShell"),
                 QStringLiteral("wallpaperChanged"), this, SLOT(scheduleRefresh()));
     bus.connect(QStringLiteral("org.kde.ActivityManager"), QStringLiteral("/ActivityManager/Activities"),
                 QStringLiteral("org.kde.ActivityManager.Activities"), QStringLiteral("CurrentActivityChanged"),
                 this, SLOT(scheduleRefresh()));
+    auto *gui = qGuiApp;
+    connect(gui, &QGuiApplication::screenAdded, this, [this](QScreen *) { syncScreen(); });
+    connect(gui, &QGuiApplication::screenRemoved, this, [this](QScreen *removed) {
+        if (removed == m_screen) setScreen(nullptr);
+        else syncScreen();
+    });
     setScreen(QGuiApplication::primaryScreen());
 }
 
 void WallpaperPalette::setScreen(QScreen *screen)
 {
+    if (m_screen != screen) {
+        disconnect(m_geometryChanged);
+        m_screen = screen;
+        if (screen) m_geometryChanged = connect(screen, &QScreen::geometryChanged, this, [this] { syncScreen(); });
+    }
+    syncScreen();
+}
+
+void WallpaperPalette::syncScreen()
+{
     const auto screens = QGuiApplication::screens();
-    m_screenGeometry = screen ? screen->geometry() : QRect();
-    m_screenIndex = qMax(0, screens.indexOf(screen));
+    m_screenIndex = m_screen ? screens.indexOf(m_screen.data()) : -1;
     m_screenCount = screens.size();
+    m_screenGeometry = m_screenIndex >= 0 ? m_screen->geometry() : QRect();
     scheduleRefresh();
 }
 
 void WallpaperPalette::scheduleRefresh()
 {
-    m_reload.start();
+    ++m_generation;
+    if (!m_tones.isEmpty()) {
+        m_tones.clear();
+        Q_EMIT tonesChanged();
+    }
+    // No replacement source is guessed when the selected screen disappears.
+    // The primary window's subsequent screenChanged will re-establish it.
+    if (m_screenIndex >= 0 && !m_screenGeometry.isEmpty()) m_reload.start();
+    else m_reload.stop();
 }
 
 void WallpaperPalette::refresh()
 {
-    if (m_read.isRunning()) {
-        scheduleRefresh();
+    if (m_screenIndex < 0 || m_screenGeometry.isEmpty()) return;
+    // isRunning() may be false before the finished notification is delivered.
+    // Do not replace the watcher until its previous completion is processed.
+    if (m_readActive) {
+        m_reload.start();
         return;
     }
     const auto path = QStandardPaths::locate(QStandardPaths::GenericConfigLocation, configName);
     if (!path.isEmpty() && !m_files.files().contains(path)) {
         m_files.addPath(path);
     }
+    m_readGeneration = m_generation;
+    m_readActive = true;
     m_read.setFuture(QtConcurrent::run(computePalette, m_screenGeometry, m_screenIndex, m_screenCount));
 }

@@ -3,6 +3,7 @@
 #include <QFileSystemWatcher>
 #include <QFutureWatcher>
 #include <QObject>
+#include <QPointer>
 #include <QRect>
 #include <QTimer>
 #include <QVariantMap>
@@ -27,12 +28,18 @@ private Q_SLOTS:
 
 private:
     void refresh();
+    void syncScreen();
 
     QFileSystemWatcher m_files;
     QFutureWatcher<QVariantMap> m_read;
     QTimer m_reload;
+    QPointer<QScreen> m_screen;
+    QMetaObject::Connection m_geometryChanged;
     QRect m_screenGeometry;
-    int m_screenIndex = 0;
-    int m_screenCount = 1;
+    int m_screenIndex = -1;
+    int m_screenCount = 0;
+    quint64 m_generation = 0;
+    quint64 m_readGeneration = 0;
+    bool m_readActive = false;
     QVariantMap m_tones;
 };
