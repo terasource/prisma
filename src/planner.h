@@ -33,6 +33,9 @@ public:
     // Only the last deletion, session-local, with an exact reviewed token.
     Q_INVOKABLE bool undoTaskDeletion(const QString &token);
     Q_INVOKABLE bool addEvent(const QString &date, const QString &time, const QString &title, const QString &link = {});
+    Q_INVOKABLE QString timedEventTimeError(const QString &date, const QString &time, const QString &endTime) const;
+    Q_INVOKABLE bool addTimedEvent(const QString &date, const QString &time, const QString &endTime,
+                                   const QString &title, const QString &link = {});
     // Unlike an event, a reminder has an exact moment and is announced then, not before.
     Q_INVOKABLE bool addReminder(double at, const QString &title);
     Q_INVOKABLE bool removeEvent(const QString &id);
@@ -53,6 +56,8 @@ Q_SIGNALS:
 
 private:
     bool saveTask(const QString &title, const QString &projectPath);
+    bool saveEvent(const QString &date, const QString &time, const QString &title, const QString &link,
+                   const QVariantMap &interval = {});
     QVariantMap storedTask(const QString &id) const;
     bool saveTaskChange(const QVariantMap &before, const QVariantMap &after);
     void invalidateTaskUndo(const QString &id);

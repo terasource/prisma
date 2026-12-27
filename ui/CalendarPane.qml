@@ -118,6 +118,8 @@ ColumnLayout {
         checklistDraft?.clear()
         titleInput?.clear()
         linkInput?.clear()
+        endInput?.clear()
+        if (timeInput) timeInput.text = "09:00"
         sourceFilter = "all"
         clearImport()
         calendarFile.close()
@@ -178,6 +180,11 @@ ColumnLayout {
         }
         return dates
     }
+    readonly property bool timedEventCapable: typeof planner?.addTimedEvent === "function"
+        && typeof planner?.timedEventTimeError === "function"
+    readonly property string endError: page === "day" && !tasksPrivate && timedEventCapable && endInput.text !== ""
+        ? Intervals.manualEndError(timeInput.text,endInput.text)
+            || planner.timedEventTimeError(selectedDate,timeInput.text,endInput.text) : ""
     readonly property var selectedDayBounds: Intervals.dayBounds(selectedDate)
     readonly property var dayEvents: filteredEvents.filter(event => Intervals.occursOn(event, selectedDate, selectedDayBounds))
     readonly property var conflictIds: page === "day" && !tasksPrivate ? Intervals.conflicts(dayEvents, selectedDayBounds) : new Set()
@@ -193,16 +200,20 @@ ColumnLayout {
         page = next
         titleInput.clear()
         linkInput.clear()
+        endInput.clear()
         timeInput.text = "09:00"
     }
     function submit() {
         if (!addButton.enabled || tasksPrivate)
             return
         const ok = page === "tasks" ? planner.addTask(titleInput.text)
-            : planner.addEvent(selectedDate, timeInput.text, titleInput.text, linkInput.text)
+            : timedEventCapable && endInput.text !== ""
+                ? planner.addTimedEvent(selectedDate,timeInput.text,endInput.text,titleInput.text,linkInput.text)
+                : planner.addEvent(selectedDate, timeInput.text, titleInput.text, linkInput.text)
         if (ok) {
             titleInput.clear()
             linkInput.clear()
+            endInput.clear()
             titleInput.forceActiveFocus()
         } else if (page === "day" && linkInput.text.trim()) {
             panel.report(Language.text("Kayıt eklenemedi. Bağlantıyı kontrol et."))
@@ -376,6 +387,20 @@ ColumnLayout {
             inputMask: "99:99"
             validator: RegularExpressionValidator { regularExpression: /([01][0-9]|2[0-3]):[0-5][0-9]/ }
             Accessible.name: Language.text("Başlangıç saati")
+            onAccepted: {
+                if (endInput.visible) endInput.forceActiveFocus()
+                else titleInput.forceActiveFocus()
+            }
+        }
+        Field {
+            id: endInput
+            objectName: "plannerEndTime"
+            visible: calendar.page === "day" && calendar.timedEventCapable
+            Layout.preferredWidth: 88
+            maximumLength: 5
+            placeholderText: Language.text("Bitiş (ops.)")
+            validator: RegularExpressionValidator { regularExpression: /([01][0-9]|2[0-3]):[0-5][0-9]/ }
+            Accessible.name: Language.text("Bitiş saati (isteğe bağlı, aynı gün)")
             onAccepted: titleInput.forceActiveFocus()
         }
         Field {
@@ -393,7 +418,7 @@ ColumnLayout {
             Layout.preferredWidth: 34; Layout.preferredHeight: 34
             iconOnly: true; glyph: "list-add"; text: Language.text("Ekle")
             enabled: !!calendar.planner && !calendar.tasksPrivate && titleInput.text.trim() !== ""
-                && (calendar.page === "tasks" ? !calendar.tasksPrivate : timeInput.acceptableInput)
+                && (calendar.page === "tasks" ? !calendar.tasksPrivate : timeInput.acceptableInput && !calendar.endError)
             onClicked: calendar.submit()
         }
     }
@@ -405,6 +430,19 @@ ColumnLayout {
         placeholderText: Language.text("Toplantı bağlantısı (isteğe bağlı)")
         Accessible.name: placeholderText
         onAccepted: calendar.submit()
+    }
+    Text {
+        objectName: "plannerEndError"
+        visible: calendar.page === "day" && !calendar.tasksPrivate && calendar.endError !== ""
+        Layout.fillWidth: true
+        wrapMode: Text.WordWrap
+        textFormat: Text.PlainText
+        text: Language.text(({format:"Bitiş saati SS:DD biçiminde olmalı.",
+            order:"Bitiş, aynı gün başlangıçtan sonra olmalı.",
+            zone:"Bu saat diliminde saat yok veya iki kez oluşuyor. Başka bir saat seç.",
+            duration:"Geçerli süre 25 saati aşamaz."})[calendar.endError] ?? "")
+        color: Look.light ? "#963c25" : "#ffad9d"
+        font { family: calendar.panel.typeface; pixelSize: Look.captionSize }
     }
     Text {
         objectName: "calendarConflictSummary"

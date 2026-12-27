@@ -5217,6 +5217,73 @@ class PanelTest(unittest.TestCase):
         self.assertIn("All day note", displayed)
         self.assertIn("Tüm gün", displayed)
 
+    def test_manual_calendar_optional_end_validates_and_creates_only_exact_intervals(self):
+        class TimedPlanner(PlannerBoundary):
+            def __init__(self):
+                super().__init__()
+                self.timed_calls = []
+            @Slot(str,str,str,result=str)
+            def timedEventTimeError(self,date,start,end):
+                return "zone" if end == "10:15" else ""
+            @Slot(str,str,str,str,str,result=bool)
+            def addTimedEvent(self,date,start,end,title,link):
+                self.timed_calls.append((date,start,end,title,link))
+                def epoch(time):
+                    return QDateTime.fromString(date+"T"+time+":00",Qt.ISODate).toMSecsSinceEpoch()
+                self.rows = self.rows + [{"id":title,"title":title,"date":date,"time":start,
+                    "at":epoch(start),"endsAt":epoch(end),"sourceKind":"local","link":link}]
+                self.eventsChanged.emit()
+                return True
+        planner=TimedPlanner()
+        self.engine.rootContext().setContextProperty("prizmaPlanner",planner)
+        self.window.setWidth(360)
+        self.window.setProperty("mode","calendar")
+        QTest.qWait(350)
+        self.click("calendarDay-8")
+        end=self.find_item("plannerEndTime")
+        title=self.find_item("plannerTitle")
+        self.assertTrue(end.isVisible())
+        self.assertEqual(end.property("text"),"")
+        title.setProperty("text","Point event")
+        self.click("plannerAdd")
+        self.assertEqual(planner.timed_calls,[])
+        self.assertNotIn("endsAt",planner.rows[0])
+        title.setProperty("text","Timed event")
+        end.setProperty("text","08:59")
+        QTest.qWait(100)
+        self.assertFalse(self.find_item("plannerAdd").isEnabled())
+        self.assertTrue(self.find_item("plannerEndError").isVisible())
+        end.setProperty("text","10:15")
+        QTest.qWait(100)
+        self.assertFalse(self.find_item("plannerAdd").isEnabled())
+        self.assertIn("iki kez",self.find_item("plannerEndError").property("text"))
+        self.assertEqual(planner.timed_calls,[])
+        end.setProperty("text","10:30")
+        QTest.qWait(100)
+        self.assertTrue(self.find_item("plannerAdd").isEnabled())
+        self.capture("calendar-optional-end")
+        self.click("plannerAdd")
+        self.assertEqual(planner.timed_calls[0][1:],("09:00","10:30","Timed event",""))
+        self.assertEqual(end.property("text"),"")
+        self.assertIn("endsAt",planner.rows[1])
+        title.setProperty("text","Overlapping")
+        self.find_item("plannerTime").setProperty("text","10:00")
+        end.setProperty("text","11:00")
+        self.click("plannerAdd")
+        self.assertIn("2",self.find_item("calendarConflictSummary").property("text"))
+        self.assertTrue(self.find_item("calendarConflictSummary").isVisible())
+        title.setProperty("text","Private draft")
+        end.setProperty("text","12:00")
+        self.engine.rootContext().setContextProperty("prizmaSafeMode",True)
+        QTest.qWait(150)
+        self.assertEqual(end.property("text"),"")
+        self.assertEqual(title.property("text"),"")
+        self.assertEqual(len(planner.timed_calls),2)
+        self.engine.rootContext().setContextProperty("prizmaSafeMode",False)
+        QTest.qWait(150)
+        self.assertEqual(end.property("text"),"")
+        self.assertEqual(len(planner.rows),3)
+
     def test_event_can_be_added_with_a_meeting_link(self):
         planner = PlannerBoundary()
         self.engine.rootContext().setContextProperty("prizmaPlanner", planner)

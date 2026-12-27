@@ -69,3 +69,13 @@ function timeLabel(event,day) {
             end:continuesAfter ? '' : timed.end === day.end ? '24:00' : wallClock(timed.end),
             continues,continuesAfter}
 }
+
+// Empty means a deliberately durationless point. Any nonempty optional end
+// must be a full, later HH:mm on the same date. Backend separately rejects
+// ambiguous/nonexistent local timezone endpoints.
+function manualEndError(start,end) {
+    if (end === '') return ''
+    const clock = /^(?:[01][0-9]|2[0-3]):[0-5][0-9]$/
+    if (typeof start !== 'string' || typeof end !== 'string' || !clock.test(start) || !clock.test(end)) return 'format'
+    return end <= start ? 'order' : ''
+}

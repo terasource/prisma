@@ -3,7 +3,7 @@ const assert = require('node:assert/strict')
 const {readFileSync} = require('node:fs')
 const {resolve} = require('node:path')
 const source = readFileSync(resolve(__dirname,'../ui/CalendarIntervals.js'),'utf8').replace('.pragma library','')
-const api = new Function(source+'\nreturn {dayBounds,interval,occursOn,conflicts,timeLabel}')()
+const api = new Function(source+'\nreturn {dayBounds,interval,occursOn,conflicts,timeLabel,manualEndError}')()
 const timed = (id,start,end,extra={})=>({id,at:Date.parse(start),endsAt:Date.parse(end),...extra})
 const base = () => {
     const day = api.dayBounds('2027-01-05')
@@ -84,4 +84,18 @@ test('sweep agrees with direct pairwise oracle for seeded nested, disjoint and c
         }
         assert.deepEqual([...api.conflicts(rows,day)].sort(),[...expected].sort())
     }
+})
+
+test('optional manual end never defaults or rolls over; exact positive same-day clock order only',()=>{
+    assert.equal(api.manualEndError('09:00',''),'')
+    assert.equal(api.manualEndError('09:00','09:01'),'')
+    assert.equal(api.manualEndError('09:00','09:00'),'order')
+    assert.equal(api.manualEndError('23:30','00:30'),'order')
+    assert.equal(api.manualEndError('09:00','24:00'),'format')
+    assert.equal(api.manualEndError('09:00','9:30'),'format')
+    assert.equal(api.manualEndError('09:00','  '),'format')
+    assert.equal(api.manualEndError('9:00','10:00'),'format')
+    const {day,t}=base()
+    const events=[{id:'manual',sourceKind:'local',at:t(60),endsAt:t(120)}, {id:'legacy-point',sourceKind:'local',date:'2027-01-05',time:'01:15'}, {id:'ics',sourceKind:'ics',at:t(75),endsAt:t(90)}]
+    assert.deepEqual([...api.conflicts(events,day)].sort(),['ics','manual'])
 })

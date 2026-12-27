@@ -1,5 +1,6 @@
 #include "planner.h"
 #include "planner_ics.h"
+#include "planner_local_time.h"
 #include <QDateTime>
 #include <QFile>
 #include <QSettings>
@@ -15,6 +16,8 @@ private Q_SLOTS:
     void invalidFiles();
     void explicitImport();
     void sourceClassificationDoesNotModifyRecords();
+    void optionalManualTimedEvent();
+    void manualTimeRejectsAmbiguousAndMissingWallTimes();
     void finiteRecurrence();
     void recurrenceSafety();
     void recurrenceDeduplication();
@@ -162,6 +165,57 @@ void PlannerIcsTest::sourceClassificationDoesNotModifyRecords()
     auto again = reopened.previewIcs(QUrl::fromLocalFile(file));
     QCOMPARE(again.value("duplicates").toInt(), 2);
     QCOMPARE(again.value("count").toInt(), 0);
+}
+
+void PlannerIcsTest::optionalManualTimedEvent()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    QSettings::setDefaultFormat(QSettings::IniFormat);
+    QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, dir.path());
+    QCoreApplication::setOrganizationName("PrizmaIcsTest");
+    QCoreApplication::setApplicationName("LocalDuration");
+    Planner planner;
+    QVERIFY(planner.addEvent("2027-01-05", "10:00", "Legacy point"));
+    const auto old = planner.events().first().toMap();
+    QVERIFY(!old.contains("at") && !old.contains("endsAt"));
+    QCOMPARE(planner.timedEventTimeError("2027-01-05", "09:00", "10:30"), QString());
+    QVERIFY(planner.addTimedEvent("2027-01-05", "09:00", "10:30", "Exact timed event", "https://example.test/meeting"));
+    QCOMPARE(planner.events().size(), 2);
+    const auto timed = planner.events().first().toMap();
+    QCOMPARE(timed.value("title").toString(), QString("Exact timed event"));
+    QCOMPARE(timed.value("sourceKind").toString(), QString("local"));
+    QCOMPARE(timed.value("at").toLongLong(), QDateTime(QDate(2027,1,5), QTime(9,0), QTimeZone::systemTimeZone(), QDateTime::TransitionResolution::Reject).toMSecsSinceEpoch());
+    QCOMPARE(timed.value("endsAt").toLongLong()-timed.value("at").toLongLong(), qint64(90*60000));
+    QVERIFY(!timed.contains("icsKey") && !timed.contains("kind") && !timed.value("allDay").toBool());
+    QCOMPARE(planner.events().last().toMap(), old);
+    const auto saved = planner.events();
+    for (const QString &end : {QString(),QStringLiteral("09:00"),QStringLiteral("08:59"),QStringLiteral("24:00"),QStringLiteral("9:30")})
+        QVERIFY(!planner.addTimedEvent("2027-01-05", "09:00", end, "Rejected", ""));
+    QVERIFY(!planner.addTimedEvent("2027-01-05", "09:00", "09:30", "Rejected", "javascript:alert(1)"));
+    QCOMPARE(planner.events(),saved);
+    Planner reopened;
+    QCOMPARE(reopened.events(),saved);
+}
+
+void PlannerIcsTest::manualTimeRejectsAmbiguousAndMissingWallTimes()
+{
+    const QTimeZone warsaw(QByteArrayLiteral("Europe/Warsaw"));
+    QVERIFY(warsaw.isValid());
+    using PlannerLocalTime::sameDay;
+    QCOMPARE(sameDay("2027-03-28", "02:30", "03:30", warsaw).error, QString("zone"));
+    QCOMPARE(sameDay("2027-03-28", "01:30", "02:30", warsaw).error, QString("zone"));
+    QCOMPARE(sameDay("2027-10-31", "02:30", "03:30", warsaw).error, QString("zone"));
+    QCOMPARE(sameDay("2027-10-31", "01:30", "02:30", warsaw).error, QString("zone"));
+    const auto spring = sameDay("2027-03-28", "01:30", "03:30", warsaw);
+    QCOMPARE(spring.error, QString());
+    QCOMPARE(spring.endsAt-spring.at,qint64(3600000));
+    const auto fall = sameDay("2027-10-31", "01:30", "03:30", warsaw);
+    QCOMPARE(fall.error, QString());
+    QCOMPARE(fall.endsAt-fall.at,qint64(3*3600000));
+    QCOMPARE(sameDay("2027-01-05", "23:30", "00:30", warsaw).error, QString("order"));
+    QCOMPARE(sameDay("2027-02-30", "09:00", "10:00", warsaw).error, QString("format"));
+    QCOMPARE(sameDay("2027-01-05", "09:00", "09:00", warsaw).error, QString("order"));
 }
 
 namespace {
