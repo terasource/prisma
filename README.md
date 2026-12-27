@@ -44,6 +44,20 @@ Windows’ta `windeployqt --qmldir ui build-native/prizma-preview.exe`, macOS’
 
 GitHub Actions’ta **Native desktop previews** iş akışı pull request ve `main` güncellemelerinde Windows/macOS derlemelerini doğrular; elle çalıştırıldığında ayrıca paket çıktısını alabilirsin. **Linux verification** gerçek KDE derlemesini, yalıtılmış testleri ve kurulum dosyalarını doğrular. İş akışı ayrıca paketlenen uygulamayı `--check-panels --check-devices` ile çalıştırır. Bu denetim ses ve parlaklık değerlerini okur, değiştirmez. Donanımsız test makinelerinde boş aygıt listesi geçerlidir. Paketler (yalnızca elle başlatılan işte) SHA-256 dosya envanteriyle birlikte iş akışının çıktılarında kalır; imzalanmaz veya otomatik yayımlanmaz. [Yayın kontrol listesi](docs/RELEASE_CHECKLIST.md) ve [katkı kılavuzu](CONTRIBUTING.md).
 
+### Windows/macOS güvenli deneme ve açılış kurtarma
+
+```powershell
+.\Prizma.exe --try
+.\Prizma.exe --restore
+.\Prizma.exe --normal-mode
+```
+
+macOS için Terminal'de aynı seçenekleri kurulu uygulamanın ikilisine ver: `/Applications/Prizma.app/Contents/MacOS/Prizma --try`. Qt-only Linux denemesinde `build-native/prizma-preview --try` (yalnız ada için `--island-only`) kullanılabilir.
+
+**`--try`** normal, kapatılabilir bir pencere açar. Prizma'nın gerçek QML tema, hızlı ayar ve medya bileşenlerini örnek değerlerle kullanabilirsin; aygıt değiştirmez, ses çalmaz, uygulama açmaz, hesap/yerel servisleri okumaz veya ayar kaydetmez. Windows benzeri dock yalnızca önizleme penceresinin içinde çizilir, macOS'ta yalnız ada gösterilir. Normal Prizma açıkken de güvenle çalışır. Canlı masaüstü bulanıklığı ve donanım davranışlarını taklit ettiğini iddia etmez.
+
+**`--restore` / `--safe-mode`** normal Prizma kapalıyken sade görünümle başlatır. Mevcut native uygulama Windows görev çubuğunu, macOS Dock ve menü çubuğunu gizlemez, global tuş kancası kurmaz; bu seçenek işletim sistemi kabuğunu sıfırlamaz veya kayıtlı temayı değiştirmez. Normal açılış başlangıçta yalnız bir kurtarma işareti yazar; ilk 15 saniye içinde kesintiye uğrarsa sonraki açılış sade görünümü seçer. **`--normal-mode`** ile normal görünümü tekrar dene; başarılı ve 15 saniye kararlı açılışta (veya normal çıkışta) işaret temizlenir. Sade açılışta kullanıcı tarafından daha önce açılmış servis tercihleri korunur. Bu, başlangıç hatası kurtarmasıdır; daha sonraki çöküşleri izleyen bir OS kabuk bekçisi değildir. Gerçek Windows ve macOS kurtarma/donanım davranışları ayrıca test edilmelidir.
+
 ## Linux’ta kurmadan önizle
 
 Komutları proje klasöründe çalıştır. Derleme için Qt 6.8+, KDE geliştirme kütüphaneleri, CMake, Ninja ve bir C++ derleyicisi gerekir. Kütüphanelerin tam listesi [CMakeLists.txt](CMakeLists.txt) dosyasında.

@@ -13,6 +13,7 @@
 #include "token_usage.h"
 #include "usage_limits.h"
 #include "theme_pack_files.h"
+#include "startup_recovery.h"
 
 #include <QtConcurrentRun>
 #include <QDir>
@@ -29,6 +30,7 @@
 #include <QScreen>
 #include <QStandardPaths>
 #include <QTemporaryDir>
+#include <QCommandLineParser>
 
 class Icons final : public QQuickImageProvider
 {
@@ -101,47 +103,120 @@ private:
 };
 #endif
 
+namespace {
+int runTry(QApplication &app, bool island, bool checkPreview)
+{
+    // This preview uses only QML-owned fixtures. Do not construct a native
+    // Desktop, Session, Hub, Comfort, token reader or any service context.
+    app.setQuitOnLastWindowClosed(true);
+    bool failed = false;
+    QQmlApplicationEngine engine;
+    if (checkPreview) QObject::connect(&engine, &QQmlEngine::warnings, &engine, [&failed](const QList<QQmlError> &rows) {
+        for (const auto &row : rows) qWarning() << row.toString();
+        failed = true;
+    });
+    engine.setInitialProperties({{"islandOnly", island}});
+    engine.load(QUrl("qrc:/panel/NativeTry.qml"));
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().value(0));
+    if (!window) return 1;
+    if (checkPreview) {
+        QTimer::singleShot(100, &app, [window] { window->setProperty("themeId", "buzlu"); });
+        QTimer::singleShot(250, &app, [&, window] {
+            auto *volume = window->findChild<QObject *>("volumeSlider");
+            if (!volume || volume->property("dialStyle").toBool()) { app.exit(3); return; }
+            window->setProperty("themeId", "hale");
+            // Exercise the real shared slider signal and its fixture callback.
+            if (!QMetaObject::invokeMethod(volume, "adjusted", Q_ARG(int, 73))) { app.exit(3); return; }
+            window->setProperty("mode", "activity");
+        });
+        QTimer::singleShot(400, &app, [&, window] {
+            auto *media = window->findChild<QObject *>("mediaToggle");
+            if (!media || !QMetaObject::invokeMethod(media, "clicked")) { app.exit(3); return; }
+            window->setProperty("mode", "controls");
+        });
+        QTimer::singleShot(700, &app, [&, window] {
+            auto *volume = window->findChild<QObject *>("volumeSlider");
+            auto *theme = window->findChild<QObject *>("tryThemePicker");
+            const bool ready = volume && volume->property("dialStyle").toBool()
+                && volume->property("reading").toInt() == 73 && !window->property("demoPlaying").toBool()
+                && theme && theme->property("currentIndex").toInt() > 0 && window->property("islandOnly").toBool() == island
+                && !engine.rootContext()->contextProperty("desktop").isValid()
+                && !engine.rootContext()->contextProperty("prizmaSession").isValid()
+                && !engine.rootContext()->contextProperty("prizmaQuick").isValid();
+            app.exit(!failed && ready ? 0 : 3);
+        });
+    }
+    return app.exec();
+}
+}
+
 int main(int argc, char **argv)
 {
     QApplication app(argc, argv);
     app.setOrganizationName("Prizma");
-    const bool check = app.arguments().contains("--check-panels");
-    app.setApplicationName(check ? "PrizmaTest" : "Prizma");
+    QCommandLineParser parser;
+    parser.setApplicationDescription("Prizma native panel and non-invasive visual preview");
+    parser.addHelpOption();
+    const QCommandLineOption trial("try", "Open a visual-only sandbox with sample data; no desktop services or saved settings.");
+    const QCommandLineOption tryCheck("check-try", "Exercise the sandbox and exit (requires --try).");
+    const QCommandLineOption checks("check-panels", "Exercise native panel layouts and exit.");
+    const QCommandLineOption devices("check-devices", "Read available devices during panel checks.");
+    const QCommandLineOption checkLog("check-log", "Write panel check errors to prizma-check.log.");
+    const QCommandLineOption islandOption("island-only", "Use the island-only layout in the Linux native fixture.");
+    const QCommandLineOption safe({"safe-mode", "restore"}, "Start with simple appearance without changing saved preferences.");
+    const QCommandLineOption retry("normal-mode", "Explicitly retry the normal appearance after interrupted startup.");
+    parser.addOptions({trial, tryCheck, checks, devices, checkLog, islandOption, safe, retry});
+    parser.process(app);
+    const bool check = parser.isSet(checks), trying = parser.isSet(trial);
+    if ((check && trying) || (parser.isSet(tryCheck) && !trying)
+        || ((parser.isSet(devices) || parser.isSet(checkLog)) && !check)
+        || ((check || trying) && (parser.isSet(safe) || parser.isSet(retry)))
+        || (parser.isSet(safe) && parser.isSet(retry))) {
+        qWarning() << "Conflicting launch modes";
+        return 2;
+    }
+    app.setApplicationName(check ? "PrizmaTest" : trying ? "PrizmaTry" : "Prizma");
     app.setQuitOnLastWindowClosed(false);
     QQuickStyle::setStyle("Basic");
     QQuickWindow::setDefaultAlphaBuffer(true);
+#ifdef Q_OS_MACOS
+    constexpr bool island = true;
+#elif defined(Q_OS_WIN)
+    constexpr bool island = false;
+#else
+    const bool island = parser.isSet(islandOption);
+#endif
     std::unique_ptr<QLockFile> instance;
-    // Native checks should never pick up stale PrizmaTest data from an earlier
-    // run or write the user's registry/preferences. Use a fresh INI profile.
+    std::unique_ptr<QSettings> recoverySettings;
+    std::unique_ptr<StartupRecovery> recovery;
+    // Native checks and visual trials never reuse the live profile or persist
+    // a QML cache in the caller's home, even when another instance is running.
     std::unique_ptr<QTemporaryDir> checkProfile;
-    if (check) {
+    if (check || trying) {
         checkProfile = std::make_unique<QTemporaryDir>();
         if (!checkProfile->isValid()) return 5;
         QSettings::setDefaultFormat(QSettings::IniFormat);
         QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, checkProfile->filePath("user"));
         QSettings::setPath(QSettings::IniFormat, QSettings::SystemScope, checkProfile->filePath("system"));
         QStandardPaths::setTestModeEnabled(true);
-        // Even test-mode cache locations are in the caller's home on Qt.
-        // A check does not need to persist compiled QML between runs.
         qunsetenv("QML_FORCE_DISK_CACHE");
         qputenv("QML_DISABLE_DISK_CACHE", "1");
+        if (trying) return runTry(app, island, parser.isSet(tryCheck));
     } else {
         const auto folder = QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation);
         if (folder.isEmpty() || !QDir().mkpath(folder)) return 5;
         instance = std::make_unique<QLockFile>(folder + "/panel.lock");
         instance->setStaleLockTime(0);
         if (!instance->tryLock()) return instance->error() == QLockFile::LockFailedError ? 0 : 5;
-        if (QSettings().value("notch/softwareRendering", false).toBool())
+        recoverySettings = std::make_unique<QSettings>();
+        recovery = std::make_unique<StartupRecovery>(*recoverySettings, parser.isSet(safe) ? StartupRecovery::Request::Safe
+            : parser.isSet(retry) ? StartupRecovery::Request::Retry : StartupRecovery::Request::Normal);
+        if (recovery->recovering()) qWarning() << "Startup interrupted; using safe mode. Run --normal-mode to retry.";
+        if (recovery->safeMode() || recoverySettings->value("notch/softwareRendering", false).toBool())
             QQuickWindow::setGraphicsApi(QSGRendererInterface::Software);
         Platform::prepare();
     }
-#ifdef Q_OS_MACOS
-    constexpr bool island = true;
-#elif defined(Q_OS_WIN)
-    constexpr bool island = false;
-#else
-    const bool island = app.arguments().contains("--island-only");
-#endif
+    const bool safeMode = recovery && recovery->safeMode();
     if (check && app.arguments().contains("--check-devices")) {
         // Read-only probes on the packaged app. Headless machines may have no endpoints.
         const auto metrics = Platform::readings();
@@ -202,6 +277,7 @@ int main(int argc, char **argv)
             fail(error.toString());
     });
     auto *ctx = engine.rootContext();
+    ctx->setContextProperty("prizmaSafeMode", safeMode);
     ctx->setContextProperty("desktop", &desktop);
     ctx->setContextProperty("prizmaNative", &hub);
     ctx->setContextProperty("prizmaDesktopFeed", &hub);
@@ -231,6 +307,13 @@ int main(int argc, char **argv)
         if (!docks->valid()) return 2;
     }
 #endif
+    // Leave the marker armed if QML or dock creation failed above. A crashed
+    // safe launch cannot accidentally clear the original interrupted startup.
+    if (recovery && recovery->armed()) {
+        auto finish = [&recovery] { if (!recovery->finish()) qWarning() << "Could not clear startup marker"; };
+        QObject::connect(&app, &QCoreApplication::aboutToQuit, &app, finish);
+        QTimer::singleShot(15000, &app, finish);
+    }
     QTimer step;
     if (check) {
         panel->setProperty("reducedMotion", true);

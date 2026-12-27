@@ -51,6 +51,7 @@ jobs:
           fi
           python scripts/release_manifest.py mac-app "$mount/Prizma.app"
           QT_QUICK_BACKEND=software "$mount/Prizma.app/Contents/MacOS/Prizma" --check-panels --check-devices
+          QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software "$mount/Prizma.app/Contents/MacOS/Prizma" --try --check-try
       - if: runner.os == 'Windows'
         run: |
           New-Item -ItemType Directory output
@@ -69,6 +70,13 @@ jobs:
             Get-Content prizma-check.log -ErrorAction SilentlyContinue
             throw "Packaged app failed with exit code $($process.ExitCode)"
           }
+          $env:QT_QPA_PLATFORM = 'offscreen'
+          $preview = Start-Process -FilePath output/Prizma.exe -ArgumentList '--try','--check-try' -PassThru
+          if (!$preview.WaitForExit(30000)) {
+            Stop-Process -Id $preview.Id -Force -ErrorAction SilentlyContinue
+            throw "Packaged visual trial timed out"
+          }
+          if ($preview.ExitCode) { throw "Packaged visual trial failed with exit code $($preview.ExitCode)" }
       - if: runner.os == 'macOS'
         run: python scripts/release_manifest.py mac-dmg output --manifest output/release-manifest.json
       - if: runner.os == 'Windows'
