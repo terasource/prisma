@@ -4,6 +4,7 @@
 #include <QDateTime>
 #include <algorithm>
 #include <QJsonDocument>
+#include <QJsonArray>
 #include <QJsonObject>
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
@@ -29,6 +30,47 @@ bool publicHttps(const QUrl &url) {
     return url.isValid() && url.scheme() == "https" && domain.match(url.host()).hasMatch()
         && url.userInfo().isEmpty() && url.port(-1) == -1 && !url.hasQuery() && !url.hasFragment()
         && !url.path().isEmpty();
+}
+// QJsonDocument performs JSON syntax/type decoding but collapses duplicates.
+// Inspect the already validated, bounded object just for top-level semantic
+// member occurrences. Skip string contents and nested containers; decode
+// candidate member names with Qt itself so escaped spellings are equivalent.
+// Unknown fields remain inert and are deliberately not interpreted.
+bool uniqueMetadataMembers(const QByteArray &raw) {
+    int depth = 0;
+    unsigned seen = 0;
+    for (qsizetype i = 0; i < raw.size();) {
+        const char ch = raw.at(i);
+        if (ch != '"') {
+            if (ch == '{' || ch == '[') ++depth;
+            else if (ch == '}' || ch == ']') --depth;
+            ++i;
+            continue;
+        }
+
+        const auto begin = i++;
+        while (i < raw.size() && raw.at(i) != '"') {
+            if (raw.at(i) == '\\') ++i; // skip the escaped byte
+            ++i;
+        }
+        if (i >= raw.size()) return false; // defensive; Qt validated first
+        ++i; // include the closing quote in the key token
+        if (depth != 1) continue;
+
+        auto after = i;
+        while (after < raw.size() && (raw.at(after) == ' ' || raw.at(after) == '\t'
+            || raw.at(after) == '\r' || raw.at(after) == '\n')) ++after;
+        if (after >= raw.size() || raw.at(after) != ':') continue;
+
+        const auto keyDocument = QJsonDocument::fromJson("[" + raw.mid(begin, i - begin) + "]");
+        if (!keyDocument.isArray() || keyDocument.array().size() != 1
+            || !keyDocument.array().at(0).isString()) return false;
+        const auto key = keyDocument.array().at(0).toString();
+        const unsigned member = key == u"schema" ? 1u : key == u"version" ? 2u : key == u"notes" ? 4u : 0u;
+        if (seen & member) return false;
+        seen |= member;
+    }
+    return depth == 0;
 }
 bool plainNotes(const QString &notes) {
     if (notes.size() > maximumNotes) return false;
@@ -134,7 +176,7 @@ void ReleaseUpdates::finish(QNetworkReply *reply) {
         const auto remote = obj.value("version").toString();
         const auto notes = obj.value("notes").toString();
         const auto parsed = version(remote);
-        if (json.isObject() && obj.value("schema").toDouble() == 1 && parsed
+        if (json.isObject() && uniqueMetadataMembers(m_data) && obj.value("schema").toDouble() == 1 && parsed
             && (!obj.contains("notes") || obj.value("notes").isString()) && plainNotes(notes)) {
             m_latest = remote;
             m_state = *parsed > *version(m_config.version) ? "available" : "current";

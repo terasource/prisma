@@ -69,6 +69,8 @@ A successfully parsed result has a session-only, monotonic freshness lifetime of
 
 The card displays the configured endpoint host and, while a newer version is fresh, the separately configured release-page host. Open/copy are explicit and only use the configured HTTPS page; no manifest-provided links are accepted. Copy shares only the configured URL and rechecks freshness at click time. The card explicitly does not verify an artifact signature; no updater, download, install or rollback is introduced.
 
+Release metadata rejects repeated top-level `schema`, `version` and `notes` members, including JSON escapes that decode to the same key. Unknown fields (including nested objects) remain inert and cannot control the configured release page. This is ambiguity rejection, not a signature or authenticity check.
+
 Offline `release-updates` test exercises default-off, no automatic/duplicate fetch, numeric ordering, malformed/oversized metadata, redirect rejection, fixed failure categories, short injected expiry/deadline, stale action rejection and ignores untrusted URLs. A captured URL handler and fake network replies never contact an actual host. `native-panel` / `native-island` exercise the card disabled in test mode; the focused offscreen release UI fixture uses fake service/clipboard/browser actions.
 
 ### CI runtime maintenance (2026-12-27)

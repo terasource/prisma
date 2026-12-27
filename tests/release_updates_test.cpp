@@ -90,6 +90,33 @@ int main(int argc, char **argv) {
     require(browser.received.isEmpty(), "checking must not open browser");
     require(updates.openRelease() && browser.received == page, "explicit click opens only configured page via captured URL handler");
     browser.received.clear();
+    // A successful refresh must not leave a release action armed if the next
+    // payload supplies the same interpreted field twice. QJsonDocument alone
+    // collapses duplicate members to their last value.
+    const auto successBeforeDuplicate = updates.lastSuccessAt();
+    const QByteArray duplicates[] = {
+        R"({"schema":1,"version":"1.0.0","version":"9.0.0"})",
+        R"({"schema":2,"schema":1,"version":"9.0.0"})",
+        R"({"schema":1,"version":"9.0.0","notes":"one","notes":"two"})",
+        R"({"schema":1,"version":"1.0.0","\u0076ersion":"9.0.0"})",
+        R"({"schema":1,"s\u0063hema":1,"version":"9.0.0"})",
+        R"({"schema":1,"version":"9.0.0","\u006eotes":"same","notes":"same"})"
+    };
+    for (const auto &payload : duplicates) {
+        manager.payload = payload;
+        updates.check(); settle(updates);
+        require(updates.state() == "error" && updates.errorKind() == "metadata"
+            && updates.lastSuccessAt() == successBeforeDuplicate && updates.latestVersion().isEmpty()
+            && updates.notes().isEmpty() && updates.releasePageUrl().isEmpty()
+            && !updates.openRelease() && browser.received.isEmpty(),
+            "ambiguous top-level semantic duplicate must reject without a release action");
+    }
+    manager.payload = R"({"\u0073chema":1,"\u0076ersion":"1.2.10","\u006eotes":"literal \"version\": 9, }","nested":{"version":"0","version":"1","schema":2},"other":[{"notes":"a","notes":"b"}],"url":"unused","url":"ignored"})";
+    updates.check(); settle(updates);
+    require(updates.state() == "available" && updates.latestVersion() == "1.2.10"
+        && updates.notes() == "literal \"version\": 9, }" && updates.openRelease()
+        && browser.received == page, "unique escaped semantic keys and inert nested/unknown duplicates remain compatible");
+    browser.received.clear();
     manager.payload = R"({"schema":1,"version":"1.2.9"})";
     updates.check(); settle(updates); require(updates.state() == "current" && updates.notes().isEmpty(), "equal version must clear previous info");
     require(!updates.openRelease() && browser.received.isEmpty(), "no release cannot open page");
