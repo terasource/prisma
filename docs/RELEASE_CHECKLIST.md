@@ -16,6 +16,8 @@ an end-to-end signed release. The new follow-up commits are being revalidated
 locally; see [TODO](../TODO.md) for exact checkpoints. The [asset inventory](ASSET_PROVENANCE.md)
 and [vault threat model](VAULT_THREAT_MODEL.md) identify unresolved release gates.
 
+The [real-device acceptance plan](ACCEPTANCE_PLAN.md) lists fixture-safe functional checks and separate native/provider gates.
+
 ## Automated checks
 
 - Linux: the Arch-based CI runs the actual KDE build, C++/JS/Qt and Python tests, isolated snapshots and CMake staging. It validates required/allowed staged paths and executable bits and writes `release-manifest.json` in the temporary verification directory. It also runs both Qt-only native layout variants on Linux, simulates an abrupt startup interruption in temporary settings, verifies visual-only `--try`, and checks that smoke/trial modes leave ordinary and stale test settings/cache untouched. Native startup recovery does not claim to restore an OS taskbar: native Prizma does not hide it. Preview and virtual-compositor test profiles drop known live AI/OBS/desktop overrides before running fixtures.
