@@ -35,6 +35,8 @@ ApplicationWindow {
             {title:"Another task",completed:false},{title:"Done",completed:true}]})
         property var plannerEvents: [{title:"Secret Meeting",date:"2026-12-27",time:"14:15",link:"https://private.invalid"}]
         property bool timerRunning: true
+        property bool showStopwatch: false
+        property bool canControl: true
         property bool focusSessionStarted: true
         property bool timerFinished: false
         property string timerText: "08:40"
@@ -53,6 +55,7 @@ ApplicationWindow {
         anchors.margins: 8
         panel: fixture
         configurable: true
+        focusControlAvailable: fixture.canControl
         cardSettings: fixture.cardStore
         orderConfigurable: true
         orderSettings: fixture.orderStore
@@ -250,6 +253,66 @@ class TodayPaneTest(unittest.TestCase):
             click("todayCardSettings")
             self.assertEqual(order(), ["todayClock","todayWeather","todayAgenda","todayTasks","todayFocus","todayMedia","todaySystem"])
             self.assertEqual(problems, [], problems)
+        finally:
+            root.close()
+            root.deleteLater()
+            QTest.qWait(20)
+
+    def test_focus_action_is_explicit_and_only_emits_current_countdown_intent(self):
+        engine = QQmlEngine()
+        component = QQmlComponent(engine)
+        component.setData(QML, QUrl.fromLocalFile(str(Path(__file__).resolve().parent / "today_fixture.qml")))
+        root = component.create()
+        self.assertIsNotNone(root, component.errorString())
+        try:
+            QTest.qWait(80)
+            fixture = root.property("fixture")
+            # Put the focus card immediately after clock to exercise the real control.
+            fixture.setProperty("orderStore", '["focus","weather","agenda","tasks","media","system"]')
+            QTest.qWait(80)
+            rail = root.findChild(QObject,"desktopTodayPane")
+            button = root.findChild(QObject,"todayFocusToggle")
+            self.assertIsNotNone(button)
+            actions = []
+            rail.focusActionRequested.connect(actions.append)
+            self.assertTrue(button.isVisible())
+            self.assertEqual(button.property("actionId"),"pause")
+            button.forceActiveFocus()
+            QTest.keyClick(root, Qt.Key_Space)
+            self.assertEqual(actions,["pause"])
+            self.assertTrue(fixture.property("timerRunning"), "projection must not change the timer itself")
+            fixture.setProperty("timerRunning",False)
+            QTest.qWait(40)
+            self.assertEqual(button.property("actionId"),"resume")
+            rail.requestFocusAction("pause")
+            self.assertEqual(actions,["pause"], "stale action must not emit")
+            QTest.keyClick(root, Qt.Key_Space)
+            self.assertEqual(actions,["pause","resume"])
+            fixture.setProperty("focusSessionStarted",False)
+            QTest.qWait(40)
+            self.assertEqual(button.property("actionId"),"start")
+            fixture.setProperty("showStopwatch",True)
+            QTest.qWait(40)
+            self.assertFalse(button.isVisible())
+            rail.requestFocusAction("start")
+            self.assertEqual(actions,["pause","resume"])
+            fixture.setProperty("showStopwatch",False)
+            fixture.setProperty("presentationMode",True)
+            QTest.qWait(40)
+            self.assertFalse(button.isVisible())
+            rail.requestFocusAction("start")
+            self.assertEqual(actions,["pause","resume"])
+            fixture.setProperty("presentationMode",False)
+            fixture.setProperty("safeMode",True)
+            QTest.qWait(40)
+            self.assertFalse(button.isVisible())
+            rail.requestFocusAction("start")
+            fixture.setProperty("safeMode",False)
+            fixture.setProperty("canControl",False)
+            QTest.qWait(40)
+            self.assertFalse(button.isVisible())
+            rail.requestFocusAction("start")
+            self.assertEqual(actions,["pause","resume"])
         finally:
             root.close()
             root.deleteLater()

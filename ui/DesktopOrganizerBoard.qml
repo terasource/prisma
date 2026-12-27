@@ -39,6 +39,20 @@ Window {
     property string feedback: ""
     readonly property string todaySide: ["off", "left", "right"].includes(panel.organizerTodaySide) ? panel.organizerTodaySide : "off"
     readonly property bool todayVisible: allowed && visible && todaySide !== "off" && width >= 640
+    readonly property bool todayFocusControlAvailable: allowed && todayVisible
+        && panel.organizerPreviewOnly === false && panel.mirror !== true
+        && panel.safeMode !== true && panel.presentationMode !== true
+        && typeof panel.toggleTimer === "function"
+    function applyFocusAction(action) {
+        if (!todayFocusControlAvailable || !action) return false
+        const pane = todaySide === "left" ? leftToday.item : rightToday.item
+        // Check the current visible rail and countdown again at the mutation
+        // boundary; a stale pause must not accidentally start the timer.
+        if (!pane || !pane.visible || pane.editingCards || pane.focusControlAction !== action
+                || Today.focusAction(panel) !== action) return false
+        panel.toggleTimer()
+        return true
+    }
     function cycleToday() {
         if (!allowed || !visible) return
         panel.organizerTodaySide = todaySide === "off" ? "right" : todaySide === "right" ? "left" : "off"
@@ -48,6 +62,8 @@ Window {
         DesktopTodayPane {
             panel: board.panel
             privacyMode: !board.allowed
+            focusControlAvailable: board.todayFocusControlAvailable
+            onFocusActionRequested: action => board.applyFocusAction(action)
             configurable: typeof board.panel.organizerTodayCards === "string"
             cardSettings: board.panel.organizerTodayCards ?? ""
             orderConfigurable: typeof board.panel.organizerTodayOrder === "string"
@@ -185,6 +201,7 @@ Window {
         RowLayout {
             Layout.fillWidth: true; Layout.fillHeight: true; spacing: Look.gap
             Loader {
+                id: leftToday
                 objectName: "boardTodayRailLeft"
                 active: board.todayVisible && board.todaySide === "left"
                 visible: active
@@ -428,6 +445,7 @@ Window {
             }
             }
             Loader {
+                id: rightToday
                 objectName: "boardTodayRailRight"
                 active: board.todayVisible && board.todaySide === "right"
                 visible: active

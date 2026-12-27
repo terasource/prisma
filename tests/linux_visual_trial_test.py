@@ -28,6 +28,8 @@ window.openSampleBoard()
 QTest.qWait(150)
 board = window.findChild(QObject, "desktopOrganizerBoard")
 assert board is not None and board.property("visible")
+assert not board.property("todayFocusControlAvailable")
+assert not board.applyFocusAction("start"), "sample board must not invoke a host timer"
 assert window.property("organizerTodayOrder") == ""
 window.setProperty("organizerTodayOrder", '["system","weather","agenda","tasks","focus","media"]')
 QTest.qWait(80)

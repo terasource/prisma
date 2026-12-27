@@ -107,3 +107,16 @@ function moveOrder(encoded, hiddenEncoded, id, delta) {
     ordered[target] = id;
     return JSON.stringify(ordered);
 }
+
+// Classify the existing countdown, not the stopwatch. No timer is created or
+// mutated here; the board owner must revalidate the expected action on click.
+function focusAction(state) {
+    if (!state || state.showStopwatch !== false || typeof state.timerRunning !== "boolean"
+        || typeof state.focusSessionStarted !== "boolean" || typeof state.timerFinished !== "boolean"
+        || !Number.isInteger(state.timerMinutes) || state.timerMinutes <= 0
+        || !Number.isInteger(state.remainingSeconds) || state.remainingSeconds < 0) return "";
+    if (state.timerFinished) return !state.timerRunning && !state.focusSessionStarted ? "start" : "";
+    if (state.timerRunning) return state.focusSessionStarted && state.remainingSeconds > 0 ? "pause" : "";
+    if (state.focusSessionStarted) return state.remainingSeconds > 0 ? "resume" : "";
+    return "start";
+}

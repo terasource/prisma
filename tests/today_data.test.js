@@ -82,3 +82,13 @@ test('Today ordering uses a bounded permutation and moves enabled cards across h
     assert.equal(moved, '["weather","agenda","tasks","focus","system","media"]')
     assert.equal(context.moveOrder(moved, '["agenda"]', 'system', 1), JSON.stringify(original))
 })
+
+test('Today countdown requests identify only explicit start, pause, and resume states', () => {
+    const state = {showStopwatch:false,timerRunning:false,focusSessionStarted:false,timerFinished:false,timerMinutes:25,remainingSeconds:1500}
+    assert.equal(context.focusAction(state),'start')
+    assert.equal(context.focusAction({...state,timerRunning:true,focusSessionStarted:true,remainingSeconds:900}),'pause')
+    assert.equal(context.focusAction({...state,focusSessionStarted:true,remainingSeconds:900}),'resume')
+    assert.equal(context.focusAction({...state,timerFinished:true,remainingSeconds:0}),'start')
+    for (const invalid of [null, {}, {...state,showStopwatch:true}, {...state,showStopwatch:undefined}, {...state,timerRunning:true}, {...state,timerRunning:true,focusSessionStarted:true,remainingSeconds:0}, {...state,focusSessionStarted:true,timerFinished:true}, {...state,focusSessionStarted:true,remainingSeconds:0}, {...state,timerMinutes:0}, {...state,remainingSeconds:NaN}, {...state,remainingSeconds:-1}])
+        assert.equal(context.focusAction(invalid),'')
+})

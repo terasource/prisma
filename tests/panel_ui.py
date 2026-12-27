@@ -7690,6 +7690,95 @@ class PanelTest(unittest.TestCase):
         finally:
             self.window.setProperty("organizerStore", previous)
 
+    def test_desktop_today_focus_actions_route_to_exact_existing_countdown(self):
+        class BoardTools(QObject):
+            privacyChanged = Signal()
+            private = False
+            clipboardPrivate = Property(bool, lambda self: self.private, notify=privacyChanged)
+            presentationMode = Property(bool, lambda self: False, constant=True)
+        tools = BoardTools()
+        self.engine.rootContext().setContextProperty("notchTools", tools)
+        keys = ("organizerStore", "organizerTodaySide", "organizerTodayOrder", "organizerTodayCards", "showStopwatch",
+                "timerMinutes", "pausedSeconds", "timerDeadline", "focusSessionStarted", "focusProjectName", "timerFinishedUntil", "timerReviewDeadline")
+        previous = {k: self.window.property(k) for k in keys}
+        board = None
+        try:
+            self.window.setProperty("organizerStore", '{"version":1,"nextId":1,"groups":[]}')
+            self.window.setProperty("organizerTodaySide", "right")
+            self.window.setProperty("organizerTodayCards", "[]")
+            self.window.setProperty("organizerTodayOrder", '["focus","weather","agenda","tasks","media","system"]')
+            self.window.setProperty("mode", "organizer")
+            self.window.selectTime(25)
+            self.assertTrue(self.window.openOrganizerBoard())
+            QTest.qWait(120)
+            board = self.window.findChild(QObject, "desktopOrganizerBoard")
+            board.setWidth(704)
+            QTest.qWait(100)
+            def item(name):
+                def walk(parent):
+                    for child in parent.childItems():
+                        yield child
+                        yield from walk(child)
+                return next(obj for obj in walk(board.contentItem()) if obj.objectName() == name)
+            def click(name):
+                target = item(name)
+                self.assertTrue(target.isVisible() and target.isEnabled(), name)
+                point = target.mapToScene(QPointF(target.width()/2,target.height()/2))
+                QTest.mouseClick(board, Qt.LeftButton, Qt.NoModifier, point.toPoint())
+                QTest.qWait(80)
+            self.assertFalse(self.window.property("timerRunning"), "opening the board cannot start focus")
+            self.assertEqual(item("todayFocusToggle").property("actionId"), "start")
+            self.grab(board, "desktop-today-focus-ready")
+            click("todayFocusToggle")
+            self.assertTrue(self.window.property("timerRunning"))
+            self.assertNotEqual(self.window.property("mode"), "focus", "direct action must not navigate to FocusPane")
+            self.window.setProperty("focusProjectName", "Fixture project")
+            self.assertEqual(item("todayFocusToggle").property("actionId"), "pause")
+            self.assertFalse(board.applyFocusAction("start"))
+            self.assertFalse(board.applyFocusAction("reset"))
+            self.assertTrue(self.window.property("timerRunning"))
+            click("todayFocusToggle")
+            self.assertFalse(self.window.property("timerRunning"))
+            self.assertTrue(self.window.property("focusSessionStarted"))
+            seconds = self.window.property("remainingSeconds")
+            self.assertGreater(seconds, 0)
+            self.assertEqual(item("todayFocusToggle").property("actionId"), "resume")
+            self.grab(board, "desktop-today-focus-paused")
+            self.assertFalse(board.applyFocusAction("pause"))
+            self.assertFalse(self.window.property("timerRunning"))
+            click("todayFocusToggle")
+            self.assertTrue(self.window.property("timerRunning"))
+            self.assertEqual(self.window.property("focusProjectName"), "Fixture project")
+            self.assertLessEqual(self.window.property("remainingSeconds"), seconds)
+            self.assertEqual(self.window.property("timerMinutes"), 25)
+            self.window.setProperty("showStopwatch", True)
+            QTest.qWait(40)
+            self.assertFalse(item("todayFocusToggle").isVisible())
+            self.assertFalse(board.applyFocusAction("pause"))
+            self.assertTrue(self.window.property("timerRunning"))
+            self.window.setProperty("showStopwatch", False)
+            self.window.setProperty("organizerTodayCards", '["focus"]')
+            QTest.qWait(40)
+            self.assertFalse(item("todayFocusToggle").isVisible())
+            self.assertFalse(board.applyFocusAction("pause"))
+            self.window.setProperty("organizerTodayCards", "[]")
+            QTest.qWait(40)
+            click("todayCardSettings")
+            self.assertFalse(board.applyFocusAction("pause"))
+            click("todayCardSettings")
+            tools.private = True
+            tools.privacyChanged.emit()
+            QTest.qWait(80)
+            self.assertFalse(board.isVisible())
+            self.assertFalse(board.applyFocusAction("pause"))
+            self.assertTrue(self.window.property("timerRunning"), "privacy blocks the control, not the independent timer")
+        finally:
+            if board is not None:
+                board.close()
+            self.window.selectTime(25)
+            for k, value in previous.items():
+                self.window.setProperty(k, value)
+
     def test_desktop_board_is_explicit_bounded_and_private(self):
         class BoardTools(QObject):
             privacyChanged = Signal()

@@ -7,14 +7,15 @@ import "Language.js" as Language
 import "TodayData.js" as Today
 
 // Opt-in board rail. Read-only projections of the existing panel's live data.
-// The board owner handles the navigation signal; no independent data source,
-// polling, provider/account access, launching, or desktop control occurs here.
+// The board owner handles navigation and explicit countdown intents; no independent
+// timer, polling, provider/account access, launching, or desktop control occurs here.
 ScrollView {
     id: rail
     objectName: "desktopTodayPane"
     required property var panel
     property bool privacyMode: false
     property bool configurable: false
+    property bool focusControlAvailable: false
     property string cardSettings: ""
     property bool orderConfigurable: false
     property string orderSettings: ""
@@ -55,6 +56,7 @@ ScrollView {
     readonly property bool restricted: privacyMode || panel.safeMode === true
         || panel.presentationMode === true || panel.tools?.presentationMode === true
     signal shortcutRequested(string mode)
+    signal focusActionRequested(string action)
     implicitWidth: 264
     implicitHeight: Math.min(560, stack.implicitHeight)
     contentWidth: availableWidth
@@ -80,6 +82,11 @@ ScrollView {
     readonly property bool focusKnown: !restricted && cardEnabled("focus") && typeof panel.timerRunning === "boolean"
     readonly property bool focusActive: focusKnown && (panel.timerRunning === true || panel.focusSessionStarted === true)
     readonly property bool focusFinished: focusKnown && panel.timerFinished === true
+    readonly property string focusControlAction: focusControlAvailable && focusKnown && !editingCards
+        && visible && hiddenCards !== null ? Today.focusAction(panel) : ""
+    function requestFocusAction(action) {
+        if (action && action === focusControlAction) focusActionRequested(action)
+    }
     readonly property int battery: Today.percent(panel.batteryPercent ?? panel.metrics?.battery ?? panel.session?.metrics?.battery) ?? -1
     readonly property int cpu: restricted ? -1 : Today.percent(panel.cpuPercent ?? panel.metrics?.cpu ?? panel.session?.metrics?.cpu) ?? -1
     readonly property int ram: restricted ? -1 : Today.percent(panel.memoryPercent ?? panel.metrics?.memory ?? panel.session?.metrics?.memory) ?? -1
@@ -392,6 +399,21 @@ ScrollView {
                     height: parent.height; radius: 3; color: rail.readingInk
                     width: parent.visible ? parent.width * Math.max(0, Math.min(1, rail.panel.remainingSeconds / (rail.panel.timerMinutes * 60))) : 0
                 }
+            }
+            PanelButton {
+                objectName: "todayFocusToggle"
+                readonly property string actionId: rail.focusControlAction
+                visible: !!actionId
+                enabled: visible
+                Layout.fillWidth: true
+                Layout.preferredHeight: Look.controlHeight
+                symbol: actionId === "pause" ? "pause" : "play"
+                text: actionId === "pause" ? Language.text("Duraklat")
+                    : actionId === "resume" ? Language.text("Devam et")
+                    : Language.text("Başlat") + " · " + rail.panel.timerMinutes + Language.text(" dk")
+                selected: true
+                accent: rail.accent
+                onClicked: rail.requestFocusAction(actionId)
             }
         }
         Card {
