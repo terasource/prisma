@@ -107,14 +107,14 @@ Bu dosya **tek sıralı iş listesi**; ayrıntılar [SOZLESME](docs/SOZLESME.md)
 **Son test kanıtı (13:10):**
 - `e09e231`: 114 JS / 28 KDE / 10 native / 181 Qt UI geçti, 1 capture-only skip. Native örnek ayarları değiştirmedi.
 - `dfbf735`: 122 JS / 29 KDE / 11 native / 186 Qt UI geçti, 1 capture-only skip; 5 kaynak + 5 release, 15 Linux paket dosyası, MCP helper runtime hazır. Yeni gruplama, Today/arama, öneriler ve tema önizlemesi doğrulandı.
-- `1261d3a`: 127 JS / 31 KDE / 12 native / 13 hedefli Qt UI geçti; 3 wrapper Python + 5 release; QtPdf ON ayrı hedefi geçti, varsayılan OFF paket doğrulandı. Native ilk turda Find kısayolu Qt uyarısı yakalandı, düzeltme sonrası 12/12 ve native izolasyon yeşil. Tam günlük araç UI regresyonu ve özel KWin probe sürüyor.
+- `1261d3a`: 127 JS / 31 KDE / 12 native / 13 hedefli Qt UI geçti; 3 wrapper Python + 5 release; QtPdf ON ayrı hedefi geçti, varsayılan OFF paket doğrulandı. Native ilk turda Find kısayolu Qt uyarısı yakalandı, düzeltme sonrası 12/12 ve native izolasyon yeşil. Tam 194 Qt UI senaryosu: 193 geçti, 1 capture-only atlandı. Özel KWin notch/recovery/dock 3/3 geçti. Find uyarısı sonrası hedefli not testi ve native 12/12 tekrar geçti.
 - Gerçek Windows/macOS donanım testi, gerçek AI oturum rotası ve performans bütçesi **ayrı bekliyor**. Kurulu canlı panel veya kullanıcı ayarları değiştirilmedi; yayın/push yok.
 
 ## İlerleme kaydı (en yeni önce)
 
 | Tarih | Kimlik | Durum / kanıt |
 |---|---|---|
-| 27 Aralık 13:10 | P0-02 | `1261d3a`: 127 JS, 31 KDE, 12 native, 13 hedefli UI; PDF ON ve OFF testleri, paket manifesti. Tam UI devam. |
+| 27 Aralık 13:10 | P0-02 | `1261d3a`: 127 JS, 31 KDE, 12 native, 13 hedefli UI; PDF ON ve OFF testleri, paket manifesti. Tam UI 193/194 (1 capture-only), 3 özel KWin geçti. |
 | 27 Aralık 13:06 | P2-06/07/10/25; P1-12/17 | `b3ea4f5`, `c0ad31a`, `eeccef0`, `070fcce`, `2a45402`, `fa727a9`: takvim istisnaları, not araması/etiket, derleme geçmişi, PDF ve çoklu raf, yerel snooze, ilk açılış. |
 | 27 Aralık 13:05 | P0-02 | `dfbf735`: 186/187 Qt UI (1 capture-only), 122 JS, 29 KDE, 11 native, paket doğrulaması. |
 | 27 Aralık 12:56 | P0-02 | `e09e231`: 181/182 Qt UI (1 capture-only), 114 JS, 28 KDE, 10 native. |
