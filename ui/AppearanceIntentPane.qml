@@ -9,6 +9,7 @@ ColumnLayout {
     readonly property var plan: panel.appearanceIntentPlan
     readonly property bool today: plan?.kind === "today"
     readonly property bool dockClock: plan?.kind === "dock-clock"
+    readonly property bool gameLight: plan?.kind === "game-light"
     readonly property var groupNames: ({apps:"Uygulamalar",status:"Bilgiler",tray:"Bildirim alanı",clock:"Saat"})
     objectName: "appearanceIntentPane"
     spacing: Look.gap
@@ -38,9 +39,9 @@ ColumnLayout {
         Layout.fillWidth: true
         Layout.fillHeight: true
         spacing: Look.gap
-        visible: !page.today && !page.dockClock
+        visible: !page.today && !page.dockClock && !page.gameLight
         Repeater {
-            model: page.plan && !page.today && !page.dockClock ? [{ theme: page.plan.currentSpecimen, label: "Mevcut görünüm", prefix: "intentCurrent" },
+            model: page.plan && !page.today && !page.dockClock && !page.gameLight ? [{ theme: page.plan.currentSpecimen, label: "Mevcut görünüm", prefix: "intentCurrent" },
                 { theme: page.plan.candidate, label: "Önerilen tema", prefix: "intentCandidate" }] : []
             delegate: ColumnLayout {
                 required property var modelData
@@ -64,6 +65,66 @@ ColumnLayout {
                     selectionColor: page.panel.accent
                 }
             }
+        }
+    }
+    ColumnLayout {
+        visible: page.gameLight
+        Layout.fillWidth: true
+        Layout.fillHeight: true
+        spacing: Look.gap
+        RowLayout {
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            spacing: Look.gap
+            Repeater {
+                model: page.gameLight ? [{ enabled: page.plan.beforeEnabled, label: "Mevcut ayar", name: "intentGameEffectsBefore" },
+                    { enabled: page.plan.afterEnabled, label: "Önerilen ayar", name: "intentGameEffectsAfter" }] : []
+                delegate: PanelCard {
+                    id: effectsCard
+                    required property var modelData
+                    objectName: modelData.name
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    Layout.minimumWidth: 0
+                    accent: page.panel.accent
+                    lit: modelData.enabled
+                    ColumnLayout {
+                        anchors.fill: parent; anchors.margins: Look.inset
+                        spacing: Look.unit
+                        Text {
+                            Layout.fillWidth: true
+                            text: Language.text(effectsCard.modelData.label)
+                            color: Look.quiet
+                            elide: Text.ElideRight
+                            font { family: page.panel.typeface; pixelSize: Look.captionSize }
+                        }
+                        RowLayout {
+                            spacing: Look.gap
+                            SymbolIcon { Layout.preferredWidth: 16; Layout.preferredHeight: 16; name: "gamepad"; ink: page.panel.accent }
+                            Text {
+                                text: Language.text(effectsCard.modelData.enabled ? "Açık" : "Kapalı")
+                                color: Look.ink
+                                font { family: page.panel.typeface; pixelSize: Look.bodySize; weight: Font.DemiBold }
+                            }
+                        }
+                        Text {
+                            Layout.fillWidth: true
+                            text: Language.text(effectsCard.modelData.enabled ? "Oyun sırasında gölge, ışıma ve bulanıklık kapanır." : "Oyun sırasında tema efektleri kullanılabilir.")
+                            color: Look.quiet
+                            wrapMode: Text.WordWrap
+                            font { family: page.panel.typeface; pixelSize: Look.captionSize }
+                        }
+                        Item { Layout.fillHeight: true }
+                    }
+                }
+            }
+        }
+        Text {
+            Layout.fillWidth: true
+            text: Language.text("Bu tercih gelecekteki oyunlarda da geçerli. Tema, genel hafif görünüm ve sistem ayarları değişmez.")
+            color: page.panel.muted
+            wrapMode: Text.WordWrap
+            font { family: page.panel.typeface; pixelSize: Look.captionSize }
         }
     }
     RowLayout {
@@ -178,7 +239,7 @@ ColumnLayout {
             Layout.preferredHeight: 32
             visible: page.plan?.applied === true
             enabled: page.panel.appearanceIntentCanUndo
-            text: Language.text(page.today || page.dockClock ? "Önceki yerleşime dön" : "Önceki görünüme dön")
+            text: Language.text(page.gameLight ? "Önceki ayara dön" : page.today || page.dockClock ? "Önceki yerleşime dön" : "Önceki görünüme dön")
             symbol: "undo"
             onClicked: page.panel.undoAppearanceIntent()
         }

@@ -140,3 +140,35 @@ test('only the active late-light observation offers the exact local dark theme; 
     assert.equal(context.contextAppearanceAllowed({...plan,applied:true},{'late-light':false},false,true),true)
     assert.equal(context.contextAppearanceAllowed({...plan,applied:true},{'late-light':false},true,true),false)
 })
+
+
+test('known game review enables only the existing local effects preference for the exact detected episode', () => {
+    const observations = {'known-game':true, 'late-light':false}
+    const state = {episode:123456, enabled:false, lowEffects:false}
+    const plan = context.contextGameAppearanceIntent('known-game',observations,false,state)
+    assert.deepEqual(JSON.parse(JSON.stringify(plan)), {kind:'game-light',contextRule:'known-game',intent:'Oyunda hafif görünüm',gameEpisode:123456,beforeEnabled:false,afterEnabled:true,external:false,applied:false})
+    for(const rule of ['low-battery','focus-quiet','late-light','gpu','apply-layout','',null])
+        assert.equal(context.contextGameAppearanceIntent(rule,observations,false,state),null)
+    for(const episode of [0,-1,0.1,undefined,null,'123456',Infinity,NaN])
+        assert.equal(context.contextGameAppearanceIntent('known-game',observations,false,{...state,episode}),null)
+    assert.equal(context.contextGameAppearanceIntent('known-game',observations,true,state),null)
+    assert.equal(context.contextGameAppearanceIntent('known-game',{},false,state),null)
+    assert.equal(context.contextGameAppearanceIntent('known-game',observations,false,{...state,enabled:true}),null)
+    assert.equal(context.contextGameAppearanceIntent('known-game',observations,false,{...state,lowEffects:true}),null)
+    assert.equal(context.contextGameAppearanceAllowed(plan,observations,false,state,false),true)
+    for(const other of [{...state,episode:123457},{...state,enabled:true},{...state,lowEffects:true},{...state,lowEffects:undefined}])
+        assert.equal(context.contextGameAppearanceAllowed(plan,observations,false,other,false),false)
+    assert.equal(context.contextGameAppearanceAllowed(plan,{'known-game':false},false,state,false),false)
+    assert.equal(context.contextGameAppearanceAllowed(plan,observations,true,state,false),false)
+    assert.equal(context.contextGameAppearanceAllowed({...plan,contextInvalidated:true},observations,false,state,false),false)
+    for(const tampered of [{...plan,external:true},{...plan,contextRule:'low-battery'},{...plan,afterEnabled:false},{...plan,beforeEnabled:true}])
+        assert.equal(context.contextGameAppearanceAllowed(tampered,observations,false,state,false),false)
+    const applied = {...plan,applied:true}
+    // The preference still exists after the game ends. Undo only restores
+    // that precise applied toggle and must not change global light appearance.
+    const ended = {...state,episode:0,enabled:true}
+    assert.equal(context.contextGameAppearanceAllowed(applied,{},false,ended,true),true)
+    assert.equal(context.contextGameAppearanceAllowed(applied,{},true,ended,true),false)
+    assert.equal(context.contextGameAppearanceAllowed(applied,{},false,{...ended,enabled:false},true),false)
+    assert.equal(context.contextGameAppearanceAllowed(applied,{},false,{...ended,lowEffects:true},true),false)
+})

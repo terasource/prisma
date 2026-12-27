@@ -46,7 +46,7 @@ function contextIntent(rule) {
     return contextIntents.find(intent => intent.rule === rule) ?? null
 }
 
-// Only this rule can propose an actionable appearance review. Sade is the
+// The late-hours action has one fixed target. Sade is the
 // existing built-in dark, neutral theme in the local calmer vocabulary. No
 // theme supplied by the caller can become a contextual target.
 const lateAppearance = { rule: "late-light", id: "sade", intent: "Daha sakin" }
@@ -60,6 +60,27 @@ function contextAppearanceAllowed(plan, observations, blocked, applied) {
         && plan.intent === lateAppearance.intent && plan.applied === applied
         && plan.contextInvalidated !== true
         && (applied === true || contextAppearanceIntent(plan.contextRule, observations, blocked) !== null)
+}
+
+// This second local action has no theme, device, scheduler, or GPU target.
+// It can only enable the existing per-game appearance preference while the
+// authoritative automatic detector reports the same positive episode id.
+const knownGameAppearance = { rule: "known-game", intent: "Oyunda hafif görünüm" }
+function validGameEpisode(value) { return Number.isSafeInteger(value) && value > 0 }
+function contextGameAppearanceIntent(rule, observations, blocked, state) {
+    if (blocked !== false || rule !== knownGameAppearance.rule || observations?.[rule] !== true
+            || !validGameEpisode(state?.episode) || state.enabled !== false || state.lowEffects !== false) return null
+    return { kind: "game-light", contextRule: knownGameAppearance.rule, intent: knownGameAppearance.intent,
+        gameEpisode: state.episode, beforeEnabled: false, afterEnabled: true, external: false, applied: false }
+}
+function contextGameAppearanceAllowed(plan, observations, blocked, state, applied) {
+    return blocked === false && !!plan && plan.kind === "game-light" && plan.external === false
+        && plan.contextRule === knownGameAppearance.rule && plan.intent === knownGameAppearance.intent
+        && validGameEpisode(plan.gameEpisode) && plan.beforeEnabled === false && plan.afterEnabled === true
+        && (applied === true || applied === false) && plan.applied === applied && plan.contextInvalidated !== true
+        && state?.lowEffects === false && state.enabled === applied
+        && (applied === true || (state.episode === plan.gameEpisode
+            && contextGameAppearanceIntent(plan.contextRule, observations, blocked, state) !== null))
 }
 
 function contextObservations(state, latched = []) {

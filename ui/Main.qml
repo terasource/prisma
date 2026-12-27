@@ -766,10 +766,20 @@ Window {
     property alias suggestContextLate: preferences.suggestContextLate
     readonly property var contextProposal: contextSuggestions.proposal
     function reviewContextSuggestion(rule) {
-        if (rule !== "late-light") return contextSuggestions.consume(rule, true)
+        if (rule !== "late-light" && rule !== "known-game") return contextSuggestions.consume(rule, true)
         // Consuming a suggestion is not applying it. Freeze the exact target
-        // and current look in the existing explicitly confirmed comparison.
+        // and current state in the shared explicitly confirmed comparison.
         if (mode !== "rules") return false
+        if (rule === "known-game") {
+            const plan = WorkspaceRules.contextGameAppearanceIntent(rule, contextSuggestions.observations,
+                contextSuggestions.blocked, gameLightReviewState())
+            // A detector without a reliable episode id remains advice-only.
+            if (!plan) return contextSuggestions.consume(rule, true)
+            if (!contextSuggestions.consume(rule, false)) return false
+            appearanceIntentPlan = plan
+            mode = "appearanceIntent"
+            return true
+        }
         const target = WorkspaceRules.contextAppearanceIntent(rule, contextSuggestions.observations, contextSuggestions.blocked)
         const candidate = target && Themes.list.find(theme => theme.id === target.id)
         if (!candidate || !contextSuggestions.consume(rule, false)) return false
@@ -2235,14 +2245,21 @@ Window {
         if (icons?.tab && (Look.get("themeIcons") || undoing)) tabIconStyle = icons.tab
     }
     property var appearanceIntentPlan: null
-    readonly property bool lateContextReviewApplicable: WorkspaceRules.contextAppearanceIntent("late-light",
-        contextSuggestions.observations, contextSuggestions.blocked) !== null
-    onLateContextReviewApplicableChanged: if (!lateContextReviewApplicable && appearanceIntentPlan?.contextRule
-            && !appearanceIntentPlan.applied) {
-        // Do not silently revive a review if the condition or privacy later
-        // returns. Applying the theme itself clears the light observation;
-        // the explicit transaction then replaces the draft with an applied
-        // snapshot, retaining the ordinary Undo.
+    function gameLightReviewState() { return { episode: game?.since ?? 0, enabled: gameLightEffects, lowEffects } }
+    readonly property bool contextDraftApplicable: {
+        const plan = appearanceIntentPlan
+        if (!plan?.contextRule || plan.applied) return true
+        if (plan.contextRule === "known-game")
+            return WorkspaceRules.contextGameAppearanceAllowed(plan, contextSuggestions.observations,
+                contextSuggestions.blocked, gameLightReviewState(), false)
+        return WorkspaceRules.contextAppearanceAllowed(plan, contextSuggestions.observations, contextSuggestions.blocked, false)
+    }
+    onContextDraftApplicableChanged: if (!contextDraftApplicable && appearanceIntentPlan?.contextRule
+            && !appearanceIntentPlan.applied && !appearanceIntentPlan.contextInvalidated) {
+        // Do not revive a review when a stopped condition or privacy later
+        // returns. Applying its intended setting also clears the observation;
+        // the explicit transaction replaces the draft with an applied snapshot,
+        // retaining the ordinary Undo of the precise change.
         appearanceIntentPlan = Object.assign({}, appearanceIntentPlan, { contextInvalidated: true })
     }
     function appearanceIntentState() {
@@ -2271,6 +2288,9 @@ Window {
     }
     function appearanceReviewAllowed(plan, applied) {
         if (!plan) return false
+        if (plan.kind === "game-light")
+            return mode === "appearanceIntent" && WorkspaceRules.contextGameAppearanceAllowed(plan,
+                contextSuggestions.observations, contextSuggestions.blocked, gameLightReviewState(), applied)
         if (plan.contextRule && !WorkspaceRules.contextAppearanceAllowed(plan, contextSuggestions.observations,
                 contextSuggestions.blocked, applied)) return false
         if (plan.kind === "dock-clock")
@@ -2347,6 +2367,11 @@ Window {
     function confirmAppearanceIntent() {
         const plan = appearanceIntentPlan
         if (!appearanceReviewAllowed(plan, false)) return false
+        if (plan.kind === "game-light") {
+            gameLightEffects = plan.afterEnabled
+            appearanceIntentPlan = Object.assign({}, plan, { applied: true })
+            return true
+        }
         if (plan.kind === "dock-clock") {
             customize("dockGroupOrder", plan.afterGroupOrder)
             appearanceIntentPlan = Object.assign({}, plan, { applied: true, signature: AppearanceIntent.stable(dockClockState()) })
@@ -2370,6 +2395,7 @@ Window {
         const plan = appearanceIntentPlan
         if (!appearanceReviewAllowed(plan, true)) return false
         if (plan.kind === "today") organizerTodaySide = plan.beforeSide
+        else if (plan.kind === "game-light") gameLightEffects = plan.beforeEnabled
         else if (plan.kind === "dock-clock") customize("dockGroupOrder", plan.beforeGroupOrder)
         else applyTheme(plan.before, true)
         appearanceIntentPlan = null
