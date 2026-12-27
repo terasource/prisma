@@ -1317,6 +1317,7 @@ const english = {
     "Hoparlörü test et": "Test speaker",
     "Hızlı ayarlar": "Quick settings",
     "KDE Connect eşleştirme": "Pair with KDE Connect",
+    "Telefon entegrasyonu bu platformda kullanılamıyor.": "Phone integration is unavailable on this platform.",
     "KDE ayarları": "KDE settings",
     "KDE oturumu gerekli.": "Requires a KDE session.",
     "Kalan süre ": "Time left ",

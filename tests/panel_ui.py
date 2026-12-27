@@ -1098,6 +1098,102 @@ class PanelTest(unittest.TestCase):
         self.assertEqual(feed.choices,["file:///fixture/new-feed.json"])
         self.assertIsNone(self.window.findChild(QObject,"agentStatusFilePicker"))
 
+    def test_phone_share_picker_revokes_old_selection_on_privacy_and_device_change(self):
+        class PhoneBoundary(StudioBoundary):
+            phonesChanged = Signal()
+            phoneState = Property(str, lambda self: "", constant=True)
+            status = Property(str, lambda self: "", constant=True)
+            phones = Property("QVariantList", lambda self: self.rows, notify=phonesChanged)
+            def __init__(self):
+                super().__init__()
+                self.rows = [{"id": "fixture-A", "name": "Fixture A", "reachable": True,
+                              "supported": ["kdeconnect_share"], "plugins": ["kdeconnect_share"]}]
+                self.shares = []
+            @Slot()
+            def refreshPhones(self): pass
+            @Slot()
+            def stopMeter(self): pass
+            @Slot(str, QUrl)
+            def share(self, identifier, url): self.shares.append((identifier, url.toString()))
+        tools, studio = ScreenPrivacyBoundary(), PhoneBoundary()
+        self.engine.rootContext().setContextProperty("notchTools", tools)
+        self.engine.rootContext().setContextProperty("prizmaDeviceStudio", studio)
+        self.window.setProperty("mode", "phone")
+        QTest.qWait(350)
+        self.click("phoneShare-fixture-A", "Dosya gönder")
+        picker = self.window.findChild(QObject, "phoneShareFilePicker")
+        self.assertTrue(picker.property("visible"))
+        pane = self.find_item("deviceStudioPane")
+        from shiboken6 import isValid
+        tools.private = True
+        tools.changed.emit()
+        self.assertFalse(picker.property("visible"), "private mode must revoke a pending phone-file send")
+        self.assertEqual(studio.shares, [])
+        self.assertEqual(pane.property("phoneRows").toVariant(), [])
+        self.assertIsNone(pane.property("activePhoneSharePicker"))
+        tools.private = False
+        tools.changed.emit()
+        # An old callback before deferred destruction cannot use a freshly
+        # opened chooser, even when the same phone is again reachable.
+        pane.openPhoneSharePicker("fixture-A")
+        current=pane.property("activePhoneSharePicker")
+        self.assertIsNotNone(current)
+        self.assertNotEqual(current,picker)
+        self.assertTrue(isValid(picker))
+        pane.acceptPhoneSharePicker(picker,QUrl("file:///fixture/stale.txt"))
+        picker.accepted.emit()
+        QTest.qWait(50)
+        self.assertEqual(studio.shares, [])
+        self.assertTrue(current.property("visible"))
+        # A different row changing must not revoke this target's review.
+        studio.rows.append({"id":"fixture-B", "name":"Fixture B", "reachable":False,
+                           "supported":["kdeconnect_share"], "plugins":[]})
+        studio.phonesChanged.emit()
+        self.assertTrue(current.property("visible"))
+        # The selected phone temporarily loses its share plugin. Its old
+        # picker must close, permanently, even if the plugin returns.
+        studio.rows[0] = dict(studio.rows[0],plugins=[])
+        studio.phonesChanged.emit()
+        self.assertFalse(current.property("visible"))
+        studio.rows[0] = dict(studio.rows[0],plugins=["kdeconnect_share"])
+        studio.phonesChanged.emit()
+        self.assertTrue(isValid(current))
+        pane.acceptPhoneSharePicker(current,QUrl("file:///fixture/wrong-plugin.txt"))
+        current.accepted.emit()
+        self.assertEqual(studio.shares, [])
+        pane.openPhoneSharePicker("fixture-A")
+        changed = pane.property("activePhoneSharePicker")
+        self.assertTrue(changed.property("visible"))
+        # A contradictory duplicate ID is not an exact current target.
+        studio.rows.append(dict(studio.rows[0]))
+        studio.phonesChanged.emit()
+        self.assertFalse(changed.property("visible"))
+        pane.openPhoneSharePicker("fixture-A")
+        self.assertIsNone(pane.property("activePhoneSharePicker"))
+        studio.rows.pop()
+        studio.phonesChanged.emit()
+        pane.acceptPhoneSharePicker(changed,QUrl("file:///fixture/ambiguous.txt"))
+        self.assertEqual(studio.shares, [])
+        # Leaving the phone tab cancels the exact old dialog, no rearm.
+        pane.openPhoneSharePicker("fixture-A")
+        tabbed = pane.property("activePhoneSharePicker")
+        self.assertTrue(tabbed.property("visible"))
+        pane.setProperty("tab", 0)
+        self.assertFalse(tabbed.property("visible"))
+        pane.setProperty("tab", 3)
+        pane.acceptPhoneSharePicker(tabbed,QUrl("file:///fixture/wrong-tab.txt"))
+        self.assertEqual(studio.shares, [])
+        QTest.qWait(100)
+        self.click("phoneShare-fixture-A")
+        final=pane.property("activePhoneSharePicker")
+        self.assertTrue(final.property("visible"))
+        pane.acceptPhoneSharePicker(final,QUrl("file:///fixture/selected.txt"))
+        # Duplicate acceptance is rejected, same as a late signal.
+        pane.acceptPhoneSharePicker(final,QUrl("file:///fixture/duplicate.txt"))
+        QTest.qWait(100)
+        self.assertEqual(studio.shares,[("fixture-A","file:///fixture/selected.txt")])
+        self.assertIsNone(self.window.findChild(QObject,"phoneShareFilePicker"))
+
     def test_generic_agent_status_does_not_route_or_approve(self):
         now = QDateTime.currentMSecsSinceEpoch()
         notifications = NotificationsBoundary([
