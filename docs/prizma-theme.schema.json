@@ -1,0 +1,274 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Prizma community theme pack v1",
+  "description": "Data-only visual theme; use the Prizma runtime validator for contrast and duplicate ID checks.",
+  "type": "object",
+  "required": [
+    "format",
+    "version",
+    "author",
+    "license",
+    "theme"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "format": {
+      "const": "prizma-theme"
+    },
+    "version": {
+      "const": 1
+    },
+    "author": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 48,
+      "pattern": "^[^<>\\u0000-\\u001f\\u007f-\\u009f\\u202a-\\u202e\\u2066-\\u2069]+$"
+    },
+    "license": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9.+-]{1,40}$"
+    },
+    "theme": {
+      "type": "object",
+      "required": [
+        "id",
+        "name",
+        "about",
+        "levels",
+        "cards",
+        "tabs",
+        "start",
+        "figures",
+        "switcherLight",
+        "preset",
+        "ground",
+        "bright",
+        "card",
+        "raised",
+        "chip",
+        "pressed",
+        "quiet",
+        "soft",
+        "faint",
+        "edge",
+        "outer",
+        "inner",
+        "icons",
+        "settings",
+        "glass"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^community\\.[a-z0-9][a-z0-9-]{0,47}$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32,
+          "pattern": "^[^<>\\u0000-\\u001f\\u007f-\\u009f\\u202a-\\u202e\\u2066-\\u2069]+$"
+        },
+        "about": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 140,
+          "pattern": "^[^<>\\u0000-\\u001f\\u007f-\\u009f\\u202a-\\u202e\\u2066-\\u2069]+$"
+        },
+        "levels": {
+          "enum": [
+            "bar",
+            "ring"
+          ]
+        },
+        "cards": {
+          "enum": [
+            "solid",
+            "glass",
+            "line",
+            "cut",
+            "neon"
+          ]
+        },
+        "tabs": {
+          "enum": [
+            "dot",
+            "fill",
+            "words"
+          ]
+        },
+        "start": {
+          "enum": [
+            "warm",
+            "own"
+          ]
+        },
+        "figures": {
+          "enum": [
+            "bold",
+            "light"
+          ]
+        },
+        "switcherLight": {
+          "type": "boolean"
+        },
+        "preset": {
+          "enum": [
+            -1,
+            0,
+            1,
+            2,
+            3
+          ]
+        },
+        "ground": {
+          "type": "string",
+          "pattern": "^#[0-9A-Fa-f]{6}$"
+        },
+        "bright": {
+          "type": "string",
+          "pattern": "^#[0-9A-Fa-f]{6}$"
+        },
+        "card": {
+          "type": "string",
+          "pattern": "^#[0-9A-Fa-f]{6}([0-9A-Fa-f]{2})?$"
+        },
+        "raised": {
+          "type": "string",
+          "pattern": "^#[0-9A-Fa-f]{6}([0-9A-Fa-f]{2})?$"
+        },
+        "chip": {
+          "type": "string",
+          "pattern": "^#[0-9A-Fa-f]{6}([0-9A-Fa-f]{2})?$"
+        },
+        "pressed": {
+          "type": "string",
+          "pattern": "^#[0-9A-Fa-f]{6}([0-9A-Fa-f]{2})?$"
+        },
+        "quiet": {
+          "type": "string",
+          "pattern": "^#[0-9A-Fa-f]{6}$"
+        },
+        "soft": {
+          "type": "string",
+          "pattern": "^#[0-9A-Fa-f]{6}$"
+        },
+        "faint": {
+          "type": "string",
+          "pattern": "^#[0-9A-Fa-f]{6}$"
+        },
+        "edge": {
+          "type": "string",
+          "pattern": "^#[0-9A-Fa-f]{6}([0-9A-Fa-f]{2})?$"
+        },
+        "outer": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 32
+        },
+        "inner": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 24
+        },
+        "icons": {
+          "type": "object",
+          "required": [
+            "tab"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "tab": {
+              "enum": [
+                "line",
+                "color"
+              ]
+            }
+          }
+        },
+        "settings": {
+          "type": "object",
+          "required": [
+            "pace",
+            "dockOpacity"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "pace": {
+              "type": "integer",
+              "minimum": 25,
+              "maximum": 250
+            },
+            "dockOpacity": {
+              "type": "integer",
+              "minimum": 60,
+              "maximum": 100
+            }
+          }
+        },
+        "glass": {
+          "type": "object",
+          "required": [
+            "cornerRoundness",
+            "glassTransparency",
+            "shadowStrength",
+            "glowStrength",
+            "rimThickness",
+            "rimTransparency",
+            "rimColor",
+            "blurBehind",
+            "widgetSpacing"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "cornerRoundness": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100
+            },
+            "glassTransparency": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 40
+            },
+            "shadowStrength": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100
+            },
+            "glowStrength": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100
+            },
+            "rimThickness": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100
+            },
+            "rimTransparency": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100
+            },
+            "rimColor": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 5
+            },
+            "blurBehind": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "widgetSpacing": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 20
+            }
+          }
+        }
+      }
+    }
+  }
+}

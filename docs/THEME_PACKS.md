@@ -31,6 +31,17 @@ Start from [Boreal](../examples/themes/boreal.prizmatheme). It is an illustrativ
 
 All fields in the sample are required. Unknown fields are rejected, as are invalid colors, namespaces, unsafe or unreadable palettes. Names are bounded, the file is capped at 8 KiB, and at most 12 packs can be installed. Invalid persisted entries do not break startup. Safe mode ignores every community pack. There is no automatic download or update of third-party packs.
 
+## Validate before contributing
+
+The [JSON schema](prizma-theme.schema.json) can be associated with `*.prizmatheme` files in your editor for completion and token validation. Do not add a `$schema` field to a pack itself. The runtime additionally verifies color contrast, file size and duplicate identifiers; the CLI uses that exact validator, with no network or dependencies.
+
+```sh
+node scripts/validate-theme-pack.js examples/themes/boreal.prizmatheme
+node scripts/validate-theme-pack.js --all
+```
+
+Use a new ID for a different theme. The repository-wide example validator rejects duplicates in the submitted batch.
+
 ## Contributing
 
 - Submit data-only packs via PR alongside light/dark wallpaper screenshots of Settings, Home, Controls and the launcher (when available), with normal and reduced motion. No private notification text, tokens, account IDs, files, executable scripts, or copyrighted assets.
