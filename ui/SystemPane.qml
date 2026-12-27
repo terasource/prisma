@@ -12,6 +12,7 @@ ColumnLayout {
     readonly property var source: panel.sensors
     readonly property var r: source?.readings ?? ({})
     readonly property bool ready: !!r.cpu
+    readonly property var homeVolume: panel.homeVolume
     readonly property var cpu: r.cpu ?? ({})
     readonly property var gpus: Array.from(r.gpus ?? [])
     readonly property var ram: r.memory ?? ({})
@@ -145,7 +146,7 @@ ColumnLayout {
     }
 
     SectionHeading { panel: pane.panel; title: Language.text("Sistem"); Layout.fillWidth: true }
-    Words { visible: !pane.ready; text: pane.source ? Language.text("Ölçülüyor…") : Language.text("Sistem verileri henüz hazır değil."); color: Look.quiet }
+    Words { visible: !pane.ready && !(pane.part === "disk" && pane.homeVolume); text: pane.source ? Language.text("Ölçülüyor…") : Language.text("Sistem verileri henüz hazır değil."); color: Look.quiet }
 
     Grid {
         id: heats
@@ -200,7 +201,7 @@ ColumnLayout {
     ScrollView {
         id: scroll
         objectName: "systemScroll"
-        visible: pane.ready
+        visible: pane.ready || (pane.part === "disk" && pane.homeVolume !== null)
         Layout.fillWidth: true
         Layout.fillHeight: true
         clip: true
@@ -330,6 +331,13 @@ ColumnLayout {
         id: diskPart
         ColumnLayout {
             spacing: Look.gap
+            Box {
+                objectName: "systemHomeVolume"
+                visible: pane.homeVolume !== null
+                Heading { title: Language.text("Ev dizininin bulunduğu disk") }
+                Fact { objectName: "systemHomeFree"; name: Language.text("Kullanılabilir"); value: pane.homeVolume ? pane.bytes(pane.homeVolume.free) + " / " + pane.bytes(pane.homeVolume.total) : "" }
+                Level { Layout.fillWidth: true; share: pane.homeVolume ? 1 - pane.homeVolume.free / pane.homeVolume.total : 0; tone: share > 0.95 ? "#ff453a" : "#32ade6" }
+            }
             Repeater {
                 model: pane.disks.length
                 Box {

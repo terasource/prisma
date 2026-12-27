@@ -3298,6 +3298,74 @@ class PanelTest(unittest.TestCase):
             dock.close()
             dock.deleteLater()
 
+    def test_optional_disk_reading_uses_aggregate_metrics_and_opens_system(self):
+        class ScanTrap(QObject):
+            calls = 0
+            @Slot()
+            def look(self):
+                self.calls += 1
+        class Privacy(QObject):
+            changed = Signal()
+            presenting = False
+            presentationMode = Property(bool, lambda self: self.presenting, notify=changed)
+        trap = ScanTrap()
+        tools = Privacy()
+        self.engine.rootContext().setContextProperty("prizmaDisk", trap)
+        self.engine.rootContext().setContextProperty("notchTools", tools)
+        self.window.setProperty("dockStatus", True)
+        self.window.setProperty("reducedMotion", True)
+        component = QQmlComponent(self.engine, QUrl.fromLocalFile(
+            str(Path(__file__).resolve().parents[1] / "ui/BottomDock.qml")))
+        dock = component.createWithInitialProperties({"island": self.window})
+        self.assertIsNotNone(dock, component.errorString())
+        original = self.session.readings.copy()
+        try:
+            dock.show()
+            dock.setProperty("availableWidth", 1560)
+            self.session.readings.update(diskTotal=500 * 1024**3, diskFree=125 * 1024**3)
+            self.session.metricsChanged.emit()
+            QTest.qWait(140)
+            button = dock.findChild(QObject, "dockDiskSpace")
+            value = dock.findChild(QObject, "dockDiskFreeValue")
+            self.assertFalse(button.isVisible(), "opt-in")
+            self.window.setDockPart("diskSpace", True)
+            QTest.qWait(120)
+            self.assertTrue(button.isVisible())
+            self.assertIn("125", value.property("text"))
+            QMetaObject.invokeMethod(button, "click")
+            QTest.qWait(350)
+            self.assertEqual(self.window.property("mode"), "system")
+            self.assertEqual(self.window.property("systemPart"), "disk")
+            self.assertIn("125", self.find_item("systemHomeFree").property("value"))
+            self.assertEqual(trap.calls, 0, "no directory inventory or scans")
+            self.window.setProperty("mode", "")
+            dock.setProperty("availableWidth", 500)
+            QTest.qWait(120)
+            self.assertFalse(button.isVisible())
+            dock.setProperty("availableWidth", 1560)
+            for invalid in (-1, self.session.readings["diskTotal"] + 1, None):
+                self.session.readings["diskFree"] = invalid
+                self.session.metricsChanged.emit()
+                QTest.qWait(100)
+                self.assertFalse(button.isVisible())
+                self.assertEqual(value.property("text"), "", "unknown is not zero")
+            self.session.readings["diskFree"] = 0
+            self.session.metricsChanged.emit()
+            QTest.qWait(120)
+            self.assertTrue(button.isVisible(), "a measured full disk is still shown")
+            self.assertIn("0", value.property("text"))
+            tools.presenting = True
+            tools.changed.emit()
+            QTest.qWait(120)
+            self.assertFalse(button.isVisible())
+            self.assertEqual(value.property("text"), "")
+        finally:
+            self.window.setDockPart("diskSpace", False)
+            self.session.readings = original
+            self.session.metricsChanged.emit()
+            dock.close()
+            dock.deleteLater()
+
     def test_optional_screen_time_uses_local_day_only_and_respects_privacy(self):
         class ScreenDay(DayBoundary):
             availabilityChanged = Signal()

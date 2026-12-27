@@ -182,7 +182,7 @@ Window {
         if (inPresentation) return []
         const metrics = island.metrics ?? ({})
         const next = island.nextEvent
-        const wanted = [["desktop", 42, prizmaLayouts.showDesktopSupported === true], ["screenTime", 112, screenTime !== null], ["updates", 48, (island.updates?.count ?? 0) > 0], ["event", 132, !!next],
+        const wanted = [["desktop", 42, prizmaLayouts.showDesktopSupported === true], ["screenTime", 112, screenTime !== null], ["diskSpace", 100, island.homeVolume != null], ["updates", 48, (island.updates?.count ?? 0) > 0], ["event", 132, !!next],
             ["network", 84, (metrics.rxBytesPerSecond ?? -1) >= 0], ["heat", (metrics.gpuTemp ?? -1) >= 0 && (metrics.cpuTemp ?? -1) >= 0 ? 92 : 58, (metrics.cpuTemp ?? -1) >= 0 || (metrics.gpuTemp ?? -1) >= 0],
             ["load", 62, (metrics.cpu ?? -1) >= 0]]
         const fits = []
@@ -1281,7 +1281,7 @@ Window {
         // even when the compact dock hides the title.
         readonly property var readingEntries: [
             limits, updatesReading, eventReading, networkReading, heatReading, loadReading,
-            memoryReading, weatherReading, music, downloadsReading, notesReading, sound, batteryReading, desktopReading, screenTimeReading
+            memoryReading, weatherReading, music, downloadsReading, notesReading, sound, batteryReading, desktopReading, screenTimeReading, diskSpaceReading
         ].map(reading => ({
             id: reading === music ? "music" : reading.part,
             x: reading.x,
@@ -1651,6 +1651,32 @@ Window {
                     objectName: "dockScreenTimeValue"
                     anchors.verticalCenter: parent.verticalCenter
                     text: dock.screenTime !== null ? dock.island.durationText(dock.screenTime) : ""
+                }
+            }
+        }
+        Reading {
+            id: diskSpaceReading
+            objectName: "dockDiskSpace"
+            part: "diskSpace"
+            visible: dock.showsExtra("diskSpace")
+            readonly property var volume: visible && !dock.inPresentation ? dock.island.homeVolume : null
+            readonly property string freeLabel: volume ? Language.locale().formattedDataSize(volume.free, 1) : ""
+            readonly property bool low: volume !== null && volume.free / volume.total < 0.05
+            tip: volume ? Language.text("Ev dizininin bulunduğu disk") + " · " + Language.text("Diskte %1 kullanılabilir").arg(freeLabel)
+                + " / " + Language.locale().formattedDataSize(volume.total, 1) : ""
+            onClicked: if (volume && !dock.inPresentation) {
+                // The read-only system page, not DiskPane (which inventories files on open).
+                dock.island.systemPart = "disk"
+                dock.island.toggle("system", true)
+            }
+            contentItem: Row {
+                spacing: dock.px(5)
+                SymbolIcon { anchors.verticalCenter: parent.verticalCenter; width: dock.px(16); height: width; name: "folder"; ink: Look.ink }
+                Column {
+                    anchors.verticalCenter: parent.verticalCenter
+                    spacing: dock.px(1)
+                    ReadingText { color: Look.light ? Look.quiet : "#a8a5ad"; font.pixelSize: dock.type(10); text: Language.text("Disk alanı") }
+                    ReadingText { objectName: "dockDiskFreeValue"; text: diskSpaceReading.freeLabel; color: diskSpaceReading.low ? "#ff8a7a" : Look.ink }
                 }
             }
         }

@@ -151,6 +151,9 @@ const english = {
     "Tema paketini kaldır": "Remove theme pack",
 
     "Alt barda bilgiler": "Show dock readings",
+    "Disk alanı": "Disk space",
+    "Ev dizininin bulunduğu disk": "Volume containing your home folder",
+    "Diskte %1 kullanılabilir": "%1 available on disk",
     "Ekran süresi": "Screen time",
     "Bugünkü etkin ekran süresi": "Today’s active screen time",
     "Bildirim alanı": "System tray",

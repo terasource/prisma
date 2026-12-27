@@ -157,7 +157,7 @@ Window {
     function openSettings(section) { settingsSection = section; mode = "appearance" }
     // Sound and battery once went together.
     // Readings of the bar that are there only once they were asked for.
-    readonly property var dockExtras: ["event", "network", "heat", "load", "desktop", "tray", "screenTime"]
+    readonly property var dockExtras: ["event", "network", "heat", "load", "desktop", "tray", "screenTime", "diskSpace"]
     readonly property var dockCatalog: [["clock", Language.text("Saat"), "timer"], ["music", Language.text("Müzik"), "music"], ["sound", Language.text("Ses"), "volume"],
         ["battery", Language.text("Pil"), "battery"], ["downloads", Language.text("İndirilenler"), "download"], ["notes", Language.text("Notlar"), "note"],
         ["memory", Language.text("Bellek"), "memory"], ["limits", Language.text("AI limitleri"), "tokens"], ["weather", Language.text("Hava durumu"), "weather"],
@@ -166,7 +166,8 @@ Window {
             ? [["desktop", Language.text("Masaüstünü göster"), "windows"]] : []).concat(
             typeof prizmaTray !== "undefined" && prizmaTray.dockSupported === true
                 ? [["tray", Language.text("Bildirim alanı"), "apps"]] : []).concat(
-                dayLog?.available === true && !nativeShell ? [["screenTime", Language.text("Ekran süresi"), "timer"]] : [])
+                dayLog?.available === true && !nativeShell ? [["screenTime", Language.text("Ekran süresi"), "timer"]] : []).concat(
+                homeVolume ? [["diskSpace", Language.text("Disk alanı"), "folder"]] : [])
     readonly property var dockHidden: {
         const added = dockAddedParts.split(",")
         const parts = dockHiddenParts.split(",").concat(dockExtras.filter(part => !added.includes(part))).filter(Boolean)
@@ -516,6 +517,11 @@ Window {
         ? providerBrand(measuredTokens[0].source, measuredTokens[0].name)
         : measuredTokens.length ? providerBrand() : providerBrand(promptActivity?.source)
     readonly property var metrics: session.metrics ?? ({})
+    // This is the volume containing the user's home, not a sum of every drive.
+    // Existing system metrics provide aggregate bytes; no file/folder scan.
+    readonly property var homeVolume: Number.isFinite(metrics.diskTotal) && metrics.diskTotal > 0
+        && Number.isFinite(metrics.diskFree) && metrics.diskFree >= 0 && metrics.diskFree <= metrics.diskTotal
+        ? ({total: metrics.diskTotal, free: metrics.diskFree}) : null
     readonly property int cpuPercent: metrics.cpu ?? -1
     readonly property int memoryPercent: metrics.memory ?? -1
     readonly property int batteryPercent: metrics.battery ?? -1
