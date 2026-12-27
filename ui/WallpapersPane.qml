@@ -221,6 +221,7 @@ ColumnLayout {
             model: [{id:"off", label:"Kapalı"}, {id:"rain", label:"Yağmur"}, {id:"snow", label:"Kar"}]
             delegate: PanelButton {
                 required property var modelData
+                objectName: "ambientEffect-" + modelData.id
                 Layout.fillWidth: true
                 Layout.preferredHeight: 30
                 text: Language.text(modelData.label)

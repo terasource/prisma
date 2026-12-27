@@ -5613,6 +5613,7 @@ class PanelTest(unittest.TestCase):
             worn = ""
             face = False
             ambient = False
+            effect = "off"
             scene = Property(str, lambda self: self.worn, notify=changed)
             video = Property(QUrl, lambda self: QUrl(), notify=changed)
 
@@ -5625,6 +5626,11 @@ class PanelTest(unittest.TestCase):
                 self.ambient = value
                 self.changed.emit()
             ambientTint = Property(bool, lambda self: self.ambient, set_ambient, notify=changed)
+
+            def set_effect(self, value):
+                self.effect = value
+                self.changed.emit()
+            ambientEffect = Property(str, lambda self: self.effect, set_effect, notify=changed)
 
             @Slot(str)
             def apply(self, scene):
@@ -5649,8 +5655,14 @@ class PanelTest(unittest.TestCase):
         self.click("ambientTintChoice")
         self.assertTrue(live.ambient)
         self.assertEqual(live.worn, "", "preference alone must not apply a wallpaper")
+        self.assertEqual(live.effect, "off")
+        self.click("ambientEffect-rain")
+        self.assertEqual(live.effect, "rain")
+        self.assertEqual(live.worn, "", "weather decoration must not apply a wallpaper")
         self.click("liveScene-waves")
         self.assertEqual(live.worn, "waves")
+        self.click("ambientEffect-snow")
+        self.assertEqual(live.effect, "snow")
         self.click("lockFaceChoice")
         self.assertTrue(live.face)
         QTest.qWait(150)
@@ -5659,6 +5671,8 @@ class PanelTest(unittest.TestCase):
         self.assertEqual(live.worn, "")
         self.click("ambientTintChoice")
         self.assertFalse(live.ambient)
+        self.click("ambientEffect-off")
+        self.assertEqual(live.effect, "off")
         self.assertEqual(live.worn, "")
 
     def test_quick_card_above_the_dock(self):
