@@ -1766,6 +1766,12 @@ Window {
         && tools?.clipboardPrivate === false && tools?.presentationMode === false
         && layouts?.available === true && !dockHidden.includes("screenTime")
         && dayLog?.available === true && dayLog?.enabled === true
+    readonly property bool todayNetworkOptIn: !nativeShell && !mirror && !safeMode && !presentationMode
+        && tools?.clipboardPrivate === false && tools?.presentationMode === false
+        && layouts?.available === true && !dockHidden.includes("network")
+    // Reevaluate using the existing clock signal, but compare at evaluation
+    // time: a metrics update can arrive between two one-second clock ticks.
+    function todayNetworkNow() { const tick = clock; return new Date() }
     readonly property var timeLimits: typeof prizmaTimeLimits === "undefined" ? null : prizmaTimeLimits
     function dictate() {
         if (!dictation || presentationMode) return

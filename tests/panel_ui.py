@@ -7162,6 +7162,58 @@ class PanelTest(unittest.TestCase):
             if board is not None: board.close()
             for key, value in previous.items(): self.window.setProperty(key, value)
 
+    def test_today_network_reuses_dock_opt_in_and_expires_stale_sample(self):
+        class BoardPrivacy(QObject):
+            changed = Signal()
+            private = False
+            clipboardPrivate = Property(bool, lambda self:self.private, notify=changed)
+            presentationMode = Property(bool, lambda self:False, constant=True)
+        tools = self.keep = BoardPrivacy()
+        self.engine.rootContext().setContextProperty("notchTools", tools)
+        keys = ("organizerTodaySide", "organizerTodayCards", "organizerTodayDensity", "dockAddedParts", "dockHiddenParts")
+        previous = {key:self.window.property(key) for key in keys}
+        original = dict(self.session.readings)
+        def publish(age=0, valid=True):
+            self.session.readings = dict(original, networkRateValid=valid,
+                networkSampledAt=QDateTime.currentMSecsSinceEpoch()-age, rxBytesPerSecond=1024, txBytesPerSecond=512)
+            self.session.metricsChanged.emit()
+            QTest.qWait(100)
+        try:
+            self.window.setProperty("organizerTodaySide","right")
+            self.window.setProperty("organizerTodayCards","[]")
+            self.window.setProperty("organizerTodayDensity","compact")
+            self.window.setDockPart("network", False)
+            publish()
+            self.assertTrue(self.window.openOrganizerBoard())
+            board = self.window.findChild(QObject,"desktopOrganizerBoard")
+            board.setWidth(760)
+            QTest.qWait(120)
+            value = board.findChild(QObject,"todayNetworkDown")
+            self.assertIsNotNone(value)
+            self.assertEqual(value.property("text"), "")
+            self.window.setDockPart("network", True)
+            QTest.qWait(100)
+            self.assertTrue(value.isVisible())
+            self.assertTrue(value.property("text"))
+            publish(age=5000)
+            self.assertTrue(value.property("text"))
+            QTest.qWait(2200) # Existing clock expiry, no new metrics or timer.
+            self.assertEqual(value.property("text"), "")
+            publish(valid=False)
+            self.assertEqual(value.property("text"), "")
+            publish()
+            self.assertTrue(value.isVisible())
+            tools.private = True
+            tools.changed.emit()
+            QTest.qWait(100)
+            self.assertFalse(board.isVisible())
+        finally:
+            board = self.window.findChild(QObject,"desktopOrganizerBoard")
+            if board is not None: board.close()
+            self.session.readings = original
+            self.session.metricsChanged.emit()
+            for key, value in previous.items(): self.window.setProperty(key, value)
+
     def test_optional_tray_pins_overflow_survive_fresh_registration(self):
         class Tray(QObject):
             itemsChanged = Signal()

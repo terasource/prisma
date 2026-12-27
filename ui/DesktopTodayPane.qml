@@ -169,6 +169,13 @@ ScrollView {
     readonly property var screenTimeSeconds: Today.screenTime(screenTimeSnapshot, now)
     readonly property string screenTimeText: screenTimeSeconds === null ? "" :
         typeof panel.durationText === "function" ? panel.durationText(screenTimeSeconds) : ""
+    readonly property var network: !restricted && visible && !editingCards && cardEnabled("system")
+        && panel.todayNetworkOptIn === true && panel.mirror !== true && panel.nativeShell !== true
+        && panel.organizerPreviewOnly !== true
+        ? Today.networkRates(panel.metrics, typeof panel.todayNetworkNow === "function" ? panel.todayNetworkNow() : now) : null
+    function networkText(rate) {
+        return Language.text("%1/sn").arg(Language.locale().formattedDataSize(rate, 1))
+    }
     function request(mode) { if (!editingCards && Today.shortcut(mode, restricted)) shortcutRequested(mode) }
 
     component Line: Text {
@@ -607,10 +614,10 @@ ScrollView {
         Card {
             objectName: "todaySystem"
             Layout.row: 3 + rail.cardOrder.indexOf("system"); Layout.column: 0
-            visible: !rail.editingCards && rail.cardEnabled("system") && (rail.cpu >= 0 || rail.ram >= 0 || rail.battery >= 0 || !!rail.screenTimeText)
+            visible: !rail.editingCards && rail.cardEnabled("system") && (rail.cpu >= 0 || rail.ram >= 0 || rail.battery >= 0 || !!rail.screenTimeText || !!rail.network)
             heading: rail.restricted ? Language.text("Pil") : Language.text("Sistem")
             glyph: rail.restricted ? "battery" : "cpu"
-            destination: rail.cpu >= 0 || rail.ram >= 0 ? "metrics" : rail.battery >= 0 ? "battery" : ""
+            destination: rail.cpu >= 0 || rail.ram >= 0 || !!rail.network ? "metrics" : rail.battery >= 0 ? "battery" : ""
             stain: "green"
             Meter { objectName: "todayCpuMeter"; visible: !rail.compactMode && reading >= 0; label: "CPU"; glyph: "cpu"; reading: rail.cpu }
             Meter { visible: !rail.compactMode && reading >= 0; label: "RAM"; glyph: "memory"; reading: rail.ram }
@@ -640,6 +647,30 @@ ScrollView {
                     Layout.fillWidth: false
                     horizontalAlignment: Text.AlignRight
                     text: rail.screenTimeText
+                }
+            }
+            ColumnLayout {
+                objectName: "todayNetwork"
+                visible: !!rail.network
+                Layout.fillWidth: true
+                spacing: rail.compactMode ? 1 : Look.unit
+                Caption {
+                    text: rail.network ? Language.text("İnternet hızı") : ""
+                }
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: Look.unit
+                    Line {
+                        objectName: "todayNetworkDown"
+                        text: rail.network ? "↓ " + rail.networkText(rail.network.down) : ""
+                        Accessible.name: rail.network ? Language.text("İndirme") + ": " + rail.networkText(rail.network.down) : ""
+                    }
+                    Line {
+                        objectName: "todayNetworkUp"
+                        horizontalAlignment: Text.AlignRight
+                        text: rail.network ? "↑ " + rail.networkText(rail.network.up) : ""
+                        Accessible.name: rail.network ? Language.text("Yükleme") + ": " + rail.networkText(rail.network.up) : ""
+                    }
                 }
             }
             Caption {

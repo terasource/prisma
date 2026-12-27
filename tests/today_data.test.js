@@ -140,3 +140,17 @@ test('active screen time accepts only matching local-day observed aggregates', (
     assert.equal(observed([fall],elapsed,fallDay),elapsed)
     assert.equal(observed([{...fall,seconds:elapsed+1}],elapsed+1,fallDay),null)
 })
+
+test('network rates require a recent valid sample and retain only measured byte rates', () => {
+    const now = new Date(2026,11,27,13,5,0)
+    const valid = {networkRateValid:true,networkSampledAt:now.getTime()-2000,rxBytesPerSecond:0,txBytesPerSecond:2048,device:'eth0'}
+    assert.deepEqual(plain(context.networkRates(valid,now)),{down:0,up:2048})
+    for (const bad of [{networkRateValid:false},{networkRateValid:'true'},
+        {networkSampledAt:now.getTime()-6001},{networkSampledAt:now.getTime()+1},
+        {networkSampledAt:0},{rxBytesPerSecond:-1},{txBytesPerSecond:null},
+        {rxBytesPerSecond:Infinity},{txBytesPerSecond:'0'},{rxBytesPerSecond:0.1}]) {
+        assert.equal(context.networkRates({...valid,...bad},now),null)
+    }
+    assert.equal(context.networkRates(valid,null),null)
+    assert.equal(context.networkRates({},now),null)
+})

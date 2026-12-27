@@ -31,6 +31,9 @@ ApplicationWindow {
         property string densityStore: ""
         property bool presentationMode: false
         property bool todayScreenTimeOptIn: false
+        property bool todayNetworkOptIn: false
+        property var metrics: ({networkRateValid:true, networkSampledAt:new Date(2026,11,27,13,5,0).getTime(),
+            rxBytesPerSecond:512, txBytesPerSecond:2048})
         property bool nativeShell: false
         property bool mirror: false
         property bool organizerPreviewOnly: false
@@ -520,6 +523,73 @@ class TodayPaneTest(unittest.TestCase):
             fixture.setProperty("todayScreenTimeOptIn", False)
             hidden()
             self.assertEqual(day.property("refreshCalls"), 0)
+            self.assertEqual(problems, [], problems)
+        finally:
+            root.close()
+            root.deleteLater()
+            QTest.qWait(20)
+
+    def test_network_sample_is_fresh_only_with_explicit_dock_opt_in(self):
+        engine = QQmlEngine()
+        problems = []
+        engine.warnings.connect(lambda errors: problems.extend(map(str, errors)))
+        component = QQmlComponent(engine)
+        component.setData(QML, QUrl.fromLocalFile(str(Path(__file__).resolve().parent / "today_fixture.qml")))
+        root = component.create()
+        self.assertIsNotNone(root, component.errorString())
+        try:
+            QTest.qWait(100)
+            fixture = root.property("fixture")
+            rail = root.findChild(QObject, "desktopTodayPane")
+            row = root.findChild(QObject, "todayNetwork")
+            down = root.findChild(QObject, "todayNetworkDown")
+            up = root.findChild(QObject, "todayNetworkUp")
+            self.assertIsNotNone(row)
+            def hidden():
+                QTest.qWait(60)
+                self.assertFalse(row.isVisible())
+                self.assertEqual(down.property("text"), "")
+                self.assertEqual(up.property("text"), "")
+            def shown():
+                QTest.qWait(60)
+                self.assertTrue(row.isVisible())
+                self.assertIn("512", down.property("text"))
+                self.assertIn("2", up.property("text"))
+                self.assertIn("↓", down.property("text"))
+                self.assertIn("↑", up.property("text"))
+            hidden()
+            fixture.setProperty("todayNetworkOptIn", True)
+            shown()
+            fixture.setProperty("densityStore", "compact")
+            fixture.setProperty("orderStore", '["system","weather","agenda","tasks","focus","media"]')
+            shown()
+            if folder := os.environ.get("PRIZMA_UI_CAPTURES"):
+                root.grabWindow().save(str(Path(folder) / "desktop-today-network.png"))
+            for key, target in (("presentationMode",fixture),("safeMode",fixture),("privacyMode",rail),
+                    ("mirror",fixture),("nativeShell",fixture),("organizerPreviewOnly",fixture)):
+                target.setProperty(key, True)
+                hidden()
+                target.setProperty(key, False)
+                shown()
+            fixture.setProperty("cardStore", '["system"]')
+            hidden()
+            fixture.setProperty("cardStore", '[]')
+            shown()
+            fixture.setProperty("clock", QDateTime(QDate(2026,12,27), QTime(13,5,7)))
+            hidden()
+            fixture.setProperty("clock", QDateTime(QDate(2026,12,27), QTime(13,5,0)))
+            shown()
+            fixture.setProperty("metrics", {"networkRateValid":False,"rxBytesPerSecond":0,"txBytesPerSecond":0})
+            hidden()
+            stamp = QDateTime(QDate(2026,12,27), QTime(13,5,0)).toMSecsSinceEpoch()
+            fixture.setProperty("metrics", {"networkRateValid":True,"networkSampledAt":stamp,
+                "rxBytesPerSecond":0,"txBytesPerSecond":0})
+            QTest.qWait(60)
+            self.assertTrue(row.isVisible())
+            self.assertIn("0", down.property("text"))
+            self.assertIn("0", up.property("text"))
+            fixture.setProperty("todayNetworkOptIn", False)
+            hidden()
             self.assertEqual(problems, [], problems)
         finally:
             root.close()

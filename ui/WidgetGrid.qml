@@ -219,8 +219,8 @@ Item {
                 }
             }
             component Speed: Label { color: Look.soft; font.pixelSize: Look.type(10); font.features: ({ "tnum": 1 }) }
-            Speed { anchors { left: parent.left; leftMargin: 13; bottom: parent.bottom; bottomMargin: 8 } text: "↓ " + Language.locale().formattedDataSize(Math.max(0, load.m.rxBytesPerSecond ?? 0), 0) + "/s" }
-            Speed { anchors { right: parent.right; rightMargin: 13; bottom: parent.bottom; bottomMargin: 8 } text: "↑ " + Language.locale().formattedDataSize(Math.max(0, load.m.txBytesPerSecond ?? 0), 0) + "/s" }
+            Speed { anchors { left: parent.left; leftMargin: 13; bottom: parent.bottom; bottomMargin: 8 } text: (load.m.rxBytesPerSecond ?? -1) >= 0 ? "↓ " + Language.locale().formattedDataSize(load.m.rxBytesPerSecond, 0) + "/s" : "" }
+            Speed { anchors { right: parent.right; rightMargin: 13; bottom: parent.bottom; bottomMargin: 8 } text: (load.m.txBytesPerSecond ?? -1) >= 0 ? "↑ " + Language.locale().formattedDataSize(load.m.txBytesPerSecond, 0) + "/s" : "" }
         }
     }
 

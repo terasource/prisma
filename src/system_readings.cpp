@@ -2,6 +2,7 @@
 #include "process_app.h"
 
 #include <QStorageInfo>
+#include <QDateTime>
 #include <QDir>
 #include <QFile>
 #include <QRegularExpression>
@@ -153,7 +154,8 @@ QVariantMap SystemReadings::read()
         values.insert(QStringLiteral("diskTotal"), home.bytesTotal());
         values.insert(QStringLiteral("diskFree"), home.bytesAvailable());
     }
-    qint64 rxSpeed = -1, txSpeed = -1;
+    qint64 rxSpeed = -1, txSpeed = -1, sampledAt = 0;
+    bool countersObserved = false;
     // Read the primary routed interface, avoiding double counting bridge or tunnel traffic.
     QFile routes(QDir(m_proc).filePath("net/route"));
     QString device;
@@ -176,11 +178,23 @@ QVariantMap SystemReadings::read()
             const auto columns = line.simplified().split(' ');
             if (columns.size() < 10 || columns.first() != device.toUtf8() + ':')
                 continue;
-            const auto rx = columns[1].toULongLong(), tx = columns[9].toULongLong();
+            bool rxOk = false, txOk = false;
+            const auto rx = columns[1].toULongLong(&rxOk), tx = columns[9].toULongLong(&txOk);
+            if (!rxOk || !txOk || columns[1].startsWith('-') || columns[9].startsWith('-'))
+                break;
+            countersObserved = true;
             const qint64 elapsed = m_networkTimer.isValid() ? m_networkTimer.elapsed() : 0;
-            if (device == m_networkDevice && elapsed > 0 && rx >= m_rx && tx >= m_tx) {
-                rxSpeed = qRound64((rx - m_rx) * 1000.0 / elapsed);
-                txSpeed = qRound64((tx - m_tx) * 1000.0 / elapsed);
+            // Normal refresh is 2s. Do not average across a suspended/stalled
+            // session or a missing sample and call it a current reading.
+            if (device == m_networkDevice && elapsed > 0 && elapsed <= 6000 && rx >= m_rx && tx >= m_tx) {
+                const double down = (rx - m_rx) * 1000.0 / elapsed;
+                const double up = (tx - m_tx) * 1000.0 / elapsed;
+                constexpr double maxExactInteger = 9007199254740991.0; // QML JS number.
+                if (down <= maxExactInteger && up <= maxExactInteger) {
+                    rxSpeed = qRound64(down);
+                    txSpeed = qRound64(up);
+                    sampledAt = QDateTime::currentMSecsSinceEpoch();
+                }
             }
             m_rx = rx;
             m_tx = tx;
@@ -188,9 +202,11 @@ QVariantMap SystemReadings::read()
             break;
         }
     }
-    m_networkDevice = device;
+    if (!countersObserved) m_networkTimer.invalidate();
+    m_networkDevice = countersObserved ? device : QString();
     values.insert(QVariantMap{
         {"rxBytesPerSecond", rxSpeed}, {"txBytesPerSecond", txSpeed},
+        {"networkRateValid", sampledAt > 0}, {"networkSampledAt", sampledAt},
         {QStringLiteral("cpu"), cpu},
         {QStringLiteral("battery"), battery},
         // Keep uncertain or contradictory battery supplies from becoming a

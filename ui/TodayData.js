@@ -165,3 +165,17 @@ function focusAction(state) {
     if (state.focusSessionStarted) return state.remainingSeconds > 0 ? "resume" : "";
     return "start";
 }
+
+
+// Rates are measured bytes per second from the existing 2s KDE snapshot.
+// A valid zero is idle; first/reset/unavailable/stale samples are absent.
+function networkRates(snapshot, now) {
+    if (snapshot?.networkRateValid !== true || !now || typeof now.getTime !== "function") return null;
+    const sampledAt = snapshot.networkSampledAt;
+    if (!Number.isSafeInteger(sampledAt) || sampledAt <= 0) return null;
+    const age = now.getTime() - sampledAt;
+    if (!Number.isFinite(age) || age < 0 || age > 6000) return null;
+    const down = snapshot.rxBytesPerSecond, up = snapshot.txBytesPerSecond;
+    return Number.isSafeInteger(down) && down >= 0 && Number.isSafeInteger(up) && up >= 0
+        ? {down, up} : null;
+}
