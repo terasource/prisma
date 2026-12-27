@@ -1,5 +1,6 @@
 """Fast source-only checks for mistakes that can hide in parallel feature merges."""
 import ast
+import json
 from collections import Counter
 from pathlib import Path
 import re
@@ -10,6 +11,31 @@ ROOT = Path(__file__).resolve().parents[1]
 
 def duplicates(values):
     return sorted(key for key, count in Counter(values).items() if count > 1)
+
+
+# A deliberately small lexical scan, not a QML/JavaScript parser: only calls
+# with one plain string argument. Skip comments, other strings and templates
+# so examples of calls in those tokens cannot become translation requirements.
+_QML_LITERAL = r"""(?:"(?:[^"\\\r\n]|\\.)*"|'(?:[^'\\\r\n]|\\.)*')"""
+_QML_TOKEN = re.compile(
+    r"\bLanguage\.text\s*\(\s*(?P<literal>" + _QML_LITERAL + r")\s*\)"
+    + r"|//[^\n]*|/\*[\s\S]*?\*/|" + _QML_LITERAL + r"|\x60(?:[^\x60\\]|\\.)*\x60"
+)
+_TURKISH_DIACRITIC = re.compile(r"[çğıöşüÇĞİÖŞÜ]")
+
+
+def direct_turkish_labels(source):
+    for token in _QML_TOKEN.finditer(source):
+        literal = token.group("literal")
+        if literal is None:
+            continue
+        # Escaped strings are beyond this bounded check; the ordinary JS
+        # localization tests remain responsible for richer expressions.
+        if "\\" in literal:
+            continue
+        label = literal[1:-1]
+        if _TURKISH_DIACRITIC.search(label):
+            yield label
 
 
 class SourceIntegrityTest(unittest.TestCase):
@@ -43,6 +69,33 @@ class SourceIntegrityTest(unittest.TestCase):
         keys = re.findall(r'^\s*"((?:[^"\\]|\\.)+)"\s*:', dictionary, re.M)
         self.assertGreater(len(keys), 100)
         self.assertEqual(duplicates(keys), [])
+
+    def test_direct_turkish_labels_exist_in_english_dictionary(self):
+        source = (ROOT / "ui/Language.js").read_text()
+        dictionary = source.split("const english = {", 1)[1].split("\n}", 1)[0]
+        keys = {json.loads(key) for key in re.findall(r'^\s*("(?:[^"\\]|\\.)+")\s*:', dictionary, re.M)}
+        missing = []
+        for path in sorted((ROOT / "ui").glob("*.qml")):
+            for label in sorted(set(direct_turkish_labels(path.read_text())) - keys):
+                missing.append(f"{path.name}: {label}")
+        # Proper names deliberately wrapped in Language.text can explicitly
+        # map to themselves. ASCII brands, punctuation and dynamic expressions
+        # are not inferred to be Turkish here.
+        self.assertEqual(missing, [])
+
+    def test_direct_label_scan_ignores_comments_and_expressions(self):
+        fixture = """
+        // Language.text("Yanlış")
+        /* Language.text("Örnek") */
+        example = 'Language.text("Gölge")'
+        text: Language.text("Görevler")
+        label: Language.text('Çıkış')
+        dynamic: Language.text("İş" + action)
+        conditional: Language.text(flag ? "Aç" : "Kapat")
+        brand: Language.text("GitHub")
+        formatting: Language.text("%1 · %2/%3")
+        """
+        self.assertEqual(list(direct_turkish_labels(fixture)), ["Görevler", "Çıkış"])
 
     def test_qml_import_qualifiers_are_unique(self):
         for path in (ROOT / "ui").glob("*.qml"):

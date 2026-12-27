@@ -28,7 +28,7 @@ ColumnLayout {
         const xhr = new XMLHttpRequest()
         request = xhr
         githubEvents = []
-        githubStatus = Language.text("Yükleniyor…")
+        githubStatus = "loading"
         xhr.open("GET", "https://api.github.com/users/" + user + "/events/public?per_page=30")
         xhr.onreadystatechange = function() {
             if (xhr.readyState !== XMLHttpRequest.DONE || home.request !== xhr) return
@@ -41,7 +41,7 @@ ColumnLayout {
                         + " · " + Language.locale().toString(new Date(e.created_at), "d MMM")}))
                 home.githubStatus = ""
                 home.panel.customize("githubUser", user)
-            } catch (_) { home.githubStatus = Language.text("GitHub etkinliği alınamadı") }
+            } catch (_) { home.githubStatus = "error" }
         }
         xhr.send()
         timeout.restart()
@@ -49,7 +49,7 @@ ColumnLayout {
     function cancelActivity() {
         const xhr = request
         request = null
-        if (xhr) { xhr.abort(); githubStatus = Language.text("GitHub etkinliği alınamadı") }
+        if (xhr) { xhr.abort(); githubStatus = "error" }
     }
     Timer { id: timeout; interval: 12000; onTriggered: home.cancelActivity() }
     spacing: Look.smoothPanels ? Look.gap : 6
@@ -226,6 +226,7 @@ ColumnLayout {
             anchors.fill: parent
             spacing: 3
             Repeater {
+                objectName: "homeSections"
                 model: [Language.text("Pano"), Language.text("Görevler"), Language.text("Bildirimler"), Language.text("Posta"), "GitHub"]
                 Key {
                     required property int index
@@ -294,10 +295,13 @@ ColumnLayout {
             }
         }
         LabelText {
+            objectName: "homeEmptyStatus"
             anchors.centerIn: parent
             color: Look.quiet
             visible: items.count === 0
-            text: home.section === 4 && home.githubStatus ? home.githubStatus : Language.text("Henüz kayıt yok")
+            text: home.section === 4 && home.githubStatus === "loading" ? Language.text("Yükleniyor…")
+                : home.section === 4 && home.githubStatus === "error" ? Language.text("GitHub etkinliği alınamadı")
+                : Language.text("Henüz kayıt yok")
         }
     }
     RowLayout {

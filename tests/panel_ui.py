@@ -2748,6 +2748,37 @@ class PanelTest(unittest.TestCase):
         self.window.customize("controlsLevelStyle", "invalid")
         self.assertTrue(self.find_item("volumeSlider").property("dialStyle"))
 
+    def test_dashboard_tasks_and_activity_status_follow_panel_language(self):
+        previous = self.window.property("language")
+        try:
+            self.window.setProperty("mode", "dashboard")
+            QTest.qWait(400)
+            dashboard = self.window.findChild(QObject, "homeDashboard")
+            self.window.setProperty("language", "en")
+            QTest.qWait(100)
+            self.assertEqual(self.window.findChild(QObject, "homeSections").property("model")[1], "Tasks")
+            # Emulate only the informational state of a pending synthetic
+            # response, not a request or real GitHub identity.
+            dashboard.setProperty("section", 4)
+            dashboard.setProperty("githubStatus", "loading")
+            QTest.qWait(100)
+            self.assertEqual(dashboard.findChild(QObject, "homeEmptyStatus").property("text"), "Loading…")
+            self.window.setProperty("language", "tr")
+            QTest.qWait(100)
+            self.assertEqual(self.window.findChild(QObject, "homeSections").property("model")[1], "Görevler")
+            status = dashboard.findChild(QObject, "homeEmptyStatus")
+            self.assertTrue(status.property("visible"))
+            self.assertEqual(status.property("text"), "Yükleniyor…")
+            dashboard.setProperty("githubStatus", "error")
+            QTest.qWait(100)
+            self.assertEqual(status.property("text"), "GitHub etkinliği alınamadı")
+            self.window.setProperty("language", "en")
+            QTest.qWait(100)
+            self.assertEqual(status.property("text"), "Could not load GitHub activity")
+            dashboard.setProperty("githubStatus", "")
+        finally:
+            self.window.setProperty("language", previous)
+
     def test_glass_pages_use_horizontal_levels_and_inline_apps(self):
         previous = self.window.property("custom")
         self.window.setProperty("custom", '{"theme":"gece"}')

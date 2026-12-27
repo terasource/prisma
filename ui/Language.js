@@ -1,6 +1,8 @@
 .pragma library
 
 const english = {
+    "Görevler": "Tasks",
+    "Yükleniyor…": "Loading…",
     "Önizleme 1 dakika geçerli. Yalnız eşleşen açık pencereler taşınır.": "Preview is valid for one minute. Only matching open windows will move.",
     "ICS": "ICS",
     "İçe aktarılmış takvim kayıtları": "Imported calendar entries",
