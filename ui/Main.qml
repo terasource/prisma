@@ -12,6 +12,7 @@ import "AppearanceIntent.js" as AppearanceIntent
 import "DockOutputProfiles.js" as DockOutputProfiles
 import "DesktopOrganizer.js" as Organizer
 import "ThemePacks.js" as ThemePacks
+import "WidgetPacks.js" as WidgetPacks
 import QtCore
 import QtQuick.Controls
 import QtQuick.Dialogs
@@ -37,7 +38,7 @@ Window {
         "reserveTop", "focusQuietEnabled", "completionPopups", "focusApprovals", "focusCompletions", "focusBuildFailures",
         "focusObsStatus", "suggestOnSecondMonitor", "monitorSuggestionProfile", "adaptOnDisconnect", "dockProjectPins",
         "suggestContextBattery", "suggestContextFocus", "suggestContextGame", "suggestContextLate",
-        "activeProfile", "glassPreferences", "widgetRevision", "organizerStore", "organizerLayout", "organizerTodaySide", "savedThemes", "themePackStore", "lookBefore", "chosenProject", "tourSeen", "dockIconStyle", "tabIconStyle", "iconChoices", "appIconPack", "openMusic", "coverBackdrop", "quickHidden", "quickHiddenPrograms"]
+        "activeProfile", "glassPreferences", "widgetRevision", "organizerStore", "organizerLayout", "organizerTodaySide", "savedThemes", "themePackStore", "widgetPackStore", "lookBefore", "chosenProject", "tourSeen", "dockIconStyle", "tabIconStyle", "iconChoices", "appIconPack", "openMusic", "coverBackdrop", "quickHidden", "quickHiddenPrograms"]
     readonly property var followedKeys: ["watchStarted", "watchElapsed", "timerMinutes", "pausedSeconds", "timerDeadline", "timerFinishedUntil",
         "focusProjectName", "focusSessionStarted"]
     property var links: []
@@ -114,6 +115,7 @@ Window {
         property string lastTab: "activity"
         property string savedThemes: "[]"
         property string themePackStore: "[]"
+        property string widgetPackStore: "[]"
         property double clearedHistoryAt: 0
         property string chosenProject: ""
         property bool tourSeen: false
@@ -745,6 +747,7 @@ Window {
     property alias coverGlow: preferences.coverGlow
     property alias savedThemes: preferences.savedThemes
     property alias themePackStore: preferences.themePackStore
+    property alias widgetPackStore: preferences.widgetPackStore
     property alias dockGrouping: preferences.dockGrouping
     property alias dockMagnify: preferences.dockMagnify
     property alias dockStatus: preferences.dockStatus
@@ -1725,7 +1728,7 @@ Window {
                 ? [338, (nativeShell ? 532 : 458) + controlsPowerRoom + controlsDisplayRoom]
                 : [nativeShell ? 520 : 436, (nativeShell ? 348 : 280) + (nativeShell ? 0 : controlsDisplayRoom) + controlsPowerRoom],
         calendar: [360, 350], appearanceIntent: [428, 291], appearance: [568, 452], rules: [404, 425], profiles: [374, 314],
-        sessions: [436, sessionHistory ? 394 : 330], widgets: [384, 283],
+        sessions: [436, sessionHistory ? 394 : 330], widgets: [384, 283], widgetPacks: [436, 390],
         sites: [436, 250], chat: [422, 395], studio: [440, 405], dashboard: Look.smoothPanels ? [366, 590] : [366, 476], overview: [436, 430], day: [388, 440], mixer: [388, 420], battery: [388, 392], notes: [400, 440], record: [436, 206 + 46 * Math.ceil(deckShown.length / 3)], downloads: [420, 452], tools: [436, 360], wallpapers: [470, 500],
         metrics: [392, 430], system: [492, 540], project: [436, 440], icons: [450, 510], translate: [436, 330], tour: [436, 330],
         // The list keeps room for at least four rows whatever stands above it.
@@ -1738,7 +1741,8 @@ Window {
     })
 
     function toggle(next, centered) {
-        if (presentationMode && !allowedInPresentation(next) || next === "fileSuggestions" && fileSuggestionsBlocked) return
+        if (presentationMode && !allowedInPresentation(next) || next === "fileSuggestions" && fileSuggestionsBlocked
+            || next === "widgetPacks" && widgetPacksBlocked) return
         notchTabSelected = centered === true && next !== "tokens"
         centerTokenPane = next === "tokens" && centered === true
         statusText = ""
@@ -1887,6 +1891,30 @@ Window {
 
     // Themes are listed in Themes.js; docs/SOZLESME.md says what belongs to one. The user's own are a theme with changes.
     readonly property var builtInThemes: Themes.list
+    // Widget packs are validated visual presets, never executable extensions.
+    // Raw settings remain unchanged on invalid input; only manifest data persists.
+    readonly property bool widgetPacksBlocked: safeMode || presentationMode || focusQuiet
+        || tools?.clipboardPrivate !== false || tools?.presentationMode !== false
+    readonly property var widgetPackState: widgetPacksBlocked ? ({ok:true,packs:[]}) : WidgetPacks.decodeStore(widgetPackStore)
+    readonly property var installedWidgetPacks: widgetPackState.packs
+    onWidgetPacksBlockedChanged: if (widgetPacksBlocked && mode === "widgetPacks") mode = ""
+    function installWidgetPack(code) {
+        if (widgetPacksBlocked || mode !== "widgetPacks") return false
+        const next = WidgetPacks.install(widgetPackStore, code)
+        if (next === null) return false
+        widgetPackStore = next
+        return true
+    }
+    function removeWidgetPack(id) {
+        if (widgetPacksBlocked || mode !== "widgetPacks") return false
+        const next = WidgetPacks.remove(widgetPackStore, id)
+        if (next === null) return false
+        widgetPackStore = next
+        return true
+    }
+    function exportWidgetPack(id) {
+        return widgetPacksBlocked || mode !== "widgetPacks" ? "" : WidgetPacks.exportCode(widgetPackStore, id)
+    }
     readonly property var communityPacks: ThemePacks.installed(themePackStore)
     readonly property var communityThemes: communityPacks.map(pack => pack.theme)
     readonly property var availableThemes: builtInThemes.concat(communityThemes)
@@ -2448,6 +2476,7 @@ Window {
                 case "tools": return toolsPane
                 case "wallpapers": return wallpapersPane
                 case "widgets": return widgetsPane
+                case "widgetPacks": return shell.widgetPacksBlocked ? null : widgetPacksPane
                 default: return null
                 }
             }
@@ -2504,6 +2533,7 @@ Window {
         Component { id: fileSuggestionsPane; FileSuggestionsPane { panel: shell } }
         Component { id: wallpapersPane; WallpapersPane { panel: shell } }
         Component { id: widgetsPane; WidgetArrangementPane { panel: shell; bridge: desktop } }
+        Component { id: widgetPacksPane; WidgetPacksPane { panel: shell } }
     }
 
     Item {

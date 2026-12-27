@@ -854,6 +854,7 @@ ColumnLayout {
                         Toggle { objectName: "reserveTopChoice"; offered: !appearance.panel.nativeShell; text: Language.text("Pencereler üst çubuğun altından başlasın"); checked: appearance.panel.reserveTop; onToggled: appearance.panel.reserveTop = checked }
                         Toggle { offered: !appearance.panel.nativeShell; text: Language.text("Her ekranda üst çubuk ve çentik"); checked: appearance.panel.notchOnAllOutputs; onToggled: appearance.panel.notchOnAllOutputs = checked }
                         Link { objectName: "settingsPage-widgets"; offered: !appearance.panel.islandOnly; text: Language.text("Widget düzeni"); hint: Language.text("Adanın iki yanında ne dursun"); symbol: "grid"; onClicked: appearance.panel.toggle("widgets", true) }
+                        Link { objectName: "settingsPage-widgetPacks"; offered: appearance.panel.widgetPacksBlocked === false; text: Language.text("Widget paketleri"); hint: Language.text("Genel görünümde yerel metrik kartları"); symbol: "grid"; onClicked: appearance.panel.toggle("widgetPacks", true) }
                     }
                     Group {
                         title: Language.text("Hızlı ayarlar")

@@ -242,6 +242,42 @@ ColumnLayout {
         Layout.preferredHeight: implicitHeight
         onCityWanted: citySearch.forceActiveFocus()
     }
+    RowLayout {
+        Layout.fillWidth: true
+        visible: page.panel.widgetPacksBlocked === false
+        spacing: Look.gap
+        Text {
+            Layout.fillWidth: true
+            text: Language.text("Widget paketleri")
+            color: Look.quiet
+            font { family: page.panel.typeface; pixelSize: Look.captionSize; weight: Font.DemiBold }
+        }
+        PanelButton {
+            objectName: "overviewWidgetPacks"
+            text: Language.text("Widget paketlerini yönet")
+            symbol: "settings"
+            iconOnly: true
+            Layout.preferredWidth: 30; Layout.preferredHeight: 27
+            onClicked: page.panel.toggle("widgetPacks", true)
+        }
+    }
+    RowLayout {
+        objectName: "overviewWidgetPackCards"
+        Layout.fillWidth: true
+        visible: page.panel.widgetPacksBlocked === false && page.panel.installedWidgetPacks.length > 0
+        spacing: Look.gap
+        Repeater {
+            model: page.panel.installedWidgetPacks
+            delegate: ManifestMetricCard {
+                required property var modelData
+                panel: page.panel
+                pack: modelData
+                Layout.fillWidth: true
+                Layout.preferredWidth: 1
+                Layout.preferredHeight: implicitHeight
+            }
+        }
+    }
     PanelCard {
         id: playing
         stain: "rose"
