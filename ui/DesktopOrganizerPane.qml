@@ -6,6 +6,7 @@ import QtQuick.Layouts
 import "."
 import "Language.js" as Language
 import "DesktopOrganizer.js" as Organizer
+import "DesktopGrouping.js" as Grouping
 
 ColumnLayout {
     id: pane
@@ -24,6 +25,9 @@ ColumnLayout {
     property string removeTarget: ""
     property string feedback: ""
     property var catalogRows: []
+    property var smartPlan: null
+    property var smartSelection: []
+    property var smartUndo: null
     readonly property var appRows: available && editMode === "app"
         ? Organizer.appChoices(catalogRows, appSearch.text).slice(0, 80) : []
     spacing: Look.gap
@@ -33,12 +37,17 @@ ColumnLayout {
         editTarget = ""
         removeTarget = ""
         catalogRows = []
+        smartPlan = null
+        smartSelection = []
         nameInput?.clear()
         appSearch?.clear()
     }
     onAvailableChanged: if (!available) {
         if (filePicker) { filePicker.target = ""; filePicker.close() }
         if (folderPicker) { folderPicker.target = ""; folderPicker.close() }
+        if (smartFiles) smartFiles.close()
+        if (smartFolder) smartFolder.close()
+        smartUndo = null
         clearEditor()
         selectedId = ""
         feedback = ""
@@ -50,8 +59,53 @@ ColumnLayout {
             feedback = Language.text("Eklenemedi · sınır, tekrar veya geçersiz değer")
             return false
         }
+        if (smartUndo && encoded !== smartUndo.after) smartUndo = null
         panel.organizerStore = encoded
         feedback = ""
+        return true
+    }
+    function groupLabel(aliases, fallback) {
+        return groups.find(entry => aliases.some(alias => entry.name.toLocaleLowerCase() === alias.toLocaleLowerCase()))?.name ?? fallback
+    }
+    function startSmart(selection) {
+        if (!available || !modelState || !Array.isArray(selection)) return false
+        clearEditor()
+        const labels = {
+            work: groupLabel(["Work", "İş"], Language.text("İş")),
+            apps: groupLabel(["Apps", "Uygulamalar"], Language.text("Uygulamalar")),
+            projects: groupLabel(["Projects", "Projeler"], Language.text("Projeler"))
+        }
+        const catalogue = selection.some(item=>item.kind === "app") ? currentCatalog() : []
+        smartPlan = Grouping.propose(modelState, selection, catalogue, labels)
+        if (!smartPlan) { feedback = Language.text("Geçersiz gruplama önerisi"); return false }
+        smartSelection = smartPlan.rows.map((row,index)=>row.status === "ready" ? index : -1).filter(index=>index >= 0)
+        return true
+    }
+    function toggleSmart(index) {
+        if (!available || smartPlan?.rows[index]?.status !== "ready") return
+        smartSelection = smartSelection.includes(index) ? smartSelection.filter(value=>value !== index) : smartSelection.concat([index])
+    }
+    function applySmart() {
+        if (!available || !smartPlan || !smartSelection.length) return false
+        const catalogue = smartPlan.rows.some(row=>row.item.kind === "app") ? currentCatalog() : []
+        const result = Grouping.apply(modelState, smartPlan, smartSelection, catalogue)
+        if (!result.state) {
+            feedback = Language.text(result.error === "stale" ? "Düzen değişti; yeniden önizle." : "Grup kapasitesi veya seçim uygun değil.")
+            return false
+        }
+        const before = panel.organizerStore
+        if (!store(result.state)) return false
+        smartUndo = { before, after: panel.organizerStore }
+        clearEditor()
+        feedback = Language.text("Başvurular gruplandı; dosyalar aynı yerde.")
+        return true
+    }
+    function undoSmart() {
+        if (!available || !smartUndo || panel.organizerStore !== smartUndo.after || !Organizer.parse(smartUndo.before)) return false
+        panel.organizerStore = smartUndo.before
+        smartUndo = null
+        clearEditor()
+        feedback = Language.text("Gruplama geri alındı.")
         return true
     }
     function choose(id) {
@@ -137,6 +191,18 @@ ColumnLayout {
         onRejected: target = ""
     }
 
+    FileDialog {
+        id: smartFiles
+        title: Language.text("Gruplamak için dosyaları seç")
+        fileMode: FileDialog.OpenFiles
+        onAccepted: if (pane.available) pane.startSmart(Array.from(selectedFiles, ref=>({kind:"file",ref:String(ref)})))
+    }
+    FolderDialog {
+        id: smartFolder
+        title: Language.text("Gruplamak için klasör seç")
+        onAccepted: if (pane.available) pane.startSmart([{kind:"folder",ref:String(selectedFolder)}])
+    }
+
     component Caption: Text {
         color: Look.quiet
         font { family: Look.family; pixelSize: Look.captionSize }
@@ -185,6 +251,16 @@ ColumnLayout {
         Layout.fillHeight: true
         spacing: Look.gap
         RowLayout {
+            visible: !pane.smartPlan
+            Layout.fillWidth: true
+            spacing: Look.unit
+            Action { objectName:"organizerSmartFiles"; Layout.fillWidth:true; Layout.minimumWidth:0; text:Language.text("Dosyaları ayır"); symbol:"grid"; onClicked:{ pane.clearEditor(); smartFiles.open() } }
+            Action { Layout.fillWidth:true; Layout.minimumWidth:0; text:Language.text("Klasörü öner"); symbol:"folder"; onClicked:{ pane.clearEditor(); smartFolder.open() } }
+            Action { Layout.fillWidth:true; Layout.minimumWidth:0; text:Language.text("Favorileri grupla"); symbol:"apps"; onClicked:pane.startSmart(Organizer.appChoices(Array.from(desktop.favorites?.() ?? [])).slice(0,Organizer.maxTotal).map(row=>({kind:"app",ref:row.id}))) }
+            Action { objectName:"organizerSmartUndo"; visible:!!pane.smartUndo; iconOnly:true; symbol:"history"; text:Language.text("Gruplamayı geri al"); Layout.preferredWidth:Look.controlHeight; onClicked:pane.undoSmart() }
+        }
+        RowLayout {
+            visible: !pane.smartPlan
             Layout.fillWidth: true
             spacing: Look.unit
             PanelComboBox {
@@ -283,7 +359,7 @@ ColumnLayout {
             }
         }
         RowLayout {
-            visible: !!pane.group && pane.editMode !== "app"
+            visible: !!pane.group && pane.editMode !== "app" && !pane.smartPlan
             Layout.fillWidth: true
             spacing: Look.unit
             Action {
@@ -330,7 +406,7 @@ ColumnLayout {
         ListView {
             id: refs
             objectName: "organizerItems"
-            visible: pane.editMode !== "app"
+            visible: pane.editMode !== "app" && !pane.smartPlan
             Layout.fillWidth: true
             Layout.fillHeight: true
             Layout.minimumHeight: 56
@@ -453,6 +529,46 @@ ColumnLayout {
                 text: Language.text("Uygulama bulunamadı")
                 color: Look.quiet
                 font.pixelSize: Look.bodySize
+            }
+        }
+        ColumnLayout {
+            visible: !!pane.smartPlan
+            Layout.fillWidth: true; Layout.fillHeight: true; spacing: Look.gap
+            Caption { Layout.fillWidth: true; text: Language.text("Gruplama önizlemesi · dosyalar taşınmaz") }
+            ListView {
+                id: smartRows
+                objectName: "organizerSmartRows"
+                Layout.fillWidth: true; Layout.fillHeight: true; Layout.minimumHeight: 60
+                model: pane.smartPlan?.rows ?? []
+                clip: true; spacing: Look.unit
+                ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+                delegate: PanelButton {
+                    id: suggestion
+                    required property int index
+                    required property var modelData
+                    objectName:"organizerSmartRow-" + index
+                    width: smartRows.width; height: 48
+                    selected: pane.smartSelection.includes(index)
+                    enabled: modelData.status === "ready"
+                    text: modelData.item.label
+                    Accessible.name: modelData.item.label + " · " + modelData.name
+                    contentItem: RowLayout {
+                        spacing: Look.gap
+                        SymbolIcon { name: suggestion.selected ? "check" : suggestion.modelData.status === "ready" ? "dot" : "close"; ink: suggestion.selected ? pane.panel.accent : Look.quiet; Layout.preferredWidth:16; Layout.preferredHeight:16 }
+                        ColumnLayout {
+                            Layout.fillWidth: true; spacing: 1
+                            Text { Layout.fillWidth:true; elide:Text.ElideRight; textFormat:Text.PlainText; text:suggestion.modelData.item.label; color:Look.ink; font {family:Look.family;pixelSize:Look.bodySize;weight:Font.Medium} }
+                            Caption { Layout.fillWidth:true; text:suggestion.modelData.status === "ready" ? ("→ " + suggestion.modelData.name) : Language.text(suggestion.modelData.status === "unmatched" ? "Eşleşen kural yok" : "Zaten gruplandı veya tekrar") }
+                        }
+                    }
+                    onClicked:pane.toggleSmart(index)
+                }
+            }
+            Caption { Layout.fillWidth:true; visible:(pane.smartPlan?.invalid ?? 0)>0; text:Language.text("%1 geçersiz başvuru atlandı").arg(pane.smartPlan?.invalid ?? 0) }
+            RowLayout {
+                Layout.fillWidth:true; spacing:Look.gap
+                Action { objectName:"organizerSmartApply"; Layout.fillWidth:true; text:Language.text("Seçileni grupla") + " · " + pane.smartSelection.length; symbol:"check"; enabled:pane.smartSelection.length>0; onClicked:pane.applySmart() }
+                Action { objectName:"organizerSmartCancel"; text:Language.text("Vazgeç"); symbol:"close"; onClicked:pane.clearEditor() }
             }
         }
         Caption {

@@ -5053,6 +5053,19 @@ class PanelTest(unittest.TestCase):
             self.click("organizerRemoveGroup")
             self.click("organizerConfirmRemove")
             self.assertEqual(json.loads(self.window.property("organizerStore"))["groups"], [])
+            before_smart = self.window.property("organizerStore")
+            self.assertTrue(pane.startSmart([{"kind":"file","ref":"file:///fixtures/Report.PDF"},
+                                             {"kind":"folder","ref":"file:///fixtures/Code"}]))
+            QTest.qWait(80)
+            self.assertEqual(self.window.property("organizerStore"), before_smart)
+            self.assertEqual(self.find_item("organizerSmartRows").property("count"), 2)
+            self.click("organizerSmartRow-1")
+            self.click("organizerSmartApply")
+            groups = json.loads(self.window.property("organizerStore"))["groups"]
+            self.assertEqual(len(groups), 1)
+            self.assertEqual(groups[0]["items"][0]["ref"], "file:///fixtures/Report.PDF")
+            self.click("organizerSmartUndo")
+            self.assertEqual(self.window.property("organizerStore"), before_smart)
             tools.presenting = True
             tools.privacyChanged.emit()
             QTest.qWait(100)

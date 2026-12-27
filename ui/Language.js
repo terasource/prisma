@@ -1,6 +1,24 @@
 .pragma library
 
 const english = {
+    "İş": "Work",
+    "Geçersiz gruplama önerisi": "Invalid grouping proposal",
+    "Düzen değişti; yeniden önizle.": "Layout changed; preview again.",
+    "Grup kapasitesi veya seçim uygun değil.": "Group capacity or selection is invalid.",
+    "Başvurular gruplandı; dosyalar aynı yerde.": "References grouped; files stay in place.",
+    "Gruplama geri alındı.": "Grouping undone.",
+    "Gruplamak için dosyaları seç": "Choose files to group",
+    "Gruplamak için klasör seç": "Choose folder to group",
+    "Dosyaları ayır": "Sort files",
+    "Klasörü öner": "Suggest folder",
+    "Favorileri grupla": "Group favorites",
+    "Gruplamayı geri al": "Undo grouping",
+    "Gruplama önizlemesi · dosyalar taşınmaz": "Grouping preview · files stay in place",
+    "Eşleşen kural yok": "No matching rule",
+    "Zaten gruplandı veya tekrar": "Already grouped or duplicate",
+    "%1 geçersiz başvuru atlandı": "%1 invalid references skipped",
+    "Seçileni grupla": "Group selected",
+
     "Monokrom": "Monochrome",
     "Yüksek kontrast, ince çizgiler ve serinkanlı siyah beyaz": "High contrast, fine lines and calm black and white",
     "Aurora": "Aurora",

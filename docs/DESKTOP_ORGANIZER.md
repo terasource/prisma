@@ -36,3 +36,7 @@ Verification on this slice: pure JavaScript model tests cover safe persistence,
 catalogue identity, canonical references, duplicates and limits. The
 mocked Qt UI fixture is prepared in panel_ui.py but must be run later, when a
 GUI test/compile is allowed. Physical desktop integration is not implemented.
+
+## Seçilen başvuruları akıllı ayırma
+
+Dosya seçici, klasör seçici veya açıkça seçilen favorilerden `DesktopGrouping.js` önerisi oluşturulur. Belirli belge uzantıları İş/Work, klasör Projeler/Projects, güvenilir katalog uygulamaları Uygulamalar/Apps. Eşleşmeyen, tekrar eden veya zaten gruplu başvurular otomatik dahil edilmez. Grup adı mevcut durumda eşleşiyorsa kullanılır; değilse kullanıcı seçili öneriyi uygularsa oluşturulur. Hiçbir dosya taşınmaz, dizin taranmaz, uygulama açılmaz. Önizleme mevcut kayıt ve katalogla yeniden doğrulanır; değişmiş düzen veya kapasite hatasında hiçbir kısmi değişiklik yapılmaz. Kullanıcı işaretini kaldırabilir; işlem sonrası tek seferlik geri al yalnız aynı kayıt revizyonunda geçerli. Özel/sunum modunda plan/undo temizlenir. Yerel model JS testleri ve seçici fixture'ları mevcut; gerçek QML ve native desktop katmanı doğrulaması bekliyor.
