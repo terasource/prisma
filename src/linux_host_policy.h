@@ -7,16 +7,19 @@ namespace LinuxHostPolicy {
 enum class Host { KdeWayland, NotWayland, NoSessionBus, NoKWin, OtherDesktop };
 inline bool wayland(const QString &qpa)
 {
-    return qpa == u"wayland" || qpa.startsWith(u"wayland-");
+    // Qt's native Wayland platform plugin advertises these exact keys.
+    // Unknown prefixed plugins must not be treated as a verified host.
+    return qpa == u"wayland" || qpa == u"wayland-egl" || qpa == u"wayland-brcm";
 }
 inline bool explicitlyOtherDesktop(const QString &desktop)
 {
     const auto names = desktop.toLower().split(u':', Qt::SkipEmptyParts);
-    if (names.contains(QStringLiteral("kde")) || names.contains(QStringLiteral("plasma")))
-        return false;
     // Unknown/empty identity is not sufficient to reject real KWin (nested
     // test sessions and custom session launchers often omit this variable).
-    for (const auto &name : names) {
+    // But a known contradictory token wins even alongside KDE/Plasma: the
+    // bus may also be shared by nested or unrelated desktop sessions.
+    for (const auto &rawName : names) {
+        const auto name = rawName.trimmed();
         if (name == u"gnome" || name == u"hyprland" || name == u"sway" || name == u"xfce"
                 || name == u"cinnamon" || name == u"mate" || name == u"cosmic" || name == u"lxqt"
                 || name == u"budgie" || name == u"niri" || name == u"weston" || name == u"wayfire")
@@ -31,6 +34,19 @@ inline Host kdeHost(const QString &qpa, const QString &desktop, bool connected, 
     if (!connected) return Host::NoSessionBus;
     if (!kwinOwner) return Host::NoKWin;
     return Host::KdeWayland;
+}
+
+// Static, bounded diagnostics; never include session names or bus details.
+inline const char *description(Host host)
+{
+    switch (host) {
+    case Host::KdeWayland: return "KDE Wayland startup checks passed";
+    case Host::NotWayland: return "Qt is not using a recognized native Wayland backend";
+    case Host::NoSessionBus: return "no connected session bus";
+    case Host::NoKWin: return "no existing KWin owner on the session bus";
+    case Host::OtherDesktop: return "desktop identity explicitly conflicts with KDE";
+    }
+    return "unsupported Linux host";
 }
 
 enum class PortableLaunch { Native, Preview, Check, Invalid };

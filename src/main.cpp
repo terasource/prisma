@@ -1349,6 +1349,7 @@ int main(int argc, char *argv[])
         std::fputs("Prizma: desktop integration requires KDE Plasma / KWin on native Wayland. "
                    "For a non-invasive visual preview on other Linux desktops, build with "
                    "-DPRIZMA_NATIVE_PREVIEW=ON and launch prizma-preview --try.\n", stderr);
+        std::fprintf(stderr, "Prizma: %s.\n", LinuxHostPolicy::description(host));
         return 2;
     }
     const bool desktopSession = !rendering && host == LinuxHostPolicy::Host::KdeWayland;

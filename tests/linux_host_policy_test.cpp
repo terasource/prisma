@@ -20,6 +20,38 @@ private Q_SLOTS:
         QCOMPARE(kdeHost("offscreen", "KDE", true, true), Host::NotWayland);
         QCOMPARE(kdeHost("fake-wayland", "KDE", true, true), Host::NotWayland);
     }
+    void contradictoryDesktopClaimsFailClosed()
+    {
+        using namespace LinuxHostPolicy;
+        // A KDE token cannot erase a competing compositor identity, even
+        // when a KWin owner exists on the (possibly shared) session bus.
+        QCOMPARE(kdeHost("wayland", "KDE:GNOME", true, true), Host::OtherDesktop);
+        QCOMPARE(kdeHost("wayland", "Hyprland:KDE", true, true), Host::OtherDesktop);
+        QCOMPARE(kdeHost("wayland-egl", "Plasma:SWAY", true, true), Host::OtherDesktop);
+        QCOMPARE(kdeHost("wayland", " KDE : Gnome ", true, true), Host::OtherDesktop);
+        QCOMPARE(kdeHost("wayland", "KDE:Plasma", true, true), Host::KdeWayland);
+        QCOMPARE(kdeHost("wayland", "custom:KDE", true, true), Host::KdeWayland);
+        QCOMPARE(kdeHost("wayland", "KDE-custom", true, true), Host::KdeWayland);
+    }
+    void exactQtPlatformKeys()
+    {
+        using namespace LinuxHostPolicy;
+        QCOMPARE(kdeHost("wayland-brcm", "KDE", true, true), Host::KdeWayland);
+        QCOMPARE(kdeHost("wayland-", "KDE", true, true), Host::NotWayland);
+        QCOMPARE(kdeHost("wayland-fake", "KDE", true, true), Host::NotWayland);
+        QCOMPARE(kdeHost("wayland-egl-wrapper", "KDE", true, true), Host::NotWayland);
+    }
+    void staticRejectedHostDiagnostics()
+    {
+        using namespace LinuxHostPolicy;
+        QCOMPARE(QString::fromLatin1(description(Host::NotWayland)), QStringLiteral("Qt is not using a recognized native Wayland backend"));
+        QCOMPARE(QString::fromLatin1(description(Host::NoSessionBus)), QStringLiteral("no connected session bus"));
+        QCOMPARE(QString::fromLatin1(description(Host::NoKWin)), QStringLiteral("no existing KWin owner on the session bus"));
+        QCOMPARE(QString::fromLatin1(description(Host::OtherDesktop)), QStringLiteral("desktop identity explicitly conflicts with KDE"));
+        // Untrusted desktop text is not reflected in any diagnostic.
+        QCOMPARE(QString::fromLatin1(description(kdeHost("wayland", "KDE:GNOME:some-secret-label", true, true))),
+                 QStringLiteral("desktop identity explicitly conflicts with KDE"));
+    }
     void qtOnlyLinuxDoesNotStartNormalHost()
     {
         using namespace LinuxHostPolicy;
