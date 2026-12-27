@@ -17,6 +17,7 @@
 #include <QUrl>
 
 #include <memory>
+#include <algorithm>
 #include <QSocketNotifier>
 #include <QFile>
 #include <QDir>
@@ -551,7 +552,12 @@ void PanelSession::openPhone()
 void PanelSession::refreshMedia()
 {
     const auto bus = QDBusConnection::sessionBus();
-    if (!bus.isConnected() || m_mediaRefreshing) {
+    if (m_mediaRefreshing)
+        return;
+    if (!bus.isConnected()) {
+        m_mediaPlayers.clear();
+        m_playerApps.clear();
+        publishMedia();
         return;
     }
     m_mediaRefreshing = true;
@@ -571,118 +577,141 @@ void PanelSession::refreshMedia()
                 }
             }
         }
+        std::sort(services.begin(), services.end());
+        services = services.mid(0, 64);
         if (services.isEmpty()) {
             m_mediaRefreshing = false;
-            m_player.clear();
-            if (!m_media.isEmpty()) {
-                m_media.clear();
-                Q_EMIT mediaChanged();
-            }
+            m_mediaPlayers.clear();
+            m_playerApps.clear();
+            publishMedia();
             return;
         }
 
-        // Discover playing players even while the previous player remains connected but paused.
         struct MediaRefresh {
             QMap<QString, QVariantMap> players;
             qsizetype pending = 0;
         };
         const auto batch = std::make_shared<MediaRefresh>();
         batch->pending = services.size();
+        const auto finish = [this, batch] {
+            if (--batch->pending > 0)
+                return;
+            m_mediaRefreshing = false;
+            m_mediaPlayers = batch->players;
+            // Old process identities cannot donate a label to a restarted service.
+            m_playerApps.removeIf([this](auto it) { return !m_mediaPlayers.contains(it.key()); });
+            publishMedia();
+        };
         for (const auto &service : services) {
-            if (!m_playerApps.contains(service)) {
-                m_playerApps.insert(service, {});
-                auto identity = QDBusMessage::createMethodCall(service, playerPath, propertiesInterface, QStringLiteral("Get"));
-                identity << QStringLiteral("org.mpris.MediaPlayer2") << QStringLiteral("DesktopEntry");
-                auto *named = new QDBusPendingCallWatcher(bus.asyncCall(identity, 1200), this);
-                connect(named, &QDBusPendingCallWatcher::finished, this, [this, service](QDBusPendingCallWatcher *answer) {
-                    const QDBusPendingReply<QDBusVariant> entry = *answer;
-                    answer->deleteLater();
-                    if (!entry.isError())
-                        m_playerApps.insert(service, entry.value().variant().toString());
-                });
-            }
-            auto message = QDBusMessage::createMethodCall(service, playerPath, propertiesInterface, QStringLiteral("GetAll"));
-            message << playerInterface;
-            auto *watcher = new QDBusPendingCallWatcher(bus.asyncCall(message, 1200), this);
-            connect(watcher, &QDBusPendingCallWatcher::finished, this,
-                    [this, batch, service](QDBusPendingCallWatcher *playerCall) {
-                const QDBusPendingReply<QVariantMap> reply = *playerCall;
-                playerCall->deleteLater();
-                if (!reply.isError()) {
-                    const auto properties = reply.value();
-                    const auto metadata = qdbus_cast<QVariantMap>(properties.value(QStringLiteral("Metadata")));
-                    const auto art = QUrl(metadata.value(QStringLiteral("mpris:artUrl")).toString());
-                    const auto position = properties.value(QStringLiteral("Position"));
-                    auto address = metadata.value(QStringLiteral("xesam:url")).toString();
-                    if (address.isEmpty())
-                        address = metadata.value(QStringLiteral("kde:mediaSrc")).toString();
-                    auto brand = mediaBrand(address, metadata.value(QStringLiteral("xesam:title")).toString());
-                    if (brand.isEmpty() && address.isEmpty())
-                        brand = mediaBrand(art.toString(), {});
-                    batch->players.insert(service, {
-                        {QStringLiteral("available"), true},
-                        {QStringLiteral("player"), service.section(u'.', 3, 3)},
-                        {"address", address.left(300)}, {"brand", brand}, {"app", m_playerApps.value(service)},
-                        {QStringLiteral("title"), mediaLine(metadata.value(QStringLiteral("xesam:title")).toString())},
-                        {QStringLiteral("artist"), mediaLine(metadata.value(QStringLiteral("xesam:artist")).toStringList().join(QStringLiteral(", ")))},
-                        {QStringLiteral("album"), mediaLine(metadata.value(QStringLiteral("xesam:album")).toString())},
-                        {QStringLiteral("artwork"), art.isLocalFile() && QFileInfo(art.toLocalFile()).isFile() ? art : QUrl()},
-                        {"cover", (art.isLocalFile() && QFileInfo(art.toLocalFile()).isFile()) || art.scheme() == u"https" ? art : mediaPicture(address)},
-                        {QStringLiteral("duration"), metadata.value(QStringLiteral("mpris:length")).toLongLong() / 1000},
-                        {"canSeek", properties.value("CanSeek").toBool()},
-                        {"trackPath", mediaTrackPath(metadata.value("mpris:trackid"))},
-                        {QStringLiteral("position"), position.isValid() ? position.toLongLong() / 1000 : -1},
-                        {QStringLiteral("sampledAt"), position.isValid() ? QDateTime::currentMSecsSinceEpoch() : 0},
-                        {QStringLiteral("rate"), properties.value(QStringLiteral("Rate"), 1.0)},
-                        {QStringLiteral("playing"), properties.value(QStringLiteral("PlaybackStatus")).toString() == u"Playing"},
-                        {QStringLiteral("playable"), properties.value(QStringLiteral("CanPlay")).toBool()},
-                        {QStringLiteral("pausable"), properties.value(QStringLiteral("CanPause")).toBool()},
-                        {QStringLiteral("previous"), properties.value(QStringLiteral("CanGoPrevious")).toBool()},
-                        {QStringLiteral("next"), properties.value(QStringLiteral("CanGoNext")).toBool()},
-                    });
-                }
-                if (--batch->pending > 0) {
+            // Resolve first, then query metadata and route controls to that
+            // unique owner. A restart under the same service name cannot
+            // receive a delayed command meant for the previous session.
+            auto ownerMessage = QDBusMessage::createMethodCall(QStringLiteral("org.freedesktop.DBus"),
+                QStringLiteral("/org/freedesktop/DBus"), QStringLiteral("org.freedesktop.DBus"), QStringLiteral("GetNameOwner"));
+            ownerMessage << service;
+            auto *ownerCall = new QDBusPendingCallWatcher(bus.asyncCall(ownerMessage, 1200), this);
+            connect(ownerCall, &QDBusPendingCallWatcher::finished, this, [this, bus, batch, service, finish](QDBusPendingCallWatcher *call) {
+                const QDBusPendingReply<QString> ownerReply = *call;
+                call->deleteLater();
+                const auto owner = ownerReply.isError() ? QString() : ownerReply.value();
+                const auto id = mediaSessionId(service, owner);
+                if (id.isEmpty()) {
+                    finish();
                     return;
                 }
-                m_mediaRefreshing = false;
-                // Chromium answers for itself and through Plasma's extension; only the latter knows the page.
-                const auto extension = QStringLiteral("org.mpris.MediaPlayer2.plasma-browser-integration");
-                // The browser's own player has no picture. Take the extension's, if that one means the same video.
-                const auto known = batch->players.value(extension);
-                const auto knownTitle = known.value("title").toString();
-                for (auto &player : batch->players) {
-                    if (player.value("cover").toUrl().isEmpty() && !knownTitle.isEmpty() && player.value("title").toString().startsWith(knownTitle)) {
-                        for (const auto *key : {"cover", "artwork", "address", "brand"})
-                            player.insert(QLatin1String(key), known.value(QLatin1String(key)));
-                        if (player.value("artist").toString().isEmpty())
-                            player.insert("artist", known.value("artist"));
-                    }
-                }
-                if (batch->players.value(extension).value(QStringLiteral("playing")).toBool()) {
-                    batch->players.removeIf([](auto player) {
-                        return player.key().contains(u".chromium.") || player.key().contains(u".firefox.") || player.key().contains(u".chrome.");
+                if (!m_playerApps.contains(id)) {
+                    m_playerApps.insert(id, {});
+                    auto identity = QDBusMessage::createMethodCall(owner, playerPath, propertiesInterface, QStringLiteral("Get"));
+                    identity.setAutoStartService(false);
+                    identity << QStringLiteral("org.mpris.MediaPlayer2") << QStringLiteral("DesktopEntry");
+                    auto *named = new QDBusPendingCallWatcher(bus.asyncCall(identity, 1200), this);
+                    connect(named, &QDBusPendingCallWatcher::finished, this, [this, id](QDBusPendingCallWatcher *answer) {
+                        const QDBusPendingReply<QDBusVariant> entry = *answer;
+                        answer->deleteLater();
+                        if (!entry.isError() && m_playerApps.contains(id))
+                            m_playerApps.insert(id, mediaLine(entry.value().variant().toString()));
                     });
                 }
-                auto chosen = batch->players.constFind(m_player);
-                if (chosen == batch->players.cend() || !chosen.value().value(QStringLiteral("playing")).toBool()) {
-                    for (auto player = batch->players.cbegin(); player != batch->players.cend(); ++player) {
-                        if (chosen == batch->players.cend() || player.value().value(QStringLiteral("playing")).toBool()) {
-                            chosen = player;
-                        }
-                        if (chosen.value().value(QStringLiteral("playing")).toBool()) {
-                            break;
-                        }
+                auto message = QDBusMessage::createMethodCall(owner, playerPath, propertiesInterface, QStringLiteral("GetAll"));
+                message.setAutoStartService(false);
+                message << playerInterface;
+                auto *watcher = new QDBusPendingCallWatcher(bus.asyncCall(message, 1200), this);
+                connect(watcher, &QDBusPendingCallWatcher::finished, this,
+                    [this, batch, service, id, finish](QDBusPendingCallWatcher *playerCall) {
+                    const QDBusPendingReply<QVariantMap> reply = *playerCall;
+                    playerCall->deleteLater();
+                    if (!reply.isError()) {
+                        const auto properties = reply.value();
+                        const auto metadata = qdbus_cast<QVariantMap>(properties.value(QStringLiteral("Metadata")));
+                        const auto art = QUrl(metadata.value(QStringLiteral("mpris:artUrl")).toString());
+                        bool positionOk = false, durationOk = false;
+                        const auto position = properties.value(QStringLiteral("Position")).toLongLong(&positionOk);
+                        const auto duration = metadata.value(QStringLiteral("mpris:length")).toLongLong(&durationOk);
+                        const bool positionKnown = positionOk && position >= 0;
+                        const bool canControl = !properties.contains("CanControl") || properties.value("CanControl").toBool();
+                        auto address = metadata.value(QStringLiteral("xesam:url")).toString();
+                        if (address.isEmpty())
+                            address = metadata.value(QStringLiteral("kde:mediaSrc")).toString();
+                        auto brand = mediaBrand(address, metadata.value(QStringLiteral("xesam:title")).toString());
+                        if (brand.isEmpty() && address.isEmpty())
+                            brand = mediaBrand(art.toString(), {});
+                        QVariantMap state{
+                            {QStringLiteral("available"), true},
+                            {QStringLiteral("player"), service.mid(QStringLiteral("org.mpris.MediaPlayer2.").size())},
+                            {"address", address.left(300)}, {"brand", brand}, {"app", m_playerApps.value(id)},
+                            {QStringLiteral("title"), mediaLine(metadata.value(QStringLiteral("xesam:title")).toString())},
+                            {QStringLiteral("artist"), mediaLine(metadata.value(QStringLiteral("xesam:artist")).toStringList().join(QStringLiteral(", ")))},
+                            {QStringLiteral("album"), mediaLine(metadata.value(QStringLiteral("xesam:album")).toString())},
+                            {QStringLiteral("artwork"), art.isLocalFile() && QFileInfo(art.toLocalFile()).isFile() ? art : QUrl()},
+                            {"cover", (art.isLocalFile() && QFileInfo(art.toLocalFile()).isFile()) || art.scheme() == u"https" ? art : mediaPicture(address)},
+                            {QStringLiteral("duration"), durationOk && duration > 0 ? duration / 1000 : 0},
+                            {"canSeek", canControl && properties.value("CanSeek").toBool()},
+                            {"trackPath", mediaTrackPath(metadata.value("mpris:trackid"))},
+                            {QStringLiteral("position"), positionKnown ? position / 1000 : -1},
+                            {QStringLiteral("sampledAt"), positionKnown ? QDateTime::currentMSecsSinceEpoch() : 0},
+                            {QStringLiteral("rate"), properties.value(QStringLiteral("Rate"), 1.0)},
+                            {QStringLiteral("playing"), properties.value(QStringLiteral("PlaybackStatus")).toString() == u"Playing"},
+                            {QStringLiteral("playable"), canControl && properties.value(QStringLiteral("CanPlay")).toBool()},
+                            {QStringLiteral("pausable"), canControl && properties.value(QStringLiteral("CanPause")).toBool()},
+                            {QStringLiteral("previous"), canControl && properties.value(QStringLiteral("CanGoPrevious")).toBool()},
+                            {QStringLiteral("next"), canControl && properties.value(QStringLiteral("CanGoNext")).toBool()},
+                        };
+                        state.insert("sourceId", id);
+                        // Seek is only advertised when both timeline and exact track are known.
+                        state.insert("canSeek", mediaSeekTarget(state, 0).has_value());
+                        batch->players.insert(id, state);
                     }
-                }
-                m_player = chosen == batch->players.cend() ? QString() : chosen.key();
-                const auto state = chosen == batch->players.cend() ? QVariantMap() : chosen.value();
-                if (state != m_media) {
-                    m_media = state;
-                    Q_EMIT mediaChanged();
-                }
+                    finish();
+                });
             });
         }
     });
+}
+
+void PanelSession::publishMedia(bool selectionChanged)
+{
+    const auto rows = mediaSourceRows(m_mediaPlayers);
+    const bool sourcesChanged = rows != m_mediaSources;
+    m_mediaSources = rows;
+    m_player = chooseMediaSession(m_mediaPlayers, m_selectedMediaSource, m_player);
+    const auto state = m_mediaPlayers.value(m_player);
+    if (m_media != state) {
+        m_media = state;
+        Q_EMIT mediaChanged();
+    }
+    if (selectionChanged || sourcesChanged)
+        Q_EMIT mediaSourcesChanged();
+}
+
+bool PanelSession::selectMediaSource(const QString &id)
+{
+    if (!m_live || (!id.isEmpty() && !m_mediaPlayers.contains(id)))
+        return false;
+    if (m_selectedMediaSource == id)
+        return true;
+    m_selectedMediaSource = id;
+    publishMedia(true);
+    return true;
 }
 
 void PanelSession::playerChanged()
@@ -692,16 +721,21 @@ void PanelSession::playerChanged()
 
 void PanelSession::seekMedia(qint64 milliseconds)
 {
-    const QString path = m_media.value("trackPath").toString();
-    if (!m_media.value("canSeek").toBool() || path.isEmpty() || m_player.isEmpty())
+    seekMediaFor(m_player, m_media.value("trackPath").toString(), milliseconds);
+}
+
+void PanelSession::seekMediaFor(const QString &expectedId, const QString &expectedTrack, qint64 milliseconds)
+{
+    if (expectedId != m_player || expectedTrack != m_media.value("trackPath").toString())
         return;
-    auto message = QDBusMessage::createMethodCall(m_player, playerPath, playerInterface, "SetPosition");
-    const auto target = qBound<qint64>(0, milliseconds, m_media.value("duration").toLongLong());
-    message << QVariant::fromValue(QDBusObjectPath(path)) << target * 1000;
-    // Shown at once; players report the new place a moment later.
-    m_media.insert("position", target);
-    m_media.insert("sampledAt", QDateTime::currentMSecsSinceEpoch());
-    Q_EMIT mediaChanged();
+    const auto owner = mediaSessionOwner(expectedId);
+    const auto target = mediaSeekTarget(m_media, milliseconds);
+    if (owner.isEmpty() || !target)
+        return;
+    auto message = QDBusMessage::createMethodCall(owner, playerPath, playerInterface, QStringLiteral("SetPosition"));
+    message.setAutoStartService(false);
+    message << QVariant::fromValue(QDBusObjectPath(expectedTrack)) << *target * 1000;
+    // The player's next reported sample is the only source of displayed position.
     auto *watch = new QDBusPendingCallWatcher(QDBusConnection::sessionBus().asyncCall(message, 1200), this);
     connect(watch, &QDBusPendingCallWatcher::finished, this, [this, watch] {
         if (watch->isError()) Q_EMIT actionFailed(tr("Oynatma konumu değiştirilemedi."));
@@ -712,17 +746,22 @@ void PanelSession::seekMedia(qint64 milliseconds)
 
 void PanelSession::mediaCommand(const QString &command)
 {
-    if (m_player.isEmpty() || (command != u"Previous" && command != u"PlayPause" && command != u"Next")) {
+    mediaCommandFor(m_player, command);
+}
+
+void PanelSession::mediaCommandFor(const QString &expectedId, const QString &command)
+{
+    const auto owner = mediaSessionOwner(expectedId);
+    if (owner.isEmpty() || expectedId != m_player || !mediaCommandAllowed(m_media, command))
         return;
-    }
-    const auto message = QDBusMessage::createMethodCall(m_player, playerPath, playerInterface, command);
+    auto message = QDBusMessage::createMethodCall(owner, playerPath, playerInterface, command);
+    message.setAutoStartService(false);
     auto *watcher = new QDBusPendingCallWatcher(QDBusConnection::sessionBus().asyncCall(message, 1200), this);
     connect(watcher, &QDBusPendingCallWatcher::finished, this, [this](QDBusPendingCallWatcher *call) {
         const QDBusPendingReply<> reply = *call;
         call->deleteLater();
-        if (reply.isError()) {
+        if (reply.isError())
             Q_EMIT actionFailed(tr("Medya oynatıcısı yanıt vermedi."));
-        }
         refreshMedia();
     });
 }

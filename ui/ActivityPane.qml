@@ -13,12 +13,17 @@ Item {
     required property var panel
     readonly property var media: panel.session.media ?? ({})
     readonly property bool present: media.available === true
+    readonly property var sources: !panel.presentationMode ? Array.from(panel.session.mediaSources ?? []) : []
+    readonly property string selectedSource: String(panel.session.selectedMediaSource ?? "")
+    readonly property bool sourceChoice: panel.mediaSourceChoice
+    readonly property bool missingSource: sourceChoice && !!selectedSource && !sources.some(row => row.id === selectedSource)
+    readonly property real playerRoom: height - (sourceChoice ? 34 : 0)
     readonly property bool coverLit: panel.coverBackdrop && present
     readonly property color primaryInk: coverLit ? "#f5f5f7" : Look.ink
     readonly property color secondaryInk: coverLit ? "#d7dae3" : Look.soft
     readonly property color progressInk: coverLit ? "#f0efea" : panel.accent
     readonly property bool showLyrics: panel.lyricsShown && panel.song && !!panel.lyrics
-    readonly property bool compact: width < 296 || (!showLyrics && height < 156)
+    readonly property bool compact: width < 296 || (!showLyrics && playerRoom < 156)
     readonly property int coverSize: Math.min(compact ? 72 : 88, Math.max(56, Math.floor(width * 0.24 / Look.unit) * Look.unit))
     readonly property real duration: Number.isFinite(media.duration) ? Math.max(0, media.duration) : 0
     readonly property real position: {
@@ -32,6 +37,12 @@ Item {
     readonly property bool positionKnown: position >= 0
     readonly property bool hasTimeline: positionKnown && duration > 0
 
+    function command(action) {
+        if (panel.presentationMode || !present) return
+        if (typeof panel.session.mediaCommandFor === "function")
+            panel.session.mediaCommandFor(String(media.sourceId ?? ""), action)
+        else panel.session.mediaCommand(action)
+    }
     function oneLine(text) {
         return String(text ?? "").replace(/\s+/g, " ").trim()
     }
@@ -80,13 +91,41 @@ Item {
         anchors.centerIn: parent
         visible: !activity.present
         symbol: "music"
-        title: Language.text("Şu an bir şey çalmıyor")
-        hint: Language.text("Bir uygulamada oynatmayı başlat")
+        title: Language.text(activity.missingSource ? "Seçili oynatıcı ayrıldı" : "Şu an bir şey çalmıyor")
+        hint: Language.text(activity.missingSource ? "Otomatik veya başka bir kaynak seç" : "Bir uygulamada oynatmayı başlat")
     }
 
+    RowLayout {
+        id: sourceLine
+        objectName: "mediaSourceLine"
+        anchors { left: parent.left; right: parent.right; top: parent.top }
+        height: 28
+        visible: activity.sourceChoice
+        spacing: Look.unit
+        SymbolIcon { name: "music"; ink: activity.secondaryInk; Layout.preferredWidth: 15; Layout.preferredHeight: 15 }
+        PanelComboBox {
+            id: sourcePicker
+            objectName: "mediaSourcePicker"
+            Layout.fillWidth: true
+            Layout.preferredHeight: 28
+            ink: activity.primaryInk
+            accent: activity.progressInk
+            model: [{id: "", label: Language.text("Otomatik kaynak")}].concat(activity.sources)
+            textRole: "label"; valueRole: "id"
+            currentIndex: activity.missingSource ? -1 : activity.selectedSource ? activity.sources.findIndex(row => row.id === activity.selectedSource) + 1 : 0
+            displayText: activity.missingSource ? Language.text("Seçili oynatıcı ayrıldı") : currentText
+            Accessible.name: Language.text("Medya kaynağı")
+            onActivated: index => {
+                const chosen = sourcePicker.model[index]
+                if (chosen && !activity.panel.presentationMode)
+                    activity.panel.session.selectMediaSource(chosen.id)
+            }
+        }
+    }
     ColumnLayout {
         anchors { left: parent.left; right: parent.right; top: parent.top }
-        height: activity.showLyrics ? parent.height : implicitHeight
+        anchors.topMargin: activity.sourceChoice ? 34 : 0
+        height: activity.showLyrics ? activity.playerRoom : implicitHeight
         visible: activity.present
         spacing: activity.compact ? Look.unit : Look.gap
 
@@ -163,7 +202,7 @@ Item {
                         enabled: activity.media.previous === true
                         text: Language.text("Önceki parça")
                         symbol: "rewind"
-                        onClicked: activity.panel.session.mediaCommand("Previous")
+                        onClicked: activity.command("Previous")
                     }
                     Transport {
                         objectName: "mediaToggle"
@@ -173,14 +212,14 @@ Item {
                         enabled: activity.media.playing ? activity.media.pausable === true : activity.media.playable === true
                         text: activity.media.playing ? Language.text("Duraklat") : Language.text("Oynat")
                         symbol: activity.media.playing ? "pause-filled" : "play-filled"
-                        onClicked: activity.panel.session.mediaCommand("PlayPause")
+                        onClicked: activity.command("PlayPause")
                     }
                     Transport {
                         objectName: "mediaNext"
                         enabled: activity.media.next === true
                         text: Language.text("Sonraki parça")
                         symbol: "fast-forward"
-                        onClicked: activity.panel.session.mediaCommand("Next")
+                        onClicked: activity.command("Next")
                     }
                     Item { Layout.fillWidth: true; Layout.minimumWidth: 0 }
                     Transport {
@@ -219,22 +258,22 @@ Item {
                 visible: activity.positionKnown
                 text: activity.formatPosition(activity.position)
             }
-            PanelSlider {
+            MediaSeekSlider {
                 objectName: "mediaSeek"
+                session: activity.panel.session
                 Layout.fillWidth: true
                 Layout.minimumWidth: 0
                 Layout.preferredHeight: 20
                 waveform: true
                 playing: activity.media.playing === true
                 visible: activity.hasTimeline
-                enabled: activity.media.canSeek === true
+                enabled: seekReady
                 showsWhenDisabled: true
                 ink: activity.primaryInk
                 accent: activity.progressInk
                 from: 0; to: Math.max(1, activity.duration); follows: Math.max(0, activity.position)
                 live: false
                 Accessible.name: Language.text("Oynatma konumu")
-                onChosen: target => activity.panel.session.seekMedia(target)
             }
             Clock {
                 Layout.fillWidth: true

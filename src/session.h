@@ -9,6 +9,7 @@
 #include <QSet>
 #include <QStringList>
 #include <QVariantMap>
+#include <QMap>
 
 #include <functional>
 
@@ -21,6 +22,8 @@ class PanelSession final : public QObject
     Q_PROPERTY(bool headsetMuted READ headsetMuted NOTIFY headsetMutedChanged)
     Q_PROPERTY(bool audioReady READ audioReady NOTIFY audioChanged)
     Q_PROPERTY(QVariantMap media READ media NOTIFY mediaChanged)
+    Q_PROPERTY(QVariantList mediaSources READ mediaSources NOTIFY mediaSourcesChanged)
+    Q_PROPERTY(QString selectedMediaSource READ selectedMediaSource NOTIFY mediaSourcesChanged)
     Q_PROPERTY(QVariantMap metrics READ metrics NOTIFY metricsChanged)
     Q_PROPERTY(QVariantMap devices READ devices NOTIFY devicesChanged)
 
@@ -36,6 +39,8 @@ public:
     bool muted() const { return m_muted; }
     bool audioReady() const { return m_audioReady; }
     QVariantMap media() const { return m_media; }
+    QVariantList mediaSources() const { return m_mediaSources; }
+    QString selectedMediaSource() const { return m_selectedMediaSource; }
     QVariantMap metrics() const { return m_metrics; }
     QVariantMap devices() const { return m_devices; }
 
@@ -43,6 +48,9 @@ public:
     Q_INVOKABLE void toggleMute();
     Q_INVOKABLE void seekMedia(qint64 milliseconds);
     Q_INVOKABLE void mediaCommand(const QString &command);
+    Q_INVOKABLE bool selectMediaSource(const QString &id);
+    Q_INVOKABLE void mediaCommandFor(const QString &expectedId, const QString &command);
+    Q_INVOKABLE void seekMediaFor(const QString &expectedId, const QString &expectedTrack, qint64 milliseconds);
     Q_INVOKABLE void notifyTimer();
     Q_INVOKABLE void notifyReminder(const QString &text);
     Q_INVOKABLE void refreshDevices();
@@ -58,6 +66,7 @@ Q_SIGNALS:
     void volumeFeedback(int level, bool muted);
     void audioChanged();
     void mediaChanged();
+    void mediaSourcesChanged();
     void metricsChanged();
     void devicesChanged();
     void actionFailed(const QString &message);
@@ -69,6 +78,7 @@ private:
     using ProcessResult = std::function<void(bool, const QString &)>;
     void startAudio(const QStringList &arguments, bool updating = false);
     void refreshMedia();
+    void publishMedia(bool selectionChanged = false);
     void refreshMetrics();
     void updateDevices(const QVariantMap &changes);
     void runDeviceCommand(const QString &executable, const QStringList &arguments, ProcessResult finished);
@@ -102,7 +112,9 @@ private:
     QHash<QString, int> m_pendingBrightness;
     QSet<QString> m_writingBrightness;
     quint64 m_brightnessRevision = 0;
-    QString m_player;
+    QString m_player, m_selectedMediaSource;
+    QMap<QString, QVariantMap> m_mediaPlayers;
+    QVariantList m_mediaSources;
     QHash<QString, QString> m_playerApps;
     QVariantMap m_media;
     QVariantMap m_metrics;

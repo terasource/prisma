@@ -910,20 +910,20 @@ PanelWidgetSurface {
                 font { family: island.panel.typeface; pixelSize: Look.type(10); features: ({ "tnum": 1 }) }
             }
             TimeText { objectName: "islandElapsed"; at: Math.max(0, island.panel.mediaProgress) * trackTime.duration }
-            PanelSlider {
+            MediaSeekSlider {
                 objectName: "islandSeek"
+                session: island.panel.session
                 waveform: true
                 playing: island.panel.session.media?.playing === true
                 showsWhenDisabled: true
                 Layout.fillWidth: true
                 Layout.preferredHeight: 16
                 accent: island.panel.glowTone
-                enabled: island.panel.session.media?.canSeek === true
+                enabled: seekReady
                 from: 0; to: Math.max(1, trackTime.duration)
                 follows: Math.max(0, island.panel.mediaProgress) * trackTime.duration
                 live: false
                 Accessible.name: Language.text("Oynatma konumu")
-                onChosen: target => island.panel.session.seekMedia(target)
             }
             TimeText { at: trackTime.duration }
         }
@@ -939,8 +939,9 @@ PanelWidgetSurface {
             progress: Math.max(0, island.job?.progress ?? 0) / 100
         }
 
-        PanelSlider {
+        MediaSeekSlider {
             objectName: "islandCompactSeek"
+            session: island.panel.session
             waveform: true
             playing: island.panel.session.media?.playing === true
             anchors { left: parent.left; right: parent.right; bottom: parent.bottom; leftMargin: 10; rightMargin: 10; bottomMargin: 2 }
@@ -949,14 +950,13 @@ PanelWidgetSurface {
             slim: true
             focusPolicy: Qt.NoFocus
             showsWhenDisabled: true
-            enabled: visible && island.panel.session.media?.canSeek === true
+            enabled: visible && seekReady
             accent: island.panel.glowTone
             readonly property real duration: Math.max(1, island.panel.session.media?.duration ?? 0)
             from: 0; to: duration
             follows: Math.max(0, island.panel.mediaProgress) * duration
             live: false
             Accessible.name: Language.text("Oynatma konumu")
-            onChosen: target => island.panel.session.seekMedia(target)
         }
 
         WheelHandler {

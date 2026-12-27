@@ -70,8 +70,10 @@ ColumnLayout {
         elide: Text.ElideRight
         maximumLineCount: 1
     }
-    component Seek: PanelSlider {
+    component Seek: MediaSeekSlider {
         objectName: "dashboardSeek"
+        session: home.panel.session
+        millisecondsPerUnit: home.media.duration ?? 0
         waveform: home.media.available === true && home.panel.mediaProgress >= 0
         playing: home.media.playing === true
         Layout.fillWidth: true
@@ -79,11 +81,10 @@ ColumnLayout {
         slim: Look.smoothPanels
         accent: Look.smoothPanels ? (Look.light ? "#985429" : "#e5b78b") : home.panel.accent
         showsWhenDisabled: Look.smoothPanels && home.panel.mediaProgress >= 0
-        enabled: home.media.canSeek === true && home.panel.mediaProgress >= 0
+        enabled: seekReady && home.panel.mediaProgress >= 0
         from: 0; to: 1; follows: Math.max(0, home.panel.mediaProgress)
         live: false
         Accessible.name: Language.text("Oynatma konumu")
-        onChosen: target => home.panel.session.seekMedia(target * home.media.duration)
     }
     component Key: PanelButton {
         Layout.preferredHeight: 28

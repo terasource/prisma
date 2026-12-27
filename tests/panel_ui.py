@@ -7295,6 +7295,84 @@ class PanelTest(unittest.TestCase):
         QTest.qWait(300)
         self.assertEqual(self.find_item("batteryDetail").property("value"), 76)
 
+    def test_media_picker_explicit_source_lock_does_not_fall_back(self):
+        class Sources(SessionBoundary):
+            sourcesChanged = Signal()
+            sources = [{"id": "a", "label": "Alpha", "playing": True}, {"id": "b", "label": "Beta", "playing": False}]
+            selected = ""
+            picks = []
+            routed = []
+            mediaSources = Property("QVariantList", lambda self: self.sources, notify=sourcesChanged)
+            selectedMediaSource = Property(str, lambda self: self.selected, notify=sourcesChanged)
+
+            def __init__(self):
+                super().__init__()
+                self.play(sourceId="a", trackPath="/a", duration=180000, position=10000, canSeek=True, title="Alpha track")
+
+            @Slot(str, result=bool)
+            def selectMediaSource(self, identifier):
+                if identifier and identifier not in [row["id"] for row in self.sources]:
+                    return False
+                self.selected = identifier
+                self.picks.append(identifier)
+                if identifier == "b":
+                    self.playing = {"available": True, "sourceId": "b", "trackPath": "/b", "duration": 0, "position": -1,
+                                    "canSeek": False, "playing": False, "playable": True, "title": "Beta track"}
+                else:
+                    self.playing = {"available": True, "sourceId": "a", "trackPath": "/a", "playing": True,
+                                    "pausable": True, "title": "Alpha track", "duration": 180000, "position": 10000, "canSeek": True}
+                self.metricsChanged.emit()
+                self.sourcesChanged.emit()
+                return True
+
+            @Slot(str, str)
+            def mediaCommandFor(self, identifier, command):
+                self.routed.append((identifier, command))
+
+            @Slot(str, str, "qlonglong")
+            def seekMediaFor(self, identifier, track, position):
+                self.routed.append((identifier, track, position))
+        session = Sources()
+        self.engine.rootContext().setContextProperty("prizmaSession", session)
+        self.window.setProperty("mode", "activity")
+        QTest.qWait(450)
+        picker = self.find_item("mediaSourcePicker")
+        self.assertTrue(picker.isVisible())
+        self.assertEqual(picker.property("count"), 3)
+        QMetaObject.invokeMethod(picker, "activated", Q_ARG(int, 2))
+        QTest.qWait(150)
+        self.assertEqual(session.picks, ["b"])
+        self.assertEqual(self.find_item("mediaTitle").property("text"), "Beta track")
+        self.assertFalse(self.find_item("mediaSeek").isVisible(), "unknown timeline stays unavailable")
+        self.click("mediaToggle")
+        self.assertEqual(session.routed, [("b", "PlayPause")])
+        self.assertEqual(session.media_requests, [], "no legacy route for a selected exact source")
+        session.sources = [session.sources[0]]
+        session.playing = {}
+        session.metricsChanged.emit()
+        session.sourcesChanged.emit()
+        QTest.qWait(120)
+        self.assertTrue(picker.isVisible(), "disconnected lock retains source picker")
+        self.assertFalse(self.find_item("mediaToggle").isVisible(), "no other player silently becomes actionable")
+        QMetaObject.invokeMethod(picker, "activated", Q_ARG(int, 0))
+        QTest.qWait(150)
+        self.assertEqual(session.picks, ["b", ""])
+        self.assertEqual(self.find_item("mediaTitle").property("text"), "Alpha track")
+        self.click("mediaToggle")
+        self.assertEqual(session.routed[-1], ("a", "PlayPause"))
+        # A source/track change during a drag must not seek the new source.
+        seek = self.find_item("mediaSeek")
+        point = seek.mapToScene(QPointF(seek.width() * .6, seek.height() / 2)).toPoint()
+        QTest.mousePress(self.window, Qt.LeftButton, Qt.NoModifier, point)
+        self.assertTrue(seek.property("pressed"))
+        session.play(sourceId="b", trackPath="/b", title="New source", duration=180000, position=15000, canSeek=True)
+        QTest.qWait(70)
+        QTest.mouseRelease(self.window, Qt.LeftButton, Qt.NoModifier, point)
+        QTest.qWait(80)
+        self.assertEqual(session.routed[-1], ("a", "PlayPause"))
+        self.click("mediaSeek")
+        self.assertEqual(session.routed[-1][:2], ("b", "/b"))
+
     def test_media_cover_player_has_readable_light_and_cover_modes(self):
         self.wear_design("inci")
         self.session.play(duration=245000, position=97000, canSeek=True, previous=True, next=True,

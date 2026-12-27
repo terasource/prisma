@@ -50,6 +50,10 @@ const english = {
     "Hız": "Speed",
     "Veri boyutu": "Data size",
     "Zaman": "Time",
+    "Medya kaynağı": "Media source",
+    "Otomatik kaynak": "Automatic source",
+    "Seçili oynatıcı ayrıldı": "Selected player disconnected",
+    "Otomatik veya başka bir kaynak seç": "Choose Automatic or another source",
 
     "İlk sayfayı önizle": "Preview first page",
     "İlk sayfa / %1": "First page / %1",
