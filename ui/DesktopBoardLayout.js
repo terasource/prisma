@@ -10,6 +10,7 @@ const gap = 12
 const sizes = ({ compact: [200, 124], regular: [240, 176], large: [320, 236] })
 const sizeNames = ["compact", "regular", "large"]
 const collapsedHeight = 42
+const viewNames = ["list", "grid"]
 
 function empty() { return { version, entries: [] } }
 function exact(obj, keys) {
@@ -24,7 +25,10 @@ function validIds(ids) {
 }
 function fraction(value) { return Number.isFinite(value) && value >= 0 && value <= 1 }
 function validEntry(entry) {
-    return exact(entry, ["id", "x", "y", "size", "collapsed"]) && validId(entry.id)
+    // Legacy v1 entries omit view (list). New entries may add exactly one
+    // declarative mode, never references or arbitrary extra properties.
+    const keys = ["id", "x", "y", "size", "collapsed"]
+    return (exact(entry, keys) || (exact(entry, keys.concat(["view"])) && viewNames.includes(entry.view))) && validId(entry.id)
         && ((entry.x === null && entry.y === null) || (fraction(entry.x) && fraction(entry.y)))
         && sizeNames.includes(entry.size) && typeof entry.collapsed === "boolean"
 }
@@ -83,7 +87,7 @@ function cardGeometry(state, ids, id, metrics) {
     const defaultY = Math.floor(index / metrics.columns) * (sizes.regular[1] + gap)
     return { x: margin + (entry.x === null ? clamp(defaultX, 0, roomX) : entry.x * roomX),
         y: margin + (entry.y === null ? clamp(defaultY, 0, roomY) : entry.y * roomY),
-        width: w, height: h, size: entry.size, collapsed: entry.collapsed }
+        width: w, height: h, size: entry.size, collapsed: entry.collapsed, view: entry.view ?? "list" }
 }
 function changed(state, ids, id, update) {
     if (!valid(state) || !validIds(ids) || !ids.includes(id)) return null
@@ -105,5 +109,8 @@ function setSize(state, ids, id, size) {
 }
 function setCollapsed(state, ids, id, collapsed) {
     return typeof collapsed === "boolean" ? changed(state, ids, id, entry => Object.assign({}, entry, { collapsed })) : null
+}
+function setView(state, ids, id, view) {
+    return viewNames.includes(view) ? changed(state, ids, id, entry => Object.assign({}, entry, { view })) : null
 }
 function resetGroup(state, ids, id) { return changed(state, ids, id, () => null) }

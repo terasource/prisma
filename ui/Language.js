@@ -1041,6 +1041,8 @@ const english = {
     "Düzeni sıfırla": "Reset layout",
     "Grubu taşı": "Move group",
     "Ok tuşlarıyla taşı": "Move with arrow keys",
+    "Liste görünümüne geç": "Switch to list view",
+    "Simge görünümüne geç": "Switch to icon view",
     "Grubu genişlet": "Expand group",
     "Grubu daralt": "Collapse group",
     "Grup düzenini sıfırla": "Reset group layout",

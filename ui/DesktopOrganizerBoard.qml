@@ -114,6 +114,10 @@ Window {
         frontId = id
         return store(Board.setCollapsed(layoutState, groupIds, id, collapsed))
     }
+    function toggleGroupView(id, current) {
+        frontId = id
+        return store(Board.setView(layoutState, groupIds, id, current === "grid" ? "list" : "grid"))
+    }
     function resetGroup(id) { return store(Board.resetGroup(layoutState, groupIds, id)) }
     function resetAll() {
         // Explicit reset is the only way to replace unreadable geometry. Group
@@ -337,6 +341,16 @@ Window {
                                         }
                                     }
                                     HeaderButton {
+                                        objectName: "boardView-" + card.groupId
+                                        visible: !(card.geometry?.collapsed ?? false)
+                                        symbol: card.geometry?.view === "grid" ? "list" : "grid"
+                                        text: Language.text(card.geometry?.view === "grid" ? "Liste görünümüne geç" : "Simge görünümüne geç")
+                                        Accessible.checkable: true
+                                        Accessible.checked: card.geometry?.view === "grid"
+                                        enabled: !!board.layoutState
+                                        onClicked: board.toggleGroupView(card.groupId, card.geometry.view)
+                                    }
+                                    HeaderButton {
                                         objectName: "boardSize-" + card.groupId
                                         symbol: "sliders"
                                         text: Language.text("Boyut") + ": " + board.sizeLabel(card.geometry?.size ?? "regular")
@@ -359,15 +373,19 @@ Window {
                                         onClicked: board.resetGroup(card.groupId)
                                     }
                                 }
-                                ListView {
+                                GridView {
                                     id: contents
+                                    objectName: "boardContents-" + card.groupId
+                                    readonly property bool gridMode: card.geometry?.view === "grid"
+                                    readonly property int columnCount: gridMode ? Math.max(2, Math.floor(width / 84)) : 1
                                     visible: !(card.geometry?.collapsed ?? false)
                                     Layout.fillWidth: true
                                     Layout.fillHeight: true
                                     Layout.minimumHeight: 0
                                     model: visible ? card.modelData.items : []
                                     clip: true
-                                    spacing: 2
+                                    cellWidth: Math.max(1, Math.floor(width / columnCount))
+                                    cellHeight: gridMode ? Math.max(66, Look.type(56)) : 36
                                     boundsBehavior: Flickable.StopAtBounds
                                     ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
                                     delegate: Button {
@@ -375,13 +393,19 @@ Window {
                                         required property var modelData
                                         required property int index
                                         objectName: "boardOpen-" + card.groupId + "-" + index
-                                        width: contents.width
-                                        height: 34
+                                        width: Math.max(1, contents.cellWidth - 4)
+                                        height: contents.cellHeight - 2
                                         padding: Look.unit
                                         text: modelData.label
                                         hoverEnabled: true
+                                        focusPolicy: Qt.StrongFocus
                                         Accessible.name: Language.text("Aç") + ": " + text
+                                        Accessible.description: Language.text(modelData.kind === "app" ? "Uygulama" : modelData.kind === "folder" ? "Klasör" : "Dosya")
                                         HoverHandler { cursorShape: Qt.PointingHandCursor }
+                                        onActiveFocusChanged: if (activeFocus) {
+                                            board.frontId = card.groupId
+                                            contents.positionViewAtIndex(index, GridView.Contain)
+                                        }
                                         onClicked: board.openItem(card.groupId, modelData.kind, modelData.ref)
                                         background: Rectangle {
                                             radius: Look.smallRadius
@@ -389,10 +413,16 @@ Window {
                                             border.width: reference.visualFocus ? 1 : 0
                                             border.color: board.accent
                                         }
-                                        contentItem: RowLayout {
-                                            spacing: Look.gap
+                                        contentItem: GridLayout {
+                                            columns: contents.gridMode ? 1 : 3
+                                            rows: contents.gridMode ? 2 : 1
+                                            columnSpacing: Look.gap
+                                            rowSpacing: 2
                                             Item {
-                                                Layout.preferredWidth: 23; Layout.preferredHeight: 23
+                                                Layout.row: 0; Layout.column: 0
+                                                Layout.alignment: contents.gridMode ? Qt.AlignHCenter : Qt.AlignVCenter
+                                                Layout.preferredWidth: contents.gridMode ? 30 : 23
+                                                Layout.preferredHeight: contents.gridMode ? 30 : 23
                                                 AppIcon {
                                                     visible: reference.modelData.kind === "app"
                                                     anchors.fill: parent
@@ -401,25 +431,31 @@ Window {
                                                 SymbolIcon {
                                                     visible: reference.modelData.kind !== "app"
                                                     anchors.centerIn: parent
-                                                    width: 17; height: 17
+                                                    width: contents.gridMode ? 24 : 17; height: width
                                                     name: reference.modelData.kind === "folder" ? "folder" : "note"
                                                     ink: board.accent
                                                 }
                                             }
                                             Text {
+                                                Layout.row: contents.gridMode ? 1 : 0
+                                                Layout.column: contents.gridMode ? 0 : 1
                                                 Layout.fillWidth: true
                                                 Layout.minimumWidth: 0
                                                 text: reference.text
                                                 textFormat: Text.PlainText
-                                                elide: Text.ElideRight
+                                                elide: contents.gridMode ? Text.ElideMiddle : Text.ElideRight
+                                                horizontalAlignment: contents.gridMode ? Text.AlignHCenter : Text.AlignLeft
                                                 color: Look.ink
-                                                font { family: Look.family; pixelSize: Look.bodySize }
+                                                font { family: Look.family; pixelSize: contents.gridMode ? Look.captionSize : Look.bodySize }
                                             }
                                             SymbolIcon {
+                                                visible: !contents.gridMode
+                                                Layout.row: 0; Layout.column: 2
                                                 name: "forward"; ink: Look.quiet
                                                 Layout.preferredWidth: 12; Layout.preferredHeight: 12
                                             }
                                         }
+                                        PanelToolTip { parent: reference; text: reference.text; visible: reference.hovered && !reference.down }
                                     }
                                     Text {
                                         anchors.centerIn: parent

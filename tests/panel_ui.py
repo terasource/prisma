@@ -8376,6 +8376,121 @@ class PanelTest(unittest.TestCase):
             for k, value in previous.items():
                 self.window.setProperty(k, value)
 
+    def test_desktop_board_icon_grid_is_per_group_and_routes_exact_references(self):
+        class BoardTools(QObject):
+            privacyChanged = Signal()
+            private = False
+            opened = []
+            clipboardPrivate = Property(bool, lambda self: self.private, notify=privacyChanged)
+            presentationMode = Property(bool, lambda self: False, constant=True)
+            @Slot(QUrl, result=bool)
+            def openLocalFile(self, url):
+                self.opened.append(url.toString())
+                return True
+        tools = BoardTools()
+        self.engine.rootContext().setContextProperty("notchTools", tools)
+        keys = ("organizerStore", "organizerLayout", "organizerTodaySide")
+        previous = {k:self.window.property(k) for k in keys}
+        fixture = {"version":1,"nextId":3,"groups":[
+            {"id":"g1","name":"Work","items":[{"kind":"file","ref":"file:///fixture/Report.txt","label":"Report.txt"},
+                {"kind":"app","ref":"browser.desktop","label":"Firefox"},{"kind":"folder","ref":"file:///fixture/Code","label":"Code"}]},
+            {"id":"g2","name":"Other","items":[{"kind":"file","ref":"file:///fixture/Notes.txt","label":"Notes.txt"}]}]}
+        board = None
+        try:
+            self.window.setProperty("organizerStore", json.dumps(fixture))
+            legacy = '{"version":1,"entries":[{"id":"g1","x":null,"y":null,"size":"regular","collapsed":false}]}'
+            self.window.setProperty("organizerLayout", legacy)
+            self.window.setProperty("organizerTodaySide", "off")
+            self.assertTrue(self.window.openOrganizerBoard())
+            QTest.qWait(180)
+            board = self.window.findChild(QObject,"desktopOrganizerBoard")
+            board.setWidth(800)
+            QTest.qWait(80)
+            def item(name):
+                def walk(parent):
+                    for child in parent.childItems():
+                        yield child
+                        yield from walk(child)
+                return next(obj for obj in walk(board.contentItem()) if obj.objectName() == name)
+            def click(name):
+                target = item(name)
+                self.assertTrue(target.isVisible() and target.isEnabled(), name)
+                QTest.mouseClick(board, Qt.LeftButton, Qt.NoModifier, target.mapToScene(QPointF(target.width()/2,target.height()/2)).toPoint())
+                QTest.qWait(80)
+            self.assertEqual(self.window.property("organizerLayout"), legacy, "legacy view must not be silently rewritten")
+            self.assertEqual(item("boardOpen-g1-0").x(), item("boardOpen-g1-1").x())
+            click("boardView-g1")
+            view = item("boardContents-g1")
+            self.assertTrue(view.property("gridMode"))
+            self.assertFalse(item("boardContents-g2").property("gridMode"))
+            self.assertEqual(item("boardOpen-g1-0").property("text"), "Report.txt")
+            self.assertEqual(item("boardOpen-g1-1").property("text"), "Firefox")
+            self.assertEqual(item("boardOpen-g1-2").property("text"), "Code")
+            self.assertNotEqual(item("boardOpen-g1-0").x(), item("boardOpen-g1-1").x())
+            self.assertEqual(item("boardOpen-g1-0").y(), item("boardOpen-g1-1").y())
+            stored = json.loads(self.window.property("organizerLayout"))
+            self.assertEqual(stored["entries"][0]["view"], "grid")
+            self.assertEqual(stored["entries"][0]["size"], "regular")
+            self.assertNotIn("file:", self.window.property("organizerLayout"))
+            self.grab(board, "desktop-board-icon-grid")
+            click("boardOpen-g1-0")
+            self.assertEqual(tools.opened, ["file:///fixture/Report.txt"])
+            item("boardOpen-g1-1").forceActiveFocus(Qt.TabFocusReason)
+            QTest.keyClick(board, Qt.Key_Space)
+            QTest.qWait(50)
+            self.assertEqual(self.desktop.launched, ["browser.desktop"])
+            click("boardSize-g1")
+            self.assertTrue(item("boardContents-g1").property("gridMode"))
+            self.assertGreaterEqual(item("boardContents-g1").property("columnCount"), 2)
+            click("boardSize-g1")  # large -> compact
+            self.assertTrue(item("boardContents-g1").property("gridMode"))
+            self.assertEqual(item("boardContents-g1").property("columnCount"), 2)
+            self.grab(board, "desktop-board-icon-grid-compact")
+            view = item("boardContents-g1")
+            self.assertGreater(view.property("contentHeight"), view.height())
+            item("boardOpen-g1-2").forceActiveFocus(Qt.TabFocusReason)
+            QTest.qWait(60)
+            self.assertGreater(view.property("contentY"), 0, "keyboard focus must scroll clipped grid references into view")
+            QTest.keyClick(board, Qt.Key_Space)
+            QTest.qWait(60)
+            self.assertEqual(tools.opened, ["file:///fixture/Report.txt", "file:///fixture/Code"])
+            click("boardCollapse-g1")
+            self.assertFalse(item("boardContents-g1").isVisible())
+            self.assertFalse(item("boardView-g1").isVisible())
+            click("boardCollapse-g1")
+            self.assertTrue(item("boardContents-g1").property("gridMode"))
+            board.setWidth(450)
+            QTest.qWait(80)
+            card = item("boardGroup-g1")
+            self.assertLessEqual(card.x() + card.width(), item("boardViewport").property("contentWidth"))
+            self.assertTrue(item("boardContents-g1").property("gridMode"))
+            board.setWidth(800)
+            QTest.qWait(80)
+            board.close()
+            QTest.qWait(80)
+            self.assertTrue(self.window.openOrganizerBoard())
+            QTest.qWait(100)
+            self.assertTrue(item("boardContents-g1").property("gridMode"))
+            # Enlarged cards may overlap by design; raise the chosen group's
+            # own header first just as keyboard users can do.
+            item("boardMove-g1").forceActiveFocus(Qt.TabFocusReason)
+            QTest.qWait(40)
+            click("boardView-g1")
+            self.assertFalse(item("boardContents-g1").property("gridMode"))
+            click("boardView-g1")
+            self.assertTrue(item("boardContents-g1").property("gridMode"))
+            click("boardReset-g1")
+            self.assertFalse(item("boardContents-g1").property("gridMode"))
+            self.assertEqual(json.loads(self.window.property("organizerStore")), fixture)
+            tools.private = True
+            tools.privacyChanged.emit()
+            QTest.qWait(80)
+            self.assertFalse(board.isVisible())
+        finally:
+            if board is not None:
+                board.close()
+            for k,v in previous.items(): self.window.setProperty(k,v)
+
     def test_desktop_board_is_explicit_bounded_and_private(self):
         class BoardTools(QObject):
             privacyChanged = Signal()

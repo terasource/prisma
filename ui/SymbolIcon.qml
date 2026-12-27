@@ -251,6 +251,12 @@ Canvas {
                 ctx.fill()
             }
             break
+        case "list":
+            for (const y of [6, 12, 18]) {
+                circle(5, y, 0.8)
+                line(9, y, 19, y)
+            }
+            break
         case "grid":
             for (const x of [4, 13]) for (const y of [4, 13]) box(x, y, 6, 6, 1.5)
             break

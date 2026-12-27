@@ -28,6 +28,10 @@ window.openSampleBoard()
 QTest.qWait(150)
 board = window.findChild(QObject, "desktopOrganizerBoard")
 assert board is not None and board.property("visible")
+assert board.toggleGroupView("g1", "list")
+assert '"view":"grid"' in window.property("organizerLayout")
+board.openItem("g1", "file", "file:///prizma-demo/Report.pdf")
+assert board.property("feedback"), "sample reference is illustrative only"
 assert not board.property("todayFocusControlAvailable")
 assert not board.applyFocusAction("start"), "sample board must not invoke a host timer"
 assert window.property("organizerTodayOrder") == ""
@@ -35,6 +39,7 @@ window.setProperty("organizerTodayOrder", '["system","weather","agenda","tasks",
 QTest.qWait(80)
 assert board.findChild(QObject, "desktopTodayPane").property("orderSettings") == window.property("organizerTodayOrder")
 window.resetDemo()
+assert window.property("organizerLayout") == ""
 assert window.property("organizerTodayOrder") == ""
 window.closeSampleBoard()
 window.close()
