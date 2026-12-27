@@ -720,11 +720,12 @@ ColumnLayout {
                             PanelButton { objectName: "tabRight"; Layout.preferredWidth: 30; Layout.preferredHeight: 28; iconOnly: true; symbol: "forward"; iconSize: 12; text: Language.text("Sağa al"); onClicked: appearance.panel.moveTab(tabLine.chosen, 1) }
                             PanelButton { objectName: "tabHide"; Layout.preferredHeight: 28; fontSize: 11; ground: Look.raised; text: tabLine.away ? Language.text("Göster") : Language.text("Gizle"); onClicked: appearance.panel.customizeEntry("tabsHidden", tabLine.chosen, !tabLine.away) }
                         }
-                        Row {
+                        Flow {
                             readonly property bool wanted: tabLine.wanted
                             visible: wanted
-                            Layout.bottomMargin: 6
-                            spacing: 3
+                            Layout.fillWidth: true
+                            Layout.bottomMargin: Look.gap
+                            spacing: Look.unit
                             Repeater {
                                 model: appearance.panel.orderedTabs
                                 PanelButton {
