@@ -200,7 +200,7 @@ ColumnLayout {
                                 onClicked: if (!appearance.panel.wearsTheme(modelData)) appearance.panel.applyTheme(modelData)
                                 PanelToolTip { parent: themeTile; visible: themeTile.hovered; text: Language.text(themeTile.modelData.about) }
                                 background: Rectangle {
-                                    radius: 9
+                                    radius: Look.corner(9)
                                     color: themeTile.modelData.ground
                                     readonly property color tileInk: Look.foregroundFor(color)
                                     border {
