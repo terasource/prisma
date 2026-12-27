@@ -13,6 +13,7 @@ ColumnLayout {
     readonly property var tasks: (planner?.tasks ?? []).filter(task => !task.completed)
     readonly property var notices: panel.visibleDesktopNotices ?? []
     readonly property var weather: panel.overview?.weather ?? ({})
+    readonly property int builtinCount: panel.overviewShownCards?.length ?? 4
     readonly property var cities: panel.overview?.cities ?? []
     readonly property var buildResults: panel.overview?.buildResults ?? []
     readonly property var buildRunning: panel.overview?.buildRunning ?? []
@@ -233,11 +234,19 @@ ColumnLayout {
             color: page.panel.ink
             font { family: page.panel.typeface; pixelSize: Look.type(27); weight: Look.heavy; letterSpacing: -0.6; features: ({ "tnum": 1 }) }
         }
+        PanelButton {
+            objectName: "overviewCompactBell"
+            visible: !page.isPresentation && page.builtinCount < 4
+            Layout.preferredWidth: 32; Layout.preferredHeight: 32
+            text: Language.text("Bildirimler")
+            iconOnly: true; symbol: "bell"
+            onClicked: { page.panel.sessionHistory = true; page.panel.toggle("sessions", true) }
+        }
     }
     }
     WidgetGrid {
         panel: page.panel
-        visible: !page.isPresentation
+        visible: !page.isPresentation && page.builtinCount > 0
         Layout.fillWidth: true
         Layout.preferredHeight: implicitHeight
         onCityWanted: citySearch.forceActiveFocus()

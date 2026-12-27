@@ -3,6 +3,7 @@ import QtQuick
 import "."
 import QtQuick.Shapes
 import "Language.js" as Language
+import "OverviewCards.js" as OverviewCards
 import QtQuick.Controls
 
 // Date, focus timer, weather and load: four cards around one bell.
@@ -10,15 +11,24 @@ Item {
     id: grid
     required property var panel
     readonly property var weather: panel.overview?.weather ?? ({})
+    objectName: "overviewBuiltinGrid"
     readonly property real cell: (width - 9) / 2
+    readonly property var visibleIds: panel.overviewShownCards ?? OverviewCards.shown(null)
+    readonly property bool originalLayout: visibleIds.length === 4
+    readonly property real cardsHeight: visibleIds.length ? Math.ceil(visibleIds.length / 2) * 113.5 - 9 : 0
     signal cityWanted()
     readonly property bool night: panel.clock.getHours() < 7 || panel.clock.getHours() >= 20
-    implicitHeight: 218
+    implicitHeight: cardsHeight
 
     component Card: Button {
         id: card
         property string stain: ""
-        width: grid.cell
+        required property string cardId
+        readonly property var placement: OverviewCards.slot(grid.visibleIds, cardId)
+        visible: placement !== null
+        x: placement ? placement.column * (grid.cell + 9) : 0
+        y: placement ? placement.row * 113.5 : 0
+        width: placement?.span === 2 ? grid.width : grid.cell
         height: 104.5
         padding: 0
         hoverEnabled: true
@@ -33,6 +43,7 @@ Item {
 
     Card {
         objectName: "widgetDate"
+        cardId: "date"
         stain: "rust"
         Accessible.name: Language.text("Takvim")
         onClicked: grid.panel.toggle("calendar", true)
@@ -84,8 +95,8 @@ Item {
     }
 
     Card {
-        x: grid.cell + 9
         objectName: "widgetFocus"
+        cardId: "focus"
         stain: "ochre"
         Accessible.name: Language.text("Odak sayacı")
         onClicked: grid.panel.toggle("focus", true)
@@ -132,8 +143,8 @@ Item {
     }
 
     Card {
-        y: 113.5
         objectName: "widgetWeather"
+        cardId: "weather"
         stain: "navy"
         readonly property bool known: grid.weather.temperature !== undefined
         Accessible.name: Language.text("Hava durumu")
@@ -169,9 +180,8 @@ Item {
     }
 
     Card {
-        x: grid.cell + 9
-        y: 113.5
         objectName: "widgetLoad"
+        cardId: "load"
         stain: "teal"
         Accessible.name: Language.text("Sistem")
         onClicked: grid.panel.showMetrics("overview")
@@ -227,6 +237,7 @@ Item {
     Button {
         id: bell
         objectName: "widgetBell"
+        visible: grid.originalLayout
         anchors.centerIn: parent
         width: 44; height: 44
         padding: 0
@@ -234,7 +245,7 @@ Item {
         Accessible.name: Language.text("Bildirimler")
         HoverHandler { cursorShape: Qt.PointingHandCursor }
         onClicked: { grid.panel.sessionHistory = true; grid.panel.toggle("sessions", true) }
-        background: Rectangle { radius: Look.round(22); color: Qt.tint(Look.ground, bell.hovered ? Look.pressed : Look.raised); border.width: Look.frosted ? 0 : 4; border.color: Look.ground }
+        background: Rectangle { radius: Look.round(22); color: Qt.tint(Look.ground, bell.hovered ? Look.pressed : Look.raised); border.width: bell.visualFocus ? 1.5 : Look.frosted ? 0 : 4; border.color: bell.visualFocus ? Look.ink : Look.ground }
         contentItem: Item { SymbolIcon { anchors.centerIn: parent; width: 17; height: 17; name: "bell"; ink: Look.stained ? "#ffffff" : "#ff6961" } }
     }
 }

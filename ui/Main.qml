@@ -17,6 +17,7 @@ import "DockOutputProfiles.js" as DockOutputProfiles
 import "DesktopOrganizer.js" as Organizer
 import "ThemePacks.js" as ThemePacks
 import "WidgetPacks.js" as WidgetPacks
+import "OverviewCards.js" as OverviewCards
 import QtCore
 import QtQuick.Controls
 import QtQuick.Dialogs
@@ -42,7 +43,7 @@ Window {
         "reserveTop", "focusQuietEnabled", "completionPopups", "completionQuietHours", "focusApprovals", "focusCompletions", "focusBuildFailures",
         "focusObsStatus", "favoriteEmojiStore", "suggestOnSecondMonitor", "monitorSuggestionProfile", "adaptOnDisconnect", "dockProjectPins",
         "suggestContextBattery", "suggestContextFocus", "suggestContextGame", "suggestContextLate",
-        "activeProfile", "glassPreferences", "widgetRevision", "organizerStore", "organizerLayout", "organizerTodaySide", "organizerTodayCards", "organizerTodayOrder", "organizerTodayDensity", "savedThemes", "themePackStore", "widgetPackStore", "lookBefore", "chosenProject", "tourSeen", "dockIconStyle", "tabIconStyle", "iconChoices", "appIconPack", "openMusic", "coverBackdrop", "quickHidden", "quickHiddenPrograms"]
+        "activeProfile", "glassPreferences", "widgetRevision", "organizerStore", "organizerLayout", "organizerTodaySide", "organizerTodayCards", "organizerTodayOrder", "organizerTodayDensity", "savedThemes", "themePackStore", "widgetPackStore", "overviewHiddenCardStore", "lookBefore", "chosenProject", "tourSeen", "dockIconStyle", "tabIconStyle", "iconChoices", "appIconPack", "openMusic", "coverBackdrop", "quickHidden", "quickHiddenPrograms"]
     readonly property var followedKeys: ["watchStarted", "watchElapsed", "timerMinutes", "pausedSeconds", "timerDeadline", "timerFinishedUntil",
         "focusProjectName", "focusSessionStarted"]
     property var links: []
@@ -122,6 +123,7 @@ Window {
         property string savedThemes: "[]"
         property string themePackStore: "[]"
         property string widgetPackStore: "[]"
+        property string overviewHiddenCardStore: "[]"
         property double clearedHistoryAt: 0
         property string chosenProject: ""
         property bool tourSeen: false
@@ -922,6 +924,23 @@ Window {
     property alias savedThemes: preferences.savedThemes
     property alias themePackStore: preferences.themePackStore
     property alias widgetPackStore: preferences.widgetPackStore
+    property alias overviewHiddenCardStore: preferences.overviewHiddenCardStore
+    readonly property var overviewHiddenCards: OverviewCards.parse(overviewHiddenCardStore)
+    readonly property var overviewShownCards: OverviewCards.shown(safeMode ? null : overviewHiddenCards)
+    readonly property bool overviewCardsEditable: !safeMode && !presentationMode
+        && tools?.clipboardPrivate !== true && tools?.presentationMode !== true
+    function setOverviewCardShown(id, visible) {
+        if (mode !== "appearance" || !overviewCardsEditable) return false
+        const changed = OverviewCards.setShown(overviewHiddenCardStore, id, visible)
+        if (changed === null) return false
+        if (changed !== overviewHiddenCardStore) overviewHiddenCardStore = changed
+        return true
+    }
+    function resetOverviewCards() {
+        if (mode !== "appearance" || !overviewCardsEditable) return false
+        overviewHiddenCardStore = "[]"
+        return true
+    }
     property alias dockGrouping: preferences.dockGrouping
     property alias dockMagnify: preferences.dockMagnify
     property alias dockStatus: preferences.dockStatus

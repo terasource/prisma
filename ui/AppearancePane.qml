@@ -879,6 +879,32 @@ ColumnLayout {
                         Link { objectName: "settingsPage-widgetPacks"; offered: appearance.panel.widgetPacksBlocked === false; text: Language.text("Widget paketleri"); hint: Language.text("Genel görünümde yerel metrik kartları"); symbol: "grid"; onClicked: appearance.panel.toggle("widgetPacks", true) }
                     }
                     Group {
+                        title: Language.text("Bugün yerleşik kartları")
+                        Repeater {
+                            model: [["date","Takvim"],["focus","Odak sayacı"],["weather","Hava durumu"],["load","Sistem"]]
+                            delegate: Toggle {
+                                required property var modelData
+                                objectName: "overviewCard-" + modelData[0]
+                                text: Language.text(modelData[1])
+                                words: Language.text("Bugün yerleşik kartları")
+                                enabled: appearance.panel.overviewCardsEditable && appearance.panel.overviewHiddenCards !== null
+                                checked: appearance.panel.overviewShownCards.includes(modelData[0])
+                                Accessible.name: Language.text("Kartı göster") + ": " + text
+                                onToggled: if (!appearance.panel.setOverviewCardShown(modelData[0], checked))
+                                    checked = appearance.panel.overviewShownCards.includes(modelData[0])
+                            }
+                        }
+                        Link {
+                            objectName: "overviewCardsReset"
+                            text: Language.text("Yerleşik kartları geri getir")
+                            hint: Language.text("Yalnız Bugün görünümü; bildirimler ve diğer denetimler kalır.")
+                            words: Language.text("Bugün yerleşik kartları")
+                            symbol: "refresh"
+                            enabled: appearance.panel.overviewCardsEditable && appearance.panel.overviewHiddenCardStore !== "[]"
+                            onClicked: appearance.panel.resetOverviewCards()
+                        }
+                    }
+                    Group {
                         title: Language.text("Hızlı ayarlar")
                         Pick {
                             key: "controlsLevelStyle"
