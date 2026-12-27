@@ -4402,6 +4402,139 @@ class PanelTest(unittest.TestCase):
         QTest.qWait(450)
         self.assertEqual(notes.writes[-1], ("add", "Saklanmalı", ["Yerel"]), "closing keeps valid tags with the draft")
 
+    def test_note_project_scope_requires_explicit_active_profile_and_stale_review_cancels(self):
+        a, b = "/fixture/projects/First", "/fixture/projects/Second"
+        key_a, key_b = "a"*64, "b"*64
+        class NotesBoundary(QObject):
+            changed = Signal()
+            def __init__(self):
+                super().__init__()
+                self.rows = [{"id":"one","text":"First note","tags":["Sprint"],"pinned":True},
+                    {"id":"two","text":"Second note","projectKey":key_b,"pinned":False},
+                    {"id":"old","text":"Unlinked legacy","pinned":False}]
+                self.calls = []
+                self.writes = []
+            entries = Property("QVariantList",lambda self:self.rows,notify=changed)
+            canRestore = Property(bool,lambda self:False,constant=True)
+            @Slot(str,result=str)
+            def projectKey(self,path):
+                return {a:key_a,b:key_b}.get(path,"")
+            @Slot(str,str,str,result=bool)
+            def linkProject(self,identifier,path,key):
+                self.calls.append(("link",identifier,path,key))
+                self.rows=[dict(row,projectKey=key) if row["id"]==identifier else row for row in self.rows]
+                self.changed.emit()
+                return True
+            @Slot(str,str,result=bool)
+            def unlinkProject(self,identifier,key):
+                self.calls.append(("unlink",identifier,key))
+                self.rows=[{k:v for k,v in row.items() if k!="projectKey"} if row["id"]==identifier else row for row in self.rows]
+                self.changed.emit()
+                return True
+            @Slot(str,"QVariantList",result=bool)
+            def addTagged(self,text,tags):
+                self.writes.append(("add",text,tags))
+                self.rows.append({"id":"new","text":text,"tags":tags})
+                self.changed.emit()
+                return True
+            @Slot(str,str,"QVariantList",result=bool)
+            def editTagged(self,identifier,text,tags):
+                self.writes.append(("edit",identifier,text,tags))
+                self.rows=[dict(row,text=text,tags=tags) if row["id"]==identifier else row for row in self.rows]
+                self.changed.emit()
+                return True
+        class Privacy(QObject):
+            changed = Signal()
+            private=False
+            presenting=False
+            clipboardPrivate = Property(bool,lambda self:self.private,notify=changed)
+            presentationMode = Property(bool,lambda self:self.presenting,notify=changed)
+        notes,privacy=NotesBoundary(),Privacy()
+        self.engine.rootContext().setContextProperty("prizmaNotes",notes)
+        self.engine.rootContext().setContextProperty("notchTools",privacy)
+        def context(path):
+            self.layouts.project={"path":path,"name":"inferred"} if path else {}
+            self.layouts.projectChanged.emit()
+            QTest.qWait(75)
+        self.layouts.profile_rows=[{"id":"work","name":"Work","projects":[a,b]}]
+        self.layouts.profilesChanged.emit()
+        context(a)
+        self.window.openNotes()
+        QTest.qWait(350)
+        page=self.find_item("notesPane")
+        listing=self.find_item("noteList")
+        self.assertEqual(listing.property("count"),3)
+        self.assertFalse(self.find_item("noteProjectFilter").isVisible(),"inferred context alone cannot link")
+        self.click("note0")
+        self.assertFalse(self.find_item("noteProjectReview").isVisible())
+        self.assertEqual(notes.calls,[])
+        self.layouts.set_mode("work","")
+        QTest.qWait(75)
+        self.assertTrue(self.find_item("noteProjectFilter").isVisible())
+        self.assertIn("First",self.find_item("noteActiveProjectLabel").property("text"))
+        self.assertNotIn("/fixture",self.find_item("noteActiveProjectLabel").property("text"))
+        self.click("noteProjectReview")
+        self.assertTrue(self.find_item("noteProjectConfirm").isVisible())
+        self.assertEqual(notes.calls,[],"review alone does not link")
+        context(b)
+        self.assertFalse(self.find_item("noteProjectConfirm").isVisible(),"changed context invalidates review")
+        self.assertEqual(notes.calls,[])
+        context(a)
+        self.click("noteProjectReview")
+        self.click("noteProjectCancel")
+        self.assertEqual(notes.calls,[])
+        self.click("noteProjectReview")
+        self.capture("note-project-review")
+        self.click("noteProjectConfirm")
+        self.assertEqual(notes.calls,[("link","one",a,key_a)])
+        self.assertEqual(notes.writes,[],"link changes metadata without saving the draft")
+        self.assertEqual(notes.rows[0]["text"],"First note")
+        self.assertTrue(self.find_item("noteProjectLabel0").isVisible())
+        self.assertNotIn(key_a,self.find_item("noteProjectLabel0").property("text"))
+        self.click("noteProjectFilter")
+        self.assertEqual(listing.property("count"),1)
+        self.find_item("noteQuery").setProperty("text","Sprint")
+        QTest.qWait(70)
+        self.assertEqual(listing.property("count"),1)
+        self.find_item("noteQuery").setProperty("text","")
+        context(b)
+        self.assertEqual(page.property("projectFilter"),"")
+        self.assertEqual(listing.property("count"),3,"scope never silently retargets")
+        self.click("noteProjectFilter")
+        self.assertEqual(listing.property("count"),1)
+        self.click("note0")  # existing Second note selected, not a new link
+        self.assertEqual(self.find_item("noteDraft").property("text"),"Second note")
+        self.click("noteProjectReview")
+        privacy.private=True
+        privacy.changed.emit()
+        QTest.qWait(100)
+        self.assertFalse(self.find_item("noteProjectConfirm").isVisible())
+        self.assertFalse(self.find_item("noteProjectFilter").isVisible())
+        self.assertEqual(page.property("projectFilter"),"")
+        self.assertEqual(notes.calls,[("link","one",a,key_a)])
+        privacy.private=False
+        privacy.changed.emit()
+        QTest.qWait(75)
+        self.click("noteProjectReview")
+        self.click("noteProjectConfirm")
+        self.assertEqual(notes.calls[-1],("unlink","two",key_b))
+        self.assertNotIn("projectKey",notes.rows[1])
+        self.assertEqual(notes.rows[0]["projectKey"],key_a)
+        self.click("noteCancelEdit")
+        self.click("noteProjectFilter")
+        self.find_item("noteDraft").setProperty("text","New note")
+        self.click("noteSave")
+        self.assertNotIn("projectKey",notes.rows[-1],"new notes are never ambient-auto-linked")
+        self.assertEqual(listing.property("count"),0)
+        self.assertIn(self.find_item("noteEditorHint").property("text"),
+            ("Yeni notlar tüm notlara kaydolur · Enter kaydeder","New notes go to All notes · Enter saves"))
+        self.click("noteProjectFilter")
+        self.assertEqual(listing.property("count"),4)
+        privacy.presenting=True
+        privacy.changed.emit()
+        QTest.qWait(400)
+        self.assertNotEqual(self.window.property("mode"),"notes")
+
     def test_notes_are_written_edited_and_taken_from_the_search(self):
         class NotesBoundary(QObject):
             changed = Signal()

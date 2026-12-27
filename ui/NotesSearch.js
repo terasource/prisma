@@ -58,3 +58,36 @@ function filter(rows, query, selectedTag) {
         return tokens.every(token => hay.includes(token))
     })
 }
+
+// The backend revalidates a canonical directory at link time. An inferred
+// foreground context alone is not enough: it must exactly match a project
+// explicitly bound to the active profile. Duplicate names cannot be
+// distinguished in this compact, path-free UI, so they are not offered.
+function verifiedProjectPath(context, profiles, activeId) {
+    const path = context?.path
+    if (typeof activeId !== "string" || !activeId || typeof path !== "string"
+        || !path || path.length > 4096 || controls.test(path)
+        || !/^(?:\/(?!\/)|[A-Za-z]:\/)/.test(path) || path.includes("\\")) return ""
+    if (!profiles || typeof profiles === "string" || !Number.isInteger(profiles.length)
+        || profiles.length < 1 || profiles.length > 1000) return ""
+    const matched = Array.from(profiles).filter(row => row?.id === activeId)
+    if (matched.length !== 1) return ""
+    const linked = matched[0].projects
+    if (typeof linked === "string" || !linked || !Number.isInteger(linked.length)
+        || linked.length < 1 || linked.length > 1000) return ""
+    const label = path.split("/").pop()
+    const paths = Array.from(linked)
+    if (!label || paths.filter(value => value === path).length !== 1
+        || paths.filter(value => typeof value === "string" && value.split("/").pop() === label).length !== 1) return ""
+    return path
+}
+function validProjectKey(key) {
+    return typeof key === "string" && key.length === 64 && /^[0-9a-f]{64}$/.test(key)
+}
+function projectKeyFor(row) {
+    return validProjectKey(row?.projectKey) ? row.projectKey : ""
+}
+function projectScope(rows, key) {
+    if (key === "") return rows
+    return validProjectKey(key) ? rows.filter(row => projectKeyFor(row) === key) : []
+}

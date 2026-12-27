@@ -13,10 +13,43 @@ ColumnLayout {
     readonly property var source: panel.notes
     readonly property var entries: Array.from(source?.entries ?? [])
     readonly property bool supportsTags: typeof source?.addTagged === "function" && typeof source?.editTagged === "function"
-    readonly property var tags: NoteSearch.allTags(entries)
+    readonly property bool projectControlsAllowed: typeof source?.projectKey === "function"
+        && typeof source?.linkProject === "function" && typeof source?.unlinkProject === "function"
+        && !panel.safeMode && !panel.presentationMode && panel.tools?.clipboardPrivate === false
+        && panel.tools?.presentationMode === false
+    // A window/title hint alone can be ambiguous. Only the directory already
+    // explicitly linked to the active layout profile is offered, and the
+    // backend verifies an existing canonical path before exposing its key.
+    readonly property string activeProjectPath: projectControlsAllowed && panel.layouts?.available === true
+        ? NoteSearch.verifiedProjectPath(panel.layouts.projectContext, panel.layouts.profiles, panel.layouts.activeProfileId) : ""
+    readonly property string activeProjectKey: activeProjectPath ? source.projectKey(activeProjectPath) : ""
+    readonly property string activeProjectName: NoteSearch.validProjectKey(activeProjectKey)
+        ? activeProjectPath.split("/").pop().slice(0,64) : ""
+    property string projectFilter: ""
+    readonly property var scoped: NoteSearch.projectScope(entries, projectFilter)
+    readonly property var tags: NoteSearch.allTags(scoped)
     property string selectedTag: ""
-    readonly property var filtered: NoteSearch.filter(entries, query.text, selectedTag)
+    readonly property var filtered: NoteSearch.filter(scoped, query.text, selectedTag)
     property string editing: ""
+    readonly property var selectedNote: {
+        if (!editing) return null
+        const found = entries.filter(note => note?.id === editing)
+        return found.length === 1 ? found[0] : null
+    }
+    readonly property string selectedProjectKey: NoteSearch.projectKeyFor(selectedNote)
+    readonly property bool canLinkSelected: projectControlsAllowed && !!selectedNote
+        && selectedNote.projectKey === undefined && NoteSearch.validProjectKey(activeProjectKey)
+    readonly property bool canUnlinkSelected: projectControlsAllowed && !!selectedNote && selectedProjectKey !== ""
+    property var projectReview: null
+    readonly property bool projectReviewValid: !!projectReview && projectControlsAllowed && editing === projectReview.noteId
+        && (projectReview.unlink ? canUnlinkSelected && selectedProjectKey === projectReview.key
+            : canLinkSelected && activeProjectKey === projectReview.key)
+    onProjectReviewValidChanged: if (!projectReviewValid) projectReview = null
+    onEditingChanged: projectReview = null
+    onActiveProjectPathChanged: { projectFilter = ""; projectReview = null }
+    onActiveProjectKeyChanged: { projectFilter = ""; projectReview = null }
+    onProjectControlsAllowedChanged: if (!projectControlsAllowed) { projectFilter = ""; projectReview = null }
+    onSourceChanged: { projectFilter = ""; projectReview = null }
     onTagsChanged: if (selectedTag && !tags.some(tag => NoteSearch.fold(tag) === NoteSearch.fold(selectedTag))) selectedTag = ""
     spacing: Look.gap
 
@@ -28,6 +61,23 @@ ColumnLayout {
         if (!found) return false
         selectedTag = found
         return true
+    }
+    function reviewProjectLink() {
+        if (canUnlinkSelected) projectReview = {noteId:editing, key:selectedProjectKey, unlink:true}
+        else if (canLinkSelected) projectReview = {noteId:editing, key:activeProjectKey, unlink:false}
+        else return false
+        return true
+    }
+    function confirmProjectLink() {
+        if (!projectReviewValid) return false
+        const review = projectReview
+        projectReview = null
+        // Revalidation in the backend blocks stale/noncanonical folders and
+        // duplicate note IDs. Link metadata does not save the editor draft.
+        const worked = review.unlink ? source.unlinkProject(review.noteId,review.key)
+            : source.linkProject(review.noteId,activeProjectPath,review.key)
+        check(worked)
+        return worked
     }
     function resetDraft() {
         editing = ""
@@ -109,6 +159,31 @@ ColumnLayout {
         }
     }
 
+    RowLayout {
+        visible: page.projectControlsAllowed && page.activeProjectName !== ""
+        Layout.fillWidth: true
+        spacing: Look.unit
+        Text {
+            objectName: "noteActiveProjectLabel"
+            Layout.fillWidth: true
+            text: Language.text("Aktif proje: %1").arg(page.activeProjectName)
+            textFormat: Text.PlainText
+            elide: Text.ElideRight
+            color: Look.quiet
+            font { family: page.panel.typeface; pixelSize: Look.captionSize }
+        }
+        PanelButton {
+            objectName: "noteProjectFilter"
+            Layout.preferredHeight: 28
+            fontSize: 11
+            accent: page.panel.accent
+            text: page.projectFilter ? Language.text("Tüm notlar") : Language.text("Sadece bu proje")
+            selected: page.projectFilter !== ""
+            onClicked: if (page.projectControlsAllowed && NoteSearch.validProjectKey(page.activeProjectKey))
+                page.projectFilter = page.projectFilter ? "" : page.activeProjectKey
+        }
+    }
+
     Rectangle {
         Layout.fillWidth: true
         Layout.preferredHeight: Math.max(64, Math.min(130, draft.implicitHeight + 4))
@@ -183,6 +258,59 @@ ColumnLayout {
         }
     }
 
+    RowLayout {
+        visible: !page.projectReview && (page.canLinkSelected || page.canUnlinkSelected)
+        Layout.fillWidth: true
+        spacing: Look.unit
+        Text {
+            Layout.fillWidth: true
+            text: page.canUnlinkSelected ? Language.text("Bu not bir projeye bağlı")
+                : Language.text("Aktif proje: %1").arg(page.activeProjectName)
+            textFormat: Text.PlainText
+            elide: Text.ElideRight
+            color: Look.quiet
+            font { family: page.panel.typeface; pixelSize: Look.captionSize }
+        }
+        PanelButton {
+            objectName: "noteProjectReview"
+            Layout.preferredHeight: 28
+            fontSize: 11
+            text: page.canUnlinkSelected ? Language.text("Proje bağlantısını kaldır") : Language.text("Notu projeye bağla")
+            onClicked: page.reviewProjectLink()
+        }
+    }
+    RowLayout {
+        visible: page.projectReviewValid
+        Layout.fillWidth: true
+        spacing: Look.unit
+        Text {
+            objectName: "noteProjectReviewLabel"
+            Layout.fillWidth: true
+            text: page.projectReview?.unlink ? Language.text("Notun proje bağlantısını kaldır?")
+                : Language.text("Notu bu projeye bağla: %1").arg(page.activeProjectName)
+            textFormat: Text.PlainText
+            wrapMode: Text.WordWrap
+            color: page.panel.ink
+            font { family: page.panel.typeface; pixelSize: Look.captionSize }
+        }
+        PanelButton {
+            objectName: "noteProjectConfirm"
+            Layout.preferredHeight: 28
+            fontSize: 11
+            text: Language.text("Onayla")
+            selected: true
+            enabled: page.projectReviewValid
+            onClicked: page.confirmProjectLink()
+        }
+        PanelButton {
+            objectName: "noteProjectCancel"
+            Layout.preferredHeight: 28
+            fontSize: 11
+            text: Language.text("Vazgeç")
+            onClicked: page.projectReview = null
+        }
+    }
+
     Item {
         Layout.fillWidth: true
         Layout.fillHeight: true
@@ -231,6 +359,17 @@ ColumnLayout {
                             elide: Text.ElideRight
                             color: page.panel.ink
                             font { family: page.panel.typeface; pixelSize: Look.bodySize }
+                        }
+                        Text {
+                            objectName: "noteProjectLabel" + note.index
+                            width: parent.width
+                            readonly property string key: NoteSearch.projectKeyFor(note.modelData)
+                            visible: page.projectControlsAllowed && key !== ""
+                            text: key && key === page.activeProjectKey ? Language.text("Aktif projenin notu")
+                                : Language.text("Projeye bağlı not")
+                            color: Look.quiet
+                            font { family: page.panel.typeface; pixelSize: Look.captionSize }
+                            elide: Text.ElideRight
                         }
                         Text {
                             objectName: "noteTagLabel" + note.index
@@ -298,7 +437,9 @@ ColumnLayout {
     }
     Text {
         Layout.fillWidth: true
-        text: Language.text("Enter kaydeder · Shift+Enter alt satıra geçer")
+        objectName: "noteEditorHint"
+        text: page.projectFilter ? Language.text("Yeni notlar tüm notlara kaydolur · Enter kaydeder")
+            : Language.text("Enter kaydeder · Shift+Enter alt satıra geçer")
         color: page.panel.muted
         font { family: page.panel.typeface; pixelSize: Look.type(10) }
     }

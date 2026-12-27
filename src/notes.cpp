@@ -1,6 +1,7 @@
 #include "notes.h"
 
 #include <QDateTime>
+#include <QCryptographicHash>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -18,6 +19,28 @@ constexpr int longest = 20000;
 constexpr int most = 1000;
 constexpr int maxTags = 8;
 constexpr int tagLength = 24;
+
+bool validProjectKey(const QString &key)
+{
+    return key.size() == 64 && std::all_of(key.cbegin(), key.cend(), [](QChar ch) {
+        return (ch >= u'0' && ch <= u'9') || (ch >= u'a' && ch <= u'f');
+    });
+}
+
+// Legacy note files are not migrated and can contain duplicate IDs; linking
+// or unlinking through an ambiguous ID must leave the file untouched.
+int uniqueNoteIndex(const QVariantList &entries, const QString &id)
+{
+    if (id.isEmpty()) return -1;
+    int found = -1;
+    for (int i = 0; i < entries.size(); ++i) {
+        const auto storedId = entries.at(i).toMap().value("id");
+        if (storedId.toString() != id) continue;
+        if (storedId.metaType().id() != QMetaType::QString || found >= 0) return -1;
+        found = i;
+    }
+    return found;
+}
 
 QString foldedTag(QString text)
 {
@@ -164,6 +187,52 @@ bool Notes::editTagged(const QString &id, const QString &text, const QVariantLis
         return store(next);
     }
     return false;
+}
+
+QString Notes::projectKey(const QString &path) const
+{
+    if (path.isEmpty() || path.size() > 4096 || !QDir::isAbsolutePath(path)
+        || path.startsWith(u"//") || path.contains(u'\\') || QDir::cleanPath(path) != path
+        || std::any_of(path.cbegin(), path.cend(), [](QChar ch) {
+            return ch.category() == QChar::Other_Control || ch.category() == QChar::Other_Format;
+        }))
+        return {};
+    const QFileInfo directory(path);
+    if (!directory.isDir() || directory.canonicalFilePath() != path
+        || QDir(path).isRoot() || path == QFileInfo(QDir::homePath()).canonicalFilePath())
+        return {};
+    const auto key = QCryptographicHash::hash(QByteArrayLiteral("prizma-note-project-v1:") + path.toUtf8(),
+                                             QCryptographicHash::Sha256);
+    return QString::fromLatin1(key.toHex());
+}
+
+bool Notes::linkProject(const QString &id, const QString &path, const QString &expectedKey)
+{
+    if (!validProjectKey(expectedKey) || projectKey(path) != expectedKey)
+        return false;
+    const auto index = uniqueNoteIndex(m_entries, id);
+    if (index < 0) return false;
+    auto note = m_entries.at(index).toMap();
+    if (note.contains("projectKey")) return false;
+    note.insert("projectKey",expectedKey);
+    auto next = m_entries;
+    next[index] = note;
+    return store(next);
+}
+
+bool Notes::unlinkProject(const QString &id, const QString &expectedKey)
+{
+    if (!validProjectKey(expectedKey)) return false;
+    const auto index = uniqueNoteIndex(m_entries, id);
+    if (index < 0) return false;
+    auto note = m_entries.at(index).toMap();
+    if (note.value("projectKey").metaType().id() != QMetaType::QString
+        || note.value("projectKey").toString() != expectedKey)
+        return false;
+    note.remove("projectKey");
+    auto next = m_entries;
+    next[index] = note;
+    return store(next);
 }
 
 bool Notes::pin(const QString &id, bool pinned)
