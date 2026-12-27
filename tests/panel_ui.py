@@ -5545,6 +5545,32 @@ class PanelTest(unittest.TestCase):
         self.capture("motion-fast-dark")
         probe.deleteLater()
 
+    def test_theme_gallery_previews_render_actual_structural_variants(self):
+        self.window.setProperty("custom", '{"theme":"hale"}')
+        self.window.setProperty("mode", "appearance")
+        QTest.qWait(350)
+        hale = self.find_item("themePreview-hale")
+        self.assertTrue(self.find_item("themePreview-hale-rings").isVisible())
+        self.assertTrue(self.find_item("themePreview-tayf-lines").isVisible())
+        self.assertTrue(self.find_item("themePreview-kesme-cut").isVisible())
+        self.assertTrue(self.find_item("themePreview-buzlu-backdrop").isVisible())
+        self.assertTrue(self.find_item("themePreview-inci-backdrop").isVisible())
+        self.assertFalse(self.find_item("themePreview-klasik-backdrop").isVisible())
+        self.assertFalse(self.find_item("themePreview-klasik-rings").isVisible())
+        self.assertEqual(self.find_item("themePreview-inci-caption").property("color"), QColor("#141416"))
+        self.assertEqual(self.find_item("themePreview-hale-caption").property("color"), QColor("#ffffff"))
+        self.assertGreater(hale.width(), 48)
+        self.capture("structural-gallery-dark")
+        # A preview is a read-only part of a native keyboard-operable button.
+        pearl = self.find_item("theme-inci")
+        pearl.forceActiveFocus()
+        QTest.keyClick(self.window, Qt.Key_Space)
+        QTest.qWait(350)
+        self.assertTrue(pearl.property("chosen"))
+        self.assertEqual(json.loads(self.window.property("custom"))["theme"], "inci")
+        self.assertTrue(self.find_item("themePreview-hale-rings").isVisible())
+        self.capture("structural-gallery-light")
+
     def test_theme_gallery_uses_responsive_four_pixel_grid(self):
         self.window.setProperty("custom", '{"theme":"hale"}')
         self.window.setProperty("mode", "appearance")

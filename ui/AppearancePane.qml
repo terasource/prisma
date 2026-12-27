@@ -189,8 +189,8 @@ ColumnLayout {
                                 Layout.fillWidth: true
                                 Layout.minimumWidth: 0
                                 Layout.preferredWidth: Look.unit * 20
-                                Layout.preferredHeight: Look.unit * 20
-                                padding: 0
+                                Layout.preferredHeight: Look.unit * 21
+                                padding: 2
                                 hoverEnabled: true
                                 Accessible.name: Language.text("Tema") + ": " + Language.text(modelData.name) + ". " + Language.text(modelData.about)
                                 Accessible.checkable: true
@@ -200,40 +200,19 @@ ColumnLayout {
                                 onClicked: if (!appearance.panel.wearsTheme(modelData)) appearance.panel.applyTheme(modelData)
                                 PanelToolTip { parent: themeTile; visible: themeTile.hovered; text: Language.text(themeTile.modelData.about) }
                                 background: Rectangle {
-                                    readonly property bool clear: themeTile.modelData.cards === "glass"
-                                    radius: Look.controlRadius
+                                    radius: 9
                                     color: themeTile.modelData.ground
-                                    // Something behind the glass to see through it.
-                                    gradient: clear && Qt.color(themeTile.modelData.ground).hslLightness < 0.6 ? behind : null
-                                    Gradient { id: behind; orientation: Gradient.Horizontal; GradientStop { position: 0; color: "#253852" } GradientStop { position: 0.55; color: "#49374b" } GradientStop { position: 1; color: "#614939" } }
-                                    border { width: themeTile.chosen || themeTile.visualFocus ? 2 : 1; color: themeTile.chosen ? appearance.panel.accent : themeTile.hovered ? "#8affffff" : "#3affffff" }
+                                    readonly property color tileInk: Look.foregroundFor(color)
+                                    border {
+                                        width: themeTile.chosen || themeTile.visualFocus ? 2 : 1
+                                        color: themeTile.visualFocus ? tileInk : themeTile.chosen ? appearance.panel.accent
+                                            : Qt.alpha(tileInk, themeTile.hovered ? 0.55 : 0.23)
+                                    }
                                 }
-                                // The page in small: the bright tab, a wide card and two below it.
-                                contentItem: Item {
-                                    id: small
-                                    readonly property var one: themeTile.modelData
-                                    component Bit: Rectangle {
-                                        id: bit
-                                        property int tile: 0
-                                        readonly property string stain: ["plum", "teal", "rust"][tile]
-                                        radius: Math.min(5, small.one.outer ? small.one.inner / 3 : small.one.cards === "cut" ? 0 : 5)
-                                        color: small.one.cards === "pane" ? Look.panes[stain] : small.one.cards === "line" ? "transparent" : small.one.card
-                                        border { width: small.one.edge || small.one.cards === "neon" ? 1 : 0; color: small.one.edge || Look.tubes[stain] }
-                                        Rectangle { visible: small.one.cards === "line"; anchors { left: parent.left; right: parent.right; bottom: parent.bottom } height: 1.5; color: Look.spectrum[bit.tile * 2] }
-                                        CutCorner { visible: small.one.cards === "cut"; size: 5; ground: small.one.ground }
-                                    }
-                                    Rectangle { x: Look.inset; y: Look.gap; width: 4 * Look.unit; height: small.one.tabs === "words" ? 2 : Look.gap; radius: small.one.cards === "cut" ? 0 : 2; color: small.one.bright || "#f0efea" }
-                                    Bit { x: Look.inset; y: 5 * Look.unit; width: Math.max(0, parent.width - 2 * Look.inset); height: 3 * Look.unit }
-                                    Bit { tile: 1; x: Look.inset; y: 9 * Look.unit; width: Math.max(0, (parent.width - 2 * Look.inset - Look.unit) / 2); height: 3 * Look.unit }
-                                    Bit { tile: 2; x: Look.inset + (parent.width - 2 * Look.inset + Look.unit) / 2; y: 9 * Look.unit; width: Math.max(0, (parent.width - 2 * Look.inset - Look.unit) / 2); height: 3 * Look.unit }
-                                    Text { anchors { left: parent.left; right: parent.right; bottom: parent.bottom; margins: Look.gap } horizontalAlignment: Text.AlignHCenter; text: Language.text(small.one.name); textFormat: Text.PlainText; elide: Text.ElideRight; color: Look.foregroundFor(small.one.ground); font { family: Look.family; pixelSize: Look.captionSize; weight: Font.DemiBold } }
-                                    Rectangle {
-                                        anchors { top: parent.top; right: parent.right; margins: Look.unit }
-                                        visible: themeTile.chosen
-                                        width: 4 * Look.unit; height: width; radius: width / 2
-                                        color: appearance.panel.accent
-                                        SymbolIcon { anchors.centerIn: parent; width: 10; height: 10; name: "check"; ink: Look.foregroundFor(parent.color) }
-                                    }
+                                contentItem: ThemePreview {
+                                    theme: themeTile.modelData
+                                    chosen: themeTile.chosen
+                                    selectionColor: appearance.panel.accent
                                 }
                             }
                         }
