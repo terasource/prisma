@@ -2067,9 +2067,10 @@ Window {
         if (desktop.launch(appId)) {
             mode = ""
             statusText = ""
-        } else {
-            report(Language.text("Uygulama açılamadı."))
+            return true
         }
+        report(Language.text("Uygulama açılamadı."))
+        return false
     }
 
     // Palette selection only queues a read-only review in the existing profile page.

@@ -64,7 +64,7 @@ class DesktopBoundary(QObject):
     @Slot(str, result=bool)
     def launch(self, app_id):
         self.launched.append(app_id)
-        return True
+        return getattr(self, "launch_accepts", True)
 
     @Slot(result="QVariantList")
     def shortcuts(self):
@@ -7308,6 +7308,97 @@ class PanelTest(unittest.TestCase):
         self.window.flash("volume", "", 40, "", 1500, None)
         QTest.qWait(200)
         self.assertFalse(band.isEnabled(), "a message takes the band's place")
+
+    def test_dock_launch_hop_settles_on_real_window_and_motion_policy(self):
+        game = GameBoundary()
+        self.engine.rootContext().setContextProperty("prizmaGame",game)
+        self.engine.rootContext().setContextProperty("prizmaSafeMode",False)
+        self.window.setProperty("custom",json.dumps({"dockHop":True,"pace":100}))
+        self.window.setProperty("reducedMotion",False)
+        self.window.setProperty("lowEffects",False)
+        self.window.setProperty("gameLightEffects",True)
+        self.window.setProperty("dockMagnify",True)
+        dock=self.dock_window()
+        dock.show()
+        QTest.qWait(160)
+        def current():
+            def walk(parent):
+                for child in parent.childItems():
+                    yield child
+                    yield from walk(child)
+            return next(child for child in walk(dock.contentItem()) if child.objectName()=="dockEntry-browser.desktop")
+        def click():
+            item=current()
+            QTest.mouseClick(dock,Qt.LeftButton,Qt.NoModifier,item.mapToScene(QPointF(item.width()/2,item.height()/2)).toPoint())
+            QTest.qWait(110)
+        def idle():
+            self.assertAlmostEqual(current().property("hop"),0,delta=.01)
+        self.assertFalse(self.window.property("motionDisabled"))
+        icon=current()
+        spot=icon.mapToScene(QPointF(icon.width()/2,icon.height()/2)).toPoint()
+        QTest.mouseMove(dock,spot-QPoint(3,0))
+        QTest.mouseMove(dock,spot)
+        QTest.qWait(160)
+        self.assertGreater(current().property("magnify"),1.1,"prove hover magnification is active before transition")
+        click()
+        self.assertGreater(current().property("hop"),1,"accepted launch begins the existing animation")
+        # A preference transition during the rise must cancel the animation,
+        # not leave an in-flight hop running under reduced motion.
+        self.window.setProperty("reducedMotion",True)
+        QTest.qWait(35)
+        idle()
+        self.assertAlmostEqual(current().property("magnify"),1,delta=.01)
+        click()
+        idle()
+        self.window.setProperty("reducedMotion",False)
+        QTest.qWait(110)
+        idle() # Re-enabling must not restart a canceled animation.
+        click()
+        self.assertGreater(current().property("hop"),1)
+        game.set_manual(True)
+        QTest.qWait(35)
+        idle()
+        game.set_manual(False)
+        QTest.qWait(110)
+        idle()
+        click()
+        self.assertGreater(current().property("hop"),1)
+        self.engine.rootContext().setContextProperty("prizmaSafeMode",True)
+        QTest.qWait(35)
+        idle()
+        self.engine.rootContext().setContextProperty("prizmaSafeMode",False)
+        QTest.qWait(110)
+        click()
+        self.assertGreater(current().property("hop"),1)
+        self.window.customize("dockHop",False)
+        QTest.qWait(35)
+        idle()
+        click()
+        idle() # Turning off launch hops stops the current and next bounce.
+        self.window.customize("dockHop",True)
+        QTest.qWait(100)
+        self.desktop.launch_accepts=False
+        click()
+        idle() # Rejected launch provides existing failure report, never false bounce.
+        self.desktop.launch_accepts=True
+        click()
+        self.assertGreater(current().property("hop"),1)
+        self.layouts.extra_windows=[{"id":"browser-live","app":"browser","title":"Fixture","output":"DP-1"}]
+        self.layouts.windowMenuChanged.emit()
+        QTest.qWait(35)
+        idle()
+        self.assertEqual(len(current().property("entryGroup").toVariant()),1)
+        before=list(self.desktop.launched)
+        click()
+        idle()
+        self.assertEqual(self.desktop.launched,before,"focus existing window, not launch another")
+        self.layouts.extra_windows=[]
+        self.layouts.windowMenuChanged.emit()
+        QTest.qWait(110)
+        click()
+        self.assertGreater(current().property("hop"),1)
+        QTest.qWait(900)
+        idle() # No window appeared: finite bounce still settles normally.
 
     def test_dock_icons_grow_under_the_pointer_and_status_can_be_hidden(self):
         limits = LimitsBoundary()

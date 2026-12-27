@@ -673,14 +673,15 @@ Window {
                 prizmaLayouts.minimizeWindow(group[0].id, screen.name)
             else
                 cycle(entry, 1)
-            return
+            return false // Existing window action, not a new launch.
         }
         const running = openWindows.find(win =>
             desktop.windowApp(win.desktopId ?? "", win.app ?? "").id === entry.item.id)
-        if (running)
+        if (running) {
             prizmaLayouts.focusWindow(running.id, screen.name)
-        else
-            island.launch(entry.item.id)
+            return false
+        }
+        return island.launch(entry.item.id) === true
     }
 
     // A press or keyboard focus shows; focus left behind by a mouse click does not.
@@ -1146,11 +1147,31 @@ Window {
                                 const id = dock.entryApp(dockEntry.modelData).id
                                 if (drop.hasUrls && id && desktop.openWith(id, drop.urls)) {
                                     drop.accept(Qt.CopyAction)
-                                    if (!dock.island.motionDisabled) hopping.restart()
+                                    dockEntry.startHop(false)
                                 }
                             }
                         }
                         property real hop: 0
+                        property bool launchFeedback: false
+                        readonly property bool hopAllowed: visible && dock.visible && !dock.tucked && !dock.fullscreenHidden
+                            && !dock.island.motionDisabled
+                        readonly property bool launchHopAllowed: hopAllowed && Look.get("dockHop") && !entryGroup.length
+                        function stopHop() {
+                            hopping.stop()
+                            hop = 0
+                            launchFeedback = false
+                        }
+                        function startHop(forLaunch) {
+                            if (!hopAllowed || (forLaunch && !launchHopAllowed)) return
+                            stopHop()
+                            launchFeedback = forLaunch
+                            hopping.restart()
+                        }
+                        // A duration binding alone cannot cancel an animation
+                        // already in flight. Reset immediately on policy/visibility
+                        // changes, or when the launched window actually appears.
+                        onHopAllowedChanged: if (!hopAllowed) stopHop()
+                        onLaunchHopAllowedChanged: if (launchFeedback && !launchHopAllowed) stopHop()
                         readonly property int unread: dock.unread(modelData)
                         readonly property real working: dock.working(modelData)
                         Rectangle {
@@ -1188,6 +1209,7 @@ Window {
                         SequentialAnimation {
                             id: hopping
                             loops: 2
+                            onFinished: dockEntry.launchFeedback = false
                             NumberAnimation { target: dockEntry; property: "hop"; to: dock.px(13); duration: Look.time(190); easing.type: Easing.OutQuad }
                             NumberAnimation { target: dockEntry; property: "hop"; to: 0; duration: Look.time(230); easing.type: Easing.InQuad }
                         }
@@ -1259,8 +1281,7 @@ Window {
                             dismissal = false
                             if (ignored) return
                             if (folded) { if (folder.visible) folder.close(); else dock.openFolder(item, dockEntry); return }
-                            if (!entryGroup.length && !dock.island.motionDisabled && Look.get("dockHop")) hopping.restart()
-                            dock.activate(modelData)
+                            if (dock.activate(modelData)) dockEntry.startHop(true)
                         }
                         Keys.onPressed: event => {
                             if (dock.contextKey(event))
