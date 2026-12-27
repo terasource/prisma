@@ -1,6 +1,7 @@
 .pragma library
 
 const english = {
+    "Etkinleştir": "Enable",
     "Ekran görüntüsü": "Screenshot",
     "Platform desteği": "Platform support",
     "Entegrasyonlar": "Integrations",
