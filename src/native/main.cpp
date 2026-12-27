@@ -21,6 +21,9 @@
 #include "panel_performance_scenario.h"
 #include "release_updates.h"
 #include "remote_theme_catalog.h"
+#ifdef Q_OS_WIN
+#include "windows_process_monitor.h"
+#endif
 
 #include <QtConcurrentRun>
 #include <QDir>
@@ -285,6 +288,12 @@ int main(int argc, char **argv)
     Comfort comfort(check);
     NativeHub hub(check);
     NotchTools tools;
+#ifdef Q_OS_WIN
+    ProcessMonitor processes(!check && !safeMode && !trying && windowsProcessMonitorSupported(), readWindowsProcessFrame);
+    const auto processPrivacy = [&] { processes.setBlocked(tools.clipboardPrivate() || tools.presentationMode()); };
+    QObject::connect(&tools, &NotchTools::clipboardPrivacyChanged, &processes, processPrivacy);
+    processPrivacy();
+#endif
     std::unique_ptr<FileSuggestions> fileSuggestions;
 #if defined(Q_OS_WIN) || defined(Q_OS_MACOS)
     // Linux Qt-only previews are not regular native desktop hosts.
@@ -338,6 +347,9 @@ int main(int argc, char **argv)
     ctx->setContextProperty("prizmaSafeMode", safeMode);
     ctx->setContextProperty("prizmaReleaseUpdates", &releaseUpdates);
     ctx->setContextProperty("prizmaRemoteThemeCatalog", &remoteThemeCatalog);
+#ifdef Q_OS_WIN
+    ctx->setContextProperty("prizmaProcesses", &processes);
+#endif
     ctx->setContextProperty("desktop", &desktop);
     ctx->setContextProperty("prizmaNative", &hub);
     ctx->setContextProperty("prizmaDesktopFeed", &hub);

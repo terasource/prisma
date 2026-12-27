@@ -17,7 +17,7 @@ eylemleri, ancak yetenek destekliyse ve kullanıcı açıkça seçerse çalış�
 | Birim dönüştürme | Başlat: `birim 5 km -> m`, `unit 1 MB -> Mbit`; sonucu Enter ile açıkça kopyala. |
 | Pencere/profil | Pencereler veya Başlat'ta kayıtlı profil arama; kesin seçimi doğrula ve ayrı önizleme ekranında Uygula/İptal. |
 | Notlar ve takvim | Notlarda Ctrl+F, etiket; Takvim → Yapılacaklar checklist ve açık silme geri alma. Takvimde Yerel/ICS kaynak filtresi, isteğe bağlı aynı gün bitiş saati ve gerçek zaman çakışması. Seçili görev kontrol listesinde Dışa aktar → Kopyala. |
-| Mini araçlar | Araçlar → Dosya gezgini (seçilmiş klasör), Sistem → Süreç listesi (Linux, salt okunur). Dosya açma yalnız açıkça seçilen doğrulanmış sıradan dosyalar için. |
+| Mini araçlar | Araçlar → Dosya gezgini (seçilmiş klasör), Sistem → Süreç listesi (Linux; Windows deneysel, normal yetki; salt okunur). Dosya açma yalnız açıkça seçilen doğrulanmış sıradan dosyalar için. |
 | Geçici raf | Dosyaları seç, tekli ayrıntı/önizleme veya çoklu referans kopyalama. PDF ilk sayfası yalnız QtPdf ile açık derleme seçeneğinde. |
 | Yerel ajan | KDE'de Genel ayarlarında oturumluk opt-in MCP. Tema/Today ve yeni dosya kuralı uzantısını yalnız önizleme için ister; klasör/grup ve Start/Apply kullanıcıdadır. |
 | Bildirimler | AI tamamlanmış yanıtları yerel Okunmamış filtresinde gör; tek veya eşleşenleri okundu işaretle, gerçek OS bildirimleri ve onaylar değişmez. |

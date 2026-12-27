@@ -149,7 +149,7 @@ ColumnLayout {
                 : pane.source?.busy ? Language.text("Ölçülüyor…")
                 : !pane.source?.sampleAvailable ? Language.text("Süreç verileri okunamadı")
                 : search.text ? Language.text("Eşleşen süreç yok") : Language.text("Okunabilir kullanıcı süreci yok")
-            hint: !pane.supported ? Language.text("Süreç okuma yalnız desteklenen Linux masaüstü oturumunda kullanılabilir.")
+            hint: !pane.supported ? Language.text("Süreç okuma desteklenen, yetkileri yükseltilmemiş masaüstü oturumlarında kullanılabilir.")
                 : pane.blocked ? Language.text("Özel veya sunum modundan çık.") : ""
         }
     }

@@ -71,7 +71,7 @@ qt_add_executable(prizma-preview
     src/workspace_content.cpp src/workspace_content.h
     src/wallpaper_palette.cpp src/wallpaper_palette.h
     src/system_readings.cpp src/system_readings.h
-    src/process_monitor.cpp src/process_monitor.h
+    src/process_monitor.cpp src/process_monitor_linux.cpp src/process_monitor.h
     src/sensors.cpp src/sensors.h src/process_app.h
     src/token_counts.cpp src/token_counts.h
     src/token_usage.cpp src/token_usage.h
@@ -343,7 +343,7 @@ if(BUILD_TESTING)
     target_include_directories(file-search-lifecycle-test PRIVATE src)
     target_link_libraries(file-search-lifecycle-test PRIVATE Qt6::Core Qt6::Gui Qt6::Test)
     add_test(NAME file-search-lifecycle COMMAND file-search-lifecycle-test)
-    add_executable(process-mini-test tests/process_mini_test.cpp src/process_monitor.cpp src/process_monitor.h)
+    add_executable(process-mini-test tests/process_mini_test.cpp src/process_monitor.cpp src/process_monitor_linux.cpp src/process_monitor.h)
     target_include_directories(process-mini-test PRIVATE src)
     target_compile_definitions(process-mini-test PRIVATE QT_NO_KEYWORDS)
     target_link_libraries(process-mini-test PRIVATE Qt6::Core Qt6::Concurrent Qt6::Test)

@@ -1,4 +1,5 @@
 #include "process_monitor.h"
+#include "native/windows_process_scope.h"
 
 #include <QDir>
 #include <QFile>
@@ -92,6 +93,50 @@ private Q_SLOTS:
         QVERIFY(capped.processes.size() <= 128);
         std::atomic_bool cancelled(true);
         QVERIFY(!readProcessFrame(root.path(), uid, 4096, &cancelled).available);
+    }
+
+    void windowsScopePolicyFailsClosed()
+    {
+        const WindowsProcessScope own{QByteArray("synthetic-sid"), 7, true, false, true, false};
+        QVERIFY(sameWindowsProcessScope(own, own));
+        auto other = own;
+        other.sid = "another"; QVERIFY(!sameWindowsProcessScope(own, other));
+        other = own; other.session = 8; QVERIFY(!sameWindowsProcessScope(own, other));
+        other = own; other.elevated = true; QVERIFY(!sameWindowsProcessScope(own, other));
+        other = own; other.lowOrMediumIntegrity = false; QVERIFY(!sameWindowsProcessScope(own, other));
+        other = own; other.uiAccess = true; QVERIFY(!sameWindowsProcessScope(own, other));
+        other = own; other.verified = false; QVERIFY(!sameWindowsProcessScope(own, other));
+        other = own; other.session = 0; QVERIFY(!sameWindowsProcessScope(other, other));
+        other = own; other.sid.clear(); QVERIFY(!sameWindowsProcessScope(other, other));
+        other = own; other.elevated = true; QVERIFY(!sameWindowsProcessScope(other, own));
+    }
+
+    void sharedReaderNeverSamplesHiddenOrBlocked()
+    {
+        std::atomic_int calls(0);
+        ProcessMonitor monitor(true, [&](const std::atomic_bool *cancelled) {
+            ++calls;
+            ProcessFrame sample;
+            if (!cancelled->load()) {
+                sample.available = true;
+                sample.processes.append(ProcessCounter{101, "synthetic", 1, 2, 4096, true});
+            }
+            return sample;
+        }, 80);
+        QTest::qWait(120);
+        QCOMPARE(calls.load(), 0);
+        monitor.watch(true);
+        QTRY_COMPARE_WITH_TIMEOUT(monitor.rows().size(), 1, 3000);
+        monitor.setBlocked(true);
+        QTRY_VERIFY_WITH_TIMEOUT(!monitor.busy(), 3000);
+        const auto stopped = calls.load();
+        QTest::qWait(150);
+        QCOMPARE(calls.load(), stopped);
+        QVERIFY(monitor.rows().isEmpty());
+        monitor.setBlocked(false);
+        QVERIFY(!monitor.watching());
+        QTest::qWait(100);
+        QCOMPARE(calls.load(), stopped);
     }
 
     void watchIsExplicitAndPrivacyDropsStaleResults()

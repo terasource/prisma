@@ -6,14 +6,16 @@ current-user process names (kernel comm), numeric PID, validated CPU share and
 resident memory. Search by visible name/PID, sort by CPU, RSS, or name.
 There is no process action, signal, kill, restart, renice, resource limit,
 command execution, command-line argument, environment, path, network/disk
-sampling or other-user row. Windows, macOS and the native preview host show
-an unsupported state rather than simulated live process data. Safe mode and
+sampling or other-user row. The Windows adapter is a read-only pilot for
+verified non-elevated interactive sessions (native Windows validation pending).
+macOS and the Linux Qt-only native preview host remain unsupported rather than
+simulating live process data. Safe mode and
 private/presentation modes prevent reading; root-owned desktop sessions are
 not enabled.
 
 The process reader is separate from the system-temperature/application
 aggregation because that aggregation has a different data contract. The
-mini reader opens only numeric, no-follow process directories owned by the
+Linux reader opens only numeric, no-follow process directories owned by the
 current UID, rejects special files, verifies all four UID fields before and
 after the bounded stat read, and emits only four fields. Names are plain-text,
 bounded and stripped of control/path-separator characters. UID, startup
@@ -24,14 +26,14 @@ CPU is the share of **all** CPU capacity between consecutive valid aggregate
 kernel tick and per-process tick measurements. Guest ticks are not double
 counted. First samples, PID reuse/start-time changes, counter rollback,
 invalid aggregate or impossible deltas are unavailable (–), not guessed.
-RAM is RSS pages multiplied by the system page size with bounds checks;
+On Linux, RAM is RSS pages multiplied by the system page size with bounds checks;
 shared memory may appear in multiple processes, so it is not unique ownership.
 Unknown or negative RSS is unavailable (–).
 
 A subscription begins only when the pane is explicitly opened and visible.
 At most one bounded background sample is active, every two seconds while
-visible. The reader caps work at 128 rows, 2048 numeric candidates, bounded
-status/stat reads and a 120 ms soft scan budget. The budget is checked between
+visible. Each reader caps work at 128 rows, 2048 numeric candidates and a 120 ms
+soft scan budget. Linux additionally bounds status/stat reads. The budget is checked between
 reads, not a guarantee that a particular kernel syscall can be interrupted.
 Closing, hiding, entering privacy/presentation or safe mode stops scheduling,
 clears rows and the CPU baseline, and invalidates a pending completion. A
@@ -47,3 +49,49 @@ clear, unsupported launcher route, existing system page); a synthetic screenshot
 was visually inspected. The full application and physical Linux/Windows/macOS
 hosts were not built or tested for this slice, and no actual process records
 were accessed during verification.
+
+## Windows read-only pilot
+
+The adapter is constructed only for regular native Windows sessions (never
+safe mode, packaged trial, or native check). It uses the existing pane
+subscription and cancellation generation; opening the application or another
+pane never enumerates processes. First, the current token must prove a
+non-elevated, non-UIAccess, low/medium integrity interactive session. A worker
+enumerates a bounded numeric PID set and opens only
+`PROCESS_QUERY_LIMITED_INFORMATION | SYNCHRONIZE` handles with no inheritance.
+A process token must match the current binary user SID and session ID while
+also meeting the non-elevated/integrity/UIAccess restrictions. Inaccessible,
+unverified, elevated, and other-session/user processes are skipped.
+
+Only after establishing that scope does the worker obtain a Toolhelp process
+snapshot for executable basenames. It copies names only for previously
+authorized, still-live handles; the handle is held and the token/liveness
+checked around the snapshot and metrics. No module enumeration, image path,
+command line, process-memory read, token adjustment, debug privilege, or control
+access is used. Unexpected path-like names are rejected. The first phase
+reserves part of the existing scan budget for the basename snapshot; the
+worker checks cancellation again before and after the OS calls. In-flight
+calls may take longer than the soft budget but are never exposed after hiding
+or privacy cancellation.
+
+Start identity and process kernel/user times come from
+[GetProcessTimes](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-getprocesstimes).
+For single-processor-group systems the aggregate is kernel (including idle)
+plus user from [GetSystemTimes](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-getsystemtimes);
+multi-group hosts return unavailable CPU rather than a misleading percentage.
+Resident memory is the working-set size from
+[GetProcessMemoryInfo](https://learn.microsoft.com/en-us/windows/win32/api/psapi/nf-psapi-getprocessmemoryinfo),
+which supports the limited query handle. Unavailable metrics remain dashes.
+The shared delta rejects PID reuse and impossible CPU samples. Windows
+[PROCESSENTRY32W](https://learn.microsoft.com/en-us/windows/win32/api/tlhelp32/ns-tlhelp32-processentry32w)
+provides the basename; the separate full-path API is not used.
+
+The shared lifecycle and owner policy have synthetic tests on Linux; Linux
+does not scan Windows or actual host processes. The Windows-only CTest
+`windows-process-monitor` uses only its own test PID (plus 0), not a general
+host enumeration, to check name/identity/CPU/RSS/field count. If the CI runner
+is elevated or otherwise lacks an eligible interactive current token, it
+asserts refusal then explicitly skips positive Windows measurement. A passing
+policy/refusal test does not establish positive native process coverage.
+Windows hosted compilation/execution and physical Windows validation remain
+pending until evidence is available.

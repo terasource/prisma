@@ -7,6 +7,7 @@
 #include <QVariantList>
 #include <atomic>
 #include <memory>
+#include <functional>
 
 struct ProcessCounter {
     uint pid = 0;
@@ -52,6 +53,8 @@ class ProcessMonitor final : public QObject
     Q_PROPERTY(bool partial READ partial NOTIFY changed)
     Q_PROPERTY(QVariantList rows READ rows NOTIFY changed)
 public:
+    using Reader = std::function<ProcessFrame(const std::atomic_bool *)>;
+    explicit ProcessMonitor(bool enabled, Reader reader, int intervalMs = 2000);
     explicit ProcessMonitor(bool enabled, QString root = QStringLiteral("/proc"),
                             uint user = uint(-1), qint64 pageSize = -1, int intervalMs = 2000);
     ~ProcessMonitor() override;
@@ -69,9 +72,7 @@ Q_SIGNALS:
 private:
     void request();
     void clear();
-    QString m_root;
-    uint m_user;
-    qint64 m_pageSize;
+    Reader m_reader;
     bool m_supported, m_watching = false, m_blocked = false, m_busy = false;
     bool m_sampleAvailable = false, m_partial = false;
     quint64 m_generation = 0;

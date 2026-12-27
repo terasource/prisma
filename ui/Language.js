@@ -175,7 +175,7 @@ const english = {
     "Süreç verileri okunamadı": "Process data could not be read",
     "Eşleşen süreç yok": "No matching processes",
     "Okunabilir kullanıcı süreci yok": "No readable user processes",
-    "Süreç okuma yalnız desteklenen Linux masaüstü oturumunda kullanılabilir.": "Process reading requires a supported Linux desktop session.",
+    "Süreç okuma desteklenen, yetkileri yükseltilmemiş masaüstü oturumlarında kullanılabilir.": "Process reading is available in supported, non-elevated desktop sessions.",
     "Sınırlı örnek · tüm süreçler görünmeyebilir": "Capped sample · not all processes may appear",
     "%1 süreç · 2 saniyede bir": "%1 processes · every 2 seconds",
     "CPU: tüm çekirdeklerin payı · RAM: yerleşik bellek": "CPU: share of all cores · RAM: resident memory",
