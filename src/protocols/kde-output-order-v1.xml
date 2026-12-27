@@ -1,5 +1,13 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <protocol name="kde_output_order_v1">
+  <!-- Abbreviated upstream interface declarations match KDE plasma-wayland-protocols
+       v1.10.0 (78fc6ee77334a147986f01c6d3c6e1b99af1a333).
+       Reference/evidence: docs/DEPENDENCY_PROVENANCE.md. -->
+  <copyright><![CDATA[
+    SPDX-FileCopyrightText: 2022 Xaver Hugl <xaver.hugl@gmail.com>
+
+    SPDX-License-Identifier: MIT-CMU
+  ]]></copyright>
   <!-- Wire description of KWin's output order protocol (version 1). -->
   <interface name="kde_output_order_v1" version="1">
     <description summary="announce the order of outputs">

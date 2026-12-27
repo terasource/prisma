@@ -94,6 +94,42 @@ These are external programs and versions can differ. Record exact license and
 notices if any are ever redistributed, rather than inserting them into a
 Prizma notice merely because a feature can invoke them.
 
+## KDE protocol declarations (pinned source comparison)
+
+Both tracked XML files are abbreviated interface definitions used by
+`qt_generate_wayland_protocol_client_sources`. The earliest project commits
+containing them (`0af7eef` for output order, `1d348be` for fake input) did not
+record the upstream revision. The following audited source reference matches
+the complete declared interfaces, not merely similar protocol names.
+
+KDE's official [plasma-wayland-protocols v1.10.0 tag](https://github.com/KDE/plasma-wayland-protocols/tree/v1.10.0)
+resolves to commit `78fc6ee77334a147986f01c6d3c6e1b99af1a333` (annotated
+tag object `044d3ed5a9749903ceda8cd00fc3d17dc036b4fa`). XML comparison against
+the immutable commit confirmed the following:
+
+| Tracked declaration | Pinned KDE source, exact structural match and original notice |
+| --- | --- |
+| [fake-input.xml](../src/protocols/fake-input.xml) | [Official source](https://github.com/KDE/plasma-wayland-protocols/blob/78fc6ee77334a147986f01c6d3c6e1b99af1a333/src/protocols/fake-input.xml): interface v4, all 11 requests in the same order (opcodes 0–10), all 19 argument names/types and since attributes match. Original notice: 2015 Martin Gräßlin, LGPL-2.1-or-later ([license text](https://github.com/KDE/plasma-wayland-protocols/blob/78fc6ee77334a147986f01c6d3c6e1b99af1a333/LICENSES/LGPL-2.1-or-later.txt)). Source SHA-256 `1013d2b9fae5cdfbb260a1519ae23b9a9f942c4ac2e4b5cd0a7a105a7ff701a2`. |
+| [kde-output-order-v1.xml](../src/protocols/kde-output-order-v1.xml) | [Official source](https://github.com/KDE/plasma-wayland-protocols/blob/78fc6ee77334a147986f01c6d3c6e1b99af1a333/src/protocols/kde-output-order-v1.xml): interface v1, both events in the same order and one destructor request, sole argument name/type and request metadata match. Original notice: 2022 Xaver Hugl, MIT-CMU ([license text](https://github.com/KDE/plasma-wayland-protocols/blob/78fc6ee77334a147986f01c6d3c6e1b99af1a333/LICENSES/MIT-CMU.txt)). Source SHA-256 `0fc3b640c6408195547564b73ed95e75c1520f39acf7fa068897dd7c132826b4`. |
+
+The original upstream copyright/SPDX metadata for these matching declarations
+is now retained in their standard XML `copyright` elements. Local descriptive
+comments remain unchanged. The audited reference is a verified matching
+revision, not an assertion that the original project author specifically
+fetched that tag.
+
+Reproducibility check: parse the protocol name, interface attributes, ordered
+request/event names and attributes, and each argument's attributes (except
+documentation-only summary) from both XML files and their pinned sources. Each
+complete declaration matches. Generate temporary client-header and private-code
+outputs using `wayland-scanner`, and client-header and client-code outputs using
+`qtwaylandscanner`, from both the pre-notice and current XML. All eight generated
+outputs were identical outside comments; the standard Wayland scanner carries
+the restored notice into generated files. The inspected Qt-specific wrapper
+generator does not copy the notice, so release packaging still needs the
+upstream attributions and full license texts separately. No build or release
+artifact is implied by this check.
+
 ## Unresolved release items
 
 - **HIDAPI notice:** CMake stages `LICENSE.txt`, `LICENSE-bsd.txt`,
@@ -103,15 +139,12 @@ Prizma notice merely because a feature can invoke them.
   each as a nonempty regular file. Source and synthetic fixture checks are not
   a real native artifact verification, nor a choice of licensing alternative.
   Review the actual artifact, notice bytes and selected dependency terms.
-- **KDE protocol provenance:** `src/protocols/fake-input.xml` and
-  `kde-output-order-v1.xml` are tracked abbreviated wire descriptions with
-  no SPDX/copyright header and used by `qt_generate_wayland_protocol_client_sources`.
-  Upstream [fake-input protocol](https://github.com/KDE/plasma-wayland-protocols/blob/master/src/protocols/fake-input.xml)
-  lists LGPL-2.1-or-later; upstream
-  [output-order protocol](https://github.com/KDE/plasma-wayland-protocols/blob/master/src/protocols/kde-output-order-v1.xml)
-  lists MIT-CMU. They are references, not proof of the tracked files' origin.
-  Confirm exact upstream revision/derivation and preserve appropriate notices
-  or document independent source provenance before publishing generated bindings.
+- **KDE protocol distribution:** exact matching interface declarations and their
+  original notices are documented above. Before publishing the source or
+  generated bindings, include the relevant complete upstream license terms
+  and verify the actual generated/artifact notices and applicable obligations.
+  The original project's historical download revision is not recorded, and
+  project licensing remains undecided.
 - **Qt deployment:** `windeployqt` and `macdeployqt` package actual SDK
   libraries, QML plugins and multimedia/transitive dependencies. Capture their
   exact versions, notices, sources and selected licensing path; optional QtPdf
@@ -124,5 +157,6 @@ Prizma notice merely because a feature can invoke them.
 - **Release artifact:** the actual platform manifest and vendor notices, source
   provenance/secret-history audit, licenses and authorization are still required
   before public distribution. No artifact was built, downloaded or published
-  for this inventory. Only official metadata pages, tracked paths and local
-  package metadata were inspected.
+  for this inventory. Official metadata pages, pinned upstream protocol
+  source, tracked paths and local package metadata were inspected; temporary
+  scanner output was generated only for the source comparison.

@@ -1,5 +1,13 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <protocol name="fake_input">
+  <!-- Abbreviated upstream interface declarations match KDE plasma-wayland-protocols
+       v1.10.0 (78fc6ee77334a147986f01c6d3c6e1b99af1a333).
+       Reference/evidence: docs/DEPENDENCY_PROVENANCE.md. -->
+  <copyright><![CDATA[
+    SPDX-FileCopyrightText: 2015 Martin Gräßlin
+
+    SPDX-License-Identifier: LGPL-2.1-or-later
+  ]]></copyright>
   <!-- Wire description of KWin's fake input protocol up to version 4. KWin offers it only to programs
        whose desktop file asks for it. Prizma sends one paste shortcut after the user picks an entry. -->
   <interface name="org_kde_kwin_fake_input" version="4">
