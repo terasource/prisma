@@ -4992,6 +4992,116 @@ class PanelTest(unittest.TestCase):
         QTest.qWait(40)
         self.assertIsNone(self.window.property("flashed"), "an event is announced once")
 
+    def test_planner_task_date_filters_preserve_order_completion_and_privacy(self):
+        from copy import deepcopy
+        local = QDateTime.currentDateTime()
+        past, current, future = [local.date().addDays(offset).toString("yyyy-MM-dd") for offset in (-1,0,1)]
+        class DatedPlanner(QObject):
+            tasksChanged = Signal()
+            eventsChanged = Signal()
+            def __init__(self):
+                super().__init__()
+                self.records = [
+                    {"id":"future","title":"Future fixture","completed":False,"dueDate":future},
+                    {"id":"past","title":"Past fixture","completed":False,"dueDate":past},
+                    {"id":"today","title":"Today fixture","completed":False,"dueDate":current},
+                    {"id":"past-2","title":"Another past fixture","completed":False,"dueDate":past},
+                    {"id":"no-date","title":"Undated fixture","completed":False},
+                    {"id":"done","title":"Done fixture","completed":True,"dueDate":past},
+                    {"id":"done-no-date","title":"Done undated fixture","completed":True},
+                    {"id":"corrupt","title":"Unavailable fixture","completed":False,"dueDateUnavailable":True},
+                ]
+                self.actions = []
+            tasks = Property("QVariantList",lambda self:self.records,notify=tasksChanged)
+            events = Property("QVariantList",lambda self:[],notify=eventsChanged)
+            @Slot(str,str,result=bool)
+            def addTaskWithDueDate(self,title,date):
+                self.actions.append(("add",title,date)); return False
+            @Slot(str,str,str,result=bool)
+            def setTaskDueDate(self,identifier,date,expected):
+                self.actions.append(("due",identifier,date,expected)); return False
+            @Slot(str,bool,result=bool)
+            def setCompleted(self,identifier,state):
+                self.actions.append(("completed",identifier,state)); return False
+        planner = DatedPlanner()
+        initial = deepcopy(planner.records)
+        self.engine.rootContext().setContextProperty("prizmaPlanner",planner)
+        previous_language = self.window.property("language")
+        self.window.setProperty("language","en")
+        try:
+            self.window.setProperty("mode","calendar")
+            QTest.qWait(350)
+            self.click("plannerTasks")
+            pane = self.find_item("calendarPane")
+            selector = self.find_item("plannerTaskDateFilter")
+            listing = self.find_item("calendarEntries")
+            def ids():
+                value = pane.property("visibleTaskRows")
+                rows = value.toVariant() if isinstance(value,QJSValue) else value
+                return [row["id"] for row in rows]
+            def select(index,mode,expected):
+                self.click("plannerTaskDateFilter")
+                QTest.keyClick(self.window,Qt.Key_Home)
+                for _ in range(index): QTest.keyClick(self.window,Qt.Key_Down)
+                QTest.keyClick(self.window,Qt.Key_Return)
+                QTest.qWait(70)
+                self.assertEqual(pane.property("taskDateFilter"),mode)
+                self.assertEqual(ids(),expected)
+                self.assertEqual(listing.property("count"),len(expected))
+            self.assertEqual(ids(),[row["id"] for row in initial])
+            self.assertEqual(selector.property("displayText"),"All tasks")
+            select(1,"overdue",["past","past-2"])
+            self.assertEqual(self.find_item("plannerTaskDateCount").property("text"),"2 / 8 tasks")
+            self.assertEqual(self.find_item("plannerTaskDueText0").property("text"),"Overdue · " + past)
+            self.capture("planner-task-date-filter")
+            # A changed completion flag reprojects the filter without changing
+            # ordering or mutating the task data through the selection itself.
+            planner.records[1]["completed"] = True
+            planner.tasksChanged.emit()
+            QTest.qWait(45)
+            self.assertEqual(ids(),["past-2"])
+            planner.records[1]["completed"] = False
+            planner.tasksChanged.emit()
+            QTest.qWait(45)
+            self.assertEqual(ids(),["past","past-2"])
+            select(2,"today",["today"])
+            self.window.setProperty("clock", local.addDays(1))
+            self.assertEqual(ids(),["future"],"a local date change recomputes active filter")
+            self.window.setProperty("clock",local)
+            select(3,"upcoming",["future"])
+            self.window.setProperty("clock",local.addDays(2))
+            self.assertEqual(ids(),[])
+            self.assertEqual(listing.property("count"),0)
+            self.assertEqual(self.find_item("plannerTaskEmpty").property("title"),"No tasks match this filter.")
+            self.window.setProperty("clock",local)
+            select(4,"none",["no-date","done-no-date"])
+            self.window.setProperty("language","tr")
+            QTest.qWait(70)
+            self.assertEqual(selector.property("displayText"),"Son tarihsiz")
+            self.window.setProperty("language","en")
+            QTest.qWait(70)
+            select(0,"all",[row["id"] for row in initial])
+            select(4,"none",["no-date","done-no-date"])
+            self.click("plannerTaskDateFilter")
+            self.assertTrue(selector.property("down"))
+            self.engine.rootContext().setContextProperty("prizmaSafeMode",True)
+            QTest.qWait(150)
+            self.assertTrue(pane.property("tasksPrivate"))
+            self.assertEqual(ids(),[])
+            self.assertEqual(pane.property("taskDateFilter"),"all")
+            self.assertFalse(selector.isVisible())
+            self.assertFalse(selector.property("down"))
+            self.assertEqual(self.find_item("plannerTaskDateCount").property("text"),"")
+            self.engine.rootContext().setContextProperty("prizmaSafeMode",False)
+            QTest.qWait(100)
+            self.assertEqual(ids(),[row["id"] for row in initial])
+            self.assertEqual(planner.records,initial)
+            self.assertEqual(planner.actions,[],"date filtering is read-only")
+        finally:
+            self.engine.rootContext().setContextProperty("prizmaSafeMode",False)
+            self.window.setProperty("language",previous_language)
+            self.window.setProperty("clock",QDateTime.currentDateTime())
+
     def test_planner_task_due_date_labels_explicit_edit_and_privacy(self):
         today = QDateTime.currentDateTime().date()
         past, current, future = [today.addDays(offset).toString("yyyy-MM-dd") for offset in (-1,0,1)]

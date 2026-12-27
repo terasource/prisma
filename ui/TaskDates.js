@@ -24,3 +24,12 @@ function status(row, today) {
     if (row.completed === true || !isIsoDay(today)) return "dated"
     return due < today ? "overdue" : due === today ? "today" : "upcoming"
 }
+
+// Filters are a read-only view of the local task sequence. Completed dated
+// tasks have "dated" status so never become overdue/today/upcoming. Unknown
+// or malformed dates stay in All, not the No due date facet.
+function filterRows(rows, mode, today) {
+    if (!Array.isArray(rows)) return []
+    if (!["overdue", "today", "upcoming", "none"].includes(mode)) return rows.slice()
+    return rows.filter(row => status(row, today) === mode)
+}

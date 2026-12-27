@@ -31,3 +31,30 @@ test('dates are compared to the caller-supplied local day, not UTC or event time
     assert.equal(status(row('2027-02-29'),'2027-01-02'),'unavailable')
     assert.equal(status({ dueDate:'2027-01-01',dueDateUnavailable:true },'2027-01-02'),'unavailable')
 })
+test('due-date facets preserve input order and distinguish undated, completed, and invalid', () => {
+    const { filterRows } = dates()
+    const rows = Object.freeze([
+        Object.freeze({id:'future',dueDate:'2027-01-03',completed:false}),
+        Object.freeze({id:'old',dueDate:'2027-01-01',completed:false}),
+        Object.freeze({id:'today',dueDate:'2027-01-02',completed:false}),
+        Object.freeze({id:'old-2',dueDate:'2026-12-01',completed:false}),
+        Object.freeze({id:'undated',completed:false}),
+        Object.freeze({id:'completed-old',dueDate:'2027-01-01',completed:true}),
+        Object.freeze({id:'completed-undated',completed:true}),
+        Object.freeze({id:'corrupt',dueDateUnavailable:true}),
+        Object.freeze({id:'invalid',dueDate:'2027-02-29',completed:false}),
+    ])
+    const ids = (mode, day) => Array.from(filterRows(rows,mode,day), row => row.id)
+    const day = '2027-01-02'
+    assert.deepEqual(ids('all',day),rows.map(row=>row.id))
+    assert.deepEqual(ids('invalid-mode',day),rows.map(row=>row.id))
+    assert.deepEqual(ids('overdue',day),['old','old-2'])
+    assert.deepEqual(ids('today',day),['today'])
+    assert.deepEqual(ids('upcoming',day),['future'])
+    assert.deepEqual(ids('none',day),['undated','completed-undated'])
+    assert.deepEqual(ids('today','2027-01-03'),['future'])
+    assert.deepEqual(ids('overdue','2027-01-03'),['old','today','old-2'])
+    assert.deepEqual(ids('upcoming','not-a-date'),[])
+    assert.deepEqual(Array.from(filterRows(null,'all',day)),[])
+    assert.equal(filterRows(rows,'today',day)[0],rows[2], 'filter preserves original record identity')
+})

@@ -35,6 +35,25 @@ ColumnLayout {
     readonly property bool dueDateCapable: typeof planner?.addTaskWithDueDate === "function"
         && typeof planner?.setTaskDueDate === "function"
     readonly property string localToday: Qt.formatDate(panel.clock, "yyyy-MM-dd")
+    property string taskDateFilter: "all"
+    readonly property var taskDateFilters: [
+        {id:"all", label:Language.text("Tüm görevler")},
+        {id:"overdue", label:Language.text("Gecikmiş")},
+        {id:"today", label:Language.text("Bugün son")},
+        {id:"upcoming", label:Language.text("Yaklaşan")},
+        {id:"none", label:Language.text("Son tarihsiz")}
+    ]
+    // Keep the unfiltered records for editor identity/undo checks. Changing a
+    // view or crossing midnight never changes a task or closes a valid editor.
+    readonly property var visibleTaskRows: !tasksPrivate && page === "tasks"
+        ? TaskDates.filterRows(taskRows, dueDateCapable ? taskDateFilter : "all", localToday) : []
+    function setTaskDateFilter(mode) {
+        if (tasksPrivate || page !== "tasks" || !dueDateCapable ||
+                !taskDateFilters.some(option => option.id === mode)) return
+        taskDateFilter = mode
+        entries.positionViewAtBeginning()
+    }
+
     property string dueTaskId: ""
     property var dueTaskBefore: null
     readonly property var selectedDueTask: !tasksPrivate && dueTaskId
@@ -169,6 +188,8 @@ ColumnLayout {
         endInput?.clear()
         if (timeInput) timeInput.text = "09:00"
         sourceFilter = "all"
+        taskDateFilterBox?.popup?.close()
+        taskDateFilter = "all"
         clearImport()
         calendarFile.close()
     }
@@ -246,6 +267,8 @@ ColumnLayout {
         if (checklistDialog.visible) checklistDialog.close()
         closeDueEditor()
         newDueDate.clear()
+        taskDateFilterBox?.popup?.close()
+        if (next !== page) taskDateFilter = "all"
         clearImport()
         page = next
         titleInput.clear()
@@ -534,6 +557,36 @@ ColumnLayout {
         font { family: calendar.panel.typeface; pixelSize: Look.captionSize; weight: Font.DemiBold }
         Accessible.name: text
     }
+    RowLayout {
+        visible: calendar.page === "tasks" && !calendar.tasksPrivate && calendar.dueDateCapable
+        Layout.fillWidth: true
+        spacing: Look.gap
+        PanelComboBox {
+            id: taskDateFilterBox
+            objectName: "plannerTaskDateFilter"
+            Layout.preferredWidth: 155
+            Layout.minimumWidth: 118
+            Layout.preferredHeight: 27
+            model: calendar.taskDateFilters
+            textRole: "label"; valueRole: "id"
+            currentIndex: Math.max(0, model.findIndex(option => option.id === calendar.taskDateFilter))
+            Accessible.name: Language.text("Son tarihe göre filtrele")
+            Accessible.description: Language.text("Tarihli filtreler yalnız tamamlanmamış görevleri, son tarihsiz filtre ise tarihi olmayan görevleri gösterir.")
+            accent: calendar.panel.accent
+            onActivated: index => calendar.setTaskDateFilter(model[index].id)
+        }
+        Text {
+            objectName: "plannerTaskDateCount"
+            Layout.fillWidth: true; Layout.minimumWidth: 0
+            horizontalAlignment: Text.AlignRight
+            text: !calendar.tasksPrivate && calendar.page === "tasks" && calendar.dueDateCapable
+                ? Language.text("%1 / %2 görev").arg(calendar.visibleTaskRows.length).arg(calendar.taskRows.length) : ""
+            textFormat: Text.PlainText; elide: Text.ElideRight
+            color: calendar.panel.muted
+            font { family: calendar.panel.typeface; pixelSize: Look.captionSize }
+            Accessible.name: text
+        }
+    }
     ListView {
         id: entries
         objectName: "calendarEntries"
@@ -542,13 +595,16 @@ ColumnLayout {
         Layout.fillWidth: true
         clip: true
         spacing: 3
-        model: calendar.page === "tasks" ? calendar.taskRows : calendar.dayEvents
+        model: calendar.page === "tasks" ? calendar.visibleTaskRows : calendar.dayEvents
         ScrollBar.vertical: ScrollBar {}
         EmptyState {
+            objectName: "plannerTaskEmpty"
             anchors.centerIn: parent
             visible: entries.count === 0
             symbol: calendar.page === "tasks" ? "check" : "calendar"
-            title: calendar.page === "tasks" ? Language.text(calendar.tasksPrivate ? "Görevler özel modda gizli." : "Henüz görev yok.") : Language.text(calendar.tasksPrivate ? "Etkinlikler özel modda gizli." : calendar.sourceFilter === "all" ? "Bu gün için etkinlik yok." : "Bu kaynakta etkinlik yok.")
+            title: calendar.page === "tasks" ? Language.text(calendar.tasksPrivate ? "Görevler özel modda gizli."
+                : calendar.dueDateCapable && calendar.taskDateFilter !== "all" && calendar.taskRows.length > 0
+                    ? "Bu filtrede görev yok." : "Henüz görev yok.") : Language.text(calendar.tasksPrivate ? "Etkinlikler özel modda gizli." : calendar.sourceFilter === "all" ? "Bu gün için etkinlik yok." : "Bu kaynakta etkinlik yok.")
         }
         delegate: RowLayout {
             id: entry
