@@ -2,6 +2,7 @@ import QtQuick
 import "."
 import "Language.js" as Language
 import "IslandAttention.js" as IslandAttention
+import "ProfilePalette.js" as ProfilePalette
 import "AgentObservation.js" as AgentObservation
 import "NoticePrivacy.js" as NoticePrivacy
 import "NotificationFilters.js" as NotificationFilters
@@ -1796,6 +1797,22 @@ Window {
         }
     }
 
+    // Palette selection only queues a read-only review in the existing profile page.
+    // No layout operation starts during search, and no profile is applied here.
+    property var pendingPaletteProfilePreview: null
+    readonly property bool paletteProfilePreviewAllowed: !safeMode && !mirror && !presentationMode && tools?.clipboardPrivate !== true
+        && layouts?.available === true && typeof layouts.preview === "function"
+    onPaletteProfilePreviewAllowedChanged: if (!paletteProfilePreviewAllowed) pendingPaletteProfilePreview = null
+    function openPaletteProfilePreview(candidate) {
+        if (mode !== "search" || !paletteProfilePreviewAllowed || layouts.busy) return false
+        const selected = ProfilePalette.current(layouts.profiles, candidate)
+        if (!selected) return false
+        pendingPaletteProfilePreview = selected
+        statusText = ""
+        mode = "profiles"
+        return true
+    }
+
     // One click brings a project back: its programs start and every window returns to its place.
     function openProject(id) {
         if (layouts.apply(id) === false)
@@ -2291,6 +2308,7 @@ Window {
     }
 
     onModeChanged: {
+        if (mode !== "profiles") pendingPaletteProfilePreview = null
         if (mode !== "search") compactUnitConverter = false
         if (mode !== "appearanceIntent") appearanceIntentPlan = null
         showPanelTabs = false

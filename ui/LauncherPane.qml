@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import "."
 import "Language.js" as Language
+import "ProfilePalette.js" as ProfilePalette
 import "Tones.js" as Tones
 import "QuickAnswers.js" as Answers
 import "Reminders.js" as Reminders
@@ -34,15 +35,16 @@ ColumnLayout {
     readonly property var rates: typeof prizmaRates === "undefined" ? null : prizmaRates
     // An explicitly requested unit tool never performs file/app/network search.
     readonly property bool localUnitMode: !presentation && Answers.isUnitCommand(query.text)
+    readonly property bool profileQueryMode: !presentation && ProfilePalette.recognizes(query.text)
     onLocalUnitModeChanged: if (panel && panel.mode === "search") panel.compactUnitConverter = localUnitMode
     // "dosya rapor" looks only at files.
-    readonly property string fileQuery: presentation || localUnitMode ? "" : query.text.replace(/^\s*(?:dosya|file)\s+/i, "")
-    readonly property bool onlyFiles: fileQuery !== query.text && !presentation && !localUnitMode
+    readonly property string fileQuery: presentation || localUnitMode || profileQueryMode ? "" : query.text.replace(/^\s*(?:dosya|file)\s+/i, "")
+    readonly property bool onlyFiles: fileQuery !== query.text && !presentation && !localUnitMode && !profileQueryMode
     onFileQueryChanged: {
         files?.search(fileQuery)
         if (fileQuery.trim().length >= 2 && !onlyFiles) steam?.refresh()
     }
-    readonly property var answer: presentation ? null : Answers.answer(query.text, rates?.rates, panel.language)
+    readonly property var answer: presentation || profileQueryMode ? null : Answers.answer(query.text, rates?.rates, panel.language)
     readonly property var results: localUnitMode ? withExtras([], answer, []) : withExtras(buildResults(query.text), answer, files?.results ?? [])
     readonly property bool searching: query.text.trim() !== ""
     // Read by the lists below, so that they follow an installed or removed program.
@@ -164,7 +166,7 @@ ColumnLayout {
     }
 
     function withExtras(base, answer, found) {
-        if (presentation) return base
+        if (presentation || profileQueryMode) return base
         const errors = {
             syntax: ["Birim dönüştürücü", "Örnek: birim 5 km -> m"],
             incompatible: ["Birimler birbiriyle uyumlu değil", "Aynı türden iki birim seç"],
@@ -206,6 +208,11 @@ ColumnLayout {
             detail: Language.text("İşletim sistemi ayarını aç · Enter"), icon: command.icon || "gear" }))
     }
 
+    function profilePreviewResult(candidate) {
+        return {action:"profile-preview", candidate, id:candidate.id, name:candidate.label, icon:"layouts",
+            detail:[Language.text("Düzeni önizle · Enter"), ...candidate.projectLabels,
+                Language.text("%1 pencere").arg(candidate.windows)].filter(Boolean).join(" · ")}
+    }
     function buildResults(input) {
         if (!panel)
             return []
@@ -213,6 +220,14 @@ ColumnLayout {
         const actions = []
         if (presentation)
             return desktop.search(input)
+        const profileRequest = ProfilePalette.parse(input)
+        if (ProfilePalette.recognizes(input)) {
+            if (!profileRequest) return [{action:"profile-preview-info", name:Language.text("Geçersiz profil sorgusu"), icon:"layouts"}]
+            if (!panel.paletteProfilePreviewAllowed)
+                return [{action:"profile-preview-info", name:Language.text("Profil önizlemesi kullanılamıyor"), icon:"layouts"}]
+            const matches = ProfilePalette.candidates(panel.layouts?.profiles, profileRequest)
+            return matches.length ? matches.map(profilePreviewResult) : [{action:"profile-preview-info", name:Language.text("Eşleşen profil yok"), icon:"layouts"}]
+        }
         if (!panel.safeMode && !panel.mirror) {
             const intent = AppearanceIntent.resolve(input)
             if (intent) return [{ action: "appearance-intent", phrase: input,
@@ -328,9 +343,10 @@ ColumnLayout {
             if (panel.session.audioReady && panel.session.muted !== muted)
                 actions.push({ action: "mute", muted, name: muted ? Language.text("Sesi kapat") : Language.text("Sesi aç"), icon: "volume" })
         }
-        if (!queryText && suggestion?.id)
-            actions.push({action: "profile", id: suggestion.id, icon: "layouts",
-                          name: suggestion.project + " · " + suggestion.name})
+        if (!queryText && suggestion?.id && panel.paletteProfilePreviewAllowed) {
+            const candidate = ProfilePalette.byId(panel.layouts?.profiles, suggestion.id)
+            if (candidate) actions.push(profilePreviewResult(candidate))
+        }
         const focus = /^(?:odak|timer|sayac)(?:\s+(\d+)(?:\s+(?:dk|dakika|min))?)?$|^(\d+)\s*(?:dk|dakika|min)(?:\s+odak)?$/.exec(queryText)
         if (focus) {
             const minutes = Number(focus[1] || focus[2] || 25)
@@ -341,17 +357,6 @@ ColumnLayout {
         }
 
         if (queryText) {
-            const wantedProfile = queryText.replace(/\b(?:profilini|profili|profil|adini|duzeni|ac|uygula|proje)\b/g, " ").trim()
-            const suggested = !wantedProfile && queryText.includes("profil") ? suggestion?.id : null
-            if (suggested)
-                actions.push({action: "profile", id: suggested, icon: "layouts",
-                              name: suggestion.project + " · " + suggestion.name})
-            for (const profile of panel.layouts?.profiles ?? []) {
-                if (profile.id !== suggested && (wantedProfile && normalized(profile.name).includes(wantedProfile)
-                    || !wantedProfile && queryText.includes("profil"))) {
-                    actions.push({action: "profile", id: profile.id, icon: "layouts", name: profile.name + Language.text(" profilini uygula")})
-                }
-            }
             const wantedSession = queryText.replace(/\b(?:oturumuna|oturumunu|oturumu|oturum|git|ac)\b/g, " ").trim()
             for (const session of panel.promptActivities ?? []) {
                 if (session.agentFeed || !session.session || !(wantedSession
@@ -452,11 +457,12 @@ ColumnLayout {
             panel.startFocusTimer(selection.minutes)
             panel.mode = ""
             break
-        case "profile":
-            if (panel.layouts.apply(selection.id) !== false)
-                panel.mode = "profiles"
-            else
-                panel.report(panel.layouts.status || Language.text("Profil uygulanamadı."))
+        case "profile-preview":
+            if (!panel.openPaletteProfilePreview(selection.candidate))
+                panel.report(Language.text("Profil değişti veya önizlenemiyor."))
+            break
+        case "profile-preview-info":
+            query.forceActiveFocus()
             break
         case "session": {
             const entry = selection.session
@@ -613,7 +619,7 @@ ColumnLayout {
         onAccepted: launcher.activate((launcher.page === "home" ? launcher.results : launcher.displayedResults)[0])
         onTextChanged: {
             appList.currentIndex = 0
-            if (!launcher.presentation && !launcher.localUnitMode && Answers.needsRates(text)) launcher.rates?.need()
+            if (!launcher.presentation && !launcher.localUnitMode && !launcher.profileQueryMode && Answers.needsRates(text)) launcher.rates?.need()
         }
     }
 

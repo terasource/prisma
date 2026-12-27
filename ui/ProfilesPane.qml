@@ -1,6 +1,7 @@
 import QtQuick
 import "."
 import "Language.js" as Language
+import "ProfilePalette.js" as ProfilePalette
 import QtQuick.Controls
 import QtQuick.Layouts
 import QtQuick.Dialogs
@@ -16,6 +17,31 @@ ColumnLayout {
     property bool showingResumePreview: false
     property string bindingProfile: ""
     property string previewProfileId: ""
+    property var paletteSelection: null
+    property bool paletteCancelled: false
+    function paletteReviewAllowed() {
+        return !paletteCancelled && panel.mode === "profiles" && panel.paletteProfilePreviewAllowed
+            && !!ProfilePalette.current(api.profiles, paletteSelection)
+    }
+    function forgetPaletteReview() { paletteSelection = null; paletteCancelled = false }
+    function cancelPaletteReview() {
+        if (!paletteSelection) return
+        paletteCancelled = true
+        showingPreview = false
+        previewProfileId = ""
+        restoreDetails.close()
+    }
+    Component.onCompleted: Qt.callLater(function() {
+        const selection = panel.pendingPaletteProfilePreview
+        panel.pendingPaletteProfilePreview = null
+        if (!selection) return
+        paletteSelection = selection
+        paletteCancelled = false
+        if (!paletteReviewAllowed() || api.busy || !previewProfile(selection.id, null, selection)) {
+            cancelPaletteReview()
+            if (panel.mode === "profiles" && panel.paletteProfilePreviewAllowed) panel.report(Language.text("Profil değişti veya önizlenemiyor."))
+        }
+    })
     property var previewVersionInfo: null
     property var versionChanges: []
     property string historyProfileId: ""
@@ -27,11 +53,15 @@ ColumnLayout {
     property bool showingMappedPreview: false
     property var mappingSelections: ({})
     property var importSummary: ({})
-    readonly property var reportRows: Array.from(api.restoreReport ?? [], (entry, row) => ({entry, row}))
+    readonly property bool reportPrivate: panel.presentationMode || panel.tools?.clipboardPrivate === true
+    readonly property var reportRows: reportPrivate ? [] : Array.from(api.restoreReport ?? [], (entry, row) => ({entry, row}))
+    onReportPrivateChanged: if (reportPrivate) { cancelPaletteReview(); restoreDetails.close() }
     readonly property var issueRows: reportRows.filter(item =>
         ["unmatched", "missingOutput", "constrained", "notOpened"].includes(item.entry.status))
 
-    function previewProfile(id, version = null) {
+    function previewProfile(id, version = null, palette = null) {
+        paletteSelection = palette
+        paletteCancelled = false
         const started = version ? api.previewVersion(id, version.key) : api.preview(id)
         if (started) {
             showingMappedPreview = false
@@ -44,6 +74,8 @@ ColumnLayout {
 
     function previewResume(id) {
         if (!resumeSupported || panel.safeMode || panel.presentationMode || !id || !api.previewResume(id)) return false
+        paletteSelection = null
+        paletteCancelled = false
         previewProfileId = id
         previewVersionInfo = null
         showingMappedPreview = false
@@ -152,8 +184,12 @@ ColumnLayout {
 
     Connections {
         target: layouts.panel
+        function onPaletteProfilePreviewAllowedChanged() {
+            if (!layouts.panel.paletteProfilePreviewAllowed) layouts.cancelPaletteReview()
+        }
         function onPresentationModeChanged() {
             if (layouts.panel.presentationMode) {
+                layouts.cancelPaletteReview()
                 browserRestore.close()
                 if (layouts.showingResumePreview) {
                     layouts.api.cancelResumePreview?.()
@@ -233,6 +269,12 @@ ColumnLayout {
             browserRestore.checking = false
         }
         function onPreviewReady() {
+            if (layouts.reportPrivate) { layouts.cancelPaletteReview(); return }
+            if (layouts.paletteSelection && !layouts.paletteReviewAllowed()) {
+                layouts.cancelPaletteReview()
+                if (layouts.panel.mode === "profiles" && layouts.panel.paletteProfilePreviewAllowed) layouts.panel.report(Language.text("Profil değişti veya önizlenemiyor."))
+                return
+            }
             layouts.showingResumePreview = false
             layouts.versionChanges = layouts.previewVersionInfo
                 ? layouts.api.compareVersion(layouts.previewProfileId, layouts.previewVersionInfo.key) : []
@@ -251,11 +293,15 @@ ColumnLayout {
             restoreDetails.open()
         }
         function onPreviewInvalidated() {
+            if (layouts.reportPrivate) { layouts.cancelPaletteReview(); return }
+            if (layouts.paletteSelection && !layouts.paletteReviewAllowed()) { layouts.cancelPaletteReview(); return }
             layouts.stalePreview = true
             layouts.showingPreview = true
             restoreDetails.open()
         }
         function onMappedPreviewReady() {
+            layouts.paletteSelection = null
+            layouts.paletteCancelled = false
             layouts.showingResumePreview = false
             layouts.stalePreview = false
             layouts.showingPreview = true
@@ -491,6 +537,7 @@ ColumnLayout {
         symbol: "layouts"
         accent: layouts.panel.accent
         onClicked: {
+            layouts.forgetPaletteReview()
             if (layouts.api.apply(layouts.suggestion.id))
                 layouts.showingPreview = false
         }
@@ -512,7 +559,7 @@ ColumnLayout {
                 delegate: PanelMenuItem {
                     required property var modelData
                     text: modelData.mode ? modelData.mode + " · " + modelData.name : modelData.name
-                    onTriggered: layouts.api.apply(modelData.id)
+                    onTriggered: { layouts.forgetPaletteReview(); layouts.api.apply(modelData.id) }
                 }
                 onObjectAdded: (index, object) => variantsMenu.insertItem(index, object)
                 onObjectRemoved: (index, object) => variantsMenu.removeItem(object)
@@ -591,6 +638,7 @@ ColumnLayout {
             accent: layouts.panel.accent
             onClicked: {
                 layouts.showingPreview = false
+                layouts.forgetPaletteReview()
                 layouts.api.undo()
             }
             ToolTip.visible: hovered
@@ -599,12 +647,12 @@ ColumnLayout {
         PanelButton {
             Layout.fillWidth: true
             Layout.preferredHeight: 32
-            enabled: (layouts.api.restoreReport ?? []).length > 0
+            enabled: layouts.reportRows.length > 0 && !layouts.reportPrivate && !(layouts.paletteSelection && layouts.paletteCancelled)
             objectName: "restoreReportButton"
             text: layouts.showingPreview ? Language.text("Son önizleme") : Language.text("Pencere raporu")
             glyph: "view-list-details"
             accent: layouts.panel.accent
-            onClicked: restoreDetails.open()
+            onClicked: if (!layouts.reportPrivate && !(layouts.paletteSelection && layouts.paletteCancelled)) restoreDetails.open()
         }
     }
 
@@ -628,7 +676,7 @@ ColumnLayout {
         title: layouts.showingResumePreview && layouts.showingPreview ? Language.text("Oturuma devam önizlemesi")
                : layouts.showingMappedPreview && layouts.showingPreview ? Language.text("Monitör eşleştirme planı")
                : layouts.showingPreview ? Language.text("Tahmini pencere planı") : Language.text("Pencere raporu")
-        standardButtons: layouts.showingPreview && !layouts.stalePreview
+        standardButtons: !layouts.reportPrivate && layouts.showingPreview && !layouts.stalePreview
             && (layouts.previewProfileId || layouts.showingMappedPreview)
             && (!layouts.showingResumePreview || layouts.reportRows.some(row => row.entry.status === "move"))
             ? Dialog.Apply | Dialog.Close : Dialog.Close
@@ -636,8 +684,12 @@ ColumnLayout {
             const applyButton = standardButton(Dialog.Apply)
             if (applyButton)
                 applyButton.objectName = "restorePreviewApply"
+            const closeButton = standardButton(Dialog.Close)
+            if (closeButton) closeButton.objectName = "restorePreviewClose"
         }
         onApplied: {
+            if (layouts.reportPrivate) { layouts.cancelPaletteReview(); return }
+            if (layouts.paletteSelection && !layouts.paletteReviewAllowed()) { layouts.cancelPaletteReview(); return }
             if (layouts.api.busy || (layouts.showingResumePreview && layouts.panel.presentationMode))
                 return
             const started = layouts.showingResumePreview ? layouts.api.applyPreviewedResume(layouts.previewProfileId)
@@ -645,12 +697,18 @@ ColumnLayout {
                 : layouts.api.applyPreviewedProfile(layouts.previewProfileId, layouts.previewVersionInfo?.key ?? "")
             if (started) {
                 layouts.showingPreview = false
+                layouts.paletteSelection = null
                 close()
             } else if (!layouts.showingMappedPreview) {
                 layouts.stalePreview = true
             }
         }
         onClosed: {
+            if (layouts.paletteSelection) {
+                layouts.paletteCancelled = true
+                layouts.showingPreview = false
+                layouts.previewProfileId = ""
+            }
             if (layouts.showingResumePreview) {
                 if (layouts.showingPreview) layouts.api.cancelResumePreview?.()
                 layouts.showingResumePreview = false
@@ -666,6 +724,15 @@ ColumnLayout {
         contentItem: ColumnLayout {
             spacing: 6
 
+            Label {
+                objectName: "paletteProfileReviewName"
+                Layout.fillWidth: true
+                visible: layouts.showingPreview && !!layouts.paletteSelection && !layouts.paletteCancelled
+                wrapMode: Text.WordWrap
+                textFormat: Text.PlainText
+                color: layouts.panel.ink
+                text: visible ? Language.text("Seçilen profil: %1").arg(layouts.paletteSelection.label) : ""
+            }
             Label {
                 objectName: "resumePreviewHint"
                 Layout.fillWidth: true
@@ -701,7 +768,7 @@ ColumnLayout {
                 text: Language.text("Yeniden önizle")
                 accent: layouts.panel.accent
                 onClicked: layouts.showingResumePreview ? layouts.previewResume(layouts.previewProfileId)
-                    : layouts.previewProfile(layouts.previewProfileId, layouts.previewVersionInfo)
+                    : layouts.previewProfile(layouts.previewProfileId, layouts.previewVersionInfo, layouts.paletteSelection)
             }
             RowLayout {
                 visible: !layouts.showingPreview
@@ -872,6 +939,7 @@ ColumnLayout {
                 Accessible.name: text + Language.text(" düzenini uygula")
                 hoverEnabled: true
                 onClicked: {
+                    layouts.forgetPaletteReview()
                     if (layouts.api.apply(row.modelData.id))
                         layouts.showingPreview = false
                 }
@@ -947,6 +1015,7 @@ ColumnLayout {
                         enabled: layouts.api.available && !layouts.api.busy
                         onTriggered: {
                             layouts.showingPreview = false
+                            layouts.forgetPaletteReview()
                             layouts.api.applyGeometry(row.modelData.id)
                         }
                     }
@@ -961,6 +1030,7 @@ ColumnLayout {
                         enabled: layouts.api.available && !layouts.api.busy
                         onTriggered: {
                             layouts.showingPreview = false
+                            layouts.forgetPaletteReview()
                             layouts.api.applyAdapted(row.modelData.id)
                         }
                     }

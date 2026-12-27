@@ -646,7 +646,10 @@ QVariantList LayoutProfiles::profiles() const
                     {"windows", saved.size()}, {"monitors", outputCount(saved)}});
             }
         }
+        auto currentRevision = profile;
+        currentRevision.remove(QStringLiteral("history"));
         result.append(QVariantMap{
+            {QStringLiteral("revision"), revisionKey(currentRevision)},
             {QStringLiteral("versions"), versions},
             {QStringLiteral("versionDetails"), versionDetails},
             {QStringLiteral("id"), profile.value("id").toString()},

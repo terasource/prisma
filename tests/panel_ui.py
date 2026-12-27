@@ -255,6 +255,7 @@ class LayoutBoundary(QObject):
     activeProfileChanged = Signal()
     windowNavigationCompleted = Signal(str, bool)
     projectChanged = Signal()
+    profilesChanged = Signal()
     restoreReportChanged = Signal()
     previewReady = Signal()
     resumePreviewReady = Signal()
@@ -283,6 +284,7 @@ class LayoutBoundary(QObject):
         self.report_rows = []
         self.retry_rows = []
         self.version_details = []
+        self.profile_rows = None
         self.history_actions = []
         self.browser_actions = []
         self.resume_opt_in = False
@@ -385,6 +387,14 @@ class LayoutBoundary(QObject):
     def cancelBrowserPreview(self, token):
         pass
 
+    @Slot(str, result=bool)
+    def preview(self, profile):
+        self.history_actions.append(("preview", profile, ""))
+        self.report_rows = [{"title":"Editor", "output":"DP-1", "status":"move"}]
+        self.restoreReportChanged.emit()
+        QTimer.singleShot(0, self.previewReady.emit)
+        return True
+
     @Slot(str, str, result=bool)
     def previewVersion(self, profile, key):
         self.history_actions.append(("preview", profile, key))
@@ -438,9 +448,9 @@ class LayoutBoundary(QObject):
             {"id": "second", "name": "Atölye", "current": False},
         ],
     }, notify=windowMenuChanged)
-    profiles = Property("QVariantList", lambda self: [
+    profiles = Property("QVariantList", lambda self: self.profile_rows if self.profile_rows is not None else [
         {"id": "saved-work", "name": "Yazılım", "windows": 3, "monitors": 2, "versionDetails": self.version_details},
-    ], constant=True)
+    ], notify=profilesChanged)
 
     @Slot(str, result=bool)
     def save(self, name):
@@ -1227,6 +1237,79 @@ class PanelTest(unittest.TestCase):
         self.assertEqual(self.desktop.launched, ["terminal.desktop"])
         self.assertEqual(self.window.property("mode"), "")
 
+    def test_palette_project_preview_exact_identity_and_cancelled_privacy(self):
+        self.layouts.profile_rows = [
+            {"id":"game-one","name":"Game","mode":"Kodla","projects":["/private/one/game"],"windows":3,"monitors":2,"revision":"a"*64},
+            {"id":"game-two","name":"Game","mode":"Debug","projects":["/private/two/game"],"windows":2,"monitors":1,"revision":"b"*64},
+        ]
+        self.layouts.profilesChanged.emit()
+        self.window.setProperty("mode", "search")
+        QTest.qWait(350)
+        query = self.find_item("commandQuery")
+        query.setProperty("text", "project game")
+        QTest.qWait(100)
+        model = self.find_item("launcherResults").property("model")
+        results = model.toVariant() if isinstance(model, QJSValue) else model
+        self.assertEqual([row["id"] for row in results], ["game-one", "game-two"])
+        self.assertFalse("/private/" in json.dumps(results))
+        self.assertEqual(self.layouts.history_actions, [])
+        # Stale exact candidate cannot silently select the surviving same-name profile.
+        removed = self.layouts.profile_rows.pop()
+        self.layouts.profilesChanged.emit()
+        self.assertFalse(self.window.openPaletteProfilePreview(results[1]["candidate"]))
+        self.assertEqual(self.layouts.history_actions, [])
+        self.layouts.profile_rows.append(removed)
+        removed["revision"] = "c"*64
+        self.layouts.profilesChanged.emit()
+        self.assertFalse(self.window.openPaletteProfilePreview(results[1]["candidate"]), "same ID with changed revision needs a new selection")
+        removed["revision"] = "b"*64
+        self.layouts.profilesChanged.emit()
+        QTest.qWait(100)
+        query.forceActiveFocus()
+        QTest.keyClick(self.window, Qt.Key_Down)
+        QTest.keyClick(self.window, Qt.Key_Down)
+        QTest.keyClick(self.window, Qt.Key_Return)
+        QTest.qWait(350)
+        self.assertEqual(self.layouts.history_actions, [("preview", "game-two", "")])
+        self.assertIn("Debug", self.find_item("paletteProfileReviewName").property("text"))
+        self.assertEqual(self.layouts.restored, [])
+        self.click("restorePreviewClose")
+        QTest.qWait(100)
+        self.assertEqual(self.layouts.history_actions, [("preview", "game-two", "")])
+        self.assertFalse(self.find_item("restoreReportButton").isEnabled(), "declined preview cannot be reopened to apply")
+        self.window.setProperty("mode", "search")
+        QTest.qWait(350)
+        query = self.find_item("commandQuery")
+        query.setProperty("text", "profile game")
+        query.forceActiveFocus()
+        QTest.keyClick(self.window, Qt.Key_Down)
+        QTest.keyClick(self.window, Qt.Key_Down)
+        QTest.keyClick(self.window, Qt.Key_Return)
+        QTest.qWait(350)
+        self.assertEqual(self.layouts.history_actions, [("preview", "game-two", ""), ("preview", "game-two", "")])
+        class Privacy(QObject):
+            changed = Signal()
+            private = False
+            clipboardPrivate = Property(bool, lambda self: self.private, notify=changed)
+            presentationMode = Property(bool, lambda self: False, constant=True)
+        privacy = Privacy()
+        self.engine.rootContext().setContextProperty("notchTools", privacy)
+        privacy.private = True
+        privacy.changed.emit()
+        QTest.qWait(120)
+        self.assertFalse(any(item.isVisible() for item in self.window.findChildren(QObject,"paletteProfileReviewName")))
+        self.assertEqual(self.layouts.history_actions, [("preview", "game-two", ""), ("preview", "game-two", "")])
+        self.window.setProperty("mode", "search")
+        QTest.qWait(350)
+        self.find_item("commandQuery").setProperty("text", "profile game")
+        QTest.qWait(100)
+        model = self.find_item("launcherResults").property("model")
+        results = model.toVariant() if isinstance(model, QJSValue) else model
+        self.assertEqual([row["action"] for row in results], ["profile-preview-info"])
+        self.assertNotIn("Game", json.dumps(results))
+        QTest.keyClick(self.window, Qt.Key_Return)
+        self.assertEqual(self.layouts.history_actions, [("preview", "game-two", ""), ("preview", "game-two", "")])
+
     def test_command_palette_runs_timer_profile_and_session(self):
         now = QDateTime.currentMSecsSinceEpoch()
         notifications = NotificationsBoundary(
@@ -1245,7 +1328,12 @@ class PanelTest(unittest.TestCase):
         self.assertTrue(self.window.property("timerRunning"))
         self.assertEqual(self.window.property("timerMinutes"), 25)
         run_command("Yazılım profilini aç")
-        self.assertEqual(self.layouts.restored, ["saved-work"])
+        QTest.qWait(250)
+        self.assertEqual(self.layouts.restored, [], "palette never applies a profile directly")
+        self.assertEqual(self.layouts.history_actions, [("preview", "saved-work", "")])
+        self.assertTrue(self.find_item("paletteProfileReviewName").isVisible())
+        self.click("restorePreviewApply")
+        self.assertEqual(self.layouts.history_actions[-1], ("apply", "saved-work", ""))
         run_command("Gemini oturumuna git")
         self.assertEqual(notifications.opened, [("Gemini CLI", "gemini-id", "/tmp/fixture")])
 

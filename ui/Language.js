@@ -60,6 +60,13 @@ const english = {
     "Düzenlemeye dön": "Return to editing",
     "Çıktı": "Output",
 
+    "Düzeni önizle · Enter": "Preview layout · Enter",
+    "%1 pencere": "%1 windows",
+    "Profil önizlemesi kullanılamıyor": "Profile preview unavailable",
+    "Eşleşen profil yok": "No matching profile",
+    "Geçersiz profil sorgusu": "Invalid profile query",
+    "Profil değişti veya önizlenemiyor.": "Profile changed or cannot be previewed.",
+    "Seçilen profil: %1": "Selected profile: %1",
     "Widget paketleri": "Widget packs",
     "Widget paketlerini yönet": "Manage widget packs",
     "Genel görünümde yerel metrik kartları": "Local metric cards in Overview",
