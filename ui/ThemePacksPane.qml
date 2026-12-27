@@ -37,7 +37,15 @@ PanelCard {
         inspectCatalogCode = false
         result.text = ""
         catalogOpen = false
-        Qt.callLater(() => { if (!packs.catalogBlocked && packs.catalogSelected && !!packs.preview) packs.catalogPreviewSelected(importStrip) })
+        Qt.callLater(() => {
+            if (!packs.catalogBlocked && packs.catalogSelected && !!packs.preview) {
+                // The selected tile has been destroyed. Focus an inert,
+                // named summary rather than Add: repeated activation keys
+                // must not turn a preview into an installation.
+                catalogSummary.forceActiveFocus(Qt.TabFocusReason)
+                packs.catalogPreviewSelected(importStrip)
+            }
+        })
     }
     readonly property bool duplicate: !!preview && panel.availableThemes.some(theme => theme.id === preview.theme.id)
     Layout.preferredHeight: contents.implicitHeight + 2 * Look.inset
@@ -114,7 +122,7 @@ PanelCard {
                     enabled: !packs.catalogBlocked
                     padding: 4
                     hoverEnabled: true
-                    Accessible.name: modelData.theme.name + " · " + Language.text("Önizle")
+                    Accessible.name: modelData.theme.name + " · " + (tile.installed ? Language.text("Yüklendi · önizle") : Language.text("Önizle"))
                     onClicked: packs.chooseExample(modelData)
                     background: PanelCard { radius: Look.controlRadius; hovered: tile.hovered; focused: tile.visualFocus }
                     contentItem: ColumnLayout {
@@ -143,8 +151,26 @@ PanelCard {
             Layout.fillWidth: true
             spacing: Look.gap
             Text {
+                id: catalogSummary
                 objectName: "communityCatalogSelection"
                 visible: packs.catalogSelected && !packs.catalogBlocked
+                activeFocusOnTab: visible
+                Accessible.role: Accessible.StaticText
+                Accessible.focusable: visible
+                Accessible.name: text + (packs.preview ? " · " + packs.preview.author + " · " + packs.preview.license : "")
+                // Deliberately no activation handler. Keep activation keys
+                // inert here rather than forwarding them to another control.
+                Keys.onSpacePressed: event => event.accepted = true
+                Keys.onReturnPressed: event => event.accepted = true
+                Keys.onEnterPressed: event => event.accepted = true
+                Rectangle {
+                    anchors.fill: parent
+                    anchors.margins: -2
+                    color: "transparent"
+                    radius: Look.controlRadius
+                    border.width: catalogSummary.activeFocus ? 1 : 0
+                    border.color: packs.panel.accent
+                }
                 Layout.fillWidth: true
                 Layout.minimumWidth: 0
                 elide: Text.ElideRight; textFormat: Text.PlainText
@@ -181,6 +207,7 @@ PanelCard {
                     if (packs.catalogSelected) packs.clearCatalogSelection()
                     else code.clear()
                     result.text = Language.text("Tema eklendi; galeriden seçebilirsin")
+                    code.forceActiveFocus(Qt.TabFocusReason)
                 }
             }
         }
@@ -302,7 +329,9 @@ PanelCard {
                 Rectangle { width: 12; height: width; radius: width/2; color: row.modelData.theme.bright }
                 Text { Layout.fillWidth: true; elide: Text.ElideRight; textFormat: Text.PlainText; text: row.modelData.theme.name; color: Look.ink; font { family: Look.family; pixelSize: Look.bodySize } }
                 PanelButton {
+                    objectName: "copy-" + row.modelData.theme.id
                     text: Language.text("Tema paketini kopyala"); iconOnly: true; symbol: "copy"
+                    Accessible.name: text + " · " + row.modelData.theme.name
                     enabled: !!packs.panel.clips && !packs.panel.presentationMode
                     Layout.preferredWidth: Look.controlHeight; Layout.preferredHeight: Look.controlHeight
                     onClicked: packs.panel.clips.copy(ThemePacks.encode(row.modelData))
@@ -311,12 +340,14 @@ PanelCard {
                     visible: !!packs.fileApi
                     enabled: !packs.panel.presentationMode
                     text: Language.text("Tema dosyasını kaydet"); iconOnly: true; symbol: "download"
+                    Accessible.name: text + " · " + row.modelData.theme.name
                     Layout.preferredWidth: Look.controlHeight; Layout.preferredHeight: Look.controlHeight
                     onClicked: { packs.exportJson = JSON.stringify(row.modelData, null, 2); exportFile.open() }
                 }
                 PanelButton {
                     objectName: "remove-" + row.modelData.theme.id
                     text: Language.text("Tema paketini kaldır"); iconOnly: true; symbol: "trash"
+                    Accessible.name: text + " · " + row.modelData.theme.name
                     Layout.preferredWidth: Look.controlHeight; Layout.preferredHeight: Look.controlHeight
                     onClicked: packs.panel.removeThemePack(row.modelData.theme.id)
                 }

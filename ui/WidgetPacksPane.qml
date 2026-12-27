@@ -147,6 +147,7 @@ ColumnLayout {
                     PanelButton {
                         objectName: "widgetPackCopy-" + row.modelData.id
                         text: Language.text("Widget manifestini kopyala"); iconOnly: true; symbol: "copy"
+                        Accessible.name: text + " · " + row.modelData.id.slice("community.widget.".length)
                         enabled: !page.blocked && !!page.panel.clips
                         Layout.preferredWidth: 30; Layout.preferredHeight: 28
                         onClicked: {
@@ -157,6 +158,7 @@ ColumnLayout {
                     PanelButton {
                         objectName: "widgetPackRemove-" + row.modelData.id
                         text: Language.text("Widget paketini kaldır"); iconOnly: true; symbol: "trash"
+                        Accessible.name: text + " · " + row.modelData.id.slice("community.widget.".length)
                         enabled: !page.blocked
                         Layout.preferredWidth: 30; Layout.preferredHeight: 28
                         onClicked: page.panel.removeWidgetPack(row.modelData.id)

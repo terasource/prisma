@@ -2620,6 +2620,91 @@ class PanelTest(unittest.TestCase):
         self.assertEqual(json.loads(self.window.property("widgetPackStore")), [clock,focus])
         self.assertEqual(clips.calls, [("copy", "PrizmaWidget/1 " + json.dumps(focus,separators=(",",":")))])
 
+    def test_installed_pack_actions_name_the_specific_target(self):
+        from PySide6.QtGui import QAccessible
+        class Privacy(QObject):
+            clipboardPrivate = Property(bool, lambda self: False, constant=True)
+            presentationMode = Property(bool, lambda self: False, constant=True)
+        privacy, clips = Privacy(), ClipsBoundary()
+        self.engine.rootContext().setContextProperty("notchTools", privacy)
+        self.engine.rootContext().setContextProperty("prizmaClips", clips)
+        def accessible_name(name):
+            item = self.find_item(name)
+            interface = QAccessible.queryAccessibleInterface(item)
+            self.assertIsNotNone(interface, name)
+            return interface.text(QAccessible.Text.Name)
+        examples = Path(__file__).resolve().parents[1] / "examples/themes"
+        themes = [json.loads((examples / name).read_text()) for name in ("boreal.prizmatheme", "copper-dusk.prizmatheme")]
+        self.window.setProperty("themePackStore", json.dumps(themes))
+        self.window.setProperty("mode", "appearance")
+        self.window.setProperty("settingsSection", 0)
+        QTest.qWait(350)
+        for action in ("copy", "remove"):
+            self.assertIn("Boreal", accessible_name(action+"-community.boreal"))
+            self.assertIn("Copper Dusk", accessible_name(action+"-community.copper-dusk"))
+        widgets = [
+            {"format":"prizma-widget","version":1,"id":"community.widget.clock","metric":"clock","style":"number"},
+            {"format":"prizma-widget","version":1,"id":"community.widget.focus","metric":"focus","style":"bar"}
+        ]
+        self.window.setProperty("widgetPackStore", json.dumps(widgets))
+        self.window.setProperty("focusQuietEnabled", False)
+        self.window.setProperty("mode", "overview")
+        QTest.qWait(350)
+        self.click("overviewWidgetPacks")
+        self.assertEqual(self.window.property("mode"), "widgetPacks")
+        QTest.qWait(350)
+        for action in ("Copy", "Remove"):
+            self.assertIn("clock", accessible_name("widgetPack"+action+"-community.widget.clock"))
+            self.assertIn("focus", accessible_name("widgetPack"+action+"-community.widget.focus"))
+        self.assertEqual(json.loads(self.window.property("themePackStore")), themes)
+        self.assertEqual(json.loads(self.window.property("widgetPackStore")), widgets)
+        self.window.setProperty("widgetPackStore", "[]")
+
+    def test_catalog_keyboard_selection_keeps_focus_on_inert_comparison(self):
+        self.window.setProperty("themePackStore", "[]")
+        self.window.setProperty("settingsSection", 0)
+        self.window.setProperty("mode", "appearance")
+        QTest.qWait(350)
+        before = self.window.property("custom")
+        self.click("themeCatalogToggle")
+        tile = self.find_item("themeCatalog-community.copper-dusk")
+        tile.forceActiveFocus(Qt.TabFocusReason)
+        QTest.qWait(60)
+        self.assertTrue(tile.property("activeFocus"))
+        QTest.keyClick(self.window, Qt.Key_Space)
+        QTest.qWait(180)
+        summary = self.find_item("communityCatalogSelection")
+        self.assertTrue(summary.isVisible())
+        self.assertTrue(summary.property("activeFocus"), "selecting destroys the tile; retain keyboard focus in the comparison")
+        from PySide6.QtGui import QAccessible
+        summary_name = QAccessible.queryAccessibleInterface(summary).text(QAccessible.Text.Name)
+        for expected in ("Copper Dusk", "Example author", "MIT"):
+            self.assertIn(expected, summary_name)
+        self.assertEqual(json.loads(self.window.property("themePackStore")), [])
+        # Another activation key on the neutral destination must not install.
+        QTest.keyClick(self.window, Qt.Key_Space)
+        QTest.keyClick(self.window, Qt.Key_Return)
+        self.assertEqual(json.loads(self.window.property("themePackStore")), [])
+        QTest.keyClick(self.window, Qt.Key_Tab)
+        QTest.qWait(100)
+        self.assertTrue(self.find_item("communityThemeInstall").property("activeFocus"))
+        QTest.keyClick(self.window, Qt.Key_Space)
+        QTest.qWait(120)
+        self.assertEqual(json.loads(self.window.property("themePackStore"))[0]["theme"]["id"], "community.copper-dusk")
+        self.assertEqual(self.window.property("custom"), before)
+        self.assertTrue(self.find_item("communityThemeCode").property("activeFocus"), "the now-disabled Add must not strand focus")
+        # An already installed example remains a preview; its disabled Add
+        # is skipped by Tab so returning to manual import is still possible.
+        self.click("themeCatalogToggle")
+        self.find_item("themeCatalog-community.copper-dusk").forceActiveFocus(Qt.TabFocusReason)
+        QTest.keyClick(self.window, Qt.Key_Space)
+        QTest.qWait(180)
+        self.assertTrue(self.find_item("communityCatalogSelection").property("activeFocus"))
+        self.assertFalse(self.find_item("communityThemeInstall").isEnabled())
+        QTest.keyClick(self.window, Qt.Key_Tab)
+        QTest.qWait(100)
+        self.assertTrue(self.find_item("communityThemeManual").property("activeFocus"))
+
     def test_local_theme_catalog_previews_before_install_and_never_applies_automatically(self):
         class Privacy(QObject):
             changed = Signal()
