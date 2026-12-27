@@ -3646,6 +3646,54 @@ class PanelTest(unittest.TestCase):
         QTest.qWait(400)
         self.assertFalse(battery.opened)
 
+    def test_process_mini_narrow_rows_keep_name_pid_and_values_readable(self):
+        class Processes(QObject):
+            changed = Signal()
+            supported = Property(bool, lambda self: True, constant=True)
+            blocked = Property(bool, lambda self: False, constant=True)
+            busy = Property(bool, lambda self: False, constant=True)
+            sampleAvailable = Property(bool, lambda self: True, constant=True)
+            partial = Property(bool, lambda self: False, constant=True)
+            rows = Property("QVariantList", lambda self: [
+                {"pid": 1234567, "name": "fixture-process", "cpu": 100.0, "ramBytes": 1099511627776}
+            ], notify=changed)
+            @Slot(bool)
+            def watch(self, active):
+                pass
+
+        source = Processes()
+        self.engine.rootContext().setContextProperty("prizmaProcesses", source)
+        self.window.setProperty("reducedMotion", True)
+        self.window.setWidth(312)
+        self.window.setProperty("mode", "processes")
+        QTest.qWait(160)
+        def descendants(item):
+            for child in item.childItems():
+                yield child
+                yield from descendants(child)
+        for theme in ("inci", "hale", "aurora"):
+            self.window.setProperty("custom", json.dumps({"theme": theme, "textSize": 120}))
+            QTest.qWait(100)
+            list_item = self.find_item("processMiniList")
+            labels = [item for item in descendants(list_item) if item.property("text") is not None]
+            name = next(item for item in labels if item.property("text") == "fixture-process")
+            pid = next(item for item in labels if "1234567" in item.property("text"))
+            cpu = next(item for item in labels if "100" in item.property("text"))
+            ram = next(item for item in labels if "TiB" in item.property("text") or "TB" in item.property("text"))
+            for label in (name, pid, cpu, ram):
+                self.assertFalse(label.property("truncated"), (theme, label.property("text"), label.width(), label.property("implicitWidth")))
+                x = label.mapToItem(list_item, QPointF(0, 0)).x()
+                self.assertGreaterEqual(x, 0)
+                self.assertLessEqual(x + label.width(), list_item.width() + 1)
+            pane = self.find_item("processMiniPane")
+            footer = next(item for item in descendants(pane) if (item.property("text") or "").startswith("CPU:"))
+            self.assertFalse(footer.property("truncated"), "the unit explanation must remain readable")
+            self.capture("process-mini-compact-" + theme)
+        self.window.setWidth(800)
+        QTest.qWait(120)
+        pane = self.find_item("processMiniPane")
+        self.assertFalse(pane.property("compact"), "wide rows retain the table layout")
+
     def test_read_only_process_pane_is_explicit_sorted_and_privacy_gated(self):
         class Processes(QObject):
             changed = Signal()
