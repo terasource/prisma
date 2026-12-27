@@ -1,4 +1,5 @@
 #include "layout_profiles.h"
+#include "mapped_layout_preview.h"
 #include "layout_history_diff.h"
 #include "layout_profile_store.h"
 
@@ -25,6 +26,22 @@ void require(bool condition, const char *message)
         std::cerr << message << '\n';
         std::exit(1);
     }
+}
+
+void mappedPreviewBoundary()
+{
+    const QJsonArray windows{QJsonObject{{"id", "window-a"}}};
+    const QJsonObject plan{{"windows", windows}};
+    const QJsonObject mapping{{"DP-1", "HDMI-1"}};
+    MappedLayoutPreview preview{QStringLiteral("work"), windows, plan, mapping, QDeadlineTimer(60000)};
+    require(preview.validFor(QStringLiteral("work"), windows), "exact fresh mapped preview accepted");
+    require(!preview.validFor(QStringLiteral("other"), windows), "different profile refused");
+    require(!preview.validFor(QStringLiteral("work"), {}), "deleted profile refused");
+    require(!preview.validFor(QStringLiteral("work"), QJsonArray{QJsonObject{{"id", "window-b"}}}), "modified profile refused");
+    preview.deadline = QDeadlineTimer(0);
+    require(!preview.validFor(QStringLiteral("work"), windows), "expired preview refused");
+    preview = {};
+    require(!preview.validFor(QStringLiteral("work"), windows), "consumed or canceled plan refused");
 }
 
 void profileStoreBoundary()
@@ -133,6 +150,7 @@ int main(int argc, char **argv)
     qputenv("XDG_CONFIG_HOME", fixture.path().toUtf8());
     QCoreApplication app(argc, argv);
     app.setApplicationName(QStringLiteral("prizma-layout-project-test"));
+    mappedPreviewBoundary();
     profileStoreBoundary();
     const QDir config(QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation));
     require(QDir().mkpath(config.path()), "create isolated config directory");

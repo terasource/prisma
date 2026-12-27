@@ -258,6 +258,8 @@ class LayoutBoundary(QObject):
     profilesChanged = Signal()
     restoreReportChanged = Signal()
     previewReady = Signal()
+    previewInvalidated = Signal()
+    mappedPreviewReady = Signal()
     resumePreviewReady = Signal()
     resumeChanged = Signal()
     tilePreviewChanged = Signal()
@@ -291,11 +293,34 @@ class LayoutBoundary(QObject):
         self.resume_candidate = {}
         self.resume_actions = []
         self.resume_match = True
+        self.mapping_actions = []
+        self.mapping_accept = False
         self.tile_actions = []
         self.tile_preview = {}
         self.tile_undo = False
         self.native_tile_example = False
         self.tile_example_requests = []
+
+    @Slot(str, result="QStringList")
+    def savedOutputs(self, profile):
+        return ["DP-1"]
+
+    @Slot(str, "QVariantMap", result=bool)
+    def previewMappedGeometry(self, profile, selection):
+        self.mapping_actions.append(("preview", profile, selection))
+        self.report_rows = [{"title":"Editor", "output":"DP-1", "status":"move"}]
+        self.restoreReportChanged.emit()
+        QTimer.singleShot(0, self.mappedPreviewReady.emit)
+        return True
+
+    @Slot(str, result=bool)
+    def applyMappedGeometry(self, profile):
+        self.mapping_actions.append(("apply", profile))
+        return self.mapping_accept
+
+    @Slot()
+    def cancelMappedPreview(self):
+        self.mapping_actions.append(("cancel",))
 
     def set_resume_enabled(self, enabled):
         self.resume_opt_in = enabled
@@ -1624,6 +1649,39 @@ class PanelTest(unittest.TestCase):
         self.assertFalse(any(button.property("visible") for button in buttons))
         self.assertEqual(self.layouts.resume_actions, [("preview", "saved-work")])
         self.assertEqual(self.layouts.restored, [])
+
+    def test_expired_mapping_review_hides_old_rows_and_returns_to_mapping_picker(self):
+        self.layouts.tile_outputs = [{"id":"DP-1", "name":"DP-1", "current":True}]
+        self.layouts.windowMenuChanged.emit()
+        self.window.setWidth(360)
+        self.window.setProperty("mode", "profiles")
+        QTest.qWait(350)
+        self.click("projectLinksButton0")
+        self.click("mappingMenu0")
+        self.click("mappingReviewButton")
+        self.assertEqual(self.layouts.mapping_actions, [("preview", "saved-work", {"DP-1":"DP-1"})])
+        self.click("restorePreviewApply")
+        self.assertEqual(self.layouts.mapping_actions[-1], ("apply", "saved-work"))
+        self.assertEqual(self.find_item("restoreReportRows").property("count"), 0)
+        self.click("restoreRepreview")
+        self.click("mappingReviewButton")
+        self.assertEqual(self.layouts.mapping_actions[-1], ("preview", "saved-work", {"DP-1":"DP-1"}))
+        self.layouts.mapping_accept = True
+        self.click("restorePreviewApply")
+        self.assertEqual(self.layouts.mapping_actions[-1], ("apply", "saved-work"))
+        self.assertEqual(self.layouts.restored, [])
+        # KWin can also reject asynchronously after the guarded start.
+        self.layouts.report_rows = []
+        self.layouts.restoreReportChanged.emit()
+        self.layouts.previewInvalidated.emit()
+        QTest.qWait(100)
+        self.assertTrue(self.find_item("restoreRepreview").isVisible())
+        self.click("restoreRepreview")
+        self.assertEqual(self.layouts.mapping_actions[-1], ("cancel",))
+        self.click("mappingReviewButton")
+        QTest.keyClick(self.window, Qt.Key_Escape)
+        QTest.qWait(150)
+        self.assertEqual(self.layouts.mapping_actions[-1], ("cancel",))
 
     def test_profile_history_compares_before_applying_the_selected_version(self):
         self.layouts.version_details = [

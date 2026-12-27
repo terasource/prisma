@@ -595,9 +595,6 @@ LayoutProfiles::LayoutProfiles(bool connectToKwin)
         m_preparedResume = {};
         clearTilePreview();
         replaceTileUndo({});
-        m_preparedMappingProfile.clear();
-        m_preparedMappingWindows = {};
-        m_preparedMappingPlan = {};
         m_preparedMapping = {};
         if (!m_restoreReport.isEmpty()) {
             m_reportSource = {};
@@ -1194,9 +1191,6 @@ bool LayoutProfiles::previewMappedGeometry(const QString &id, const QVariantMap 
     if (busy() || !available() || !loadProfiles()) {
         return false;
     }
-    m_preparedMappingProfile.clear();
-    m_preparedMappingWindows = {};
-    m_preparedMappingPlan = {};
     m_preparedMapping = {};
     const auto outputs = savedOutputs(id);
     if (outputs.isEmpty() || outputs.size() > 16 || outputs.size() != mapping.size()) {
@@ -1221,18 +1215,17 @@ bool LayoutProfiles::previewMappedGeometry(const QString &id, const QVariantMap 
 
 bool LayoutProfiles::applyMappedGeometry(const QString &id)
 {
-    if (busy() || !available() || id.isEmpty() || id != m_preparedMappingProfile || m_preparedMappingWindows.isEmpty()) {
+    if (busy() || !available()) return false;
+    const int index = loadProfiles() ? profileIndex(m_profiles, id) : -1;
+    const auto current = index < 0 ? QJsonArray{} : m_profiles.at(index).toObject().value("windows").toArray();
+    if (!m_preparedMapping.validFor(id, current)) {
+        m_preparedMapping = {};
+        setStatus(tr("Monitör eşleştirme önizlemesi artık geçerli değil. Yeniden önizle."));
         return false;
     }
-    if (!start(QStringLiteral("apply-mapping"), id, tr("Eşlenen pencere düzeni"), m_preparedMappingWindows,
-               {{"mapping", m_preparedMapping}, {"mappedPlan", m_preparedMappingPlan}})) {
-        return false;
-    }
-    m_preparedMappingProfile.clear();
-    m_preparedMappingWindows = {};
-    m_preparedMappingPlan = {};
-    m_preparedMapping = {};
-    return true;
+    const auto reviewed = std::exchange(m_preparedMapping, {});
+    return start(QStringLiteral("apply-mapping"), id, tr("Eşlenen pencere düzeni"), reviewed.windows,
+                 {{"mapping", reviewed.mapping}, {"mappedPlan", reviewed.plan}});
 }
 
 bool LayoutProfiles::applyAdaptedGeometry(const QString &id)
@@ -1846,6 +1839,7 @@ bool LayoutProfiles::start(const QString &action, const QString &profileId, cons
                            const QJsonArray &windows, const QJsonObject &options)
 {
     if (!windowOperation(action) && action != u"apply-resume") m_preparedResume = {};
+    if (!windowOperation(action) && action != u"apply-mapping") m_preparedMapping = {};
     QFile source(QStringLiteral(":/kwin/window_layout.js"));
     const auto runtime = QStandardPaths::writableLocation(QStandardPaths::RuntimeLocation);
     const auto pattern = QDir(runtime.isEmpty() ? QDir::tempPath() : runtime).filePath(QStringLiteral("prizma-layout-XXXXXX.js"));
@@ -2120,11 +2114,13 @@ void LayoutProfiles::complete(const QString &token, const QString &json)
         finish(tr("Pencereler veya ekran düzeni değişti. Hiçbir pencere değiştirilmedi; yeniden önizle."));
         Q_EMIT previewInvalidated();
     } else if (result.value("invalidMapping").toBool()) {
-        if (m_action == u"apply-mapping") {
+        const bool mappedApply = m_action == u"apply-mapping";
+        if (mappedApply) {
             m_reportSource = {};
             replaceReport({});
         }
         finish(tr("Monitör düzeni değişti veya eşleştirme geçersiz. Pencereler değiştirilmedi; yeniden önizle."));
+        if (mappedApply) Q_EMIT previewInvalidated();
     } else if (m_action == u"preview-resume") {
         if (result.value("move").toInt() > 0 && !m_resumePreviewCanceled && m_resumeEnabled && m_resumeCandidate == m_profileId)
             m_preparedResume = {m_profileId, m_restoreWindows, result.value("plan").toObject(), QDeadlineTimer(resumePreviewLifetime)};
@@ -2133,10 +2129,9 @@ void LayoutProfiles::complete(const QString &token, const QString &json)
         finish(tr("Devam planı hazır; hiçbir uygulama ya da dosya açılmayacak."));
         Q_EMIT resumePreviewReady();
     } else if (m_action == u"preview-mapping") {
-        m_preparedMappingProfile = m_profileId;
-        m_preparedMappingWindows = m_restoreWindows;
-        m_preparedMappingPlan = result.value("mappedPlan").toObject();
-        m_preparedMapping = m_pendingMapping;
+        if (result.value("move").toInt() > 0)
+            m_preparedMapping = {m_profileId, m_restoreWindows, result.value("mappedPlan").toObject(),
+                                 m_pendingMapping, QDeadlineTimer(60000)};
         m_reportSource = {};
         replaceReport(result.value("report").toArray());
         finish(tr("Eşleştirme önizlendi; pencere düzeni değiştirilmedi."));

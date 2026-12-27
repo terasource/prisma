@@ -319,6 +319,7 @@ ColumnLayout {
         modal: true
         title: Language.text("Kayıtlı monitörleri eşleştir")
         standardButtons: Dialog.Apply | Dialog.Close
+        Component.onCompleted: standardButton(Dialog.Apply).objectName = "mappingReviewButton"
         readonly property var sources: layouts.mappingProfileId ? layouts.api.savedOutputs(layouts.mappingProfileId) : []
         readonly property var targets: [({ id: "", name: Language.text("Monitör seç") })].concat(layouts.api.windowMenu?.outputs ?? [])
         onApplied: {
@@ -678,7 +679,7 @@ ColumnLayout {
                : layouts.showingPreview ? Language.text("Tahmini pencere planı") : Language.text("Pencere raporu")
         standardButtons: !layouts.reportPrivate && layouts.showingPreview && !layouts.stalePreview
             && (layouts.previewProfileId || layouts.showingMappedPreview)
-            && (!layouts.showingResumePreview || layouts.reportRows.some(row => row.entry.status === "move"))
+            && (!(layouts.showingResumePreview || layouts.showingMappedPreview) || layouts.reportRows.some(row => row.entry.status === "move"))
             ? Dialog.Apply | Dialog.Close : Dialog.Close
         onStandardButtonsChanged: {
             const applyButton = standardButton(Dialog.Apply)
@@ -699,11 +700,16 @@ ColumnLayout {
                 layouts.showingPreview = false
                 layouts.paletteSelection = null
                 close()
-            } else if (!layouts.showingMappedPreview) {
+            } else {
                 layouts.stalePreview = true
             }
         }
         onClosed: {
+            if (layouts.showingMappedPreview && layouts.showingPreview) {
+                layouts.api.cancelMappedPreview?.()
+                layouts.showingMappedPreview = false
+                layouts.showingPreview = false
+            }
             if (layouts.paletteSelection) {
                 layouts.paletteCancelled = true
                 layouts.showingPreview = false
@@ -734,6 +740,14 @@ ColumnLayout {
                 text: visible ? Language.text("Seçilen profil: %1").arg(layouts.paletteSelection.label) : ""
             }
             Label {
+                Layout.fillWidth: true
+                visible: layouts.showingPreview && layouts.showingMappedPreview && !layouts.stalePreview
+                wrapMode: Text.WordWrap
+                textFormat: Text.PlainText
+                color: layouts.panel.ink
+                text: Language.text("Önizleme 1 dakika geçerli. Yalnız eşleşen açık pencereler taşınır.")
+            }
+            Label {
                 objectName: "resumePreviewHint"
                 Layout.fillWidth: true
                 visible: layouts.showingPreview && layouts.showingResumePreview
@@ -762,13 +776,21 @@ ColumnLayout {
                 text: layouts.api.status
             }
             PanelButton {
-                visible: layouts.stalePreview && !!layouts.previewProfileId
+                objectName: "restoreRepreview"
+                visible: layouts.stalePreview && (!!layouts.previewProfileId || layouts.showingMappedPreview)
                 Layout.fillWidth: true
                 enabled: !layouts.api.busy
                 text: Language.text("Yeniden önizle")
                 accent: layouts.panel.accent
-                onClicked: layouts.showingResumePreview ? layouts.previewResume(layouts.previewProfileId)
-                    : layouts.previewProfile(layouts.previewProfileId, layouts.previewVersionInfo, layouts.paletteSelection)
+                onClicked: {
+                    if (layouts.showingMappedPreview) {
+                        restoreDetails.close()
+                        layouts.mappingSelections = ({})
+                        layouts.api.refreshWindows("")
+                        outputMapper.open()
+                    } else if (layouts.showingResumePreview) layouts.previewResume(layouts.previewProfileId)
+                    else layouts.previewProfile(layouts.previewProfileId, layouts.previewVersionInfo, layouts.paletteSelection)
+                }
             }
             RowLayout {
                 visible: !layouts.showingPreview
@@ -1041,6 +1063,7 @@ ColumnLayout {
                         onTriggered: layouts.panel.openAppearanceTrial(row.modelData.appearance)
                     }
                     PanelMenuItem {
+                        objectName: "mappingMenu" + row.index
                         text: Language.text("Kayıtlı monitörleri eşleştir…")
                         enabled: layouts.api.available && !layouts.api.busy
                         onTriggered: {

@@ -3,6 +3,7 @@
 #include "kwin_desktop_toggle.h"
 
 #include "workspace_content.h"
+#include "mapped_layout_preview.h"
 #include <QDeadlineTimer>
 
 #include <QDBusContext>
@@ -119,6 +120,7 @@ public:
     Q_INVOKABLE QStringList savedOutputs(const QString &id) const;
     Q_INVOKABLE bool previewMappedGeometry(const QString &id, const QVariantMap &mapping);
     Q_INVOKABLE bool applyMappedGeometry(const QString &id);
+    Q_INVOKABLE void cancelMappedPreview() { m_preparedMapping = {}; }
     Q_INVOKABLE bool applyAdaptedGeometry(const QString &id);
     Q_INVOKABLE QVariantList projectBrowserUrls() const;
     Q_INVOKABLE bool applyAdapted(const QString &id);
@@ -282,10 +284,7 @@ private:
     bool m_browserProbeRunning = false;
     QString m_pendingPreviewVersion;
     QJsonObject m_pendingMapping;
-    QJsonObject m_preparedMapping;
-    QJsonArray m_preparedMappingWindows;
-    QJsonObject m_preparedMappingPlan;
-    QString m_preparedMappingProfile;
+    MappedLayoutPreview m_preparedMapping;
     int m_retryRow = -1;
     QString m_foregroundProject;
     bool m_projectInFront = false;
