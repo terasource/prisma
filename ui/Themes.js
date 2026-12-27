@@ -80,6 +80,42 @@ const list = [
         icons: { tab: "line" },
         settings: { pace: 180, dockOpacity: 100 },
         glass: { cornerRoundness: 50, glassTransparency: 0, shadowStrength: 0, glowStrength: 0, rimThickness: 0, rimTransparency: 100, rimColor: 0, blurBehind: 0, widgetSpacing: 6 }
+    }, {
+        id: "morufuk", name: "Mor Ufuk", about: "Mor cam, lavanta ışığı ve yuvarlak kartlar",
+        cards: "glass", tabs: "fill", start: "own", figures: "bold", switcherLight: false, preset: -1,
+        ground: "#190f29", bright: "#e2bbff", card: "#21d8acff", raised: "#36d8acff", chip: "#45d8acff", pressed: "#58d8acff",
+        quiet: "#c7cbd8", soft: "#e1e5ef", faint: "#aeb7c8", edge: "#36e2bbff",
+        outer: 24, inner: 16,
+        icons: { tab: "color" },
+        settings: { pace: 105, dockOpacity: 80 },
+        glass: { cornerRoundness: 72, glassTransparency: 19, shadowStrength: 45, glowStrength: 40, rimThickness: 25, rimTransparency: 65, rimColor: 0, blurBehind: 1, widgetSpacing: 8 }
+    }, {
+        id: "kutup", name: "Kutup", about: "Gece mavisi cam ve buz mavisi vurgular",
+        cards: "glass", tabs: "dot", start: "own", figures: "bold", switcherLight: false, preset: -1,
+        ground: "#081c30", bright: "#9ae5ff", card: "#19bdefff", raised: "#33bdefff", chip: "#41bdefff", pressed: "#58bdefff",
+        quiet: "#c7cbd8", soft: "#e1e5ef", faint: "#aeb7c8", edge: "#369ae5ff",
+        outer: 18, inner: 11,
+        icons: { tab: "line" },
+        settings: { pace: 125, dockOpacity: 76 },
+        glass: { cornerRoundness: 54, glassTransparency: 21, shadowStrength: 45, glowStrength: 10, rimThickness: 25, rimTransparency: 65, rimColor: 0, blurBehind: 1, widgetSpacing: 8 }
+    }, {
+        id: "koz", name: "Köz", about: "Koyu grafit yüzeyler ve mercan rengi kontroller",
+        cards: "solid", tabs: "fill", start: "own", figures: "bold", switcherLight: false, preset: -1,
+        ground: "#181519", bright: "#ffa17d", card: "#282328", raised: "#382f34", chip: "#47383b", pressed: "#564245",
+        quiet: "#c7cbd8", soft: "#e1e5ef", faint: "#aeb7c8", edge: "#36ffa17d",
+        outer: 16, inner: 9,
+        icons: { tab: "color" },
+        settings: { pace: 100, dockOpacity: 97 },
+        glass: { cornerRoundness: 48, glassTransparency: 3, shadowStrength: 45, glowStrength: 20, rimThickness: 25, rimTransparency: 65, rimColor: 0, blurBehind: 0, widgetSpacing: 8 }
+    }, {
+        id: "nane", name: "Nane", about: "Petrol yeşili yüzeyler ve ince yazılı sekmeler",
+        cards: "solid", tabs: "words", start: "own", figures: "light", switcherLight: false, preset: -1,
+        ground: "#081e20", bright: "#91f6ce", card: "#143033", raised: "#204144", chip: "#284d4e", pressed: "#325c5b",
+        quiet: "#c7cbd8", soft: "#e1e5ef", faint: "#aeb7c8", edge: "#3691f6ce",
+        outer: 11, inner: 7,
+        icons: { tab: "line" },
+        settings: { pace: 135, dockOpacity: 100 },
+        glass: { cornerRoundness: 33, glassTransparency: 0, shadowStrength: 45, glowStrength: 0, rimThickness: 25, rimTransparency: 65, rimColor: 0, blurBehind: 0, widgetSpacing: 8 }
     }
 ]
 

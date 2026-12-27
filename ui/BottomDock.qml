@@ -99,12 +99,13 @@ Window {
         : Qt.rect(sideRoom, headroom, Math.max(1, width - 2 * sideRoom), trayExtent)
     readonly property bool magnifies: island.dockMagnify !== false && !island.motionDisabled
     readonly property bool showsStatus: island.dockStatus !== false
-    readonly property int tailWidth: showsStatus ? Math.ceil(statusRow.implicitWidth) + px(11) + 3 : 0
+    readonly property int islandGap: showsStatus && Look.get("dockIslands") ? px(8) : 0
+    readonly property int tailWidth: showsStatus ? Math.ceil(statusRow.implicitWidth) + px(11) + 3 + islandGap : 0
     readonly property int buttonStride: buttonWidth + iconRoom
     property int availableWidth: Math.max(12, screen.width - 24)
     readonly property int preferredWidth: 14 + 2 * sideRoom + tailWidth + buttonWidth + leadWidth + groupGap + (pins.length + windows.length) * buttonStride
     // Extra readings appear while the icons leave room for them, the most useful first.
-    readonly property real spare: (availableWidth - (14 + 2 * sideRoom + buttonWidth + leadWidth + groupGap
+    readonly property real spare: (availableWidth - islandGap - (14 + 2 * sideRoom + buttonWidth + leadWidth + groupGap
         + (pins.length + windows.length) * buttonStride)) / unit - 210
     // What is left of each assistant's plan. The tightest window decides, because that one stops the work.
     // One assistant only: the chosen one, or else the one with the most left.
@@ -696,33 +697,29 @@ Window {
         onDropped: drop => { drop.accepted = false }
         HoverHandler { id: edge }
     }
-    Rectangle {
-        id: tray
-        objectName: "dockTray"
-        x: dock.sideRoom
-        y: dock.headroom + Math.round(dock.slide * (dock.trayExtent + 24))
-        width: dock.width - 2 * dock.sideRoom
+    component DockSurface: Rectangle {
+        id: surface
         height: dock.trayHeight
         radius: dock.px(Look.get("dockRadius"))
         // The rim: lit from above, gone at the bottom.
         gradient: Gradient {
-            GradientStop { position: 0; color: Qt.alpha(Qt.tint("#4a4a4e", Qt.alpha(dock.glowTone, 0.22 * Math.min(1.4, dock.glow))), tray.cover) }
-            GradientStop { position: 0.5; color: Qt.alpha("#26262a", tray.cover) }
-            GradientStop { position: 1; color: Qt.alpha("#161618", tray.cover) }
+            GradientStop { position: 0; color: Qt.alpha(Qt.tint("#4a4a4e", Qt.alpha(dock.glowTone, 0.22 * Math.min(1.4, dock.glow))), surface.cover) }
+            GradientStop { position: 0.5; color: Qt.alpha("#26262a", surface.cover) }
+            GradientStop { position: 1; color: Qt.alpha("#161618", surface.cover) }
         }
         // A rim below a clear bar would shine through it.
         readonly property real cover: Look.get("dockOpacity") < 100 ? 0 : 1
-        GlassShadow { cornerRadius: tray.radius; floating: true; strength: tray.cover * 0.85 }
+        GlassShadow { cornerRadius: surface.radius; floating: true; strength: surface.cover * 0.85 }
         Rectangle {
             anchors.fill: parent
             anchors.margins: 1
-            radius: tray.radius - 1
+            radius: surface.radius - 1
             color: Qt.alpha(Look.ground, dock.solidity)
         }
         // Tayf: the spectrum along the straight part of the top edge. The shape of the bar is the user's in every theme.
         Rectangle {
             visible: Look.lined
-            anchors { left: parent.left; right: parent.right; top: parent.top; leftMargin: tray.radius; rightMargin: tray.radius }
+            anchors { left: parent.left; right: parent.right; top: parent.top; leftMargin: surface.radius; rightMargin: surface.radius }
             height: 2
             gradient: Gradient {
                 orientation: Gradient.Horizontal
@@ -738,12 +735,32 @@ Window {
         Rectangle {
             visible: Look.frosted || Look.neon
             anchors.fill: parent
-            radius: tray.radius
+            radius: surface.radius
             color: "transparent"
             border { width: 1; color: Look.neon ? Qt.alpha(dock.accent, 0.8) : Look.edge("") }
         }
-        Halo { visible: Look.neon && dock.glow > 0; tone: dock.accent; cornerRadius: tray.radius; strength: 0.7 * dock.glow; spread: 16; layers: 9 }
-        readonly property bool clear: Look.blurred && Look.get("dockOpacity") < 95 && !dock.tucked
+        Halo { visible: Look.neon && dock.glow > 0; tone: dock.accent; cornerRadius: surface.radius; strength: 0.7 * dock.glow; spread: 16; layers: 9 }
+    }
+    Item {
+        id: tray
+        objectName: "dockTray"
+        x: dock.sideRoom
+        y: dock.headroom + Math.round(dock.slide * (dock.trayExtent + 24))
+        width: dock.width - 2 * dock.sideRoom
+        height: dock.trayHeight
+        readonly property real radius: dock.px(Look.get("dockRadius"))
+        DockSurface {
+            objectName: "dockAppsSurface"
+            width: dock.islandGap ? Math.max(0, tray.width - dock.tailWidth) : tray.width
+        }
+        Loader {
+            objectName: "dockStatusSurface"
+            active: dock.islandGap > 0
+            anchors.right: parent.right
+            width: dock.tailWidth - dock.islandGap
+            sourceComponent: DockSurface {}
+        }
+        readonly property bool clear: !dock.islandGap && Look.blurred && Look.get("dockOpacity") < 95 && !dock.tucked
         function askBlur() { desktop.blurWindow?.(dock, Qt.rect(x, y, width, height), radius, clear) }
         onClearChanged: Qt.callLater(askBlur)
         onXChanged: Qt.callLater(askBlur)
@@ -1103,7 +1120,7 @@ Window {
         y: tray.y
         height: tray.height
         spacing: dock.px(3)
-        Item { width: dock.px(5); height: parent.height; Divider { anchors.verticalCenter: parent.verticalCenter } }
+        Item { width: dock.px(5); height: parent.height; Divider { visible: !dock.islandGap; anchors.verticalCenter: parent.verticalCenter } }
         Reading {
             objectName: "dockRecording"
             visible: dock.island.recording === true

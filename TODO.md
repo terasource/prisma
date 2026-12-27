@@ -16,3 +16,39 @@ Prizma’yı ortak bir tema ve ayarlar altında çalışan bir masaüstü araçl
 - [ ] **Görev Yöneticisi** için süreç listesi, arama, sıralama ve CPU, bellek, disk ve ağ grafiklerini ortak temayla prototiple. Ekran kapalıyken veri toplama maliyetini ölç.
 - [ ] Başlat menüsü, hızlı ayarlar, bildirimler ve pencere başlıklarını sonraki tema adayları olarak değerlendir.
 - [ ] Her bileşende Windows’un desteklediği özelleştirmeleri araştır. Gerekirse ayrı bir Prizma arayüzü dene. Kullanıcının her bileşeni tek başına varsayılan görünümüne döndürebildiğini doğrula.
+
+## Refract videosu ve [Smooth](https://github.com/fursonek/smooth) karşılaştırması
+
+İlk sürümde amaç günlük kullanımı hızlandırmak. Aynı işi yapan mevcut Prizma panellerini genişletelim. macOS’ta Dock ve sistem kısayolları kullanıcıda kalsın.
+
+| İş | Windows ve Linux | macOS |
+| --- | --- | --- |
+| Mor Ufuk, Kutup, Köz, Nane | Eklendi | Ada ayarlarına eklendi |
+| Uygulama ve durum adalarını ayırma | İsteğe bağlı eklendi | Alt bar yok |
+| Tema arama, GitHub ve YouTube komutları | Başlat aramasına eklendi | Başlat yok |
+| Numarayla pencere seçme ve kapatma | Pencereler görünümüne eklendi | Sistem geçişi korunuyor |
+
+### Görünüm ve düzen
+
+- [ ] Açık tema için metin, simge, seçili öğe ve açılır menü renklerini birlikte değiştir. Açık ve koyu duvar kâğıtları üzerinde kontrastı test et.
+- [ ] Her ekranın duvar kâğıdından isteğe bağlı vurgu rengi çıkar. Yalnızca duvar kâğıdı değişince yeniden hesapla.
+- [ ] Tema atölyesinde renkleri ve hareketi önizle. Temaları sürümlü, doğrulanan ve çalıştırılabilir içerik almayan dosyalarla paylaş.
+- [ ] Windows ve Linux’ta üst veya alt kenarı seçtir. Saat, oynatıcı, sistem yükü ve uygulama adalarını sürükleyerek sırala. Kamera boşluğu, açılır paneller ve çoklu ekran sınırlarını test et.
+- [ ] Hareketi azalt ayarına uyan basma, açılma, kenardan belirme ve canlı ses dalgası efektleri ekle.
+
+### Günlük kullanım
+
+- [ ] Pencere önizlemesini sürükleyerek başka ekrana taşı. Esc ile geri al. Tek bir medya oturumuna bağlı önizlemeye oynatma denetimleri ekle.
+- [ ] Dosya, pano ve ekran görüntüsünü adada geçici tutup başka uygulamaya sürüklemeyi üç platformda doğrula.
+- [ ] Başlat aramasına Steam oyunlarını ve sistem ayarlarını ekle. Sistem kısayollarını tek tek geri verme ve kurmadan deneme seçeneklerini sun.
+- [ ] İsteğe bağlı oturum geri yüklemesi için kapanış öncesi açık uygulamaları göster. Belge ve tarayıcı verilerini izinsiz kaydetme.
+- [ ] Takvime Türkçe ve İngilizce tek cümleyle etkinlik ekle. Kaydetmeden önce yorumlanan saat ve tarihi göster.
+- [ ] Birleşik e-posta kutusu, telefon bildirimlerine yanıt ve çağrı denetimleri için sağlayıcı ve platform izinlerini incele. Hesap bağlantısı varsayılan olarak kapalı olsun.
+- [ ] Şarkı sözleri, notlar, pano araması, bildirimler, zamanlayıcı ve ekran görüntüsü düzenleyicisinin portlar arasındaki farklarını kapat.
+- [ ] GitHub etkinliği, ekran süresi, yapay zekâ hesap limitleri ve ajan bildirimlerini ayrı açılabilir bileşenlere dönüştür. Gizli kodları sunum modunda sakla.
+
+### Açık kaynak yayını
+
+- [ ] Proje lisansını seç, bağımlılık ve varlık lisanslarını listele. Smooth kodu veya görselleri bu çalışmaya aktarılmadı.
+- [ ] Windows’ta güvenli deneme ve kabuğu geri yükleme akışını çökme senaryosuyla test et. Linux ve macOS için kurulum ve kaldırmayı belgele.
+- [ ] Her platform için kısa demo ve test paketi yayımla. Gönüllü geri bildirimle kurulum başarısını, bir hafta sonra kullanımı ve en çok kapatılan modülleri değerlendir.

@@ -1,6 +1,15 @@
 .pragma library
 
 const english = {
+    "Uygulamalar ve durum ayrı adalarda": "Separate islands for apps and status",
+    "Mor Ufuk": "Violet Horizon",
+    "Kutup": "Polar",
+    "Köz": "Ember",
+    "Nane": "Mint",
+    "Mor cam, lavanta ışığı ve yuvarlak kartlar": "Purple glass, lavender glow and rounded cards",
+    "Gece mavisi cam ve buz mavisi vurgular": "Midnight glass and ice-blue highlights",
+    "Koyu grafit yüzeyler ve mercan rengi kontroller": "Dark graphite surfaces and coral controls",
+    "Petrol yeşili yüzeyler ve ince yazılı sekmeler": "Teal surfaces and light text tabs",
     "Mikrofon kapandı": "Microphone muted",
     "Mikrofon açıldı": "Microphone unmuted",
     "Sistem mikrofonu": "System microphone",

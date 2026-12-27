@@ -11,7 +11,7 @@ QtObject {
         theme: "klasik", themeIcons: true, accent: "", ground: "", family: "", textSize: 100, pace: 100,
         clock12: false, clockSeconds: false, idle: "clock", trackRest: 60, pageSize: 100, peekDelay: 110, leaveDelay: 420, messages: 100, lip: true, lipWidth: 124,
         tabOrder: "", tabsHidden: "",
-        dockGap: 2, dockRadius: 16, dockBottom: 5, dockIcon: 30, dockGrow: 30, dockPlace: "centre", dockOpacity: 100, dockLines: true,
+        dockGap: 2, dockRadius: 16, dockBottom: 5, dockIcon: 30, dockGrow: 30, dockPlace: "centre", dockOpacity: 100, dockLines: true, dockIslands: false,
         dockApps: true, dockProjects: true, dockDate: true, dockHop: true, previewDelay: 380,
         recordFps: 60, recordQuality: "very_high", recordFolder: "", gifSeconds: 20, gifFps: 15, gifWidth: 800,
         snapGap: 0, snapHidden: "", deckHidden: "", appsHidden: ""

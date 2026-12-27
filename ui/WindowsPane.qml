@@ -85,6 +85,14 @@ ColumnLayout {
 
     function focusSearch() { search.forceActiveFocus() }
 
+    function jump(event) {
+        const index = event.key - Qt.Key_1
+        if (event.modifiers !== Qt.AltModifier || index < 0 || index > 8 || index >= results.length) return false
+        event.accepted = true
+        if (!event.isAutoRepeat) activate(index)
+        return true
+    }
+
     function activate(index) {
         if (!api.busy && index >= 0 && index < results.length)
             api.focusWindow(results[index].id, panel.outputName)
@@ -186,6 +194,7 @@ ColumnLayout {
         onTextChanged: Qt.callLater(() => {
             windows.currentIndex = windows.count > 0 ? 0 : -1
         })
+        Keys.onPressed: event => { pane.jump(event) }
         onAccepted: pane.activate(windows.currentIndex < 0 ? 0 : windows.currentIndex)
         Keys.onDownPressed: event => {
             if (windows.count > 0) {
@@ -227,8 +236,15 @@ ColumnLayout {
         Keys.onReturnPressed: pane.activate(currentIndex)
         Keys.onEnterPressed: pane.activate(currentIndex)
         Keys.onPressed: event => {
+            if (pane.jump(event)) return
             if (currentIndex < 0 || currentIndex >= pane.results.length)
                 return
+            if (event.key === Qt.Key_Delete && !event.modifiers && typeof pane.api.closeWindow === "function") {
+                event.accepted = true
+                if (!event.isAutoRepeat && !pane.api.busy)
+                    pane.api.closeWindow(pane.results[currentIndex].id, pane.panel.outputName)
+                return
+            }
             if (event.key === Qt.Key_Menu || (event.key === Qt.Key_F10 && (event.modifiers & Qt.ShiftModifier))) {
                 pane.openWindowActions(pane.results[currentIndex])
                 event.accepted = true
@@ -333,6 +349,22 @@ ColumnLayout {
                     Layout.preferredHeight: 60
                     radius: 6
                     color: "#18eeeae5"
+                    Rectangle {
+                        visible: row.index < 9
+                        anchors { top: parent.top; right: parent.right; margins: 3 }
+                        z: 1
+                        color: Look.ground
+                        radius: 5
+                        width: keyHint.implicitWidth + 10
+                        height: keyHint.implicitHeight + 4
+                        Text {
+                            id: keyHint
+                            anchors.centerIn: parent
+                            text: "Alt+" + (row.index + 1)
+                            color: pane.panel.ink
+                            font { family: pane.panel.typeface; pixelSize: Look.type(10) }
+                        }
+                    }
                     readonly property bool hasPreview: thumbnail.status === Image.Ready
                         && (thumbnail.sourceSize.width > 1 || thumbnail.sourceSize.height > 1)
                     Image {

@@ -820,6 +820,7 @@ ColumnLayout {
                         title: Language.text("Parçalar")
                         Option { key: "dockApps"; text: Language.text("Uygulamalar düğmesi") }
                         Option { key: "dockProjects"; text: Language.text("Projeler düğmesi") }
+                        Option { key: "dockIslands"; text: Language.text("Uygulamalar ve durum ayrı adalarda"); offered: appearance.panel.dockStatus }
                         Option { key: "dockLines"; text: Language.text("Ayırıcı çizgiler") }
                         Option { key: "dockHop"; text: Language.text("Açılan uygulama zıplasın") }
                         Option { key: "dockDate"; text: Language.text("Saatin altında tarih") }

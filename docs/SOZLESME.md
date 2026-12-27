@@ -58,6 +58,10 @@ Tema ile tasarım ayrı şeyler değildir. Hepsi `ui/Themes.js` içindedir, Ayar
 | **Neon** | koyu mor | kenarı ışıklı | camgöbeği dolgu | 16 / 10 | ışıklı kenar | biraz hızlı |
 | **Akşam** | kahve | açık kahve | kehribar dolgu | 24 / 16 | kahve | yavaş |
 | **Sade** | koyu gri | gri, dolu | nokta | 8 / 5 | koyu gri | çok hızlı |
+| **Mor Ufuk** | erik | mor cam | dolgu | 24 / 16 | erik | akıcı |
+| **Kutup** | lacivert | buz mavisi cam | nokta | 18 / 11 | lacivert | hızlı |
+| **Köz** | grafit | sıcak gri | dolgu | 16 / 9 | grafit | normal |
+| **Nane** | petrol | koyu yeşil | yazı | 11 / 7 | petrol | hızlı |
 
 ### Bir tema neyi belirler
 
@@ -154,3 +158,9 @@ Ayrıntılar [FEATURES.md](../FEATURES.md) içinde.
 Linux'ta öndeki oyun pencere modunda da Prizma kısayollarını serbest bırakır. Tam ekran çıkışları ayrı izlenir. KWin pencere ekleme ve kaldırma olayları görev çubuğu listesini yeniler.
 
 Windows ve macOS G733 (046d:0ab5) alıcısını HIDAPI üzerinden paylaşımlı açar. İlk okuma sessizdir. Yalnız doğrulanmış durum değişimi bildirilir. Alıcı ayrıldığında donanım göstergesi temizlenir. Sistem mikrofonunun sessiz ayarı değiştirilmez.
+
+## Ada düzeni ve hızlı komutlar
+
+Alt barın iki adaya ayrılması tema değişiminden bağımsız bir tercihtir. Durum alanı gizliyken boş ada bırakılmaz. İki adanın arasını bulanıklaştırmamak için bu düzende tek parça arka plan bulanıklığı kapatılır.
+
+Başlat aramasında `tema` ve `theme` hazır ve kişisel temaları filtreler. `gh` ve `yt` sorguları sadece kullanıcı sonucu etkinleştirince varsayılan tarayıcıda açılır. Sunum modunda bu komutlar sunulmaz. Pencereler görünümünde Alt+1…9 filtrelenmiş sıraya göre çalışır. Delete yalnız kartlar odaktayken bir kez kapatma isteği gönderir.

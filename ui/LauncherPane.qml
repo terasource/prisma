@@ -172,6 +172,19 @@ ColumnLayout {
         const actions = []
         if (presentation)
             return desktop.search(input)
+        const web = /^\s*(gh|yt)\s+(.+)$/i.exec(input.trim())
+        if (web) {
+            const github = web[1].toLowerCase() === "gh"
+            const url = github ? "https://github.com/search?q=" : "https://www.youtube.com/results?search_query="
+            return [{ action: "web", name: github ? "GitHub" : "YouTube", detail: web[2],
+                url: url + encodeURIComponent(web[2]), icon: "globe" }]
+        }
+        if (!panel.safeMode && /^(tema|theme)( |$)/.test(queryText)) {
+            const filter = queryText.replace(/^(tema|theme) */, "")
+            return panel.builtInThemes.concat(panel.ownThemes)
+                .filter(theme => normalized(theme.name).includes(filter) || normalized(Language.text(theme.name)).includes(filter))
+                .map(theme => ({ action: "theme", theme, name: Language.text(theme.name), detail: Language.text(theme.about || "Tema"), icon: "appearance" }))
+        }
         const suggestion = panel.layouts?.projectSuggestion
         const pages = [
             { mode: "profiles", name: Language.text("Profil seç"), icon: "layouts",
@@ -302,6 +315,14 @@ ColumnLayout {
         if (!selection || (presentation && selection.action))
             return
         switch (selection.action) {
+        case "web":
+            if (Qt.openUrlExternally(selection.url)) panel.mode = ""
+            else panel.report(Language.text("Site açılamadı."))
+            break
+        case "theme":
+            panel.applyTheme(selection.theme)
+            panel.mode = ""
+            break
         case "copy":
             panel.clips?.copy(selection.value)
             panel.mode = ""

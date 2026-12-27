@@ -116,3 +116,9 @@ Herhangi bir üretim oturumuna kurmadan önce ayrı önizleme ve test komutları
 - **[OpenTaskbar](https://github.com/alztrk/opentaskbar)** (MIT), Windows için macOS tarzı bir dock. Alt barın görünümü için incelendi, kodu alınmadı.
 
 Prizma bağımsız bir projedir; bu projelerle bir bağı yoktur ve onlar tarafından desteklenmez.
+
+## Temalar ve hızlı erişim
+
+Ayarlar → Görünüm bölümünde Mor Ufuk, Kutup, Köz ve Nane dahil 12 tema var. Windows ve Linux’ta alt bar ayarlarından **Uygulamalar ve durum ayrı adalarda** seçeneğini açabilirsin. macOS’ta temalar üst adaya uygulanır.
+
+Başlat aramasında `tema kutup` yazıp Enter ile geçiş yap. `gh qt quick` GitHub’da, `yt kde plasma` YouTube’da arama açar. Pencereler görünümünde Alt+1…9 ile görünen sonuçlara geçebilirsin. Kartlar odaktayken Delete seçili pencereye kapatma isteği gönderir.

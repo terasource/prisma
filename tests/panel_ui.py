@@ -991,6 +991,18 @@ class PanelTest(unittest.TestCase):
         self.assertEqual(feed.opened, 17)
         self.assertEqual(notifications.opened, [])
 
+    def test_window_number_jump_and_delete_only_in_grid(self):
+        self.click("windowsButton")
+        QTest.keyClick(self.window, Qt.Key_2)
+        self.assertEqual(self.layouts.navigation, [])
+        self.find_item("windowSearch").setProperty("text", "")
+        QTest.qWait(100)
+        QTest.keyClick(self.window, Qt.Key_Down)
+        QTest.keyClick(self.window, Qt.Key_Delete)
+        self.assertEqual(self.layouts.navigation, [("close", "editor")])
+        QTest.keyClick(self.window, Qt.Key_2, Qt.AltModifier)
+        self.assertEqual(self.layouts.navigation[-1], ("window", "terminal"))
+
     def test_window_search_activates_the_matching_window_by_keyboard(self):
         self.click("windowsButton")
         self.assertEqual(self.window.property("mode"), "windows")
@@ -1447,6 +1459,23 @@ class PanelTest(unittest.TestCase):
         QTest.keyClick(self.window, Qt.Key_Down)
         QTest.keyClick(self.window, Qt.Key_Return, Qt.ControlModifier)
         self.assertIn((3, False), clips.calls)
+
+    def test_search_theme_and_web_commands(self):
+        self.window.setProperty("mode", "search")
+        QTest.qWait(350)
+        query = self.find_item("commandQuery")
+        for term, url in (("gh C++", "https://github.com/search?q=C%2B%2B"),
+                          ("yt a & b", "https://www.youtube.com/results?search_query=a%20%26%20b")):
+            query.setProperty("text", term)
+            QTest.qWait(50)
+            root = query.parentItem()
+            while root and root.property("results") is None:
+                root = root.parentItem()
+            self.assertEqual(root.property("results").toVariant()[0]["url"], url)
+        query.setProperty("text", "tema mor ufuk")
+        QTest.qWait(50)
+        QTest.keyClick(self.window, Qt.Key_Return)
+        self.assertEqual(json.loads(self.window.property("custom"))["theme"], "morufuk")
 
     def test_search_answers_sums_and_opens_found_files(self):
         clips, files = ClipsBoundary(), FilesBoundary()
@@ -2309,6 +2338,19 @@ class PanelTest(unittest.TestCase):
         dock = component.createWithInitialProperties({"island": self.window})
         dock.show()
         QTest.qWait(150)
+        tray = dock.findChild(QObject, "dockTray")
+        apps = dock.findChild(QObject, "dockAppsSurface")
+        status = dock.findChild(QObject, "dockStatusSurface")
+        self.assertEqual(apps.width(), tray.width())
+        self.window.customize("dockIslands", True)
+        QTest.qWait(200)
+        self.assertTrue(status.property("active"))
+        self.assertGreater(status.x(), apps.width())
+        self.assertAlmostEqual(status.x() + status.width(), tray.width())
+        self.window.customize("dockIslands", False)
+        QTest.qWait(200)
+        self.assertFalse(status.property("active"))
+        self.assertEqual(apps.width(), tray.width())
         def shape():
             tray = dock.findChild(QObject, "dockTray")
             start = dock.findChild(QObject, "dockStart")
@@ -2321,14 +2363,14 @@ class PanelTest(unittest.TestCase):
             QTest.qWait(150)
             before = shape()
             looks = set()
-            for theme in ("buzlu", "vitray", "tayf", "kesme", "neon", "aksam", "sade", "klasik"):
+            for theme in ("buzlu", "vitray", "tayf", "kesme", "neon", "aksam", "sade", "morufuk", "kutup", "koz", "nane", "klasik"):
                 self.click("theme-" + theme)
                 QTest.qWait(60)
                 self.assertEqual(shape(), before, theme)
                 looks.add(self.window.property("switcherLook"))
-            self.assertEqual(len(looks), 8, "Alt+Tab wears each theme differently")
+            self.assertEqual(len(looks), 12, "Alt+Tab wears each theme differently")
         if folder := os.environ.get("PRIZMA_LOOKS"):
-            for theme in ("buzlu", "vitray", "tayf", "kesme", "neon", "aksam", "sade", "klasik"):
+            for theme in ("buzlu", "vitray", "tayf", "kesme", "neon", "aksam", "sade", "morufuk", "kutup", "koz", "nane", "klasik"):
                 self.click("theme-" + theme)
                 Path(folder, theme + ".json").write_text(self.window.property("switcherLook"))
         dock.close()
