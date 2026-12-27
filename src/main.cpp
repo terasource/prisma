@@ -1453,7 +1453,10 @@ int main(int argc, char *argv[])
     QObject::connect(&tools, &NotchTools::clipboardPrivacyChanged, &clips, [&tools, &clips] {
         clips.setBlocked(tools.clipboardPrivate() || tools.presentationMode());
     });
-    FileSearch files(rendering ? QString() : QDir::homePath());
+    FileSearch files(desktopSession && !rendering && !liveProbe && !safeMode ? QDir::homePath() : QString());
+    const auto fileSearchPrivacy = [&] { files.setBlocked(tools.clipboardPrivate() || tools.presentationMode()); };
+    QObject::connect(&tools, &NotchTools::clipboardPrivacyChanged, &files, fileSearchPrivacy);
+    fileSearchPrivacy();
     ExchangeRates rates(desktopSession && !liveProbe);
     GameMode game(desktopSession && !liveProbe);
     Sensors sensors(!benchmarking);

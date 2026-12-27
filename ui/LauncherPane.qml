@@ -28,7 +28,9 @@ ColumnLayout {
             deviceStudio?.refreshAudio()
     }
     property bool confirmingSleep: false
-    readonly property var recentFiles: library?.recentFiles ?? []
+    readonly property bool localFilesAllowed: visible && panel.mode === "search" && !presentation && !panel.safeMode
+        && panel.tools?.clipboardPrivate !== true && panel.tools?.presentationMode !== true && files?.blocked !== true
+    readonly property var recentFiles: localFilesAllowed ? library?.recentFiles ?? [] : []
     readonly property var savedSites: library?.sites ?? []
     readonly property var files: typeof prizmaFiles === "undefined" ? null : prizmaFiles
     readonly property var steam: typeof prizmaSteam === "undefined" ? null : prizmaSteam
@@ -38,14 +40,17 @@ ColumnLayout {
     readonly property bool profileQueryMode: !presentation && ProfilePalette.recognizes(query.text)
     onLocalUnitModeChanged: if (panel && panel.mode === "search") panel.compactUnitConverter = localUnitMode
     // "dosya rapor" looks only at files.
-    readonly property string fileQuery: presentation || localUnitMode || profileQueryMode ? "" : query.text.replace(/^\s*(?:dosya|file)\s+/i, "")
-    readonly property bool onlyFiles: fileQuery !== query.text && !presentation && !localUnitMode && !profileQueryMode
+    readonly property string fileQuery: !localFilesAllowed || localUnitMode || profileQueryMode ? "" : query.text.replace(/^\s*(?:dosya|file)\s+/i, "")
+    readonly property bool onlyFiles: localFilesAllowed && fileQuery !== query.text && !localUnitMode && !profileQueryMode
+    // Switching into/out of privacy never replays a query typed in the other mode.
+    property bool fileScopeReady: false
+    onLocalFilesAllowedChanged: if (fileScopeReady && query) query.clear()
     onFileQueryChanged: {
         files?.search(fileQuery)
         if (fileQuery.trim().length >= 2 && !onlyFiles) steam?.refresh()
     }
     readonly property var answer: presentation || profileQueryMode ? null : Answers.answer(query.text, rates?.rates, panel.language)
-    readonly property var results: localUnitMode ? withExtras([], answer, []) : withExtras(buildResults(query.text), answer, files?.results ?? [])
+    readonly property var results: localUnitMode ? withExtras([], answer, []) : withExtras(buildResults(query.text), answer, localFilesAllowed && fileQuery.trim().length >= 3 ? files?.results ?? [] : [])
     readonly property bool searching: query.text.trim() !== ""
     // Read by the lists below, so that they follow an installed or removed program.
     readonly property int appsRevision: desktop.appsRevision ?? 0
@@ -102,7 +107,7 @@ ColumnLayout {
     property int editingSite: -1
     spacing: 9
 
-    Component.onCompleted: { library?.refreshRecentFiles(); takeTyped(); panel.compactUnitConverter = localUnitMode }
+    Component.onCompleted: { fileScopeReady = true; if (localFilesAllowed) library?.refreshRecentFiles(); takeTyped(); panel.compactUnitConverter = localUnitMode }
     readonly property string typedAhead: panel?.typedAhead ?? ""
     onTypedAheadChanged: Qt.callLater(takeTyped)
     function takeTyped() {
@@ -131,7 +136,7 @@ ColumnLayout {
     }
 
     function fileResults() {
-        return presentation ? [] : Array.from(recentFiles, file => ({
+        return !localFilesAllowed ? [] : Array.from(recentFiles, file => ({
             action: "file", path: file.path, name: file.name, detail: file.detail, fileIcon: file.icon
         }))
     }
@@ -380,7 +385,8 @@ ColumnLayout {
     }
 
     function activate(selection) {
-        if (!selection || (presentation && selection.action))
+        if (!selection || (presentation && selection.action)
+            || (!localFilesAllowed && ["file", "found"].includes(selection.action)))
             return
         switch (selection.action) {
         case "steam":
@@ -1019,14 +1025,14 @@ ColumnLayout {
                     onClicked: launcher.openMenu(result.modelData, moreButton, 0, height)
                 }
                 PanelButton {
-                    visible: result.modelData.action === "found"
+                    visible: launcher.localFilesAllowed && result.modelData.action === "found"
                     text: Language.text("Klasörünü aç")
                     symbol: "folder"
                     iconOnly: true
                     accent: launcher.panel.accent
                     Layout.preferredWidth: 30
                     Layout.preferredHeight: 30
-                    onClicked: if (launcher.files.open(result.modelData.path, true)) launcher.panel.mode = ""
+                    onClicked: if (launcher.localFilesAllowed && launcher.files.open(result.modelData.path, true)) launcher.panel.mode = ""
                 }
                 PanelButton {
                     objectName: "launcherEditSite"

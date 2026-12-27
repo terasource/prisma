@@ -3495,6 +3495,47 @@ class PanelTest(unittest.TestCase):
         QTest.keyClick(self.window, Qt.Key_Return)
         self.assertEqual(files.opened, [("/home/x/rapor.pdf", False)])
 
+    def test_launcher_file_search_hides_and_cancels_private_results(self):
+        class Privacy(QObject):
+            changed = Signal()
+            private = False
+            clipboardPrivate = Property(bool, lambda self: self.private, notify=changed)
+            presentationMode = Property(bool, lambda self: False, constant=True)
+        privacy, files = Privacy(), FilesBoundary()
+        self.engine.rootContext().setContextProperty("notchTools", privacy)
+        self.engine.rootContext().setContextProperty("prizmaFiles", files)
+        self.window.setProperty("mode", "search")
+        QTest.qWait(350)
+        query = self.window.findChild(QObject, "commandQuery")
+        query.setProperty("text", "file fixture")
+        files.rows = [{"path":"/fixture/private.txt","name":"private.txt","detail":"~","icon":"text","folder":False}]
+        files.resultsChanged.emit()
+        QTest.qWait(100)
+        launcher = query.parentItem()
+        while launcher and launcher.property("results") is None:
+            launcher = launcher.parentItem()
+        self.assertTrue(any(row.get("action") == "found" for row in launcher.property("results").toVariant()))
+        privacy.private = True
+        privacy.changed.emit()
+        QTest.qWait(100)
+        self.assertEqual(files.asked[-1], "")
+        self.assertEqual(query.property("text"), "")
+        query.setProperty("text", "file private")
+        files.resultsChanged.emit() # stale backend result must not be projected
+        QTest.qWait(100)
+        self.assertFalse(any(row.get("action") in ("found","file") for row in launcher.property("results").toVariant()))
+        self.assertEqual(files.asked[-1], "")
+        QTest.keyClick(self.window, Qt.Key_Return)
+        self.assertEqual(files.opened, [])
+        privacy.private = False
+        privacy.changed.emit()
+        QTest.qWait(100)
+        self.assertEqual(query.property("text"), "")
+        self.assertEqual(files.asked[-1], "")
+        self.window.setProperty("mode", "")
+        QTest.qWait(350)
+        self.assertEqual(files.asked[-1], "")
+
     def test_launcher_unit_converter_copies_only_explicit_valid_local_result(self):
         class RateBoundary(QObject):
             changed = Signal()
