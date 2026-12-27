@@ -27,10 +27,22 @@ ColumnLayout {
                                              Math.floor((point.y - 25 + rowHeight / 2) / rowHeight)))
     }
 
+    function moveAndFocus(key, side, index) {
+        panel.placeWidget(output, key, side, index)
+        // Rebuilding a Repeater removes the previous focused delegate.
+        // Resolve the new delegate by its stable catalog key, not its old row.
+        for (let z = 0; z < zoneRepeater.count; ++z) {
+            const group = zoneRepeater.itemAt(z)
+            if (!group || group.modelData !== side) continue
+            const tile = group.tileFor(key)
+            if (tile) tile.forceActiveFocus(Qt.OtherFocusReason)
+        }
+    }
+
     function commitDrag(side, index) {
         if (targetSide) {
             const position = side === targetSide && index < targetIndex ? targetIndex - 1 : targetIndex
-            panel.placeWidget(output, dragged, targetSide, position)
+            moveAndFocus(dragged, targetSide, position)
         }
         dragged = ""
         targetSide = ""
@@ -75,7 +87,7 @@ ColumnLayout {
 
     Text {
         Layout.fillWidth: true
-        text: Language.text("Sırayı veya tarafı değiştirmek için widget’ı sürükle.")
+        text: Language.text("Sürükle veya Tab ile seç; sıra için ↑↓, taraf için ←→.")
         color: editor.panel.muted
         font { family: editor.panel.typeface; pixelSize: Look.captionSize }
         wrapMode: Text.WordWrap
@@ -92,11 +104,16 @@ ColumnLayout {
             spacing: Look.gap
 
             Repeater {
+                id: zoneRepeater
                 model: ["left", "right"]
                 delegate: Rectangle {
                     id: zone
                     required property string modelData
                     readonly property var entries: editor.arrangement[modelData]
+                    function tileFor(key) {
+                        const position = entries.indexOf(key)
+                        return position >= 0 ? tileRepeater.itemAt(position) : null
+                    }
                     width: (zones.width - 8) / 2
                     height: zones.height
                     radius: Look.corner(9)
@@ -118,6 +135,7 @@ ColumnLayout {
                         spacing: 3
 
                         Repeater {
+                            id: tileRepeater
                             model: zone.entries
                             delegate: Rectangle {
                                 id: tile
@@ -131,15 +149,17 @@ ColumnLayout {
                                 opacity: editor.dragged === modelData ? 0.45 : 1
                                 border.color: activeFocus ? editor.panel.accent : "transparent"
                                 activeFocusOnTab: true
+                                Accessible.role: Accessible.ListItem
                                 Accessible.name: editor.panel.widgetCatalog[modelData].name
+                                Accessible.description: Language.text("%1 · %2/%3").arg(Language.text(zone.modelData === "left" ? "Sol taraf" : "Sağ taraf")).arg(index + 1).arg(zone.entries.length)
                                 Keys.onUpPressed: if (index > 0)
-                                    editor.panel.placeWidget(editor.output, modelData, zone.modelData, index - 1)
+                                    editor.moveAndFocus(modelData, zone.modelData, index - 1)
                                 Keys.onDownPressed: if (index + 1 < zone.entries.length)
-                                    editor.panel.placeWidget(editor.output, modelData, zone.modelData, index + 1)
+                                    editor.moveAndFocus(modelData, zone.modelData, index + 1)
                                 Keys.onLeftPressed: if (zone.modelData !== "left")
-                                    editor.panel.placeWidget(editor.output, modelData, "left", editor.arrangement.left.length)
+                                    editor.moveAndFocus(modelData, "left", editor.arrangement.left.length)
                                 Keys.onRightPressed: if (zone.modelData !== "right")
-                                    editor.panel.placeWidget(editor.output, modelData, "right", editor.arrangement.right.length)
+                                    editor.moveAndFocus(modelData, "right", editor.arrangement.right.length)
 
                                 RowLayout {
                                     anchors.fill: parent

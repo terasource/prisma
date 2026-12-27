@@ -2136,6 +2136,14 @@ Window {
         return mode && id ? "mode/" + id + "/" + output : output
     }
 
+    // QVariantList values arrive in QML as sequences, not always JS arrays.
+    // Normalize only bounded list-like objects before applying catalog validation.
+    function widgetEntries(value) {
+        if (!value || typeof value !== "object" || !Number.isInteger(value.length)
+                || value.length < 0 || value.length > Object.keys(widgetCatalog).length)
+            return null
+        return Array.from(value)
+    }
     function widgetLayoutFor(output) {
         const scoped = widgetStorageKey(output)
         const stored = (desktop.widgetArrangement ? desktop.widgetArrangement(scoped) : {}) ?? {}
@@ -2144,10 +2152,9 @@ Window {
         const arrangement = {left: [], right: []}
         const seen = new Set()
         for (const side of ["left", "right"]) {
-            const entries = Array.isArray(stored[side]) ? stored[side]
-                : Array.isArray(defaults[side]) ? defaults[side] : defaultWidgetLayout[side]
+            const entries = widgetEntries(stored[side]) ?? widgetEntries(defaults[side]) ?? defaultWidgetLayout[side]
             for (const key of entries) {
-                if (Object.prototype.hasOwnProperty.call(widgetCatalog, key) && !seen.has(key)) {
+                if (typeof key === "string" && Object.prototype.hasOwnProperty.call(widgetCatalog, key) && !seen.has(key)) {
                     arrangement[side].push(key)
                     seen.add(key)
                 }
