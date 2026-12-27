@@ -368,7 +368,7 @@ int main(int argc, char **argv)
         if (hub.history().size() != 1 || !hub.history().first().toMap().value("actionable").toBool())
             fail("Notification history is unavailable");
         QStringList modes{"battery", "mixer", "overview", "dashboard", "notes", "calendar", "tools", "clipboard", "focus", "activity",
-                          "sessions", "tokens", "downloads", "chat", "appearance", "updates", "controls"};
+                          "sessions", "mail", "tokens", "downloads", "chat", "appearance", "updates", "controls"};
         if (!island) modes << "windows" << "search";
         QObject::connect(&step, &QTimer::timeout, &app, [&, modes]() mutable {
             if (modes.isEmpty()) {

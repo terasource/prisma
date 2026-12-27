@@ -2235,6 +2235,102 @@ class PanelTest(unittest.TestCase):
         self.assertEqual(self.window.findChild(QObject, "stashList").property("count"), 0)
         self.assertFalse(self.window.findChild(QObject, "stashClear").isEnabled())
 
+    def test_mail_activity_groups_search_dismiss_and_privacy(self):
+        class MailFeed(QObject):
+            historyChanged = Signal()
+            def __init__(self):
+                super().__init__()
+                self.opened = []
+                self.rows = [
+                    {"desktop": True, "id": 101, "source": "Microsoft Outlook", "summary": "Fixture alpha", "at": 200, "actionable": True},
+                    {"desktop": True, "id": 102, "source": "Outlook (new)", "summary": "Fixture beta", "at": 180, "actionable": False},
+                    {"desktop": True, "id": 103, "source": "Thunderbird", "summary": "Fixture gamma", "at": 190, "actionable": True},
+                    {"desktop": True, "id": 104, "source": "Proton VPN", "summary": "Fixture VPN", "at": 210, "actionable": True},
+                ]
+            history = Property("QVariantList", lambda self: self.rows, notify=historyChanged)
+            @Slot(int, result=bool)
+            def open(self, identifier):
+                self.opened.append(identifier)
+                return True
+
+        feed = MailFeed()
+        self.engine.rootContext().setContextProperty("prizmaDesktopFeed", feed)
+        self.window.setProperty("mode", "mail")
+        QTest.qWait(350)
+        pane = self.window.findChild(QObject, "mailPane")
+        self.assertIsNotNone(pane)
+        self.assertEqual(pane.property("mailCount"), 3)
+        self.assertEqual(pane.property("groupCount"), 2)
+        self.capture("mail-activity-grouped")
+        search = self.window.findChild(QObject, "mailSearch")
+        search.setProperty("text", "alpha")
+        QTest.qWait(120)
+        self.assertEqual(pane.property("mailCount"), 1)
+        def first_key(pane):
+            return pane.property("filtered").toVariant()[0]["key"]
+        self.assertTrue(QMetaObject.invokeMethod(pane, "openNotice", Q_ARG("QVariant", first_key(pane))))
+        self.assertEqual(feed.opened, [101])
+        self.window.setProperty("mode", "mail")
+        QTest.qWait(350)
+        pane = self.window.findChild(QObject, "mailPane")
+        search = self.window.findChild(QObject, "mailSearch")
+        search.setProperty("text", "beta")
+        QTest.qWait(120)
+        self.assertFalse(pane.property("filtered").toVariant()[0]["actionable"])
+        self.assertTrue(QMetaObject.invokeMethod(pane, "openNotice", Q_ARG("QVariant", first_key(pane))))
+        self.assertEqual(feed.opened, [101])
+        self.assertTrue(QMetaObject.invokeMethod(pane, "dismissNotice", Q_ARG("QVariant", first_key(pane))))
+        QTest.qWait(100)
+        self.assertEqual(pane.property("mailCount"), 0)
+        self.assertEqual(len(feed.rows), 4)
+        search.setProperty("text", "")
+        QTest.qWait(100)
+        self.assertEqual(pane.property("mailCount"), 2)
+        clear = self.window.findChild(QObject, "mailClear")
+        self.assertTrue(clear.isEnabled())
+        position = clear.mapToScene(QPointF(clear.width() / 2, clear.height() / 2))
+        QTest.mouseClick(self.window, Qt.LeftButton, Qt.NoModifier, QPoint(round(position.x()), round(position.y())))
+        QTest.qWait(100)
+        self.assertEqual(pane.property("mailCount"), 0)
+        self.assertEqual(feed.opened, [101])
+        self.assertEqual(len(feed.rows), 4)
+        feed.rows.insert(0, {"desktop": True, "id": 101, "source": "Outlook", "summary": "Fixture delta", "at": 300, "actionable": True})
+        feed.historyChanged.emit()
+        QTest.qWait(100)
+        self.assertEqual(pane.property("mailCount"), 1)
+        self.window.setProperty("mode", "dashboard")
+        QTest.qWait(350)
+        dashboard = self.window.findChild(QObject, "homeDashboard")
+        self.assertTrue(QMetaObject.invokeMethod(dashboard, "openMail"))
+        QTest.qWait(350)
+        pane = self.window.findChild(QObject, "mailPane")
+        self.assertEqual(pane.property("mailCount"), 1)
+        self.capture("mail-activity")
+        class Privacy(QObject):
+            clipboardPrivacyChanged = Signal()
+            private = False
+            presentation = False
+            clipboardPrivate = Property(bool, lambda self: self.private, notify=clipboardPrivacyChanged)
+            presentationMode = Property(bool, lambda self: self.presentation, notify=clipboardPrivacyChanged)
+            stashAvailable = Property(bool, lambda self: not self.private and not self.presentation, notify=clipboardPrivacyChanged)
+        privacy = Privacy()
+        self.engine.rootContext().setContextProperty("notchTools", privacy)
+        search = self.window.findChild(QObject, "mailSearch")
+        search.setProperty("text", "delta")
+        key = first_key(pane)
+        privacy.private = True
+        privacy.clipboardPrivacyChanged.emit()
+        QTest.qWait(100)
+        self.assertTrue(pane.property("blocked"))
+        self.assertEqual(pane.property("mailCount"), 0)
+        self.assertEqual(search.property("text"), "")
+        self.assertTrue(QMetaObject.invokeMethod(pane, "openNotice", Q_ARG("QVariant", key)))
+        self.assertEqual(feed.opened, [101])
+        privacy.private = False
+        privacy.presentation = True
+        privacy.clipboardPrivacyChanged.emit()
+        QTest.qWait(100)
+        self.assertEqual(self.window.property("mode"), "")
     def test_dashboard_plans_and_starts_focus(self):
         planner = PlannerBoundary()
         self.engine.rootContext().setContextProperty("prizmaPlanner", planner)

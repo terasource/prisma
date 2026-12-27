@@ -15,10 +15,10 @@ ColumnLayout {
     readonly property var clips: localClipboard || panel.tools?.clipboardPrivate === true || panel.presentationMode ? null : panel.clips
     readonly property var tasks: (panel.planner?.tasks ?? []).filter(t => !t.completed)
     readonly property var alerts: typeof prizmaDesktopFeed === "undefined" ? [] :
-        Array.from(prizmaDesktopFeed.history ?? []).filter(n => n.at > panel.clearedHistoryAt)
+        Array.from(prizmaDesktopFeed.history ?? []).filter(n => n.at > panel.clearedHistoryAt && (!panel.mailActivity.blocked || !panel.mailActivity.sourceGroup(n.source)))
     readonly property var agenda: panel.plannerEvents.filter(e => panel.eventStart(e) >= panel.minute - 600000)
     readonly property var draft: Reminders.appointment(entry.text, panel.minute)
-    readonly property var mail: alerts.filter(n => /outlook|thunderbird|gmail|mail|posta|spark|proton|geary|evolution/i.test(n.source ?? ""))
+    function openMail() { if (!panel.mailActivity.blocked) panel.toggle("mail", true) }
     property int section: 1
     property var githubEvents: []
     property var request: null
@@ -238,7 +238,9 @@ ColumnLayout {
                     selected: home.section === index
                     soft: Look.smoothPanels
                     ground: Look.smoothPanels ? "transparent" : Look.card
-                    onClicked: home.section = index
+                    enabled: index !== 3 || !home.panel.mailActivity.blocked
+                    hasIndicator: index === 3 && home.panel.mailActivity.rows.length > 0
+                    onClicked: index === 3 ? home.openMail() : home.section = index
                 }
             }
         }
@@ -268,7 +270,7 @@ ColumnLayout {
         Layout.minimumHeight: 38
         clip: true
         spacing: 3
-        model: home.section === 0 ? (home.panel.tools?.clipboardPrivate === true || home.panel.presentationMode ? [] : home.localClipboard ? home.panel.tools?.clipboardEntries ?? [] : home.clips?.entries ?? []) : home.section === 1 ? home.tasks : home.section === 2 ? home.alerts : home.section === 3 ? home.mail : home.githubEvents
+        model: home.section === 0 ? (home.panel.tools?.clipboardPrivate === true || home.panel.presentationMode ? [] : home.localClipboard ? home.panel.tools?.clipboardEntries ?? [] : home.clips?.entries ?? []) : home.section === 1 ? home.tasks : home.section === 2 ? home.alerts : home.githubEvents
         delegate: PanelButton {
             required property var modelData
             width: items.width
@@ -295,7 +297,7 @@ ColumnLayout {
             anchors.centerIn: parent
             color: Look.quiet
             visible: items.count === 0
-            text: home.section === 4 && home.githubStatus ? home.githubStatus : home.section === 3 ? Language.text("Posta bildirimi yok") : Language.text("Henüz kayıt yok")
+            text: home.section === 4 && home.githubStatus ? home.githubStatus : Language.text("Henüz kayıt yok")
         }
     }
     RowLayout {

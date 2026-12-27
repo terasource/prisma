@@ -765,6 +765,13 @@ Window {
     // Brief messages take over the island's header: volume, brightness, devices and finished work.
     property var flashed: null
     readonly property var alertFeed: typeof prizmaDesktopFeed === "undefined" ? null : prizmaDesktopFeed
+    readonly property alias mailActivity: mailActivityModel
+    MailActivityState {
+        id: mailActivityModel
+        feed: shell.alertFeed
+        blocked: shell.presentationMode || shell.safeMode || shell.tools?.clipboardPrivate === true
+        clearedAt: shell.clearedHistoryAt
+    }
     Connections {
         target: shell.alertFeed
         ignoreUnknownSignals: true
@@ -1456,6 +1463,7 @@ Window {
     readonly property int controlsPowerRoom: (session.devices?.powerProfiles?.length ?? 0) ? 40 : 0
     readonly property int controlsDisplayRoom: (session.devices?.brightnessDisplays?.length ?? 0) > 1 ? 39 : 0
     readonly property var paneSizes: ({
+        mail: [400, Math.min(420, Math.max(244, 170 + shell.mailActivity.rows.length * 70))],
         clipboardSettings: [470, 360],
         stash: [360, Math.min(350, Math.max(216, 156 + (shell.tools?.stashEntries?.length ?? 0) * 52))],
         search: Look.smoothPanels ? [514, 474] : [508, 535], windows: [650, Math.min(430, 200 + Math.ceil(Math.max(1, openWindowCount) / 3) * 123)],
@@ -2060,6 +2068,7 @@ Window {
                 case "sites": return sitesPane
                 case "chat": return chatPane
                 case "dashboard": return dashboardPane
+                case "mail": return mailPane
                 case "overview": return overviewPane
                 case "day": return dayPane
                 case "mixer": return mixerPane
@@ -2129,6 +2138,7 @@ Window {
         Component { id: mixerPane; MixerPane { panel: shell } }
         Component { id: dayPane; DayPane { panel: shell } }
         Component { id: dashboardPane; DashboardPane { panel: shell } }
+        Component { id: mailPane; MailPane { panel: shell } }
         Component { id: overviewPane; NotchOverviewPane { panel: shell } }
         Component { id: toolsPane; NotchToolsPane { tools: shell.tools; panel: shell; onHideRequested: shell.mode = "" } }
         Component { id: wallpapersPane; WallpapersPane { panel: shell } }
