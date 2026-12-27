@@ -1,5 +1,6 @@
 #include "native/startup_recovery.h"
 #include <QCoreApplication>
+#include <QFile>
 #include <QProcess>
 #include <QSettings>
 #include <QTemporaryDir>
@@ -19,6 +20,15 @@ int main(int argc, char **argv)
     }
     QTemporaryDir root;
     if (!root.isValid()) return 2;
+    const auto impossible = root.filePath("not-a-directory");
+    QFile blocker(impossible);
+    if (!blocker.open(QIODevice::WriteOnly) || blocker.write("fixture") != 7) return 13;
+    blocker.close();
+    {
+        QSettings settings(impossible + "/settings.ini", QSettings::IniFormat);
+        StartupRecovery unarmable(settings, Request::Normal);
+        if (!unarmable.safeMode() || unarmable.armed()) return 14;
+    }
     const auto file = root.filePath("fixture.ini");
     {
         QSettings settings(file, QSettings::IniFormat);

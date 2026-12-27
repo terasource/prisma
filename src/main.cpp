@@ -1,5 +1,7 @@
 #include "output_meter.h"
 #include "glass_preferences.h"
+#include "appearance_migration.h"
+#include "native/startup_recovery.h"
 #include <QJsonObject>
 #include <QJsonDocument>
 #include <QJsonArray>
@@ -109,28 +111,12 @@
 #include <utility>
 
 namespace {
-// The panel once came in colours with a glow. Whoever used it keeps that look as a theme of their own and starts
-// with the new one.
+// Preserve invalid legacy settings instead of destroying the user's saved theme.
 void adoptNewLook()
 {
     QSettings settings;
-    if (settings.value("panel/look", 0).toInt() >= 2)
-        return;
-    settings.setValue("panel/look", 2);
-    if (!settings.contains("notch/notchMode") && !settings.contains("panel/appearance"))
-        return;
-    const QVariantMap before{{"cornerRoundness", 50}, {"glassTransparency", 7}, {"shadowStrength", 65}, {"glowStrength", 60},
-                             {"rimThickness", 36}, {"rimTransparency", 68}, {"rimColor", 0}, {"blurBehind", 1}, {"widgetSpacing", 8}};
-    QJsonObject values;
-    for (auto it = before.cbegin(); it != before.cend(); ++it) {
-        const auto key = QStringLiteral("panel/glass/") + it.key();
-        values.insert(it.key(), settings.value(key, it.value()).toInt());
-        settings.remove(key);
-    }
-    auto themes = QJsonDocument::fromJson(settings.value("notch/savedThemes").toString().toUtf8()).array();
-    themes.append(QJsonObject{{"name", QStringLiteral("Eski görünüm")}, {"preset", settings.value("panel/appearance", -1).toInt()}, {"values", values}});
-    settings.setValue("notch/savedThemes", QString::fromUtf8(QJsonDocument(themes).toJson(QJsonDocument::Compact)));
-    settings.setValue("panel/appearance", 3);
+    if (AppearanceMigration::adopt(settings) == AppearanceMigration::Result::Deferred)
+        std::fputs("Prizma: legacy appearance migration deferred; saved settings retained.\n", stderr);
 }
 
 void attachPanelBridges()
@@ -1302,6 +1288,10 @@ int main(int argc, char *argv[])
     parser.addOptions({snapshot, searchSnapshot, snapshotMode, safeAppearance, normalAppearance,
                        performanceLog, performanceScenario, performanceLight, liveProbeOption});
     parser.process(app);
+    if (parser.isSet(safeAppearance) && parser.isSet(normalAppearance)) {
+        std::fputs("Prizma: choose either --safe-mode or --normal-mode.\n", stderr);
+        return 2;
+    }
     const bool benchmarking = parser.isSet(performanceScenario);
     const bool liveProbe = parser.isSet(liveProbeOption);
     if ((parser.isSet(performanceLight) && !benchmarking) || (benchmarking && (!PanelPerformanceScenario::isolatedProfile()
@@ -1320,23 +1310,23 @@ int main(int argc, char *argv[])
         && QDBusConnection::sessionBus().isConnected();
     if (desktopSession && !QDBusConnection::sessionBus().registerService("app.prizma.DesktopInstance"))
         return 0;
-    constexpr auto recoveryKey = "runtime/startupInProgress";
-    const bool recovering = desktopSession && QSettings().value(recoveryKey, false).toBool()
-        && !parser.isSet(normalAppearance);
-    const bool safeMode = parser.isSet(safeAppearance) || recovering;
-    const bool trackedStartup = desktopSession && !safeMode && !liveProbe;
-    const auto clearStartupMarker = [recoveryKey] {
-        QSettings settings;
-        settings.remove(recoveryKey);
-        settings.sync();
-    };
-    if (trackedStartup) {
-        QSettings settings;
-        settings.setValue(recoveryKey, true);
-        settings.sync();
+    std::unique_ptr<QSettings> recoverySettings;
+    std::unique_ptr<StartupRecovery> recovery;
+    if (desktopSession && !liveProbe) {
+        recoverySettings = std::make_unique<QSettings>();
+        recovery = std::make_unique<StartupRecovery>(*recoverySettings,
+            parser.isSet(safeAppearance) ? StartupRecovery::Request::Safe
+            : parser.isSet(normalAppearance) ? StartupRecovery::Request::Retry : StartupRecovery::Request::Normal);
+        if (recovery->recovering())
+            std::fputs("Prizma: startup did not finish last time; using safe mode. Run --normal-mode to retry.\n", stderr);
+        else if (recovery->safeMode() && !parser.isSet(safeAppearance))
+            std::fputs("Prizma: could not arm recovery; using safe mode.\n", stderr);
     }
-    if (recovering)
-        std::fputs("Prizma: startup did not finish last time; using safe mode. Run --normal-mode to retry.\n", stderr);
+    const bool safeMode = parser.isSet(safeAppearance) || (recovery && recovery->safeMode());
+    const bool trackedStartup = recovery && recovery->armed();
+    const auto clearStartupMarker = [&recovery] {
+        if (recovery && !recovery->finish()) std::fputs("Prizma: could not clear startup marker.\n", stderr);
+    };
     if (safeMode || QSettings().value("notch/softwareRendering", false).toBool())
         QQuickWindow::setGraphicsApi(QSGRendererInterface::Software);
     const bool wayland = QGuiApplication::platformName().contains(QStringLiteral("wayland"));

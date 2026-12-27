@@ -30,8 +30,9 @@ public:
         if (!m_armed) return true;
         m_settings.remove(marker());
         m_settings.sync();
-        m_armed = false;
-        return m_settings.status() == QSettings::NoError;
+        const bool cleared = m_settings.status() == QSettings::NoError;
+        if (cleared) m_armed = false;
+        return cleared;
     }
 private:
     QSettings &m_settings;
