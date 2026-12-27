@@ -115,3 +115,28 @@ test('privacy and unknown input suppress stale offers without rearming an ambigu
     for(const bad of ['apply-layout','open-url','https://example.invalid','',null])
         assert.equal(context.contextIntent(bad),null)
 })
+
+
+test('only the active late-light observation offers the exact local dark theme; review expires permanently', () => {
+    const observations = {"late-light":true, "low-battery":false}
+    const target = context.contextAppearanceIntent('late-light',observations,false)
+    assert.deepEqual(JSON.parse(JSON.stringify(target)), {id:'sade',intent:'Daha sakin'})
+    for(const rule of ['low-battery','known-game','focus-quiet','apply-layout','sade','',null])
+        assert.equal(context.contextAppearanceIntent(rule,observations,false),null)
+    for(const condition of [false,null,undefined])
+        assert.equal(context.contextAppearanceIntent('late-light',{'late-light':condition},false),null)
+    assert.equal(context.contextAppearanceIntent('late-light',observations,true),null)
+    const plan = {kind:'theme',candidate:{id:'sade'},contextRule:'late-light',intent:'Daha sakin',external:false,applied:false}
+    assert.equal(context.contextAppearanceAllowed(plan,observations,false,false),true)
+    assert.equal(context.contextAppearanceAllowed(plan,{'late-light':false},false,false),false)
+    assert.equal(context.contextAppearanceAllowed(plan,{},false,false),false)
+    assert.equal(context.contextAppearanceAllowed(plan,observations,true,false),false)
+    assert.equal(context.contextAppearanceAllowed({...plan,contextInvalidated:true},observations,false,false),false)
+    assert.equal(context.contextAppearanceAllowed({...plan,candidate:{id:'gece'}},observations,false,false),false)
+    assert.equal(context.contextAppearanceAllowed({...plan,contextRule:'known-game'},observations,false,false),false)
+    assert.equal(context.contextAppearanceAllowed({...plan,external:true},observations,false,false),false)
+    // The explicit application makes the light-theme observation false. Undo
+    // remains available from the existing matching appearance snapshot.
+    assert.equal(context.contextAppearanceAllowed({...plan,applied:true},{'late-light':false},false,true),true)
+    assert.equal(context.contextAppearanceAllowed({...plan,applied:true},{'late-light':false},true,true),false)
+})

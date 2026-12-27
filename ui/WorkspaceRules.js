@@ -33,18 +33,33 @@ function evaluate(event, state) {
     return null
 }
 
-// New contextual rules are advisory only and intentionally separate from the
-// existing, explicit monitor-adaptation opt-in. No action or launch callback
-// can be passed into this evaluator.
+// Contextual rules only evaluate observations and describe proposals. The UI
+// owns review and user confirmation; no action or launch callback is accepted.
 const contextIntents = [
     { rule: "low-battery", mode: "battery", icon: "battery", title: "Pil düşük", detail: "Pil kullanımını ve mevcut güç seçeneklerini incele." },
     { rule: "known-game", mode: "appearance", icon: "gamepad", title: "Oyun algılandı", detail: "Oyunda hafif görünümü gözden geçir." },
     { rule: "focus-quiet", mode: "focus", icon: "timer", title: "Odak oturumu sürüyor", detail: "İstersen sessiz odak seçeneklerini incele." },
-    { rule: "late-light", mode: "appearance", icon: "night", title: "Geç saat · Açık tema", detail: "Daha sakin bir görünümü incele." }
+    { rule: "late-light", mode: "appearance", icon: "night", title: "Geç saat · Açık tema", detail: "Sade koyu temayı karşılaştır." }
 ]
 
 function contextIntent(rule) {
     return contextIntents.find(intent => intent.rule === rule) ?? null
+}
+
+// Only this rule can propose an actionable appearance review. Sade is the
+// existing built-in dark, neutral theme in the local calmer vocabulary. No
+// theme supplied by the caller can become a contextual target.
+const lateAppearance = { rule: "late-light", id: "sade", intent: "Daha sakin" }
+function contextAppearanceIntent(rule, observations, blocked) {
+    return blocked === false && rule === lateAppearance.rule && observations?.[rule] === true
+        ? { id: lateAppearance.id, intent: lateAppearance.intent } : null
+}
+function contextAppearanceAllowed(plan, observations, blocked, applied) {
+    return blocked === false && !!plan && plan.kind === "theme" && plan.external === false
+        && plan.contextRule === lateAppearance.rule && plan.candidate?.id === lateAppearance.id
+        && plan.intent === lateAppearance.intent && plan.applied === applied
+        && plan.contextInvalidated !== true
+        && (applied === true || contextAppearanceIntent(plan.contextRule, observations, blocked) !== null)
 }
 
 function contextObservations(state, latched = []) {

@@ -198,7 +198,7 @@ ColumnLayout {
             }
             Label {
                 Layout.fillWidth: true
-                text: Language.text("Tek bir öneri gösterilir. İnceleme yalnız ilgili sayfayı açar; ayarları veya pencereleri değiştirmez.")
+                text: Language.text("Tek bir öneri gösterilir. İnceleme ilgili sayfayı veya tema karşılaştırmasını açar; ayarlar kendiliğinden değişmez.")
                 wrapMode: Text.WordWrap; color: Look.quiet; font.pixelSize: Look.captionSize
             }
         }

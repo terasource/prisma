@@ -765,13 +765,22 @@ Window {
     property alias suggestContextGame: preferences.suggestContextGame
     property alias suggestContextLate: preferences.suggestContextLate
     readonly property var contextProposal: contextSuggestions.proposal
-    function reviewContextSuggestion(rule) { return contextSuggestions.consume(rule, true) }
+    function reviewContextSuggestion(rule) {
+        if (rule !== "late-light") return contextSuggestions.consume(rule, true)
+        // Consuming a suggestion is not applying it. Freeze the exact target
+        // and current look in the existing explicitly confirmed comparison.
+        if (mode !== "rules") return false
+        const target = WorkspaceRules.contextAppearanceIntent(rule, contextSuggestions.observations, contextSuggestions.blocked)
+        const candidate = target && Themes.list.find(theme => theme.id === target.id)
+        if (!candidate || !contextSuggestions.consume(rule, false)) return false
+        return prepareAppearanceReview(candidate, target.intent, false, rule)
+    }
     function dismissContextSuggestion(rule) { return contextSuggestions.consume(rule, false) }
     ContextSuggestions {
         id: contextSuggestions
         panel: shell
         onReviewRequested: mode => {
-            // This is deliberately a review page, not an action dispatcher.
+            // The remaining contextual rules open advice pages only.
             if (blocked) return
             if (mode === "appearance") shell.openSettings(0)
             else if (mode === "battery" || mode === "focus") shell.toggle(mode, true)
@@ -2176,6 +2185,16 @@ Window {
         if (icons?.tab && (Look.get("themeIcons") || undoing)) tabIconStyle = icons.tab
     }
     property var appearanceIntentPlan: null
+    readonly property bool lateContextReviewApplicable: WorkspaceRules.contextAppearanceIntent("late-light",
+        contextSuggestions.observations, contextSuggestions.blocked) !== null
+    onLateContextReviewApplicableChanged: if (!lateContextReviewApplicable && appearanceIntentPlan?.contextRule
+            && !appearanceIntentPlan.applied) {
+        // Do not silently revive a review if the condition or privacy later
+        // returns. Applying the theme itself clears the light observation;
+        // the explicit transaction then replaces the draft with an applied
+        // snapshot, retaining the ordinary Undo.
+        appearanceIntentPlan = Object.assign({}, appearanceIntentPlan, { contextInvalidated: true })
+    }
     function appearanceIntentState() {
         return { look: currentLook(""), themeIcons: Look.get("themeIcons") }
     }
@@ -2202,6 +2221,8 @@ Window {
     }
     function appearanceReviewAllowed(plan, applied) {
         if (!plan) return false
+        if (plan.contextRule && !WorkspaceRules.contextAppearanceAllowed(plan, contextSuggestions.observations,
+                contextSuggestions.blocked, applied)) return false
         if (plan.kind === "dock-clock")
             return AppearanceIntent.dockAllowed(plan, dockClockState(), !dockClockReviewAvailable || mode !== "appearanceIntent", applied)
         if (plan.kind === "today")
@@ -2258,7 +2279,7 @@ Window {
         }
         return true
     }
-    function prepareAppearanceReview(candidate, intentLabel, external) {
+    function prepareAppearanceReview(candidate, intentLabel, external, contextRule) {
         const snapshot = appearanceIntentState()
         // A miniature of the actual currently worn colors. It has no bindings
         // that could mutate appearance or change after the user begins review.
@@ -2266,8 +2287,10 @@ Window {
             ground: String(Look.ground), bright: Look.bright || String(accent),
             card: String(Look.card), chip: String(Look.chip), pressed: String(Look.pressed)
         })
-        appearanceIntentPlan = { kind: "theme", candidate, currentSpecimen, before: snapshot.look, intent: intentLabel, external,
+        const plan = { kind: "theme", candidate, currentSpecimen, before: snapshot.look, intent: intentLabel, external,
             signature: AppearanceIntent.stable(snapshot), applied: false }
+        if (contextRule) plan.contextRule = contextRule
+        appearanceIntentPlan = plan
         mode = "appearanceIntent"
         return true
     }
@@ -2627,7 +2650,7 @@ Window {
     Shortcut { sequence: "Escape"; onActivated: if (shell.mode !== "appearance" || !pane.item?.clearSearch?.()) shell.mode = "" }
     Shortcut { enabled: !shell.islandOnly; sequence: "Ctrl+Space"; onActivated: shell.toggle("search") }
     Shortcut { sequence: "Ctrl+Q"; onActivated: shell.requestQuit() }
-    Timer { running: true; repeat: true; interval: 500; onTriggered: shell.tick() }
+    Timer { objectName: "panelClockTimer"; running: true; repeat: true; interval: 500; onTriggered: shell.tick() }
 
     Item {
         id: popover

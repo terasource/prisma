@@ -25,7 +25,8 @@ ColumnLayout {
         text: !page.plan ? "" : page.today && !page.plan.applied && page.plan.beforeSide === page.plan.side && page.panel.organizerTodaySide === page.plan.side
             ? Language.text("Bugün zaten bu konumda.")
             : page.plan.applied && page.panel.appearanceIntentCanUndo ? Language.text(page.dockClock ? "Genel dock yerleşimi uygulandı" : page.today ? "Bugün yerleşimi uygulandı" : "Görünüm uygulandı")
-            : page.panel.appearanceIntentCanApply ? Language.text(page.plan.external ? "Ajan yalnızca önizleme istedi · Uygulama sana ait" : page.dockClock ? "Yalnızca genel sıra · Ekrana özel sıralar değişmez" : page.today
+            : page.plan.contextInvalidated ? Language.text("Bağlam değişti; bu öneri artık geçerli değil.")
+            : page.panel.appearanceIntentCanApply ? Language.text(page.plan.contextRule ? "Bağlam önerisi · Uygulama sana ait" : page.plan.external ? "Ajan yalnızca önizleme istedi · Uygulama sana ait" : page.dockClock ? "Yalnızca genel sıra · Ekrana özel sıralar değişmez" : page.today
                 ? (page.plan.side === "off" ? "Yerel yerleşim · Pano açılmaz" : "Pano açılmaz · 640 px ve üstünde görünür")
                 : "Yerel eşleştirme · Yalnızca önizleme")
               : Language.text(page.today || page.dockClock ? "Yerleşim değişti; yeniden önizle" : "Görünüm değişti; yeniden önizle")

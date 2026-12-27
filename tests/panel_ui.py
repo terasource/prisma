@@ -10604,6 +10604,111 @@ class PanelTest(unittest.TestCase):
             self.window.setProperty("timerDeadline",0)
             for key,value in original.items(): self.window.setProperty(key,value)
 
+    def test_late_theme_context_review_requires_current_condition_and_preserves_undo(self):
+        keys = ("suggestContextBattery", "suggestContextFocus", "suggestContextGame", "suggestContextLate")
+        original = {key: self.window.property(key) for key in keys}
+        # The production clock normally updates every 500 ms. Freeze only this
+        # synthetic fixture's existing timer so the hour is deterministic.
+        tick = self.window.findChild(QObject, "panelClockTimer")
+        self.assertIsNotNone(tick)
+        tick.setProperty("running", False)
+        class PrivateTools(QObject):
+            changed = Signal()
+            private = False
+            presented = False
+            clipboardPrivate = Property(bool, lambda self: self.private, notify=changed)
+            presentationMode = Property(bool, lambda self: self.presented, notify=changed)
+        def value(key):
+            result = self.window.property(key)
+            return result.toVariant() if isinstance(result, QJSValue) else result
+        def hour(number):
+            self.window.setProperty("clock", QDateTime.fromString(f"2026-12-27T{number:02d}:00:00", Qt.ISODate))
+        def review():
+            self.window.setProperty("mode", "rules")
+            QTest.qWait(350)
+            self.assertEqual(value("contextProposal")["rule"], "late-light")
+            self.click("contextSuggestionReview")
+            QTest.qWait(350)
+            self.assertEqual(self.window.property("mode"), "appearanceIntent")
+            self.assertTrue(self.find_item("intentCandidate-sade").isVisible())
+            self.assertTrue(self.find_item("appearanceIntentApply").isEnabled())
+        def rearm():
+            hour(12)
+            QTest.qWait(1300)
+            hour(23)
+            QTest.qWait(1300)
+        try:
+            for key in keys: self.window.setProperty(key, False)
+            self.desktop.glass_preferences.update(glowStrength=60, blurBehind=1, widgetSpacing=8)
+            self.window.setProperty("glassPreferences", dict(self.desktop.glass_preferences))
+            self.window.customize("theme", "inci")
+            self.window.customize("dockGap", 9)
+            before = json.loads(self.window.property("custom"))
+            glass = value("glassPreferences")
+            preset = self.window.property("activeProfile")
+            icons = self.window.property("tabIconStyle")
+            self.window.setProperty("suggestContextLate", True)
+            rearm()
+            review()
+            self.assertEqual(json.loads(self.window.property("custom")), before, "review must not mutate appearance")
+            self.assertEqual(self.desktop.saved_profile, -1)
+            self.capture("late-theme-context-review")
+            self.click("appearanceIntentCancel")
+            self.assertEqual(json.loads(self.window.property("custom")), before)
+            QTest.qWait(1300)
+            self.assertFalse(value("contextProposal"), "cancelled episode must not re-offer")
+            rearm()
+            review()
+            hour(12)
+            QTest.qWait(100)
+            self.assertFalse(self.find_item("appearanceIntentApply").isEnabled())
+            self.assertTrue(value("appearanceIntentPlan")["contextInvalidated"])
+            hour(23)
+            QTest.qWait(100)
+            self.assertFalse(self.window.confirmAppearanceIntent(), "expired review never revives")
+            self.click("appearanceIntentCancel")
+            rearm()
+            review()
+            self.keep = PrivateTools()
+            self.engine.rootContext().setContextProperty("notchTools", self.keep)
+            self.keep.private = True
+            self.keep.changed.emit()
+            QTest.qWait(100)
+            self.assertFalse(self.find_item("appearanceIntentApply").isEnabled())
+            self.keep.private = False
+            self.keep.changed.emit()
+            QTest.qWait(100)
+            self.assertFalse(self.window.confirmAppearanceIntent(), "privacy interruption permanently invalidates the draft")
+            self.click("appearanceIntentCancel")
+            rearm()
+            review()
+            self.window.setProperty("suggestContextLate", False)
+            QTest.qWait(100)
+            self.assertFalse(self.find_item("appearanceIntentApply").isEnabled())
+            self.window.setProperty("suggestContextLate", True)
+            QTest.qWait(100)
+            self.assertFalse(self.window.confirmAppearanceIntent(), "re-enabling an opt-in cannot revive the stale draft")
+            self.click("appearanceIntentCancel")
+            rearm()
+            review()
+            self.click("appearanceIntentApply")
+            self.assertEqual(json.loads(self.window.property("custom"))["theme"], "sade")
+            self.assertEqual(json.loads(self.window.property("custom"))["dockGap"], 9)
+            self.assertTrue(self.find_item("appearanceIntentUndo").isEnabled(), "dark theme naturally clears condition; undo remains valid")
+            self.click("appearanceIntentUndo")
+            self.assertEqual(json.loads(self.window.property("custom")), before)
+            self.assertEqual(value("glassPreferences"), glass)
+            self.assertEqual(self.window.property("activeProfile"), preset)
+            self.assertEqual(self.window.property("tabIconStyle"), icons)
+            self.assertEqual(self.desktop.launched, [])
+            self.assertEqual(self.layouts.restored, [])
+        finally:
+            for key, setting in original.items(): self.window.setProperty(key, setting)
+            if getattr(self, "keep", None):
+                self.keep.private = False
+                self.keep.changed.emit()
+            tick.setProperty("running", True)
+
     def test_imported_appearance_trial_never_saves_until_applied(self):
         self.window.setProperty("pendingAppearanceTrial", {"preset": 1, "shadowStrength": 22})
         self.window.setProperty("mode", "appearance")
