@@ -135,7 +135,10 @@ Window {
     readonly property bool statusLaneShown: showsStatus && (!groupOverride || customGroups || legacyTail + minimumAppsRoom <= availableWidth)
     readonly property int leftTail: !statusLaneShown ? 0 : customGroups ? groupLanes.left.width : readingsFirst ? legacyTail : 0
     readonly property int rightTail: !statusLaneShown ? 0 : customGroups ? groupLanes.right.width : readingsFirst ? 0 : legacyTail
-    onStatusLaneShownChanged: if (!statusLaneShown) trayPopup?.close()
+    onStatusLaneShownChanged: if (!statusLaneShown) {
+        trayPopup?.close()
+        readingMenu?.close()
+    }
     readonly property int tailWidth: leftTail + rightTail
     readonly property var groupTargets: customGroups ? DockReadings.groupTargets(groupLanes, tray.width, statusRow.spacing, 3, islandGap) : ({})
     readonly property int buttonStride: buttonWidth + iconRoom
@@ -427,7 +430,7 @@ Window {
         return ["application-x-executable", "application-default-icon", "wayland", "xorg", "unknown"].includes(icon) ? "" : icon ?? ""
     }
     function openReadingMenu(anchor, part, spot) {
-        if (inPresentation) return
+        if (inPresentation || !statusLaneShown || !anchor?.visible) return
         readingMenu.part = part
         readingMenu.spot = spot
         readingMenu.anchor = anchor
@@ -435,7 +438,8 @@ Window {
         readingMenu.popup(anchor, 0, dock.popupY(anchor, readingMenu.implicitHeight, 8))
     }
     function openPartMenu(anchor) {
-        if (inPresentation) return
+        if (inPresentation || !anchor?.visible) return
+        partMenu.anchor = anchor
         tipsBlocked = true
         partMenu.popup(anchor, 0, dock.popupY(anchor, partMenu.implicitHeight, 8))
     }
@@ -2528,6 +2532,14 @@ Window {
         property string part
         property string spot
         property Item anchor
+        // Detached Popup.Window menus do not close when their anchor is hidden.
+        // Release the dock's occupied state rather than leaving an orphan menu.
+        Connections {
+            target: readingMenu.anchor
+            function onVisibleChanged() {
+                if (!readingMenu.anchor?.visible) readingMenu.close()
+            }
+        }
         padding: 5
         enter: Appear {}
         Component.onCompleted: if (dock.floatingMenus) readingMenu.popupType = Popup.Window
@@ -2578,6 +2590,13 @@ Window {
     Menu {
         id: partMenu
         objectName: "dockPartMenu"
+        property Item anchor
+        Connections {
+            target: partMenu.anchor
+            function onVisibleChanged() {
+                if (!partMenu.anchor?.visible) partMenu.close()
+            }
+        }
         padding: 5
         enter: Appear {}
         Component.onCompleted: if (dock.floatingMenus) partMenu.popupType = Popup.Window
