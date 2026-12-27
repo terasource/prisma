@@ -14,8 +14,7 @@ ColumnLayout {
     readonly property bool localClipboard: panel.nativeShell || panel.tools?.clipboardEnabled === true
     readonly property var clips: localClipboard || panel.tools?.clipboardPrivate === true || panel.presentationMode ? null : panel.clips
     readonly property var tasks: (panel.planner?.tasks ?? []).filter(t => !t.completed)
-    readonly property var alerts: typeof prizmaDesktopFeed === "undefined" ? [] :
-        Array.from(prizmaDesktopFeed.history ?? []).filter(n => n.at > panel.clearedHistoryAt && (!panel.mailActivity.blocked || !panel.mailActivity.sourceGroup(n.source)))
+    readonly property var alerts: panel.visibleDesktopNotices ?? []
     readonly property var agenda: panel.plannerEvents.filter(e => panel.eventStart(e) >= panel.minute - 600000)
     readonly property var draft: Reminders.appointment(entry.text, panel.minute)
     function openMail() { if (!panel.mailActivity.blocked) panel.toggle("mail", true) }
@@ -289,7 +288,7 @@ ColumnLayout {
                 else if (home.section === 0 && home.localClipboard) home.panel.tools?.restoreClipboard(modelData.id)
                 else if (home.section === 0) home.clips?.choose?.(modelData.index, false)
                 else if (home.section === 1) home.panel.planner.setCompleted(modelData.id, true)
-                else if (modelData.actionable && typeof prizmaDesktopFeed !== "undefined") prizmaDesktopFeed.open(modelData.id)
+                else if (modelData.actionable) home.panel.openDesktopNotice(modelData)
                 else { home.panel.sessionHistory = true; home.panel.toggle("sessions", true) }
             }
         }

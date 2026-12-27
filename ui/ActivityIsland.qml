@@ -145,11 +145,11 @@ PanelWidgetSurface {
         if (panel.flashed?.target === "alert") {
             const alert = panel.flashed
             panel.flashed = null
-            if (panel.presentationMode) return
+            if (!panel.allowDesktopNotice(alert)) return
             if (alert.code) {
                 panel.clips?.copy(alert.code)
                 panel.flash("check", Language.text("Panoya alındı"), -1, "#a5edc5", 900)
-            } else if (!panel.alertFeed?.open(alert.id)) {
+            } else if (!panel.openDesktopNotice(alert)) {
                 panel.sessionHistory = true
                 panel.toggle("sessions", true)
             }
@@ -731,11 +731,13 @@ PanelWidgetSurface {
             anchors.leftMargin: 11
             anchors.rightMargin: 12
             spacing: 9
-            visible: opacity > 0
+            readonly property bool hiddenByPrivacy: shown.target === "alert" && island.panel.allowDesktopNotice?.(shown) === false
+            visible: opacity > 0 && !hiddenByPrivacy
             opacity: island.flashed && !island.showsTrackCard ? 1 : 0
             Behavior on opacity { NumberAnimation { duration: Look.time(130) } }
             // Keep the last message while it fades.
             property var shown: ({ symbol: "spark", text: "", value: -1, tone: "" })
+            onHiddenByPrivacyChanged: if (hiddenByPrivacy) shown = ({ symbol: "spark", text: "", value: -1, tone: "" })
             Connections {
                 target: island
                 function onFlashedChanged() { if (island.flashed) flashRow.shown = island.flashed }

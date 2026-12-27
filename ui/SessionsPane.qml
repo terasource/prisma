@@ -13,8 +13,7 @@ ColumnLayout {
     objectName: "sessionsPane"
     required property var panel
     readonly property var notifications: panel.promptNotifications
-    readonly property var desktopFeed: typeof prizmaDesktopFeed === "undefined" ? null : prizmaDesktopFeed
-    readonly property var history: panel.presentationMode ? [] : [...(notifications?.history ?? []), ...(desktopFeed?.history ?? [])]
+    readonly property var history: panel.presentationMode ? [] : [...(notifications?.history ?? []), ...(panel.visibleDesktopNotices ?? [])]
         .filter(row => row.at > panel.clearedHistoryAt)
         .sort((a, b) => b.at - a.at)
     // Notices of one program share a row; the newest speaks for them until the group is opened.
@@ -26,6 +25,7 @@ ColumnLayout {
     Connections {
         target: pane.panel
         function onPresentationModeChanged() { if (pane.panel.presentationMode) pane.resetFilter() }
+        function onMailPrivacyBlockedChanged() { if (pane.panel.mailPrivacyBlocked) pane.resetFilter() }
     }
     property double seenBefore: -1
     readonly property var grouped: {
@@ -97,7 +97,7 @@ ColumnLayout {
     }
 
     function openRow(row) {
-        const opened = row.desktop ? desktopFeed.open(row.id) : notifications && (showingHistory
+        const opened = row.desktop ? panel.openDesktopNotice(row) : notifications && (showingHistory
             ? notifications.openHistory(row.id)
             : notifications.openSession(row.source, row.session ?? "", row.cwd ?? ""))
         if (opened)

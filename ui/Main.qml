@@ -1,6 +1,7 @@
 import QtQuick
 import "."
 import "Language.js" as Language
+import "NoticePrivacy.js" as NoticePrivacy
 import "PerformancePolicy.js" as PerformancePolicy
 import "PreferenceData.js" as PreferenceData
 import "WorkspaceRules.js" as WorkspaceRules
@@ -771,6 +772,20 @@ Window {
     property var flashed: null
     readonly property var alertFeed: typeof prizmaDesktopFeed === "undefined" ? null : prizmaDesktopFeed
     readonly property alias mailActivity: mailActivityModel
+    readonly property bool mailPrivacyBlocked: mailActivityModel.blocked
+    readonly property var visibleDesktopNotices: NoticePrivacy.visibleRows(alertFeed?.history, clearedHistoryAt, mailPrivacyBlocked, presentationMode)
+    function allowDesktopNotice(notice) { return NoticePrivacy.allowed(notice, mailPrivacyBlocked, presentationMode) }
+    function openDesktopNotice(notice) {
+        if (!allowDesktopNotice(notice)) return false
+        const current = visibleDesktopNotices.find(n => n.id === notice.id && n.source === notice.source && n.at === notice.at)
+        return !!current && current.actionable === true && alertFeed?.open(current.id) === true
+    }
+    onMailPrivacyBlockedChanged: {
+        if (mailPrivacyBlocked && flashed?.target === "alert" && NoticePrivacy.sourceGroup(flashed.source)) {
+            flashed = null
+            flashTimer.stop()
+        }
+    }
     MailActivityState {
         id: mailActivityModel
         feed: shell.alertFeed
@@ -785,7 +800,7 @@ Window {
             const n = shell.alertFeed?.history?.[0]
             if (!n?.id || n.id === lastId) return
             lastId = n.id
-            if (!Look.get("islandAlerts") || shell.presentationMode || shell.focusQuiet || shell.gameMode
+            if (!Look.get("islandAlerts") || !shell.allowDesktopNotice(n) || shell.focusQuiet || shell.gameMode
                 || shell.mode || shell.flashed?.urgent || Math.abs(Date.now() - Number(n.at || 0)) > 8000) return
             const words = [n.summary, n.body].join(" ")
             const code = /(?:verification|login|security|one.time|otp|doğrulama|giriş|güvenlik|onay)(?![a-z])/i.test(words)
@@ -793,7 +808,7 @@ Window {
             // Keep codes out of the visible title and never touch the clipboard without a click.
             shell.flash(code ? "clipboard" : "bell", code ? Language.text("Giriş kodu") :
                 [n.source, n.summary].filter(Boolean).join(" · ").slice(0, 100), -1, "#b6b1ff", 4200,
-                {target: "alert", id: n.id, code: code || "", action: code ? Language.text("Kopyala") : ""})
+                {target: "alert", id: n.id, source: n.source, at: n.at, code: code || "", action: code ? Language.text("Kopyala") : ""})
         }
     }
     function flash(symbol, text, value, tone, duration, extra) {
@@ -1395,7 +1410,7 @@ Window {
         target: shell.game
         ignoreUnknownSignals: true
         function onEnded(since) {
-            const notices = (typeof prizmaDesktopFeed === "undefined" ? [] : Array.from(prizmaDesktopFeed.history)).filter(row => row.at >= since).length
+            const notices = shell.visibleDesktopNotices.filter(row => row.at >= since).length
             const finished = Array.from(shell.promptNotifications?.history ?? []).filter(row => row.at >= since).length
             const parts = [notices ? Language.text("%1 bildirim").arg(notices) : "", finished ? Language.text("%1 AI işi").arg(finished) : ""].filter(Boolean)
             if (parts.length)

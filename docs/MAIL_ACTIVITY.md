@@ -34,3 +34,5 @@ The isolated UI fixture uses fake titles, grouped sources, a false-positive
 VPN source, both actionable and non-actionable notices, local dismissal,
 clear, reused IDs, private/presentation transitions and source action
 verification. Native host smoke includes the Mail activity pane.
+
+Gizlilik sınırı: bilinen posta kaynaklarının başlık, OTP, geçmiş satırı, masaüstü bildirim sayısı ve açma eylemi aynı saf `NoticePrivacy.js` sınıflandırıcısından geçer. Özel pano veya sunum etkinleştiğinde elde tutulan mail flash metni/kodu da temizlenir; genel arama filtresi sıfırlanır. Mail dışı bildirimler özel pano modunda kalabilir; sunumda tümü gizlenir. Eylem anında kaynak kimliği ve zaman damgası yeniden geçerli geçmişle eşleştirilir; eski satır veya silinmiş kayıt açılmaz. Bu bir inbox değildir.

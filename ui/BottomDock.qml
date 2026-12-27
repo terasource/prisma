@@ -3,6 +3,7 @@ import QtQuick
 import "."
 import QtQuick.Shapes
 import "Language.js" as Language
+import "NoticePrivacy.js" as NoticePrivacy
 import "DockReadings.js" as DockReadings
 import "DockTray.js" as DockTray
 import QtQuick.Controls
@@ -391,7 +392,7 @@ Window {
         previousKey = activeKey
         lastSeen = seen
     }
-    readonly property var notices: typeof prizmaDesktopFeed === "undefined" ? [] : Array.from(prizmaDesktopFeed.history)
+    readonly property var notices: island.visibleDesktopNotices ?? []
     readonly property var announced: island.jobSource?.counts ?? ({})
     // The desktop's stand-ins for a missing icon count as none; the initial says more.
     function ownIcon(icon) {
@@ -416,6 +417,7 @@ Window {
         if (inPresentation || island.dockBadges === false || !entryWindows(entry).length) return 0
         if (entry.item.folder) return Array.from(entry.item.apps).reduce((sum, app) => sum + unread({ kind: "pin", item: app }), 0)
         const app = entryApp(entry)
+        if (island.mailPrivacyBlocked && (NoticePrivacy.sourceGroup(app.name) || NoticePrivacy.sourceGroup(app.id))) return 0
         const own = announced[plainId(app.id)]
         if (own !== undefined) return own
         const key = entry.kind === "pin" ? entry.item.id : windowKey(entry.item)

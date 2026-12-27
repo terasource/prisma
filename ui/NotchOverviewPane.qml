@@ -11,7 +11,7 @@ ColumnLayout {
     required property var panel
     readonly property var planner: typeof prizmaPlanner === "undefined" ? null : prizmaPlanner
     readonly property var tasks: (planner?.tasks ?? []).filter(task => !task.completed)
-    readonly property var notices: typeof prizmaDesktopFeed === "undefined" ? [] : prizmaDesktopFeed.history.filter(n => n.at > panel.clearedHistoryAt)
+    readonly property var notices: panel.visibleDesktopNotices ?? []
     readonly property var weather: panel.overview?.weather ?? ({})
     readonly property var cities: panel.overview?.cities ?? []
     readonly property var buildResults: panel.overview?.buildResults ?? []

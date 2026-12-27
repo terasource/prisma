@@ -2318,12 +2318,18 @@ class PanelTest(unittest.TestCase):
         search = self.window.findChild(QObject, "mailSearch")
         search.setProperty("text", "delta")
         key = first_key(pane)
+        self.window.setProperty("clearedHistoryAt", 0)
+        self.window.flash("bell", "Fixture private subject", -1, "#b6b1ff", 4200,
+                          {"target":"alert", "id":101, "source":"Outlook", "at":300, "code":"123456"})
         privacy.private = True
         privacy.clipboardPrivacyChanged.emit()
         QTest.qWait(100)
         self.assertTrue(pane.property("blocked"))
         self.assertEqual(pane.property("mailCount"), 0)
         self.assertEqual(search.property("text"), "")
+        self.assertIsNone(self.window.property("flashed"))
+        self.assertEqual([n["id"] for n in self.window.property("visibleDesktopNotices").toVariant()], [104])
+        self.assertFalse(self.window.openDesktopNotice({"id":101,"source":"Outlook","at":300}))
         self.assertTrue(QMetaObject.invokeMethod(pane, "openNotice", Q_ARG("QVariant", key)))
         self.assertEqual(feed.opened, [101])
         privacy.private = False
