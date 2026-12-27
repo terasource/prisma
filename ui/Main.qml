@@ -10,7 +10,6 @@ import "Themes.js" as Themes
 import "AppearanceIntent.js" as AppearanceIntent
 import "DesktopOrganizer.js" as Organizer
 import "ThemePacks.js" as ThemePacks
-import "DesktopOrganizer.js" as Organizer
 import QtCore
 import QtQuick.Controls
 import QtQuick.Dialogs
