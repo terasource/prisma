@@ -91,9 +91,13 @@ PRIZMA_SMOKE_REQUIRE_DEPS=1 python3 tests/kwin_dock_output_profile_smoke.py /pat
 ```
 
 This also runs with `PRIZMA_VERIFY_KWIN=1 scripts/verify-local.sh`. Physical
-monitor/hotplug acceptance is separate. The native layer-shell hide-only
-override still needs a run against a binary rebuilt with that field; the
-existing smoke verifies edge/alignment and temporary fullscreen behavior.
+monitor/hotplug acceptance is separate. The native layer-shell hide-only phase
+also seeds the actual persisted local preference on each virtual output in
+turn. It disables/re-enables only the other virtual output to exercise the
+live visibility notification: the sole remaining dock must remap, and must
+hide again on reconnect. It checks all-hidden records and global single-dock
+mode. This phase requires a binary rebuilt with the hide-only field; the
+offscreen fixture separately validates explicit edit rejection and reset.
 
 The normal Linux verification also runs this targeted fixture in a separate isolated offscreen process. Requiring the named screens prevents a false green from an unsupported or misconfigured Qt offscreen backend.
 

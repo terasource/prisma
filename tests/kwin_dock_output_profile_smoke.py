@@ -1,6 +1,11 @@
 """Check real per-output dock anchors and geometry in a private virtual KWin.
 
 Usage: python tests/kwin_dock_output_profile_smoke.py /path/to/prizma-preview
+
+The hide-visibility phase toggles synthetic outputs exclusively inside the
+private KWin instance. It deliberately uses topology changes to exercise the
+live outputHiddenChanged signal; explicit edits/last-hide rejection are
+covered by the named offscreen settings test.
 """
 import json
 import os
@@ -28,14 +33,19 @@ app = QGuiApplication([])
 screens = app.screens()
 assert sorted(screen.name() for screen in screens) == ['Virtual-0', 'Virtual-1']
 entries = []
+hidden = set(sys.argv[2].split(',')) if len(sys.argv)>2 and sys.argv[2] else set()
+assert hidden.issubset({'Virtual-0','Virtual-1'}), hidden
+all_outputs = len(sys.argv)<=3 or sys.argv[3]=='all'
 for screen in screens:
     name = screen.name()
-    entries.append(dict(name=name, manufacturer=screen.manufacturer().strip(),
+    entry = dict(name=name, manufacturer=screen.manufacturer().strip(),
         model=screen.model().strip(), size=85, gap=3,
         edge='top' if name=='Virtual-0' else 'bottom',
-        alignment='left' if name=='Virtual-0' else 'right'))
+        alignment='left' if name=='Virtual-0' else 'right')
+    if name in hidden: entry['visibility']='hide'
+    entries.append(entry)
 settings = QSettings(sys.argv[1], QSettings.IniFormat)
-settings.setValue('notch/dockOnAllOutputs', True)
+settings.setValue('notch/dockOnAllOutputs', all_outputs)
 settings.setValue('notch/notchOnAllOutputs', False)
 settings.setValue('runtime/dockAppearance/profiles', json.dumps(dict(version=1, entries=entries), separators=(',',':')))
 settings.sync()
@@ -155,8 +165,11 @@ def isolated_run(root, binary):
     try:
         with virtual_kwin(root, root/"kwin.log", socket="prizma-edge-smoke") as client:
             env = dict(os.environ, **client, QT_QUICK_BACKEND="software")
-            subprocess.run([sys.executable, "-c", SEED, str(root/"config/Prizma/Prizma.conf")],
-                           env=env, check=True, timeout=8)
+            def seed(hidden="",all_outputs=True):
+                subprocess.run([sys.executable, "-c", SEED, str(root/"config/Prizma/Prizma.conf"),
+                                hidden,"all" if all_outputs else "single"],
+                               env=env, check=True, timeout=8)
+            seed()
             def spawn(command, path, **extra):
                 with path.open("wb") as out:
                     child = subprocess.Popen(command, env=dict(env, **extra), stdout=out, stderr=out)
@@ -248,9 +261,107 @@ callDBus('app.prizma.EdgeFixture','/EdgeFixture','app.prizma.EdgeFixture','repor
             for row in docks:
                 assert_surface(row)
             print("PASS: real KWin local anchors, frame bounds, input masks, zero reserve and isolated fullscreen lifecycle")
+            terminate(panel)
+
+            # Restart with the actual persisted hide-only profile to exercise
+            # native DockManager policy. While it runs, remove/restore only
+            # the other *virtual* screen: the remaining dock must map by the
+            # live outputHiddenChanged signal and hide again on reconnect.
+            def screen_command(*commands):
+                subprocess.run(["kscreen-doctor", *commands], env=env, check=True,
+                               capture_output=True, timeout=8)
+            def active(output):
+                rows = [row for row in tracked(read(),output) if not row["destroyed"]]
+                assert len(rows)<=1, rows
+                return rows[0] if rows and configured(rows[0]) else None
+            def absent(output):
+                return not any(not row["destroyed"] for row in tracked(read(),output))
+            def assert_absent_frame(snapshot, output):
+                # Rail has full screen width; local dock's configured width is
+                # smaller. Do not treat the still-visible rail as a dock.
+                geometry = snapshot["screens"].get(output)
+                if geometry is not None:
+                    assert not any(row["output"]==output and row["frame"][2]<geometry[2]
+                                   for row in snapshot["docks"]), snapshot
+            def assert_generations():
+                for row in surfaces(read()):
+                    if row["anchor"] != 1:
+                        assert_surface(row)
+            for target in EXPECTED:
+                other=next(name for name in EXPECTED if name!=target)
+                seed(target)
+                log=root/f"visibility-{target}.log"
+                panel=spawn([str(binary),"--live-probe","--normal-mode"],log,WAYLAND_DEBUG="client")
+                visible=wait_for(f"{other} did not map while {target} has a hide override",
+                                 lambda: active(other),timeout=12,process=panel)
+                wait_for(f"{target} hide-only override never unmapped its dock",
+                         lambda: absent(target),timeout=8,process=panel)
+                time.sleep(.5)
+                before=observe()
+                assert set(before["screens"])==set(EXPECTED),before
+                assert_surface(visible)
+                other_frame=frame_of(before,visible)
+                assert_absent_frame(before,target)
+                assert absent(target),tracked(read(),target)
+                # Stable visibility before simulated hotplug; no surprise
+                # reservation or unrelated remap while the override applies.
+                assert active(other)==visible and len(tracked(read(),other))==1
+                print(f"{target}: persisted hide leaves {other} mapped at {other_frame['frame']}")
+                count=len(tracked(read(),target))
+                screen_command(f"output.{other}.disable")
+                recovered=wait_for(f"{target} did not reappear when only it remained",
+                    lambda: active(target) if absent(other) else None,timeout=12,process=panel)
+                assert len(tracked(read(),target))==count+1,tracked(read(),target)
+                assert_surface(recovered)
+                time.sleep(.5)
+                disconnected=observe()
+                assert set(disconnected["screens"])=={target},disconnected
+                recovered_frame=frame_of(disconnected,recovered)
+                print(f"{target}: sole remaining dock restored by live policy at {recovered_frame['frame']}")
+                screen_command(f"output.{other}.enable")
+                returned=wait_for(f"{target} did not hide again when {other} returned",
+                    lambda: active(other) if absent(target) else None,timeout=12,process=panel)
+                assert len(tracked(read(),target))==count+1 and tracked(read(),target)[-1]["destroyed"]
+                assert len(tracked(read(),other))==2,tracked(read(),other)
+                assert_surface(returned)
+                time.sleep(.5)
+                reconnected=observe()
+                assert set(reconnected["screens"])==set(EXPECTED),reconnected
+                returned_frame=frame_of(reconnected,returned)
+                assert_absent_frame(reconnected,target)
+                assert active(other)==returned
+                assert_generations()
+                print(f"{target}: reconnect hides only its own dock again; {other} at {returned_frame['frame']}")
+                terminate(panel)
+
+            # A hand-written or older stored all-hidden profile must fail
+            # open even though the XML/JSON schema itself is valid. Also
+            # confirm a hide record never creates an unselected second dock.
+            for all_outputs in (True,False):
+                seed(",".join(EXPECTED),all_outputs)
+                log=root/("visibility-all-hidden.log" if all_outputs else "visibility-single.log")
+                panel=spawn([str(binary),"--live-probe","--normal-mode"],log,WAYLAND_DEBUG="client")
+                count=2 if all_outputs else 1
+                def fallback():
+                    present=[row for name in EXPECTED if (row:=active(name))]
+                    return present if len(present)==count else None
+                present=wait_for("all-hidden profile did not preserve globally selected dock(s)",fallback,
+                                 timeout=12,process=panel)
+                time.sleep(.5)
+                snapshot=observe()
+                for row in present:
+                    assert_surface(row)
+                    frame_of(snapshot,row)
+                assert len([row for row in surfaces(read()) if row["anchor"]!=1])==count
+                assert_generations()
+                print(f"all-hidden profile: {count} globally selected dock(s) remain visible")
+                terminate(panel)
+            print("PASS: native hide-only profile, live last-output fallback, reconnect, all-hidden and global single-dock policy")
             return 0
     except (AssertionError, OSError, RuntimeError, TimeoutError, ValueError, subprocess.SubprocessError) as exc:
         print(f"FAIL: {exc}", file=sys.stderr)
+        if log.exists():
+            print("layer surface observations:",surfaces(log.read_text(errors="replace")),file=sys.stderr)
         for path in (root/"kwin.log",log,results):
             print(f"--- {path.name} ---\n{tail(path)[-4000:]}", file=sys.stderr)
         return 1
@@ -265,7 +376,7 @@ def main():
     if len(sys.argv)!=2:
         print(__doc__,file=sys.stderr)
         return 2
-    missing=[tool for tool in ("kwin_wayland","dbus-run-session","busctl") if not shutil.which(tool)]
+    missing=[tool for tool in ("kwin_wayland","dbus-run-session","busctl","kscreen-doctor") if not shutil.which(tool)]
     if subprocess.run([sys.executable,"-c","from PySide6.QtWidgets import QApplication; from PySide6.QtDBus import QDBusConnection"],
                       stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL).returncode:
         missing.append("PySide6 QtWidgets/QtDBus")
