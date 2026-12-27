@@ -31,3 +31,29 @@ function agentState(blocked, supported, enabled, status) {
     if (enabled !== true) return 'off'
     return status === 'ready' ? 'ready' : 'unavailable'
 }
+function remoteCatalogState(state, privateMode, safeMode) {
+    if (typeof state !== 'string') return 'unsupported'
+    if (privateMode) return 'private'
+    if (safeMode || state === 'disabled') return 'off'
+    if (state === 'idle') return 'unknown'
+    if (state === 'checking') return 'checking'
+    return state === 'ready' ? 'ready' : 'unavailable'
+}
+function localCalendarState(supported, privateMode, safeMode) {
+    if (supported !== true) return 'unsupported'
+    if (privateMode) return 'private'
+    return safeMode ? 'off' : 'local'
+}
+function widgetPackState(supported, blocked, privateMode, validStore) {
+    if (supported !== true) return 'unsupported'
+    if (privateMode) return 'private'
+    if (blocked !== false) return 'off'
+    return validStore === true ? 'local' : 'unavailable'
+}
+function dockProfileState(island, supported, privateMode, safeMode, validStore, targetCount, nativePreview) {
+    if (island || supported !== true) return 'unsupported'
+    if (privateMode) return 'private'
+    if (safeMode) return 'off'
+    if (validStore !== true || !Number.isInteger(targetCount) || targetCount < 1) return 'unavailable'
+    return nativePreview ? 'preview' : 'local'
+}

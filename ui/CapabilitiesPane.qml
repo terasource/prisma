@@ -19,9 +19,26 @@ ColumnLayout {
     readonly property string host: Status.hostName(panel.nativeShell, Qt.platform.os)
     readonly property var agents: panel.promptNotifications
     readonly property bool privateTools: panel.presentationMode || tools?.clipboardPrivate === true
+    readonly property bool localPrivate: privateTools || tools?.presentationMode === true
+    readonly property var planner: panel.planner
+    readonly property var catalog: typeof prizmaRemoteThemeCatalog === "undefined" ? null : prizmaRemoteThemeCatalog
+    readonly property bool canImportCalendar: typeof planner?.previewIcs === "function"
+        && typeof planner?.confirmIcs === "function" && typeof planner?.cancelIcs === "function"
+    readonly property bool canLabelCalendar: canImportCalendar && typeof planner?.previewLabeledIcs === "function"
+    readonly property bool canEditCalendar: typeof planner?.reviewLocalEvent === "function"
+        && typeof planner?.updateLocalEvent === "function" && typeof planner?.cancelLocalEventEdit === "function"
+    readonly property bool canManageWidgetPacks: typeof panel.installWidgetPack === "function"
+        && typeof panel.removeWidgetPack === "function" && typeof panel.exportWidgetPack === "function"
+    readonly property bool canManageDockProfiles: typeof panel.dockVisualForOutput === "function"
+        && typeof panel.setDockOutputPreference === "function" && typeof panel.resetDockOutputProfiles === "function"
+    readonly property string dockProfile: Status.dockProfileState(panel.islandOnly, canManageDockProfiles, localPrivate,
+        panel.safeMode, !!panel.dockOutputProfileState, panel.dockOutputTargets?.length,
+        panel.nativeShell && Qt.platform.os !== "windows" && Qt.platform.os !== "osx")
+    readonly property string remoteCatalog: Status.remoteCatalogState(catalog?.state, localPrivate, panel.safeMode)
     readonly property string tile: Status.tileState(panel.islandOnly, layouts?.available, layouts?.tilePresetPreviewOnly === true, typeof layouts?.previewTilePreset === "function", typeof layouts?.previewTile === "function")
     readonly property var rows: [
         {id:"dock",title:Language.text("Alt bar"),state:panel.islandOnly ? "unsupported" : "ready",hint:panel.islandOnly ? Language.text("Sistemin Dock'u korunuyor.") : Language.text("Prizma'nın kendi barı; sistem kabuğu değiştirilmez.")},
+        {id:"dockProfiles",title:Language.text("Ekrana özel alt bar görünümü"),state:capabilities.dockProfile,hint:Language.text(capabilities.dockProfile === "unsupported" ? "Bu kabukta ayrı alt bar görünümü yok." : capabilities.dockProfile === "unavailable" ? "Geçerli yerel ayar veya eşleşen ekran bağlantısı yok." : "Yalnız eşleşen ekran bağlantısı ve Prizma görünümü; işletim sistemi değiştirilmez.")},
         {id:"resume",title:Language.text("Çalışma alanına dön"),state: panel.nativeShell || layouts?.resumeEnabled === undefined ? "unsupported" : layouts.available === false ? "unavailable" : layouts.resumeEnabled ? "ready" : "off",hint:Language.text("Yalnız doğrulanmış canlı pencereler; açık önizleme gerekir.")},
         {id:"tile",title:Language.text("Seçili pencereleri döşe"),state:capabilities.tile,hint:Language.text(capabilities.tile === "preview" ? "Yerleşim örneği; pencereleri değiştirmez." : "Seçim, önizleme ve geri alma.")},
         {id:"desktop",title:Language.text("Masaüstünü göster"),state:layouts?.showDesktopSupported === true ? "ready" : panel.islandOnly ? "unsupported" : "unavailable",hint:Language.text("Yalnız işletim sisteminin kendi komutuyla.")},
@@ -30,7 +47,10 @@ ColumnLayout {
         {id:"notifications",title:Language.text("Bildirim geçmişi"),state:Status.noticeState(panel.nativeShell, panel.presentationMode, hub?.canListen, hub?.listening, !!panel.alertFeed),hint:Language.text("İzin ve bağlantı durumu aracıya bağlıdır.")},
         {id:"clipboard",title:Language.text("Pano geçmişi"),state:panel.presentationMode || tools?.clipboardPrivate === true ? "private" : tools?.clipboardEnabled === true || (!panel.nativeShell && panel.clips?.available === true) ? "ready" : "off",hint:Language.text("Özel ve sunum modları geçmişi gizler.")},
         {id:"capture",title:Language.text("Ekran görüntüsü"),state:Status.captureState(panel.nativeShell, Qt.platform.os, capabilities.privateTools || panel.shots?.blocked === true, panel.nativeShell ? panel.shots?.nativeCaptureAvailable === true : tools?.captureAvailable === true),hint:Language.text(panel.nativeShell && Qt.platform.os === "osx" ? "Ekran izni yalnız yakalama isteğinde kontrol edilir." : "Yerel yakalama aracı yoksa işlem yapılmaz.")},
-        {id:"calendar",title:Language.text("Yerel ICS takvim"),state:typeof panel.planner?.previewIcs === "function" ? "ready" : "unsupported",hint:Language.text("Dosyayı seçip önizledikten sonra içe aktarılır.")},
+        {id:"calendar",title:Language.text("Yerel ICS takvim"),state:Status.localCalendarState(capabilities.canImportCalendar, capabilities.localPrivate, panel.safeMode),hint:Language.text(capabilities.canLabelCalendar ? "Dosya, isteğe bağlı takvim etiketiyle önizlenip içe aktarılır." : "Dosyayı seçip önizledikten sonra içe aktarılır.")},
+        {id:"calendarEdit",title:Language.text("Yerel etkinlik düzenleme"),state:Status.localCalendarState(capabilities.canEditCalendar, capabilities.localPrivate, panel.safeMode),hint:Language.text("Elle eklenen saatli etkinlikler; içe aktarılanlar değişmez.")},
+        {id:"widgetPacks",title:Language.text("Widget paketleri"),state:Status.widgetPackState(capabilities.canManageWidgetPacks, panel.widgetPacksBlocked, capabilities.localPrivate, panel.widgetPackState?.ok),hint:Language.text("Yerel metrik kartları; yalnız veri, çalıştırılabilir kod yok.")},
+        {id:"remoteCatalog",title:Language.text("Uzak tema kataloğu"),state:capabilities.remoteCatalog,hint:Language.text(capabilities.remoteCatalog === "unsupported" ? "Uzak katalog aracı yok." : capabilities.catalog?.state === "disabled" ? "Varsayılan kapalı; uzak kaynak yapılandırılmamış." : "Yalnız açık istekle kontrol; hazır liste tema içeriğini doğrulamaz.")},
         {id:"ai",title:Language.text("Özel AI limit kaynağı"),state:limit?.customFeedSupported !== true ? "unsupported" : limit.customFeedEnabled !== true ? "off" : limit.customFeedStatus === "ready" ? "ready" : "unavailable",hint:Language.text("Kaynak isteğe bağlıdır; eski veriler gösterilmez.")},
         {id:"agents",title:Language.text("Yerel ajan durum kaynağı"),state:Status.agentState(panel.presentationMode, agents?.agentFeedSupported, agents?.agentFeedEnabled, agents?.agentFeedStatus),hint:Language.text("Yalnız durum; oturumu açmaz veya onay vermez.")},
         {id:"mail",title:Language.text("Posta etkinliği"),state:Status.noticeState(panel.nativeShell, capabilities.privateTools, hub?.canListen, hub?.listening, !!panel.alertFeed),hint:Language.text("Masaüstü bildirimleri · gelen kutusu değil")},
@@ -39,6 +59,8 @@ ColumnLayout {
     function label(state) {
         switch(state) {
         case "ready": return Language.text("Hazır")
+        case "local": return Language.text("Yerel")
+        case "checking": return Language.text("Bakılıyor…")
         case "off": return Language.text("Kapalı")
         case "private": return Language.text("Özel")
         case "unsupported": return Language.text("Desteklenmiyor")
@@ -48,7 +70,7 @@ ColumnLayout {
         }
     }
     function tone(state) {
-        return state === "ready" ? (Look.light ? "#176b3a" : "#83e6ae") : state === "unavailable" || state === "unknown" || state === "preview" ? (Look.light ? "#875109" : "#efc17b") : Look.quiet
+        return state === "ready" || state === "local" ? (Look.light ? "#176b3a" : "#83e6ae") : state === "unavailable" || state === "unknown" || state === "preview" || state === "checking" ? (Look.light ? "#875109" : "#efc17b") : Look.quiet
     }
     spacing: Look.gap
     PanelButton {

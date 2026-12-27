@@ -9100,6 +9100,9 @@ class PanelTest(unittest.TestCase):
         desktop=self.find_item("capability-desktop")
         self.assertEqual(resume.property("stateCode"),"off")
         self.assertEqual(desktop.property("stateCode"),"unavailable")
+        self.assertEqual(self.find_item("capability-remoteCatalog").property("stateCode"),"unsupported")
+        self.assertEqual(self.find_item("capability-calendar").property("stateCode"),"unsupported")
+        self.assertEqual(self.find_item("capability-calendarEdit").property("stateCode"),"unsupported")
         self.layouts.resume_opt_in=True
         self.layouts.resumeChanged.emit()
         self.layouts.desktop_supported=True
@@ -9118,6 +9121,80 @@ class PanelTest(unittest.TestCase):
         self.assertEqual(self.find_item("capability-capture").property("stateCode"), "unsupported")
         self.assertEqual(self.find_item("capability-agents").property("stateCode"), "unsupported")
         self.assertEqual(self.desktop.settings_opened, [], "status view must not open system settings")
+
+    def test_platform_capabilities_new_local_and_remote_rows_never_probe_or_write(self):
+        class Catalog(QObject):
+            changed = Signal()
+            status = "disabled"
+            checks = 0
+            state = Property(str, lambda self: self.status, notify=changed)
+            @Slot()
+            def check(self): self.checks += 1
+        class Planner(PlannerBoundary):
+            calls = []
+            @Slot(QUrl, result="QVariantMap")
+            def previewIcs(self, _url): self.calls.append("import"); return {}
+            @Slot(QUrl, str, result="QVariantMap")
+            def previewLabeledIcs(self, _url, _label): self.calls.append("label"); return {}
+            @Slot(str, result=int)
+            def confirmIcs(self, _token): self.calls.append("confirm"); return 0
+            @Slot(str)
+            def cancelIcs(self, _token): self.calls.append("cancel import")
+            @Slot(str, result="QVariantMap")
+            def reviewLocalEvent(self, _id): self.calls.append("review"); return {}
+            @Slot(str,str,str,str,str,str,result=str)
+            def updateLocalEvent(self, *_args): self.calls.append("edit"); return ""
+            @Slot(str)
+            def cancelLocalEventEdit(self, _token): self.calls.append("cancel")
+        class Privacy(QObject):
+            changed = Signal()
+            private = False
+            clipboardPrivate = Property(bool, lambda self: self.private, notify=changed)
+            presentationMode = Property(bool, lambda self: False, constant=True)
+        catalog, planner, privacy = Catalog(), Planner(), Privacy()
+        self.engine.rootContext().setContextProperty("prizmaRemoteThemeCatalog", catalog)
+        self.engine.rootContext().setContextProperty("prizmaPlanner", planner)
+        self.engine.rootContext().setContextProperty("notchTools", privacy)
+        self.window.setProperty("widgetPackStore", "[]")
+        self.window.setProperty("dockOutputProfileStore", "")
+        self.desktop.set_outputs([screen.name() for screen in self.app.screens()])
+        self.window.setProperty("settingsSection", 3)
+        self.window.setProperty("mode", "appearance")
+        QTest.qWait(300)
+        self.click("capabilitiesToggle")
+        def state(name): return self.find_item("capability-" + name).property("stateCode")
+        self.assertEqual(state("remoteCatalog"), "off")
+        self.assertEqual(state("calendar"), "local")
+        self.assertEqual(state("calendarEdit"), "local")
+        self.assertEqual(state("widgetPacks"), "local")
+        targets = self.window.property("dockOutputTargets").toVariant()
+        self.assertEqual(state("dockProfiles"), "local" if targets else "unavailable")
+        for status, expected in [("idle","unknown"),("checking","checking"),("error","unavailable"),("ready","ready")]:
+            catalog.status = status
+            catalog.changed.emit()
+            QTest.qWait(30)
+            self.assertEqual(state("remoteCatalog"), expected)
+        self.window.setProperty("widgetPackStore", "{broken")
+        self.assertEqual(state("widgetPacks"), "unavailable")
+        self.assertEqual(self.window.property("widgetPackStore"), "{broken")
+        self.window.setProperty("widgetPackStore", "[]")
+        self.desktop.native=True
+        self.desktop.nativeShellChanged.emit()
+        QTest.qWait(30)
+        self.assertEqual(state("dockProfiles"), "preview" if targets else "unavailable")
+        self.desktop.fixture_island=True
+        self.desktop.shellModeChanged.emit()
+        QTest.qWait(30)
+        self.assertEqual(state("dockProfiles"), "unsupported")
+        privacy.private=True
+        privacy.changed.emit()
+        QTest.qWait(30)
+        for name in ("remoteCatalog","calendar","calendarEdit","widgetPacks"):
+            self.assertEqual(state(name),"private")
+        self.assertEqual(planner.calls, [])
+        self.assertEqual(catalog.checks, 0)
+        self.assertEqual(self.desktop.settings_opened, [])
+        self.assertEqual(self.window.property("dockOutputProfileStore"), "")
 
     def test_integration_summary_explicit_sanitized_copy_no_probe_and_private_clear(self):
         now=QDateTime.currentMSecsSinceEpoch()
