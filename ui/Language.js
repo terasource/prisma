@@ -27,6 +27,10 @@ const english = {
     "%1 / %2 öğe": "%1 / %2 entries",
 
     "Yerel örnek katalog": "Local example catalog",
+    "Yerel örnek": "Local example",
+    "Elle içe aktar": "Import manually",
+    "Kodu göster": "Show code",
+    "Kodu gizle": "Hide code",
     "Paketler bu uygulamaya dahildir; indirme veya yayımlama yok.": "Packs are built into this app; no downloads or publishing.",
     "Yüklendi · önizle": "Installed · preview",
     "Süreç listesi": "Process list",

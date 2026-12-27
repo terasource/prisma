@@ -14,21 +14,30 @@ PanelCard {
     readonly property var fileApi: typeof prizmaThemePackFiles === "undefined" ? null : prizmaThemePackFiles
     property string exportJson: ""
     signal catalogPreviewSelected(Item anchor)
-    readonly property var preview: !catalogBlocked && code.text.length <= ThemePacks.maxCode ? ThemePacks.parse(code.text.trim()) : null
+    property string catalogCode: ""
+    property bool inspectCatalogCode: false
+    readonly property bool catalogSelected: catalogCode !== ""
+    readonly property string candidateCode: catalogSelected ? catalogCode : code.text.trim()
+    readonly property var preview: !catalogBlocked && candidateCode.length <= ThemePacks.maxCode ? ThemePacks.parse(candidateCode) : null
     readonly property bool catalogBlocked: panel.safeMode || panel.presentationMode || panel.tools?.clipboardPrivate === true
     property bool catalogOpen: false
     readonly property var catalog: catalogOpen && !catalogBlocked ? ThemeCatalog.checked(ThemeCatalog.manifest, ThemePacks.valid) : []
-    onCatalogBlockedChanged: if (catalogBlocked) catalogOpen = false
+    onCatalogBlockedChanged: if (catalogBlocked) { catalogOpen = false; clearCatalogSelection() }
+    function clearCatalogSelection() {
+        catalogCode = ""
+        inspectCatalogCode = false
+    }
     function chooseExample(pack) {
         if (catalogBlocked || !catalogOpen || !catalog.some(row => row.theme.id === pack.theme.id)) return
         const chosen = catalog.find(row => row.theme.id === pack.theme.id)
         const encoded = ThemePacks.encode(chosen)
         if (!encoded) return
         // Enter the existing compare/validate flow. No install or apply here.
-        code.text = encoded
+        catalogCode = encoded
+        inspectCatalogCode = false
+        result.text = ""
         catalogOpen = false
-        code.forceActiveFocus()
-        Qt.callLater(() => { if (!packs.catalogBlocked && !!packs.preview) packs.catalogPreviewSelected(code) })
+        Qt.callLater(() => { if (!packs.catalogBlocked && packs.catalogSelected && !!packs.preview) packs.catalogPreviewSelected(importStrip) })
     }
     readonly property bool duplicate: !!preview && panel.availableThemes.some(theme => theme.id === preview.theme.id)
     Layout.preferredHeight: contents.implicitHeight + 2 * Look.inset
@@ -130,10 +139,22 @@ PanelCard {
             }
         }
         RowLayout {
+            id: importStrip
             Layout.fillWidth: true
             spacing: Look.gap
+            Text {
+                objectName: "communityCatalogSelection"
+                visible: packs.catalogSelected && !packs.catalogBlocked
+                Layout.fillWidth: true
+                Layout.minimumWidth: 0
+                elide: Text.ElideRight; textFormat: Text.PlainText
+                text: Language.text("Yerel örnek") + " · " + (packs.preview?.theme.name ?? "")
+                color: Look.ink
+                font { family: Look.family; pixelSize: Look.bodySize; weight: Font.DemiBold }
+            }
             PanelTextField {
                 id: code
+                visible: !packs.catalogSelected
                 objectName: "communityThemeCode"
                 Layout.fillWidth: true
                 Layout.minimumWidth: 32
@@ -144,7 +165,7 @@ PanelCard {
                 onTextChanged: result.text = ""
             }
             PanelButton {
-                visible: !!packs.fileApi
+                visible: !!packs.fileApi && !packs.catalogSelected
                 enabled: !packs.panel.presentationMode
                 text: Language.text("Tema dosyasını seç"); iconOnly: true; symbol: "folder"
                 Layout.preferredWidth: Look.controlHeight; Layout.preferredHeight: Look.controlHeight
@@ -156,7 +177,11 @@ PanelCard {
                 text: Language.text("Ekle")
                 symbol: "plus"
                 enabled: !packs.catalogBlocked && !!packs.preview && !packs.duplicate && packs.panel.communityPacks.length < ThemePacks.maximum
-                onClicked: if (packs.panel.installThemePack(code.text.trim())) { code.clear(); result.text = Language.text("Tema eklendi; galeriden seçebilirsin") }
+                onClicked: if (packs.panel.installThemePack(packs.candidateCode)) {
+                    if (packs.catalogSelected) packs.clearCatalogSelection()
+                    else code.clear()
+                    result.text = Language.text("Tema eklendi; galeriden seçebilirsin")
+                }
             }
         }
         Rectangle {
@@ -212,8 +237,49 @@ PanelCard {
                 }
             }
         }
+        RowLayout {
+            visible: packs.catalogSelected && !packs.catalogBlocked
+            Layout.fillWidth: true
+            spacing: Look.gap
+            PanelButton {
+                objectName: "communityThemeManual"
+                Layout.fillWidth: true
+                text: Language.text("Elle içe aktar")
+                onClicked: { packs.clearCatalogSelection(); result.text = ""; code.forceActiveFocus() }
+            }
+            PanelButton {
+                objectName: "communityThemeInspect"
+                Layout.fillWidth: true
+                text: packs.inspectCatalogCode ? Language.text("Kodu gizle") : Language.text("Kodu göster")
+                selected: packs.inspectCatalogCode
+                onClicked: packs.inspectCatalogCode = !packs.inspectCatalogCode
+            }
+            PanelButton {
+                objectName: "communityThemeCopy"
+                Layout.preferredWidth: Look.controlHeight
+                iconOnly: true; symbol: "copy"
+                text: Language.text("Tema paketini kopyala")
+                enabled: !!packs.panel.clips && !packs.catalogBlocked && !!packs.preview
+                onClicked: packs.panel.clips.copy(packs.catalogCode)
+            }
+        }
+        ScrollView {
+            visible: packs.catalogSelected && packs.inspectCatalogCode && !packs.catalogBlocked
+            Layout.fillWidth: true
+            Layout.preferredHeight: 96
+            clip: true
+            TextArea {
+                objectName: "communityThemeManifest"
+                text: packs.catalogCode
+                readOnly: true; selectByMouse: true
+                textFormat: TextEdit.PlainText; wrapMode: TextEdit.Wrap
+                color: Look.ink; background: null
+                font { family: Look.family; pixelSize: Look.captionSize }
+                padding: Look.gap
+            }
+        }
         Text {
-            visible: code.text.trim() !== "" && (!packs.preview || packs.duplicate || packs.panel.communityPacks.length >= ThemePacks.maximum)
+            visible: packs.candidateCode !== "" && (!packs.preview || packs.duplicate || packs.panel.communityPacks.length >= ThemePacks.maximum)
             Layout.fillWidth: true
             wrapMode: Text.WordWrap
             text: !packs.preview ? Language.text("Geçersiz veya okunabilirlik şartlarını karşılamayan tema") : packs.duplicate ? Language.text("Bu tema zaten yüklü") : Language.text("Tema kapasitesi dolu")
@@ -224,7 +290,7 @@ PanelCard {
         ThemePackDraftPane {
             panel: packs.panel
             Layout.fillWidth: true
-            onProduced: value => { code.text = value; code.forceActiveFocus() }
+            onProduced: value => { packs.clearCatalogSelection(); code.text = value; code.forceActiveFocus() }
         }
         Repeater {
             model: packs.panel.communityPacks
