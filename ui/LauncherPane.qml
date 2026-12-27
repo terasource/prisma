@@ -5,6 +5,7 @@ import "Language.js" as Language
 import "Tones.js" as Tones
 import "QuickAnswers.js" as Answers
 import "Reminders.js" as Reminders
+import "AppearanceIntent.js" as AppearanceIntent
 import QtQuick.Controls
 import QtQuick.Layouts
 
@@ -189,6 +190,11 @@ ColumnLayout {
         const actions = []
         if (presentation)
             return desktop.search(input)
+        if (!panel.safeMode && !panel.mirror) {
+            const intent = AppearanceIntent.resolve(input)
+            if (intent) return [{ action: "appearance-intent", phrase: input,
+                name: Language.text(intent.intent), detail: Language.text("Görünümü önizle · Enter"), icon: "appearance" }]
+        }
         actions.push(...systemSettingResults(queryText))
         if (queryText.length >= 2) {
             const steamOnly = /^steam( |$)/.test(queryText)
@@ -352,6 +358,9 @@ ColumnLayout {
         case "web":
             if (Qt.openUrlExternally(selection.url)) panel.mode = ""
             else panel.report(Language.text("Site açılamadı."))
+            break
+        case "appearance-intent":
+            panel.beginAppearanceIntent(selection.phrase)
             break
         case "theme":
             panel.applyTheme(selection.theme)

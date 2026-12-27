@@ -7,6 +7,7 @@ import "PreferenceData.js" as PreferenceData
 import "WorkspaceRules.js" as WorkspaceRules
 import "Tones.js" as Tones
 import "Themes.js" as Themes
+import "AppearanceIntent.js" as AppearanceIntent
 import "ThemePacks.js" as ThemePacks
 import QtCore
 import QtQuick.Controls
@@ -1500,7 +1501,7 @@ Window {
             : controlsSmoothLayout
                 ? [338, (nativeShell ? 532 : 458) + controlsPowerRoom + controlsDisplayRoom]
                 : [nativeShell ? 520 : 436, (nativeShell ? 348 : 280) + (nativeShell ? 0 : controlsDisplayRoom) + controlsPowerRoom],
-        calendar: [360, 350], appearance: [568, 452], rules: [385, 274], profiles: [374, 314],
+        calendar: [360, 350], appearanceIntent: [428, 291], appearance: [568, 452], rules: [385, 274], profiles: [374, 314],
         sessions: [436, sessionHistory ? 394 : 330], widgets: [384, 283],
         sites: [436, 250], chat: [422, 395], studio: [440, 405], dashboard: Look.smoothPanels ? [366, 590] : [366, 476], overview: [436, 430], day: [388, 440], mixer: [388, 420], battery: [388, 392], notes: [400, 440], record: [436, 206 + 46 * Math.ceil(deckShown.length / 3)], downloads: [420, 452], tools: [436, 360], wallpapers: [470, 500],
         metrics: [392, 430], system: [492, 540], project: [436, 440], icons: [450, 510], translate: [436, 330], tour: [436, 330],
@@ -1732,6 +1733,50 @@ Window {
         const icons = theme.icons
         if (icons?.tab && (Look.get("themeIcons") || undoing)) tabIconStyle = icons.tab
     }
+    property var appearanceIntentPlan: null
+    function appearanceIntentState() {
+        return { look: currentLook(""), themeIcons: Look.get("themeIcons") }
+    }
+    readonly property bool appearanceIntentCanApply: !!appearanceIntentPlan && AppearanceIntent.allowed(appearanceIntentPlan,
+        appearanceIntentState(), safeMode || mirror || mode !== "appearanceIntent", presentationMode, false)
+    readonly property bool appearanceIntentCanUndo: !!appearanceIntentPlan && AppearanceIntent.allowed(appearanceIntentPlan,
+        appearanceIntentState(), safeMode || mirror || mode !== "appearanceIntent", presentationMode, true)
+    function beginAppearanceIntent(phrase) {
+        if (safeMode || mirror || presentationMode || mode !== "search") return false
+        const intent = AppearanceIntent.resolve(phrase)
+        const candidate = intent && Themes.list.find(theme => theme.id === intent.id)
+        if (!candidate) return false
+        const snapshot = appearanceIntentState()
+        // A miniature of the actual currently worn colors. It has no bindings
+        // that could mutate appearance or change after the user begins review.
+        const currentSpecimen = Object.assign({}, Look.theme, {
+            ground: String(Look.ground), bright: Look.bright || String(accent),
+            card: String(Look.card), chip: String(Look.chip), pressed: String(Look.pressed)
+        })
+        appearanceIntentPlan = { candidate, currentSpecimen, before: snapshot.look, intent: intent.intent,
+            signature: AppearanceIntent.stable(snapshot), applied: false }
+        mode = "appearanceIntent"
+        return true
+    }
+    function confirmAppearanceIntent() {
+        const plan = appearanceIntentPlan
+        if (!AppearanceIntent.allowed(plan, appearanceIntentState(), safeMode || mirror || mode !== "appearanceIntent", presentationMode, false)) return false
+        // Only the built-in theme from the allowlisted intent can be applied.
+        const candidate = Themes.list.find(theme => theme.id === plan.candidate.id)
+        if (!candidate || !AppearanceIntent.vocabulary.some(entry => entry.id === candidate.id && entry.intent === plan.intent)) return false
+        applyTheme(candidate)
+        appearanceIntentPlan = Object.assign({}, plan, { applied: true,
+            signature: AppearanceIntent.stable(appearanceIntentState()) })
+        return true
+    }
+    function undoAppearanceIntent() {
+        if (!AppearanceIntent.allowed(appearanceIntentPlan, appearanceIntentState(), safeMode || mirror || mode !== "appearanceIntent", presentationMode, true)) return false
+        const snapshot = appearanceIntentPlan.before
+        applyTheme(snapshot, true)
+        appearanceIntentPlan = null
+        mode = ""
+        return true
+    }
     // Whoever wore one of the old themes gets the whole of it, once.
     function settleTheme() {
         if (mirror || safeMode || themesSettled) return
@@ -1895,6 +1940,7 @@ Window {
     }
 
     onModeChanged: {
+        if (mode !== "appearanceIntent") appearanceIntentPlan = null
         showPanelTabs = false
         if (mode !== "search") typedAhead = ""
         if (mode === "") hadFocus = false
@@ -2079,6 +2125,7 @@ Window {
                 case "clipboard": return clipboardPane
                 case "clipboardSettings": return snippetsPane
                 case "calendar": return calendarPane
+                case "appearanceIntent": return appearanceIntentPane
                 case "appearance": return appearancePane
                 case "rules": return workspaceRulesPane
                 case "profiles": return profilesPane
@@ -2134,6 +2181,7 @@ Window {
         Component { id: approvalPane; ApprovalPane { panel: shell } }
         Component { id: controlsPane; ControlsPane { panel: shell } }
         Component { id: calendarPane; CalendarPane { panel: shell } }
+        Component { id: appearanceIntentPane; AppearanceIntentPane { panel: shell } }
         Component { id: appearancePane; AppearancePane { panel: shell } }
         Component { id: workspaceRulesPane; WorkspaceRulesPane { panel: shell } }
         Component { id: profilesPane; ProfilesPane { panel: shell } }
