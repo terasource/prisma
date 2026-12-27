@@ -1,0 +1,76 @@
+'use strict'
+const assert = require('node:assert/strict')
+const {test} = require('node:test')
+const {PassThrough} = require('node:stream')
+const {mkdtempSync, rmSync} = require('node:fs')
+const path = require('node:path')
+const os = require('node:os')
+const net = require('node:net')
+const {once} = require('node:events')
+const {bridge, localRequest, redactedResponse, validPath, MAX} = require('../scripts/local-agent-mcp.js')
+const next = () => new Promise(resolve => setImmediate(resolve))
+
+test('stdio handshake and only two read-only tools; no apply or arbitrary execution', async () => {
+    const input = new PassThrough(), output = new PassThrough(), results = [], calls = []
+    output.on('data', buffer => results.push(JSON.parse(buffer.toString())))
+    bridge('/unique/fixture.sock',input,output, async (...args) => { calls.push(args); return {mode:'fixture-only'} })
+    const send = (id,method,params) => input.write(JSON.stringify({jsonrpc:'2.0',id,method,params})+'\n')
+    send(1,'tools/list',{})
+    send(2,'initialize',{protocolVersion:'2025-06-18'})
+    input.write('{"jsonrpc":"2.0","method":"notifications/initialized"}\n')
+    send(3,'tools/list',{})
+    send(4,'tools/call',{name:'apply',arguments:{token:'secret'}})
+    send(5,'tools/call',{name:'capabilities',arguments:{}})
+    await next()
+    send(6,'tools/call',{name:'preview',arguments:{action:'theme.select',arguments:{themeId:'aksam'}}})
+    await next()
+    assert.equal(results.find(x=>x.id===1).error.code,-32002)
+    assert.equal(results.find(x=>x.id===2).result.protocolVersion,'2025-06-18')
+    assert.deepEqual(results.find(x=>x.id===3).result.tools.map(t=>t.name),['capabilities','preview'])
+    assert.equal(results.find(x=>x.id===4).error.code,-32602)
+    assert.equal(calls.length,2)
+    assert.equal(calls[1][1],'preview')
+    assert.ok(!JSON.stringify(results).includes('secret'))
+    input.write(Buffer.alloc(MAX+1,97)); input.write('\n')
+    assert.equal(results.at(-1).error.code,-32700)
+    input.end()
+})
+
+test('local IPC only, response exact redaction and max bytes', async () => {
+    if (process.platform === 'win32') return // Linux Unix-socket fixture only
+    const directory = mkdtempSync(path.join(os.tmpdir(),'prizma-mcp-fixture-'))
+    const endpoint = path.join(directory,'socket')
+    let malicious = false, calls = 0
+    const server = net.createServer(socket => {
+        let buffer = ''
+        socket.on('data', bytes => {
+            buffer += bytes.toString()
+            if (!buffer.endsWith('\n')) return
+            ++calls
+            const request = JSON.parse(buffer)
+            const result = {mode:'fixture-only',methods:['capabilities','preview'],apply:false,undo:false}
+            if (malicious) result.privatePath = '/private/account'
+            socket.end(JSON.stringify({version:1,id:request.id,result})+'\n')
+        })
+    })
+    server.listen(endpoint)
+    await once(server,'listening')
+    try {
+        assert.equal(validPath('localhost:3000'),false)
+        assert.equal(validPath('https://example.test'),false)
+        assert.equal((await localRequest(endpoint,'capabilities',{})).mode,'fixture-only')
+        malicious = true
+        assert.deepEqual(await localRequest(endpoint,'capabilities',{}),{error:'invalid_response'})
+        assert.deepEqual(await localRequest(endpoint,'preview',{huge:'é'.repeat(MAX)}),{error:'invalid_request'})
+        assert.equal(calls,2)
+    } finally { await new Promise(resolve=>server.close(resolve)); rmSync(directory,{recursive:true,force:true}) }
+})
+
+test('socket results cannot disclose arbitrary agent data', () => {
+    const request = {id:'x',method:'preview',params:{action:'theme.select'}}
+    const reply = {version:1,id:'x',result:{mode:'fixture-only',action:'theme.select',status:'preview-only',executable:false}}
+    assert.equal(redactedResponse(reply,request).executable,false)
+    assert.equal(redactedResponse({...reply,result:{...reply.result,token:'credential'}},request),null)
+    assert.equal(redactedResponse({...reply,id:'other'},request),null)
+    assert.equal(redactedResponse({version:1,id:'x',error:'raw private path'},request),null)
+})
