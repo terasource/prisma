@@ -31,17 +31,21 @@ function validDockClockState(current) {
         && ["left","right"].includes(current.legacySide)
         && (current.groupOrder === "" || DockReadings.validGroupOrder(current.groupOrder))
 }
-function prepareDockPlan(intent,current) {
-    if (!intent || !validDockClockState(current) || !dockVocabulary.some(entry=>entry.side===intent.side && entry.intent===intent.intent)) return null
+function prepareDockPlan(intent,current,external=false,issuedAt=0) {
+    if (external !== false && (external !== true || !Number.isSafeInteger(issuedAt) || issuedAt < 0)
+        || !intent || !validDockClockState(current) || !dockVocabulary.some(entry=>entry.side===intent.side && entry.intent===intent.intent)) return null
     const next=DockReadings.clockSideOrder(current.groupOrder,current.legacySide,intent.side)
     if (!next) return null
-    return {kind:"dock-clock", external:false, applied:false, side:intent.side, intent:intent.intent,
+    return {kind:"dock-clock", external, issuedAt, applied:false, side:intent.side, intent:intent.intent,
         beforeGroupOrder:current.groupOrder, beforeOrder:DockReadings.groupOrder(current.groupOrder,current.legacySide),
         legacySide:current.legacySide, afterGroupOrder:next, afterOrder:next.split(","),
         signature:stable(current)}
 }
-function dockAllowed(plan,current,blocked,applied) {
-    if (blocked || !plan || !validDockClockState(current) || plan.kind!=="dock-clock" || plan.external!==false || plan.applied!==applied
+function dockAllowed(plan,current,blocked,applied,externalAllowed=false,now=0) {
+    if (blocked || !plan || !validDockClockState(current) || plan.kind!=="dock-clock" || plan.invalidated || plan.applied!==applied
+        || !(plan.external === false || plan.external === true && externalAllowed === true
+            && (applied || Number.isSafeInteger(plan.issuedAt) && Number.isSafeInteger(now)
+                && now >= plan.issuedAt && now - plan.issuedAt < 60000))
         || !dockVocabulary.some(entry=>entry.side===plan.side && entry.intent===plan.intent)
         || current.legacySide!==plan.legacySide || !matches(plan.signature,current)) return false
     const candidate=DockReadings.clockSideOrder(plan.beforeGroupOrder,plan.legacySide,plan.side)

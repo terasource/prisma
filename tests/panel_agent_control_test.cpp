@@ -4,6 +4,7 @@
 #include <QDir>
 #include <QElapsedTimer>
 #include <QJsonDocument>
+#include <QJsonArray>
 #include <QLocalSocket>
 #include <QTemporaryDir>
 #include <QTest>
@@ -139,6 +140,45 @@ private Q_SLOTS:
         auto bad = today; bad.replace("off","/private/path");
         QCOMPARE(request(endpoint, bad).value("error").toString(), QString("invalid_request"));
         QCOMPARE(requested, 2);
+    }
+    void dockClockReviewExactAndCannotCrossAcknowledge() {
+        QTemporaryDir root;
+        PanelAgentControl control(true, root.path());
+        QVERIFY(!control.enabled());
+        QVERIFY(control.enable());
+        const auto endpoint = control.endpointForTest();
+        const QByteArray clock = R"({"version":1,"id":"request","method":"preview","params":{"action":"dock-clock.prepare","arguments":{"side":"left"}}})";
+        const auto caps = request(endpoint, R"({"version":1,"id":"request","method":"capabilities","params":{}})").value("result").toObject();
+        QVERIFY(caps.value("actions").toArray().contains("dock-clock.prepare"));
+        QCOMPARE(caps.value("apply").toBool(), false);
+        QCOMPARE(caps.value("undo").toBool(), false);
+        int requests = 0;
+        bool accept = false;
+        connect(&control, &PanelAgentControl::dockClockPreviewRequested, this, [&](const QString &side) {
+            ++requests;
+            QCOMPARE(side, QString("left"));
+            control.acknowledgeTodayPreview(side);
+            control.acknowledgePreview(side);
+            control.acknowledgeFileRulePreview(side);
+            control.acknowledgeDockClockPreview("right");
+            if (accept) control.acknowledgeDockClockPreview(side);
+        });
+        control.acknowledgeDockClockPreview("left");
+        QCOMPARE(request(endpoint, clock).value("error").toString(), QString("preview_unsupported"));
+        accept = true;
+        const auto result = request(endpoint, clock).value("result").toObject();
+        QCOMPARE(result.value("status").toString(), QString("review-prepared"));
+        QCOMPARE(result.value("executable").toBool(), false);
+        QCOMPARE(result.size(), 4);
+        auto bad = clock; bad.replace("left", "off");
+        QCOMPARE(request(endpoint, bad).value("error").toString(), QString("invalid_request"));
+        bad = clock; bad.replace("\"left\"", "\"left\",\"outputId\":\"screen\"");
+        QCOMPARE(request(endpoint, bad).value("error").toString(), QString("invalid_request"));
+        QCOMPARE(request(endpoint, R"({"version":1,"id":"request","method":"undo","params":{"token":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}})").value("error").toString(), QString("unsupported_method"));
+        QCOMPARE(requests, 2);
+        control.setBlocked(true);
+        QVERIFY(!control.enabled());
+        QVERIFY(request(endpoint, clock).isEmpty());
     }
     void onlyTrustedUiCanAcknowledge() {
         QTemporaryDir root;

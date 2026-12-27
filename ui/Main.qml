@@ -2326,6 +2326,12 @@ Window {
     function dockClockState() {
         return { groupOrder: Look.get("dockGroupOrder"), legacySide: Look.get("dockReadingSide"), localStore: dockOutputProfileStore }
     }
+    readonly property string dockClockSignature: AppearanceIntent.stable(dockClockState())
+    onDockClockSignatureChanged: if (appearanceIntentPlan?.kind === "dock-clock" && appearanceIntentPlan.external
+            && !appearanceIntentPlan.applied && appearanceIntentPlan.signature !== dockClockSignature) {
+        // Even restoring the former setting cannot revive an external draft.
+        appearanceIntentPlan = Object.assign({}, appearanceIntentPlan, { invalidated: true })
+    }
     function dockClockPreview(phrase) {
         return dockClockReviewAvailable ? AppearanceIntent.prepareDockPlan(AppearanceIntent.resolveDock(phrase), dockClockState()) : null
     }
@@ -2339,8 +2345,13 @@ Window {
                 contextSuggestions.observations, contextSuggestions.blocked, focusQuietReviewState(), applied)
         if (plan.contextRule && !WorkspaceRules.contextAppearanceAllowed(plan, contextSuggestions.observations,
                 contextSuggestions.blocked, applied)) return false
-        if (plan.kind === "dock-clock")
-            return AppearanceIntent.dockAllowed(plan, dockClockState(), !dockClockReviewAvailable || mode !== "appearanceIntent", applied)
+        if (plan.kind === "dock-clock") {
+            // Observe the existing clock tick so an elapsed draft disables Apply,
+            // but recheck the actual wall clock on every explicit click as well.
+            const tick = clock
+            return AppearanceIntent.dockAllowed(plan, dockClockState(), !dockClockReviewAvailable || mode !== "appearanceIntent",
+                applied, externalReviewContextAllowed, tick ? Date.now() : 0)
+        }
         if (plan.kind === "today")
             return AppearanceIntent.todayAllowed(plan, todayPlacementState(),
                 !todayPlacementAvailable || mode !== "appearanceIntent", applied, externalReviewContextAllowed)
@@ -2378,6 +2389,15 @@ Window {
         const candidate = Themes.list.find(theme => theme.id === themeId)
         if (!candidate) return false
         if (!prepareAppearanceReview(candidate, "Yerel ajan isteği", true)) return false
+        return verifyExternalReview()
+    }
+    function beginExternalDockClockIntent(side) {
+        if (!externalReviewContextAllowed || mode !== "" || appearanceIntentPlan || !dockClockReviewAvailable) return false
+        const intent = AppearanceIntent.dockVocabulary.find(entry => entry.side === side)
+        const plan = AppearanceIntent.prepareDockPlan(intent, dockClockState(), true, Date.now())
+        if (!plan) return false
+        appearanceIntentPlan = plan
+        mode = "appearanceIntent"
         return verifyExternalReview()
     }
     function beginExternalTodayIntent(side) {
@@ -2477,6 +2497,9 @@ Window {
         }
         function onFileRulePreviewRequested(extension) {
             if (shell.beginExternalFileRuleReview(extension)) shell.agentControl.acknowledgeFileRulePreview(extension)
+        }
+        function onDockClockPreviewRequested(side) {
+            if (shell.beginExternalDockClockIntent(side)) shell.agentControl.acknowledgeDockClockPreview(side)
         }
         function onTodayPreviewRequested(side) {
             if (shell.beginExternalTodayIntent(side)) shell.agentControl.acknowledgeTodayPreview(side)

@@ -4,7 +4,7 @@
 #include <QTemporaryDir>
 
 // Session-only controller: external clients may ask the trusted local UI to
-// prepare a theme, Today or new-file rule preview, not apply it. No settings, tokens or approval state
+// prepare a theme, Today, global dock clock or new-file rule preview, not apply it. No settings, tokens or approval state
 // are persisted. The synchronous acknowledgement must come from that UI.
 class PanelAgentControl final : public QObject {
     Q_OBJECT
@@ -29,12 +29,14 @@ public:
     Q_INVOKABLE void disable();
     void setBlocked(bool blocked);
     Q_INVOKABLE void acknowledgePreview(const QString &themeId);
+    Q_INVOKABLE void acknowledgeDockClockPreview(const QString &side);
     Q_INVOKABLE void acknowledgeTodayPreview(const QString &side);
     Q_INVOKABLE void acknowledgeFileRulePreview(const QString &extension);
     QString endpointForTest() const { return enabled() ? m_server.fullName() : QString(); }
 Q_SIGNALS:
     void changed();
     void previewRequested(const QString &themeId);
+    void dockClockPreviewRequested(const QString &side);
     void todayPreviewRequested(const QString &side);
     void fileRulePreviewRequested(const QString &extension);
 private:

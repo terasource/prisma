@@ -3646,6 +3646,106 @@ class PanelTest(unittest.TestCase):
         self.assertEqual(self.window.property("organizerTodaySide"), "right")
         self.window.setProperty("organizerTodaySide", "off")
 
+    def test_external_dock_clock_only_prepares_explicit_global_review(self):
+        class Agent(QObject):
+            changed=Signal()
+            dockClockPreviewRequested=Signal(str)
+            active=False
+            accepted=[]
+            enabled=Property(bool,lambda self:self.active,notify=changed)
+            blocked=Property(bool,lambda self:False,constant=True)
+            @Slot(str)
+            def acknowledgeDockClockPreview(self,side): self.accepted.append(side)
+            def set_enabled(self,value):
+                self.active=value
+                self.changed.emit()
+        agent,privacy,game,approvals=Agent(),ScreenPrivacyBoundary(),GameBoundary(),ApprovalsBoundary()
+        for name,value in (("prizmaAgentControl",agent),("notchTools",privacy),("prizmaGame",game),("prizmaApprovals",approvals)):
+            self.engine.rootContext().setContextProperty(name,value)
+        saved={key:self.window.property(key) for key in ("custom","dockStatus","dockOutputProfileStore","dockHiddenParts")}
+        try:
+            self.window.setProperty("dockStatus",True)
+            self.window.setDockPart("clock",True)
+            self.window.customize("dockReadingSide","right")
+            self.window.customize("dockGroupOrder","")
+            local=json.dumps({"version":1,"entries":[{"name":"synthetic","manufacturer":"","model":"","size":None,"gap":None,"groupOrder":"tray,apps,clock,status"}]})
+            self.window.setProperty("dockOutputProfileStore",local)
+            before=self.window.property("custom")
+            self.window.setProperty("mode","")
+            agent.dockClockPreviewRequested.emit("left")
+            self.assertEqual(agent.accepted,[])
+            agent.set_enabled(True)
+            for side in ("right","off","LEFT","/private/path"):
+                agent.dockClockPreviewRequested.emit(side)
+            self.assertEqual(agent.accepted,[])
+            self.window.setProperty("mode","search")
+            agent.dockClockPreviewRequested.emit("left")
+            self.assertEqual(agent.accepted,[])
+            self.window.setProperty("mode","")
+            def preview():
+                count=len(agent.accepted)
+                agent.dockClockPreviewRequested.emit("left")
+                QTest.qWait(300)
+                self.assertEqual(len(agent.accepted),count+1)
+                self.assertEqual(self.window.property("mode"),"appearanceIntent")
+                self.assertEqual(self.window.property("custom"),before)
+                self.assertEqual(self.window.property("dockOutputProfileStore"),local)
+            preview()
+            order=self.find_item("intentDockAfter").property("order")
+            self.assertEqual(order.toVariant() if isinstance(order,QJSValue) else order,["clock","apps","status","tray"])
+            agent.dockClockPreviewRequested.emit("left")
+            self.assertEqual(agent.accepted,["left"])
+            self.click("appearanceIntentCancel")
+            self.assertEqual(self.window.property("custom"),before)
+            preview()
+            self.capture("external-dock-clock-review")
+            self.click("appearanceIntentApply")
+            self.assertEqual(json.loads(self.window.property("custom"))["dockGroupOrder"],"clock,apps,status,tray")
+            self.assertEqual(self.window.property("dockOutputProfileStore"),local)
+            self.click("appearanceIntentUndo")
+            self.assertEqual(json.loads(self.window.property("custom")),json.loads(before))
+            preview()
+            self.window.setProperty("dockOutputProfileStore","")
+            QTest.qWait(70)
+            self.window.setProperty("dockOutputProfileStore",local)
+            QTest.qWait(70)
+            self.assertFalse(self.find_item("appearanceIntentApply").isEnabled(),"stale draft cannot rearm")
+            self.assertFalse(self.window.confirmAppearanceIntent())
+            self.click("appearanceIntentCancel")
+            preview()
+            plan=self.window.property("appearanceIntentPlan")
+            plan=plan.toVariant() if isinstance(plan,QJSValue) else plan
+            plan["issuedAt"]=QDateTime.currentMSecsSinceEpoch()-60001
+            self.window.setProperty("appearanceIntentPlan",plan)
+            self.assertFalse(self.window.confirmAppearanceIntent())
+            self.click("appearanceIntentCancel")
+            for block in ("private","presentation","game","approval","disable"):
+                preview()
+                if block=="private":
+                    privacy.private=True; privacy.changed.emit()
+                elif block=="presentation":
+                    privacy.presenting=True; privacy.changed.emit()
+                elif block=="game":
+                    game.set_manual(True)
+                elif block=="approval":
+                    approvals.show([{"id":"a","tool":"fixture","detail":"fixture","complete":True}])
+                else: agent.set_enabled(False)
+                QTest.qWait(100)
+                self.assertFalse(self.window.confirmAppearanceIntent())
+                self.assertNotEqual(self.window.property("mode"),"appearanceIntent")
+                self.assertEqual(self.window.property("custom"),before)
+                count=len(agent.accepted)
+                agent.dockClockPreviewRequested.emit("left")
+                self.assertEqual(len(agent.accepted),count)
+                privacy.private=False; privacy.presenting=False; privacy.changed.emit()
+                game.set_manual(False); approvals.show([]); agent.set_enabled(True)
+                self.window.setProperty("mode","")
+            self.assertEqual(self.window.property("dockOutputProfileStore"),local)
+        finally:
+            self.window.setProperty("mode","")
+            agent.set_enabled(False)
+            for key,value in saved.items(): self.window.setProperty(key,value)
+
     def test_local_appearance_intent_requires_review_and_supports_undo(self):
         # Production desktops return every glass option. Keep the older partial
         # fixture for other tests that explicitly verify missing defaults.

@@ -28,6 +28,7 @@ function intent(params) {
             && typeof args.groupId === 'string' && /^g[1-9][0-9]{0,8}$/.test(args.groupId)
             && typeof args.extension === 'string' && /^[a-z0-9]{1,12}$/.test(args.extension)
     case 'file-rule.prepare': return exact(args,['extension']) && typeof args.extension === 'string' && /^[a-z0-9]{1,12}$/.test(args.extension)
+    case 'dock-clock.prepare': return exact(args,['side']) && ['left','right'].includes(args.side)
     case 'today.place': return exact(args,['side']) && ['left','right','off'].includes(args.side)
     case 'today.anchor': return exact(args,['side','outputId']) && ['left','right'].includes(args.side) && id(args.outputId)
     case 'workspace.restore': return exact(args,['profileId']) && id(args.profileId)
@@ -54,7 +55,7 @@ function parseRequest(raw) {
 // applying anything. The eventual native transport creates random tokens.
 function mayApply(record, request, revision, now, localApproval) {
     return !!record && validRequest(request) && request.method === 'apply'
-        && validRequest(record.preview) && record.preview.method === 'preview' && record.preview.params.action !== 'file-rule.prepare'
+        && validRequest(record.preview) && record.preview.method === 'preview' && !['file-rule.prepare','dock-clock.prepare'].includes(record.preview.params.action)
         && localApproval === true && record.approved === true && record.used === false
         && tokenId(record.token) && request.params.token === record.token
         && id(revision) && revision === record.revision

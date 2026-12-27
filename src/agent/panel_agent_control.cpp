@@ -74,13 +74,14 @@ void PanelAgentControl::acknowledge(const QString &action, const QString &value)
         m_acknowledged = true;
 }
 void PanelAgentControl::acknowledgePreview(const QString &themeId) { acknowledge("theme.select", themeId); }
+void PanelAgentControl::acknowledgeDockClockPreview(const QString &side) { acknowledge("dock-clock.prepare", side); }
 void PanelAgentControl::acknowledgeTodayPreview(const QString &side) { acknowledge("today.place", side); }
 void PanelAgentControl::acknowledgeFileRulePreview(const QString &extension) { acknowledge("file-rule.prepare", extension); }
 LocalAgent::PreviewDecision PanelAgentControl::preview(const QString &action, const QJsonObject &args)
 {
     if (!enabled() || m_blocked || !m_pendingAction.isEmpty()) return LocalAgent::PreviewDecision::Unsupported;
     const auto key = action == "theme.select" ? QStringLiteral("themeId")
-        : action == "today.place" ? QStringLiteral("side")
+        : action == "today.place" || action == "dock-clock.prepare" ? QStringLiteral("side")
         : action == "file-rule.prepare" ? QStringLiteral("extension") : QString();
     if (key.isEmpty()) return LocalAgent::PreviewDecision::Unsupported;
     m_pendingAction = action;
@@ -91,6 +92,7 @@ LocalAgent::PreviewDecision PanelAgentControl::preview(const QString &action, co
     // response is successful unless the QML review surface actually accepted.
     if (action == "theme.select") Q_EMIT previewRequested(value);
     else if (action == "today.place") Q_EMIT todayPreviewRequested(value);
+    else if (action == "dock-clock.prepare") Q_EMIT dockClockPreviewRequested(value);
     else Q_EMIT fileRulePreviewRequested(value);
     const bool prepared = enabled() && !m_blocked && m_acknowledged;
     m_pendingAction.clear();

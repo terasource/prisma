@@ -46,3 +46,13 @@ test('file-rule preparation has a single bounded suffix and no destination', () 
     for (const args of [{extension:'PDF'}, {extension:'.pdf'}, {extension:'pdf,exe'}, {extension:'../pdf'}, {extension:'a'.repeat(13)}, {extension:'pdf',groupId:'g1'}, {extension:'pdf',path:'/private/path'}, {extension:['pdf']},{}])
         assert.equal(parseRequest(req('preview',{action:'file-rule.prepare',arguments:args})),null)
 })
+
+test('external dock clock is exact preview only, never a token authorized apply', () => {
+    for (const side of ['left','right']) {
+        const preview = parseRequest(req('preview',{action:'dock-clock.prepare',arguments:{side}}))
+        assert.ok(preview)
+        assert.equal(mayApply({token,revision:'r1',expiresAt:10000,used:false,approved:true,preview},apply(),'r1',9000,true),false)
+    }
+    for (const args of [{side:'off'},{side:'LEFT'},{side:'left',outputId:'screen'},{side:'left',approved:true},{side:['left']},{}])
+        assert.equal(parseRequest(req('preview',{action:'dock-clock.prepare',arguments:args})),null)
+})

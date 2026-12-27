@@ -8,7 +8,7 @@ const {randomUUID} = require('node:crypto')
 const {TextDecoder} = require('node:util')
 const MAX = 16 * 1024
 const PROTOCOLS = ['2024-11-05', '2025-03-26', '2025-06-18']
-const ACTIONS = ['theme.select','today.place','file-rule.prepare']
+const ACTIONS = ['theme.select','today.place','file-rule.prepare','dock-clock.prepare']
 const ERROR_CODES = ['invalid_request', 'invalid_frame', 'unsupported_method', 'preview_unsupported']
 const object = value => value && typeof value === 'object' && !Array.isArray(value)
 const exact = (value, keys) => object(value) && Object.keys(value).length === keys.length && keys.every(key => Object.hasOwn(value, key))
@@ -17,14 +17,16 @@ const argsSchema = properties => ({type: 'object', properties, required: Object.
 const themeArgs = argsSchema({themeId: pattern('^[a-z0-9][a-z0-9._-]{0,63}$')})
 const todayArgs = argsSchema({side:{type:'string',enum:['left','right','off']}})
 const fileRuleArgs = argsSchema({extension:pattern('^[a-z0-9]{1,12}$')})
-const intentSchema = {type:'object', oneOf:[argsSchema({action:{const:'theme.select'},arguments:themeArgs}), argsSchema({action:{const:'today.place'},arguments:todayArgs}), argsSchema({action:{const:'file-rule.prepare'},arguments:fileRuleArgs})]}
+const dockClockArgs = argsSchema({side:{type:'string',enum:['left','right']}})
+const intentSchema = {type:'object', oneOf:[argsSchema({action:{const:'theme.select'},arguments:themeArgs}), argsSchema({action:{const:'today.place'},arguments:todayArgs}), argsSchema({action:{const:'file-rule.prepare'},arguments:fileRuleArgs}), argsSchema({action:{const:'dock-clock.prepare'},arguments:dockClockArgs})]}
 const validIntent = intent => exact(intent,['action','arguments']) && (intent.action === 'theme.select'
     ? exact(intent.arguments,['themeId']) && typeof intent.arguments.themeId === 'string' && /^[a-z0-9][a-z0-9._-]{0,63}$/.test(intent.arguments.themeId)
     : intent.action === 'today.place' ? exact(intent.arguments,['side']) && ['left','right','off'].includes(intent.arguments.side)
+    : intent.action === 'dock-clock.prepare' ? exact(intent.arguments,['side']) && ['left','right'].includes(intent.arguments.side)
     : intent.action === 'file-rule.prepare' && exact(intent.arguments,['extension']) && typeof intent.arguments.extension === 'string' && /^[a-z0-9]{1,12}$/.test(intent.arguments.extension))
 const tools = [
     {name: 'capabilities', description: 'Read-only capability report; no executable actions.', inputSchema: argsSchema({})},
-    {name: 'preview', description: 'Submit a bounded preview-only intent. A live local panel accepts built-in theme.select global Today placement today.place, or file-rule.prepare for a single extension; all require a separate local user action (Apply or choose folder/group and Start). No token or automatic application.',
+    {name: 'preview', description: 'Submit a bounded preview-only intent. A live local panel accepts built-in theme.select global Today placement today.place, file-rule.prepare for a single extension, or dock-clock.prepare for global clock side; all require a separate local user action (Apply or choose folder/group and Start). No token or automatic application.',
         inputSchema: intentSchema}
 ]
 

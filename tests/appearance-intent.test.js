@@ -96,3 +96,20 @@ test('dock clock moves only across the apps group, preserving all other order',(
     assert.ok(!dockAllowed({...plan,afterGroupOrder:'tray,clock,apps,status'},before,false,false))
     assert.ok(!dockAllowed(applied,{...current,legacySide:'left'},false,true))
 })
+
+test('external dock clock review is time-bound, exact and requires local gate',()=>{
+    const current={groupOrder:'',legacySide:'right',localStore:''}
+    const plan=prepareDockPlan(resolveDock('move dock clock left'),current,true,1000)
+    assert.equal(plan.external,true)
+    assert.ok(dockAllowed(plan,current,false,false,true,1000))
+    assert.ok(!dockAllowed(plan,current,false,false,false,1000))
+    assert.ok(!dockAllowed(plan,current,false,false,true,999))
+    assert.ok(dockAllowed(plan,current,false,false,true,60999))
+    assert.ok(!dockAllowed(plan,current,false,false,true,61000))
+    assert.ok(!dockAllowed({...plan,invalidated:true},current,false,false,true,1020))
+    assert.ok(!dockAllowed(plan,{...current,localStore:'changed'},false,false,true,1020))
+    const after={...current,groupOrder:plan.afterGroupOrder}
+    const applied={...plan,applied:true,signature:stable(after)}
+    assert.ok(dockAllowed(applied,after,false,true,true,70000))
+    assert.ok(!dockAllowed(applied,after,false,true,false,70000))
+})
