@@ -94,6 +94,29 @@ private Q_SLOTS:
         control.disable();
         QVERIFY(!control.enabled());
     }
+    void fileRuleReviewCannotCrossAcknowledge() {
+        QTemporaryDir root;
+        PanelAgentControl control(true, root.path());
+        QVERIFY(control.enable());
+        const auto endpoint = control.endpointForTest();
+        const QByteArray rule = R"({"version":1,"id":"request","method":"preview","params":{"action":"file-rule.prepare","arguments":{"extension":"pdf"}}})";
+        int count = 0;
+        bool correct = false;
+        connect(&control, &PanelAgentControl::fileRulePreviewRequested, this, [&](const QString &extension) {
+            ++count;
+            QCOMPARE(extension, QString("pdf"));
+            control.acknowledgePreview(extension);
+            control.acknowledgeTodayPreview(extension);
+            control.acknowledgeFileRulePreview("png");
+            if (correct) control.acknowledgeFileRulePreview(extension);
+        });
+        QCOMPARE(request(endpoint, rule).value("error").toString(), QString("preview_unsupported"));
+        correct = true;
+        QCOMPARE(request(endpoint, rule).value("result").toObject().value("status").toString(), QString("review-prepared"));
+        auto inject = rule; inject.replace("\"pdf\"", "\"pdf\",\"groupId\":\"g1\"");
+        QCOMPARE(request(endpoint, inject).value("error").toString(), QString("invalid_request"));
+        QCOMPARE(count, 2);
+    }
     void todayReviewCannotCrossAcknowledge() {
         QTemporaryDir root;
         PanelAgentControl control(true, root.path());

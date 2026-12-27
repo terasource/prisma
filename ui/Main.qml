@@ -217,6 +217,31 @@ Window {
     readonly property bool fileSuggestionsBlocked: !fileSuggestions || safeMode || presentationMode
         || tools?.clipboardPrivate !== false || tools?.presentationMode !== false
     property string fileSuggestionGroupId: ""
+    property string externalFileRuleSuffix: ""
+    readonly property bool fileRuleReviewAllowed: externalReviewContextAllowed && !fileSuggestionsBlocked && fileSuggestionGroups.length > 0
+    onFileRuleReviewAllowedChanged: if (!fileRuleReviewAllowed) cancelExternalFileRuleReview()
+    function cancelExternalFileRuleReview() {
+        if (!externalFileRuleSuffix) return
+        externalFileRuleSuffix = ""
+        if (mode === "fileSuggestions") mode = ""
+    }
+    function beginExternalFileRuleReview(extension) {
+        if (!fileRuleReviewAllowed || mode !== "" || externalFileRuleSuffix || fileSuggestions.active === true
+            || typeof extension !== "string" || !/^[a-z0-9]{1,12}$/.test(extension)
+            || fileSuggestionExtensions(extension).length !== 1) return false
+        externalFileRuleSuffix = extension
+        mode = "fileSuggestions"
+        if (!fileRuleReviewAllowed || popover.displayMode !== "fileSuggestions") {
+            cancelExternalFileRuleReview()
+            return false
+        }
+        return true
+    }
+    Timer {
+        interval: 60000
+        running: shell.externalFileRuleSuffix !== ""
+        onTriggered: shell.cancelExternalFileRuleReview()
+    }
     readonly property var fileSuggestionGroups: fileSuggestionsBlocked ? []
         : (Organizer.parse(organizerStore)?.groups ?? []).map(group => ({id: group.id, name: group.name}))
     readonly property var fileSuggestionGroup: fileSuggestionGroups.find(group => group.id === fileSuggestionGroupId) ?? null
@@ -258,9 +283,10 @@ Window {
             || !Organizer.localReference("folder", String(folder))) return false
         const group = fileSuggestionGroups.find(entry => entry.id === id)
         const valid = fileSuggestionExtensions(extensions)
-        if (!group || !valid.length) return false
+        if (!group || !valid.length || externalFileRuleSuffix && (!fileRuleReviewAllowed || valid.length !== 1 || valid[0] !== externalFileRuleSuffix)) return false
         if (!fileSuggestions.start(folder, [{id, label: group.name, extensions: valid}])) return false
         fileSuggestionGroupId = id
+        externalFileRuleSuffix = ""
         return true
     }
     function stopFileSuggestions() {
@@ -2139,6 +2165,9 @@ Window {
         function onPreviewRequested(themeId) {
             if (shell.beginExternalAppearanceIntent(themeId)) shell.agentControl.acknowledgePreview(themeId)
         }
+        function onFileRulePreviewRequested(extension) {
+            if (shell.beginExternalFileRuleReview(extension)) shell.agentControl.acknowledgeFileRulePreview(extension)
+        }
         function onTodayPreviewRequested(side) {
             if (shell.beginExternalTodayIntent(side)) shell.agentControl.acknowledgeTodayPreview(side)
         }
@@ -2327,6 +2356,7 @@ Window {
     }
 
     onModeChanged: {
+        if (mode !== "fileSuggestions") externalFileRuleSuffix = ""
         if (mode !== "profiles") pendingPaletteProfilePreview = null
         if (mode !== "search") compactUnitConverter = false
         if (mode !== "appearanceIntent") appearanceIntentPlan = null

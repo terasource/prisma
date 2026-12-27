@@ -21,6 +21,13 @@ ColumnLayout {
         "invalid-folder": Language.text("Yerel klasör artık geçerli değil."),
         "invalid-rules": Language.text("Dosya uzantısı kuralı geçersiz.")
     })[panel.fileSuggestions?.status ?? ""] ?? "" : ""
+    readonly property string externalSuffix: panel.externalFileRuleSuffix ?? ""
+    onExternalSuffixChanged: {
+        folderPicker.close()
+        clearDraft()
+        if (externalSuffix) extensions.text = externalSuffix
+    }
+    Component.onCompleted: if (externalSuffix) extensions.text = externalSuffix
     property url chosenFolder: ""
     property string chosenGroup: ""
     property string feedback: ""
@@ -39,19 +46,19 @@ ColumnLayout {
     onWatchingChanged: if (!watching) clearDraft()
 
     function acceptFolder(url) {
-        if (!available || watching || !Organizer.localReference("folder", String(url))) return false
+        if (panel.mode !== "fileSuggestions" || !available || watching || !Organizer.localReference("folder", String(url))) return false
         chosenFolder = url
         feedback = ""
         return true
     }
     function chooseGroup(id) {
-        if (!available || watching || !groups.some(group => group.id === id)) return false
+        if (panel.mode !== "fileSuggestions" || !available || watching || !groups.some(group => group.id === id)) return false
         chosenGroup = id
         feedback = ""
         return true
     }
     function begin() {
-        if (!available || watching || !String(chosenFolder) || !chosenGroup) return
+        if (panel.mode !== "fileSuggestions" || !available || watching || !String(chosenFolder) || !chosenGroup) return
         if (panel.startFileSuggestions(chosenFolder, chosenGroup, extensions.text)) {
             // Once activated, only the backend retains the selection.
             clearDraft()
@@ -86,9 +93,9 @@ ColumnLayout {
         }
         PanelButton {
             objectName: "fileSuggestionsBack"
-            iconOnly: true; symbol: "back"; text: Language.text("Masa grupları")
+            iconOnly: true; symbol: pane.externalSuffix ? "close" : "back"; text: Language.text(pane.externalSuffix ? "Vazgeç" : "Masa grupları")
             Layout.preferredWidth: Look.controlHeight; Layout.preferredHeight: Look.controlHeight
-            onClicked: pane.panel.toggle("organizer", true)
+            onClicked: if (pane.externalSuffix) pane.panel.cancelExternalFileRuleReview(); else pane.panel.toggle("organizer", true)
         }
     }
 
@@ -97,6 +104,14 @@ ColumnLayout {
         wrapMode: Text.WordWrap
         elide: Text.ElideNone
         text: Language.text("Sadece seçtiğin klasördeki yeni dosya adları izlenir. İçerik okunmaz; alt klasörler izlenmez. İzleme bu oturumla sınırlıdır.")
+    }
+    Hint {
+        objectName: "fileRuleExternalReview"
+        Layout.fillWidth: true
+        visible: pane.externalSuffix !== ""
+        wrapMode: Text.WordWrap
+        elide: Text.ElideNone
+        text: Language.text("Ajan yalnızca .%1 uzantısını önerdi. Klasörü ve grubu kendin seç, ardından Başlat.").arg(pane.externalSuffix)
     }
     Hint {
         Layout.fillWidth: true
@@ -138,6 +153,7 @@ ColumnLayout {
                 placeholderText: Language.text("Uzantılar: pdf, png, jpg")
                 Accessible.name: Language.text("Dosya uzantıları")
                 maximumLength: 140
+                readOnly: pane.externalSuffix !== ""
                 enabled: pane.available && !pane.watching
             }
             Hint {
@@ -153,6 +169,7 @@ ColumnLayout {
                 enabled: pane.available && !pane.watching && !!String(pane.chosenFolder)
                     && pane.groups.some(group => group.id === pane.chosenGroup)
                     && pane.panel.fileSuggestionExtensions(extensions.text).length > 0
+                    && (!pane.externalSuffix || pane.panel.fileRuleReviewAllowed && extensions.text === pane.externalSuffix)
                 onClicked: pane.begin()
             }
         }

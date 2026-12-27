@@ -38,3 +38,11 @@ test('bounded global Today placement wire shape', () => {
     for (const side of ['left','right','off']) assert.ok(parseRequest(req('preview',{action:'today.place',arguments:{side}})))
     for (const args of [{side:'north'},{side:'right',outputId:'screen'}, {side:'left',approved:true}, {side:['left']}, {}]) assert.equal(parseRequest(req('preview',{action:'today.place',arguments:args})),null)
 })
+
+test('file-rule preparation has a single bounded suffix and no destination', () => {
+    const preview = parseRequest(req('preview',{action:'file-rule.prepare',arguments:{extension:'pdf'}}))
+    assert.ok(preview)
+    assert.equal(mayApply({token,revision:'r1',expiresAt:10000,used:false,approved:true,preview},apply(),'r1',9000,true),false)
+    for (const args of [{extension:'PDF'}, {extension:'.pdf'}, {extension:'pdf,exe'}, {extension:'../pdf'}, {extension:'a'.repeat(13)}, {extension:'pdf',groupId:'g1'}, {extension:'pdf',path:'/private/path'}, {extension:['pdf']},{}])
+        assert.equal(parseRequest(req('preview',{action:'file-rule.prepare',arguments:args})),null)
+})

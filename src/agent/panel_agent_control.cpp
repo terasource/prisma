@@ -53,8 +53,8 @@ bool PanelAgentControl::enable()
 }
 void PanelAgentControl::disable()
 {
-    m_pendingTheme.clear();
-    m_pendingToday.clear();
+    m_pendingAction.clear();
+    m_pendingValue.clear();
     m_acknowledged = false;
     m_server.stop();
     m_directory.reset();
@@ -68,31 +68,33 @@ void PanelAgentControl::setBlocked(bool blocked)
     // Leaving a private mode does not restart the endpoint; opt-in is revoked.
     disable();
 }
-void PanelAgentControl::acknowledgePreview(const QString &themeId)
+void PanelAgentControl::acknowledge(const QString &action, const QString &value)
 {
-    if (enabled() && !m_blocked && !m_pendingTheme.isEmpty() && themeId == m_pendingTheme) m_acknowledged = true;
+    if (enabled() && !m_blocked && !m_pendingAction.isEmpty() && m_pendingAction == action && m_pendingValue == value)
+        m_acknowledged = true;
 }
-void PanelAgentControl::acknowledgeTodayPreview(const QString &side)
-{
-    if (enabled() && !m_blocked && !m_pendingToday.isEmpty() && side == m_pendingToday) m_acknowledged = true;
-}
+void PanelAgentControl::acknowledgePreview(const QString &themeId) { acknowledge("theme.select", themeId); }
+void PanelAgentControl::acknowledgeTodayPreview(const QString &side) { acknowledge("today.place", side); }
+void PanelAgentControl::acknowledgeFileRulePreview(const QString &extension) { acknowledge("file-rule.prepare", extension); }
 LocalAgent::PreviewDecision PanelAgentControl::preview(const QString &action, const QJsonObject &args)
 {
-    if (!enabled() || m_blocked || !m_pendingTheme.isEmpty() || !m_pendingToday.isEmpty()
-        || (action != "theme.select" && action != "today.place")) return LocalAgent::PreviewDecision::Unsupported;
+    if (!enabled() || m_blocked || !m_pendingAction.isEmpty()) return LocalAgent::PreviewDecision::Unsupported;
+    const auto key = action == "theme.select" ? QStringLiteral("themeId")
+        : action == "today.place" ? QStringLiteral("side")
+        : action == "file-rule.prepare" ? QStringLiteral("extension") : QString();
+    if (key.isEmpty()) return LocalAgent::PreviewDecision::Unsupported;
+    m_pendingAction = action;
+    const auto value = args.value(key).toString();
+    m_pendingValue = value;
     m_acknowledged = false;
     // Direct GUI-thread signal. An external caller cannot acknowledge; no
     // response is successful unless the QML review surface actually accepted.
-    if (action == "theme.select") {
-        m_pendingTheme = args.value("themeId").toString();
-        Q_EMIT previewRequested(m_pendingTheme);
-    } else {
-        m_pendingToday = args.value("side").toString();
-        Q_EMIT todayPreviewRequested(m_pendingToday);
-    }
+    if (action == "theme.select") Q_EMIT previewRequested(value);
+    else if (action == "today.place") Q_EMIT todayPreviewRequested(value);
+    else Q_EMIT fileRulePreviewRequested(value);
     const bool prepared = enabled() && !m_blocked && m_acknowledged;
-    m_pendingTheme.clear();
-    m_pendingToday.clear();
+    m_pendingAction.clear();
+    m_pendingValue.clear();
     m_acknowledged = false;
     return prepared ? LocalAgent::PreviewDecision::Accepted : LocalAgent::PreviewDecision::Unsupported;
 }

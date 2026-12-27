@@ -1139,7 +1139,7 @@ ColumnLayout {
                         Toggle {
                             objectName: "localAgentToggle"
                             text: Language.text("Bu oturumda ajan önizlemesine izin ver")
-                            hint: Language.text("Tema ve Bugün önerisi · Otomatik uygulama yok")
+                            hint: Language.text("Tema, Bugün ve dosya kuralı önerisi · Otomatik uygulama yok")
                             enabled: appearance.panel.agentControl?.supported === true && appearance.panel.agentControl?.blocked !== true && !appearance.panel.mirror
                             checked: appearance.panel.agentControl?.enabled === true
                             onToggled: {

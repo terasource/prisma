@@ -281,7 +281,8 @@ const english = {
 
     "Yerel ajan önizlemesi (MCP)": "Local agent preview (MCP)",
     "Bu oturumda ajan önizlemesine izin ver": "Allow agent previews this session",
-    "Tema ve Bugün önerisi · Otomatik uygulama yok": "Theme and Today suggestions · Never auto-applies",
+    "Tema, Bugün ve dosya kuralı önerisi · Otomatik uygulama yok": "Theme, Today and file rule suggestions · Never auto-applies",
+    "Ajan yalnızca .%1 uzantısını önerdi. Klasörü ve grubu kendin seç, ardından Başlat.": "Agent suggested only the .%1 extension. Choose the folder and group yourself, then Start.",
     "Yerel bağlantı açık": "Local connection enabled",
     "Özel modda kapalı": "Disabled in private mode",
     "Yerel bağlantı başlatılamadı": "Could not start local connection",

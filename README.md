@@ -98,7 +98,7 @@ Başka bir terminaldeysen son argümanı derleme klasörünle değiştir veya te
 
 ## Masa grupları, Bugün ve yerel öneriler
 
-Masa grupları normal, sürüklenebilir bir paneldir; Prizma yalnızca açıkça seçilen referansları düzenler, gerçek masaüstü dosyalarını taşımaz veya silmez. Seçili klasör tarama ve yeni dosya izleme öneri/inceleme ile çalışır. Bugün kolonunu panelin sağına veya soluna yerleştir; Başlat aramasından tam yerel komutla önizle, uygula ve geri al. Ayarlar araması bir ayarı değiştirmeden ilgili satıra götürür. Geçici rafta açık seçilen PNG/JPEG için sınırlı önizleme var. Yerel MCP yalnız KDE normal oturumunda açıkça etkinleşir; yerleşik tema ve Bugün yerleşimi önizlemesini hazırlar, uygulama ve geri alma kullanıcıdadır.
+Masa grupları normal, sürüklenebilir bir paneldir; Prizma yalnızca açıkça seçilen referansları düzenler, gerçek masaüstü dosyalarını taşımaz veya silmez. Seçili klasör tarama ve yeni dosya izleme öneri/inceleme ile çalışır. Bugün kolonunu panelin sağına veya soluna yerleştir; Başlat aramasından tam yerel komutla önizle, uygula ve geri al. Ayarlar araması bir ayarı değiştirmeden ilgili satıra götürür. Geçici rafta açık seçilen PNG/JPEG için sınırlı önizleme var. Yerel MCP yalnız KDE normal oturumunda açıkça etkinleşir; yerleşik tema, Bugün yerleşimi ve yeni dosya uzantısı önerisini hazırlar; uygulama, geri alma, klasör/grup seçimi ve izleme başlatma kullanıcıdadır.
 
 [Dosya gruplama](docs/ORGANIZER_FOLDER_REVIEW.md) · [Bağlam önerileri](docs/CONTEXT_SUGGESTIONS.md) · [Raf önizleme](docs/STASH_PREVIEW.md) · [Ayar araması](docs/SETTINGS_SEARCH.md) · [Yerel ajan kontrolü](docs/LOCAL_AGENT_CONTROL.md)
 

@@ -8,7 +8,7 @@ const {randomUUID} = require('node:crypto')
 const {TextDecoder} = require('node:util')
 const MAX = 16 * 1024
 const PROTOCOLS = ['2024-11-05', '2025-03-26', '2025-06-18']
-const ACTIONS = ['theme.select','today.place']
+const ACTIONS = ['theme.select','today.place','file-rule.prepare']
 const ERROR_CODES = ['invalid_request', 'invalid_frame', 'unsupported_method', 'preview_unsupported']
 const object = value => value && typeof value === 'object' && !Array.isArray(value)
 const exact = (value, keys) => object(value) && Object.keys(value).length === keys.length && keys.every(key => Object.hasOwn(value, key))
@@ -16,13 +16,15 @@ const pattern = source => ({type: 'string', pattern: source})
 const argsSchema = properties => ({type: 'object', properties, required: Object.keys(properties), additionalProperties: false})
 const themeArgs = argsSchema({themeId: pattern('^[a-z0-9][a-z0-9._-]{0,63}$')})
 const todayArgs = argsSchema({side:{type:'string',enum:['left','right','off']}})
-const intentSchema = {type:'object', oneOf:[argsSchema({action:{const:'theme.select'},arguments:themeArgs}), argsSchema({action:{const:'today.place'},arguments:todayArgs})]}
+const fileRuleArgs = argsSchema({extension:pattern('^[a-z0-9]{1,12}$')})
+const intentSchema = {type:'object', oneOf:[argsSchema({action:{const:'theme.select'},arguments:themeArgs}), argsSchema({action:{const:'today.place'},arguments:todayArgs}), argsSchema({action:{const:'file-rule.prepare'},arguments:fileRuleArgs})]}
 const validIntent = intent => exact(intent,['action','arguments']) && (intent.action === 'theme.select'
     ? exact(intent.arguments,['themeId']) && typeof intent.arguments.themeId === 'string' && /^[a-z0-9][a-z0-9._-]{0,63}$/.test(intent.arguments.themeId)
-    : intent.action === 'today.place' && exact(intent.arguments,['side']) && ['left','right','off'].includes(intent.arguments.side))
+    : intent.action === 'today.place' ? exact(intent.arguments,['side']) && ['left','right','off'].includes(intent.arguments.side)
+    : intent.action === 'file-rule.prepare' && exact(intent.arguments,['extension']) && typeof intent.arguments.extension === 'string' && /^[a-z0-9]{1,12}$/.test(intent.arguments.extension))
 const tools = [
     {name: 'capabilities', description: 'Read-only capability report; no executable actions.', inputSchema: argsSchema({})},
-    {name: 'preview', description: 'Submit a bounded preview-only intent. A live local panel accepts built-in theme.select or global Today placement today.place and requires a local Apply click. No token or automatic application.',
+    {name: 'preview', description: 'Submit a bounded preview-only intent. A live local panel accepts built-in theme.select global Today placement today.place, or file-rule.prepare for a single extension; all require a separate local user action (Apply or choose folder/group and Start). No token or automatic application.',
         inputSchema: intentSchema}
 ]
 
@@ -42,7 +44,7 @@ function redactedResponse(reply, request) {
         && result.apply === false && result.undo === false) return {mode:'fixture-only', methods:['capabilities','preview'], apply:false, undo:false}
     if (request.method === 'capabilities' && exact(result, ['mode','methods','apply','undo','actions']) && result.mode === 'local-preview'
         && Array.isArray(result.methods) && result.methods.length === 2 && result.methods[0] === 'capabilities' && result.methods[1] === 'preview'
-        && Array.isArray(result.actions) && (result.actions.length === 1 || result.actions.length === 2) && result.actions.every((action,index)=>action === ACTIONS[index])
+        && Array.isArray(result.actions) && (result.actions.length >= 1 && result.actions.length <= ACTIONS.length) && result.actions.every((action,index)=>action === ACTIONS[index])
         && result.apply === false && result.undo === false) return {mode:'local-preview', methods:['capabilities','preview'], actions:result.actions.slice(), apply:false, undo:false}
     if (request.method === 'preview' && exact(result, ['mode','action','status','executable']) && result.mode === 'local-preview'
         && ACTIONS.includes(result.action) && result.action === request.params.action && result.status === 'review-prepared' && result.executable === false)
@@ -102,7 +104,7 @@ function bridge(path, input, output, request = localRequest) {
         if (value.method === 'initialize') {
             if (initialized || !object(value.params) || !PROTOCOLS.includes(value.params.protocolVersion)) return error(id,-32602,'Unsupported initialization')
             initialized = true
-            return respond(id,{protocolVersion:value.params.protocolVersion, capabilities:{tools:{listChanged:false}}, serverInfo:{name:'prizma-local-preview',version:'0.3.0'}})
+            return respond(id,{protocolVersion:value.params.protocolVersion, capabilities:{tools:{listChanged:false}}, serverInfo:{name:'prizma-local-preview',version:'0.4.0'}})
         }
         if (!initialized || !ready) return error(id,-32002,'Initialize first')
         if (value.method === 'ping') return respond(id,{})
