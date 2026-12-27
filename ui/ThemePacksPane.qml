@@ -10,9 +10,61 @@ import "ThemeCatalog.js" as ThemeCatalog
 
 PanelCard {
     id: packs
+    objectName: "themePacksPane"
     required property var panel
     readonly property var fileApi: typeof prizmaThemePackFiles === "undefined" ? null : prizmaThemePackFiles
-    property string exportJson: ""
+    readonly property bool filePickerAllowed: visible && !catalogBlocked && !!fileApi && panel.mode === "appearance"
+    property var activeFilePicker: null
+    function closeFilePicker() {
+        const dialog = activeFilePicker
+        activeFilePicker = null
+        if (dialog) { dialog.close(); dialog.destroy() }
+    }
+    function openFilePicker(direction, themeId) {
+        if (!filePickerAllowed || activeFilePicker || !["import", "export"].includes(direction)) return
+        if (direction === "import" && catalogSelected) return
+        let json = ""
+        if (direction === "export") {
+            const pack = panel.communityPacks.find(row => row.theme.id === themeId)
+            if (!ThemePacks.valid(pack)) return
+            json = JSON.stringify(pack, null, 2)
+        }
+        const dialog = filePickerComponent.createObject(packs, {
+            direction, targetApi: fileApi, targetJson: direction === "export" ? json : "",
+            targetStore: direction === "export" ? panel.themePackStore : ""
+        })
+        if (!dialog) return
+        activeFilePicker = dialog
+        dialog.open()
+    }
+    function acceptFilePicker(dialog, url) {
+        // A queued dialog result belongs only to its own still-active review.
+        if (!dialog || dialog !== activeFilePicker || !filePickerAllowed || dialog.targetApi !== fileApi
+                || dialog.direction === "import" && catalogSelected
+                || dialog.direction === "export" && dialog.targetStore !== panel.themePackStore) return
+        const target = dialog.targetApi, direction = dialog.direction, json = dialog.targetJson
+        closeFilePicker()
+        if (!url || String(url) === "") return
+        if (direction === "import") {
+            const data = target.read(url)
+            if (!filePickerAllowed || target !== fileApi) return
+            if (data) code.text = data
+            else result.text = Language.text("Tema dosyası okunamadı")
+        } else {
+            result.text = target.write(url, json) ? Language.text("Tema dosyası kaydedildi") : Language.text("Tema dosyası kaydedilemedi")
+        }
+    }
+    onFilePickerAllowedChanged: if (!filePickerAllowed) closeFilePicker()
+    onFileApiChanged: closeFilePicker()
+    onCatalogSelectedChanged: if (catalogSelected && activeFilePicker?.direction === "import") closeFilePicker()
+    Connections {
+        target: packs.panel
+        function onModeChanged() { if (packs.panel.mode !== "appearance") packs.closeFilePicker() }
+        function onThemePackStoreChanged() {
+            if (packs.activeFilePicker?.direction === "export"
+                    && packs.activeFilePicker.targetStore !== packs.panel.themePackStore) packs.closeFilePicker()
+        }
+    }
     signal catalogPreviewSelected(Item anchor)
     property string catalogCode: ""
     property bool inspectCatalogCode: false
@@ -44,8 +96,14 @@ PanelCard {
         if (remoteSelectionId && remoteSelectionGeneration !== remoteGeneration) clearRemoteSelection()
     }
     onCatalogOpenChanged: if (!catalogOpen) { clearRemoteSelection(); remoteIndex?.clear() }
-    onVisibleChanged: if (!visible && catalogOpen) catalogOpen = false
-    Component.onDestruction: if (catalogOpen) remoteIndex?.clear()
+    onVisibleChanged: if (!visible) {
+        closeFilePicker()
+        if (catalogOpen) catalogOpen = false
+    }
+    Component.onDestruction: {
+        closeFilePicker()
+        if (catalogOpen) remoteIndex?.clear()
+    }
     function clearRemoteSelection() {
         if (remoteSelectionId !== "") inspectCatalogCode = false
         remoteSelectionId = ""
@@ -101,28 +159,22 @@ PanelCard {
     }
     readonly property bool duplicate: !!preview && panel.availableThemes.some(theme => theme.id === preview.theme.id)
     Layout.preferredHeight: contents.implicitHeight + 2 * Look.inset
-    FileDialog {
-        id: importFile
-        title: Language.text("Tema dosyasını seç")
-        fileMode: FileDialog.OpenFile
-        nameFilters: ["Prizma (*.prizmatheme *.json)"]
-        onAccepted: {
-            const data = packs.fileApi?.read(selectedFile) ?? ""
-            if (data) code.text = data
-            else result.text = Language.text("Tema dosyası okunamadı")
+    Component {
+        id: filePickerComponent
+        FileDialog {
+            id: dialog
+            required property string direction
+            required property var targetApi
+            required property string targetJson
+            required property string targetStore
+            objectName: direction === "import" ? "themeImportFileDialog" : "themeExportFileDialog"
+            title: Language.text(direction === "import" ? "Tema dosyasını seç" : "Tema dosyasını kaydet")
+            fileMode: direction === "import" ? FileDialog.OpenFile : FileDialog.SaveFile
+            defaultSuffix: direction === "export" ? "prizmatheme" : ""
+            nameFilters: direction === "import" ? ["Prizma (*.prizmatheme *.json)"] : ["Prizma (*.prizmatheme)", "JSON (*.json)"]
+            onAccepted: packs.acceptFilePicker(dialog, selectedFile)
+            onRejected: if (packs.activeFilePicker === dialog) packs.closeFilePicker()
         }
-    }
-    FileDialog {
-        id: exportFile
-        title: Language.text("Tema dosyasını kaydet")
-        fileMode: FileDialog.SaveFile
-        defaultSuffix: "prizmatheme"
-        nameFilters: ["Prizma (*.prizmatheme)", "JSON (*.json)"]
-        onAccepted: {
-            result.text = packs.fileApi?.write(selectedFile, packs.exportJson) ? Language.text("Tema dosyası kaydedildi") : Language.text("Tema dosyası kaydedilemedi")
-            packs.exportJson = ""
-        }
-        onRejected: packs.exportJson = ""
     }
     ColumnLayout {
         id: contents
@@ -369,11 +421,12 @@ PanelCard {
                 onTextChanged: result.text = ""
             }
             PanelButton {
+                objectName: "themePackImportFile"
                 visible: !!packs.fileApi && !packs.catalogSelected
-                enabled: !packs.panel.presentationMode
+                enabled: packs.filePickerAllowed && !packs.activeFilePicker
                 text: Language.text("Tema dosyasını seç"); iconOnly: true; symbol: "folder"
                 Layout.preferredWidth: Look.controlHeight; Layout.preferredHeight: Look.controlHeight
-                onClicked: importFile.open()
+                onClicked: packs.openFilePicker("import", "")
             }
             PanelButton {
                 objectName: "communityThemeInstall"
@@ -531,12 +584,13 @@ PanelCard {
                     onClicked: packs.panel.clips.copy(ThemePacks.encode(row.modelData))
                 }
                 PanelButton {
+                    objectName: "themePackExport-" + row.modelData.theme.id
                     visible: !!packs.fileApi
-                    enabled: !packs.panel.presentationMode
+                    enabled: packs.filePickerAllowed && !packs.activeFilePicker
                     text: Language.text("Tema dosyasını kaydet"); iconOnly: true; symbol: "download"
                     Accessible.name: text + " · " + row.modelData.theme.name
                     Layout.preferredWidth: Look.controlHeight; Layout.preferredHeight: Look.controlHeight
-                    onClicked: { packs.exportJson = JSON.stringify(row.modelData, null, 2); exportFile.open() }
+                    onClicked: packs.openFilePicker("export", row.modelData.theme.id)
                 }
                 PanelButton {
                     objectName: "remove-" + row.modelData.theme.id

@@ -2672,6 +2672,92 @@ class PanelTest(unittest.TestCase):
         self.click("activityButton")
         self.assertEqual(clips.calls, [("copy", "123456")])
 
+    def test_theme_file_pick_reviews_are_revoked_on_privacy_or_navigation(self):
+        class ThemeFiles(QObject):
+            def __init__(self, source):
+                super().__init__()
+                self.source = source
+                self.reads, self.writes = [], []
+            @Slot(QUrl, result=str)
+            def read(self, url):
+                self.reads.append(url.toString())
+                return self.source
+            @Slot(QUrl, str, result=bool)
+            def write(self, url, content):
+                self.writes.append((url.toString(), content))
+                return True
+        theme = json.loads((Path(__file__).resolve().parents[1] / "examples/themes/boreal.prizmatheme").read_text())
+        files, privacy = ThemeFiles(json.dumps(theme)), ScreenPrivacyBoundary()
+        self.engine.rootContext().setContextProperty("notchTools", privacy)
+        self.engine.rootContext().setContextProperty("prizmaThemePackFiles", files)
+        self.window.setProperty("themePackStore", "[]")
+        self.window.setProperty("settingsSection", 0)
+        self.window.setProperty("mode", "appearance")
+        QTest.qWait(350)
+        self.click("themePackImportFile")
+        picker = self.window.findChild(QObject, "themeImportFileDialog")
+        self.assertIsNotNone(picker)
+        self.assertTrue(picker.property("visible"))
+        privacy.private = True
+        privacy.changed.emit()
+        self.assertFalse(picker.property("visible"), "entering privacy must close a pending import")
+        privacy.private = False
+        privacy.changed.emit()
+        # New review opened before deferred destruction: old accepted signal
+        # and valid synthetic URL cannot use the new review's authority.
+        pane = self.window.findChild(QObject, "themePacksPane")
+        pane.openFilePicker("import", "")
+        current = pane.property("activeFilePicker")
+        self.assertIsNotNone(current)
+        self.assertNotEqual(current, picker)
+        pane.acceptFilePicker(picker, QUrl("file:///fixture/stale.prizmatheme"))
+        picker.accepted.emit()
+        QTest.qWait(100)
+        self.assertEqual(files.reads, [])
+        self.assertTrue(current.property("visible"))
+        pane.acceptFilePicker(current, QUrl("file:///fixture/reviewed.prizmatheme"))
+        QTest.qWait(100)
+        self.assertEqual(files.reads, ["file:///fixture/reviewed.prizmatheme"])
+        self.assertTrue(self.find_item("communityThemeInstall").isEnabled())
+        self.click("communityThemeInstall")
+        self.click("themePackExport-" + theme["theme"]["id"])
+        export = self.window.findChild(QObject, "themeExportFileDialog")
+        self.assertIsNotNone(export)
+        self.assertTrue(export.property("visible"))
+        self.window.setProperty("mode", "overview")
+        # The appearance Loader may retire the entire pane synchronously;
+        # its QObject and dialog can remain until deferred destruction.
+        from shiboken6 import isValid
+        if isValid(pane) and isValid(export):
+            self.assertIsNone(pane.property("activeFilePicker"))
+            pane.acceptFilePicker(export, QUrl("file:///fixture/stale-export.prizmatheme"))
+            export.accepted.emit()
+        QTest.qWait(100)
+        self.assertTrue(not isValid(export) or not export.property("visible"), "leaving appearance must release pending export")
+        self.assertEqual(files.writes, [])
+        self.window.setProperty("mode", "appearance")
+        QTest.qWait(350)
+        pane = self.window.findChild(QObject, "themePacksPane")
+        self.click("themePackExport-" + theme["theme"]["id"])
+        outdated = self.window.findChild(QObject, "themeExportFileDialog")
+        self.assertIsNotNone(outdated)
+        # Even reserialization changes the exact review snapshot; a queued
+        # export from before a store mutation must not write.
+        self.window.setProperty("themePackStore", json.dumps([theme], indent=2))
+        self.assertFalse(outdated.property("visible"))
+        pane.acceptFilePicker(outdated, QUrl("file:///fixture/stale-store.prizmatheme"))
+        outdated.accepted.emit()
+        QTest.qWait(100)
+        self.assertEqual(files.writes, [])
+        self.click("themePackExport-" + theme["theme"]["id"])
+        current = self.window.findChild(QObject, "themeExportFileDialog")
+        self.assertIsNotNone(current)
+        pane.acceptFilePicker(current, QUrl("file:///fixture/reviewed-export.prizmatheme"))
+        QTest.qWait(100)
+        self.assertEqual(len(files.writes), 1)
+        self.assertEqual(files.writes[0][0], "file:///fixture/reviewed-export.prizmatheme")
+        self.assertEqual(json.loads(files.writes[0][1]), theme)
+
     def test_pack_security_preflight_and_theme_privacy_gate(self):
         privacy = ScreenPrivacyBoundary()
         self.engine.rootContext().setContextProperty("notchTools", privacy)
