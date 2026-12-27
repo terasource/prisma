@@ -1,6 +1,12 @@
 .pragma library
 
 const english = {
+    "Önizleme 1 dakika geçerli. Yalnız eşleşen açık pencereler taşınır.": "Preview is valid for one minute. Only matching open windows will move.",
+    "ICS": "ICS",
+    "İçe aktarılmış takvim kayıtları": "Imported calendar entries",
+    "Prizma yerel kayıtları": "Local Prizma entries",
+    "Tüm takvim kayıtları": "All calendar entries",
+    "İçe aktarılmış takvim kaydı": "Imported calendar entry",
     "Bugün kartlarını seç": "Choose Today cards",
     "Saat her zaman görünür.": "Clock is always visible.",
     "Kart ayarı geçersiz; sıfırla.": "Invalid card settings; reset them.",
