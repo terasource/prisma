@@ -555,11 +555,11 @@ ColumnLayout {
                     Accessible.name: modelData.item.label + " · " + modelData.name
                     contentItem: RowLayout {
                         spacing: Look.gap
-                        SymbolIcon { name: suggestion.selected ? "check" : suggestion.modelData.status === "ready" ? "dot" : "close"; ink: suggestion.selected ? pane.panel.accent : Look.quiet; Layout.preferredWidth:16; Layout.preferredHeight:16 }
+                        SymbolIcon { name: suggestion.selected ? "check" : suggestion.modelData.status === "ready" ? "dot" : "close"; ink: suggestion.selected ? suggestion.face : Look.quiet; Layout.preferredWidth:16; Layout.preferredHeight:16 }
                         ColumnLayout {
                             Layout.fillWidth: true; spacing: 1
-                            Text { Layout.fillWidth:true; elide:Text.ElideRight; textFormat:Text.PlainText; text:suggestion.modelData.item.label; color:Look.ink; font {family:Look.family;pixelSize:Look.bodySize;weight:Font.Medium} }
-                            Caption { Layout.fillWidth:true; text:suggestion.modelData.status === "ready" ? ("→ " + suggestion.modelData.name) : Language.text(suggestion.modelData.status === "unmatched" ? "Eşleşen kural yok" : "Zaten gruplandı veya tekrar") }
+                            Text { objectName:"organizerSmartTitle-" + suggestion.index; Layout.fillWidth:true; elide:Text.ElideRight; textFormat:Text.PlainText; text:suggestion.modelData.item.label; color:suggestion.face; font {family:Look.family;pixelSize:Look.bodySize;weight:Font.Medium} }
+                            Caption { objectName:"organizerSmartDetail-" + suggestion.index; Layout.fillWidth:true; color:suggestion.selected ? suggestion.face : Look.quiet; text:suggestion.modelData.status === "ready" ? ("→ " + suggestion.modelData.name) : Language.text(suggestion.modelData.status === "unmatched" ? "Eşleşen kural yok" : "Zaten gruplandı veya tekrar") }
                         }
                     }
                     onClicked:pane.toggleSmart(index)
