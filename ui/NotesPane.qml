@@ -62,7 +62,7 @@ ColumnLayout {
     }
     // What was typed is worth keeping even when the page is closed by a click elsewhere.
     Component.onDestruction: if (draft.text.trim() && source) writeDraft(true)
-    Shortcut { sequence: StandardKey.Find; enabled: page.visible; onActivated: query.forceActiveFocus() }
+    Shortcut { sequences: [StandardKey.Find]; enabled: page.visible; onActivated: query.forceActiveFocus() }
 
     SectionHeading {
         panel: page.panel
