@@ -5,7 +5,7 @@ const assert = require('node:assert/strict')
 const vm = require('node:vm')
 const context = vm.createContext({})
 vm.runInContext(readFileSync(join(__dirname, '../ui/DesktopOrganizer.js'), 'utf8').replace(/^\.pragma library\n/, ''), context)
-const { parse, encode, createGroup, renameGroup, removeGroup, addApp, addLocal, removeItem, resolveApp, localReference, appChoices } = context
+const { parse, encode, createGroup, renameGroup, removeGroup, addApp, addLocal, removeItem, resolveApp, localReference, appChoices, autoFileBatch } = context
 const plain = value => JSON.parse(JSON.stringify(value))
 const fresh = () => createGroup(parse(''), 'Work')
 const catalog = [{ id: 'browser.desktop', name: 'Browser' }, { id: 'C:/Apps/Editor.exe', name: 'Editor' }]
@@ -92,4 +92,28 @@ test('per-group, total and serialized size limits refuse excess without partial 
     assert.equal(refused, true)
     assert.ok(encode(long).length <= 131072)
     assert.equal(long.groups.reduce((sum, group) => sum + group.items.length, 0) < 120, true)
+})
+
+test("automatic reference batch only accepts explicit folder extension and deduplicates existing references", () => {
+    const state = addLocal(fresh(),"g1","file","file:///fixture/watch/existing.pdf")
+    const rows = [
+        {id:"1",ref:"file:///fixture/watch/new.pdf"},
+        {id:"2",ref:"file:///fixture/watch/existing.pdf"},
+        {id:"3",ref:"file:///fixture/watch/sub/deep.pdf"},
+        {id:"4",ref:"file:///fixture/other.pdf"},
+        {id:"5",ref:"file:///fixture/watch/new.png"},
+        {id:"6",ref:"file:///fixture/watch/new.pdf"},
+        {id:"7",ref:"file:///fixture/watch/evil.sh"}
+    ]
+    const plan = autoFileBatch(state,"g1","file:///fixture/watch",["pdf"],rows)
+    assert.deepEqual(plain(plan.accepted), ["1","2","6"])
+    assert.deepEqual(plain(plan.added.map(item=>item.label)), ["new.pdf"])
+    assert.equal(plan.state.groups[0].items.length,2)
+    assert.equal(state.groups[0].items.length,1)
+    assert.equal(autoFileBatch(state,"g2","file:///fixture/watch",["pdf"],rows),null)
+    assert.equal(autoFileBatch(state,"g1","file:///fixture/watch",["pdf"],new Array(33).fill(rows[0])),null)
+    const crowded = Array.from({length:24},(_,i)=>({id:String(i),ref:"file:///fixture/watch/file"+i+".pdf"}))
+    const limited = autoFileBatch(state,"g1","file:///fixture/watch",["pdf"],crowded)
+    assert.equal(limited.capacity,true)
+    assert.equal(limited.state.groups[0].items.length,24)
 })

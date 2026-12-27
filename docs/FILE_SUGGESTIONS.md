@@ -1,6 +1,6 @@
 # New-file rule suggestions (core)
 
-The Neaty Desk-inspired feature is **suggestion-only**. It is not a file organizer, mover,
+The Neaty Desk-inspired backend is **reference-only**. Manual suggestions are the default; a separate local opt-in allows automatic reference addition. It is not a file mover,
 content indexer, downloader watcher, or recursive crawler. No folder is selected by default.
 There is one explicitly chosen folder and one watcher per service. The service itself persists
 nothing; the UI must explain what will be watched before activation.
@@ -36,7 +36,7 @@ behavior remains unverified and is labeled as such in the pane.
   of the currently observed regular file metadata. It does not open/read/move the file.
   A stale, removed, disabled, or presentation-mode reference returns an empty QUrl.
   The UI may hand the reference to an existing explicitly invoked local shelf-add workflow,
-  never execute it, move the file, upload it, or silently add anything.
+  never execute it, move the file, upload it, or add without explicit local permission.
 - `dismiss(id)` removes only the suggestion, never the file.
 - `stop()` releases watcher/timer and clears names, pending candidates and suggestions.
   `setPresentationMode(true)` immediately does the same and prevents activation.
@@ -69,3 +69,35 @@ A deleted/invalid folder, unavailable watcher or oversized snapshot stops the se
 without falling back to another directory. Only synthetic temporary-directory tests cover
 the watcher on the tested Linux host; actual Windows/macOS filesystem watcher behavior
 still requires native smoke testing.
+
+## Optional automatic references (session only)
+
+The default remains per-file review. In the local pane choose a folder, existing
+group and extensions, then enable Add references automatically. A separate
+confirmation names the exact selection and confirms no file is copied, moved
+or deleted. Changing folder, target/group state or extension revokes confirmation.
+An external local-MCP extension draft can never enable this mode or preconfirm it.
+
+The owner rail handles only the existing watcher rows; it validates each ID
+through the live metadata service immediately before constructing one bounded
+atomic organizer update. Canonical immediate-child scope, extension and group
+ID are checked again. Existing references deduplicate without adding a second
+copy. Up to 32 candidate rows per event and organizer limits (24 references
+per group, 120 total) apply. Capacity failure stops automatic monitoring and
+retains the review of references already added. No new filesystem scanning or
+polling is introduced. The watched folder and permission are session memory only,
+while the resulting organizer references are saved like manual ones.
+
+The automatic review lists all added references in this run, and offers Stop and
+undo or Stop and keep. Undo uses the exact pre-run store and the exact last
+committed store as a compare-and-swap boundary: if another organizer edit occurs,
+the watcher stops and undo is invalidated rather than rolling back unrelated
+changes. New watching requires reviewing the prior batch first. Privacy,
+presentation, safe mode or group deletion stops watching and clears temporary
+authority; entering privacy also clears any undo data. Previously saved references
+remain unless explicitly undone. No automatic restart or persistence of watcher
+permission. Undo removes references only, not source files.
+
+The actual file watcher is covered by isolated temporary-directory C++ fixtures;
+automatic rule/undo behavior by a fake-boundary actual QML fixture and pure
+reference-batch tests. No real user folder or application is used.

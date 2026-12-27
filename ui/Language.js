@@ -1,6 +1,22 @@
 .pragma library
 
 const english = {
+    "Seçilen klasör": "Selected folder",
+    "Otomatik başvuru ekle": "Add references automatically",
+    "Varsayılan: tek tek öneri": "Default: review each suggestion",
+    "Bu klasör, uzantı ve grubu onaylıyorum": "Confirm this folder, extension and group",
+    "Dosyalar taşınmaz, silinmez veya kopyalanmaz.": "Files are not moved, deleted or copied.",
+    "Otomatik eklemeyi başlat": "Start automatic adding",
+    "Otomatik izleniyor": "Automatic watching",
+    "%1 otomatik başvuru": "%1 automatic references",
+    "Grup kapasitesi doldu; otomatik izleme durdu.": "Group capacity reached; automatic watching stopped.",
+    "Gruplar değişti; otomatik izleme ve geri alma güvenlik için kapatıldı.": "Groups changed; automatic watching and undo stopped for safety.",
+    "Otomatik başvurular geri alındı; dosyalar değişmedi.": "Automatic references undone; files unchanged.",
+    "Otomatik başvurular saklandı.": "Automatic references kept.",
+    "Bu oturumda eklenen %1 başvuru": "%1 references added in this session",
+    "Durdur ve geri al": "Stop and undo",
+    "Durdur ve sakla": "Stop and keep",
+
     "Görevler": "Tasks",
     "Yükleniyor…": "Loading…",
     "Önizleme 1 dakika geçerli. Yalnız eşleşen açık pencereler taşınır.": "Preview is valid for one minute. Only matching open windows will move.",

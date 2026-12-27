@@ -14,7 +14,15 @@ ColumnLayout {
     readonly property bool available: !panel.fileSuggestionsBlocked
     readonly property bool watching: available && panel.fileSuggestions?.active === true
     readonly property var groups: available ? panel.fileSuggestionGroups : []
-    readonly property var rows: watching ? panel.fileSuggestionRows : []
+    readonly property var rows: watching && !panel.fileAutoMode ? panel.fileSuggestionRows : []
+    readonly property var automaticItems: available ? panel.fileAutoItems : []
+    readonly property bool hasReview: automaticItems.length > 0
+    property bool automaticDraft: false
+    property bool automaticConfirmed: false
+    onChosenFolderChanged: automaticConfirmed = false
+    onChosenGroupChanged: automaticConfirmed = false
+    onGroupsChanged: automaticConfirmed = false
+    onAutomaticDraftChanged: automaticConfirmed = false
     readonly property string problem: available ? ({
         "folder-limit": Language.text("Klasörde çok fazla öğe var; daha küçük bir klasör seç."),
         "watch-unavailable": Language.text("Klasör artık izlenemiyor; yeniden seç ve başlat."),
@@ -34,6 +42,8 @@ ColumnLayout {
     spacing: Look.gap
 
     function clearDraft() {
+        automaticDraft = false
+        automaticConfirmed = false
         chosenFolder = ""
         chosenGroup = ""
         extensions.clear()
@@ -59,7 +69,7 @@ ColumnLayout {
     }
     function begin() {
         if (panel.mode !== "fileSuggestions" || !available || watching || !String(chosenFolder) || !chosenGroup) return
-        if (panel.startFileSuggestions(chosenFolder, chosenGroup, extensions.text)) {
+        if (panel.startFileSuggestions(chosenFolder, chosenGroup, extensions.text, automaticDraft, automaticConfirmed)) {
             // Once activated, only the backend retains the selection.
             clearDraft()
         } else {
@@ -122,7 +132,7 @@ ColumnLayout {
     }
 
     PanelCard {
-        visible: pane.available && !pane.watching
+        visible: pane.available && !pane.watching && !pane.hasReview
         Layout.fillWidth: true
         Layout.preferredHeight: setup.implicitHeight + 20
         ColumnLayout {
@@ -135,6 +145,14 @@ ColumnLayout {
                 symbol: "folder"
                 text: String(pane.chosenFolder) ? Language.text("Klasör seçildi · değiştir") : Language.text("İzlenecek klasörü seç")
                 onClicked: folderPicker.open()
+            }
+            PanelTextField {
+                objectName: "fileSuggestionFolderReview"
+                Layout.fillWidth: true
+                visible: !!String(pane.chosenFolder)
+                readOnly: true
+                text: String(pane.chosenFolder)
+                Accessible.name: Language.text("Seçilen klasör")
             }
             PanelComboBox {
                 objectName: "fileSuggestionGroup"
@@ -153,6 +171,7 @@ ColumnLayout {
                 placeholderText: Language.text("Uzantılar: pdf, png, jpg")
                 Accessible.name: Language.text("Dosya uzantıları")
                 maximumLength: 140
+                onTextChanged: pane.automaticConfirmed = false
                 readOnly: pane.externalSuffix !== ""
                 enabled: pane.available && !pane.watching
             }
@@ -161,14 +180,32 @@ ColumnLayout {
                 Layout.fillWidth: true
                 text: Language.text("Önce Masa grupları sayfasından bir grup oluştur.")
             }
+            CompactCheckBox {
+                objectName: "fileSuggestionAutomatic"
+                visible: !pane.externalSuffix
+                checked: pane.automaticDraft
+                text: Language.text("Otomatik başvuru ekle")
+                hint: Language.text("Varsayılan: tek tek öneri")
+                onToggled: pane.automaticDraft = checked
+            }
+            CompactCheckBox {
+                objectName: "fileSuggestionAutomaticConfirm"
+                visible: pane.automaticDraft && !pane.externalSuffix
+                enabled: !!String(pane.chosenFolder) && !!pane.chosenGroup && pane.panel.fileSuggestionExtensions(extensions.text).length > 0
+                checked: pane.automaticConfirmed
+                text: Language.text("Bu klasör, uzantı ve grubu onaylıyorum")
+                hint: Language.text("Dosyalar taşınmaz, silinmez veya kopyalanmaz.")
+                onToggled: pane.automaticConfirmed = checked
+            }
             PanelButton {
                 objectName: "fileSuggestionStart"
                 Layout.fillWidth: true; Layout.preferredHeight: Look.controlHeight
-                symbol: "play"; text: Language.text("İzlemeyi başlat")
+                symbol: "play"; text: Language.text(pane.automaticDraft ? "Otomatik eklemeyi başlat" : "İzlemeyi başlat")
                 selected: true
                 enabled: pane.available && !pane.watching && !!String(pane.chosenFolder)
                     && pane.groups.some(group => group.id === pane.chosenGroup)
                     && pane.panel.fileSuggestionExtensions(extensions.text).length > 0
+                    && (!pane.automaticDraft || pane.automaticConfirmed && !pane.externalSuffix)
                     && (!pane.externalSuffix || pane.panel.fileRuleReviewAllowed && extensions.text === pane.externalSuffix)
                 onClicked: pane.begin()
             }
@@ -184,8 +221,8 @@ ColumnLayout {
             Rectangle { Layout.preferredWidth: 8; Layout.preferredHeight: 8; radius: 4; color: "#30d158" }
             ColumnLayout {
                 Layout.fillWidth: true; spacing: 1
-                Words { Layout.fillWidth: true; text: Language.text("İzleniyor") + " · " + (pane.panel.fileSuggestionGroup?.name ?? "") }
-                Hint { Layout.fillWidth: true; text: Language.text("%1 / 32 öneri").arg(pane.rows.length) }
+                Words { Layout.fillWidth: true; text: Language.text(pane.panel.fileAutoMode ? "Otomatik izleniyor" : "İzleniyor") + " · " + (pane.panel.fileSuggestionGroup?.name ?? "") }
+                Hint { Layout.fillWidth: true; text: pane.panel.fileAutoMode ? Language.text("%1 otomatik başvuru").arg(pane.automaticItems.length) : Language.text("%1 / 32 öneri").arg(pane.rows.length) }
             }
             PanelButton {
                 objectName: "fileSuggestionStop"
@@ -209,14 +246,14 @@ ColumnLayout {
     }
     Hint {
         Layout.fillWidth: true
-        visible: pane.watching && pane.rows.length === 0
+        visible: pane.watching && pane.rows.length === 0 && pane.automaticItems.length === 0
         text: Language.text("Henüz yeni eşleşen dosya yok.")
     }
     ListView {
         id: list
         objectName: "fileSuggestionRows"
         Layout.fillWidth: true; Layout.fillHeight: true
-        visible: pane.watching
+        visible: pane.watching && !pane.panel.fileAutoMode
         clip: true; spacing: Look.unit
         model: pane.rows
         ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
@@ -249,11 +286,61 @@ ColumnLayout {
         }
     }
     Hint {
+        visible: pane.available && pane.panel.fileAutoMode
+        Layout.fillWidth: true
+        text: (pane.panel.fileAutoReview?.folder ?? "") + " · " + (pane.panel.fileAutoReview?.extensions ?? []).join(", ")
+        elide: Text.ElideMiddle
+    }
+    Hint {
+        objectName: "fileAutoStatus"
+        visible: pane.available && pane.panel.fileAutoStatus !== ""
+        Layout.fillWidth: true
+        wrapMode: Text.WordWrap; elide: Text.ElideNone
+        text: Language.text(({capacity:"Grup kapasitesi doldu; otomatik izleme durdu.",
+            changed:"Gruplar değişti; otomatik izleme ve geri alma güvenlik için kapatıldı.",
+            undone:"Otomatik başvurular geri alındı; dosyalar değişmedi.",
+            kept:"Otomatik başvurular saklandı."})[pane.panel.fileAutoStatus] ?? "")
+    }
+    Hint {
+        visible: pane.hasReview
+        Layout.fillWidth: true
+        text: Language.text("Bu oturumda eklenen %1 başvuru").arg(pane.automaticItems.length)
+    }
+    ListView {
+        objectName: "fileAutoReviewRows"
+        visible: pane.hasReview
+        Layout.fillWidth: true; Layout.fillHeight: true
+        clip: true; spacing: Look.unit
+        model: pane.automaticItems
+        ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+        delegate: Words {
+            required property var modelData
+            width: ListView.view.width
+            text: modelData.label
+        }
+    }
+    RowLayout {
+        visible: pane.hasReview
+        Layout.fillWidth: true
+        PanelButton {
+            objectName: "fileAutoUndo"
+            Layout.fillWidth: true; symbol: "back"
+            text: Language.text("Durdur ve geri al")
+            onClicked: pane.panel.finishAutomaticFileReview(true)
+        }
+        PanelButton {
+            objectName: "fileAutoKeep"
+            Layout.fillWidth: true; symbol: "check"
+            text: Language.text("Durdur ve sakla")
+            onClicked: pane.panel.finishAutomaticFileReview(false)
+        }
+    }
+    Hint {
         Layout.fillWidth: true
         visible: pane.feedback !== ""
         text: pane.feedback
         wrapMode: Text.WordWrap
         elide: Text.ElideNone
     }
-    Item { visible: !pane.watching; Layout.fillHeight: true }
+    Item { visible: !pane.watching && !pane.hasReview || pane.watching && pane.panel.fileAutoMode && !pane.hasReview; Layout.fillHeight: true }
 }

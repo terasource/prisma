@@ -217,6 +217,26 @@ Window {
     readonly property bool fileSuggestionsBlocked: !fileSuggestions || safeMode || presentationMode
         || tools?.clipboardPrivate !== false || tools?.presentationMode !== false
     property string fileSuggestionGroupId: ""
+    property bool fileAutoMode: false
+    property var fileAutoReview: null
+    property bool fileAutoApplying: false
+    property string fileAutoStatus: ""
+    readonly property var fileAutoItems: !fileSuggestionsBlocked ? fileAutoReview?.added ?? [] : []
+    onOrganizerStoreChanged: {
+        // A user edit may have added/removed/re-created an identical reference.
+        // Exact-store undo is no longer safe; stop rather than overwrite it.
+        if (fileAutoReview && !fileAutoApplying && organizerStore !== fileAutoReview.expected) {
+            stopFileSuggestions()
+            fileAutoReview = null
+            fileAutoStatus = "changed"
+        }
+    }
+    Timer {
+        id: automaticFileBatch
+        interval: 0
+        repeat: false
+        onTriggered: shell.applyAutomaticFileBatch()
+    }
     property string externalFileRuleSuffix: ""
     readonly property bool fileRuleReviewAllowed: externalReviewContextAllowed && !fileSuggestionsBlocked && fileSuggestionGroups.length > 0
     onFileRuleReviewAllowedChanged: if (!fileRuleReviewAllowed) cancelExternalFileRuleReview()
@@ -226,7 +246,7 @@ Window {
         if (mode === "fileSuggestions") mode = ""
     }
     function beginExternalFileRuleReview(extension) {
-        if (!fileRuleReviewAllowed || mode !== "" || externalFileRuleSuffix || fileSuggestions.active === true
+        if (!fileRuleReviewAllowed || mode !== "" || externalFileRuleSuffix || fileAutoReview || fileSuggestions.active === true
             || typeof extension !== "string" || !/^[a-z0-9]{1,12}$/.test(extension)
             || fileSuggestionExtensions(extension).length !== 1) return false
         externalFileRuleSuffix = extension
@@ -257,6 +277,10 @@ Window {
         restoreMode: Binding.RestoreNone
     }
     onFileSuggestionsBlockedChanged: if (fileSuggestionsBlocked) {
+        automaticFileBatch.stop()
+        fileAutoMode = false
+        fileAutoReview = null
+        fileAutoStatus = ""
         fileSuggestionGroupId = ""
         if (mode === "fileSuggestions") mode = ""
     }
@@ -268,8 +292,13 @@ Window {
         target: shell.fileSuggestions
         ignoreUnknownSignals: true
         function onChanged() {
-            if (shell.fileSuggestions?.active !== true)
+            if (shell.fileSuggestions?.active !== true) {
                 shell.fileSuggestionGroupId = ""
+                shell.fileAutoMode = false
+                automaticFileBatch.stop()
+                if (shell.fileAutoReview && !shell.fileAutoReview.added.length) shell.fileAutoReview = null
+            } else if (shell.fileAutoMode && !shell.fileAutoApplying && !shell.fileSuggestionsBlocked)
+                automaticFileBatch.restart()
         }
     }
     function fileSuggestionExtensions(text) {
@@ -278,23 +307,86 @@ Window {
             || !Organizer.localReference("file", "file:///fixture/item." + value))) return []
         return Array.from(new Set(parts))
     }
-    function startFileSuggestions(folder, id, extensions) {
-        if (fileSuggestionsBlocked || mode !== "fileSuggestions" || fileSuggestions.active === true
-            || !Organizer.localReference("folder", String(folder))) return false
+    function startFileSuggestions(folder, id, extensions, automatic = false, confirmed = false) {
+        if (fileSuggestionsBlocked || mode !== "fileSuggestions" || fileSuggestions.active === true || fileAutoReview
+            || !Organizer.localReference("folder", String(folder))
+            || automatic && (confirmed !== true || externalFileRuleSuffix)) return false
         const group = fileSuggestionGroups.find(entry => entry.id === id)
         const valid = fileSuggestionExtensions(extensions)
         if (!group || !valid.length || externalFileRuleSuffix && (!fileRuleReviewAllowed || valid.length !== 1 || valid[0] !== externalFileRuleSuffix)) return false
         if (!fileSuggestions.start(folder, [{id, label: group.name, extensions: valid}])) return false
         fileSuggestionGroupId = id
+        fileAutoStatus = ""
+        fileAutoMode = automatic === true
+        if (fileAutoMode) {
+            fileAutoReview = {folder: Organizer.localReference("folder", String(folder)).ref,
+                groupId: id, extensions: valid, before: organizerStore, expected: organizerStore, added: []}
+            automaticFileBatch.restart()
+        }
         externalFileRuleSuffix = ""
         return true
     }
     function stopFileSuggestions() {
+        automaticFileBatch.stop()
+        fileAutoMode = false
         fileSuggestionGroupId = ""
         fileSuggestions?.stop()
+        if (fileAutoReview && !fileAutoReview.added.length) fileAutoReview = null
+    }
+    function applyAutomaticFileBatch() {
+        if (fileAutoApplying || fileSuggestionsBlocked || !fileAutoMode || !fileAutoReview
+            || fileSuggestions?.active !== true || fileSuggestionGroupId !== fileAutoReview.groupId
+            || organizerStore !== fileAutoReview.expected) return false
+        fileAutoApplying = true
+        const review = fileAutoReview
+        const rows = fileSuggestionRows.slice(0, 32).map(row => ({id: row.id, ref: String(fileSuggestions.reference(row.id))}))
+        // reference() can invalidate a stale candidate and emit changed;
+        // never commit if a reentrant update revoked the mode.
+        if (fileSuggestionsBlocked || !fileAutoMode || fileAutoReview !== review || organizerStore !== review.expected) {
+            fileAutoApplying = false
+            return false
+        }
+        const plan = Organizer.autoFileBatch(Organizer.parse(organizerStore), review.groupId, review.folder, review.extensions, rows)
+        const encoded = plan && Organizer.encode(plan.state)
+        if (!plan || encoded === null) {
+            fileAutoApplying = false
+            stopFileSuggestions()
+            fileAutoStatus = "changed"
+            return false
+        }
+        if (plan.added.length) {
+            fileAutoReview = Object.assign({}, review, {expected: encoded, added: review.added.concat(plan.added)})
+            organizerStore = encoded
+        }
+        for (const id of plan.accepted) if (!fileSuggestionsBlocked && fileAutoMode) fileSuggestions.dismiss(id)
+        fileAutoApplying = false
+        if (fileAutoReview && organizerStore !== fileAutoReview.expected) {
+            stopFileSuggestions()
+            fileAutoReview = null
+            fileAutoStatus = "changed"
+            return false
+        }
+        if (plan.capacity) {
+            stopFileSuggestions()
+            fileAutoStatus = "capacity"
+        }
+        return true
+    }
+    function finishAutomaticFileReview(undo) {
+        if (fileSuggestionsBlocked || mode !== "fileSuggestions" || !fileAutoReview?.added.length
+            || organizerStore !== fileAutoReview.expected) return false
+        const review = fileAutoReview
+        stopFileSuggestions()
+        if (fileSuggestionsBlocked || organizerStore !== review.expected) return false
+        fileAutoApplying = true
+        if (undo === true) organizerStore = review.before
+        fileAutoReview = null
+        fileAutoApplying = false
+        fileAutoStatus = undo === true ? "undone" : "kept"
+        return true
     }
     function addFileSuggestion(id) {
-        if (fileSuggestionsBlocked || mode !== "fileSuggestions" || fileSuggestions.active !== true
+        if (fileSuggestionsBlocked || fileAutoMode || mode !== "fileSuggestions" || fileSuggestions.active !== true
             || !fileSuggestionRows.some(row => row.id === id)) return false
         const target = fileSuggestionGroupId
         const ref = String(fileSuggestions.reference(id))
@@ -1769,7 +1861,7 @@ Window {
         mail: [400, Math.min(420, Math.max(244, 170 + shell.mailActivity.rows.length * 70))],
         clipboardSettings: [470, 360],
         stash: [360, Math.min(350, Math.max(shell.tools?.stashPreview?.state === "ready" ? 330 : 216, 156 + (shell.tools?.stashEntries?.length ?? 0) * 52))],
-        organizer: [460, 374], fileSuggestions: [460, 390], miniExplorer: [460, 390],
+        organizer: [460, 374], fileSuggestions: [460, 500], miniExplorer: [460, 390],
         search: shell.compactUnitConverter ? [420, 162] : Look.smoothPanels ? [514, 474] : [508, 535], windows: [650, Math.min(430, 200 + Math.ceil(Math.max(1, openWindowCount) / 3) * 123)],
         activity: [436, (lyricsShown && song && !!lyrics ? 390 : 188) + (mediaSourceChoice ? 34 : 0)], emoji: [452, 420], code: [400, 440], disk: [450, 520], limits: [400, 420], updates: [420, 400], game: [470, 262 + 30 * Math.min(2, (studio?.audio?.players ?? []).length)], focus: [400, focusQuietEnabled ? 307 : 276], phone: [436, 330], call: [436, 214], approval: [420, 268], clipboard: [470, 280], controls: controlsRingLevels
             ? [nativeShell ? 520 : 436, (nativeShell ? 424 : 360) + (nativeShell ? 0 : controlsDisplayRoom)

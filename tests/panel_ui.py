@@ -7171,6 +7171,8 @@ class PanelTest(unittest.TestCase):
             pane = self.find_item("fileSuggestionsPane")
             self.assertTrue(pane.acceptFolder(QUrl("file:///fixture/watched")))
             self.assertTrue(pane.chooseGroup("g1"))
+            self.assertFalse(self.find_item("fileSuggestionAutomatic").isVisible())
+            self.assertFalse(self.window.startFileSuggestions(QUrl("file:///fixture/watched"), "g1", "pdf", True, True))
             self.assertFalse(watcher.running)
             agent.fileRulePreviewRequested.emit("png")
             self.assertEqual(agent.acknowledged, ["pdf"])
@@ -7290,6 +7292,103 @@ class PanelTest(unittest.TestCase):
             QTest.qWait(120)
             self.assertFalse(watcher.running, "deleted destination stops the session")
             self.assertFalse(self.window.addFileSuggestion("d"))
+
+            # A distinct, explicitly confirmed local automatic rule. Existing
+            # references are preserved; only settled verified immediate children append.
+            self.window.setProperty("organizerStore", json.dumps(store))
+            self.window.setProperty("mode", "fileSuggestions")
+            QTest.qWait(350)
+            pane = self.find_item("fileSuggestionsPane")
+            self.assertTrue(pane.acceptFolder(QUrl("file:///fixture/auto")))
+            self.assertTrue(pane.chooseGroup("g1"))
+            extensions = self.find_item("fileSuggestionExtensions")
+            extensions.setProperty("text", "pdf")
+            self.click("fileSuggestionAutomatic")
+            self.assertFalse(self.find_item("fileSuggestionStart").isEnabled())
+            self.click("fileSuggestionAutomaticConfirm")
+            self.assertTrue(self.find_item("fileSuggestionStart").isEnabled())
+            extensions.setProperty("text", "pdf, png")
+            self.assertFalse(self.find_item("fileSuggestionStart").isEnabled(), "rule mutation revokes confirmation")
+            extensions.setProperty("text", "pdf")
+            self.click("fileSuggestionAutomaticConfirm")
+            self.click("fileSuggestionStart")
+            self.assertTrue(watcher.running)
+            self.assertTrue(self.window.property("fileAutoMode"))
+            self.window.setProperty("mode", "")
+            QTest.qWait(100)
+            watcher.rows = [
+                {"id":"fresh", "name":"new.pdf", "ruleId":"g1", "label":"Work"},
+                {"id":"dup", "name":"duplicate.pdf", "ruleId":"g1", "label":"Work"},
+                {"id":"stale", "name":"stale.pdf", "ruleId":"g1", "label":"Work"},
+                {"id":"elsewhere", "name":"outside.pdf", "ruleId":"g1", "label":"Work"},
+                {"id":"wrongrule", "name":"other.pdf", "ruleId":"g2", "label":"Other"}]
+            watcher.references = {"fresh":"file:///fixture/auto/new.pdf", "dup":"file:///fixture/auto/new.pdf",
+                "stale":"", "elsewhere":"file:///fixture/other/outside.pdf", "wrongrule":"file:///fixture/auto/other.pdf"}
+            watcher.changed.emit()
+            QTest.qWait(120)
+            items = json.loads(self.window.property("organizerStore"))["groups"][0]["items"]
+            self.assertEqual([item["ref"] for item in items], ["file:///fixture/auto/new.pdf"])
+            self.assertNotIn(("reference","wrongrule"), watcher.calls)
+            self.assertNotIn(("dismiss","elsewhere"), watcher.calls)
+            watcher.rows = [{"id":"next", "name":"next.pdf", "ruleId":"g1", "label":"Work"}]
+            watcher.references = {"next":"file:///fixture/auto/next.pdf"}
+            watcher.changed.emit()
+            QTest.qWait(100)
+            self.assertEqual(len(json.loads(self.window.property("organizerStore"))["groups"][0]["items"]), 2)
+            self.window.setProperty("mode", "fileSuggestions")
+            QTest.qWait(350)
+            self.assertEqual(self.find_item("fileAutoReviewRows").property("count"), 2)
+            self.click("fileAutoUndo")
+            self.assertFalse(watcher.running)
+            self.assertEqual(json.loads(self.window.property("organizerStore")), store)
+            self.assertFalse(self.window.property("fileAutoMode"))
+
+            # A concurrent organizer change must stop and never permit a rollback.
+            pane = self.find_item("fileSuggestionsPane")
+            self.assertTrue(pane.acceptFolder(QUrl("file:///fixture/auto")))
+            self.assertTrue(pane.chooseGroup("g1"))
+            self.find_item("fileSuggestionExtensions").setProperty("text", "pdf")
+            self.click("fileSuggestionAutomatic")
+            self.click("fileSuggestionAutomaticConfirm")
+            self.click("fileSuggestionStart")
+            self.assertTrue(watcher.running)
+            watcher.rows = [{"id":"later", "name":"later.pdf", "ruleId":"g1", "label":"Work"}]
+            watcher.references = {"later":"file:///fixture/auto/later.pdf"}
+            watcher.changed.emit()
+            QTest.qWait(120)
+            state = json.loads(self.window.property("organizerStore"))
+            self.assertEqual(len(state["groups"][0]["items"]), 1)
+            state["groups"][0]["name"] = "Renamed"
+            self.window.setProperty("organizerStore", json.dumps(state))
+            QTest.qWait(100)
+            self.assertFalse(watcher.running)
+            self.assertFalse(self.window.finishAutomaticFileReview(True))
+            self.assertEqual(json.loads(self.window.property("organizerStore")), state)
+            self.assertEqual(self.window.property("fileAutoStatus"), "changed")
+
+            # Privacy cancels queued work and discards the session-only review;
+            # previously committed references remain intact.
+            pane = self.find_item("fileSuggestionsPane")
+            self.assertTrue(pane.acceptFolder(QUrl("file:///fixture/auto")))
+            self.assertTrue(pane.chooseGroup("g1"))
+            self.find_item("fileSuggestionExtensions").setProperty("text", "pdf")
+            self.click("fileSuggestionAutomatic")
+            self.click("fileSuggestionAutomaticConfirm")
+            self.click("fileSuggestionStart")
+            self.assertTrue(watcher.running)
+            watcher.rows = [{"id":"privacy", "name":"privacy.pdf", "ruleId":"g1", "label":"Renamed"}]
+            watcher.references = {"privacy":"file:///fixture/auto/privacy.pdf"}
+            watcher.changed.emit()
+            privacy.private = True
+            privacy.changed.emit()
+            QTest.qWait(120)
+            self.assertFalse(watcher.running)
+            self.assertFalse(self.window.property("fileAutoMode"))
+            self.assertEqual(json.loads(self.window.property("organizerStore")), state)
+            privacy.private = False
+            privacy.changed.emit()
+            QTest.qWait(100)
+            self.assertFalse(watcher.running)
         finally:
             watcher.stop()
             self.window.setProperty("organizerStore", previous)

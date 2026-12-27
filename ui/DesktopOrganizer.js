@@ -168,3 +168,36 @@ function removeItem(state, id, kind, ref) {
         return { id: group.id, name: group.name, items: group.items.filter(item => item.kind !== kind || item.ref !== ref) }
     })
 }
+
+// One bounded data-only batch. The caller independently revalidates each
+// watcher ID against the live metadata service before supplying its URL.
+function autoFileBatch(state, target, folder, extensions, rows) {
+    const base = localReference("folder", folder)
+    if (!validState(state) || !state.groups.some(group => group.id === target) || !base
+            || !Array.isArray(extensions) || !extensions.length || extensions.length > 16
+            || extensions.some(ext => typeof ext !== "string" || !/^[a-z0-9]{1,12}$/.test(ext))
+            || !Array.isArray(rows) || rows.length > 32) return null
+    const prefix = base.ref.endsWith("/") ? base.ref : base.ref + "/"
+    let next = state, capacity = false
+    const accepted = [], added = [], seen = new Set()
+    for (const row of rows) {
+        if (typeof row?.id !== "string" || !row.id || seen.has(row.id)) continue
+        seen.add(row.id)
+        const item = localReference("file", row.ref)
+        if (!item || !item.ref.startsWith(prefix) || item.ref.slice(prefix.length).includes("/")) continue
+        const basename = decodeURIComponent(item.ref.slice(prefix.length))
+        const ext = basename.split(".").slice(-1)[0].toLowerCase()
+        if (!basename.includes(".") || !extensions.includes(ext)) continue
+        const group = next.groups.find(entry => entry.id === target)
+        if (group.items.some(existing => existing.kind === "file" && existing.ref === item.ref)) {
+            accepted.push(row.id)
+            continue
+        }
+        const changed = addItem(next, target, item)
+        if (!changed) { capacity = true; continue }
+        next = changed
+        accepted.push(row.id)
+        added.push(item)
+    }
+    return {state: next, accepted, added, capacity}
+}
