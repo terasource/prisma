@@ -27,22 +27,22 @@ K = kaynakta mevcut; P = kısmi/eksik; A = açık. K gerçek platform testinin t
 
 | Özellik | Durum ve kalan iş |
 |---|---|
-| Serbest dock adası sırası, ikon sürükleme, merkezleme | P: ikonlar ve iki/üç ada var; tüm durum adalarının bağımsız sırası, ekran başına düzen, dar alanda taşma |
+| Serbest dock adası sırası, ikon sürükleme, merkezleme | P: 13 durum okuması artık Shift-sürükle/klavye/menü ile sıralanır, görünmezler sırasını korur; tüm ada grupları ve ekran başına düzen ayrı kalır |
 | Üst/alt bar, tüm veya ana ekran, görünür pencereler filtresi | P: mevcut dock politikalarını platform bazında doğrula |
 | Kenara gelince açılma, akıllı gizlenme, tam ekran | K/P: temel var; işaretçi merkezinden çift yönlü açılış ve native regresyon |
 | Hover magnify, tıklama yaylanması, açılış hop, sakin ve üç hız | P: mevcut hareket ve azaltma ayarı var; açılan pencere gelince animasyon durması, sistem azaltılmış hareket, sade etkiler |
-| Cam, açık/koyu, duvar kâğıdı vurgu, tema kodu | P: mevcut tema listesi, kod ve otomatik tonlar; ekran bazlı vurgu, kontrast ve kullanıcı seçimine saygı |
+| Cam, açık/koyu, duvar kâğıdı vurgu, tema kodu | P: 15 tema, yerel topluluk paketi/oluşturucu, okunabilir uyarlanabilir KDE ana ekran vurgusu; elle seçilen renk öncelikli, native kaynak yoksa tema rengi; ekran bazlı native kaynaklar bekliyor |
 | Refract Glow / dairesel ses ve parlaklık | K: Hale (ortak QML), yatay sürgü, yüzde ve kullanılamıyor; fiziksel Windows/macOS doğrulaması bekleniyor |
 | Medya kapak temaları, gerçek dalga, seek ve hover player | P: kaynakta var; eşleşen medya oturumu, farklı sağlayıcılarda doğrulama |
 | Dinamik ada: müzik, zamanlayıcı, etkinlik, bildirim, ses, mikrofon/kamera, kod | P: mevcut olay türleri var; kamera kullanım algılama ve öncelik/izinler tüm platformlarda doğrulanacak |
-| Home: medya, odak, stash, görev, bildirim, takvim ve doğal tarih | K/P: mevcut dashboard ve doğal giriş; ICS kaynakları, süreli dosya transferleri ve native parite |
+| Home: medya, odak, stash, görev, bildirim, takvim ve doğal tarih | K/P: dashboard, doğal giriş, 10 dakikalık özel mod duyarlı dosya rafı; ICS ve gerçek native sürükle-bırak doğrulaması |
 | Pano araması, tür filtreleri, pin, Win+V ve kısayollar | P: geçmiş/özel mod var; tüm türler, klavye ve OS devirleri, güvenli gizli pano davranışı |
 | Ekran görüntüsü animasyonu, drag-out, küçük önizleme, editör | P: mevcut ekran görüntüsü/editör ve sürükleme; native editör ve screenshot yakalama gizlilik izinleri |
 | Start/arama: uygulama, Steam, ayar, dosya, hesap, timer, yt/gh/web | P: birçok mevcut; sistem ayarı indeksleme, kısayolu OS'ye döndürme, sağ menü izinleri ve kaldırma doğrulaması |
 | Alt+Tab: canlı önizleme, yazıyla filtre, sayı ile seçim, Delete | P: mevcut KDE/Windows bileşenleri; native canlı görüntüler, izinler, Esc iptali; macOS sistem geçişi kalır |
 | Pencere önizlemesini drag-to-place, başka monitör, Esc | P: kaynakta temel var; kayıtlı yerleşim önizleme, geri alma, gerçek çoklu monitör |
 | Oturum dönüşü ve otomatik döşeme | P: profil kayıt/geri alma ve snap zones; isteğe bağlı açılış önerisi, pencere eşleşmesi, uygulama yeniden açma, kullanıcı verilerini kaydetmeme |
-| AI limit halkaları, tüm hesaplar, reset, hız öngörüsü, T3/Claude/Codex/özel JSON/HTTPS | P: T3 sağlayıcı başına son veri; gerçek ayrı hesaplar, kaynak bağlama, dosya/HTTPS güvenliği, geri sayım ve tempo |
+| AI limit halkaları, tüm hesaplar, reset, hız öngörüsü, T3/Claude/Codex/özel JSON/HTTPS | P: T3 sağlayıcı başına son veri; isteğe bağlı yerel JSON çoklu hesap ve tam pencere listesi, süre/freshness, kaldırma; HTTPS, gerçek sağlayıcı hesap kimliği ve tempo bekliyor |
 | Ajan bitiş/soru/izin ve ilgili oturuma dön | P: yerel olaylar ve rotalar; T3 çoklu oturumların kesin kimlikle eşlenmesi, gerçek sağlayıcı testleri |
 | Quick settings: Wi-Fi, Bluetooth, ses aygıtı, per-app mixer, parlaklık, güç, renk seçimi, night light, tray | P: mevcut backend ve kartlar; aygıt/platform yeteneği, hatada geri okuma, native tray eylemleri |
 | GitHub etkinliği, ekran süresi, disk/CPU/RAM/ağ ve duvar kâğıdı adaları | P: veri panelleri var; bağımsız ekle/sırala/kapat, arka plan sorgusunu durdur |
@@ -57,10 +57,23 @@ K = kaynakta mevcut; P = kısmi/eksik; A = açık. K gerçek platform testinin t
 ## Sıralı uygulama
 
 1. [x] Hale halka göstergesi, mevcut `LevelInput` erişilebilir slider ve aygıt yazma politikası korunur. Temayı ayarlardan seç, kaynak görünüm testi, fare ayarı, devre dışı aygıt ve cam temaya geri geçiş; eski dock şekli değişmemeli.
-2. [x] Topluluk tema paketi v1: dosya/kod, önizleme, galeri, geri alma, kaldırma ve örnek; [katkı sözleşmesi](THEME_PACKS.md).
-3. [ ] Ortak tasarım tokenları ve tema galerisi: yeni bileşenlerin 4'lük ızgarası, medya kartları/ince işaretçi ışığı, dar/normal ekran ve açık/koyu kontrast.
-4. [ ] Bağımsız dock adası verisi, sürükleyerek sıralama, kaydetme, klavye, taşma; modüllerin arka plan sorguları görünürlük politikasına bağlanır.
-5. [ ] AI çoklu hesap ve özel feed (yerel önce, sonra opt-in HTTPS), gizlilik ve toplam/hesap ayrımı.
-6. [ ] Oturum dönüşü, güvenli döşeme, geçici stash, hızlı arama, bildirim alanı ve sistem kontrolleri tamamlanır.
+2. [x] Topluluk tema paketi v1: dosya/kod, önizleme, galeri, oluşturucu, geri alma, kaldırma ve örnek; [katkı sözleşmesi](THEME_PACKS.md).
+3. [x] Tema galerisi 4px tabanı/8px ritmi, 2–4 sütun, kontrast ve isteğe bağlı duvar kâğıdı vurgusu. Medya kartları, gerçek native kaynaklar ve diğer ekranlar ayrı dilimde.
+4. [x] 13 dock durum okumasını sürükleme/klavye/menü ile sıralama ve kalıcı kayıt; tüm ada grupları ile görünürlük temelli sorgu politikası açık.
+5. [x] Yerel AI feed, çoklu hesap, tüm limit pencereleri ve geçersiz/eski değerlerin kaldırılması. Opt-in HTTPS ve gerçek sağlayıcı kimliği ayrı.
+6. [x] Geçici stash (24 referans, 10 dakika, oturum pin, gizlilik, sürükle-bırak). Oturum dönüşü, güvenli döşeme, hızlı arama, bildirim alanı ve sistem kontrolleri ayrı.
 7. [ ] Native servis eşitliği (Windows, macOS, KDE) ve gerçek izin/hardware doğrulaması; kısayol/kurulum/kurtarma.
 8. [ ] Lisans seçimi, bağımlılık envanteri, CI, imzalı sürüm ve beta ölçümleri. Smooth'dan kaynak alınacaksa GPL yükümlülükleri ayrıca değerlendirilmeli; bu aşamada alınmadı.
+
+## 27 Aralık uygulama kaydı
+
+- `6131e7e`: Hale, halka seviyeleri; referans parite tablosu.
+- `621f1ac`: güvenli topluluk tema paketi, dosya/kod, galeri ve arama.
+- `9b98cd8`: önceki revizyonda da görülen ayarlar sekme düğmesi taşması düzeltildi.
+- `12cfe39`: mevcut görünümden tema paketi üretme, ayrı önizleme/onay.
+- `fa8402d`: duvar kâğıdı vurgusu, okunabilir renkler, uyarlanabilir galeri.
+- `7d778e5`: yerel çoklu hesap AI limit verisi; [sözleşme](AI_LIMIT_FEED.md).
+- `d40abcd`: kalıcı dock durum sırası; Shift-sürükle, Shift+ok ve menü.
+- `9687db4`: geçici dosya rafı; [davranış](TEMPORARY_STASH.md).
+
+İlk iki commit için Linux 16 CTest ve Linux Qt native-preview iki test geçti; gerçek Windows/macOS donanımı doğrulanmadı. Tek eski arayüz testi eski `c37a943` ve güncel kaynakta yeniden üretildi, `9b98cd8` sonrası odaklı senaryo geçti. Sonraki birleşik testler ayrı kaydedilir.

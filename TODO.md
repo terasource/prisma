@@ -44,21 +44,25 @@ Ayrıntılı üç kaynak karşılaştırması, platform kısıtları ve sıralı
 ### Görünüm ve düzen
 
 - [ ] Açık ve koyu duvar kâğıtları üzerinde kontrastı test et.
-- [ ] Her ekranın duvar kâğıdından isteğe bağlı vurgu rengi çıkar. Yalnızca duvar kâğıdı değişince yeniden hesapla.
+- [x] KDE ana ekran duvar kâğıdından isteğe bağlı, kontrast koruyan vurgu rengi; manuel renk öncelikli.
+- [ ] Ekran başına ve native Windows/macOS duvar kâğıdı kaynakları.
 - [x] Veriye dayalı topluluk tema paketi: yerel dosya/kod ekleme, önizleme, galeri, arama, dışa aktarma ve kaldırma. [Tema paketi kılavuzu](docs/THEME_PACKS.md).
 - [ ] Çevrimiçi topluluk galerisi, isteğe bağlı güncelleme ve paket katkı süreci (kod çalıştırmaz).
-- [ ] Saat, oynatıcı, sistem yükü ve uygulama adalarını sürükleyerek sırala. Kamera boşluğu, açılır paneller ve çoklu ekran sınırlarını test et.
+- [x] 13 durum okumasını Shift-sürükle, Shift+ok veya sağ menü ile sırala; kaydet ve gizlenenleri koru.
+- [ ] Saat ve uygulama ada grupları; kamera boşluğu, açılır paneller, fiziksel çoklu ekran sınırları.
 - [ ] Hareketi azalt ayarına uyan basma, açılma, kenardan belirme ve canlı ses dalgası efektleri ekle.
 
 ### Günlük kullanım
 
 - [ ] Pencere taşıma sırasında Esc ile iptali farklı pencere yöneticilerinde doğrula.
-- [ ] Dosya, pano ve ekran görüntüsünü adada geçici tutup başka uygulamaya sürüklemeyi üç platformda doğrula.
+- [x] Geçici dosya rafı, pin, süre, sürükleme ve özel mod. [Belge](docs/TEMPORARY_STASH.md).
+- [ ] Dosya, pano ve ekran görüntüsünü adadan sürüklemeyi üç gerçek platformda doğrula.
 - [ ] Başlat aramasına ayrıntılı sistem ayarlarını ekle. Sistem kısayollarını tek tek geri verme ve kurmadan deneme seçeneklerini sun.
 - [ ] İsteğe bağlı oturum geri yüklemesi için kapanış öncesi açık uygulamaları göster. Belge ve tarayıcı verilerini izinsiz kaydetme.
 - [ ] Birleşik e-posta kutusu, telefon bildirimlerine yanıt ve çağrı denetimleri için sağlayıcı ve platform izinlerini incele. Hesap bağlantısı varsayılan olarak kapalı olsun.
 - [ ] Şarkı sözleri, notlar, pano araması, bildirimler, zamanlayıcı ve ekran görüntüsü düzenleyicisinin portlar arasındaki farklarını kapat.
-- [ ] GitHub etkinliği, ekran süresi, yapay zekâ hesap limitleri ve ajan bildirimlerini ayrı açılabilir bileşenlere dönüştür. Gizli kodları sunum modunda sakla.
+- [x] Opt-in yerel JSON AI limit kaynağı, birden çok hesap ve tüm limit pencereleri. [Belge](docs/AI_LIMIT_FEED.md).
+- [ ] Gerçek sağlayıcı hesapları, HTTPS feed, GitHub etkinliği, ekran süresi ve ajan bildirimlerini ayrı açılabilir bileşenlere dönüştür.
 
 ### Açık kaynak yayını
 
