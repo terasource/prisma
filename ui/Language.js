@@ -477,6 +477,7 @@ const english = {
     "Sürükle veya panoya kopyala": "Drag out or copy to clipboard",
     "Geçici raf boş": "Temporary stash is empty",
     "Geçici raf özel modda kapalı": "Temporary stash is off in private mode",
+    "Dosya değişti · ayrıntıları yeniden aç": "File changed · reopen details",
     "Dosya artık erişilemiyor": "File is no longer available",
     "Geçici rafı temizle": "Clear temporary stash",
     "Geçici rafa eklenmedi": "Could not stash file",

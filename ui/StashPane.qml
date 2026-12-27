@@ -443,6 +443,7 @@ ColumnLayout {
                         text: pane.preview.state === "loading" ? Language.text("Önizleme hazırlanıyor…")
                               : pane.preview.state === "protected" ? Language.text("Şifreli PDF önizlenmez")
                               : pane.preview.state === "unsupported" ? Language.text(pane.selectedPdf ? "Bu PDF önizlenemiyor" : "Bu görsel önizlenemiyor")
+                              : pane.preview.state === "changed" ? Language.text("Dosya değişti · ayrıntıları yeniden aç")
                               : pane.preview.state === "unavailable" ? Language.text("Dosya artık erişilemiyor")
                               : pane.selectedPdf ? Language.text(pane.metadata.pdfAvailable ? "PDF · İlk sayfa · En fazla 4 MB" : "Bu derlemede PDF önizleme yok")
                               : Language.text("PNG/JPEG · En fazla 4 MB")
@@ -463,7 +464,7 @@ ColumnLayout {
                 Layout.preferredHeight: 30
                 text: Language.text(pane.selectedPdf ? "İlk sayfayı önizle" : "Görsel önizleme")
                 symbol: "picture"
-                enabled: pane.available && pane.metadata.previewEligible === true && !pane.tools?.stashPreviewBusy
+                enabled: pane.available && pane.metadata.previewEligible === true && !pane.tools?.stashPreviewBusy && pane.preview.state !== "changed"
                 onClicked: pane.tools.requestStashPreview(pane.selectedId)
             }
             PanelButton {
@@ -471,7 +472,7 @@ ColumnLayout {
                 Layout.preferredHeight: 30
                 text: Language.text("Dosyayı kopyala")
                 symbol: "clipboard"
-                enabled: pane.available && pane.selectedId !== ""
+                enabled: pane.available && pane.selectedId !== "" && pane.preview.state !== "changed"
                 onClicked: if (pane.tools.copyStashEntry(pane.selectedId)) pane.feedback = Language.text("Panoya alındı")
             }
         }

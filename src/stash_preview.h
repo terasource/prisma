@@ -2,6 +2,7 @@
 
 #include <QBuffer>
 #include <QDir>
+#include <QDateTime>
 #include <QFile>
 #include <QFileInfo>
 #include <QImageReader>
@@ -43,6 +44,64 @@ inline bool eligible(const QFileInfo &file)
         && (suffix == QStringLiteral("png") || suffix == QStringLiteral("jpg") || suffix == QStringLiteral("jpeg")
             || (pdfAvailable() && suffix == QStringLiteral("pdf")));
 }
+
+// Per-request source stamp, never exposed to QML or retained after completion.
+struct SourceStamp {
+    qint64 size = -1;
+#ifdef Q_OS_UNIX
+    quint64 device = 0, inode = 0;
+    qint64 modified = 0, modifiedNs = 0, changed = 0, changedNs = 0;
+#else
+    QDateTime modified, created;
+#endif
+    bool valid() const { return size > 0 && size <= maxInputBytes; }
+    bool matches(const SourceStamp &other) const {
+        return valid() && other.valid() && size == other.size
+#ifdef Q_OS_UNIX
+            && device == other.device && inode == other.inode && modified == other.modified
+            && modifiedNs == other.modifiedNs && changed == other.changed && changedNs == other.changedNs;
+#else
+            && modified.isValid() && modified == other.modified && created == other.created;
+#endif
+    }
+};
+
+#ifdef Q_OS_UNIX
+inline SourceStamp sourceStamp(const struct stat &info)
+{
+    if (!S_ISREG(info.st_mode)) return {};
+    SourceStamp stamp;
+    stamp.size = info.st_size;
+    stamp.device = info.st_dev;
+    stamp.inode = info.st_ino;
+#ifdef Q_OS_MACOS
+    stamp.modified = info.st_mtimespec.tv_sec;
+    stamp.modifiedNs = info.st_mtimespec.tv_nsec;
+    stamp.changed = info.st_ctimespec.tv_sec;
+    stamp.changedNs = info.st_ctimespec.tv_nsec;
+#else
+    stamp.modified = info.st_mtim.tv_sec;
+    stamp.modifiedNs = info.st_mtim.tv_nsec;
+    stamp.changed = info.st_ctim.tv_sec;
+    stamp.changedNs = info.st_ctim.tv_nsec;
+#endif
+    return stamp;
+}
+#endif
+
+inline SourceStamp sourceStamp(const QString &path)
+{
+#ifdef Q_OS_UNIX
+    struct stat info {};
+    return ::lstat(QFile::encodeName(path).constData(), &info) == 0 ? sourceStamp(info) : SourceStamp{};
+#else
+    const QFileInfo info(path);
+    if (!eligible(info) || !info.lastModified().isValid()) return {};
+    return {info.size(), info.lastModified(), info.birthTime()};
+#endif
+}
+
+inline QVariantMap changedSource() { return {{"state", QStringLiteral("changed")}}; }
 
 // A conservative PDF trailer-name preflight, including PDF name #xx escapes.
 // It can reject harmless occurrences as well; no password prompt or attempt
@@ -132,11 +191,12 @@ inline QVariantMap renderPdf(QBuffer &buffer, const QByteArray &data, const std:
 }
 #endif
 
-inline QVariantMap read(const QString &path, const std::atomic_bool &cancelled)
+inline QVariantMap read(const QString &path, const std::atomic_bool &cancelled, const SourceStamp &expected)
 {
     if (cancelled.load()) return {};
     const QFileInfo info(path);
     if (!eligible(info)) return {{"state", QStringLiteral("unavailable")}};
+    if (!expected.matches(sourceStamp(path))) return changedSource();
     QFile input(path);
 #ifdef Q_OS_UNIX
     // Fail closed on a leaf changed to a symlink, FIFO or other special file.
@@ -151,8 +211,15 @@ inline QVariantMap read(const QString &path, const std::atomic_bool &cancelled)
     if (descriptor < 0) return {{"state", QStringLiteral("unavailable")}};
     struct stat status {};
     if (::fstat(descriptor, &status) != 0 || !S_ISREG(status.st_mode)
-        || status.st_size <= 0 || status.st_size > maxInputBytes
-        || !input.open(descriptor, QIODevice::ReadOnly, QFileDevice::AutoCloseHandle)) {
+        || status.st_size <= 0 || status.st_size > maxInputBytes) {
+        ::close(descriptor);
+        return {{"state", QStringLiteral("unavailable")}};
+    }
+    if (!expected.matches(sourceStamp(status))) {
+        ::close(descriptor);
+        return changedSource();
+    }
+    if (!input.open(descriptor, QIODevice::ReadOnly, QFileDevice::AutoCloseHandle)) {
         ::close(descriptor);
         return {{"state", QStringLiteral("unavailable")}};
     }
@@ -167,6 +234,10 @@ inline QVariantMap read(const QString &path, const std::atomic_bool &cancelled)
     if (cancelled.load()) return {};
     if (data.isEmpty() || data.size() > maxInputBytes || data.size() != input.size())
         return {{"state", QStringLiteral("unavailable")}};
+#ifdef Q_OS_UNIX
+    if (::fstat(descriptor, &status) != 0 || !expected.matches(sourceStamp(status))) return changedSource();
+#endif
+    if (!expected.matches(sourceStamp(path))) return changedSource();
 
     QBuffer buffer;
     buffer.setData(data);

@@ -23,7 +23,15 @@ One worker per Prizma backend is permitted at a time. Back, selection change,
 removal/expiry, clearing the stash, pane close, private mode and presentation
 mode discard the in-memory result and cancel or invalidate any pending worker.
 A completion from before a private transition cannot revive the preview even
-after privacy is disabled. The file itself is never altered, removed, copied
+after privacy is disabled. The pending request also binds the selected source
+to its initial file stamp (Unix device/inode, size, modification/change
+timestamps; portable fallback size and Qt modification/creation timestamps).
+The worker rechecks before/after the bounded read and the UI callback checks
+again before publishing. A detected replacement or write during that request
+discards all decoded pixels and asks the user to reopen details. No file
+watcher is added; a change after publication is not continuously monitored.
+The portable metadata fallback cannot guarantee exact identity if an external
+writer deliberately preserves its observable timestamps and size. The file itself is never altered, removed, copied
 to a thumbnail cache or sent anywhere.
 
 Unsupported candidates retain metadata-only details. Other documents,

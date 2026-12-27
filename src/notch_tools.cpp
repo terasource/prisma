@@ -234,6 +234,8 @@ bool NotchTools::requestStashPreview(const QString &id)
     if (!stashAvailable() || m_stashPreviewBusy) return false;
     const auto url = stashDragUrl(id);
     if (url.isEmpty() || !StashPreview::eligible(QFileInfo(url.toLocalFile()))) return false;
+    const auto stamp = StashPreview::sourceStamp(url.toLocalFile());
+    if (!stamp.valid()) return false;
     clearStashPreview();
     const auto cancelled = std::make_shared<std::atomic_bool>(false);
     m_stashPreviewCancel = cancelled;
@@ -242,10 +244,11 @@ bool NotchTools::requestStashPreview(const QString &id)
     m_stashPreview = {{"id", id}, {"state", u"loading"_s}};
     Q_EMIT stashPreviewChanged();
     auto *watcher = new QFutureWatcher<QVariantMap>(this);
-    connect(watcher, &QFutureWatcherBase::finished, this, [this, watcher, cancelled, id, url] {
+    connect(watcher, &QFutureWatcherBase::finished, this, [this, watcher, cancelled, id, url, stamp] {
         m_stashPreviewBusy = false;
         if (m_stashPreviewCancel == cancelled && !cancelled->load() && stashDragUrl(id) == url) {
-            auto result = watcher->result();
+            auto result = stamp.matches(StashPreview::sourceStamp(url.toLocalFile()))
+                ? watcher->result() : StashPreview::changedSource();
             if (!result.isEmpty()) {
                 result.insert("id", id);
                 m_stashPreview = result;
@@ -258,8 +261,8 @@ bool NotchTools::requestStashPreview(const QString &id)
         watcher->deleteLater();
         Q_EMIT stashPreviewChanged();
     });
-    watcher->setFuture(QtConcurrent::run([path = url.toLocalFile(), cancelled] {
-        return StashPreview::read(path, *cancelled);
+    watcher->setFuture(QtConcurrent::run([path = url.toLocalFile(), cancelled, stamp] {
+        return StashPreview::read(path, *cancelled, stamp);
     }));
     return true;
 }

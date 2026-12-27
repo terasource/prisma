@@ -12,6 +12,8 @@
 #include <QMimeData>
 #include <QSettings>
 #include <QTemporaryDir>
+#include <QThreadPool>
+#include <QSaveFile>
 #include <QTest>
 #include <QVariantMap>
 
@@ -280,6 +282,37 @@ private Q_SLOTS:
         QTRY_VERIFY_WITH_TIMEOUT(!tools.stashPreviewBusy(), 3000);
         QVERIFY(tools.stashPreview().isEmpty());
         QVERIFY(QFile::exists(imagePath));
+    }
+
+    void staleStashPreviewCannotPublishReplacedSource()
+    {
+        QTemporaryDir files;
+        QVERIFY(files.isValid());
+        const auto path = files.filePath("replace.png");
+        QImage first(32, 24, QImage::Format_ARGB32);
+        first.fill(Qt::blue);
+        QVERIFY(first.save(path, "PNG"));
+        NotchTools tools;
+        QCOMPARE(tools.addStashFiles({QUrl::fromLocalFile(path)}), 1);
+        const auto id = tools.stashEntries().first().toMap().value("id").toString();
+        QVERIFY(tools.requestStashPreview(id));
+        // Keep GUI callback pending, but ensure the tiny synthetic decode finished.
+        QVERIFY(QThreadPool::globalInstance()->waitForDone(3000));
+        QVERIFY(tools.stashPreviewBusy());
+        QImage second(49, 31, QImage::Format_ARGB32);
+        second.fill(Qt::red);
+        QSaveFile replacement(path);
+        QVERIFY(replacement.open(QIODevice::WriteOnly));
+        QVERIFY(second.save(&replacement, "PNG"));
+        QVERIFY(replacement.commit());
+        QTRY_VERIFY_WITH_TIMEOUT(!tools.stashPreviewBusy(), 3000);
+        QCOMPARE(tools.stashPreview().value("state").toString(), QString("changed"));
+        QVERIFY(!tools.stashPreview().contains("image"));
+        QVERIFY(tools.requestStashPreview(id));
+        QTRY_VERIFY_WITH_TIMEOUT(!tools.stashPreviewBusy(), 3000);
+        QCOMPARE(tools.stashPreview().value("state").toString(), QString("ready"));
+        QCOMPARE(tools.stashPreview().value("originalWidth").toInt(), 49);
+        QCOMPARE(QImage(path), second);
     }
 
     void stashPdfFirstPageIsOptionalAndPrivate()

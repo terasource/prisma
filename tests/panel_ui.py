@@ -2880,6 +2880,14 @@ class PanelTest(unittest.TestCase):
         self.assertTrue(footer.isVisible() and footer.isEnabled())
         self.assertLessEqual(end.y(), surface.height() - 2, "preview/copy footer must not be clipped")
         self.capture("temporary-stash-preview")
+        stash.preview = {"id": "one", "state": "changed"}
+        stash.stashPreviewChanged.emit()
+        QTest.qWait(120)
+        self.assertFalse(image.isVisible())
+        self.assertEqual(image.property("source").toString(), "")
+        self.assertFalse(self.window.findChild(QObject, "stashPreviewRequest").isEnabled())
+        self.assertFalse(self.window.findChild(QObject, "stashDetailsCopy").isEnabled())
+        self.capture("temporary-stash-source-changed")
         pane = self.window.findChild(QObject, "stashPane")
         press("stashDetailsBack")
         stash.rows = [{"id": "pdf", "name": "fixture.pdf", "kept": False, "available": True}]
