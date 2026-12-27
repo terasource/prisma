@@ -1,6 +1,6 @@
 # Prizma — ana geliştirme listesi
 
-Güncelleme: 27 Aralık 2026, 14:40 · Başlangıç durumu `df8f0cc` (46 yerel commit, önceki `c37a943` üzerine).
+Güncelleme: 27 Aralık 2026, 14:47 · Başlangıç durumu `df8f0cc` (46 yerel commit, önceki `c37a943` üzerine).
 
 **Hedef:** KDE/Windows için kompakt ada ve dock, macOS için ada; hızlı, güvenilir, kişiselleştirilebilir ve açık kaynak yayımlanmaya hazır masaüstü araçları. Refract/Smooth/Neaty Desk ve tasarım sistemlerinin iyi davranışlarını Prizma'ya özgü Qt Quick/QML + C++ mimarisinde uygulamak. Ne işletim sistemi kabuğunu zorla değiştirmek ne de kanıtsız platform eşitliği iddia etmek.
 
@@ -10,6 +10,7 @@ Bu dosya **tek sıralı iş listesi**; ayrıntılar [SOZLESME](docs/SOZLESME.md)
 
 - **`005c956` işlevsel anlık görüntüsü:** 161/161 JS, 36/36 KDE CTest, 13/13 Qt-only native CTest, 223/223 Qt UI senaryosu (221 ana koşu, 2 özel koşuda geçti), 7 kaynak kontrolü, 5 hedefli Qt, bağımsız Today 3/3, native ayar izolasyonu, staged Linux 15 dosyalı manifest ve helper runtime. Son UI turunda 0 hata. Önceki `9abf423/5dbdb63` tam kanonik doğrulamasında 11/11 özel KWin ve PDF ON/OFF; `4a1c7e3` özel KWin yerleşim/rota tekrar geçti. Yeni son iki dilim KWin işlem mantığını değiştirmez.
 - **14:40 ek geliştirme:** 8 yeni yerel ürün dilimi: katkı rehberi, Today sürükle, okunmamış AI, takvim çakışması, görev export, disk widget, dört dock grubu, tema/widget erişilebilirlik. Birleşik 178/178 JS, 8/8 kaynak; 7+6+3+3+8 hedefli gerçek QML (bazı regresyonlar tekrar), hata yok. Önceki Arch arşivi eski feature checkpointindendir; mevcut `75ad759` kaynak için incremental KDE 36/36, Qt-only native 13/13 CTest ve ikili derlemeleri geçti; sabit kaynak klonunda tam UI regresyonu sürüyor.
+- **14:47 ek geliştirme:** yerel kesin süreli etkinlik `bc2d587`, ekran başına dock grup sırası `88c5c36`. 180/180 JS, 8 kaynak, planner-ics hedefi, 4 takvim ve 3 dock Qt PASS. Son birleşik ikililer yeniden derleniyor; önceki 75ad759 sabit kaynak tam arayüz regresyonu da sürüyor.
 - **Gerçek Arch/CachyOS geliştirme paketi:** `dist/prizma-0.1.r270.gb3bf17c-1-x86_64.pkg.tar.zst` (2.0 MiB; source `b3bf17c`, SHA-256 `ddf01cc5467d8f8e28f7b305ee963763ffd33d08e945c8357144c8d5019ecf0f`). Düşük öncelikli committed-revision build PASS; 15 dosya, çıkarılmış arşivden manifest/helper ve gerçek safe snapshot PASS. Kurulmadı/imzalanmadı/yayımlanmadı.
 - **Yerel ürün kapsamı:** tema/katalog, beyan tabanlı widget, çalışma alanı, grup panosu, yerel MCP review, dosya kuralı manuel/ayrı opt-in otomatik referans, Today ve günlük araçlar, arama/clipboard/stash, takvim/checklist, medya kaynakları, mini gezgin/süreç listesi, tanı ve release guard. Her ilgili madde ve sınır aşağıda.
 - **Bir sonraki büyük adımlar:** gerçek fiziksel Windows/macOS ve KDE kabul testleri [ACCEPTANCE_PLAN](docs/ACCEPTANCE_PLAN.md); gerçek OS desktop katmanı ve kayıtlı output→wallpaper eşleme güvenilir kimlik gerektirir; gerçek inbox/telefon/AI sağlayıcı oturumu ayrı izin ve cihazlar; kasa denetlenmiş algoritma/kurtarma; lisans ve yayın ayrı karardır. Kaynakta mevcut olmak fiziksel platform desteği değildir.
