@@ -6,6 +6,17 @@ include(src/file_suggestions.cmake)
 include(src/organizer_folder_listing.cmake)
 include(src/notes_tests.cmake)
 
+option(PRIZMA_STASH_PDF "Enable optional QtPdf first-page stash preview when available" OFF)
+function(prizma_stash_pdf target)
+    if(PRIZMA_STASH_PDF)
+        find_package(Qt6Pdf 6.8 QUIET)
+        if(TARGET Qt6::Pdf)
+            target_link_libraries(${target} PRIVATE Qt6::Pdf)
+            target_compile_definitions(${target} PRIVATE PRIZMA_STASH_PDF)
+        endif()
+    endif()
+endfunction()
+
 set(panel_files
         ui/qmldir ui/Look.qml ui/DeviceStudioPane.qml ui/PhoneShortcuts.qml ui/SitesPane.qml ui/IslandChatPane.qml
         ui/Language.js ui/SettingsSearch.js ui/AgentCommandPolicy.js ui/NoticePrivacy.js ui/PreferenceData.js ui/CapabilityStatus.js ui/PerformancePolicy.js ui/NotificationFilters.js ui/WorkspaceRules.js ui/WorkspaceRulesPane.qml ui/ContextSuggestions.qml ui/Main.qml ui/PanelWidgetSurface.qml ui/RailWidget.qml ui/CompactCheckBox.qml ui/PanelComboBox.qml ui/PanelToolTip.qml ui/Halo.qml ui/GlowMath.js ui/PanelCard.qml ui/CutCorner.qml ui/GlowBar.qml ui/PanelSlider.qml ui/PanelTextField.qml ui/PanelSwitch.qml ui/EditorMenu.qml ui/PanelMenu.qml ui/PanelMenuItem.qml ui/IconBadge.qml ui/EmptyState.qml ui/WaveBars.qml ui/PointerLight.qml ui/ApprovalPane.qml ui/ClipboardPane.qml ui/DayPane.qml ui/AppIcon.qml ui/ListFade.qml ui/MixerPane.qml ui/BatteryPane.qml ui/NotesPane.qml ui/NotesSearch.js ui/RecordPane.qml ui/DownloadsPane.qml ui/Reminders.js ui/AppBadge.qml ui/QuickAnswers.js
@@ -110,6 +121,7 @@ qt_add_executable(prizma-preview
 prizma_release_sources(prizma-preview)
 prizma_file_suggestions_sources(prizma-preview)
 prizma_organizer_folder_sources(prizma-preview)
+prizma_stash_pdf(prizma-preview)
 qt_generate_wayland_protocol_client_sources(prizma-preview
     FILES ${CMAKE_CURRENT_SOURCE_DIR}/src/protocols/kde-output-order-v1.xml
         ${CMAKE_CURRENT_SOURCE_DIR}/src/protocols/fake-input.xml)
@@ -241,6 +253,7 @@ if(BUILD_TESTING)
     target_include_directories(notch-privacy-shelf-test PRIVATE src)
     target_compile_definitions(notch-privacy-shelf-test PRIVATE QT_NO_KEYWORDS)
     target_link_libraries(notch-privacy-shelf-test PRIVATE Qt6::Core Qt6::Gui Qt6::Concurrent Qt6::Test)
+    prizma_stash_pdf(notch-privacy-shelf-test)
     add_test(NAME notch-privacy-shelf COMMAND notch-privacy-shelf-test)
     set_tests_properties(notch-privacy-shelf PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 

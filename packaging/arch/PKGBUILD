@@ -31,7 +31,7 @@ build() {
     # A processor-specific build would not start on another computer.
     export CFLAGS="${CFLAGS//-march=native/-march=x86-64 -mtune=generic} -ffile-prefix-map=$srcdir=."
     export CXXFLAGS="${CXXFLAGS//-march=native/-march=x86-64 -mtune=generic} -ffile-prefix-map=$srcdir=."
-    cmake -S prizma -B build -G Ninja -DCMAKE_BUILD_TYPE=None -DCMAKE_INSTALL_PREFIX=/usr -DBUILD_TESTING=OFF -Wno-dev
+    cmake -S prizma -B build -G Ninja -DCMAKE_BUILD_TYPE=None -DCMAKE_INSTALL_PREFIX=/usr -DBUILD_TESTING=OFF -DPRIZMA_STASH_PDF=OFF -Wno-dev
     cmake --build build
 }
 

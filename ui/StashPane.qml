@@ -47,6 +47,7 @@ ColumnLayout {
         }
     }
     property var metadata: ({})
+    readonly property bool selectedPdf: metadata.suffix === "PDF"
     readonly property var preview: available && selectedId && tools?.stashPreview?.id === selectedId ? tools.stashPreview : ({})
     function clearSelection() {
         selectedId = ""
@@ -374,70 +375,93 @@ ColumnLayout {
         Layout.fillWidth: true
         Layout.fillHeight: true
         spacing: Look.unit
-        Text {
-            objectName: "stashMetadataName"
-            Layout.fillWidth: true
-            text: pane.metadata.name ?? ""
-            textFormat: Text.PlainText
-            elide: Text.ElideMiddle
-            color: Look.ink
-            font { family: Look.family; pixelSize: Look.bodySize; weight: Font.DemiBold }
-        }
-        Text {
-            objectName: "stashMetadataSize"
-            Layout.fillWidth: true
-            text: [pane.metadata.suffix || Language.text("Dosya"), pane.formatSize(pane.metadata.bytes),
-                   pane.preview.originalWidth && pane.preview.originalHeight ? pane.preview.originalWidth + "×" + pane.preview.originalHeight : ""].filter(Boolean).join(" · ")
-            textFormat: Text.PlainText
-            elide: Text.ElideRight
-            color: Look.quiet
-            font { family: Look.family; pixelSize: Look.captionSize }
-        }
-        Text {
-            Layout.fillWidth: true
-            visible: Number(pane.metadata.modified) > 0
-            text: Language.text("Değiştirildi: %1").arg(Language.locale().toString(new Date(pane.metadata.modified), "d MMM yyyy · hh:mm"))
-            color: Look.quiet
-            font { family: Look.family; pixelSize: Look.captionSize }
-            elide: Text.ElideRight
-        }
-        PanelCard {
+        Flickable {
+            id: detailsScroll
+            objectName: "stashDetailsScroll"
             Layout.fillWidth: true
             Layout.fillHeight: true
-            Layout.minimumHeight: 65
+            Layout.minimumHeight: 0
             clip: true
-            Image {
-                objectName: "stashPreviewImage"
-                anchors.fill: parent
-                anchors.margins: Look.unit
-                visible: pane.preview.state === "ready"
-                source: visible ? pane.preview.image ?? "" : ""
-                cache: false
-                sourceSize: Qt.size(320, 200)
-                fillMode: Image.PreserveAspectFit
-                Accessible.name: Language.text("Görsel önizleme")
-            }
-            Text {
-                anchors.centerIn: parent
-                width: parent.width - 2 * Look.gap
-                visible: pane.preview.state !== "ready"
-                text: pane.preview.state === "loading" ? Language.text("Önizleme hazırlanıyor…")
-                      : pane.preview.state === "unsupported" ? Language.text("Bu görsel önizlenemiyor")
-                      : pane.preview.state === "unavailable" ? Language.text("Dosya artık erişilemiyor")
-                      : Language.text("PNG/JPEG · En fazla 4 MB")
-                color: Look.quiet
-                horizontalAlignment: Text.AlignHCenter
-                wrapMode: Text.WordWrap
-                font { family: Look.family; pixelSize: Look.captionSize }
+            contentWidth: width
+            contentHeight: detailsContent.height
+            boundsBehavior: Flickable.StopAtBounds
+            ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+            ColumnLayout {
+                id: detailsContent
+                width: Math.max(0, detailsScroll.width - (detailsScroll.contentHeight > detailsScroll.height ? 6 : 0))
+                height: Math.max(implicitHeight, detailsScroll.height)
+                spacing: Look.unit
+                Text {
+                    objectName: "stashMetadataName"
+                    Layout.fillWidth: true
+                    text: pane.metadata.name ?? ""
+                    textFormat: Text.PlainText
+                    elide: Text.ElideMiddle
+                    color: Look.ink
+                    font { family: Look.family; pixelSize: Look.bodySize; weight: Font.DemiBold }
+                }
+                Text {
+                    objectName: "stashMetadataSize"
+                    Layout.fillWidth: true
+                    text: [pane.metadata.suffix || Language.text("Dosya"), pane.formatSize(pane.metadata.bytes),
+                           pane.preview.kind === "pdf" && pane.preview.pageCount ? Language.text("İlk sayfa / %1").arg(pane.preview.pageCount)
+                               : pane.preview.originalWidth && pane.preview.originalHeight ? pane.preview.originalWidth + "×" + pane.preview.originalHeight : ""].filter(Boolean).join(" · ")
+                    textFormat: Text.PlainText
+                    elide: Text.ElideRight
+                    color: Look.quiet
+                    font { family: Look.family; pixelSize: Look.captionSize }
+                }
+                Text {
+                    Layout.fillWidth: true
+                    visible: Number(pane.metadata.modified) > 0
+                    text: Language.text("Değiştirildi: %1").arg(Language.locale().toString(new Date(pane.metadata.modified), "d MMM yyyy · hh:mm"))
+                    color: Look.quiet
+                    font { family: Look.family; pixelSize: Look.captionSize }
+                    elide: Text.ElideRight
+                }
+                PanelCard {
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    Layout.minimumHeight: 44
+                    Layout.preferredHeight: pane.preview.state === "ready" ? 160 : 65
+                    clip: true
+                    Image {
+                        objectName: "stashPreviewImage"
+                        anchors.fill: parent
+                        anchors.margins: Look.unit
+                        visible: pane.preview.state === "ready"
+                        source: visible ? pane.preview.image ?? "" : ""
+                        cache: false
+                        sourceSize: Qt.size(320, 200)
+                        fillMode: Image.PreserveAspectFit
+                        Accessible.name: Language.text(pane.selectedPdf ? "İlk sayfayı önizle" : "Görsel önizleme")
+                    }
+                    Text {
+                        anchors.centerIn: parent
+                        width: parent.width - 2 * Look.gap
+                        visible: pane.preview.state !== "ready"
+                        text: pane.preview.state === "loading" ? Language.text("Önizleme hazırlanıyor…")
+                              : pane.preview.state === "protected" ? Language.text("Şifreli PDF önizlenmez")
+                              : pane.preview.state === "unsupported" ? Language.text(pane.selectedPdf ? "Bu PDF önizlenemiyor" : "Bu görsel önizlenemiyor")
+                              : pane.preview.state === "unavailable" ? Language.text("Dosya artık erişilemiyor")
+                              : pane.selectedPdf ? Language.text(pane.metadata.pdfAvailable ? "PDF · İlk sayfa · En fazla 4 MB" : "Bu derlemede PDF önizleme yok")
+                              : Language.text("PNG/JPEG · En fazla 4 MB")
+                        color: Look.quiet
+                        horizontalAlignment: Text.AlignHCenter
+                        wrapMode: Text.WordWrap
+                        font { family: Look.family; pixelSize: Look.captionSize }
+                    }
+                }
             }
         }
+
         RowLayout {
             Layout.fillWidth: true
             PanelButton {
                 objectName: "stashPreviewRequest"
                 Layout.fillWidth: true
                 Layout.preferredHeight: 30
-                text: Language.text("Görsel önizleme")
+                text: Language.text(pane.selectedPdf ? "İlk sayfayı önizle" : "Görsel önizleme")
                 symbol: "picture"
                 enabled: pane.available && pane.metadata.previewEligible === true && !pane.tools?.stashPreviewBusy
                 onClicked: pane.tools.requestStashPreview(pane.selectedId)

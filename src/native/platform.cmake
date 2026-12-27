@@ -21,6 +21,7 @@ qt_add_executable(prizma-preview WIN32 MACOSX_BUNDLE
 prizma_release_sources(prizma-preview)
 prizma_file_suggestions_sources(prizma-preview)
 prizma_organizer_folder_sources(prizma-preview)
+prizma_stash_pdf(prizma-preview)
 target_compile_features(prizma-preview PRIVATE cxx_std_20)
 target_include_directories(prizma-preview PRIVATE src)
 target_compile_definitions(prizma-preview PRIVATE QT_NO_KEYWORDS PRIZMA_PORTABLE_SHOTS)

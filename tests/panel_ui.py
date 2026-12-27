@@ -2236,6 +2236,7 @@ class PanelTest(unittest.TestCase):
             rows = [{"id": "one", "name": "fixture.png", "kept": False, "available": True}]
             calls = []
             private = False
+            pdfSupported = False
             preview = {}
             stashPreview = Property("QVariantMap", lambda self: self.preview, notify=stashPreviewChanged)
             stashPreviewBusy = Property(bool, lambda self: False, notify=stashPreviewChanged)
@@ -2246,12 +2247,17 @@ class PanelTest(unittest.TestCase):
             @Slot(str, result="QVariantMap")
             def stashMetadata(self, id):
                 self.calls.append(("metadata", id))
+                if id == "pdf":
+                    return {"id": id, "name": "fixture.pdf", "bytes": 2048, "suffix": "PDF", "modified": 1000,
+                            "previewEligible": self.pdfSupported, "pdfAvailable": self.pdfSupported}
                 return {"id": id, "name": "fixture.png", "bytes": 1024, "suffix": "PNG", "modified": 1000, "previewEligible": True}
 
             @Slot(str, result=bool)
             def requestStashPreview(self, id):
                 self.calls.append(("preview", id))
                 self.preview = {"id": id, "state": "ready", "image": image_uri}
+                if id == "pdf":
+                    self.preview.update(kind="pdf", pageCount=2)
                 self.stashPreviewChanged.emit()
                 return True
 
@@ -2316,7 +2322,38 @@ class PanelTest(unittest.TestCase):
         image = self.window.findChild(QObject, "stashPreviewImage")
         self.assertTrue(image.isVisible())
         self.assertTrue(image.property("source").toString().startswith("data:image/png;base64,"))
+        QTest.qWait(380)
+        surface = self.window.findChild(QObject, "popoverSurface")
+        footer = self.window.findChild(QObject, "stashDetailsCopy")
+        end = footer.mapToItem(surface, QPointF(footer.width(), footer.height()))
+        self.assertTrue(footer.isVisible() and footer.isEnabled())
+        self.assertLessEqual(end.y(), surface.height() - 2, "preview/copy footer must not be clipped")
         self.capture("temporary-stash-preview")
+        pane = self.window.findChild(QObject, "stashPane")
+        press("stashDetailsBack")
+        stash.rows = [{"id": "pdf", "name": "fixture.pdf", "kept": False, "available": True}]
+        stash.stashChanged.emit()
+        QTest.qWait(100)
+        self.assertTrue(QMetaObject.invokeMethod(pane, "selectDetails", Q_ARG("QVariant", "pdf")))
+        QTest.qWait(250)
+        self.assertFalse(self.window.findChild(QObject, "stashPreviewRequest").isEnabled(), "PDF-disabled build must remain metadata-only")
+        stash.pdfSupported = True
+        self.assertTrue(QMetaObject.invokeMethod(pane, "selectDetails", Q_ARG("QVariant", "pdf")))
+        QTest.qWait(100)
+        press("stashPreviewRequest")
+        QTest.qWait(380)
+        self.assertIn("2", self.window.findChild(QObject, "stashMetadataSize").property("text"))
+        self.assertTrue(self.window.findChild(QObject, "stashPreviewImage").isVisible())
+        original_height = self.window.height()
+        self.window.setHeight(320)
+        QTest.qWait(380)
+        footer = self.window.findChild(QObject, "stashDetailsCopy")
+        end = footer.mapToItem(surface, QPointF(footer.width(), footer.height()))
+        self.assertTrue(footer.isVisible() and footer.isEnabled())
+        self.assertLessEqual(end.y(), surface.height() - 2, "short-screen PDF footer must remain reachable")
+        self.window.setHeight(original_height)
+        QTest.qWait(380)
+        self.capture("temporary-stash-pdf-preview")
         stash.private = True
         stash.clipboardPrivacyChanged.emit()
         QTest.qWait(100)

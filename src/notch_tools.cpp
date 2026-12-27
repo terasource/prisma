@@ -217,7 +217,7 @@ QVariantMap NotchTools::stashMetadata(const QString &id) const
     const QFileInfo info(url.toLocalFile());
     return {{"id", id}, {"name", info.fileName()}, {"bytes", info.size()},
             {"suffix", info.suffix().left(24).toUpper()}, {"modified", info.lastModified().toMSecsSinceEpoch()},
-            {"previewEligible", StashPreview::eligible(info)}};
+            {"previewEligible", StashPreview::eligible(info)}, {"pdfAvailable", StashPreview::pdfAvailable()}};
 }
 
 void NotchTools::clearStashPreview()

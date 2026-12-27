@@ -1,4 +1,7 @@
 #include "notch_tools.h"
+#include "stash_preview.h"
+#include <QPdfWriter>
+#include <QPainter>
 #include "capture_transaction.h"
 #include <QImage>
 
@@ -230,10 +233,16 @@ private Q_SLOTS:
         QVERIFY(metadata.value("previewEligible").toBool());
         QVERIFY(!metadata.contains("path"));
         QVERIFY(tools.stashMetadata("unknown").isEmpty());
-        QVERIFY(!tools.stashMetadata(pdfId).value("previewEligible").toBool());
+        QCOMPARE(tools.stashMetadata(pdfId).value("previewEligible").toBool(), StashPreview::pdfAvailable());
         QVERIFY(!tools.stashMetadata(largeId).value("previewEligible").toBool());
         QVERIFY(tools.stashPreview().isEmpty()); // metadata alone never decodes
-        QVERIFY(!tools.requestStashPreview(pdfId));
+        if (StashPreview::pdfAvailable()) {
+            QVERIFY(tools.requestStashPreview(pdfId));
+            QTRY_VERIFY_WITH_TIMEOUT(!tools.stashPreviewBusy(), 3000);
+            QCOMPARE(tools.stashPreview().value("state").toString(), QString("unsupported"));
+        } else {
+            QVERIFY(!tools.requestStashPreview(pdfId));
+        }
         QVERIFY(!tools.requestStashPreview(largeId));
         QVERIFY(tools.requestStashPreview(fakeId));
         QTRY_VERIFY_WITH_TIMEOUT(!tools.stashPreviewBusy(), 3000);
@@ -271,6 +280,117 @@ private Q_SLOTS:
         QTRY_VERIFY_WITH_TIMEOUT(!tools.stashPreviewBusy(), 3000);
         QVERIFY(tools.stashPreview().isEmpty());
         QVERIFY(QFile::exists(imagePath));
+    }
+
+    void stashPdfFirstPageIsOptionalAndPrivate()
+    {
+        QTemporaryDir fixture;
+        QVERIFY(fixture.isValid());
+        const auto path = fixture.filePath("test.pdf");
+        {
+            QPdfWriter writer(path);
+            writer.setResolution(72);
+            QPainter painter(&writer);
+            QVERIFY(painter.isActive());
+            painter.fillRect(QRect(10, 10, 80, 80), Qt::blue);
+            QVERIFY(writer.newPage());
+            painter.fillRect(QRect(10, 10, 80, 80), Qt::red);
+        }
+        QFile original(path);
+        QVERIFY(original.open(QIODevice::ReadOnly));
+        const auto contents = original.readAll();
+        original.close();
+
+        NotchTools tools;
+        QCOMPARE(tools.addStashFiles({QUrl::fromLocalFile(path)}), 1);
+        const auto id = tools.stashEntries().first().toMap().value("id").toString();
+        const auto metadata = tools.stashMetadata(id);
+        QCOMPARE(metadata.value("suffix").toString(), QString("PDF"));
+        QCOMPARE(metadata.value("pdfAvailable").toBool(), StashPreview::pdfAvailable());
+        QVERIFY(tools.stashPreview().isEmpty());
+        if (!StashPreview::pdfAvailable()) {
+            QVERIFY(!metadata.value("previewEligible").toBool());
+            QVERIFY(!tools.requestStashPreview(id));
+            return;
+        }
+        QVERIFY(metadata.value("previewEligible").toBool());
+        QVERIFY(tools.requestStashPreview(id));
+        QTRY_VERIFY_WITH_TIMEOUT(!tools.stashPreviewBusy(), 3000);
+        const auto result = tools.stashPreview();
+        QCOMPARE(result.value("state").toString(), QString("ready"));
+        QCOMPARE(result.value("kind").toString(), QString("pdf"));
+        QCOMPARE(result.value("pageCount").toInt(), 2);
+        QVERIFY(result.value("width").toInt() <= 320 && result.value("height").toInt() <= 200);
+        const auto png = QByteArray::fromBase64(result.value("image").toString().section(',', 1).toLatin1());
+        const auto thumbnail = QImage::fromData(png, "PNG");
+        QVERIFY(!thumbnail.isNull());
+        int blue = 0, red = 0;
+        for (int y = 0; y < thumbnail.height(); ++y)
+            for (int x = 0; x < thumbnail.width(); ++x) {
+                const auto c = thumbnail.pixelColor(x, y);
+                if (c.blue() > 180 && c.red() < 100) ++blue;
+                if (c.red() > 180 && c.blue() < 100) ++red;
+            }
+        QVERIFY(blue > 0 && red == 0); // Only the first (blue) page is rendered.
+        QVERIFY(original.open(QIODevice::ReadOnly));
+        QCOMPARE(original.readAll(), contents);
+        original.close();
+
+        QVERIFY(tools.requestStashPreview(id));
+        tools.setPresentationMode(true);
+        tools.setPresentationMode(false);
+        QTRY_VERIFY_WITH_TIMEOUT(!tools.stashPreviewBusy(), 3000);
+        QVERIFY(tools.stashPreview().isEmpty());
+        QVERIFY(QFile::exists(path));
+    }
+
+    void stashProtectedPdfNeverRequestsPassword()
+    {
+        QTemporaryDir fixture;
+        QVERIFY(fixture.isValid());
+        // Synthetic PDF 1.4 standard security fixture; known test password
+        // fixture-user. No real document or external fixture generator needed.
+        const auto protectedPdf = QByteArray::fromBase64(
+            "JVBERi0xLjQKJeLjz9MKMSAwIG9iago8PCAvVHlwZSAvQ2F0YWxvZyAvUGFnZXMgMiAwIFIgPj4KZW5kb2JqCjIgMC"
+            "BvYmoKPDwgL1R5cGUgL1BhZ2VzIC9LaWRzIFszIDAgUl0gL0NvdW50IDEgPj4KZW5kb2JqCjMgMCBvYmoKPDwgL1R5"
+            "cGUgL1BhZ2UgL1BhcmVudCAyIDAgUiAvTWVkaWFCb3ggWzAgMCAxMDAgMTAwXSAvUmVzb3VyY2VzIDw8Pj4gL0Nvbn"
+            "RlbnRzIDQgMCBSID4+CmVuZG9iago0IDAgb2JqCjw8IC9MZW5ndGggMjYgPj4Kc3RyZWFtCtnLZoxhH56CwpVPaJzd"
+            "s60YA2pmvAULGrojCmVuZHN0cmVhbQplbmRvYmoKNSAwIG9iago8PCAvRmlsdGVyIC9TdGFuZGFyZCAvViAxIC9SID"
+            "IgL08gPGI4MDhlZWMxYWY0ZjUwNWQyNjc3MTJmNzU2YWUxMDgzNWE2MTUwZjVhMTE3Mjk2ZDU0OWIyZDA3ZWMyZDJj"
+            "MDA+IC9VIDw1MzI5MTAzMGRmY2FmZjFlM2IwODBhYTc2YjU2ZjFkMTM0YTE1NDIxNzFmZWRjNjc1MDBjNjNiZDI3Mz"
+            "ZhMWIzPiAvUCAtNCA+PgplbmRvYmoKeHJlZgowIDYKMDAwMDAwMDAwMCA2NTUzNSBmIAowMDAwMDAwMDE1IDAwMDAw"
+            "IG4gCjAwMDAwMDAwNjQgMDAwMDAgbiAKMDAwMDAwMDEyMSAwMDAwMCBuIAowMDAwMDAwMjI0IDAwMDAwIG4gCjAwMD"
+            "AwMDAzMDAgMDAwMDAgbiAKdHJhaWxlcgo8PCAvU2l6ZSA2IC9Sb290IDEgMCBSIC9FbmNyeXB0IDUgMCBSIC9JRCBb"
+            "PDcwNzI2OTdhNmQ2MTJkNzQ2NTczNzQyZDcwNjQ2NjIxPjw3MDcyNjk3YTZkNjEyZDc0NjU3Mzc0MmQ3MDY0NjYyMT"
+            "5dID4+CnN0YXJ0eHJlZgo0OTUKJSVFT0YK");
+        QVERIFY(StashPreview::encryptionMarker(protectedPdf));
+        QVERIFY(StashPreview::encryptionMarker("%PDF-1.4\n/Encr#79pt 5 0 R"));
+        QVERIFY(!StashPreview::encryptionMarker("%PDF-1.4\n/EncryptedValue"));
+        QFile file(fixture.filePath("protected.pdf"));
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        QCOMPARE(file.write(protectedPdf), qint64(protectedPdf.size()));
+        file.close();
+        NotchTools tools;
+        QCOMPARE(tools.addStashFiles({QUrl::fromLocalFile(file.fileName())}), 1);
+        const auto id = tools.stashEntries().first().toMap().value("id").toString();
+        if (!StashPreview::pdfAvailable()) {
+            QVERIFY(!tools.requestStashPreview(id));
+            return;
+        }
+#ifdef PRIZMA_STASH_PDF
+        // Confirm that the fixture is genuinely password-protected, not just
+        // a malformed PDF with an encryption-like marker.
+        QBuffer verify;
+        verify.setData(protectedPdf);
+        QVERIFY(verify.open(QIODevice::ReadOnly));
+        QPdfDocument protectedDocument;
+        protectedDocument.load(&verify);
+        QCOMPARE(protectedDocument.error(), QPdfDocument::Error::IncorrectPassword);
+#endif
+        QVERIFY(tools.requestStashPreview(id));
+        QTRY_VERIFY_WITH_TIMEOUT(!tools.stashPreviewBusy(), 3000);
+        QCOMPARE(tools.stashPreview().value("state").toString(), QString("protected"));
+        QVERIFY(!tools.stashPreview().contains("image"));
     }
 
     void temporaryStashIsBoundedPrivateAndExpires()

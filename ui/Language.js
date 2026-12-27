@@ -1,6 +1,13 @@
 .pragma library
 
 const english = {
+    "İlk sayfayı önizle": "Preview first page",
+    "İlk sayfa / %1": "First page / %1",
+    "Şifreli PDF önizlenmez": "Protected PDFs are not previewed",
+    "Bu PDF önizlenemiyor": "This PDF cannot be previewed",
+    "PDF · İlk sayfa · En fazla 4 MB": "PDF · First page · Up to 4 MB",
+    "Bu derlemede PDF önizleme yok": "PDF preview unavailable in this build",
+
     "Seçilen dosyalar": "Selected files",
     "Seçimi bitir": "Exit selection",
     "Birden çok dosya seç": "Select multiple files",
