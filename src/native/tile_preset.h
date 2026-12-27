@@ -9,7 +9,7 @@
 namespace NativeTilePreset {
 // Geometry-only planner. A preset example is never an authorization to move
 // windows, and its logical Qt screen coordinates are not native HWND frames.
-inline QVariantMap preview(const QRect &area, const QString &preset, int gap)
+inline QList<QRectF> slotFractions(const QString &preset)
 {
     QList<QRectF> fractions;
     if (preset == "halves") fractions = {{0,0,.5,1}, {.5,0,.5,1}};
@@ -18,6 +18,12 @@ inline QVariantMap preview(const QRect &area, const QString &preset, int gap)
     else if (preset == "thirds") fractions = {{0,0,1./3,1}, {1./3,0,1./3,1}, {2./3,0,1./3,1}};
     else if (preset == "main") fractions = {{0,0,.5,1}, {.5,0,.5,.5}, {.5,.5,.5,.5}};
     else if (preset == "grid") fractions = {{0,0,.5,.5}, {.5,0,.5,.5}, {0,.5,.5,.5}, {.5,.5,.5,.5}};
+    return fractions;
+}
+
+inline QVariantMap preview(const QRect &area, const QString &preset, int gap)
+{
+    const auto fractions = slotFractions(preset);
     if (fractions.isEmpty() || gap < 0 || gap > 32 || !area.isValid()) return {};
     const auto edge = [gap](int extent, qreal fraction) {
         // Work in local coordinates to avoid overflow and mixed-DPI rounding
