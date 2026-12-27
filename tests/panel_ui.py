@@ -44,7 +44,8 @@ class DesktopBoundary(QObject):
         self.restart_requests = 0
         self.outputs = ["", "DP-2"]
         self.glass_preferences = {"cornerRoundness": 50, "glassTransparency": 7, "shadowStrength": 65,
-                                  "rimThickness": 36, "rimTransparency": 68, "rimColor": 0}
+                                  "rimThickness": 36, "rimTransparency": 68, "rimColor": 0,
+                                  "glowStrength": 60, "blurBehind": 1, "widgetSpacing": 8}
 
     @Slot(str, result="QVariantList")
     def search(self, query):
@@ -2361,7 +2362,10 @@ class PanelTest(unittest.TestCase):
         self.window.customize("dockGap", 9)
         custom = lambda: json.loads(self.window.property("custom") or "{}")
         original = custom()
-        before_glass = self.window.property("glassPreferences").toVariant()
+        def glass_values():
+            glass = self.window.property("glassPreferences")
+            return glass.toVariant() if hasattr(glass, "toVariant") else glass
+        before_glass = glass_values()
         before_preset = self.window.property("activeProfile")
         before_icons = self.window.property("tabIconStyle")
         self.window.setProperty("mode", "search")
@@ -2386,7 +2390,7 @@ class PanelTest(unittest.TestCase):
         self.assertEqual(custom()["dockGap"], 9)
         self.click("appearanceIntentUndo")
         self.assertEqual(custom(), original)
-        self.assertEqual(self.window.property("glassPreferences").toVariant(), before_glass)
+        self.assertEqual(glass_values(), before_glass)
         self.assertEqual(self.window.property("activeProfile"), before_preset)
         self.assertEqual(self.window.property("tabIconStyle"), before_icons)
 
@@ -5101,7 +5105,8 @@ class PanelTest(unittest.TestCase):
             self.assertEqual(json.loads(self.window.property("organizerStore"))["groups"], [])
             before_smart = self.window.property("organizerStore")
             self.assertTrue(pane.startSmart([{"kind":"file","ref":"file:///fixtures/Report.PDF"},
-                                             {"kind":"folder","ref":"file:///fixtures/Code"}]))
+                                             {"kind":"folder","ref":"file:///fixtures/Code"}]),
+                            f"available={pane.property('available')} feedback={pane.property('feedback')}")
             QTest.qWait(80)
             self.assertEqual(self.window.property("organizerStore"), before_smart)
             self.assertEqual(self.find_item("organizerSmartRows").property("count"), 2)

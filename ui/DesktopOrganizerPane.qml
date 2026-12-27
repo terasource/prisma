@@ -68,15 +68,16 @@ ColumnLayout {
         return groups.find(entry => aliases.some(alias => entry.name.toLocaleLowerCase() === alias.toLocaleLowerCase()))?.name ?? fallback
     }
     function startSmart(selection) {
-        if (!available || !modelState || !Array.isArray(selection)) return false
+        if (!available || !modelState || !selection || typeof selection.length !== "number" || selection.length > Organizer.maxTotal) return false
+        const input = Array.from(selection)
         clearEditor()
         const labels = {
             work: groupLabel(["Work", "İş"], Language.text("İş")),
             apps: groupLabel(["Apps", "Uygulamalar"], Language.text("Uygulamalar")),
             projects: groupLabel(["Projects", "Projeler"], Language.text("Projeler"))
         }
-        const catalogue = selection.some(item=>item.kind === "app") ? currentCatalog() : []
-        smartPlan = Grouping.propose(modelState, selection, catalogue, labels)
+        const catalogue = input.some(item=>item.kind === "app") ? currentCatalog() : []
+        smartPlan = Grouping.propose(modelState, input, catalogue, labels)
         if (!smartPlan) { feedback = Language.text("Geçersiz gruplama önerisi"); return false }
         smartSelection = smartPlan.rows.map((row,index)=>row.status === "ready" ? index : -1).filter(index=>index >= 0)
         return true
