@@ -1926,6 +1926,78 @@ class PanelTest(unittest.TestCase):
         self.assertFalse(volume.property("dialStyle"))
         self.assertGreater(volume.width(), 4 * volume.height())
 
+    def test_controls_layout_override_is_local_reversible_and_keeps_device_writes(self):
+        class ControlSession(SessionBoundary):
+            changed = Signal()
+            profile = "power-saver"
+            devices = Property("QVariantMap", lambda self: {"brightness": 45, "powerProfile": self.profile,
+                               "powerProfiles": ["power-saver", "balanced", "performance"]}, notify=changed)
+            def __init__(self):
+                super().__init__()
+                self.brightness_requests = []
+                self.power_requests = []
+            @Slot(int)
+            def setBrightness(self, value):
+                self.brightness_requests.append(value)
+            @Slot(str)
+            def setPowerProfile(self, profile):
+                self.profile = profile
+                self.power_requests.append(profile)
+                self.changed.emit()
+
+        session = ControlSession()
+        self.engine.rootContext().setContextProperty("prizmaSession", session)
+        self.wear_design("inci")
+        before = self.window.property("paneSizes").toVariant()
+        self.click("settingsSection1")
+        self.click("controls-style-rings")
+        self.assertEqual(self.look("theme"), "inci")
+        self.assertEqual(self.look("controlsLevelStyle"), "rings")
+        self.assertNotIn("controlsLevelStyle", self.window.currentLook("").toVariant()["look"])
+        self.assertEqual(self.window.property("paneSizes").toVariant()["dashboard"], before["dashboard"])
+        self.assertEqual(self.window.property("paneSizes").toVariant()["search"], before["search"])
+        self.window.setProperty("mode", "controls")
+        QTest.qWait(450)
+        volume = self.find_item("volumeSlider")
+        brightness = self.find_item("brightnessSlider")
+        self.assertTrue(volume.property("dialStyle"))
+        self.assertTrue(brightness.property("dialStyle"))
+        self.assertEqual(session.volume_requests, [])
+        self.assertEqual(session.brightness_requests, [])
+        self.assertEqual(session.power_requests, [])
+        self.capture("controls-local-rings-light")
+        volume.forceActiveFocus()
+        QTest.keyClick(self.window, Qt.Key_Right)
+        QTest.qWait(100)
+        self.assertEqual(session.volume_requests[-1], 64)
+        brightness.forceActiveFocus()
+        QTest.keyClick(self.window, Qt.Key_Right)
+        QTest.qWait(100)
+        self.assertEqual(session.brightness_requests[-1], 46)
+        self.click("powerProfile-balanced")
+        self.assertEqual(session.power_requests, ["balanced"])
+        self.wear_design("hale")
+        self.assertEqual(self.look("controlsLevelStyle"), "rings")
+        self.click("settingsSection1")
+        self.click("controls-style-bars")
+        self.window.setProperty("mode", "controls")
+        QTest.qWait(350)
+        volume = self.find_item("volumeSlider")
+        self.assertFalse(volume.property("dialStyle"))
+        self.assertGreater(volume.height(), volume.width())
+        self.assertEqual(volume.property("fillTone"), QColor("#ffcf70"))
+        self.capture("controls-local-bars-hale")
+        self.window.setProperty("mode", "appearance")
+        QTest.qWait(300)
+        self.click("settingsSection1")
+        self.click("controls-style-theme")
+        self.assertIsNone(self.look("controlsLevelStyle"))
+        self.window.setProperty("mode", "controls")
+        QTest.qWait(350)
+        self.assertTrue(self.find_item("volumeSlider").property("dialStyle"))
+        self.window.customize("controlsLevelStyle", "invalid")
+        self.assertTrue(self.find_item("volumeSlider").property("dialStyle"))
+
     def test_glass_pages_use_horizontal_levels_and_inline_apps(self):
         previous = self.window.property("custom")
         self.window.setProperty("custom", '{"theme":"gece"}')

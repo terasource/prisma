@@ -705,6 +705,19 @@ ColumnLayout {
                         Link { objectName: "settingsPage-widgets"; offered: !appearance.panel.islandOnly; text: Language.text("Widget düzeni"); hint: Language.text("Adanın iki yanında ne dursun"); symbol: "grid"; onClicked: appearance.panel.toggle("widgets", true) }
                     }
                     Group {
+                        title: Language.text("Hızlı ayarlar")
+                        Pick {
+                            key: "controlsLevelStyle"
+                            text: Language.text("Seviye görünümü")
+                            hint: Language.text("Yalnızca hızlı ayarlar sayfası")
+                            room: 192
+                            enabled: !appearance.panel.safeMode
+                            options: [{ value: "theme", name: "controls-style-theme", label: Language.text("Tema") },
+                                { value: "bars", name: "controls-style-bars", label: Language.text("Çubuk") },
+                                { value: "rings", name: "controls-style-rings", label: Language.text("Halka") }]
+                        }
+                    }
+                    Group {
                         title: Language.text("Müzik ve ses")
                         Toggle { objectName: "replaceOsdChoice"; offered: !!appearance.panel.osd; text: Language.text("Ses ve parlaklık KDE kutusu yerine adada"); checked: appearance.panel.osd?.replacesDesktop ?? false; onToggled: appearance.panel.osd.replacesDesktop = checked }
                         Slide { key: "trackRest"; text: Language.text("Şarkı kartları arasında bekleme"); unit: Language.text(" sn"); step: 10; hint: Language.text("Yeni şarkı bu süre dolmadan kart açmaz") }

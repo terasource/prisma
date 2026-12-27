@@ -9,7 +9,7 @@ QtObject {
     property var values: ({})
     property var extensions: []
     readonly property var usual: ({
-        theme: "klasik", githubUser: "", islandAlerts: false, homeDashboard: false, themeIcons: true, wallpaperAccent: false, accent: "", ground: "", family: "", textSize: 100, pace: 100, motionPreset: "personal",
+        theme: "klasik", githubUser: "", islandAlerts: false, homeDashboard: false, themeIcons: true, wallpaperAccent: false, accent: "", ground: "", family: "", textSize: 100, pace: 100, motionPreset: "personal", controlsLevelStyle: "theme",
         clock12: false, clockSeconds: false, idle: "clock", trackRest: 60, pageSize: 100, peekDelay: 110, leaveDelay: 420, messages: 100, lip: true, lipWidth: 124,
         tabOrder: "", tabsHidden: "",
         dockGap: 2, dockRadius: 16, dockBottom: 5, dockIcon: 30, dockGrow: 30, dockPlace: "centre", dockOpacity: 100, dockLines: true, middleClose: false, dockTop: false, dockIslands: false,
@@ -31,6 +31,7 @@ QtObject {
         const plain = usual[key]
         if (plain === undefined || typeof value !== typeof plain) return plain
         if (key === "motionPreset") return Object.keys(motionRates).includes(value) || value === plain ? value : plain
+        if (key === "controlsLevelStyle") return ["theme", "bars", "rings"].includes(value) ? value : plain
         if (typeof plain !== "number") return value
         return Number.isFinite(value) ? Math.max(bounds[key][0], Math.min(bounds[key][1], Math.round(value))) : plain
     }
