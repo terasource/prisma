@@ -28,6 +28,20 @@ ColumnLayout {
     onQueryChanged: { scroller.contentItem.contentY = 0; resultIndex = 0; highlightedRow = null }
     onSearchAllowedChanged: if (!searchAllowed && finder) { finder.clear(); highlightedRow = null }
     Timer { id: highlightTimer; interval: 2200; onTriggered: appearance.highlightedRow = null }
+    // Wait for the catalog grid to collapse and the comparison to acquire its
+    // final geometry; reveal the import strip without hiding Add above it.
+    Timer {
+        id: catalogReveal
+        interval: 60
+        property var target: null
+        onTriggered: {
+            const row = target
+            target = null
+            if (!row || !row.visible || appearance.panel.presentationMode || appearance.panel.safeMode) return
+            const y = row.mapToItem(body, 0, 0).y
+            scroller.contentItem.contentY = Math.max(0, Math.min(y - 2 * Look.gap, Math.max(0, body.implicitHeight - scroller.availableHeight)))
+        }
+    }
     function searchEntry(index, label, group, target, supported) {
         return { sectionIndex: index, section: sectionNames[index], label, group, target, supported,
             aliases: Language.settingAliases(label), sectionAliases: Language.settingAliases(sectionNames[index]),
@@ -554,6 +568,7 @@ ColumnLayout {
                         visible: !appearance.trial
                         enabled: !appearance.panel.safeMode
                         Layout.fillWidth: true
+                        onCatalogPreviewSelected: anchor => { catalogReveal.target = anchor; catalogReveal.restart() }
                     }
                     RowLayout {
                         visible: !!appearance.trial

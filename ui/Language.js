@@ -26,6 +26,9 @@ const english = {
     "Klasör boyutu okunmaz.": "Folder sizes are not scanned.",
     "%1 / %2 öğe": "%1 / %2 entries",
 
+    "Yerel örnek katalog": "Local example catalog",
+    "Paketler bu uygulamaya dahildir; indirme veya yayımlama yok.": "Packs are built into this app; no downloads or publishing.",
+    "Yüklendi · önizle": "Installed · preview",
     "Widget paketleri": "Widget packs",
     "Widget paketlerini yönet": "Manage widget packs",
     "Genel görünümde yerel metrik kartları": "Local metric cards in Overview",

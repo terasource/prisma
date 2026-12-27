@@ -1,0 +1,48 @@
+{
+  "format": "prizma-theme",
+  "version": 1,
+  "author": "Example author",
+  "license": "MIT",
+  "theme": {
+    "id": "community.copper-dusk",
+    "name": "Copper Dusk",
+    "about": "Boreal example variation: copper amber and warm graphite",
+    "levels": "bar",
+    "cards": "solid",
+    "tabs": "fill",
+    "start": "own",
+    "figures": "light",
+    "switcherLight": false,
+    "preset": 1,
+    "ground": "#19130f",
+    "bright": "#ffc684",
+    "card": "#2d241d",
+    "raised": "#3c3025",
+    "chip": "#493b2e",
+    "pressed": "#554535",
+    "quiet": "#e4d1ba",
+    "soft": "#f9ead6",
+    "faint": "#cbb49b",
+    "edge": "#40ffc684",
+    "outer": 22,
+    "inner": 14,
+    "icons": {
+      "tab": "line"
+    },
+    "settings": {
+      "pace": 95,
+      "dockOpacity": 95
+    },
+    "glass": {
+      "cornerRoundness": 70,
+      "glassTransparency": 4,
+      "shadowStrength": 48,
+      "glowStrength": 0,
+      "rimThickness": 28,
+      "rimTransparency": 72,
+      "rimColor": 0,
+      "blurBehind": 0,
+      "widgetSpacing": 8
+    }
+  }
+}

@@ -1,0 +1,48 @@
+{
+  "format": "prizma-theme",
+  "version": 1,
+  "author": "Example author",
+  "license": "MIT",
+  "theme": {
+    "id": "community.violet-night",
+    "name": "Violet Night",
+    "about": "Boreal example variation: violet ink and crisp facets",
+    "levels": "ring",
+    "cards": "cut",
+    "tabs": "dot",
+    "start": "own",
+    "figures": "bold",
+    "switcherLight": false,
+    "preset": 0,
+    "ground": "#111221",
+    "bright": "#bcadff",
+    "card": "#202237",
+    "raised": "#2b2e46",
+    "chip": "#353953",
+    "pressed": "#414562",
+    "quiet": "#d3d5ed",
+    "soft": "#e9ebff",
+    "faint": "#bfc4dd",
+    "edge": "#40bcadff",
+    "outer": 0,
+    "inner": 4,
+    "icons": {
+      "tab": "line"
+    },
+    "settings": {
+      "pace": 115,
+      "dockOpacity": 100
+    },
+    "glass": {
+      "cornerRoundness": 20,
+      "glassTransparency": 0,
+      "shadowStrength": 38,
+      "glowStrength": 0,
+      "rimThickness": 12,
+      "rimTransparency": 80,
+      "rimColor": 0,
+      "blurBehind": 0,
+      "widgetSpacing": 8
+    }
+  }
+}

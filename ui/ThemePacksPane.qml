@@ -6,13 +6,30 @@ import QtQuick.Layouts
 import "."
 import "Language.js" as Language
 import "ThemePacks.js" as ThemePacks
+import "ThemeCatalog.js" as ThemeCatalog
 
 PanelCard {
     id: packs
     required property var panel
     readonly property var fileApi: typeof prizmaThemePackFiles === "undefined" ? null : prizmaThemePackFiles
     property string exportJson: ""
-    readonly property var preview: ThemePacks.parse(code.text.trim())
+    signal catalogPreviewSelected(Item anchor)
+    readonly property var preview: !catalogBlocked && code.text.length <= ThemePacks.maxCode ? ThemePacks.parse(code.text.trim()) : null
+    readonly property bool catalogBlocked: panel.safeMode || panel.presentationMode || panel.tools?.clipboardPrivate === true
+    property bool catalogOpen: false
+    readonly property var catalog: catalogOpen && !catalogBlocked ? ThemeCatalog.checked(ThemeCatalog.manifest, ThemePacks.valid) : []
+    onCatalogBlockedChanged: if (catalogBlocked) catalogOpen = false
+    function chooseExample(pack) {
+        if (catalogBlocked || !catalogOpen || !catalog.some(row => row.theme.id === pack.theme.id)) return
+        const chosen = catalog.find(row => row.theme.id === pack.theme.id)
+        const encoded = ThemePacks.encode(chosen)
+        if (!encoded) return
+        // Enter the existing compare/validate flow. No install or apply here.
+        code.text = encoded
+        catalogOpen = false
+        code.forceActiveFocus()
+        Qt.callLater(() => { if (!packs.catalogBlocked && !!packs.preview) packs.catalogPreviewSelected(code) })
+    }
     readonly property bool duplicate: !!preview && panel.availableThemes.some(theme => theme.id === preview.theme.id)
     Layout.preferredHeight: contents.implicitHeight + 2 * Look.inset
     FileDialog {
@@ -49,6 +66,69 @@ PanelCard {
             font { family: Look.family; pixelSize: Look.bodySize; weight: Font.DemiBold }
         }
         Text { Layout.fillWidth: true; text: Language.text("Yalnızca görünüm verileri; kod çalıştırılmaz."); color: Look.quiet; wrapMode: Text.WordWrap; font { family: Look.family; pixelSize: Look.captionSize } }
+        PanelButton {
+            objectName: "themeCatalogToggle"
+            visible: !packs.catalogBlocked
+            Layout.fillWidth: true
+            Layout.preferredHeight: Look.controlHeight
+            selected: packs.catalogOpen
+            text: Language.text("Yerel örnek katalog")
+            symbol: "grid"
+            onClicked: packs.catalogOpen = !packs.catalogOpen
+        }
+        Text {
+            visible: packs.catalogOpen && !packs.catalogBlocked
+            Layout.fillWidth: true
+            text: Language.text("Paketler bu uygulamaya dahildir; indirme veya yayımlama yok.")
+            wrapMode: Text.WordWrap
+            color: Look.quiet
+            font { family: Look.family; pixelSize: Look.captionSize }
+        }
+        GridLayout {
+            objectName: "themeCatalogGrid"
+            Layout.fillWidth: true
+            visible: packs.catalogOpen && !packs.catalogBlocked
+            columns: width >= 270 ? 3 : width >= 176 ? 2 : 1
+            rowSpacing: Look.gap
+            columnSpacing: Look.gap
+            Repeater {
+                model: packs.catalog
+                delegate: Button {
+                    id: tile
+                    required property var modelData
+                    readonly property bool installed: packs.panel.availableThemes.some(theme => theme.id === modelData.theme.id)
+                    objectName: "themeCatalog-" + modelData.theme.id
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                    Layout.preferredWidth: 1
+                    Layout.preferredHeight: Look.unit * 24
+                    enabled: !packs.catalogBlocked
+                    padding: 4
+                    hoverEnabled: true
+                    Accessible.name: modelData.theme.name + " · " + Language.text("Önizle")
+                    onClicked: packs.chooseExample(modelData)
+                    background: PanelCard { radius: Look.controlRadius; hovered: tile.hovered; focused: tile.visualFocus }
+                    contentItem: ColumnLayout {
+                        spacing: 3
+                        ThemePreview {
+                            theme: tile.modelData.theme
+                            previewPrefix: "catalogExample"
+                            Layout.fillWidth: true
+                            Layout.fillHeight: true
+                            Layout.minimumWidth: 0
+                        }
+                        Text {
+                            Layout.fillWidth: true
+                            horizontalAlignment: Text.AlignHCenter
+                            elide: Text.ElideRight
+                            text: tile.installed ? Language.text("Yüklendi · önizle") : Language.text("Önizle")
+                            color: Look.quiet
+                            font { family: Look.family; pixelSize: Look.type(10) }
+                        }
+                    }
+                }
+            }
+        }
         RowLayout {
             Layout.fillWidth: true
             spacing: Look.gap
@@ -58,7 +138,7 @@ PanelCard {
                 Layout.fillWidth: true
                 Layout.minimumWidth: 32
                 Layout.preferredHeight: Look.controlHeight
-                maximumLength: ThemePacks.maxCode
+                maximumLength: ThemePacks.maxCode + 1
                 placeholderText: Language.text("Tema eklentisi kodunu yapıştır")
                 Accessible.name: placeholderText
                 onTextChanged: result.text = ""
@@ -75,7 +155,7 @@ PanelCard {
                 Layout.preferredHeight: Look.controlHeight
                 text: Language.text("Ekle")
                 symbol: "plus"
-                enabled: !!packs.preview && !packs.duplicate && packs.panel.communityPacks.length < ThemePacks.maximum
+                enabled: !packs.catalogBlocked && !!packs.preview && !packs.duplicate && packs.panel.communityPacks.length < ThemePacks.maximum
                 onClicked: if (packs.panel.installThemePack(code.text.trim())) { code.clear(); result.text = Language.text("Tema eklendi; galeriden seçebilirsin") }
             }
         }

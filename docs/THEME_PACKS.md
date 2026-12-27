@@ -5,7 +5,7 @@ Prizma supports declarative community **theme packs**, not arbitrary executable 
 ## Use a pack
 
 1. Open Prizma Settings → Appearance → **Community themes**.
-2. Choose a local `.prizmatheme` or `.json` file, or paste raw JSON / `Prizma/2 <JSON>`.
+2. Expand **Local example catalog** to browse the bundled Boreal, Copper Dusk and Violet Night examples, or choose a local `.prizmatheme` / `.json` file, or paste raw JSON / `Prizma/2 <JSON>`. Selecting a catalog tile only fills the same import preview and scrolls to the comparison; it never installs or wears a theme.
 3. Review the name, author, license and color previews. Select **Add**. Installation does not change your current appearance.
 4. Pick the newly installed theme in the gallery or search `theme <name>` in the launcher. The previous appearance is still available via Undo.
 5. Copy a pack code or export the JSON file from its row. Removing a worn pack goes back to Classic; it does not change your dock shape or any permissions. A preset based on an absent pack is hidden until the pack is installed again.
@@ -14,7 +14,7 @@ Prizma supports declarative community **theme packs**, not arbitrary executable 
 
 To create a pack without editing JSON, select a supported theme, adjust its colors and appearance, then choose **Create a pack from current look**. Enter your own author, ID, description and license; preview the data before adding. Invalid contrast or unsupported appearance values stop the draft.
 
-Start from [Boreal](../examples/themes/boreal.prizmatheme). It is an illustrative sample, not a declaration of the project's own license. Set your author and the actual SPDX license identifier for your contribution. Choose a unique `community.<slug>` ID and don't change that ID when adjusting the colors. Update all tokens instead of injecting CSS/QML. The format is `{"format":"prizma-theme","version":1,"author":"…","license":"…","theme":{…}}`.
+Start from [Boreal](../examples/themes/boreal.prizmatheme), [Copper Dusk](../examples/themes/copper-dusk.prizmatheme) or [Violet Night](../examples/themes/violet-night.prizmatheme). Copper Dusk and Violet Night are original local palette/shape variations of the existing illustrative Boreal sample. Their existing example attribution and license metadata are preserved as sample metadata, not a declaration of the project's own license or a grant over third-party content. No external pack or asset was fetched; publishing and project licensing remain separate maintainer decisions. Set your author and the actual SPDX license identifier for your contribution. Choose a unique `community.<slug>` ID and don't change that ID when adjusting the colors. Update all tokens instead of injecting CSS/QML. The format is `{"format":"prizma-theme","version":1,"author":"…","license":"…","theme":{…}}`.
 
 | Token | Valid values |
 | --- | --- |
@@ -28,6 +28,8 @@ Start from [Boreal](../examples/themes/boreal.prizmatheme). It is an illustrativ
 | `icons.tab` | `line`, `color` |
 | `settings` | only `pace` (25–250) and `dockOpacity` (60–100) |
 | `glass` | complete bounded appearance values; blur/transparency are kept restrained |
+
+The static catalog manifest (`prizma-theme-catalog`, version 1) is bundled with the application, bounded to six entries, checked by the existing theme validator and compared exactly against the repository's local example files by `tests/theme_catalog.test.js`. It has no download URLs, code, catalog service or remote refresh. Catalog browsing and candidate comparison are unavailable during safe/private/presentation modes.
 
 All fields in the sample are required. Unknown fields are rejected, as are invalid colors, namespaces, unsafe or unreadable palettes. Names are bounded, the file is capped at 8 KiB, and at most 12 packs can be installed. Invalid persisted entries do not break startup. Safe mode ignores every community pack. There is no automatic download or update of third-party packs.
 
@@ -45,7 +47,7 @@ Use a new ID for a different theme. The repository-wide example validator reject
 ## Contributing
 
 - Submit data-only packs via PR alongside light/dark wallpaper screenshots of Settings, Home, Controls and the launcher (when available), with normal and reduced motion. No private notification text, tokens, account IDs, files, executable scripts, or copyrighted assets.
-- Use `node --test tests/themes.test.js tests/theme_packs.test.js` and the isolated QML tests; if the PR adds a behavior or shape rather than a palette, contribute it to the shared component system first.
+- Use `node --test tests/themes.test.js tests/theme_packs.test.js tests/theme_catalog.test.js` and the isolated QML tests; if the PR adds a behavior or shape rather than a palette, contribute it to the shared component system first.
 - The maintainers review readability, compact layout, icon contrast and unsupported capabilities. New QML behavior is reviewed and shipped as part of Prizma itself. A future widget extension API needs its own permissions, lifecycle and performance design; theme files do not grant that access.
 
 ### Yerel kişisel görünüm geçmişi
