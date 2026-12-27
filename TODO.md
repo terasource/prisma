@@ -25,7 +25,7 @@ Bu dosya **tek sıralı iş listesi**; ayrıntılar [SOZLESME](docs/SOZLESME.md)
 - [ ] **P0-05 — Servis yaşam döngüsü (KISMİ, ilk dilim KOD).** `session`, `system_readings`, `output_meter`, `window_previews`, `live_jobs`, `usage_limits` ve görünür widget modelleri; kapalı/gizli modüllerde süreli iş ve gereksiz abonelik durmalı; görünür/yeniden açıldığında taze durum; ağ/komut süre sınırı. Ana thread'de bloklayan süreç yok. `2f5cd48`: isteğe bağlı ajan feed kapalıyken 5 sn timer duruyor; seçmede başlar/kaldırmada durur. İzole probe testi kaynakta, derleme sonrası çalışacak. Kalan inceleme: session 2 sn read, görünmeyen dock ölçümleri, mirror clock, token ve T3 tarama politikası; gerçek olayları kaybetmeden optimize et.
 - [ ] **P0-06 — Ayar verisi ve göçler (KISMİ).** Eski, eksik, bozuk veya aşırı büyük ayarlarla açılış; tema/eklenti/yerleşim şeması sürümlü, güvenli varsayılan, atomik yazma, geri alma. Kurtarma ayar kaybı yaratmamalı; macOS/Windows ayrımı korunmalı.
 - [ ] **P0-07 — Gizlilik ve yetki regresyonu (KISMİ).** Pano, stash, screenshot, posta, bildirim, AI feed, proje rafı ve sunum modu geçişlerinde eski eşzamansız cevap tekrar görünmesin. Yerel dosya ve HTTPS kaynakları boyut, süre, kimlik, redirect/symlink kontrolleri; kullanıcı verisi/log/path yok. Özelliklere özgü fixture kullan.
-- [ ] **P0-08 — Platform yetenek görünümü (KISMİ).** `CapabilitiesPane.qml` gerçek yerel capture, Windows salt okunur tile preview, takvim, posta, ajan durum kaynağı ve sistem ayarları desteğini ayırt etsin. Hazır/kapalı/izin bekliyor/desteklenmiyor/yalnız önizleme; sayfayı açmak yeni cihaz sorgusu başlatmasın.
+- [ ] **P0-08 — Platform yetenek görünümü (KOD, UI bekliyor).** `CapabilitiesPane.qml` gerçek yerel capture, Windows salt okunur tile preview, takvim, posta, ajan durum kaynağı ve sistem ayarları desteğini ayırt etsin. Hazır/kapalı/izin bekliyor/desteklenmiyor/yalnız önizleme; sayfayı açmak yeni cihaz sorgusu başlatmasın. `5dc2b35`: Linux Qt-only host doğru ad, native tile salt önizleme, capture izin belirsizliği, posta/ajan/ayar durumları; 4/4 JS ve 3/3 statik test. QML fixture genişletildi, çalıştırma ertelendi.
 
 ## P1 — görsel kalite ve kullanım (önce ortak UI, sonra adaptör)
 
@@ -96,6 +96,7 @@ Bu dosya **tek sıralı iş listesi**; ayrıntılar [SOZLESME](docs/SOZLESME.md)
 
 | Tarih | Kimlik | Durum / kanıt |
 |---|---|---|
+| 27 Aralık | P0-08 | `5dc2b35`: platform durum sözleşmesi, 4 JS + 3 statik PASS; QML bekliyor. |
 | 27 Aralık | P0-05 | `2f5cd48`: kapalı opsiyonel ajan feed zamanlayıcısı durduruldu; kaynak 3/3, C++ probe bekliyor. |
 | 27 Aralık | P0-03 | `acf6e6a`: oyun hafif görünüm ve varsayılan kayıt tamponu kapalı. JS 3/3; UI/ölçüm ertelendi. |
 | 27 Aralık | P0-01 | `65d7659`: kaynak kontrolü 3/3; `bash scripts/verify-local.sh --source-only` artık derlemeden çalışır. P0-02 oyun nedeniyle beklemede. P0-03 kaynak incelemesine geç. |
