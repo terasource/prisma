@@ -32,3 +32,70 @@ function evaluate(event, state) {
     }
     return null
 }
+
+// New contextual rules are advisory only and intentionally separate from the
+// existing, explicit monitor-adaptation opt-in. No action or launch callback
+// can be passed into this evaluator.
+const contextIntents = [
+    { rule: "low-battery", mode: "battery", icon: "battery", title: "Pil düşük", detail: "Pil kullanımını ve mevcut güç seçeneklerini incele." },
+    { rule: "known-game", mode: "appearance", icon: "gamepad", title: "Oyun algılandı", detail: "Oyunda hafif görünümü gözden geçir." },
+    { rule: "focus-quiet", mode: "focus", icon: "timer", title: "Odak oturumu sürüyor", detail: "İstersen sessiz odak seçeneklerini incele." },
+    { rule: "late-light", mode: "appearance", icon: "night", title: "Geç saat · Açık tema", detail: "Daha sakin bir görünümü incele." }
+]
+
+function contextIntent(rule) {
+    return contextIntents.find(intent => intent.rule === rule) ?? null
+}
+
+function contextObservations(state, latched = []) {
+    // null = unavailable/ambiguous, false = positively inactive (or opted out).
+    // Unknown does not rearm an already offered suggestion.
+    const battery = () => {
+        const value = state.batteryPercent
+        if (state.batteryEnabled !== true) return false
+        if (!Number.isFinite(value) || value < 0 || value > 100 ||
+            !["discharging","charging","plugged","full"].includes(state.batteryState)) return null
+        return state.batteryState === "discharging" && value <= (latched.includes("low-battery") ? 25 : 20)
+    }
+    const game = () => {
+        if (state.gameEnabled !== true) return false
+        if (typeof state.knownGame !== "boolean" || typeof state.gameLightEffects !== "boolean") return null
+        return state.knownGame && !state.gameLightEffects && state.lowEffects !== true
+    }
+    const focus = () => {
+        if (state.focusEnabled !== true) return false
+        if (typeof state.focusRunning !== "boolean" || typeof state.focusQuietEnabled !== "boolean") return null
+        return state.focusRunning && !state.focusQuietEnabled
+    }
+    const late = () => {
+        if (state.lateEnabled !== true) return false
+        if (typeof state.lightTheme !== "boolean" || !Number.isInteger(state.localHour) ||
+            state.localHour < 0 || state.localHour >= 24) return null
+        return state.lightTheme && (state.localHour >= 22 || state.localHour < 6)
+    }
+    return { "low-battery": battery(), "known-game": game(), "focus-quiet": focus(), "late-light": late() }
+}
+
+function contextSettle(previous, observations) {
+    const ids = contextIntents.map(intent => intent.rule)
+    const suppressed = (previous.suppressed ?? []).filter(id => ids.includes(id) && observations[id] !== false)
+    const latched = ids.filter(id => observations[id] === true ||
+        observations[id] == null && (previous.latched ?? []).includes(id))
+    const active = ids.find(id => observations[id] === true && !suppressed.includes(id)) ?? ""
+    // A preempted or unavailable already displayed offer must not repeatedly
+    // return during the same episode. Confirmed false is the only reset.
+    if (previous.active && previous.active !== active && observations[previous.active] !== false
+            && ids.includes(previous.active) && !suppressed.includes(previous.active))
+        suppressed.push(previous.active)
+    return { active, suppressed, latched }
+}
+
+function contextDismiss(previous, rule) {
+    if (!contextIntent(rule) || previous.active !== rule) return previous
+    return { active: "", latched: previous.latched ?? [],
+        suppressed: Array.from(new Set([...(previous.suppressed ?? []), rule])) }
+}
+
+function contextBlock(previous) {
+    return previous.active ? contextDismiss(previous, previous.active) : previous
+}

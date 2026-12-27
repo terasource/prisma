@@ -111,7 +111,7 @@ QVariantMap SystemReadings::read()
     qreal sum = 0;
     qreal energy = 0;
     qreal energyFull = 0;
-    bool charging = false, plugged = false;
+    bool charging = false, plugged = false, discharging = false, unknown = false;
     bool full = true;
     bool hasEnergy = true;
     for (const auto &name : power.entryList(QDir::Dirs | QDir::NoDotAndDotDot)) {
@@ -140,6 +140,8 @@ QVariantMap SystemReadings::read()
         hasEnergy = hasEnergy && hasNow && maximum > 0 && now >= 0 && now <= maximum;
         const auto state = fileValue(supply.filePath(QStringLiteral("status")));
         charging = charging || state == "Charging";
+        discharging = discharging || state == "Discharging";
+        unknown = unknown || (state != "Charging" && state != "Discharging" && state != "Full" && state != "Not charging");
         full = full && state == "Full";
         // Held at its limit: on the mains, neither filling nor emptying.
         plugged = plugged || state == "Not charging";
@@ -191,6 +193,11 @@ QVariantMap SystemReadings::read()
         {"rxBytesPerSecond", rxSpeed}, {"txBytesPerSecond", txSpeed},
         {QStringLiteral("cpu"), cpu},
         {QStringLiteral("battery"), battery},
+        // Keep uncertain or contradictory battery supplies from becoming a
+        // false claim that this device is actually discharging.
+        {QStringLiteral("batteryState"), !count || unknown ? QStringLiteral("unknown")
+            : charging ? QStringLiteral("charging") : plugged ? QStringLiteral("plugged")
+            : full ? QStringLiteral("full") : discharging ? QStringLiteral("discharging") : QStringLiteral("unknown")},
         {QStringLiteral("charging"), charging},
         {QStringLiteral("plugged"), plugged},
         {QStringLiteral("full"), count > 0 && full},

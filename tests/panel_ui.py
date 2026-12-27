@@ -6675,6 +6675,102 @@ class PanelTest(unittest.TestCase):
         self.assertEqual(self.layouts.restored, [])
         self.window.setProperty("monitorSuggestionProfile", "")
 
+    def test_context_rules_debounce_conflict_review_dedupe_and_privacy(self):
+        keys = ("suggestContextBattery", "suggestContextFocus", "suggestContextGame", "suggestContextLate", "focusQuietEnabled")
+        original = {key: self.window.property(key) for key in keys}
+        def proposal():
+            value = self.window.property("contextProposal")
+            return value.toVariant() if isinstance(value, QJSValue) else value
+        def battery(level, state):
+            self.session.readings = {**self.session.readings, "battery":level, "charging":state == "charging", "batteryState":state}
+            self.session.metricsChanged.emit()
+        class PrivateTools(QObject):
+            changed = Signal()
+            private = False
+            presented = False
+            clipboardPrivate = Property(bool, lambda self: self.private, notify=changed)
+            presentationMode = Property(bool, lambda self: self.presented, notify=changed)
+        try:
+            for key in keys: self.window.setProperty(key, False)
+            self.window.setProperty("mode", "appearance")
+            QTest.qWait(300)
+            self.click("contextRulesShortcut")
+            self.assertEqual(self.window.property("mode"), "rules")
+            self.click("contextBatteryToggle")
+            self.assertTrue(self.window.property("suggestContextBattery"))
+            battery(18,"unknown")
+            QTest.qWait(1350)
+            self.assertFalse(proposal(), "unknown battery never triggers low-battery advice")
+            battery(18,"discharging")
+            QTest.qWait(350)
+            self.assertFalse(proposal(), "unstable readings are debounced")
+            battery(35,"discharging")
+            QTest.qWait(1350)
+            self.assertFalse(proposal(), "transient low reading is ignored")
+            self.window.setProperty("suggestContextFocus", True)
+            self.window.setProperty("timerDeadline", QDateTime.currentMSecsSinceEpoch()+120000)
+            QTest.qWait(1350)
+            self.assertEqual(proposal()["rule"], "focus-quiet")
+            battery(18,"discharging")
+            QTest.qWait(1350)
+            self.assertEqual(proposal()["rule"], "low-battery", "highest-priority condition alone is visible")
+            self.capture("context-suggestion")
+            self.assertEqual(self.layouts.restored, [])
+            self.assertFalse(self.window.property("focusQuietEnabled"))
+            self.click("contextSuggestionReview")
+            self.assertEqual(self.window.property("mode"), "battery")
+            QTest.qWait(150)
+            self.assertFalse(proposal())
+            battery(24,"discharging")
+            QTest.qWait(1350)
+            self.assertFalse(proposal(), "reviewed battery episode stays suppressed through hysteresis")
+            battery(28,"discharging")
+            QTest.qWait(1350)
+            battery(19,"discharging")
+            QTest.qWait(1350)
+            self.assertEqual(proposal()["rule"], "low-battery", "confirmed recovery rearms")
+            self.keep = PrivateTools()
+            self.engine.rootContext().setContextProperty("notchTools", self.keep)
+            self.keep.private = True
+            self.keep.changed.emit()
+            QTest.qWait(90)
+            self.assertFalse(proposal(), "private session clears recommendation immediately")
+            self.keep.private = False
+            self.keep.changed.emit()
+            QTest.qWait(1350)
+            self.assertFalse(proposal(), "private interruption cannot reissue same episode")
+            battery(32,"charging")
+            QTest.qWait(1350)
+            battery(15,"discharging")
+            QTest.qWait(1350)
+            self.assertEqual(proposal()["rule"],"low-battery")
+            self.keep.presented = True
+            self.keep.changed.emit()
+            QTest.qWait(90)
+            self.assertFalse(proposal(), "presentation suppresses immediately")
+            self.keep.presented = False
+            self.keep.changed.emit()
+            battery(32,"charging")
+            QTest.qWait(1350)
+            battery(15,"discharging")
+            QTest.qWait(1350)
+            self.assertEqual(proposal()["rule"],"low-battery")
+            self.engine.rootContext().setContextProperty("prizmaSafeMode", True)
+            QTest.qWait(90)
+            self.assertTrue(self.window.property("safeMode"))
+            self.assertFalse(proposal(), "safe mode suppresses immediately")
+            self.engine.rootContext().setContextProperty("prizmaSafeMode", False)
+            self.assertEqual(self.layouts.restored, [])
+            self.assertEqual(self.desktop.launched, [])
+            self.assertFalse(self.window.property("focusQuietEnabled"), "review never toggles focus")
+        finally:
+            if getattr(self,"keep",None):
+                self.keep.private = False
+                self.keep.presented = False
+                self.keep.changed.emit()
+            self.window.setProperty("timerDeadline",0)
+            for key,value in original.items(): self.window.setProperty(key,value)
+
     def test_imported_appearance_trial_never_saves_until_applied(self):
         self.window.setProperty("pendingAppearanceTrial", {"preset": 1, "shadowStrength": 22})
         self.window.setProperty("mode", "appearance")

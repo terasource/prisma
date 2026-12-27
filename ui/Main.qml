@@ -34,6 +34,7 @@ Window {
         "softwareRendering", "rememberTab", "clearedHistoryAt", "notchMode", "notchOnAllOutputs", "coverGlow", "dockGrouping", "dockMagnify", "dockStatus", "dockSize", "dockHiddenParts", "dockAddedParts", "lyricsShown", "lyricsInIsland", "dockLimitSource", "dockBadges", "systemWarnings", "dockAutoHide", "dockAlwaysHide", "dockMinimize", "recordSound", "recordMicrophone", "recordOutput", "momentMode", "momentSeconds", "dockFolders", "custom",
         "reserveTop", "focusQuietEnabled", "completionPopups", "focusApprovals", "focusCompletions", "focusBuildFailures",
         "focusObsStatus", "suggestOnSecondMonitor", "monitorSuggestionProfile", "adaptOnDisconnect", "dockProjectPins",
+        "suggestContextBattery", "suggestContextFocus", "suggestContextGame", "suggestContextLate",
         "activeProfile", "glassPreferences", "widgetRevision", "organizerStore", "organizerLayout", "organizerTodaySide", "savedThemes", "themePackStore", "lookBefore", "chosenProject", "tourSeen", "dockIconStyle", "tabIconStyle", "iconChoices", "appIconPack", "openMusic", "coverBackdrop", "quickHidden", "quickHiddenPrograms"]
     readonly property var followedKeys: ["watchStarted", "watchElapsed", "timerMinutes", "pausedSeconds", "timerDeadline", "timerFinishedUntil",
         "focusProjectName", "focusSessionStarted"]
@@ -97,6 +98,10 @@ Window {
         property bool suggestOnSecondMonitor: false
         property string monitorSuggestionProfile: ""
         property bool adaptOnDisconnect: false
+        property bool suggestContextBattery: false
+        property bool suggestContextFocus: false
+        property bool suggestContextGame: false
+        property bool suggestContextLate: false
         property bool focusQuietEnabled: false
         property bool completionPopups: false
         property bool focusApprovals: true
@@ -581,6 +586,24 @@ Window {
     property alias monitorSuggestionProfile: preferences.monitorSuggestionProfile
     property string monitorSuggestedProfileId: ""
     property alias adaptOnDisconnect: preferences.adaptOnDisconnect
+    property alias suggestContextBattery: preferences.suggestContextBattery
+    property alias suggestContextFocus: preferences.suggestContextFocus
+    property alias suggestContextGame: preferences.suggestContextGame
+    property alias suggestContextLate: preferences.suggestContextLate
+    readonly property var contextProposal: contextSuggestions.proposal
+    function reviewContextSuggestion(rule) { return contextSuggestions.consume(rule, true) }
+    function dismissContextSuggestion(rule) { return contextSuggestions.consume(rule, false) }
+    ContextSuggestions {
+        id: contextSuggestions
+        panel: shell
+        onReviewRequested: mode => {
+            // This is deliberately a review page, not an action dispatcher.
+            if (blocked) return
+            if (mode === "appearance") shell.openSettings(0)
+            else if (mode === "battery" || mode === "focus") shell.toggle(mode, true)
+        }
+    }
+
     readonly property bool focusQuiet: (timerRunning || watchStarted > 0) && focusQuietEnabled
     property int knownMonitorCount: 0
     onSuggestOnSecondMonitorChanged: if (!suggestOnSecondMonitor) monitorSuggestedProfileId = ""
@@ -1637,7 +1660,7 @@ Window {
             : controlsSmoothLayout
                 ? [338, (nativeShell ? 532 : 458) + controlsPowerRoom + controlsDisplayRoom]
                 : [nativeShell ? 520 : 436, (nativeShell ? 348 : 280) + (nativeShell ? 0 : controlsDisplayRoom) + controlsPowerRoom],
-        calendar: [360, 350], appearanceIntent: [428, 291], appearance: [568, 452], rules: [385, 274], profiles: [374, 314],
+        calendar: [360, 350], appearanceIntent: [428, 291], appearance: [568, 452], rules: [404, 425], profiles: [374, 314],
         sessions: [436, sessionHistory ? 394 : 330], widgets: [384, 283],
         sites: [436, 250], chat: [422, 395], studio: [440, 405], dashboard: Look.smoothPanels ? [366, 590] : [366, 476], overview: [436, 430], day: [388, 440], mixer: [388, 420], battery: [388, 392], notes: [400, 440], record: [436, 206 + 46 * Math.ceil(deckShown.length / 3)], downloads: [420, 452], tools: [436, 360], wallpapers: [470, 500],
         metrics: [392, 430], system: [492, 540], project: [436, 440], icons: [450, 510], translate: [436, 330], tour: [436, 330],
@@ -2646,12 +2669,13 @@ Window {
                 PanelButton {
                     soft: true
                     objectName: "appearanceButton"
-                    text: Language.text("Görünüm · ") + shell.appearance.name
+                    text: Language.text("Görünüm · ") + shell.appearance.name + (shell.contextProposal ? " · " + Language.text("Bağlam önerisi") : "")
                     symbol: "appearance"
                     iconOnly: true
                     iconSize: 13
                     accent: shell.accent
                     selected: shell.mode === "appearance"
+                    hasIndicator: !!shell.contextProposal
                     Layout.preferredWidth: systemGlass.buttonSize
                     Layout.preferredHeight: 24
                     onClicked: shell.toggle("appearance")

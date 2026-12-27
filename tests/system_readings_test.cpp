@@ -52,7 +52,7 @@ int main()
     }
 
     SystemReadings readings(root.filePath("proc"), root.filePath("power"));
-    if (!contains(readings.read(), {{"cpu", -1}, {"memory", 38}, {"battery", 80}, {"charging", true}})) {
+    if (!contains(readings.read(), {{"cpu", -1}, {"memory", 38}, {"battery", 80}, {"charging", true}, {"batteryState", "unknown"}})) {
         return 1;
     }
     if (!writeFile(root, "proc/stat", "cpu 40 0 20 120 20 0 0 0 60 4\n")) {
@@ -61,6 +61,17 @@ int main()
     if (!contains(readings.read(), {{"cpu", 30}})) {
         return 1;
     }
+
+    // Current status is evidence; lack of charging alone is not.
+    if (!writeFile(root, "power/BAT0/status", "Discharging\n")
+        || !writeFile(root, "power/BAT1/status", "Discharging\n")
+        || !contains(readings.read(), {{"batteryState", "discharging"}, {"charging", false}})
+        || !writeFile(root, "power/BAT1/status", "Not charging\n")
+        || !contains(readings.read(), {{"batteryState", "plugged"}, {"charging", false}})
+        || !writeFile(root, "power/BAT0/status", "Charging\n")
+        || !contains(readings.read(), {{"batteryState", "charging"}, {"charging", true}})
+        || !writeFile(root, "power/BAT1/status", "Unknown\n")
+        || !contains(readings.read(), {{"batteryState", "unknown"}})) return 1;
 
     if (!writeFile(root, "proc/101/status", "Name: browser\nVmRSS: 1000 kB\n")
         || !writeFile(root, "proc/102/status", "Name: helper\nVmRSS: 200 kB\n")
@@ -73,5 +84,5 @@ int main()
         return 1;
 
     SystemReadings noBattery(root.filePath("proc"), root.filePath("missing-power"));
-    return contains(noBattery.read(), {{"battery", -1}, {"charging", false}, {"full", false}}) ? 0 : 1;
+    return contains(noBattery.read(), {{"battery", -1}, {"charging", false}, {"full", false}, {"batteryState", "unknown"}}) ? 0 : 1;
 }

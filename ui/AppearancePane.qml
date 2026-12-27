@@ -85,6 +85,17 @@ ColumnLayout {
             Keys.onEscapePressed: event => { if (text) clear(); else event.accepted = false }
         }
         PanelButton {
+            objectName: "contextRulesShortcut"
+            visible: !appearance.panel.safeMode && !appearance.panel.presentationMode
+            enabled: !appearance.trial
+            iconOnly: true; symbol: "spark"; iconSize: 15
+            text: Language.text("Bağlam kuralları")
+            hasIndicator: !!appearance.panel.contextProposal
+            Layout.preferredWidth: 28; Layout.preferredHeight: 27
+            accent: appearance.panel.accent
+            onClicked: appearance.panel.toggle("rules", true)
+        }
+        PanelButton {
             objectName: "appearancePreviewButton"
             visible: appearance.section === 0 && appearance.query === ""
             text: Language.text("Dene")
@@ -1146,7 +1157,7 @@ ColumnLayout {
                     Group {
                         title: Language.text("Düzenler")
                         Link { objectName: "settingsPage-profiles"; text: Language.text("Profiller"); hint: Language.text("Pencere düzenini kaydet, tek tıkla geri getir"); symbol: "layouts"; onClicked: appearance.panel.toggle("profiles", true) }
-                        Link { objectName: "workspaceRulesButton"; text: Language.text("Ekran kuralları"); hint: Language.text("Ekran takılıp çıkarılınca ne olsun"); symbol: "windows"; onClicked: appearance.panel.toggle("rules", true) }
+                        Link { objectName: "workspaceRulesButton"; text: Language.text("Ekran ve bağlam kuralları"); hint: Language.text("Ekran düzeni ve isteğe bağlı öneriler"); symbol: "windows"; onClicked: appearance.panel.toggle("rules", true) }
                     }
                 }
                 Section {
