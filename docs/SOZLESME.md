@@ -24,7 +24,7 @@ Linux ve Windows’ta Ayarlar → Genel içindeki “Son ekranı hatırla” ba�
 
 Windows ve macOS pil kartı güç kaynağını ve sistemin sunduğu kalan süreyi gösterir. Düşük pil uyarıları bildirim geçmişine eklenir.
 
-G733 (046d:0ab5) alıcısı iki yönde de aynı 08 00 raporunu gönderir. Prizma başlangıçta açık kabul eder, basışlarla tahmini durumu değiştirir ve aynı alıcı bağlı kaldıkça yeniden başlatmalarda son değeri hatırlar. USB okuma izni gerekir.
+G733 (046d:0ab5) alıcısında 08 00 yalnızca basış olayını bildirir. Prizma bağlantıda ve basıştan sonra HIDIOCGINPUT ile 08 raporunu okur. 08 10 açık, 08 11 kapalı anlamına gelir. Okuma başarısızsa durum tersine çevrilmez. USB okuma izni gerekir.
 
 Varsayılan mikrofonun sistem veya kulaklık üzerinden değişen sessiz durumu adada 650 ms gösterilir. Durum üst satırda, mikrofonu kullanan uygulamalar alt satırda görünür. Sağdaki uygulama denetimleri kullanılabilir kalır. G733 kapalıyken simge bildirimden sonra da çizgili kalır. İlk okuma ve aygıt değişikliği mesaj üretmez.
 

@@ -18,12 +18,10 @@
 
 #include <memory>
 #include <QSocketNotifier>
-#include <QSettings>
 #include <QFile>
 #include <QDir>
 #include <fcntl.h>
 #include <unistd.h>
-#include <sys/stat.h>
 #include <linux/hidraw.h>
 #include <sys/ioctl.h>
 
@@ -161,25 +159,30 @@ void PanelSession::watchHeadset()
         const int fd = ::open(QFile::encodeName(path).constData(), O_RDONLY | O_NONBLOCK | O_CLOEXEC);
         if (fd < 0) continue;
         hidraw_devinfo info{};
-        struct stat st{};
-        if (ioctl(fd, HIDIOCGRAWINFO, &info) < 0 || info.vendor != 0x046d || info.product != 0x0ab5 || fstat(fd, &st)) {
+        if (ioctl(fd, HIDIOCGRAWINFO, &info) < 0 || info.vendor != 0x046d || info.product != 0x0ab5) {
             ::close(fd);
             continue;
         }
-        // The receiver reports a press, not the resulting state. Keep the estimate
-        // across Prizma restarts only for this attachment of this receiver.
-        QFile boot("/proc/sys/kernel/random/boot_id");
-        boot.open(QIODevice::ReadOnly);
-        const auto instance = QString::fromLatin1(boot.readAll().trimmed()) + "-" + QString::number(st.st_ino);
-        QSettings settings;
-        const bool initial = settings.value("headset/g733Instance").toString() == instance
-            && settings.value("headset/g733Muted").toBool();
         m_headsetConnected = true;
-        m_headsetMuted = initial;
-        Q_EMIT headsetMutedChanged();
         auto *watch = new QSocketNotifier(fd, QSocketNotifier::Read, this);
         connect(watch, &QObject::destroyed, [fd] { ::close(fd); });
-        connect(watch, &QSocketNotifier::activated, this, [this, watch, fd, instance, muted = initial]() mutable {
+        // The interrupt packet is identical in both directions. GET_REPORT
+        // returns the latched mute bit, including changes while Prizma was away.
+        const auto refresh = [this, fd](bool notify) {
+            unsigned char state[] = {0x08, 0};
+            if (ioctl(fd, HIDIOCGINPUT(2), state) != 2 || state[0] != 0x08
+                || (state[1] != 0x10 && state[1] != 0x11)) return;
+            const bool muted = state[1] == 0x11;
+            if (m_headsetMuted == muted) return;
+            m_headsetMuted = muted;
+            Q_EMIT headsetMutedChanged();
+            if (notify) Q_EMIT microphoneFeedback(muted);
+        };
+        refresh(false);
+        auto *retry = new QTimer(watch);
+        retry->setSingleShot(true);
+        connect(retry, &QTimer::timeout, watch, [refresh] { refresh(true); });
+        connect(watch, &QSocketNotifier::activated, this, [this, watch, fd, refresh, retry] {
             unsigned char report[128];
             for (;;) {
                 const auto size = ::read(fd, report, sizeof(report));
@@ -194,13 +197,8 @@ void PanelSession::watchHeadset()
                     return;
                 }
                 if (size != 2 || report[0] != 0x08 || report[1] != 0x00) continue;
-                muted = !muted;
-                m_headsetMuted = muted;
-                Q_EMIT headsetMutedChanged();
-                QSettings state;
-                state.setValue("headset/g733Instance", instance);
-                state.setValue("headset/g733Muted", muted);
-                Q_EMIT microphoneFeedback(muted);
+                refresh(true);
+                retry->start(100); // Some presses arrive before the latch updates.
             }
         });
         return;
