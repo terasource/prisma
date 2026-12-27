@@ -3285,6 +3285,16 @@ class PanelTest(unittest.TestCase):
         self.click("dayClear")
         self.assertEqual(self.find_item("dayRows").property("count"), 0)
 
+    def test_corrupted_override_is_read_safely_without_rewriting_raw_settings(self):
+        raw = '{"__proto__":{"dockTop":true},"constructor":"bad","dockGap":-9,"pace":999,"accent":"bad","theme":"neon"}'
+        self.window.setProperty("custom", raw)
+        QTest.qWait(30)
+        self.assertEqual(self.window.property("custom"), raw)
+        self.window.customize("dockGap", 4)
+        self.assertEqual(json.loads(self.window.property("custom")), {"dockGap":4,"pace":250,"theme":"neon"})
+        self.window.customize("constructor", "not a setting")
+        self.assertEqual(json.loads(self.window.property("custom")), {"dockGap":4,"pace":250,"theme":"neon"})
+
     def test_themes_can_be_worn_saved_undone_and_deleted(self):
         self.window.setProperty("savedThemes", "[]")
         self.window.setProperty("mode", "appearance")

@@ -2,6 +2,7 @@ import QtQuick
 import "."
 import "Language.js" as Language
 import "PerformancePolicy.js" as PerformancePolicy
+import "PreferenceData.js" as PreferenceData
 import "WorkspaceRules.js" as WorkspaceRules
 import "Tones.js" as Tones
 import "Themes.js" as Themes
@@ -568,7 +569,7 @@ Window {
     property alias dockFolders: preferences.dockFolders
     // What was changed of the values in Look.qml, as JSON; all else keeps its usual value.
     property alias custom: preferences.custom
-    readonly property var customized: { try { const read = JSON.parse(custom); return read && typeof read === "object" && !Array.isArray(read) ? read : {} } catch (broken) { return {} } }
+    readonly property var customized: PreferenceData.readOverrides(custom, Look.usual, Look.bounds)
     Binding { target: Look; property: "motionOff"; value: shell.motionDisabled; when: !shell.mirror }
     Binding { target: Look; property: "extensions"; value: shell.safeMode ? [] : shell.communityThemes; when: !shell.mirror }
     Binding { target: Look; property: "values"; value: shell.safeMode ? ({}) : shell.customized; when: !shell.mirror }
@@ -577,11 +578,12 @@ Window {
     Binding { target: Look; property: "clearness"; value: shell.glassPreferences.glassTransparency / 100; when: !shell.mirror }
     Binding { target: Look; property: "blurred"; value: shell.blurEnabled; when: !shell.mirror }
     function customize(key, value) {
-        if (safeMode || !(key in Look.usual)) return
+        if (safeMode || !PreferenceData.hasOwn(Look.usual, key)) return
         const changed = Object.assign({}, customized)
         const themeDefault = key === "dockIslands" || key === "homeDashboard"
-        if (value === undefined || (!themeDefault && Look.sound(key, value) === Look.standard(key))) delete changed[key]
-        else changed[key] = Look.sound(key, value)
+        const normalized = value === undefined ? undefined : PreferenceData.normalizedValue(key, Look.sound(key, value), Look.usual, Look.bounds)
+        if (normalized === undefined || (!themeDefault && normalized === Look.standard(key))) delete changed[key]
+        else changed[key] = normalized
         custom = JSON.stringify(changed)
     }
     function customizeEntry(key, entry, listed) {

@@ -179,3 +179,7 @@ Ana sayfa medya, odak süresi, son kopyalar, görevler, bildirimler ve takvim i�
 Tema paylaşımı Prizma/1 koduyla yalnızca görünüm değerlerini taşır. Bildirimlerin ada üzerinde gösterilmesi varsayılan olarak kapalıdır. Doğrulama kodu bildirimlerinde kodu kopyalamak için kullanıcının tıklaması gerekir.
 
 Steam araması yalnız yerel manifestlerden doğrulanmış sayısal oyun kimliklerini kullanır. Önizlemeden sürüklenen pencere kullanılabilir ekran alanında tutulur. GitHub etkinliği isteğe bağlıdır ve yalnızca herkese açık kayıtları okur. Posta görünümü sistem bildirimlerini filtreler, bir posta hesabı açmaz.
+
+### Bozuk yerel görünüm ayarları
+
+Ortak görünüm override kaydı (`custom`) okunurken 128 KiB üst sınır, yalnız `Look.usual` tanımlı kendi alanları, tür ve uzunluk denetimi, sayısal sınırlar, renk ve enum doğrulaması uygulanır. Bilinmeyen veya yanlış türde alanlar görünümü değiştirmez. Eski `tayf`, `vitray`, `kesme` tasarım tanımları migrasyon için korunur. Ham QSettings verisi yalnız okumayla yeniden yazılmaz; kullanıcının açık ayar değişikliği güvenli değerleri kaydeder.
