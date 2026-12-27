@@ -22,6 +22,7 @@ cd "$root"
 dbus-run-session -- ctest --test-dir "$build" --output-on-failure
 node --test tests/*.test.js
 python3 tests/release_safety_test.py
+python3 tests/performance_report_test.py
 mkdir -p "$state/panels"
 PRIZMA_UI_CAPTURES="$state/panels" dbus-run-session -- python3 tests/panel_ui.py
 dbus-run-session -- python3 tests/appearance_spacing_test.py

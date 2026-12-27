@@ -1249,6 +1249,7 @@ private:
 
 int main(int argc, char *argv[])
 {
+    QElapsedTimer startupClock; startupClock.start();
     // Qt applies this factor on top of each output's system scale. Set it before
     // platform initialization so layout, rendering and hit testing stay in sync.
     const QByteArray inheritedScale = qgetenv("QT_SCALE_FACTOR");
@@ -1295,13 +1296,19 @@ int main(int argc, char *argv[])
         QStringLiteral("Log process CPU usage and panel frame cadence every five seconds."));
     const QCommandLineOption performanceScenario(QStringLiteral("perf-scenario"),
         QStringLiteral("Run the fixed idle and hover benchmark on offscreen Qt or Wayland."));
+    const QCommandLineOption performanceLight(QStringLiteral("perf-light"), QStringLiteral("Light appearance for the isolated benchmark only."));
     const QCommandLineOption liveProbeOption(QStringLiteral("live-probe"),
         QStringLiteral("Run temporary native display checks without registering the desktop shortcut or Plasma panel bridge."));
     parser.addOptions({snapshot, searchSnapshot, snapshotMode, safeAppearance, normalAppearance,
-                       performanceLog, performanceScenario, liveProbeOption});
+                       performanceLog, performanceScenario, performanceLight, liveProbeOption});
     parser.process(app);
     const bool benchmarking = parser.isSet(performanceScenario);
     const bool liveProbe = parser.isSet(liveProbeOption);
+    if ((parser.isSet(performanceLight) && !benchmarking) || (benchmarking && (!PanelPerformanceScenario::isolatedProfile()
+        || liveProbe || parser.isSet(snapshot) || parser.isSet(searchSnapshot) || parser.isSet(safeAppearance) || parser.isSet(normalAppearance)))) {
+        std::fputs("Prizma: use scripts/compare-panel-performance.py with a private profile for benchmarking.\n", stderr);
+        return 2;
+    }
     if (benchmarking && QGuiApplication::platformName() != u"offscreen"
         && !QGuiApplication::platformName().startsWith(u"wayland")) {
         std::fputs("Prizma: --perf-scenario requires offscreen Qt or Wayland.\n", stderr);
@@ -1400,7 +1407,7 @@ int main(int argc, char *argv[])
     FileSearch files(rendering ? QString() : QDir::homePath());
     ExchangeRates rates(desktopSession && !liveProbe);
     GameMode game(desktopSession && !liveProbe);
-    Sensors sensors(true);
+    Sensors sensors(!benchmarking);
     BatteryInfo battery(desktopSession && !liveProbe);
     ScreenTools screenTools(desktopSession && !liveProbe);
     ScreenRecorder recorder(desktopSession && !liveProbe);
@@ -1437,7 +1444,7 @@ int main(int argc, char *argv[])
     QObject::connect(&tokens, &TokenUsage::activityChanged, &profiles, [&] {
         profiles.setPromptActivities(tokens.activities());
     });
-    SteamLibrary steam;
+    SteamLibrary steam(!rendering);
     OutputMeter outputMeter(!rendering);
     QObject::connect(&studio, &DeviceStudio::audioChanged, &outputMeter,
                      [&studio, &outputMeter, output = QString()]() mutable {
@@ -1505,6 +1512,7 @@ int main(int argc, char *argv[])
     engine.addImageProvider(QStringLiteral("desktop-icons"), new DesktopIcons);
     engine.addImageProvider(QStringLiteral("window-previews"), new WindowPreviews(native));
     engine.load(QUrl(QStringLiteral("qrc:/panel/Main.qml")));
+    const auto qmlReadyMs = startupClock.elapsed();
     if (engine.rootObjects().isEmpty()) {
         return 1;
     }
@@ -1565,8 +1573,10 @@ int main(int argc, char *argv[])
         });
         probeTimer->start(200);
     }
-    if (benchmarking)
-        new PanelPerformanceScenario(*window);
+    if (benchmarking) {
+        window->setProperty("lowEffects", parser.isSet(performanceLight));
+        new PanelPerformanceScenario(*window, startupClock, qmlReadyMs);
+    }
     else if (parser.isSet(performanceLog))
         new PanelPerformance(*window, true, window);
     auto *captureWindow = window;

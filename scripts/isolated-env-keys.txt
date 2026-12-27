@@ -59,3 +59,8 @@ ALL_PROXY
 http_proxy
 https_proxy
 all_proxy
+
+# Reproducible performance profile and Qt disk-cache settings.
+PRIZMA_PERF_ISOLATED_ROOT
+QML_FORCE_DISK_CACHE
+QML_DISABLE_DISK_CACHE

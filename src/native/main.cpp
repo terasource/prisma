@@ -15,6 +15,7 @@
 #include "usage_limits.h"
 #include "theme_pack_files.h"
 #include "startup_recovery.h"
+#include "panel_performance_scenario.h"
 #include "release_updates.h"
 
 #include <QtConcurrentRun>
@@ -154,6 +155,7 @@ int runTry(QApplication &app, bool island, bool checkPreview)
 
 int main(int argc, char **argv)
 {
+    QElapsedTimer startupClock; startupClock.start();
     QApplication app(argc, argv);
     app.setOrganizationName("Prizma");
     QCommandLineParser parser;
@@ -161,15 +163,25 @@ int main(int argc, char **argv)
     parser.addHelpOption();
     const QCommandLineOption trial("try", "Open a visual-only sandbox with sample data; no desktop services or saved settings.");
     const QCommandLineOption tryCheck("check-try", "Exercise the sandbox and exit (requires --try).");
+    const QCommandLineOption performanceScenario("perf-scenario", "Run isolated synthetic startup, idle and hover measurements on Linux.");
+    const QCommandLineOption performanceLight("perf-light", "Light appearance in the performance scenario.");
     const QCommandLineOption checks("check-panels", "Exercise native panel layouts and exit.");
     const QCommandLineOption devices("check-devices", "Read available devices during panel checks.");
     const QCommandLineOption checkLog("check-log", "Write panel check errors to prizma-check.log.");
     const QCommandLineOption islandOption("island-only", "Use the island-only layout in the Linux native fixture.");
     const QCommandLineOption safe({"safe-mode", "restore"}, "Start with simple appearance without changing saved preferences.");
     const QCommandLineOption retry("normal-mode", "Explicitly retry the normal appearance after interrupted startup.");
-    parser.addOptions({trial, tryCheck, checks, devices, checkLog, islandOption, safe, retry});
+    parser.addOptions({trial, tryCheck, performanceScenario, performanceLight, checks, devices, checkLog, islandOption, safe, retry});
     parser.process(app);
-    const bool check = parser.isSet(checks), trying = parser.isSet(trial);
+    const bool benchmarking = parser.isSet(performanceScenario);
+    const bool check = parser.isSet(checks) || benchmarking, trying = parser.isSet(trial);
+    if ((parser.isSet(performanceLight) && !benchmarking) || (benchmarking && (parser.isSet(checks)
+        || parser.isSet(devices) || parser.isSet(checkLog) || QGuiApplication::platformName() != "offscreen"
+        || !PanelPerformanceScenario::isolatedProfile()))) return 2;
+#ifndef Q_OS_LINUX
+    // RSS and process CPU measurement in this fixture are Linux-specific.
+    if (benchmarking) return 2;
+#endif
     if ((check && trying) || (parser.isSet(tryCheck) && !trying)
         || ((parser.isSet(devices) || parser.isSet(checkLog)) && !check)
         || ((check || trying) && (parser.isSet(safe) || parser.isSet(retry)))
@@ -302,6 +314,7 @@ int main(int argc, char **argv)
     ctx->setContextProperty("prizmaCover", &cover);
     engine.addImageProvider("desktop-icons", new Icons);
     engine.load(QUrl("qrc:/panel/Main.qml"));
+    const auto qmlReadyMs = startupClock.elapsed();
     auto *panel = qobject_cast<QQuickWindow *>(engine.rootObjects().value(0));
     if (!panel) return 1;
     desktop.attach(panel);
@@ -325,7 +338,10 @@ int main(int argc, char **argv)
         QTimer::singleShot(15000, &app, finish);
     }
     QTimer step;
-    if (check) {
+    if (benchmarking) {
+        panel->setProperty("lowEffects", parser.isSet(performanceLight));
+        new PanelPerformanceScenario(*panel, startupClock, qmlReadyMs);
+    } else if (check) {
         panel->setProperty("reducedMotion", true);
         QTemporaryDir screenshotFixture;
         QImage synthetic(100, 80, QImage::Format_ARGB32);
@@ -389,7 +405,8 @@ int main(int argc, char **argv)
         });
         step.start(140);
     }
-    return app.exec();
+    const int result = app.exec();
+    return benchmarking && failed ? 3 : result;
 }
 #ifndef Q_OS_MACOS
 #include "main.moc"

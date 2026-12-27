@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QElapsedTimer>
+#include <QFile>
 #include <QObject>
 #include <QQuickWindow>
 #include <QTimer>
@@ -30,6 +31,27 @@ public:
         }
     }
 
+    static qint64 currentRssKiB()
+    {
+#ifdef Q_OS_LINUX
+        // Current resident set of this process, not peak RSS or GPU memory.
+        QFile status(QStringLiteral("/proc/self/status"));
+        if (status.open(QIODevice::ReadOnly)) {
+            while (true) {
+                const auto line = status.readLine();
+                if (line.isEmpty()) break;
+                if (line.startsWith("VmRSS:")) {
+                    bool valid = false;
+                    const auto value = line.mid(6).simplified().split(' ').value(0).toLongLong(&valid);
+                    if (valid && value > 0) return value;
+                    break;
+                }
+            }
+        }
+#endif
+        return -1;
+    }
+
     void reset()
     {
         m_sampleTime.restart();
@@ -51,10 +73,10 @@ public:
             const auto rank = size_t(std::ceil(q * m_intervals.size()));
             return QString::number(m_intervals[rank - 1], 'f', 2);
         };
-        QString line = QStringLiteral("Prizma perf | sample_ms=%1 frames=%2 intervals=%3 cpu_pct=%4 frame_interval_ms_p50=%5 frame_interval_ms_p95=%6")
+        QString line = QStringLiteral("Prizma perf | sample_ms=%1 frames=%2 intervals=%3 cpu_pct=%4 frame_interval_ms_p50=%5 frame_interval_ms_p95=%6 rss_kib=%7")
             .arg(elapsedMs).arg(m_frames).arg(m_intervals.size())
             .arg(cpuValid ? QString::number(percent, 'f', 2) : QStringLiteral("n/a"))
-            .arg(value(.50), value(.95));
+            .arg(value(.50), value(.95)).arg(currentRssKiB());
         if (!phase.isEmpty())
             line += QStringLiteral(" phase=%1 appearance=%2").arg(phase, light ? QStringLiteral("light") : QStringLiteral("normal"));
         std::fprintf(stderr, "%s\n", qPrintable(line));

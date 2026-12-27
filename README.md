@@ -106,7 +106,17 @@ Profilin proje bağlantıları menüsündeki **Tarayıcı sekmelerini önizle** 
 python3 scripts/compare-panel-performance.py "$build/prizma-preview" --backend wayland
 ```
 
-Sanal KWin çıkışı, yazılımsal Qt çizimi ve aynı imleç yolu kullanılır. İşlem CPU kullanımı ve Qt kare aralığı ölçülür; bunlar fiziksel ekran sunumu veya GPU yürütme süresi değildir. Tam test koşusunda bu ölçümü eklemek için `PRIZMA_VERIFY_WAYLAND_PERF=1` kullan.
+Sanal KWin çıkışı, yazılımsal Qt çizimi ve aynı imleç yolu kullanılır. İşlem CPU kullanımı, RSS, açılış ve Qt kare aralığı ölçülür; bunlar fiziksel ekran sunumu veya GPU yürütme süresi değildir. Tam test koşusunda bu ölçümü eklemek için `PRIZMA_VERIFY_WAYLAND_PERF=1` kullan.
+
+Linux Qt-only yerel önizleme ve tekrarlı ölçümler:
+
+```bash
+cmake -S . -B build-native -DPRIZMA_NATIVE_PREVIEW=ON
+cmake --build build-native
+python3 scripts/compare-panel-performance.py build-native/prizma-preview --host native --runs 3 > performance.json
+```
+
+`--host native-island` ada düzenini ölçer. İsteğe bağlı, önceden belirlenmiş bütçe ve ölçüm sınırları için [performans yöntemi](docs/PERFORMANCE.md). Donanım performansı iddiası değildir; yalnızca aynı test ortamındaki karşılaştırmalar anlamlıdır.
 
 ## Gerçek uygulamalar ve kalan fiziksel kontroller
 
