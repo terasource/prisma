@@ -2,29 +2,67 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import "."
 import "Language.js" as Language
+import "NotesSearch.js" as NoteSearch
 import QtQuick.Controls
 import QtQuick.Layouts
 
 ColumnLayout {
     id: page
     required property var panel
+    objectName: "notesPane"
     readonly property var source: panel.notes
     readonly property var entries: Array.from(source?.entries ?? [])
+    readonly property bool supportsTags: typeof source?.addTagged === "function" && typeof source?.editTagged === "function"
+    readonly property var tags: NoteSearch.allTags(entries)
+    property string selectedTag: ""
+    readonly property var filtered: NoteSearch.filter(entries, query.text, selectedTag)
     property string editing: ""
+    onTagsChanged: if (selectedTag && !tags.some(tag => NoteSearch.fold(tag) === NoteSearch.fold(selectedTag))) selectedTag = ""
     spacing: Look.gap
 
     function focusSearch() { draft.forceActiveFocus() }
     function check(worked) { if (!worked) panel.report(Language.text("Not kaydedilemedi.")) }
-    function save() {
-        if (!draft.text.trim()) return
-        const worked = editing ? source.edit(editing, draft.text) : source.add(draft.text)
-        check(worked)
-        if (!worked) return
+    function selectTag(tag) {
+        if (!tag) { selectedTag = ""; return true }
+        const found = tags.find(value => NoteSearch.fold(value) === NoteSearch.fold(tag))
+        if (!found) return false
+        selectedTag = found
+        return true
+    }
+    function resetDraft() {
         editing = ""
         draft.clear()
+        tagInput.clear()
+    }
+    function writeDraft(autosave) {
+        if (!draft.text.trim()) return true
+        if (!source) return false
+        const parsed = supportsTags ? NoteSearch.parseTags(tagInput.text) : []
+        if (parsed === null && !autosave) {
+            panel.report(Language.text("En çok 8 etiket, her biri en çok 24 karakter olmalı."))
+            return false
+        }
+        // If an unfinished tag is invalid while closing, keep the note text via
+        // the legacy method rather than losing a draft or overwriting old tags.
+        if (supportsTags && parsed !== null)
+            return editing ? source.editTagged(editing, draft.text, parsed) : source.addTagged(draft.text, parsed)
+        return editing ? source.edit(editing, draft.text) : source.add(draft.text)
+    }
+    function save() {
+        if (!draft.text.trim()) return true
+        if (supportsTags && NoteSearch.parseTags(tagInput.text) === null) {
+            panel.report(Language.text("En çok 8 etiket, her biri en çok 24 karakter olmalı."))
+            return false
+        }
+        const worked = writeDraft(false)
+        check(worked)
+        if (!worked) return false
+        resetDraft()
+        return true
     }
     // What was typed is worth keeping even when the page is closed by a click elsewhere.
-    Component.onDestruction: if (draft.text.trim() && source) { if (editing) source.edit(editing, draft.text); else source.add(draft.text) }
+    Component.onDestruction: if (draft.text.trim() && source) writeDraft(true)
+    Shortcut { sequence: StandardKey.Find; enabled: page.visible; onActivated: query.forceActiveFocus() }
 
     SectionHeading {
         panel: page.panel
@@ -40,9 +78,40 @@ ColumnLayout {
         }
     }
 
+    RowLayout {
+        Layout.fillWidth: true
+        spacing: Look.unit
+        PanelTextField {
+            id: query
+            objectName: "noteQuery"
+            Layout.fillWidth: true
+            Layout.minimumWidth: 80
+            maximumLength: 120
+            placeholderText: Language.text("Notlarda ara")
+            Accessible.name: placeholderText
+            Keys.onEscapePressed: clear()
+        }
+        PanelButton {
+            visible: query.text !== ""
+            iconOnly: true; symbol: "close"
+            text: Language.text("Aramayı temizle")
+            Layout.preferredWidth: Look.controlHeight; Layout.preferredHeight: Look.controlHeight
+            onClicked: { query.clear(); query.forceActiveFocus() }
+        }
+        PanelComboBox {
+            objectName: "noteTagFilter"
+            visible: page.tags.length > 0
+            Layout.preferredWidth: 132
+            model: [Language.text("Tüm etiketler")].concat(page.tags)
+            currentIndex: page.selectedTag ? Math.max(0, page.tags.findIndex(tag => NoteSearch.fold(tag) === NoteSearch.fold(page.selectedTag)) + 1) : 0
+            Accessible.name: Language.text("Etikete göre filtrele")
+            onActivated: index => page.selectTag(index > 0 ? page.tags[index-1] : "")
+        }
+    }
+
     Rectangle {
         Layout.fillWidth: true
-        Layout.preferredHeight: Math.max(64, Math.min(150, draft.implicitHeight + 4))
+        Layout.preferredHeight: Math.max(64, Math.min(130, draft.implicitHeight + 4))
         radius: Look.corner(10)
         color: draft.activeFocus ? "#12ffffff" : "#0dffffff"
         border.color: draft.activeFocus ? Qt.alpha(page.panel.accent, 0.8) : "#20ffffff"
@@ -90,6 +159,30 @@ ColumnLayout {
         }
     }
 
+    RowLayout {
+        visible: page.supportsTags || page.editing !== ""
+        Layout.fillWidth: true
+        spacing: Look.unit
+        PanelTextField {
+            id: tagInput
+            objectName: "noteTags"
+            visible: page.supportsTags
+            Layout.fillWidth: true
+            maximumLength: 220
+            placeholderText: Language.text("Etiketler (virgülle ayır)")
+            Accessible.name: Language.text("Not etiketleri")
+            onAccepted: page.save()
+        }
+        PanelButton {
+            objectName: "noteCancelEdit"
+            visible: page.editing !== ""
+            iconOnly: true; symbol: "close"
+            text: Language.text("Düzenlemeyi iptal et")
+            Layout.preferredWidth: Look.controlHeight; Layout.preferredHeight: Look.controlHeight
+            onClicked: page.resetDraft()
+        }
+    }
+
     Item {
         Layout.fillWidth: true
         Layout.fillHeight: true
@@ -99,7 +192,7 @@ ColumnLayout {
             anchors.fill: parent
             clip: true
             spacing: 6
-            model: page.entries
+            model: page.filtered
             boundsBehavior: Flickable.StopAtBounds
             ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
             delegate: ItemDelegate {
@@ -108,31 +201,48 @@ ColumnLayout {
                 required property int index
                 objectName: "note" + index
                 width: ListView.view.width - 8
-                height: words.implicitHeight + 20
+                height: noteText.implicitHeight + 20
                 padding: 0
                 hoverEnabled: true
                 Accessible.name: modelData.text
                 // Unsaved words in the box are stored first, so opening another note never drops them.
                 onClicked: {
-                    const id = modelData.id, text = modelData.text
-                    page.save()
+                    const id = modelData.id, text = modelData.text, tags = NoteSearch.tagsFor(modelData)
+                    if (!page.save()) return
                     page.editing = id
                     draft.text = text
+                    tagInput.text = tags.join(", ")
                     draft.cursorPosition = draft.length
                     draft.forceActiveFocus()
                 }
                 background: PanelCard { radius: Look.corner(10); hovered: note.hovered; lit: page.editing === note.modelData.id; focused: note.activeFocus }
                 contentItem: Item {
-                    Text {
-                        id: words
+                    Column {
+                        id: noteText
                         anchors { left: parent.left; right: buttons.left; verticalCenter: parent.verticalCenter; leftMargin: 11; rightMargin: 6 }
-                        text: note.modelData.text
-                        textFormat: Text.PlainText
-                        wrapMode: Text.Wrap
-                        maximumLineCount: 4
-                        elide: Text.ElideRight
-                        color: page.panel.ink
-                        font { family: page.panel.typeface; pixelSize: Look.bodySize }
+                        spacing: 3
+                        Text {
+                            id: words
+                            width: parent.width
+                            text: note.modelData.text
+                            textFormat: Text.PlainText
+                            wrapMode: Text.Wrap
+                            maximumLineCount: 4
+                            elide: Text.ElideRight
+                            color: page.panel.ink
+                            font { family: page.panel.typeface; pixelSize: Look.bodySize }
+                        }
+                        Text {
+                            objectName: "noteTagLabel" + note.index
+                            width: parent.width
+                            readonly property var labels: NoteSearch.tagsFor(note.modelData)
+                            visible: labels.length > 0
+                            text: labels.map(tag => "#" + tag).join(" · ")
+                            textFormat: Text.PlainText
+                            elide: Text.ElideRight
+                            color: Look.quiet
+                            font { family: page.panel.typeface; pixelSize: Look.captionSize }
+                        }
                     }
                     Row {
                         id: buttons
@@ -151,8 +261,10 @@ ColumnLayout {
                             symbol: "trash"
                             text: Language.text("Sil")
                             onClicked: {
-                                if (page.editing === note.modelData.id) { page.editing = ""; draft.clear() }
-                                page.check(page.source.remove(note.modelData.id))
+                                const id = note.modelData.id
+                                const worked = page.source.remove(id)
+                                if (worked && page.editing === id) page.resetDraft()
+                                page.check(worked)
                             }
                         }
                         Action {
@@ -181,7 +293,7 @@ ColumnLayout {
             anchors.centerIn: parent
             visible: list.count === 0
             symbol: "note"
-            title: Language.text("Henüz not yok.")
+            title: Language.text(page.entries.length ? "Eşleşen not yok." : "Henüz not yok.")
         }
     }
     Text {

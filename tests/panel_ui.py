@@ -3102,6 +3102,87 @@ class PanelTest(unittest.TestCase):
         command("redo")
         self.assertEqual(draft.property("text"), "")
 
+    def test_note_search_and_tags_keep_original_order_and_edit_atomically(self):
+        class NotesBoundary(QObject):
+            changed = Signal()
+            rows = [
+                {"id": "old", "text": "Süt ve kahve", "pinned": True},
+                {"id": "project", "text": "İş dosyası", "pinned": False, "tags": ["Sprint 2", "Araştırma"]},
+                {"id": "other", "text": "Kahve makinesi", "pinned": False, "tags": ["sprint 2"]},
+            ]
+            writes = []
+            entries = Property("QVariantList", lambda self: self.rows, notify=changed)
+            canRestore = Property(bool, lambda self: False, constant=True)
+
+            @Slot(str, "QVariantList", result=bool)
+            def addTagged(self, text, tags):
+                self.writes.append(("add", text, tags))
+                self.rows.insert(1, {"id": "new", "text": text, "tags": tags, "pinned": False})
+                self.changed.emit()
+                return True
+
+            @Slot(str, str, "QVariantList", result=bool)
+            def editTagged(self, identifier, text, tags):
+                self.writes.append(("edit", identifier, text, tags))
+                self.rows = [dict(row, text=text, tags=tags) if row["id"] == identifier else row for row in self.rows]
+                self.changed.emit()
+                return True
+
+        notes = NotesBoundary()
+        self.engine.rootContext().setContextProperty("prizmaNotes", notes)
+        self.window.openNotes()
+        QTest.qWait(350)
+        page = self.find_item("notesPane")
+        query = self.find_item("noteQuery")
+        listing = self.find_item("noteList")
+        self.assertEqual(listing.property("count"), 3)
+        query.setProperty("text", "sut KAHVE")
+        QTest.qWait(80)
+        self.assertEqual(listing.property("count"), 1)
+        self.click("note0")
+        self.assertEqual(self.find_item("noteDraft").property("text"), "Süt ve kahve")
+        self.assertEqual(notes.writes, [])
+        self.click("noteCancelEdit")
+        query.setProperty("text", "is arastirma")
+        QTest.qWait(80)
+        self.assertEqual(listing.property("count"), 1)
+        query.setProperty("text", "")
+        self.assertTrue(page.selectTag("Sprint 2"))
+        QTest.qWait(80)
+        self.assertEqual(listing.property("count"), 2)
+        self.assertTrue(page.selectTag(""))
+        self.find_item("noteDraft").setProperty("text", "Yeni not")
+        self.find_item("noteTags").setProperty("text", " İş, IS, Sprint 2 ")
+        self.click("noteSave")
+        self.assertEqual(notes.writes[-1], ("add", "Yeni not", ["İş", "Sprint 2"]))
+        query.setProperty("text", "yeni")
+        QTest.qWait(80)
+        self.assertEqual(listing.property("count"), 1)
+        self.click("note0")
+        self.assertEqual(self.find_item("noteTags").property("text"), "İş, Sprint 2")
+        self.find_item("noteDraft").setProperty("text", "Düzenlendi")
+        self.find_item("noteTags").setProperty("text", "Araştırma")
+        self.click("noteSave")
+        self.assertEqual(notes.writes[-1], ("edit", "new", "Düzenlendi", ["Araştırma"]))
+        self.assertEqual(notes.rows[0]["id"], "old", "pinned note stays first")
+        query.setProperty("text", "")
+        self.window.setProperty("mode", "")
+        QTest.qWait(350)
+        self.window.openNotes()
+        QTest.qWait(350)
+        self.assertEqual(self.find_item("noteQuery").property("text"), "")
+        self.assertEqual(self.find_item("noteList").property("count"), 4)
+        self.find_item("noteDraft").setProperty("text", "Saklanmalı")
+        self.find_item("noteTags").setProperty("text", "x" * 25)
+        before = len(notes.writes)
+        self.click("note0")
+        self.assertEqual(self.find_item("noteDraft").property("text"), "Saklanmalı")
+        self.assertEqual(len(notes.writes), before, "invalid tags cannot lose the draft")
+        self.find_item("noteTags").setProperty("text", "Yerel")
+        self.window.setProperty("mode", "")
+        QTest.qWait(450)
+        self.assertEqual(notes.writes[-1], ("add", "Saklanmalı", ["Yerel"]), "closing keeps valid tags with the draft")
+
     def test_notes_are_written_edited_and_taken_from_the_search(self):
         class NotesBoundary(QObject):
             changed = Signal()
