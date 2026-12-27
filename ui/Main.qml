@@ -34,7 +34,7 @@ Window {
         "softwareRendering", "rememberTab", "clearedHistoryAt", "notchMode", "notchOnAllOutputs", "coverGlow", "dockGrouping", "dockMagnify", "dockStatus", "dockSize", "dockHiddenParts", "dockAddedParts", "lyricsShown", "lyricsInIsland", "dockLimitSource", "dockBadges", "systemWarnings", "dockAutoHide", "dockAlwaysHide", "dockMinimize", "recordSound", "recordMicrophone", "recordOutput", "momentMode", "momentSeconds", "dockFolders", "custom",
         "reserveTop", "focusQuietEnabled", "completionPopups", "focusApprovals", "focusCompletions", "focusBuildFailures",
         "focusObsStatus", "suggestOnSecondMonitor", "monitorSuggestionProfile", "adaptOnDisconnect", "dockProjectPins",
-        "activeProfile", "glassPreferences", "widgetRevision", "organizerStore", "organizerLayout", "savedThemes", "themePackStore", "lookBefore", "chosenProject", "tourSeen", "dockIconStyle", "tabIconStyle", "iconChoices", "appIconPack", "openMusic", "coverBackdrop", "quickHidden", "quickHiddenPrograms"]
+        "activeProfile", "glassPreferences", "widgetRevision", "organizerStore", "organizerLayout", "organizerTodaySide", "savedThemes", "themePackStore", "lookBefore", "chosenProject", "tourSeen", "dockIconStyle", "tabIconStyle", "iconChoices", "appIconPack", "openMusic", "coverBackdrop", "quickHidden", "quickHiddenPrograms"]
     readonly property var followedKeys: ["watchStarted", "watchElapsed", "timerMinutes", "pausedSeconds", "timerDeadline", "timerFinishedUntil",
         "focusProjectName", "focusSessionStarted"]
     property var links: []
@@ -141,6 +141,13 @@ Window {
     property alias organizerTodaySide: organizerPreferences.todaySide
     readonly property bool organizerAvailable: !!tools && !safeMode && !presentationMode
         && tools.clipboardPrivate === false && tools.presentationMode === false
+    readonly property bool organizerPreviewOnly: false
+    readonly property bool todayPlacementAvailable: organizerAvailable && !organizerPreviewOnly && !mirror
+        && AppearanceIntent.validTodaySide(organizerTodaySide)
+    onTodayPlacementAvailableChanged: if (!todayPlacementAvailable && appearanceIntentPlan?.kind === "today") {
+        appearanceIntentPlan = null
+        if (mode === "appearanceIntent") mode = ""
+    }
     function organizerCatalog() {
         if (!organizerAvailable) return []
         return Array.from(desktop.favorites?.() ?? []).concat(typeof desktop.allApps === "function" ? Array.from(desktop.allApps()) : [])
@@ -1861,16 +1868,29 @@ Window {
         return !plan?.external || (agentControl?.enabled === true && agentControl?.blocked !== true
             && tools?.clipboardPrivate !== true && !gameMode && !approvalId)
     }
-    readonly property bool appearanceIntentCanApply: !!appearanceIntentPlan && externalAppearanceAllowed(appearanceIntentPlan) && AppearanceIntent.allowed(appearanceIntentPlan,
-        appearanceIntentState(), safeMode || mirror || mode !== "appearanceIntent", presentationMode, false)
-    readonly property bool appearanceIntentCanUndo: !!appearanceIntentPlan && externalAppearanceAllowed(appearanceIntentPlan) && AppearanceIntent.allowed(appearanceIntentPlan,
-        appearanceIntentState(), safeMode || mirror || mode !== "appearanceIntent", presentationMode, true)
+    function todayPlacementState() { return { side: organizerTodaySide } }
+    function appearanceReviewAllowed(plan, applied) {
+        if (!plan) return false
+        if (plan.kind === "today")
+            return AppearanceIntent.todayAllowed(plan, todayPlacementState(),
+                !todayPlacementAvailable || mode !== "appearanceIntent", applied)
+        return externalAppearanceAllowed(plan) && AppearanceIntent.allowed(plan, appearanceIntentState(),
+            safeMode || mirror || mode !== "appearanceIntent", presentationMode, applied)
+    }
+    readonly property bool appearanceIntentCanApply: appearanceReviewAllowed(appearanceIntentPlan, false)
+    readonly property bool appearanceIntentCanUndo: appearanceReviewAllowed(appearanceIntentPlan, true)
     function beginAppearanceIntent(phrase) {
         if (safeMode || mirror || presentationMode || mode !== "search") return false
         const intent = AppearanceIntent.resolve(phrase)
         const candidate = intent && Themes.list.find(theme => theme.id === intent.id)
-        if (!candidate) return false
-        return prepareAppearanceReview(candidate, intent.intent, false)
+        if (candidate) return prepareAppearanceReview(candidate, intent.intent, false)
+        const today = AppearanceIntent.resolveToday(phrase)
+        if (!today || !todayPlacementAvailable) return false
+        const snapshot = todayPlacementState()
+        appearanceIntentPlan = { kind: "today", side: today.side, beforeSide: snapshot.side,
+            intent: today.intent, external: false, signature: AppearanceIntent.stable(snapshot), applied: false }
+        mode = "appearanceIntent"
+        return true
     }
     function beginExternalAppearanceIntent(themeId) {
         if (safeMode || mirror || presentationMode || tools?.clipboardPrivate === true || gameMode || approvalId
@@ -1894,14 +1914,20 @@ Window {
             ground: String(Look.ground), bright: Look.bright || String(accent),
             card: String(Look.card), chip: String(Look.chip), pressed: String(Look.pressed)
         })
-        appearanceIntentPlan = { candidate, currentSpecimen, before: snapshot.look, intent: intentLabel, external,
+        appearanceIntentPlan = { kind: "theme", candidate, currentSpecimen, before: snapshot.look, intent: intentLabel, external,
             signature: AppearanceIntent.stable(snapshot), applied: false }
         mode = "appearanceIntent"
         return true
     }
     function confirmAppearanceIntent() {
         const plan = appearanceIntentPlan
-        if (!externalAppearanceAllowed(plan) || !AppearanceIntent.allowed(plan, appearanceIntentState(), safeMode || mirror || mode !== "appearanceIntent", presentationMode, false)) return false
+        if (!appearanceReviewAllowed(plan, false)) return false
+        if (plan.kind === "today") {
+            organizerTodaySide = plan.side
+            appearanceIntentPlan = Object.assign({}, plan, { applied: true,
+                signature: AppearanceIntent.stable(todayPlacementState()) })
+            return true
+        }
         // Only the built-in theme from the allowlisted intent can be applied.
         const candidate = Themes.list.find(theme => theme.id === plan.candidate.id)
         if (!candidate || (!plan.external && !AppearanceIntent.vocabulary.some(entry => entry.id === candidate.id && entry.intent === plan.intent))) return false
@@ -1911,9 +1937,10 @@ Window {
         return true
     }
     function undoAppearanceIntent() {
-        if (!externalAppearanceAllowed(appearanceIntentPlan) || !AppearanceIntent.allowed(appearanceIntentPlan, appearanceIntentState(), safeMode || mirror || mode !== "appearanceIntent", presentationMode, true)) return false
-        const snapshot = appearanceIntentPlan.before
-        applyTheme(snapshot, true)
+        const plan = appearanceIntentPlan
+        if (!appearanceReviewAllowed(plan, true)) return false
+        if (plan.kind === "today") organizerTodaySide = plan.beforeSide
+        else applyTheme(plan.before, true)
         appearanceIntentPlan = null
         mode = ""
         return true

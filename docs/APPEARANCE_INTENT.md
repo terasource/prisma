@@ -9,4 +9,28 @@ In the launcher, enter an exact supported phrase, then select the suggestion to 
 | Calmer | `daha sakin yap`, `make it calmer` | Sade |
 | Brighter | `daha aydınlık yap`, `make it brighter` | İnci |
 
-The deterministic phrase table is finite (max 80 characters, entire phrase match after case/diacritic normalization). This is a simple offline preset recommendation, not a chat model or general instruction runner. There are no model calls, prompts sent anywhere, file access, shell actions, or unsupported Today/MCP claims. Safe mode, presentation mode and mirror surfaces cannot open or apply these suggestions. The intent page changes only the existing theme-owned appearance settings, preserving the user's dock layout and other unrelated settings. Closing it discards the pending review. Specimens are illustrative (static miniature of structure/colors, not a full-screen preview).
+The deterministic phrase table is finite (max 80 characters, entire phrase match after case/diacritic normalization). This is a simple offline preset recommendation, not a chat model or general instruction runner. There are no model calls, prompts sent anywhere, file access or shell actions. Safe mode, presentation mode and mirror surfaces cannot open or apply these suggestions. Theme intents change only the existing theme-owned appearance settings, preserving the user's dock layout and other unrelated settings. Closing it discards the pending review. Specimens are illustrative (static miniature of structure/colors, not a full-screen preview).
+
+
+## Local Today placement
+
+The launcher also recognizes a separate exact local vocabulary:
+
+- `Günümü sağa ekle` / `add today to the right`
+- `Günümü sola ekle` / `add today to the left`
+- `Günümü kapat` / `turn off today`
+
+There are a few explicit equivalents in the finite table, but no compound
+phrases, guessed intent, model inference, arbitrary commands or external
+agent routes to Today. The existing local preview shows static before/after
+miniatures, with no agenda, media, task or other personal data read for the
+preview. It does not open the board.
+
+Apply writes only the validated three-valued machine-local board Today side;
+Cancel writes nothing, and Undo restores the prior side if unchanged since
+Apply. Same-side requests are no-ops, stale reviews cannot write, and the
+setting is blocked in safe/private/presentation mode, mirror or sample-only
+views. When a real board is already open, it responds to the preference;
+the Today rail remains hidden below the board's existing 640 px threshold.
+The external review interface still accepts only built-in theme IDs, not
+Today sides or commands.

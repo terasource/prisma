@@ -2394,6 +2394,8 @@ class PanelTest(unittest.TestCase):
         self.assertEqual(agent.accepted, [])
         self.window.setProperty("mode", "")
         agent.previewRequested.emit("unknown")
+        agent.previewRequested.emit("right")
+        agent.previewRequested.emit("today")
         self.assertEqual(agent.accepted, [])
         agent.previewRequested.emit("aksam")
         QTest.qWait(350)
@@ -2454,6 +2456,96 @@ class PanelTest(unittest.TestCase):
         self.assertEqual(glass_values(), before_glass)
         self.assertEqual(self.window.property("activeProfile"), before_preset)
         self.assertEqual(self.window.property("tabIconStyle"), before_icons)
+
+    def test_local_today_placement_intent_is_preview_only_and_updates_board(self):
+        class PlacementTools(QObject):
+            changed = Signal()
+            private = False
+            presenting = False
+            clipboardPrivate = Property(bool, lambda self: self.private, notify=changed)
+            presentationMode = Property(bool, lambda self: self.presenting, notify=changed)
+
+        tools = self.keep = PlacementTools()
+        self.engine.rootContext().setContextProperty("notchTools", tools)
+        previous = self.window.property("organizerTodaySide")
+        before = self.window.property("custom")
+        layout = self.window.property("organizerLayout")
+        original_groups = self.window.property("organizerStore")
+
+        def preview(phrase):
+            self.window.setProperty("mode", "search")
+            self.window.requestActivate()
+            QTest.qWait(300)
+            self.find_item("commandQuery").setProperty("text", phrase)
+            QTest.keyClick(self.window, Qt.Key_Return)
+            QTest.qWait(300)
+            self.assertEqual(self.window.property("mode"), "appearanceIntent")
+
+        try:
+            self.window.setProperty("organizerTodaySide", "off")
+            preview("Günümü sağa ekle")
+            self.assertEqual(self.window.property("organizerTodaySide"), "off")
+            self.assertEqual(self.find_item("intentTodayBefore").property("side"), "off")
+            self.assertEqual(self.find_item("intentTodayAfter").property("side"), "right")
+            self.assertIsNone(self.window.findChild(QObject, "desktopOrganizerBoard"))
+            self.capture("today-placement-review")
+            self.click("appearanceIntentCancel")
+            self.assertEqual(self.window.property("organizerTodaySide"), "off")
+            preview("add today to the right")
+            self.click("appearanceIntentApply")
+            self.assertEqual(self.window.property("organizerTodaySide"), "right")
+            self.assertIsNone(self.window.findChild(QObject, "desktopOrganizerBoard"))
+            self.click("appearanceIntentUndo")
+            self.assertEqual(self.window.property("organizerTodaySide"), "off")
+
+            self.assertTrue(self.window.openOrganizerBoard())
+            QTest.qWait(150)
+            board = self.window.findChild(QObject, "desktopOrganizerBoard")
+            self.assertIsNotNone(board)
+            board.setWidth(704)
+            preview("günümü sola ekle")
+            self.click("appearanceIntentApply")
+            self.assertEqual(self.window.property("organizerTodaySide"), "left")
+            self.assertEqual(board.property("todaySide"), "left")
+            self.assertTrue(board.findChild(QObject, "boardTodayRailLeft").property("active"))
+            self.click("appearanceIntentCancel")
+            preview("günümü kapat")
+            self.click("appearanceIntentApply")
+            self.assertEqual(self.window.property("organizerTodaySide"), "off")
+            self.assertFalse(board.property("todayVisible"))
+            self.click("appearanceIntentUndo")
+            self.assertEqual(board.property("todaySide"), "left")
+
+            preview("günümü sola ekle")
+            self.assertFalse(self.find_item("appearanceIntentApply").isEnabled(), "same position is a no-op")
+            self.click("appearanceIntentCancel")
+            preview("günümü sağa ekle")
+            self.window.setProperty("organizerTodaySide", "off")  # another board change while reviewing
+            QTest.qWait(100)
+            self.assertFalse(self.find_item("appearanceIntentApply").isEnabled())
+            self.assertFalse(self.window.confirmAppearanceIntent())
+            self.click("appearanceIntentCancel")
+            preview("günümü sağa ekle")
+            tools.private = True
+            tools.changed.emit()
+            QTest.qWait(100)
+            self.assertNotEqual(self.window.property("mode"), "appearanceIntent")
+            self.assertFalse(self.window.confirmAppearanceIntent())
+            self.assertEqual(self.window.property("organizerTodaySide"), "off")
+            self.assertFalse(board.isVisible())
+            tools.private = False
+            tools.presenting = True
+            tools.changed.emit()
+            self.assertFalse(self.window.beginAppearanceIntent("günümü sağa ekle"))
+            self.assertFalse(self.window.confirmAppearanceIntent())
+            self.assertEqual(self.window.property("custom"), before)
+            self.assertEqual(self.window.property("organizerLayout"), layout)
+            self.assertEqual(self.window.property("organizerStore"), original_groups)
+        finally:
+            board = self.window.findChild(QObject, "desktopOrganizerBoard")
+            if board is not None:
+                board.close()
+            self.window.setProperty("organizerTodaySide", previous)
 
     def test_local_appearance_intent_rejects_stale_preview(self):
         self.window.setProperty("mode", "search")

@@ -3,7 +3,7 @@ const {resolve: path} = require('node:path')
 const {test} = require('node:test')
 const assert = require('node:assert/strict')
 const load = (filename, fields) => new Function(readFileSync(path(__dirname, '../ui', filename), 'utf8').replace('.pragma library', '') + `\nreturn {${fields}}`)()
-const {resolve, vocabulary, stable, matches, allowed} = load('AppearanceIntent.js', 'resolve,vocabulary,stable,matches,allowed')
+const {resolve, vocabulary, stable, matches, allowed, resolveToday, todayVocabulary, todayAllowed} = load('AppearanceIntent.js', 'resolve,vocabulary,stable,matches,allowed,resolveToday,todayVocabulary,todayAllowed')
 const {list} = load('Themes.js', 'list')
 
 test('whole TR/EN phrases map to four distinct existing built-in themes', () => {
@@ -34,4 +34,36 @@ test('review and undo are allowed only against their unchanged snapshots', () =>
     assert.ok(allowed(previewed, changed, false, false, true))
     assert.ok(!allowed(previewed, current, false, false, true))
     assert.ok(!allowed(null, current, false, false, false))
+})
+
+
+test('Today uses exact separate TR/EN placement phrases, not theme or external vocabulary', () => {
+    const pairs = [[' GÜNÜMÜ SAĞA EKLE! ', 'right'], ['günümü sola ekle', 'left'], ['günümü kapat', 'off'],
+        ['add today to the right', 'right'], ['add today to the left', 'left'], ['turn off today', 'off']]
+    for (const [phrase, side] of pairs) {
+        assert.equal(resolveToday(phrase).side, side)
+        assert.equal(resolve(phrase), null)
+    }
+    assert.deepEqual(todayVocabulary.map(entry=>entry.side).sort(), ['left','off','right'])
+    for (const phrase of ['please add today to the right', 'add today to the right and delete files', 'today right',
+        'günümü sağa ekle; rm', 'günümü sola ekle\n', 'a'.repeat(81), null, 'make it warmer'])
+        assert.equal(resolveToday(phrase), null)
+    assert.equal(vocabulary.length, 4)
+})
+
+test('Today plans require local valid destinations, unchanged side and explicit apply/undo', () => {
+    const before = {side:'off'}, after = {side:'right'}
+    const plan = {kind:'today', external:false, applied:false, beforeSide:'off', side:'right',
+        intent:resolveToday('günümü sağa ekle').intent, signature:stable(before)}
+    assert.ok(todayAllowed(plan,before,false,false))
+    assert.ok(!todayAllowed(plan,after,false,false))
+    assert.ok(!todayAllowed(plan,before,true,false))
+    assert.ok(!todayAllowed({...plan,external:true},before,false,false))
+    assert.ok(!todayAllowed({...plan,side:'anything'},before,false,false))
+    assert.ok(!todayAllowed({...plan,beforeSide:'left'},before,false,false))
+    assert.ok(!todayAllowed({...plan,beforeSide:'right',signature:stable(after)},after,false,false))
+    const applied = {...plan, applied:true, signature:stable(after)}
+    assert.ok(todayAllowed(applied,after,false,true))
+    assert.ok(!todayAllowed(applied,before,false,true))
+    assert.ok(!todayAllowed(applied,after,true,true))
 })

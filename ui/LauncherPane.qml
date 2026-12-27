@@ -194,6 +194,9 @@ ColumnLayout {
             const intent = AppearanceIntent.resolve(input)
             if (intent) return [{ action: "appearance-intent", phrase: input,
                 name: Language.text(intent.intent), detail: Language.text("Görünümü önizle · Enter"), icon: "appearance" }]
+            const today = panel.todayPlacementAvailable ? AppearanceIntent.resolveToday(input) : null
+            if (today) return [{ action: "appearance-intent", phrase: input,
+                name: Language.text(today.intent), detail: Language.text("Bugün yerleşimini önizle · Enter"), icon: "calendar" }]
         }
         actions.push(...systemSettingResults(queryText))
         if (queryText.length >= 2) {

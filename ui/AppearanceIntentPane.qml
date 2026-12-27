@@ -7,11 +7,12 @@ ColumnLayout {
     id: page
     required property var panel
     readonly property var plan: panel.appearanceIntentPlan
+    readonly property bool today: plan?.kind === "today"
     objectName: "appearanceIntentPane"
     spacing: Look.gap
     Text {
         Layout.fillWidth: true
-        text: Language.text("Görünüm önerisi") + (page.plan ? " · " + Language.text(page.plan.intent) : "")
+        text: Language.text(page.today ? "Bugün yerleşimi" : "Görünüm önerisi") + (page.plan ? " · " + Language.text(page.plan.intent) : "")
         color: page.panel.ink
         elide: Text.ElideRight
         font { family: page.panel.typeface; pixelSize: Look.bodySize; weight: Font.DemiBold }
@@ -19,9 +20,13 @@ ColumnLayout {
     Text {
         objectName: "appearanceIntentStatus"
         Layout.fillWidth: true
-        text: !page.plan ? "" : page.plan.applied && page.panel.appearanceIntentCanUndo ? Language.text("Görünüm uygulandı")
-            : page.panel.appearanceIntentCanApply ? Language.text(page.plan.external ? "Ajan yalnızca önizleme istedi · Uygulama sana ait" : "Yerel eşleştirme · Yalnızca önizleme")
-              : Language.text("Görünüm değişti; yeniden önizle")
+        text: !page.plan ? "" : page.today && !page.plan.applied && page.plan.beforeSide === page.plan.side && page.panel.organizerTodaySide === page.plan.side
+            ? Language.text("Bugün zaten bu konumda.")
+            : page.plan.applied && page.panel.appearanceIntentCanUndo ? Language.text(page.today ? "Bugün yerleşimi uygulandı" : "Görünüm uygulandı")
+            : page.panel.appearanceIntentCanApply ? Language.text(page.plan.external ? "Ajan yalnızca önizleme istedi · Uygulama sana ait" : page.today
+                ? (page.plan.side === "off" ? "Yerel yerleşim · Pano açılmaz" : "Pano açılmaz · 640 px ve üstünde görünür")
+                : "Yerel eşleştirme · Yalnızca önizleme")
+              : Language.text(page.today ? "Yerleşim değişti; yeniden önizle" : "Görünüm değişti; yeniden önizle")
         color: page.panel.muted
         wrapMode: Text.WordWrap
         font { family: page.panel.typeface; pixelSize: Look.captionSize }
@@ -30,8 +35,9 @@ ColumnLayout {
         Layout.fillWidth: true
         Layout.fillHeight: true
         spacing: Look.gap
+        visible: !page.today
         Repeater {
-            model: page.plan ? [{ theme: page.plan.currentSpecimen, label: "Mevcut görünüm", prefix: "intentCurrent" },
+            model: page.plan && !page.today ? [{ theme: page.plan.currentSpecimen, label: "Mevcut görünüm", prefix: "intentCurrent" },
                 { theme: page.plan.candidate, label: "Önerilen tema", prefix: "intentCandidate" }] : []
             delegate: ColumnLayout {
                 required property var modelData
@@ -53,6 +59,38 @@ ColumnLayout {
                     previewPrefix: modelData.prefix
                     chosen: modelData.prefix === "intentCandidate"
                     selectionColor: page.panel.accent
+                }
+            }
+        }
+    }
+    RowLayout {
+        visible: page.today
+        Layout.fillWidth: true
+        Layout.fillHeight: true
+        spacing: Look.gap
+        Repeater {
+            model: page.today ? [{ side: page.plan.beforeSide, label: "Mevcut yerleşim", name: "intentTodayBefore" },
+                { side: page.plan.side, label: "Önerilen yerleşim", name: "intentTodayAfter" }] : []
+            delegate: ColumnLayout {
+                required property var modelData
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                spacing: Look.unit
+                Text {
+                    Layout.fillWidth: true
+                    text: Language.text(modelData.label)
+                    color: page.panel.muted
+                    elide: Text.ElideRight
+                    font { family: page.panel.typeface; pixelSize: Look.captionSize }
+                }
+                TodayPlacementPreview {
+                    objectName: modelData.name
+                    side: modelData.side
+                    chosen: modelData.name === "intentTodayAfter"
+                    selectionColor: page.panel.accent
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    Layout.minimumHeight: 90
                 }
             }
         }
@@ -82,7 +120,7 @@ ColumnLayout {
             Layout.preferredHeight: 32
             visible: page.plan?.applied === true
             enabled: page.panel.appearanceIntentCanUndo
-            text: Language.text("Önceki görünüme dön")
+            text: Language.text(page.today ? "Önceki yerleşime dön" : "Önceki görünüme dön")
             symbol: "undo"
             onClicked: page.panel.undoAppearanceIntent()
         }
