@@ -1,6 +1,17 @@
 .pragma library
 
 const english = {
+    "Seçilen dosyalar": "Selected files",
+    "Seçimi bitir": "Exit selection",
+    "Birden çok dosya seç": "Select multiple files",
+    "Tümünü seç veya bırak": "Select or deselect all",
+    "Seçmek için tıkla": "Click to select",
+    "Seçildi": "Selected",
+    "Seçilenleri kopyala": "Copy selected",
+    "Seçim değişti, yeniden seç": "Selection changed; select again",
+    "%1 dosya seçildi": "%1 files selected",
+    "%1 dosya panoya alındı": "%1 files copied",
+
     "Dosya ayrıntıları": "File details",
     "Değiştirildi: %1": "Modified: %1",
     "Görsel önizleme": "Image preview",

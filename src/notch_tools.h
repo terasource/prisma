@@ -49,6 +49,7 @@ public:
     Q_INVOKABLE QUrl stashDragUrl(const QString &id) const;
     Q_INVOKABLE QString stashDragUri(const QString &id) const { return QString::fromLatin1(stashDragUrl(id).toEncoded()); }
     Q_INVOKABLE bool copyStashEntry(const QString &id);
+    Q_INVOKABLE bool copyStashEntries(const QStringList &ids);
     Q_INVOKABLE QVariantMap stashMetadata(const QString &id) const;
     Q_INVOKABLE bool requestStashPreview(const QString &id);
     Q_INVOKABLE void clearStashPreview();

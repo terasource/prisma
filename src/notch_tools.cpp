@@ -17,6 +17,7 @@
 #include <QPixmap>
 #include <QProcess>
 #include <QSettings>
+#include <QSet>
 #include <QStandardPaths>
 #include <QTimer>
 #include <QUuid>
@@ -177,10 +178,32 @@ QUrl NotchTools::stashDragUrl(const QString &id) const
 
 bool NotchTools::copyStashEntry(const QString &id)
 {
-    const auto url = stashDragUrl(id);
-    if (url.isEmpty()) return false;
+    return copyStashEntries({id});
+}
+
+bool NotchTools::copyStashEntries(const QStringList &ids)
+{
+    if (!stashAvailable() || ids.isEmpty() || ids.size() > maxStashEntries) return false;
+    // Validate the complete, explicitly selected package before replacing the
+    // clipboard. A stale, unknown or duplicated member must not silently
+    // produce a partial list. Only paths already in the temporary stash qualify.
+    QSet<QString> seen;
+    QList<QUrl> urls;
+    urls.reserve(ids.size());
+    for (const auto &id : ids) {
+        if (id.isEmpty() || id.size() > 64 || seen.contains(id)) return false;
+        const auto url = stashDragUrl(id);
+        if (url.isEmpty()) return false;
+        seen.insert(id);
+        urls.append(url);
+    }
+    // Re-check immediately before the single clipboard mutation. Nothing
+    // reads or copies the file bytes, opens an app, or sends the references.
+    if (!stashAvailable()) return false;
+    for (qsizetype i = 0; i < ids.size(); ++i)
+        if (stashDragUrl(ids.at(i)) != urls.at(i)) return false;
     auto *mime = new QMimeData;
-    mime->setUrls({url});
+    mime->setUrls(urls);
     m_restoringClipboard = true;
     QGuiApplication::clipboard()->setMimeData(mime);
     m_restoringClipboard = false;

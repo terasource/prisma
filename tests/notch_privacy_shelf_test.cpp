@@ -140,6 +140,55 @@ private Q_SLOTS:
         QVERIFY(tools.projectShelf(first).isEmpty());
     }
 
+    void stashBatchCopiesOnlyValidatedReferencesAtomically()
+    {
+        QTemporaryDir files;
+        QVERIFY(files.isValid());
+        const auto create = [&](const QString &name) {
+            QFile file(files.filePath(name));
+            if (!file.open(QIODevice::WriteOnly)) return QUrl();
+            file.write("synthetic bytes"); file.close();
+            return QUrl::fromLocalFile(file.fileName());
+        };
+        const auto first = create("first.txt");
+        const auto second = create("second with spaces.txt");
+        QVERIFY(!first.isEmpty() && !second.isEmpty());
+        qint64 now = 0;
+        NotchTools tools(nullptr, [&] { return now; });
+        QCOMPARE(tools.addStashFiles({first, second}), 2);
+        const auto rows = tools.stashEntries();
+        const auto one = rows.at(0).toMap().value("id").toString();
+        const auto two = rows.at(1).toMap().value("id").toString();
+        auto *clipboard = QGuiApplication::clipboard();
+        clipboard->setText("sentinel");
+        QVERIFY(!tools.copyStashEntries({}));
+        QVERIFY(!tools.copyStashEntries({one, one}));
+        QVERIFY(!tools.copyStashEntries({one, "unknown"}));
+        QVERIFY(!tools.copyStashEntries(QList<QString>(25, one)));
+        QCOMPARE(clipboard->text(), QString("sentinel"));
+        QVERIFY(tools.copyStashEntries({two, one}));
+        QCOMPARE(clipboard->mimeData()->urls(), QList<QUrl>({second, first}));
+        QVERIFY(!clipboard->mimeData()->hasImage());
+        QVERIFY(QFile::exists(first.toLocalFile()) && QFile::exists(second.toLocalFile()));
+
+        // A pinned item remains eligible, but an expired member invalidates the entire package.
+        QVERIFY(tools.keepStashEntry(one, true));
+        now = 600000;
+        QVERIFY(!tools.copyStashEntries({one, two}));
+        QCOMPARE(clipboard->mimeData()->urls(), QList<QUrl>({second, first}));
+        QVERIFY(tools.copyStashEntry(one));
+        QCOMPARE(clipboard->mimeData()->urls(), QList<QUrl>{first});
+        tools.setClipboardPrivate(true);
+        QVERIFY(!tools.copyStashEntries({one}));
+        tools.setClipboardPrivate(false);
+        QCOMPARE(clipboard->mimeData()->urls(), QList<QUrl>{first});
+        QCOMPARE(tools.addStashFiles({first, second}), 2);
+        const auto fresh = tools.stashEntries().first().toMap().value("id").toString();
+        tools.setPresentationMode(true);
+        QVERIFY(!tools.copyStashEntries({fresh}));
+        QCOMPARE(clipboard->mimeData()->urls(), QList<QUrl>{first});
+    }
+
     void stashMetadataAndPreviewAreExplicitBoundedAndPrivate()
     {
         QTemporaryDir files;

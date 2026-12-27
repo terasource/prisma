@@ -2285,6 +2285,81 @@ class PanelTest(unittest.TestCase):
         self.assertFalse(self.window.findChild(QObject, "stashPreviewImage").isVisible())
         self.assertFalse(self.window.findChild(QObject, "stashClear").isEnabled())
 
+    def test_stash_batch_selection_is_explicit_and_expires_as_a_package(self):
+        class BatchStash(QObject):
+            stashChanged = Signal()
+            clipboardPrivacyChanged = Signal()
+            private = False
+            rows = [
+                {"id": "one", "name": "fixture-one.txt", "kept": False, "available": True},
+                {"id": "two", "name": "fixture-two.png", "kept": False, "available": True},
+            ]
+            batches = []
+            singles = []
+            stashAvailable = Property(bool, lambda self: not self.private, notify=clipboardPrivacyChanged)
+            stashEntries = Property("QVariantList", lambda self: [] if self.private else self.rows, notify=stashChanged)
+            presentationMode = Property(bool, lambda self: False, constant=True)
+            @Slot(str, result=bool)
+            def copyStashEntry(self, identifier):
+                self.singles.append(identifier)
+                return True
+            @Slot("QStringList", result=bool)
+            def copyStashEntries(self, identifiers):
+                self.batches.append(list(identifiers))
+                return True
+
+        stash = BatchStash()
+        self.engine.rootContext().setContextProperty("notchTools", stash)
+        self.window.setProperty("mode", "stash")
+        QTest.qWait(400)
+        pane = self.window.findChild(QObject, "stashPane")
+        self.assertIsNotNone(pane)
+        def press(name):
+            item = self.window.findChild(QObject, name)
+            if item is None:
+                listing = self.window.findChild(QObject, "stashList")
+                item = listing.property("currentItem").findChild(QObject, name)
+            self.assertIsNotNone(item, name)
+            self.assertTrue(item.isVisible() and item.isEnabled(), name)
+            pos = item.mapToScene(QPointF(item.width() / 2, item.height() / 2))
+            QTest.mouseClick(self.window, Qt.LeftButton, Qt.NoModifier, QPoint(round(pos.x()), round(pos.y())))
+            QTest.qWait(120)
+        def selected():
+            return pane.property("selectedIds").toVariant()
+        press("stashSelectMode")
+        self.assertTrue(pane.property("selecting"))
+        self.assertEqual(selected(), [])
+        self.assertFalse(self.window.findChild(QObject, "stashCopySelected").isEnabled())
+        # ListView delegate wrappers can be recycled when the selection
+        # layout expands; click the real first row through stable list geometry.
+        listing = self.window.findChild(QObject, "stashList")
+        QTest.qWait(250)
+        spot = listing.mapToScene(QPointF(70, 24))
+        QTest.mouseClick(self.window, Qt.LeftButton, Qt.NoModifier, QPoint(round(spot.x()), round(spot.y())))
+        QTest.qWait(100)
+        self.assertEqual(selected(), ["one"])
+        self.assertEqual(stash.singles, [])
+        self.assertEqual(stash.batches, [])
+        press("stashSelectAll")
+        self.assertEqual(selected(), ["one", "two"])
+        self.capture("temporary-stash-batch")
+        press("stashCopySelected")
+        self.assertEqual(stash.batches, [["one", "two"]])
+        # Removing or expiring any member clears the complete selection.
+        stash.rows = stash.rows[:1]
+        stash.stashChanged.emit()
+        QTest.qWait(100)
+        self.assertEqual(selected(), [])
+        self.assertFalse(self.window.findChild(QObject, "stashCopySelected").isEnabled())
+        press("stashSelectAll")
+        self.assertEqual(selected(), ["one"])
+        stash.private = True
+        stash.clipboardPrivacyChanged.emit()
+        QTest.qWait(100)
+        self.assertFalse(pane.property("selecting"))
+        self.assertEqual(selected(), [])
+        self.assertEqual(stash.batches, [["one", "two"]])
+
     def test_mail_activity_groups_search_dismiss_and_privacy(self):
         class MailFeed(QObject):
             historyChanged = Signal()
