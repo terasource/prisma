@@ -9,7 +9,7 @@ QtObject {
     property var values: ({})
     property var extensions: []
     readonly property var usual: ({
-        theme: "klasik", githubUser: "", islandAlerts: false, homeDashboard: false, themeIcons: true, wallpaperAccent: false, accent: "", ground: "", family: "", textSize: 100, pace: 100,
+        theme: "klasik", githubUser: "", islandAlerts: false, homeDashboard: false, themeIcons: true, wallpaperAccent: false, accent: "", ground: "", family: "", textSize: 100, pace: 100, motionPreset: "personal",
         clock12: false, clockSeconds: false, idle: "clock", trackRest: 60, pageSize: 100, peekDelay: 110, leaveDelay: 420, messages: 100, lip: true, lipWidth: 124,
         tabOrder: "", tabsHidden: "",
         dockGap: 2, dockRadius: 16, dockBottom: 5, dockIcon: 30, dockGrow: 30, dockPlace: "centre", dockOpacity: 100, dockLines: true, middleClose: false, dockTop: false, dockIslands: false,
@@ -29,6 +29,7 @@ QtObject {
     function sound(key, value) {
         const plain = usual[key]
         if (plain === undefined || typeof value !== typeof plain) return plain
+        if (key === "motionPreset") return Object.keys(motionRates).includes(value) || value === plain ? value : plain
         if (typeof plain !== "number") return value
         return Number.isFinite(value) ? Math.max(bounds[key][0], Math.min(bounds[key][1], Math.round(value))) : plain
     }
@@ -138,6 +139,14 @@ QtObject {
     readonly property real textShare: get("textSize") / 100
     // Shared geometry, typography and motion for every panel.
     property bool motionOff: false
+    // Qt 6.12+ supplies a live native OS accessibility hint when supported.
+    // Optional access leaves older Qt/native platforms on Prizma's switch.
+    readonly property var nativeMotion: Qt.styleHints?.accessibility?.motionPreference
+    readonly property bool systemReducedMotion: nativeMotion !== undefined
+        && Qt.MotionPreference?.ReducedMotion !== undefined
+        && nativeMotion === Qt.MotionPreference.ReducedMotion
+    readonly property var motionRates: ({ slow: 75, normal: 100, fast: 150 })
+    readonly property int motionPace: motionRates[get("motionPreset")] ?? get("pace")
     readonly property int unit: 4
     readonly property int gap: unit * 2
     readonly property int inset: unit * 3
@@ -151,6 +160,6 @@ QtObject {
     readonly property color hairline: Qt.alpha(ink, light ? 0.16 : 0.12)
     readonly property color focusRing: bright || ink
     function type(size) { return textShare === 1 ? size : Math.max(8, Math.round(size * textShare)) }
-    readonly property real paceShare: get("pace") / 100
+    readonly property real paceShare: motionPace / 100
     function time(duration) { return motionOff ? 0 : Math.round(duration / paceShare) }
 }

@@ -308,7 +308,7 @@ Window {
     readonly property bool lightAppearance: safeMode || lowEffects
     readonly property var game: typeof prizmaGame === "undefined" ? null : prizmaGame
     readonly property bool gameMode: game?.active ?? false
-    readonly property bool motionDisabled: lightAppearance || reducedMotion || gameMode
+    readonly property bool motionDisabled: lightAppearance || reducedMotion || gameMode || Look.systemReducedMotion
     readonly property var clips: typeof prizmaClips === "undefined" ? null : prizmaClips
     // Black panes are opaque until the glass is made clearly transparent; blurring behind them would only cost power.
     readonly property bool blurEnabled: !nativeShell && !lightAppearance && (glassPreferences.blurBehind ?? 1) > 0 && (glassPreferences.glassTransparency ?? 7) >= 15

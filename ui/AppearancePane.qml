@@ -664,7 +664,29 @@ ColumnLayout {
                     }
                     Group {
                         title: Language.text("Hareket")
-                        Slide { key: "pace"; text: Language.text("Animasyon hızı"); unit: "%"; hint: Language.text("Küçükse daha yavaş"); step: 5 }
+                        Line {
+                            text: Language.text("Hız profili")
+                            hint: appearance.panel.motionDisabled ? Language.text("Hareket kapalı")
+                                : Look.motionPace + "% · " + Language.text("Animasyon hızı")
+                            words: Language.text("Yavaş Normal Hızlı")
+                            SegmentRow {
+                                Layout.preferredWidth: 224
+                                implicitHeight: 32
+                                color: Look.raised
+                                enabled: !appearance.panel.motionDisabled
+                                options: [{ value: "personal", name: "motion-personal", label: Language.text("Özel") },
+                                    { value: "slow", name: "motion-slow", label: Language.text("Yavaş") },
+                                    { value: "normal", name: "motion-normal", label: Language.text("Normal") },
+                                    { value: "fast", name: "motion-fast", label: Language.text("Hızlı") }]
+                                chosen: Look.get("motionPreset")
+                                onPicked: value => appearance.panel.customize("motionPreset", value)
+                            }
+                        }
+                        Slide {
+                            key: "pace"; text: Language.text("Özel animasyon hızı"); unit: "%"; step: 5
+                            hint: Language.text("Özel profilde kullanılır")
+                            enabled: !appearance.panel.motionDisabled && Look.get("motionPreset") === "personal"
+                        }
                     }
                     Group {
                         title: Language.text("Diğer sayfalar")
@@ -674,7 +696,7 @@ ColumnLayout {
                     Group {
                         title: Language.text("Rahatlık")
                         Toggle { offered: !appearance.panel.nativeShell; text: Language.text("Arka plan bulanıklığı"); hint: Language.text("Cam şeffaflığı %15 ve üstündeyken görünür"); checked: (appearance.panel.glassPreferences.blurBehind ?? 1) > 0; enabled: !appearance.panel.safeMode; onToggled: appearance.updateGlass("blurBehind", checked ? 1 : 0) }
-                        Toggle { text: Language.text("Hareketi azalt"); hint: Language.text("Açılma, büyüme ve zıplama animasyonları durur"); checked: appearance.panel.reducedMotion; onToggled: appearance.panel.reducedMotion = checked }
+                        Toggle { objectName: "reduceMotionToggle"; text: Language.text("Hareketi azalt"); hint: Language.text(Look.systemReducedMotion ? "Sistem hareketi azaltıyor" : "Açılma, büyüme ve zıplama animasyonları durur"); checked: appearance.panel.reducedMotion; onToggled: appearance.panel.reducedMotion = checked }
                         Toggle { text: Language.text("Hafif görünüm"); hint: Language.text("Işık, gölge ve bulanıklık kapanır, yavaş bilgisayar için"); checked: appearance.panel.lowEffects || appearance.panel.safeMode; enabled: !appearance.panel.safeMode; onToggled: appearance.panel.lowEffects = checked }
                     }
                 }
