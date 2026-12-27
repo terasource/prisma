@@ -100,3 +100,28 @@ function markRead(entries, history, requested, snoozes) {
     }
     return active.length + additions.size <= maxRead ? active.concat(Array.from(additions.values())) : null
 }
+
+// One atomic, local wall-clock preference. Disabled is ""; malformed settings
+// or equal endpoints never create an all-day silence. Endpoints are [start,end).
+function quietMinute(text) {
+    if (typeof text !== "string" || text.length !== 5 || !/^(?:[01][0-9]|2[0-3]):[0-5][0-9]$/.test(text))
+        return null
+    return Number(text.slice(0,2)) * 60 + Number(text.slice(3))
+}
+function completionQuietSchedule(start, end) {
+    const a = quietMinute(start), b = quietMinute(end)
+    return a !== null && b !== null && a !== b ? start + "-" + end : null
+}
+function completionQuietRange(raw) {
+    if (typeof raw !== "string" || raw.length !== 11 || raw[5] !== "-") return null
+    const start = raw.slice(0,5), end = raw.slice(6)
+    return completionQuietSchedule(start,end) === raw ? {start,end} : null
+}
+function completionQuietActive(raw, clock) {
+    const range = completionQuietRange(raw)
+    if (!range || typeof clock?.getHours !== "function" || typeof clock?.getMinutes !== "function") return false
+    const hour = clock.getHours(), minute = clock.getMinutes()
+    if (!Number.isInteger(hour) || hour < 0 || hour > 23 || !Number.isInteger(minute) || minute < 0 || minute > 59) return false
+    const current = hour * 60 + minute, start = quietMinute(range.start), end = quietMinute(range.end)
+    return start < end ? current >= start && current < end : current >= start || current < end
+}

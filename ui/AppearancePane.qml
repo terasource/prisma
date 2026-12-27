@@ -1513,6 +1513,12 @@ ColumnLayout {
                         title: Language.text("Yapay zekâ ve işler")
                         Toggle { objectName: "answerApprovalsChoice"; offered: !!appearance.panel.approvalSource; text: Language.text("Claude’un izin isteklerini adada cevapla"); checked: appearance.panel.approvalSource?.enabled ?? false; onToggled: appearance.panel.approvalSource.enabled = checked }
                         Toggle { offered: !appearance.panel.nativeShell; text: Language.text("Tamamlanan AI işleri için bildirim"); checked: appearance.panel.completionPopups; onToggled: appearance.panel.completionPopups = checked }
+                        CompletionQuietHours {
+                            id: quietHours
+                            panel: appearance.panel
+                            wanted: offered && appearance.fits(searchLabel)
+                            highlighted: appearance.highlightedRow === quietHours
+                        }
                         Toggle {
                             offered: desktop.blenderInstalled?.() ?? false
                             text: Language.text("Blender render’larını izle")

@@ -9224,6 +9224,144 @@ class PanelTest(unittest.TestCase):
         self.assertEqual(listing.property("count"),3)
         self.assertEqual(self.window.property("clearedHistoryAt"),0)
 
+    def test_ai_completion_quiet_hours_explicit_local_schedule_and_protected_history(self):
+        from datetime import datetime
+        now = QDateTime.currentMSecsSinceEpoch()
+        class Policy(NotificationsBoundary):
+            changed = Signal()
+            def __init__(self):
+                super().__init__([], [
+                    {"id":"reply", "at":now-1000,"source":"Codex","project":"Synthetic work","approval":False},
+                    {"id":"approve", "at":now-2000,"source":"Claude","project":"Needs review","approval":True},
+                ])
+                self.values = {}
+            def put(self, name, value):
+                if self.values.get(name) != value:
+                    self.values[name] = value
+                    self.changed.emit()
+            completionPopups = Property(bool, lambda self: self.values.get("completion",False),
+                lambda self,value:self.put("completion",value), notify=changed)
+            focusAllowCompletions = Property(bool, lambda self:self.values.get("focusCompletion",False),
+                lambda self,value:self.put("focusCompletion",value), notify=changed)
+            focusQuiet = Property(bool, lambda self:self.values.get("quiet",False),
+                lambda self,value:self.put("quiet",value), notify=changed)
+            focusAllowApprovals = Property(bool, lambda self:self.values.get("approval",True),
+                lambda self,value:self.put("approval",value), notify=changed)
+        class Privacy(QObject):
+            changed = Signal()
+            presenting = False
+            clipboardPrivate = Property(bool, lambda self: False, constant=True)
+            presentationMode = Property(bool, lambda self: self.presenting, notify=changed)
+        class Feed(QObject):
+            history = Property("QVariantList", lambda self: [
+                {"desktop":True,"id":1,"at":now-3000,"source":"System","summary":"Critical notice","urgency":2,"actionable":False},
+            ],constant=True)
+        policy, privacy, feed = Policy(), Privacy(), Feed()
+        self.engine.rootContext().setContextProperty("prizmaPromptNotifications",policy)
+        self.engine.rootContext().setContextProperty("notchTools",privacy)
+        self.engine.rootContext().setContextProperty("prizmaDesktopFeed",feed)
+        keys = ("completionQuietHours","completionPopups","focusCompletions","focusApprovals",
+                "focusQuietEnabled","clearedHistoryAt","language")
+        original = {key:self.window.property(key) for key in keys}
+        def at(hour,minute):
+            # The existing clock tick catches up normally. Inspect this synthetic
+            # local instant synchronously, not a sleep or a real-time boundary.
+            stamp = int(datetime(2026,12,27,hour,minute).timestamp()*1000)
+            self.window.setProperty("clock", QDateTime.fromMSecsSinceEpoch(stamp))
+        try:
+            self.window.setProperty("completionQuietHours","")
+            self.window.setProperty("completionPopups",True)
+            self.window.setProperty("focusCompletions",True)
+            self.window.setProperty("focusApprovals",True)
+            self.window.setProperty("focusQuietEnabled",False)
+            self.window.setProperty("clearedHistoryAt",0)
+            self.window.setProperty("settingsSection",7)
+            self.window.setProperty("mode","appearance")
+            QTest.qWait(350)
+            start = self.find_item("completionQuietStart")
+            end = self.find_item("completionQuietEnd")
+            apply = self.find_item("completionQuietApply")
+            self.assertTrue(apply.isVisible() and apply.isEnabled())
+            self.assertEqual(start.property("text"),"22:00")
+            self.assertEqual(end.property("text"),"08:00")
+            self.assertEqual(self.window.property("completionQuietHours"),"")
+            self.assertTrue(policy.completionPopups and policy.focusAllowCompletions)
+            finder = self.find_item("settingsFinder")
+            finder.setProperty("text","quiet hours")
+            QTest.qWait(90)
+            self.assertGreater(self.find_item("settingsSearchResults").property("count"),0)
+            self.assertFalse(apply.isVisible(), "search is navigation, not a live control")
+            self.click("settingsResult0")
+            QTest.qWait(80)
+            self.assertEqual(self.window.property("completionQuietHours"),"", "search never enables a range")
+            start = self.find_item("completionQuietStart")
+            end = self.find_item("completionQuietEnd")
+            apply = self.find_item("completionQuietApply")
+            end.setProperty("text","22:00")
+            self.assertFalse(apply.isEnabled(), "equal endpoints never silence all day")
+            end.setProperty("text","24:00")
+            self.assertFalse(apply.isEnabled())
+            end.setProperty("text","08:30")
+            self.assertEqual(self.window.property("completionQuietHours"),"", "typing is a draft only")
+            self.click("completionQuietApply")
+            self.assertEqual(self.window.property("completionQuietHours"),"22:00-08:30")
+            self.assertFalse(apply.isEnabled(), "already-applied range is not an action")
+            for hour,minute,active in ((21,59,False),(22,0,True),(0,0,True),(8,29,True),(8,30,False)):
+                at(hour,minute)
+                self.assertEqual(self.window.property("completionQuietNow"),active)
+                self.assertEqual(policy.completionPopups,not active)
+                self.assertEqual(policy.focusAllowCompletions,not active)
+                self.assertTrue(policy.focusAllowApprovals, "schedule never modifies approval policy")
+                self.assertFalse(policy.focusQuiet, "schedule does not activate focus or desktop quiet")
+            self.window.setProperty("focusQuietEnabled",True)
+            self.window.setProperty("watchStarted",now)
+            at(23,0)
+            self.assertTrue(policy.focusQuiet)
+            self.assertTrue(policy.focusAllowApprovals)
+            self.assertFalse(policy.focusAllowCompletions, "quiet hours also cover focus-allowed completions")
+            at(12,0)
+            self.assertTrue(policy.focusAllowCompletions, "existing focus preference resumes outside range")
+            self.window.setProperty("watchStarted",0)
+            privacy.presenting=True
+            privacy.changed.emit()
+            at(12,0)
+            self.assertTrue(policy.focusQuiet)
+            self.assertFalse(policy.focusAllowCompletions)
+            self.assertFalse(policy.focusAllowApprovals, "existing presentation policy remains")
+            privacy.presenting=False
+            privacy.changed.emit()
+            self.window.setProperty("sessionHistory",True)
+            self.window.setProperty("mode","sessions")
+            QTest.qWait(350)
+            at(23,0)
+            self.assertTrue(self.window.property("completionQuietNow"))
+            self.assertEqual(self.find_item("notificationHistoryList").property("count"),3)
+            self.assertEqual([row["id"] for row in policy.past],["reply","approve"])
+            self.assertEqual(policy.opened,[])
+            unread = self.window.property("unreadHistoryReplies")
+            self.assertEqual([row["id"] for row in (unread.toVariant() if isinstance(unread,QJSValue) else unread)],["reply"])
+            self.window.setProperty("settingsSection",7)
+            self.window.setProperty("mode","appearance")
+            QTest.qWait(350)
+            self.assertEqual(self.find_item("completionQuietEnd").property("text"),"08:30")
+            self.window.setProperty("language","en")
+            QTest.qWait(70)
+            self.assertEqual(self.find_item("completionQuietApply").property("text"),"Update hours")
+            self.capture("completion-quiet-hours")
+            self.click("completionQuietReset")
+            self.assertEqual(self.window.property("completionQuietHours"),"")
+            self.assertTrue(policy.completionPopups)
+            self.assertTrue(policy.focusAllowCompletions)
+            self.assertEqual(self.find_item("completionQuietStart").property("text"),"22:00")
+            self.assertEqual(self.find_item("completionQuietEnd").property("text"),"08:00")
+            self.window.setProperty("completionQuietHours","bad imported value")
+            at(23,0)
+            self.assertFalse(self.window.property("completionQuietNow"))
+            self.assertTrue(policy.completionPopups, "invalid persisted range cannot mute alerts")
+        finally:
+            self.window.setProperty("watchStarted",0)
+            for key,value in original.items(): self.window.setProperty(key,value)
+
     def test_notification_history_completion_snooze_expires_without_dismissing_protected_rows(self):
         now = QDateTime.currentMSecsSinceEpoch()
         class Privacy(QObject):

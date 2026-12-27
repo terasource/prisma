@@ -38,7 +38,7 @@ Window {
     readonly property bool mirror: primary !== null
     readonly property var sharedKeys: ["language", "supportReminders", "autoCool", "reducedMotion", "lowEffects", "gameLightEffects", "dockOnAllOutputs", "slimWhenMaximized",
         "softwareRendering", "rememberTab", "clearedHistoryAt", "notchMode", "notchOnAllOutputs", "coverGlow", "dockGrouping", "dockMagnify", "dockStatus", "dockSize", "dockOutputProfileStore", "dockHiddenParts", "dockAddedParts", "lyricsShown", "lyricsInIsland", "dockLimitSource", "dockBadges", "systemWarnings", "dockAutoHide", "dockAlwaysHide", "dockMinimize", "recordSound", "recordMicrophone", "recordOutput", "momentMode", "momentSeconds", "dockFolders", "custom",
-        "reserveTop", "focusQuietEnabled", "completionPopups", "focusApprovals", "focusCompletions", "focusBuildFailures",
+        "reserveTop", "focusQuietEnabled", "completionPopups", "completionQuietHours", "focusApprovals", "focusCompletions", "focusBuildFailures",
         "focusObsStatus", "suggestOnSecondMonitor", "monitorSuggestionProfile", "adaptOnDisconnect", "dockProjectPins",
         "suggestContextBattery", "suggestContextFocus", "suggestContextGame", "suggestContextLate",
         "activeProfile", "glassPreferences", "widgetRevision", "organizerStore", "organizerLayout", "organizerTodaySide", "organizerTodayCards", "organizerTodayOrder", "savedThemes", "themePackStore", "widgetPackStore", "lookBefore", "chosenProject", "tourSeen", "dockIconStyle", "tabIconStyle", "iconChoices", "appIconPack", "openMusic", "coverBackdrop", "quickHidden", "quickHiddenPrograms"]
@@ -110,6 +110,7 @@ Window {
         property bool suggestContextLate: false
         property bool focusQuietEnabled: false
         property bool completionPopups: false
+        property string completionQuietHours: ""
         property bool focusApprovals: true
         property bool focusCompletions: false
         property bool focusBuildFailures: false
@@ -749,6 +750,8 @@ Window {
     property bool focusSessionStarted: false
     property alias focusQuietEnabled: preferences.focusQuietEnabled
     property alias completionPopups: preferences.completionPopups
+    property alias completionQuietHours: preferences.completionQuietHours
+    readonly property bool completionQuietNow: !safeMode && NotificationFilters.completionQuietActive(completionQuietHours, clock)
     property alias focusApprovals: preferences.focusApprovals
     property alias focusCompletions: preferences.focusCompletions
     property alias focusBuildFailures: preferences.focusBuildFailures
@@ -805,7 +808,7 @@ Window {
     Binding {
         target: shell.promptNotifications
         property: "completionPopups"
-        value: shell.completionPopups
+        value: shell.completionPopups && !shell.completionQuietNow
         when: !shell.mirror && !!shell.promptNotifications && shell.promptNotifications.completionPopups !== undefined
     }
     Binding {
@@ -817,7 +820,7 @@ Window {
     Binding {
         target: shell.promptNotifications
         property: "focusAllowCompletions"
-        value: !shell.presentationMode && shell.focusCompletions
+        value: !shell.presentationMode && shell.focusCompletions && !shell.completionQuietNow
         when: !shell.mirror && !!shell.promptNotifications && shell.promptNotifications.focusAllowCompletions !== undefined
     }
     Component.onCompleted: {
