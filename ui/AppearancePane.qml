@@ -980,11 +980,12 @@ ColumnLayout {
                                 Layout.preferredHeight: 24
                                 from: 60; to: 130; stepSize: 1
                                 accent: appearance.panel.accent
-                                value: appearance.panel.dockSize
+                                enabled: !appearance.panel.safeMode
+                                value: appearance.panel.safeMode ? 80 : appearance.panel.dockSize
                                 Accessible.name: Language.text("Alt bar boyutu")
-                                onMoved: appearance.panel.dockSize = value
+                                onMoved: if (!appearance.panel.safeMode) appearance.panel.dockSize = value
                             }
-                            Text { Layout.preferredWidth: 36; horizontalAlignment: Text.AlignRight; text: appearance.panel.dockSize + "%"; color: (Look.light ? Look.ink : "#d5d5d9"); font { family: appearance.panel.typeface; pixelSize: Look.captionSize } }
+                            Text { Layout.preferredWidth: 36; horizontalAlignment: Text.AlignRight; text: (appearance.panel.safeMode ? 80 : appearance.panel.dockSize) + "%"; color: (Look.light ? Look.ink : "#d5d5d9"); font { family: appearance.panel.typeface; pixelSize: Look.captionSize } }
                         }
                         Toggle { objectName: "dockAlwaysHide"; text: Language.text("Alt barı otomatik gizle"); hint: Language.text("Fareyi alt kenara götürünce döner"); checked: appearance.panel.dockAlwaysHide; onToggled: appearance.panel.dockAlwaysHide = checked }
                         Toggle { objectName: "dockAutoHide"; enabled: !appearance.panel.dockAlwaysHide; text: Language.text("Pencere üstüne gelince alt bar gizlensin"); hint: Language.text("Fareyi alt kenara götürünce döner"); checked: appearance.panel.dockAutoHide; onToggled: appearance.panel.dockAutoHide = checked }

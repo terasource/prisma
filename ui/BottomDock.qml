@@ -808,6 +808,7 @@ Window {
         MouseArea {
             id: grip
             objectName: "dockResizer"
+            enabled: !dock.island.safeMode
             anchors.centerIn: parent
             width: 11
             height: dock.trayHeight
@@ -836,7 +837,7 @@ Window {
             // The first place that counts is the one after the window has taken its working height.
             Timer { id: settling; interval: 70 }
             onPositionChanged: mouse => {
-                if (!pressed || settling.running) return
+                if (!pressed || settling.running || dock.island.safeMode) return
                 const now = distance(mouse)
                 if (startDistance < 0) { startDistance = lastDistance = now; return }
                 // On a busy computer the window grows only now. The pointer then seems to leap by just that much.
@@ -852,9 +853,12 @@ Window {
             }
             onReleased: dock.resizing = false
             onCanceled: dock.resizing = false
-            onDoubleClicked: if (dock.visualProfile.localSize)
-                dock.island.setDockOutputPreference(dock.visualProfile.target, "size", null)
-            else dock.island.dockSize = 80
+            onDoubleClicked: {
+                if (dock.island.safeMode) return
+                if (dock.visualProfile.localSize)
+                    dock.island.setDockOutputPreference(dock.visualProfile.target, "size", null)
+                else dock.island.dockSize = 80
+            }
         }
     }
 

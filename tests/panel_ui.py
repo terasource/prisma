@@ -4967,6 +4967,52 @@ class PanelTest(unittest.TestCase):
         finally:
             self.window.setProperty("dockOutputProfileStore", previous)
 
+    def test_safe_dock_size_uses_default_and_preserves_local_and_global_preferences(self):
+        before = {key:self.window.property(key) for key in ("dockSize", "dockOutputProfileStore")}
+        # Invalid local data and an extreme legacy global size must not drive
+        # or be rewritten by the plain recovery appearance.
+        raw = "invalid-output-preference"
+        dock = None
+        try:
+            self.window.setProperty("dockSize", 999)
+            self.window.setProperty("dockOutputProfileStore", raw)
+            self.engine.rootContext().setContextProperty("prizmaSafeMode", True)
+            component = QQmlComponent(self.engine, QUrl.fromLocalFile(
+                str(Path(__file__).resolve().parents[1] / "ui/BottomDock.qml")))
+            dock = component.createWithInitialProperties({"island": self.window})
+            self.assertIsNotNone(dock, component.errorString())
+            dock.show()
+            QTest.qWait(160)
+            self.assertTrue(self.window.property("safeMode"))
+            self.assertAlmostEqual(dock.property("unit"), .8)
+            line = dock.findChild(QObject, "dockResizer")
+            self.assertFalse(line.property("enabled"))
+            point = line.mapToScene(QPointF(line.width()/2, line.height()/2)).toPoint()
+            QTest.mouseDClick(dock, Qt.LeftButton, Qt.NoModifier, point)
+            QTest.qWait(70)
+            self.assertEqual(self.window.property("dockSize"), 999)
+            self.assertEqual(self.window.property("dockOutputProfileStore"), raw)
+            self.window.requestActivate()
+            self.window.setProperty("mode","appearance")
+            QTest.qWait(260)
+            self.click("settingsSection2")
+            size = self.find_item("dockSizeSlider")
+            self.assertFalse(size.isEnabled())
+            self.assertEqual(size.property("value"),80)
+            self.engine.rootContext().setContextProperty("prizmaSafeMode", False)
+            QTest.qWait(90)
+            self.assertAlmostEqual(dock.property("unit"),1.3)
+            self.assertTrue(line.property("enabled"))
+            self.assertTrue(size.isEnabled())
+            self.assertEqual(self.window.property("dockSize"),999)
+            self.assertEqual(self.window.property("dockOutputProfileStore"),raw)
+        finally:
+            self.engine.rootContext().setContextProperty("prizmaSafeMode", False)
+            if dock:
+                dock.close()
+                dock.deleteLater()
+            for key,value in before.items(): self.window.setProperty(key,value)
+
     def test_dock_size_follows_the_dragged_line(self):
         component = QQmlComponent(self.engine, QUrl.fromLocalFile(
             str(Path(__file__).resolve().parents[1] / "ui/BottomDock.qml")))

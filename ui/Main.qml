@@ -425,8 +425,10 @@ Window {
         Array.from(desktop.panelOutputs ?? []))
     function dockVisualForOutput(output) {
         const target = safeMode ? null : dockOutputTargets.find(row => row.name === output) ?? null
+        // Safe recovery must not reuse a global size that may itself be the
+        // failing customization. The saved value and connector store stay intact.
         const visual = DockOutputProfiles.effective(dockOutputProfileState, target,
-            { size: dockSize, gap: Look.get("dockGap"), groupOrder: Look.get("dockGroupOrder") })
+            { size: safeMode ? 80 : dockSize, gap: Look.get("dockGap"), groupOrder: Look.get("dockGroupOrder") })
         return Object.assign({ target }, visual)
     }
     function setDockOutputPreference(target, field, value) {
