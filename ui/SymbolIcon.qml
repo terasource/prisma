@@ -122,6 +122,10 @@ Canvas {
             line(4, 20, 13, 20)
             line(8, 15.5, 16, 5, 19.5, 8, 11, 17.5, 7, 17.8, 8, 15.5)
             break
+        case "redact":
+            ctx.fillStyle = ink
+            ctx.fillRect(4, 6, 16, 12)
+            break
         case "blur":
             ctx.fillStyle = ink
             for (const [x, y] of [[4, 4], [12, 4], [8, 8], [16, 8], [4, 12], [12, 12], [8, 16], [16, 16]]) ctx.fillRect(x, y, 4, 4)

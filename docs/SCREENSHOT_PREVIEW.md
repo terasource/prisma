@@ -8,15 +8,25 @@ The trash action is exclusive to Prizma's own capture card, not a selected
 source. KDE's existing Spectacle capture flow remains available; Windows and
 macOS can select screenshots made with their own platform tools.
 
-The editor provides the existing arrow, frame, pen, marker, text, numbered
-and pixelation marks and adds a crop selection. Drag a rectangle to select
+The editor provides arrow, frame, pen, marker, text, numbered, pixelation
+and opaque-redaction marks, plus a crop selection. Drag a rectangle to select
 the export area; a new crop replaces the previous rectangle, and undo/redo
 includes cropping. The rest of the picture is dimmed in the editor, not
 included in the copied/saved result. Save copy writes a distinct numbered PNG
 beside the original on explicit action, using exclusive creation so an existing
 file is not overwritten. Copy exports the final image to the system clipboard
 only on explicit action. Pixelation is a cosmetic effect, not guaranteed
-redaction; crop or remove sensitive content before sharing.
+redaction; a persistent warning is shown while pixelation is present.
+The distinct opaque-redaction tool replaces all aligned pixels in the
+selected rectangle with opaque black, including earlier annotations and alpha.
+Cover the entire sensitive region and inspect the result before sharing.
+
+"Preview output" shows exactly the committed flattened/cropped pixels at
+their correct aspect ratio, not the dimmed original or a draft mark.
+Output dimensions stay visible; return to editing to change marks, crop,
+undo or redo. Both Copy and Save use a fresh cropped pixel buffer, without
+the source image's text metadata or pixels outside the crop. Existing files
+and the original screenshot are unchanged.
 
 Private and presentation mode close previews and editors, close the chooser
 and block preview/copy/discard. Existing system clipboard contents and source
@@ -26,6 +36,9 @@ desktop positioning, while KDE retains its clipboard and layer-shell path.
 Automated tests use only a synthetic image in a temporary directory and an
 offscreen clipboard. The Qt-only host's native-panel and native-island checks
 open both real QML windows from this fixture and assert privacy blocking.
+The focused portable fixture also exercises real editor redaction and crop
+gestures, undo/redo, preview rendering, metadata-free export/copy, and
+blocked output on an offscreen synthetic image.
 Physical Windows/macOS window positioning, OS file-dialog and inter-app drag
 and drop still require manual host testing.
 

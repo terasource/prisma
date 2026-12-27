@@ -17,6 +17,8 @@ class ShotCanvas : public QQuickPaintedItem
     Q_PROPERTY(QVariantList marks READ marks WRITE setMarks NOTIFY marksChanged)
     Q_PROPERTY(QVariantMap draft READ draft WRITE setDraft NOTIFY draftChanged)
     Q_PROPERTY(QSize pictureSize READ pictureSize NOTIFY sourceChanged)
+    Q_PROPERTY(QSize exportSize READ exportSize NOTIFY marksChanged)
+    Q_PROPERTY(bool exportPreview READ exportPreview WRITE setExportPreview NOTIFY exportPreviewChanged)
 
 public:
     explicit ShotCanvas(QQuickItem *parent = nullptr);
@@ -24,6 +26,9 @@ public:
     QVariantList marks() const { return m_marks; }
     QVariantMap draft() const { return m_draft; }
     QSize pictureSize() const { return m_picture.size(); }
+    QSize exportSize() const;
+    bool exportPreview() const { return m_exportPreview; }
+    void setExportPreview(bool preview);
     void setSource(const QUrl &source);
     void setMarks(const QVariantList &marks);
     void setDraft(const QVariantMap &draft);
@@ -38,6 +43,7 @@ Q_SIGNALS:
     void sourceChanged();
     void marksChanged();
     void draftChanged();
+    void exportPreviewChanged();
 
 private:
     static void mark(QPainter &painter, const QImage &picture, const QVariantMap &entry);
@@ -47,6 +53,7 @@ private:
     QImage m_picture, m_drawn;
     QVariantList m_marks;
     QVariantMap m_draft;
+    bool m_exportPreview = false;
 };
 
 class QQmlEngine;

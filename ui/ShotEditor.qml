@@ -21,20 +21,30 @@ Window {
     height: Math.min(Screen.desktopAvailableHeight * 0.88, Math.max(460, canvas.pictureSize.height / Screen.devicePixelRatio + 130))
     minimumWidth: 720; minimumHeight: 380
     property string tool: "arrow"
+    property bool previewing: false
     property color ink: "#ff453a"
     property int weight: 2
     property var undone: []
+    readonly property bool hasPixelation: Array.from(canvas.marks).some(mark => mark.kind === "blur")
     // In pixels of the picture, so a mark looks alike on a large and a small screenshot.
     readonly property real stroke: [3, 5, 8, 13][weight] * Math.max(0.6, Math.min(2, Math.max(canvas.pictureSize.width, 600) / 1600))
-    function add(mark) { undone = []; canvas.marks = Array.from(canvas.marks).concat([mark]) }
-    function undo() { const all = Array.from(canvas.marks); if (!all.length) return; undone = undone.concat([all.pop()]); canvas.marks = all }
-    function redo() { if (!undone.length) return; const rest = undone.slice(); const mark = rest.pop(); undone = rest; canvas.marks = Array.from(canvas.marks).concat([mark]) }
-    function copy() { words.finish(); if (canvas.copy()) { panel.flash("clipboard", Language.text("Panoya alındı"), -1, "#a5edc5", 1600); close() } }
+    function add(mark) { if (previewing || prizmaShots.blocked) return; undone = []; canvas.marks = Array.from(canvas.marks).concat([mark]) }
+    function undo() { if (previewing || prizmaShots.blocked) return; const all = Array.from(canvas.marks); if (!all.length) return; undone = undone.concat([all.pop()]); canvas.marks = all }
+    function redo() { if (previewing || prizmaShots.blocked || !undone.length) return; const rest = undone.slice(); const mark = rest.pop(); undone = rest; canvas.marks = Array.from(canvas.marks).concat([mark]) }
+    function togglePreview() {
+        if (prizmaShots.blocked || canvas.pictureSize.width <= 0) return
+        words.finish()
+        hand.points = []
+        canvas.draft = ({})
+        previewing = !previewing
+    }
+    function copy() { if (prizmaShots.blocked) return; words.finish(); if (canvas.copy()) { panel.flash("clipboard", Language.text("Panoya alındı"), -1, "#a5edc5", 1600); close() } }
     function savedCopy(saved) {
         if (String(saved)) { panel.flash("check", Language.text("Kaydedildi: %1").arg(decodeURIComponent(String(saved)).split("/").pop()), -1, "#a5edc5", 4000); close() }
         else panel.flash("close", Language.text("Kaydedilemedi"), -1, "#ffad9d", 4000)
     }
     function save() {
+        if (prizmaShots.blocked) return
         words.finish()
         if (prizmaShots.temporaryCapture(file)) saveDialog.open()
         else savedCopy(canvas.save())
@@ -49,16 +59,16 @@ Window {
     }
     Connections {
         target: prizmaShots
-        function onBlockedChanged() { if (prizmaShots.blocked) saveDialog.close() }
+        function onBlockedChanged() { if (prizmaShots.blocked) { saveDialog.close(); words.clear(); words.visible = false; hand.points = []; canvas.draft = ({}) } }
         function onTemporaryCapturesChanged() {
             if (!editor.visible) saveDialog.close()
         }
     }
-    Shortcut { sequences: [StandardKey.Undo]; onActivated: editor.undo() }
-    Shortcut { sequences: [StandardKey.Redo]; onActivated: editor.redo() }
+    Shortcut { sequences: [StandardKey.Undo]; enabled: !editor.previewing && !prizmaShots.blocked; onActivated: editor.undo() }
+    Shortcut { sequences: [StandardKey.Redo]; enabled: !editor.previewing && !prizmaShots.blocked; onActivated: editor.redo() }
     Shortcut { sequences: [StandardKey.Save]; onActivated: editor.save() }
-    Shortcut { sequences: [StandardKey.Copy]; enabled: !words.visible; onActivated: editor.copy() }
-    Shortcut { sequence: "Escape"; onActivated: if (words.visible) { words.clear(); words.visible = false } else editor.close() }
+    Shortcut { sequences: [StandardKey.Copy]; enabled: !words.visible && !prizmaShots.blocked; onActivated: editor.copy() }
+    Shortcut { sequence: "Escape"; onActivated: if (words.visible) { words.clear(); words.visible = false } else if (editor.previewing) editor.togglePreview(); else editor.close() }
 
     Rectangle {
         id: bar
@@ -76,7 +86,7 @@ Window {
             spacing: 5
             Repeater {
                 model: [["arrow", "arrow", Language.text("Ok")], ["box", "box", Language.text("Çerçeve")], ["crop", "crop", Language.text("Kırp")], ["pen", "pencil", Language.text("Kalem")], ["marker", "marker", Language.text("Fosforlu")],
-                    ["text", "text", Language.text("Yazı")], ["number", "number", Language.text("Numara")], ["blur", "blur", Language.text("Gizle")]]
+                    ["text", "text", Language.text("Yazı")], ["number", "number", Language.text("Numara")], ["blur", "blur", Language.text("Pikselleştir")], ["redact", "redact", Language.text("Opak karartma")]]
                 PanelButton {
                     required property var modelData
                     objectName: "shotTool-" + modelData[0]
@@ -84,6 +94,7 @@ Window {
                     iconOnly: true; iconSize: 17
                     symbol: modelData[1]; text: modelData[2]
                     selected: editor.tool === modelData[0]
+                    enabled: !editor.previewing && !prizmaShots.blocked
                     focusPolicy: Qt.NoFocus
                     onClicked: { words.finish(); editor.tool = modelData[0] }
                 }
@@ -96,6 +107,8 @@ Window {
                     required property string modelData
                     anchors.verticalCenter: parent?.verticalCenter
                     width: 24; height: 24; radius: 12
+                    enabled: !editor.previewing && editor.tool !== "redact" && editor.tool !== "crop"
+                    opacity: enabled ? 1 : 0.35
                     color: "transparent"
                     border { width: Qt.colorEqual(editor.ink, modelData) ? 2 : 0; color: "#f0efea" }
                     Rectangle { anchors.centerIn: parent; width: 16; height: 16; radius: Look.smallRadius; color: dot.modelData; border { width: 1; color: "#40ffffff" } }
@@ -111,32 +124,40 @@ Window {
                     required property int index
                     anchors.verticalCenter: parent?.verticalCenter
                     width: 24; height: 28
+                    enabled: !editor.previewing && editor.tool !== "redact" && editor.tool !== "crop"
+                    opacity: enabled ? 1 : 0.35
                     Rectangle { anchors.centerIn: parent; width: 5 + thick.index * 4; height: width; radius: width / 2; color: editor.weight === thick.index ? "#f0efea" : "#6b6b70" }
                     TapHandler { onTapped: editor.weight = thick.index }
                     HoverHandler { cursorShape: Qt.PointingHandCursor }
                 }
             }
             Gap {}
-            PanelButton { objectName: "shotUndo"; width: 36; height: 34; iconOnly: true; iconSize: 17; symbol: "undo"; text: Language.text("Geri al"); enabled: canvas.marks.length > 0; focusPolicy: Qt.NoFocus; onClicked: editor.undo() }
+            PanelButton { objectName: "shotUndo"; width: 36; height: 34; iconOnly: true; iconSize: 17; symbol: "undo"; text: Language.text("Geri al"); enabled: !editor.previewing && !prizmaShots.blocked && canvas.marks.length > 0; focusPolicy: Qt.NoFocus; onClicked: editor.undo() }
+            PanelButton { objectName: "shotRedo"; width: 36; height: 34; iconOnly: true; iconSize: 17; symbol: "redo"; text: Language.text("Yinele"); enabled: !editor.previewing && !prizmaShots.blocked && editor.undone.length > 0; focusPolicy: Qt.NoFocus; onClicked: editor.redo() }
             PanelButton { objectName: "shotSave"; height: 34; text: Language.text("Kopyasını kaydet"); focusPolicy: Qt.NoFocus; onClicked: editor.save() }
             PanelButton { objectName: "shotCopyAll"; height: 34; text: Language.text("Kopyala"); selected: true; focusPolicy: Qt.NoFocus; onClicked: editor.copy() }
         }
     }
     Item {
         id: desk
-        anchors { fill: parent; topMargin: 74; margins: 18 }
-        readonly property real fit: canvas.pictureSize.width > 0 ? Math.min(1 / Screen.devicePixelRatio * (canvas.pictureSize.width < 500 ? 2 : 1), width / canvas.pictureSize.width, height / canvas.pictureSize.height) : 1
+        anchors { fill: parent; topMargin: 74; bottomMargin: 48; margins: 18 }
+        readonly property size dimensions: editor.previewing ? canvas.exportSize : canvas.pictureSize
+        readonly property real fit: dimensions.width > 0 && dimensions.height > 0
+            ? Math.min(1 / Screen.devicePixelRatio * (dimensions.width < 500 ? 2 : 1), width / dimensions.width, height / dimensions.height) : 1
         ShotCanvas {
             id: canvas
             objectName: "shotCanvas"
             anchors.centerIn: parent
             source: editor.file
             enabled: !prizmaShots.blocked
-            width: pictureSize.width * desk.fit
-            height: pictureSize.height * desk.fit
+            visible: !prizmaShots.blocked
+            exportPreview: editor.previewing
+            width: Math.max(0, desk.dimensions.width * desk.fit)
+            height: Math.max(0, desk.dimensions.height * desk.fit)
             MouseArea {
                 id: hand
                 anchors.fill: parent
+                enabled: !editor.previewing && !prizmaShots.blocked
                 cursorShape: editor.tool === "text" ? Qt.IBeamCursor : Qt.CrossCursor
                 property var points: []
                 function mark() { return { kind: editor.tool, color: String(editor.ink), size: editor.stroke, points: points, text: "" } }
@@ -187,4 +208,42 @@ Window {
             }
         }
     }
+    Item {
+        id: exportFooter
+        anchors { left: parent.left; right: parent.right; bottom: parent.bottom; leftMargin: 18; rightMargin: 18; bottomMargin: 10 }
+        height: 32
+        Text {
+            objectName: "shotExportStatus"
+            anchors { left: parent.left; right: dimensionsText.left; rightMargin: 8; verticalCenter: parent.verticalCenter }
+            elide: Text.ElideRight
+            textFormat: Text.PlainText
+            color: editor.tool === "blur" || editor.hasPixelation ? "#f0c580" : "#d8d8dd"
+            font { family: Look.family; pixelSize: Look.captionSize }
+            text: editor.previewing && editor.hasPixelation ? Language.text("Çıktı önizlemesi") + " · " + Language.text("Pikselleştirme gizlilik garantisi vermez")
+                : Language.text(editor.previewing ? "Çıktı önizlemesi" : editor.tool === "blur" || editor.hasPixelation
+                    ? "Pikselleştirme gizlilik garantisi vermez" : editor.tool === "redact"
+                    ? "Opak karartma · sürükleyerek alan seç" : "Çıktı")
+        }
+        Text {
+            id: dimensionsText
+            objectName: "shotExportDimensions"
+            anchors { right: previewButton.left; rightMargin: 10; verticalCenter: parent.verticalCenter }
+            color: "#d8d8dd"
+            font { family: Look.family; pixelSize: Look.captionSize; weight: Font.DemiBold }
+            text: Math.max(0, canvas.exportSize.width) + " × " + Math.max(0, canvas.exportSize.height) + " px"
+        }
+        PanelButton {
+            id: previewButton
+            objectName: "shotPreviewExport"
+            anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+            height: 30
+            text: Language.text(editor.previewing ? "Düzenlemeye dön" : "Çıktıyı önizle")
+            symbol: editor.previewing ? "back" : "picture"
+            selected: editor.previewing
+            enabled: !prizmaShots.blocked && canvas.pictureSize.width > 0
+            focusPolicy: Qt.NoFocus
+            onClicked: editor.togglePreview()
+        }
+    }
+
 }

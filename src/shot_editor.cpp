@@ -24,6 +24,7 @@
 #include <QQmlEngine>
 #include <QQuickWindow>
 #include <QtMath>
+#include <cstring>
 
 ShotCanvas::ShotCanvas(QQuickItem *parent) : QQuickPaintedItem(parent) { setAntialiasing(true); }
 
@@ -32,6 +33,9 @@ void ShotCanvas::setSource(const QUrl &source)
     if (source == m_source)
         return;
     m_source = source;
+    setExportPreview(false);
+    m_draft.clear();
+    Q_EMIT draftChanged();
     const bool local = source.isLocalFile() && source.host().isEmpty();
     QImageReader reader(local ? source.toLocalFile() : QString());
     reader.setAutoTransform(true);
@@ -64,11 +68,33 @@ void ShotCanvas::setDraft(const QVariantMap &draft)
     update();
 }
 
+QSize ShotCanvas::exportSize() const
+{
+    return m_drawn.isNull() ? QSize{} : crop(false).size();
+}
+
+void ShotCanvas::setExportPreview(bool preview)
+{
+    if (m_exportPreview == preview)
+        return;
+    m_exportPreview = preview;
+    Q_EMIT exportPreviewChanged();
+    update();
+}
+
 void ShotCanvas::paint(QPainter *painter)
 {
     if (m_drawn.isNull())
         return;
     painter->setRenderHints(QPainter::Antialiasing | QPainter::SmoothPixmapTransform);
+    if (m_exportPreview) {
+        // Draw exactly the same committed, flattened and cropped pixels as
+        // Save/Copy, not the original with a translucent mask or a draft.
+        const auto image = exported();
+        if (!image.isNull())
+            painter->drawImage(QRectF(0, 0, width(), height()), image);
+        return;
+    }
     painter->scale(width() / m_drawn.width(), height() / m_drawn.height());
     painter->drawImage(0, 0, m_drawn);
     if (!m_draft.isEmpty() && m_draft.value("kind").toString() != u"crop")
@@ -137,10 +163,20 @@ void ShotCanvas::mark(QPainter &painter, const QImage &picture, const QVariantMa
             painter.drawPoint(first);
         else
             painter.drawPolyline(points);
+    } else if (kind == u"redact") {
+        const auto area = QRectF(first, last).normalized().toAlignedRect().intersected(picture.rect());
+        if (area.isValid()) {
+            // Replace every pixel in the aligned rectangle, including alpha
+            // and any earlier annotation. Ink/weight do not affect redaction.
+            painter.setCompositionMode(QPainter::CompositionMode_Source);
+            painter.setRenderHint(QPainter::Antialiasing, false);
+            painter.fillRect(area, Qt::black);
+        }
     } else if (kind == u"blur") {
         const auto area = QRectF(first, last).normalized().toAlignedRect().intersected(picture.rect());
         if (area.width() > 1 && area.height() > 1) {
-            // Large even squares: letters under them cannot be worked out again, as they can from a light blur.
+            // Coarse pixelation is a visual effect, not guaranteed redaction.
+            // Sensitive material should use the distinct opaque redact tool.
             const int block = qMax(14, qMin(area.width(), area.height()) / 5);
             const auto small = picture.copy(area).scaled(qMax(1, area.width() / block), qMax(1, area.height() / block),
                                                          Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
@@ -197,8 +233,18 @@ QRect ShotCanvas::crop(bool includeDraft) const
 QImage ShotCanvas::exported() const
 {
     if (!isEnabled() || m_drawn.isNull()) return {};
-    // Drafts are display-only. The last committed crop selects the export area.
-    return m_drawn.copy(crop(false));
+    // Drafts are display-only. Copy committed pixels to a fresh buffer
+    // without source-image text metadata or any hidden out-of-crop pixels.
+    const auto area = crop(false);
+    if (!area.isValid())
+        return {};
+    QImage packed(area.size(), QImage::Format_ARGB32_Premultiplied);
+    if (packed.isNull())
+        return {};
+    for (int y = 0; y < area.height(); ++y)
+        std::memcpy(packed.scanLine(y), m_drawn.constScanLine(area.y() + y) + area.x() * 4,
+                    size_t(area.width()) * 4);
+    return packed;
 }
 
 QUrl ShotCanvas::saveAs(const QUrl &target) const
