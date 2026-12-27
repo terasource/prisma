@@ -15,6 +15,7 @@ QtObject {
         dockGap: 2, dockRadius: 16, dockBottom: 5, dockIcon: 30, dockGrow: 30, dockPlace: "centre", dockOpacity: 100, dockLines: true, middleClose: false, dockTop: false, dockIslands: false,
         dockReadingOrder: "",
         dockReadingSide: "right",
+        dockGroupOrder: "",
         dockAllWindows: false,
         dockTrayPins: "",
         dockApps: true, dockProjects: true, dockDate: true, dockHop: true, previewDelay: 380,

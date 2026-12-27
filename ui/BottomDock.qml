@@ -116,12 +116,32 @@ Window {
     readonly property bool readingsFirst: showsStatus && Look.get("dockReadingSide") === "left"
     readonly property int islandGap: showsStatus && Look.get("dockIslands") ? px(8) : 0
     readonly property bool separateReadings: islandGap > 0 && Look.smoothPanels
-    readonly property int tailWidth: showsStatus ? Math.ceil(statusRow.implicitWidth) + px(11) + 3 + islandGap : 0
+    readonly property bool groupOverride: showsStatus && DockReadings.validGroupOrder(Look.get("dockGroupOrder"))
+    readonly property var groupOrder: DockReadings.groupOrder(Look.get("dockGroupOrder"), Look.get("dockReadingSide"))
+    readonly property var groupLanes: groupOverride ? DockReadings.groupLanes(groupOrder,
+        {status: statusCore.width, tray: trayStrip.visible ? trayStrip.width : 0, clock: clockButton.visible ? clockButton.width : 0},
+        statusRow.spacing, 3, px(11), islandGap) : null
+    // Reserve at least the launcher and one overflow slot before allowing split
+    // groups. Narrow outputs keep their previously supported legacy layout.
+    readonly property int minimumAppsRoom: 14 + 2 * sideRoom + buttonWidth + leadWidth + groupGap
+        + (pins.length + windows.length > 0 ? buttonStride : 0)
+    readonly property bool customGroups: groupOverride && groupLanes.left.width + groupLanes.right.width
+        + minimumAppsRoom <= availableWidth
+    readonly property bool groupOrderDeferred: groupOverride && !customGroups
+    readonly property int legacyTail: showsStatus ? Math.ceil(statusRow.implicitWidth) + px(11) + 3 + islandGap : 0
+    // If neither the custom arrangement nor the legacy tail fits, reserve
+    // the launcher/overflow and hide the tail without altering its preference.
+    readonly property bool statusLaneShown: showsStatus && (!groupOverride || customGroups || legacyTail + minimumAppsRoom <= availableWidth)
+    readonly property int leftTail: !statusLaneShown ? 0 : customGroups ? groupLanes.left.width : readingsFirst ? legacyTail : 0
+    readonly property int rightTail: !statusLaneShown ? 0 : customGroups ? groupLanes.right.width : readingsFirst ? 0 : legacyTail
+    onStatusLaneShownChanged: if (!statusLaneShown) trayPopup?.close()
+    readonly property int tailWidth: leftTail + rightTail
+    readonly property var groupTargets: customGroups ? DockReadings.groupTargets(groupLanes, tray.width, statusRow.spacing, 3, islandGap) : ({})
     readonly property int buttonStride: buttonWidth + iconRoom
     property int availableWidth: Math.max(12, screen.width - 24)
     readonly property int preferredWidth: 14 + 2 * sideRoom + tailWidth + buttonWidth + leadWidth + groupGap + (pins.length + windows.length) * buttonStride
     // Extra readings appear while the icons leave room for them, the most useful first.
-    readonly property real spare: (availableWidth - islandGap - (14 + 2 * sideRoom + buttonWidth + leadWidth + groupGap
+    readonly property real spare: (availableWidth - islandGap * (groupOverride && groupOrder.indexOf("apps") > 0 && groupOrder.indexOf("apps") < 3 ? 2 : 1) - (14 + 2 * sideRoom + buttonWidth + leadWidth + groupGap
         + (pins.length + windows.length) * buttonStride)) / unit - 210
     // What is left of each assistant's plan. The tightest window decides, because that one stops the work.
     // One assistant only: the chosen one, or else the one with the most left.
@@ -178,7 +198,7 @@ Window {
         island.customize("dockTrayPins", DockTray.toggled(trayPins, item.pinKey).join(","))
     }
     function activateTray(id) {
-        if (!wantsTray || !DockTray.current(trayItems, id)) return false
+        if (!wantsTray || !statusLaneShown || !DockTray.current(trayItems, id)) return false
         traySource.activate(id)
         return true
     }
@@ -905,22 +925,37 @@ Window {
         readonly property real radius: dock.px(Look.get("dockRadius"))
         DockSurface {
             objectName: "dockAppsSurface"
-            x: dock.islandGap && dock.readingsFirst ? dock.tailWidth : 0
+            x: dock.islandGap ? dock.leftTail : 0
             width: dock.islandGap ? Math.max(0, tray.width - dock.tailWidth) : tray.width
         }
         readonly property real clockSpan: clockGap.visible ? clockButton.width + dock.px(22) + dock.islandGap : 0
         Loader {
             objectName: "dockClockSurface"
-            active: tray.clockSpan > 0
+            active: dock.statusLaneShown && !dock.customGroups && tray.clockSpan > 0
             x: dock.readingsFirst ? Math.max(0, dock.tailWidth - tray.clockSpan) : tray.width - width
             width: Math.max(0, tray.clockSpan - dock.islandGap)
             sourceComponent: DockSurface {}
         }
         Loader {
             objectName: "dockStatusSurface"
-            active: dock.islandGap > 0 && !dock.separateReadings
+            active: dock.statusLaneShown && !dock.customGroups && dock.islandGap > 0 && !dock.separateReadings
             x: dock.readingsFirst ? 0 : tray.width - tray.clockSpan - width
             width: Math.max(0, dock.tailWidth - dock.islandGap - tray.clockSpan)
+            sourceComponent: DockSurface {}
+        }
+        // Custom lanes may occur on both sides of apps. Each lane gets
+        // one solid island; smooth themes retain their individual surfaces.
+        Loader {
+            objectName: "dockLeftGroupSurface"
+            active: dock.customGroups && dock.islandGap > 0 && !dock.separateReadings && dock.leftTail > 0
+            x: 0; width: Math.max(0, dock.leftTail - dock.islandGap)
+            sourceComponent: DockSurface {}
+        }
+        Loader {
+            objectName: "dockRightGroupSurface"
+            active: dock.customGroups && dock.islandGap > 0 && !dock.separateReadings && dock.rightTail > 0
+            x: tray.width - dock.rightTail + dock.islandGap
+            width: Math.max(0, dock.rightTail - dock.islandGap)
             sourceComponent: DockSurface {}
         }
         readonly property bool clear: !dock.islandGap && Look.blurred && Look.get("dockOpacity") < 95 && !dock.tucked
@@ -939,7 +974,7 @@ Window {
             objectName: "dockGround"
             anchors.fill: parent
             acceptedButtons: Qt.RightButton
-            onPressed: { dock.tipsBlocked = true; Qt.callLater(dock.openPartMenu, clockButton.visible ? clockButton : launcherButton) }
+            onPressed: { dock.tipsBlocked = true; Qt.callLater(dock.openPartMenu, dock.statusLaneShown && clockButton.visible ? clockButton : launcherButton) }
         }
         // Where the pointer is along the row, for icons to grow around it.
         readonly property bool waving: dock.magnifies && trayHover.hovered && dock.dragFrom < 0 && dock.readingDrag === ""
@@ -955,8 +990,8 @@ Window {
             id: stripViewport
             anchors.fill: parent
             anchors.margins: Look.unit
-            anchors.leftMargin: 6 + (dock.readingsFirst ? dock.tailWidth : 0)
-            anchors.rightMargin: 6 + (dock.readingsFirst ? 0 : dock.tailWidth)
+            anchors.leftMargin: 6 + dock.leftTail
+            anchors.rightMargin: 6 + dock.rightTail
             clip: !dock.floatingMenus
             contentWidth: strip.implicitWidth + dock.splitOffset
             interactive: !dock.floatingMenus && contentWidth > width
@@ -1290,7 +1325,10 @@ Window {
         id: statusRow
         objectName: "dockStatus"
         visible: dock.showsStatus
-        x: dock.readingsFirst ? tray.x + 3 : tray.x + tray.width - implicitWidth - dock.px(11)
+        opacity: dock.statusLaneShown ? 1 : 0
+        enabled: dock.statusLaneShown
+        x: dock.customGroups ? tray.x : dock.readingsFirst ? tray.x + 3 : tray.x + tray.width - implicitWidth - dock.px(11)
+        width: dock.customGroups ? tray.width : implicitWidth
         y: tray.y
         height: tray.height
         spacing: dock.px(dock.separateReadings ? 7 : 3)
@@ -1306,400 +1344,408 @@ Window {
             visible: reading.visible
         }))
         readonly property var readingOffsets: DockReadings.offsets(dock.presentedReadingOrder, readingEntries, spacing)
-        Item { visible: !dock.separateReadings; width: dock.px(5); height: parent.height; Divider { visible: !dock.islandGap; anchors.verticalCenter: parent.verticalCenter } }
-        Reading {
-            objectName: "dockRecording"
-            visible: dock.island.recording === true
-            tip: Language.text("Durdur ve kaydet")
-            onClicked: dock.island.toggleRecording()
-            contentItem: Row {
-                spacing: dock.px(6)
-                Rectangle { anchors.verticalCenter: parent.verticalCenter; width: dock.px(9); height: width; radius: width / 2; color: "#ff5c5c" }
-                ReadingText { anchors.verticalCenter: parent.verticalCenter; color: "#ffb3b3"; text: dock.island.recordTime }
+        Row {
+            id: statusCore
+            objectName: "dockStatusGroup"
+            height: statusRow.height
+            spacing: statusRow.spacing
+            transform: Translate { x: dock.customGroups ? (dock.groupTargets.status ?? statusCore.x) - statusCore.x : 0 }
+            Item { visible: !dock.separateReadings; width: dock.px(5); height: parent.height; Divider { visible: !dock.islandGap; anchors.verticalCenter: parent.verticalCenter } }
+            Reading {
+                objectName: "dockRecording"
+                visible: dock.island.recording === true
+                tip: Language.text("Durdur ve kaydet")
+                onClicked: dock.island.toggleRecording()
+                contentItem: Row {
+                    spacing: dock.px(6)
+                    Rectangle { anchors.verticalCenter: parent.verticalCenter; width: dock.px(9); height: width; radius: width / 2; color: "#ff5c5c" }
+                    ReadingText { anchors.verticalCenter: parent.verticalCenter; color: "#ffb3b3"; text: dock.island.recordTime }
+                }
             }
-        }
-        Reading {
-            objectName: "dockMoment"
-            visible: dock.island.remembering === true && !dock.inPresentation
-            tip: Language.text("Son %1 saniyeyi kaydet").arg(dock.island.momentSeconds) + " (Meta+Shift+B)"
-            onClicked: dock.island.saveMoment()
-            contentItem: Row {
-                spacing: dock.px(5)
-                Item { anchors.verticalCenter: parent.verticalCenter; width: dock.px(17); height: width; SymbolIcon { anchors.fill: parent; name: "history"; ink: "#ff9f0a" } }
-                ReadingText { anchors.verticalCenter: parent.verticalCenter; text: Language.text("%1 sn").arg(dock.island.momentSeconds) }
+            Reading {
+                objectName: "dockMoment"
+                visible: dock.island.remembering === true && !dock.inPresentation
+                tip: Language.text("Son %1 saniyeyi kaydet").arg(dock.island.momentSeconds) + " (Meta+Shift+B)"
+                onClicked: dock.island.saveMoment()
+                contentItem: Row {
+                    spacing: dock.px(5)
+                    Item { anchors.verticalCenter: parent.verticalCenter; width: dock.px(17); height: width; SymbolIcon { anchors.fill: parent; name: "history"; ink: "#ff9f0a" } }
+                    ReadingText { anchors.verticalCenter: parent.verticalCenter; text: Language.text("%1 sn").arg(dock.island.momentSeconds) }
+                }
             }
-        }
-        Reading {
-            id: limits
-            objectName: "dockLimits"
-            part: "limits"
-            visible: dock.showsLimits
-            tip: dock.limitRows.map(row => row.source + ": " + Array.from(row.windows, window => Language.text("%1 %2% kaldı")
-                .replace("%1", dock.island.limitName(window)).replace("%2", 100 - window.used)).join(", ")
-                + (row.left <= 0 ? " (" + dock.island.resetText(Math.max(...Array.from(row.windows).filter(window => window.used >= 100)
-                    .map(window => window.resetsAt))) + ")" : "")).join("\n")
-            onClicked: dock.island.toggle("tokens", true)
-            contentItem: Row {
-                spacing: dock.px(12)
-                Repeater {
-                    model: dock.limitRows
-                    Row {
-                        id: plan
-                        objectName: "dockPlan"
-                        required property var modelData
-                        readonly property var brand: dock.island.providerBrand(modelData.source)
-                        readonly property color tone: modelData.left <= 5 ? "#ff8a7a" : modelData.left <= 20 ? "#f2c583" : (Look.light ? Look.ink : "#f5f3f1")
-                        anchors.verticalCenter: parent?.verticalCenter
-                        spacing: dock.px(6)
-                        SymbolIcon { anchors.verticalCenter: parent.verticalCenter; width: dock.px(16); height: width; name: plan.brand.icon; ink: plan.brand.color }
-                        Column {
-                            anchors.verticalCenter: parent.verticalCenter
-                            spacing: dock.px(1)
-                            ReadingText { color: (Look.light ? Look.quiet : "#a8a5ad"); font { pixelSize: dock.type(10); weight: Font.Normal } text: plan.modelData.source }
-                            ReadingText { objectName: "dockPlanLeft"; color: plan.tone; text: Language.text("%1% kaldı").arg(plan.modelData.left) }
+            Reading {
+                id: limits
+                objectName: "dockLimits"
+                part: "limits"
+                visible: dock.showsLimits
+                tip: dock.limitRows.map(row => row.source + ": " + Array.from(row.windows, window => Language.text("%1 %2% kaldı")
+                    .replace("%1", dock.island.limitName(window)).replace("%2", 100 - window.used)).join(", ")
+                    + (row.left <= 0 ? " (" + dock.island.resetText(Math.max(...Array.from(row.windows).filter(window => window.used >= 100)
+                        .map(window => window.resetsAt))) + ")" : "")).join("\n")
+                onClicked: dock.island.toggle("tokens", true)
+                contentItem: Row {
+                    spacing: dock.px(12)
+                    Repeater {
+                        model: dock.limitRows
+                        Row {
+                            id: plan
+                            objectName: "dockPlan"
+                            required property var modelData
+                            readonly property var brand: dock.island.providerBrand(modelData.source)
+                            readonly property color tone: modelData.left <= 5 ? "#ff8a7a" : modelData.left <= 20 ? "#f2c583" : (Look.light ? Look.ink : "#f5f3f1")
+                            anchors.verticalCenter: parent?.verticalCenter
+                            spacing: dock.px(6)
+                            SymbolIcon { anchors.verticalCenter: parent.verticalCenter; width: dock.px(16); height: width; name: plan.brand.icon; ink: plan.brand.color }
+                            Column {
+                                anchors.verticalCenter: parent.verticalCenter
+                                spacing: dock.px(1)
+                                ReadingText { color: (Look.light ? Look.quiet : "#a8a5ad"); font { pixelSize: dock.type(10); weight: Font.Normal } text: plan.modelData.source }
+                                ReadingText { objectName: "dockPlanLeft"; color: plan.tone; text: Language.text("%1% kaldı").arg(plan.modelData.left) }
+                            }
                         }
                     }
                 }
             }
-        }
-        Reading {
-            id: updatesReading
-            objectName: "dockUpdates"
-            part: "updates"
-            visible: dock.showsExtra("updates")
-            tip: Language.text("%1 güncelleme bekliyor").arg(dock.island.updates?.count ?? 0)
-            onClicked: dock.island.toggle("updates", true)
-            contentItem: Row {
-                spacing: dock.px(5)
-                Item { anchors.verticalCenter: parent.verticalCenter; width: dock.px(18); height: width; ReadingIcon { anchors.centerIn: parent; spot: "updates"; name: "refresh" } }
-                ReadingText { anchors.verticalCenter: parent.verticalCenter; text: dock.island.updates?.count ?? 0 }
-            }
-        }
-        Reading {
-            id: eventReading
-            objectName: "dockEvent"
-            part: "event"
-            visible: dock.showsExtra("event")
-            tip: dock.island.nextEvent?.title ?? ""
-            onClicked: dock.island.toggle("calendar")
-            contentItem: Row {
-                spacing: dock.px(6)
-                Item { anchors.verticalCenter: parent.verticalCenter; width: dock.px(18); height: width; ReadingIcon { anchors.centerIn: parent; spot: "event"; name: "calendar" } }
-                Column {
-                    anchors.verticalCenter: parent.verticalCenter
-                    spacing: dock.px(1)
-                    ReadingText { width: Math.min(dock.px(88), implicitWidth); text: dock.island.nextEvent?.title ?? "" }
-                    ReadingText { color: (Look.light ? Look.quiet : "#a8a5ad"); font { pixelSize: dock.type(10); weight: Font.Normal } text: dock.island.nextEvent ? dock.island.momentText(dock.island.eventStart(dock.island.nextEvent)) : "" }
+            Reading {
+                id: updatesReading
+                objectName: "dockUpdates"
+                part: "updates"
+                visible: dock.showsExtra("updates")
+                tip: Language.text("%1 güncelleme bekliyor").arg(dock.island.updates?.count ?? 0)
+                onClicked: dock.island.toggle("updates", true)
+                contentItem: Row {
+                    spacing: dock.px(5)
+                    Item { anchors.verticalCenter: parent.verticalCenter; width: dock.px(18); height: width; ReadingIcon { anchors.centerIn: parent; spot: "updates"; name: "refresh" } }
+                    ReadingText { anchors.verticalCenter: parent.verticalCenter; text: dock.island.updates?.count ?? 0 }
                 }
             }
-        }
-        Reading {
-            id: networkReading
-            objectName: "dockNetwork"
-            part: "network"
-            visible: dock.showsExtra("network")
-            tip: Language.text("İndirme %1/sn, yükleme %2/sn").arg(dock.rateText(dock.island.metrics?.rxBytesPerSecond ?? 0)).arg(dock.rateText(dock.island.metrics?.txBytesPerSecond ?? 0))
-            onClicked: dock.island.showMetrics("dock")
-            // Always equally wide, or the whole bar would tremble with every reading.
-            contentItem: Item {
-                implicitWidth: dock.px(66)
-                Column {
-                    anchors.centerIn: parent
-                    width: parent.width
-                    spacing: dock.px(1)
-                    ReadingText { width: parent.width; text: "↓ " + dock.rateText(dock.island.metrics?.rxBytesPerSecond ?? 0) }
-                    ReadingText { width: parent.width; color: (Look.light ? Look.quiet : "#a8a5ad"); font { pixelSize: dock.type(10); weight: Font.Normal } text: "↑ " + dock.rateText(dock.island.metrics?.txBytesPerSecond ?? 0) }
-                }
-            }
-        }
-        Reading {
-            id: heatReading
-            objectName: "dockHeat"
-            part: "heat"
-            visible: dock.showsExtra("heat")
-            readonly property int cpu: dock.island.metrics?.cpuTemp ?? -1
-            readonly property int gpu: dock.island.metrics?.gpuTemp ?? -1
-            tip: [cpu >= 0 ? Language.text("İşlemci") + " " + cpu + "°" : "", gpu >= 0 ? Language.text("Ekran kartı") + " " + gpu + "°" : ""].filter(Boolean).join(" · ")
-            onClicked: dock.island.toggle("system", true)
-            contentItem: Row {
-                spacing: dock.px(8)
-                Repeater {
-                    model: [["CPU", dock.island.metrics?.cpuTemp ?? -1], ["GPU", dock.island.metrics?.gpuTemp ?? -1]].filter(row => row[1] >= 0)
+            Reading {
+                id: eventReading
+                objectName: "dockEvent"
+                part: "event"
+                visible: dock.showsExtra("event")
+                tip: dock.island.nextEvent?.title ?? ""
+                onClicked: dock.island.toggle("calendar")
+                contentItem: Row {
+                    spacing: dock.px(6)
+                    Item { anchors.verticalCenter: parent.verticalCenter; width: dock.px(18); height: width; ReadingIcon { anchors.centerIn: parent; spot: "event"; name: "calendar" } }
                     Column {
-                        id: degree
-                        required property var modelData
-                        anchors.verticalCenter: parent?.verticalCenter
+                        anchors.verticalCenter: parent.verticalCenter
                         spacing: dock.px(1)
-                        ReadingText { color: (Look.light ? Look.quiet : "#a8a5ad"); font { pixelSize: dock.type(9); weight: Font.Medium } text: degree.modelData[0] }
-                        ReadingText { color: degree.modelData[1] >= 90 ? "#ff8a7a" : degree.modelData[1] >= 80 ? "#f2c583" : (Look.light ? Look.ink : "#f5f3f1"); text: degree.modelData[1] + "°" }
+                        ReadingText { width: Math.min(dock.px(88), implicitWidth); text: dock.island.nextEvent?.title ?? "" }
+                        ReadingText { color: (Look.light ? Look.quiet : "#a8a5ad"); font { pixelSize: dock.type(10); weight: Font.Normal } text: dock.island.nextEvent ? dock.island.momentText(dock.island.eventStart(dock.island.nextEvent)) : "" }
                     }
                 }
             }
-        }
-        Reading {
-            id: loadReading
-            objectName: "dockLoad"
-            part: "load"
-            visible: dock.showsExtra("load")
-            tip: Language.text("İşlemci") + " " + (dock.island.metrics?.cpu ?? 0) + "%"
-            onClicked: dock.island.toggle("system", true)
-            contentItem: Row {
-                spacing: dock.px(5)
-                Item { anchors.verticalCenter: parent.verticalCenter; width: dock.px(18); height: width; ReadingIcon { anchors.centerIn: parent; spot: "load"; name: "cpu" } }
-                ReadingText { anchors.verticalCenter: parent.verticalCenter; width: dock.px(28); text: (dock.island.metrics?.cpu ?? 0) + "%" }
-            }
-        }
-        Reading {
-            id: memoryReading
-            objectName: "dockMemory"
-            spot: "memory"
-            visible: dock.showsMemory
-            tip: Language.text("Bellek") + " " + dock.island.memoryPercent + "%"
-            onClicked: dock.island.showMetrics("dock")
-            contentItem: Row {
-                spacing: dock.px(6)
-                Item { anchors.verticalCenter: parent.verticalCenter; width: dock.px(20); height: width; ReadingIcon { anchors.centerIn: parent; spot: "memory"; name: "memory" } }
-                ReadingText { anchors.verticalCenter: parent.verticalCenter; text: dock.island.memoryPercent + "%" }
-                Rectangle {
-                    anchors.verticalCenter: parent.verticalCenter
-                    width: dock.px(24); height: dock.px(5); radius: height / 2
-                    color: Look.chip
-                    Rectangle { width: Math.max(height, parent.width * dock.island.memoryPercent / 100); height: parent.height; radius: height / 2; color: dock.island.memoryPercent > 90 ? "#ff453a" : "#ff9f0a" }
+            Reading {
+                id: networkReading
+                objectName: "dockNetwork"
+                part: "network"
+                visible: dock.showsExtra("network")
+                tip: Language.text("İndirme %1/sn, yükleme %2/sn").arg(dock.rateText(dock.island.metrics?.rxBytesPerSecond ?? 0)).arg(dock.rateText(dock.island.metrics?.txBytesPerSecond ?? 0))
+                onClicked: dock.island.showMetrics("dock")
+                // Always equally wide, or the whole bar would tremble with every reading.
+                contentItem: Item {
+                    implicitWidth: dock.px(66)
+                    Column {
+                        anchors.centerIn: parent
+                        width: parent.width
+                        spacing: dock.px(1)
+                        ReadingText { width: parent.width; text: "↓ " + dock.rateText(dock.island.metrics?.rxBytesPerSecond ?? 0) }
+                        ReadingText { width: parent.width; color: (Look.light ? Look.quiet : "#a8a5ad"); font { pixelSize: dock.type(10); weight: Font.Normal } text: "↑ " + dock.rateText(dock.island.metrics?.txBytesPerSecond ?? 0) }
+                    }
                 }
             }
-        }
-        Reading {
-            id: weatherReading
-            objectName: "dockWeather"
-            spot: "weather"
-            visible: dock.showsWeather
-            tip: [dock.weather.city, dock.weather.condition].filter(Boolean).join(" · ")
-            onClicked: dock.island.toggle("overview", true)
-            contentItem: Row {
-                spacing: dock.px(7)
-                Item {
-                    anchors.verticalCenter: parent.verticalCenter
-                    width: dock.px(20); height: width
-                    readonly property bool own: Object.keys(dock.island.iconChoices?.weather ?? {}).length > 0 || dock.island.dockIconStyle === "line"
-                    WeatherArt { anchors.fill: parent; visible: !parent.own; condition: dock.weather.condition ?? ""; night: dock.island.clock.getHours() < 7 || dock.island.clock.getHours() >= 20 }
-                    ReadingIcon { anchors.centerIn: parent; visible: parent.own; spot: "weather"; name: "weather"; ink: "#ffd39a" }
-                }
-                ReadingText { anchors.verticalCenter: parent.verticalCenter; font.pixelSize: dock.type(14); text: Math.round(dock.weather.temperature ?? 0) + "°" }
-                ReadingText {
-                    anchors.verticalCenter: parent.verticalCenter
-                    width: Math.min(dock.px(62), implicitWidth)
-                    color: (Look.light ? Look.quiet : "#a8a5ad")
-                    font.pixelSize: dock.type(10)
-                    text: dock.weather.city ?? ""
+            Reading {
+                id: heatReading
+                objectName: "dockHeat"
+                part: "heat"
+                visible: dock.showsExtra("heat")
+                readonly property int cpu: dock.island.metrics?.cpuTemp ?? -1
+                readonly property int gpu: dock.island.metrics?.gpuTemp ?? -1
+                tip: [cpu >= 0 ? Language.text("İşlemci") + " " + cpu + "°" : "", gpu >= 0 ? Language.text("Ekran kartı") + " " + gpu + "°" : ""].filter(Boolean).join(" · ")
+                onClicked: dock.island.toggle("system", true)
+                contentItem: Row {
+                    spacing: dock.px(8)
+                    Repeater {
+                        model: [["CPU", dock.island.metrics?.cpuTemp ?? -1], ["GPU", dock.island.metrics?.gpuTemp ?? -1]].filter(row => row[1] >= 0)
+                        Column {
+                            id: degree
+                            required property var modelData
+                            anchors.verticalCenter: parent?.verticalCenter
+                            spacing: dock.px(1)
+                            ReadingText { color: (Look.light ? Look.quiet : "#a8a5ad"); font { pixelSize: dock.type(9); weight: Font.Medium } text: degree.modelData[0] }
+                            ReadingText { color: degree.modelData[1] >= 90 ? "#ff8a7a" : degree.modelData[1] >= 80 ? "#f2c583" : (Look.light ? Look.ink : "#f5f3f1"); text: degree.modelData[1] + "°" }
+                        }
+                    }
                 }
             }
-        }
-        Button {
-            id: music
-            objectName: "dockMusic"
-            transform: Translate {
-                x: statusRow.readingOffsets.music ?? 0
-                Behavior on x { enabled: dock.readingDrag !== "" && !dock.island.motionDisabled; NumberAnimation { duration: Look.time(120); easing.type: Easing.OutCubic } }
-            }
-            Keys.onPressed: event => dock.readingKey("music", music, event)
-            Accessible.description: Language.text("Shift ile sürükle veya Shift ve ok tuşlarıyla sırala")
-            ReadingReorder { part: "music" }
-            readonly property var media: dock.island.session?.media ?? ({})
-            visible: !dock.inPresentation && !dock.hiddenParts.includes("music") && media.available === true && !!media.title
-            enabled: media.playing ? media.pausable === true : media.playable === true
-            anchors.verticalCenter: parent.verticalCenter
-            width: dock.px(32); height: dock.px(32)
-            padding: 0
-            hoverEnabled: true
-            focusPolicy: Qt.TabFocus
-            background: Item {
-                Loader {
-                    active: dock.separateReadings && music.visible
-                    anchors.verticalCenter: parent.verticalCenter
-                    x: -dock.px(5)
-                    width: music.width + dock.px(10) + (songSlot.visible ? songSlot.width : 0)
-                    sourceComponent: DockSurface {}
+            Reading {
+                id: loadReading
+                objectName: "dockLoad"
+                part: "load"
+                visible: dock.showsExtra("load")
+                tip: Language.text("İşlemci") + " " + (dock.island.metrics?.cpu ?? 0) + "%"
+                onClicked: dock.island.toggle("system", true)
+                contentItem: Row {
+                    spacing: dock.px(5)
+                    Item { anchors.verticalCenter: parent.verticalCenter; width: dock.px(18); height: width; ReadingIcon { anchors.centerIn: parent; spot: "load"; name: "cpu" } }
+                    ReadingText { anchors.verticalCenter: parent.verticalCenter; width: dock.px(28); text: (dock.island.metrics?.cpu ?? 0) + "%" }
                 }
             }
-            Accessible.name: (media.playing ? Language.text("Duraklat") : Language.text("Oynat")) + " · " + (media.title ?? "")
-            HoverHandler { cursorShape: Qt.PointingHandCursor }
-            onClicked: dock.island.session.mediaCommand("PlayPause")
-            MouseArea { anchors.fill: parent; z: 2; acceptedButtons: Qt.RightButton; onPressed: { dock.tipsBlocked = true; Qt.callLater(dock.openReadingMenu, music, "music", "") } }
-            contentItem: Item {
-                Image {
-                    id: musicCover
-                    anchors.fill: parent
-                    source: dock.island.cover?.image?.toString() || (music.media.artwork ?? "")
-                    sourceSize: Qt.size(96, 96)
-                    fillMode: Image.PreserveAspectFit
-                    visible: status === Image.Ready
-                }
-                CoverStandIn { anchors.fill: parent; visible: !musicCover.visible; media: music.media }
-                Rectangle {
-                    anchors.fill: parent
-                    radius: dock.px(6)
-                    color: "#a6000000"
-                    opacity: music.hovered || music.activeFocus || !music.media.playing ? 1 : 0
-                    Behavior on opacity { NumberAnimation { duration: Look.time(130) } }
-                    SymbolIcon { anchors.centerIn: parent; width: dock.px(14); height: dock.px(14); name: music.media.playing ? "pause" : "play"; ink: "#f5f3f1" }
+            Reading {
+                id: memoryReading
+                objectName: "dockMemory"
+                spot: "memory"
+                visible: dock.showsMemory
+                tip: Language.text("Bellek") + " " + dock.island.memoryPercent + "%"
+                onClicked: dock.island.showMetrics("dock")
+                contentItem: Row {
+                    spacing: dock.px(6)
+                    Item { anchors.verticalCenter: parent.verticalCenter; width: dock.px(20); height: width; ReadingIcon { anchors.centerIn: parent; spot: "memory"; name: "memory" } }
+                    ReadingText { anchors.verticalCenter: parent.verticalCenter; text: dock.island.memoryPercent + "%" }
+                    Rectangle {
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: dock.px(24); height: dock.px(5); radius: height / 2
+                        color: Look.chip
+                        Rectangle { width: Math.max(height, parent.width * dock.island.memoryPercent / 100); height: parent.height; radius: height / 2; color: dock.island.memoryPercent > 90 ? "#ff453a" : "#ff9f0a" }
+                    }
                 }
             }
-            PanelToolTip {
-                parent: music
-                floating: dock.floatingMenus
-                text: [music.media.title, music.media.artist].filter(Boolean).join(" · ")
-                visible: music.hovered && !music.down && !dock.tipsBlocked && dock.readingDrag === ""
+            Reading {
+                id: weatherReading
+                objectName: "dockWeather"
+                spot: "weather"
+                visible: dock.showsWeather
+                tip: [dock.weather.city, dock.weather.condition].filter(Boolean).join(" · ")
+                onClicked: dock.island.toggle("overview", true)
+                contentItem: Row {
+                    spacing: dock.px(7)
+                    Item {
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: dock.px(20); height: width
+                        readonly property bool own: Object.keys(dock.island.iconChoices?.weather ?? {}).length > 0 || dock.island.dockIconStyle === "line"
+                        WeatherArt { anchors.fill: parent; visible: !parent.own; condition: dock.weather.condition ?? ""; night: dock.island.clock.getHours() < 7 || dock.island.clock.getHours() >= 20 }
+                        ReadingIcon { anchors.centerIn: parent; visible: parent.own; spot: "weather"; name: "weather"; ink: "#ffd39a" }
+                    }
+                    ReadingText { anchors.verticalCenter: parent.verticalCenter; font.pixelSize: dock.type(14); text: Math.round(dock.weather.temperature ?? 0) + "°" }
+                    ReadingText {
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: Math.min(dock.px(62), implicitWidth)
+                        color: (Look.light ? Look.quiet : "#a8a5ad")
+                        font.pixelSize: dock.type(10)
+                        text: dock.weather.city ?? ""
+                    }
+                }
             }
-        }
-        Item {
-            id: songSlot
-            transform: Translate {
-                x: statusRow.readingOffsets.music ?? 0
-                Behavior on x { enabled: dock.readingDrag !== "" && !dock.island.motionDisabled; NumberAnimation { duration: Look.time(120); easing.type: Easing.OutCubic } }
-            }
-            // Not taken from the text inside: that one is never visible while this is hidden.
-            visible: dock.showsSong && music.visible
-            anchors.verticalCenter: parent.verticalCenter
-            width: dock.px(118); height: dock.px(30)
-            Column {
-                id: songText
-                objectName: "dockSong"
+            Button {
+                id: music
+                objectName: "dockMusic"
+                transform: Translate {
+                    x: statusRow.readingOffsets.music ?? 0
+                    Behavior on x { enabled: dock.readingDrag !== "" && !dock.island.motionDisabled; NumberAnimation { duration: Look.time(120); easing.type: Easing.OutCubic } }
+                }
+                Keys.onPressed: event => dock.readingKey("music", music, event)
+                Accessible.description: Language.text("Shift ile sürükle veya Shift ve ok tuşlarıyla sırala")
+                ReadingReorder { part: "music" }
+                readonly property var media: dock.island.session?.media ?? ({})
+                visible: !dock.inPresentation && !dock.hiddenParts.includes("music") && media.available === true && !!media.title
+                enabled: media.playing ? media.pausable === true : media.playable === true
                 anchors.verticalCenter: parent.verticalCenter
-                x: dock.px(6)
-                spacing: dock.px(1)
-                ReadingText { width: dock.px(108); text: music.media.title ?? "" }
-                ReadingText { width: dock.px(108); color: (Look.light ? Look.quiet : "#a8a5ad"); font { pixelSize: dock.type(10); weight: Font.Normal } text: music.media.artist || dock.island.mediaSource }
-            }
-        }
-        Reading {
-            id: downloadsReading
-            objectName: "dockDownloads"
-            spot: "downloads"
-            visible: !dock.hiddenParts.includes("downloads") && !dock.inPresentation && !!dock.island.downloads
-            tip: Language.text("İndirilenler")
-            onClicked: dock.island.toggle("downloads", true)
-            contentItem: Item {
-                implicitWidth: dock.px(20)
-                ReadingIcon { anchors.centerIn: parent; spot: "downloads"; name: "download" }
-            }
-        }
-        Reading {
-            id: notesReading
-            objectName: "dockNotes"
-            spot: "notes"
-            visible: !dock.hiddenParts.includes("notes") && !dock.inPresentation && !!dock.island.notes
-            tip: Language.text("Notlar")
-            onClicked: dock.island.openNotes()
-            contentItem: Item {
-                implicitWidth: dock.px(20)
-                ReadingIcon { anchors.centerIn: parent; spot: "notes"; name: "note" }
-            }
-        }
-        Reading {
-            id: sound
-            objectName: "dockSound"
-            spot: "sound"
-            readonly property var session: dock.island.session
-            visible: dock.showsSystem && !dock.hiddenParts.includes("sound") && session.audioReady === true
-            tip: Language.text("Ses") + " " + (session.muted ? Language.text("Kapalı").toLowerCase() : session.volume + "%")
-            onClicked: dock.island.toggle("mixer", true)
-            WheelHandler {
-                enabled: sound.session.audioReady === true
-                onWheel: event => sound.session.setVolume(Math.max(0, Math.min(100, sound.session.volume + (event.angleDelta.y > 0 ? 4 : -4))))
-            }
-            contentItem: Item {
-                implicitWidth: dock.px(20)
-                ReadingIcon {
-                    anchors.centerIn: parent
-                    spot: "sound"
-                    name: sound.session.muted ? "muted" : "volume"
-                    alert: sound.session.muted ? "#ff453a" : "transparent"
+                width: dock.px(32); height: dock.px(32)
+                padding: 0
+                hoverEnabled: true
+                focusPolicy: Qt.TabFocus
+                background: Item {
+                    Loader {
+                        active: dock.separateReadings && music.visible
+                        anchors.verticalCenter: parent.verticalCenter
+                        x: -dock.px(5)
+                        width: music.width + dock.px(10) + (songSlot.visible ? songSlot.width : 0)
+                        sourceComponent: DockSurface {}
+                    }
+                }
+                Accessible.name: (media.playing ? Language.text("Duraklat") : Language.text("Oynat")) + " · " + (media.title ?? "")
+                HoverHandler { cursorShape: Qt.PointingHandCursor }
+                onClicked: dock.island.session.mediaCommand("PlayPause")
+                MouseArea { anchors.fill: parent; z: 2; acceptedButtons: Qt.RightButton; onPressed: { dock.tipsBlocked = true; Qt.callLater(dock.openReadingMenu, music, "music", "") } }
+                contentItem: Item {
+                    Image {
+                        id: musicCover
+                        anchors.fill: parent
+                        source: dock.island.cover?.image?.toString() || (music.media.artwork ?? "")
+                        sourceSize: Qt.size(96, 96)
+                        fillMode: Image.PreserveAspectFit
+                        visible: status === Image.Ready
+                    }
+                    CoverStandIn { anchors.fill: parent; visible: !musicCover.visible; media: music.media }
+                    Rectangle {
+                        anchors.fill: parent
+                        radius: dock.px(6)
+                        color: "#a6000000"
+                        opacity: music.hovered || music.activeFocus || !music.media.playing ? 1 : 0
+                        Behavior on opacity { NumberAnimation { duration: Look.time(130) } }
+                        SymbolIcon { anchors.centerIn: parent; width: dock.px(14); height: dock.px(14); name: music.media.playing ? "pause" : "play"; ink: "#f5f3f1" }
+                    }
+                }
+                PanelToolTip {
+                    parent: music
+                    floating: dock.floatingMenus
+                    text: [music.media.title, music.media.artist].filter(Boolean).join(" · ")
+                    visible: music.hovered && !music.down && !dock.tipsBlocked && dock.readingDrag === ""
                 }
             }
-        }
-        Reading {
-            id: batteryReading
-            objectName: "dockBattery"
-            spot: "battery"
-            visible: dock.showsSystem && !dock.hiddenParts.includes("battery") && dock.island.batteryPercent >= 0
-            tip: Language.text("Pil") + " " + dock.island.batteryPercent + "%"
-            onClicked: dock.island.toggle("battery", true)
-            contentItem: Row {
-                spacing: dock.px(5)
-                Item {
+            Item {
+                id: songSlot
+                transform: Translate {
+                    x: statusRow.readingOffsets.music ?? 0
+                    Behavior on x { enabled: dock.readingDrag !== "" && !dock.island.motionDisabled; NumberAnimation { duration: Look.time(120); easing.type: Easing.OutCubic } }
+                }
+                // Not taken from the text inside: that one is never visible while this is hidden.
+                visible: dock.showsSong && music.visible
+                anchors.verticalCenter: parent.verticalCenter
+                width: dock.px(118); height: dock.px(30)
+                Column {
+                    id: songText
+                    objectName: "dockSong"
                     anchors.verticalCenter: parent.verticalCenter
-                    width: dock.px(20); height: width
+                    x: dock.px(6)
+                    spacing: dock.px(1)
+                    ReadingText { width: dock.px(108); text: music.media.title ?? "" }
+                    ReadingText { width: dock.px(108); color: (Look.light ? Look.quiet : "#a8a5ad"); font { pixelSize: dock.type(10); weight: Font.Normal } text: music.media.artist || dock.island.mediaSource }
+                }
+            }
+            Reading {
+                id: downloadsReading
+                objectName: "dockDownloads"
+                spot: "downloads"
+                visible: !dock.hiddenParts.includes("downloads") && !dock.inPresentation && !!dock.island.downloads
+                tip: Language.text("İndirilenler")
+                onClicked: dock.island.toggle("downloads", true)
+                contentItem: Item {
+                    implicitWidth: dock.px(20)
+                    ReadingIcon { anchors.centerIn: parent; spot: "downloads"; name: "download" }
+                }
+            }
+            Reading {
+                id: notesReading
+                objectName: "dockNotes"
+                spot: "notes"
+                visible: !dock.hiddenParts.includes("notes") && !dock.inPresentation && !!dock.island.notes
+                tip: Language.text("Notlar")
+                onClicked: dock.island.openNotes()
+                contentItem: Item {
+                    implicitWidth: dock.px(20)
+                    ReadingIcon { anchors.centerIn: parent; spot: "notes"; name: "note" }
+                }
+            }
+            Reading {
+                id: sound
+                objectName: "dockSound"
+                spot: "sound"
+                readonly property var session: dock.island.session
+                visible: dock.showsSystem && !dock.hiddenParts.includes("sound") && session.audioReady === true
+                tip: Language.text("Ses") + " " + (session.muted ? Language.text("Kapalı").toLowerCase() : session.volume + "%")
+                onClicked: dock.island.toggle("mixer", true)
+                WheelHandler {
+                    enabled: sound.session.audioReady === true
+                    onWheel: event => sound.session.setVolume(Math.max(0, Math.min(100, sound.session.volume + (event.angleDelta.y > 0 ? 4 : -4))))
+                }
+                contentItem: Item {
+                    implicitWidth: dock.px(20)
                     ReadingIcon {
                         anchors.centerIn: parent
-                        spot: "battery"
-                        name: dock.island.charging ? "charging" : "battery"
-                        ink: dock.island.charging ? "#a5edc5" : (Look.light ? Look.ink : "#e9e7ec")
-                        alert: !dock.island.charging && dock.island.batteryPercent <= 20 ? "#ff453a" : "transparent"
+                        spot: "sound"
+                        name: sound.session.muted ? "muted" : "volume"
+                        alert: sound.session.muted ? "#ff453a" : "transparent"
                     }
                 }
-                ReadingText { anchors.verticalCenter: parent.verticalCenter; text: dock.island.batteryPercent + "%" }
             }
-        }
-        Reading {
-            id: desktopReading
-            objectName: "dockShowDesktop"
-            part: "desktop"
-            visible: dock.showsExtra("desktop")
-            enabled: prizmaLayouts.showDesktopPending !== true
-            opacity: enabled ? 1 : 0.45
-            tip: Language.text("Masaüstünü göster / geri getir")
-            onClicked: dock.toggleDesktopView()
-            contentItem: Item {
-                implicitWidth: dock.px(20)
-                SymbolIcon { anchors.centerIn: parent; width: dock.px(18); height: width; name: "windows"; ink: Look.ink }
-            }
-        }
-        Reading {
-            id: screenTimeReading
-            objectName: "dockScreenTime"
-            part: "screenTime"
-            visible: dock.showsExtra("screenTime")
-            tip: Language.text("Bugünkü etkin ekran süresi") + (dock.screenTime !== null ? " · " + dock.island.durationText(dock.screenTime) : "")
-            onClicked: if (!dock.inPresentation && dock.screenTime !== null) dock.island.toggle("day", true)
-            contentItem: Row {
-                spacing: dock.px(5)
-                SymbolIcon { anchors.verticalCenter: parent.verticalCenter; width: dock.px(16); height: width; name: "timer"; ink: Look.ink }
-                ReadingText {
-                    objectName: "dockScreenTimeValue"
-                    anchors.verticalCenter: parent.verticalCenter
-                    text: dock.screenTime !== null ? dock.island.durationText(dock.screenTime) : ""
+            Reading {
+                id: batteryReading
+                objectName: "dockBattery"
+                spot: "battery"
+                visible: dock.showsSystem && !dock.hiddenParts.includes("battery") && dock.island.batteryPercent >= 0
+                tip: Language.text("Pil") + " " + dock.island.batteryPercent + "%"
+                onClicked: dock.island.toggle("battery", true)
+                contentItem: Row {
+                    spacing: dock.px(5)
+                    Item {
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: dock.px(20); height: width
+                        ReadingIcon {
+                            anchors.centerIn: parent
+                            spot: "battery"
+                            name: dock.island.charging ? "charging" : "battery"
+                            ink: dock.island.charging ? "#a5edc5" : (Look.light ? Look.ink : "#e9e7ec")
+                            alert: !dock.island.charging && dock.island.batteryPercent <= 20 ? "#ff453a" : "transparent"
+                        }
+                    }
+                    ReadingText { anchors.verticalCenter: parent.verticalCenter; text: dock.island.batteryPercent + "%" }
                 }
             }
-        }
-        Reading {
-            id: diskSpaceReading
-            objectName: "dockDiskSpace"
-            part: "diskSpace"
-            visible: dock.showsExtra("diskSpace")
-            readonly property var volume: visible && !dock.inPresentation ? dock.island.homeVolume : null
-            readonly property string freeLabel: volume ? Language.locale().formattedDataSize(volume.free, 1) : ""
-            readonly property bool low: volume !== null && volume.free / volume.total < 0.05
-            tip: volume ? Language.text("Ev dizininin bulunduğu disk") + " · " + Language.text("Diskte %1 kullanılabilir").arg(freeLabel)
-                + " / " + Language.locale().formattedDataSize(volume.total, 1) : ""
-            onClicked: if (volume && !dock.inPresentation) {
-                // The read-only system page, not DiskPane (which inventories files on open).
-                dock.island.systemPart = "disk"
-                dock.island.toggle("system", true)
+            Reading {
+                id: desktopReading
+                objectName: "dockShowDesktop"
+                part: "desktop"
+                visible: dock.showsExtra("desktop")
+                enabled: prizmaLayouts.showDesktopPending !== true
+                opacity: enabled ? 1 : 0.45
+                tip: Language.text("Masaüstünü göster / geri getir")
+                onClicked: dock.toggleDesktopView()
+                contentItem: Item {
+                    implicitWidth: dock.px(20)
+                    SymbolIcon { anchors.centerIn: parent; width: dock.px(18); height: width; name: "windows"; ink: Look.ink }
+                }
             }
-            contentItem: Row {
-                spacing: dock.px(5)
-                SymbolIcon { anchors.verticalCenter: parent.verticalCenter; width: dock.px(16); height: width; name: "folder"; ink: Look.ink }
-                Column {
-                    anchors.verticalCenter: parent.verticalCenter
-                    spacing: dock.px(1)
-                    ReadingText { color: Look.light ? Look.quiet : "#a8a5ad"; font.pixelSize: dock.type(10); text: Language.text("Disk alanı") }
-                    ReadingText { objectName: "dockDiskFreeValue"; text: diskSpaceReading.freeLabel; color: diskSpaceReading.low ? "#ff8a7a" : Look.ink }
+            Reading {
+                id: screenTimeReading
+                objectName: "dockScreenTime"
+                part: "screenTime"
+                visible: dock.showsExtra("screenTime")
+                tip: Language.text("Bugünkü etkin ekran süresi") + (dock.screenTime !== null ? " · " + dock.island.durationText(dock.screenTime) : "")
+                onClicked: if (!dock.inPresentation && dock.screenTime !== null) dock.island.toggle("day", true)
+                contentItem: Row {
+                    spacing: dock.px(5)
+                    SymbolIcon { anchors.verticalCenter: parent.verticalCenter; width: dock.px(16); height: width; name: "timer"; ink: Look.ink }
+                    ReadingText {
+                        objectName: "dockScreenTimeValue"
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: dock.screenTime !== null ? dock.island.durationText(dock.screenTime) : ""
+                    }
+                }
+            }
+            Reading {
+                id: diskSpaceReading
+                objectName: "dockDiskSpace"
+                part: "diskSpace"
+                visible: dock.showsExtra("diskSpace")
+                readonly property var volume: visible && !dock.inPresentation ? dock.island.homeVolume : null
+                readonly property string freeLabel: volume ? Language.locale().formattedDataSize(volume.free, 1) : ""
+                readonly property bool low: volume !== null && volume.free / volume.total < 0.05
+                tip: volume ? Language.text("Ev dizininin bulunduğu disk") + " · " + Language.text("Diskte %1 kullanılabilir").arg(freeLabel)
+                    + " / " + Language.locale().formattedDataSize(volume.total, 1) : ""
+                onClicked: if (volume && !dock.inPresentation) {
+                    // The read-only system page, not DiskPane (which inventories files on open).
+                    dock.island.systemPart = "disk"
+                    dock.island.toggle("system", true)
+                }
+                contentItem: Row {
+                    spacing: dock.px(5)
+                    SymbolIcon { anchors.verticalCenter: parent.verticalCenter; width: dock.px(16); height: width; name: "folder"; ink: Look.ink }
+                    Column {
+                        anchors.verticalCenter: parent.verticalCenter
+                        spacing: dock.px(1)
+                        ReadingText { color: Look.light ? Look.quiet : "#a8a5ad"; font.pixelSize: dock.type(10); text: Language.text("Disk alanı") }
+                        ReadingText { objectName: "dockDiskFreeValue"; text: diskSpaceReading.freeLabel; color: diskSpaceReading.low ? "#ff8a7a" : Look.ink }
+                    }
                 }
             }
         }
         Row {
             id: trayStrip
             objectName: "dockTrayStrip"
+            transform: Translate { x: dock.customGroups ? (dock.groupTargets.tray ?? trayStrip.x) - trayStrip.x : 0 }
             visible: dock.wantsTray
             height: parent.height
             spacing: parent.spacing
@@ -1734,38 +1780,45 @@ Window {
                 }
             }
         }
-        Item {
-            id: clockGap
-            visible: !dock.separateReadings && dock.islandGap > 0 && clockButton.visible && (music.visible || sound.visible || limits.visible)
-            width: dock.islandGap + dock.px(16)
-            height: parent.height
-        }
-        Reading {
-            id: clockButton
-            objectName: "dockClock"
-            part: "clock"
-            visible: !dock.hiddenParts.includes("clock")
-            Accessible.name: timeText.text + ", " + dateText.text
-            onClicked: dock.island.toggle("calendar")
-            contentItem: Item {
-                implicitWidth: Math.max(timeText.implicitWidth, dateText.visible ? dateText.implicitWidth : 0)
-                Column {
-                    anchors.centerIn: parent
-                    spacing: dock.px(1)
-                    Text {
-                        id: timeText
-                        anchors.right: parent.right
-                        text: dock.island.timeText()
-                        color: (Look.light ? Look.ink : "#f5f3f1")
-                        font { family: Look.family; pixelSize: dock.type(13); weight: Font.DemiBold; features: ({ "tnum": 1 }) }
-                    }
-                    Text {
-                        id: dateText
-                        visible: Look.get("dockDate")
-                        anchors.right: parent.right
-                        text: Language.locale().toString(dock.island.clock, "d MMM ddd")
-                        color: (Look.light ? Look.quiet : "#a8a5ad")
-                        font { family: Look.family; pixelSize: dock.type(10) }
+        Row {
+            id: clockBlock
+            objectName: "dockClockGroup"
+            height: statusRow.height
+            spacing: statusRow.spacing
+            transform: Translate { x: dock.customGroups ? (dock.groupTargets.clock ?? clockBlock.x) - clockBlock.x : 0 }
+            Item {
+                id: clockGap
+                visible: !dock.customGroups && !dock.separateReadings && dock.islandGap > 0 && clockButton.visible && (music.visible || sound.visible || limits.visible)
+                width: dock.islandGap + dock.px(16)
+                height: parent.height
+            }
+            Reading {
+                id: clockButton
+                objectName: "dockClock"
+                part: "clock"
+                visible: !dock.hiddenParts.includes("clock")
+                Accessible.name: timeText.text + ", " + dateText.text
+                onClicked: dock.island.toggle("calendar")
+                contentItem: Item {
+                    implicitWidth: Math.max(timeText.implicitWidth, dateText.visible ? dateText.implicitWidth : 0)
+                    Column {
+                        anchors.centerIn: parent
+                        spacing: dock.px(1)
+                        Text {
+                            id: timeText
+                            anchors.right: parent.right
+                            text: dock.island.timeText()
+                            color: (Look.light ? Look.ink : "#f5f3f1")
+                            font { family: Look.family; pixelSize: dock.type(13); weight: Font.DemiBold; features: ({ "tnum": 1 }) }
+                        }
+                        Text {
+                            id: dateText
+                            visible: Look.get("dockDate")
+                            anchors.right: parent.right
+                            text: Language.locale().toString(dock.island.clock, "d MMM ddd")
+                            color: (Look.light ? Look.quiet : "#a8a5ad")
+                            font { family: Look.family; pixelSize: dock.type(10) }
+                        }
                     }
                 }
             }

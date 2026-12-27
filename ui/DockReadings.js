@@ -62,3 +62,45 @@ function targetAt(order, entries, spacing, from, translation) {
     }
     return closest.id
 }
+
+// Group ordering is opt-in. Legacy side preference remains the exact fallback.
+const groups = Object.freeze(["apps", "status", "tray", "clock"])
+function validGroupOrder(saved) {
+    if (typeof saved !== "string") return false
+    const values = saved.split(",")
+    return values.length === groups.length && groups.every(id => values.includes(id))
+}
+function groupOrder(saved, legacySide) {
+    if (validGroupOrder(saved)) return saved.split(",")
+    return legacySide === "left" ? ["status", "tray", "clock", "apps"] : groups.slice()
+}
+function moveGroup(order, id, step) {
+    const next = order.slice(), index = next.indexOf(id), target = index + step
+    if (index < 0 || Math.abs(step) !== 1 || target < 0 || target >= next.length) return next
+    next.splice(target, 0, next.splice(index, 1)[0])
+    return next
+}
+function groupLanes(order, widths, spacing, startPad, endPad, islandGap) {
+    const apps = order.indexOf("apps")
+    function lane(ids) {
+        const shown = ids.filter(id => Number.isFinite(widths[id]) && widths[id] > 0)
+        const measured = {}
+        for (const id of shown) measured[id] = widths[id]
+        const width = shown.length ? Math.ceil(shown.reduce((sum,id) => sum + measured[id], 0)
+            + (shown.length - 1) * spacing + startPad + endPad + islandGap) : 0
+        return {ids: shown, measured, width}
+    }
+    return {left:lane(order.slice(0, apps)), right:lane(order.slice(apps + 1))}
+}
+function groupTargets(lanes, trayWidth, spacing, startPad, islandGap) {
+    const result = {}
+    function place(lane, x) {
+        for (const id of lane.ids) {
+            result[id] = x
+            x += lane.measured[id] + spacing
+        }
+    }
+    place(lanes.left, startPad)
+    place(lanes.right, trayWidth - lanes.right.width + islandGap + startPad)
+    return result
+}

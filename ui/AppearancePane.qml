@@ -4,6 +4,7 @@ import "Language.js" as Language
 import "Themes.js" as Themes
 import "Tones.js" as Tones
 import "SettingsSearch.js" as SettingsSearch
+import "DockReadings.js" as DockReadings
 import QtQuick.Controls
 import QtQuick.Dialogs
 import QtQuick.Layouts
@@ -1075,8 +1076,88 @@ ColumnLayout {
                         Option { key: "middleClose"; text: Language.text("Orta tıkla uygulama pencerelerini kapat"); hint: Language.text("Kapalıyken yeni pencere ister") }
                         Option { key: "dockTop"; text: Language.text("Bar üst kenarda"); hint: Language.text("Üst adanın altında açılır") }
                         Option { key: "dockIslands"; text: Language.text("Uygulamalar ve durum ayrı adalarda"); offered: appearance.panel.dockStatus }
-                        Pick { key: "dockReadingSide"; text: Language.text("Bilgi adalarının konumu"); room: 152; offered: appearance.panel.dockStatus
+                        Pick { key: "dockReadingSide"; text: Language.text("Bilgi adalarının konumu"); room: 152; offered: appearance.panel.dockStatus && !DockReadings.validGroupOrder(Look.get("dockGroupOrder"))
                             options: [{ value: "left", name: "pick-dockReadingSide-left", label: Language.text("Sol") }, { value: "right", name: "pick-dockReadingSide-right", label: Language.text("Sağ") }] }
+
+                        ColumnLayout {
+                            id: dockGroupSettings
+                            readonly property bool searchable: true
+                            readonly property string searchLabel: Language.text("Alt bar grup sırası")
+                            readonly property bool wanted: appearance.panel.dockStatus
+                                && appearance.fits(Language.text("Alt bar grup sırası uygulamalar durum bildirim alanı saat"))
+                            readonly property var order: DockReadings.groupOrder(Look.get("dockGroupOrder"), Look.get("dockReadingSide"))
+                            readonly property var names: ({apps:Language.text("Uygulamalar"), status:Language.text("Bilgiler"),
+                                tray:Language.text("Bildirim alanı"), clock:Language.text("Saat")})
+                            visible: wanted
+                            Layout.fillWidth: true
+                            spacing: 2
+                            function move(group, step, keyboard) {
+                                const target = order.indexOf(group) + step
+                                appearance.panel.customize("dockGroupOrder", DockReadings.moveGroup(order, group, step).join(","))
+                                // The old delegate can be destroyed when the model
+                                // moves; restore focus from this stable parent.
+                                if (keyboard) Qt.callLater(() => dockGroupRepeater.itemAt(target)?.focusMove(step))
+                            }
+                            Text {
+                                Layout.fillWidth: true; Layout.topMargin: 6
+                                text: Language.text("Alt bar grup sırası")
+                                color: Look.ink; font { family: Look.family; pixelSize: Look.bodySize; weight: Font.DemiBold }
+                            }
+                            Text {
+                                Layout.fillWidth: true
+                                text: Language.text("Dar ekranda eski düzen; yer yoksa bilgiler gizlenir")
+                                color: Look.quiet; font { family: Look.family; pixelSize: Look.captionSize }
+                                elide: Text.ElideRight
+                            }
+                            Repeater {
+                                id: dockGroupRepeater
+                                model: dockGroupSettings.order
+                                delegate: RowLayout {
+                                    id: groupRow
+                                    required property string modelData
+                                    required property int index
+                                    Layout.fillWidth: true
+                                    function focusMove(step) {
+                                        const preferred = step < 0 ? groupLeft : groupRight
+                                        const alternative = step < 0 ? groupRight : groupLeft
+                                        if (preferred.enabled) preferred.forceActiveFocus()
+                                        else if (alternative.enabled) alternative.forceActiveFocus()
+                                    }
+                                    Text {
+                                        Layout.fillWidth: true
+                                        text: (groupRow.index + 1) + ". " + dockGroupSettings.names[groupRow.modelData]
+                                        color: Look.ink; font { family: Look.family; pixelSize: Look.bodySize }
+                                        elide: Text.ElideRight
+                                    }
+                                    PanelButton {
+                                        id: groupLeft
+                                        objectName: "dockGroupLeft-" + groupRow.modelData
+                                        Layout.preferredWidth: 30; Layout.preferredHeight: 28
+                                        iconOnly: true; iconSize: 14; symbol: "back"
+                                        text: dockGroupSettings.names[groupRow.modelData] + " · " + Language.text("Bir sola taşı")
+                                        enabled: groupRow.index > 0 && !appearance.panel.presentationMode
+                                        onClicked: dockGroupSettings.move(groupRow.modelData, -1, activeFocus)
+                                    }
+                                    PanelButton {
+                                        id: groupRight
+                                        objectName: "dockGroupRight-" + groupRow.modelData
+                                        Layout.preferredWidth: 30; Layout.preferredHeight: 28
+                                        iconOnly: true; iconSize: 14; symbol: "forward"
+                                        text: dockGroupSettings.names[groupRow.modelData] + " · " + Language.text("Bir sağa taşı")
+                                        enabled: groupRow.index < 3 && !appearance.panel.presentationMode
+                                        onClicked: dockGroupSettings.move(groupRow.modelData, 1, activeFocus)
+                                    }
+                                }
+                            }
+                            PanelButton {
+                                objectName: "dockGroupReset"
+                                visible: DockReadings.validGroupOrder(Look.get("dockGroupOrder"))
+                                Layout.fillWidth: true; Layout.preferredHeight: 28
+                                text: Language.text("Grup sırasını sıfırla"); symbol: "refresh"
+                                enabled: !appearance.panel.presentationMode
+                                onClicked: appearance.panel.customize("dockGroupOrder", "")
+                            }
+                        }
 
                         Option { key: "dockLines"; text: Language.text("Ayırıcı çizgiler") }
                         Option { key: "dockHop"; text: Language.text("Açılan uygulama zıplasın") }

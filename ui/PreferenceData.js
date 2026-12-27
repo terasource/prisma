@@ -21,6 +21,10 @@ function normalizedValue(key, value, defaults, bounds) {
     }
     if (typeof value !== 'string' || value.length > maxStringLength || /[\u0000-\u001f\u007f]/.test(value)) return undefined
     if (hasOwn(enumValues,key) && !enumValues[key].includes(value)) return undefined
+    if (key === "dockGroupOrder" && value !== "") {
+        const ids = value.split(",")
+        if (ids.length !== 4 || !["apps","status","tray","clock"].every(id => ids.includes(id))) return undefined
+    }
     if ((key === 'accent' || key === 'ground') && value !== '' && !/^#[0-9a-f]{6}$/i.test(value)) return undefined
     if (key === 'theme' && !/^[a-z0-9][a-z0-9._-]{0,63}$/.test(value)) return undefined
     return value

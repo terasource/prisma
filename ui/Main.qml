@@ -923,6 +923,8 @@ Window {
     function customize(key, value) {
         if (safeMode || !PreferenceData.hasOwn(Look.usual, key)) return
         const changed = Object.assign({}, customized)
+        // Choosing the old whole-side control explicitly restores the legacy arrangement.
+        if (key === "dockReadingSide") delete changed.dockGroupOrder
         const themeDefault = key === "dockIslands" || key === "homeDashboard"
         const normalized = value === undefined ? undefined : PreferenceData.normalizedValue(key, Look.sound(key, value), Look.usual, Look.bounds)
         if (normalized === undefined || (!themeDefault && normalized === Look.standard(key))) delete changed[key]

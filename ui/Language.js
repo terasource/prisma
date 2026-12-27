@@ -1,6 +1,12 @@
 .pragma library
 
 const english = {
+    "Alt bar grup sırası": "Dock group order",
+    "Alt bar grup sırası uygulamalar durum bildirim alanı saat": "Dock group order apps status tray clock",
+    "Dar ekranda eski düzen; yer yoksa bilgiler gizlenir": "Narrow displays use legacy layout; readings hide if space is insufficient",
+    "Bilgiler": "Readings",
+    "Grup sırasını sıfırla": "Reset group order",
+
     "Seçilen klasör": "Selected folder",
     "Otomatik başvuru ekle": "Add references automatically",
     "Varsayılan: tek tek öneri": "Default: review each suggestion",
