@@ -62,3 +62,22 @@ function media(row) {
 function shortcut(mode, restricted) {
     return !restricted && ["calendar","dashboard","focus","activity","metrics","battery","overview"].includes(mode)
 }
+
+// Local, data-only visibility. Clock stays available; do not overwrite corrupt
+// preferences simply because a settings panel was opened.
+const optionalCards = ["weather","agenda","tasks","focus","media","system"];
+function readHidden(encoded) {
+    if (encoded === "") return [];
+    if (typeof encoded !== "string" || encoded.length > 256) return null;
+    try {
+        const ids = JSON.parse(encoded);
+        if (!Array.isArray(ids) || ids.length > optionalCards.length
+            || ids.some(id => !optionalCards.includes(id)) || new Set(ids).size !== ids.length) return null;
+        return optionalCards.filter(id => ids.includes(id));
+    } catch (_) { return null; }
+}
+function toggleHidden(encoded, id) {
+    const hidden = readHidden(encoded);
+    if (hidden === null || !optionalCards.includes(id)) return null;
+    return JSON.stringify(optionalCards.filter(key => key === id ? !hidden.includes(key) : hidden.includes(key)));
+}

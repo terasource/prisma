@@ -23,6 +23,7 @@ ApplicationWindow {
     ]})
     property string organizerLayout: ""
     property string organizerTodaySide: "right"
+    property string organizerTodayCards: ""
     readonly property bool timerRunning: false
     readonly property var planner: ({ tasks:[{title:view.label("Örnek görev","Sample task"),completed:false}], events:[] })
     readonly property var plannerEvents: [{title:view.label("Örnek plan","Sample plan"),date:Qt.formatDate(new Date(),"yyyy-MM-dd"),allDay:true}]
@@ -97,7 +98,7 @@ ApplicationWindow {
         demoVolume = 62; demoBrightness = 78; demoWifi = true; demoBluetooth = false
         demoMicMuted = false; demoMuted = false; demoPlaying = true; demoPosition = 44000
         statusText = ""; mode = "controls"
-        organizerLayout = ""; organizerTodaySide = "right"
+        organizerLayout = ""; organizerTodaySide = "right"; organizerTodayCards = ""
     }
 
     Binding { target: Qt; property: "uiLanguage"; value: view.turkish ? "tr" : "en" }

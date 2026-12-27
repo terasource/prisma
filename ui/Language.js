@@ -1,6 +1,10 @@
 .pragma library
 
 const english = {
+    "Bugün kartlarını seç": "Choose Today cards",
+    "Saat her zaman görünür.": "Clock is always visible.",
+    "Kart ayarı geçersiz; sıfırla.": "Invalid card settings; reset them.",
+    "Kartları sıfırla": "Reset cards",
     "Widget paketleri": "Widget packs",
     "Widget paketlerini yönet": "Manage widget packs",
     "Genel görünümde yerel metrik kartları": "Local metric cards in Overview",

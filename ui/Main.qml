@@ -39,7 +39,7 @@ Window {
         "reserveTop", "focusQuietEnabled", "completionPopups", "focusApprovals", "focusCompletions", "focusBuildFailures",
         "focusObsStatus", "suggestOnSecondMonitor", "monitorSuggestionProfile", "adaptOnDisconnect", "dockProjectPins",
         "suggestContextBattery", "suggestContextFocus", "suggestContextGame", "suggestContextLate",
-        "activeProfile", "glassPreferences", "widgetRevision", "organizerStore", "organizerLayout", "organizerTodaySide", "savedThemes", "themePackStore", "widgetPackStore", "lookBefore", "chosenProject", "tourSeen", "dockIconStyle", "tabIconStyle", "iconChoices", "appIconPack", "openMusic", "coverBackdrop", "quickHidden", "quickHiddenPrograms"]
+        "activeProfile", "glassPreferences", "widgetRevision", "organizerStore", "organizerLayout", "organizerTodaySide", "organizerTodayCards", "savedThemes", "themePackStore", "widgetPackStore", "lookBefore", "chosenProject", "tourSeen", "dockIconStyle", "tabIconStyle", "iconChoices", "appIconPack", "openMusic", "coverBackdrop", "quickHidden", "quickHiddenPrograms"]
     readonly property var followedKeys: ["watchStarted", "watchElapsed", "timerMinutes", "pausedSeconds", "timerDeadline", "timerFinishedUntil",
         "focusProjectName", "focusSessionStarted"]
     property var links: []
@@ -145,10 +145,12 @@ Window {
         property string groups: ""
         property string boardLayout: ""
         property string todaySide: "off"
+        property string todayCards: ""
     }
     property alias organizerStore: organizerPreferences.groups
     property alias organizerLayout: organizerPreferences.boardLayout
     property alias organizerTodaySide: organizerPreferences.todaySide
+    property alias organizerTodayCards: organizerPreferences.todayCards
     readonly property bool organizerAvailable: !!tools && !safeMode && !presentationMode
         && tools.clipboardPrivate === false && tools.presentationMode === false
     readonly property bool organizerPreviewOnly: false

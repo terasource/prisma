@@ -26,6 +26,7 @@ ApplicationWindow {
         id: fixture
         property date clock: new Date(2026, 11, 27, 13, 5, 0)
         property bool safeMode: false
+        property string cardStore: ""
         property bool presentationMode: false
         property var overview: ({weather:{temperature:7,condition:"Bulutlu",city:"Private City",high:10,low:3}, weatherStatus:""})
         property var planner: ({tasks:[
@@ -50,6 +51,9 @@ ApplicationWindow {
         anchors.fill: parent
         anchors.margins: 8
         panel: fixture
+        configurable: true
+        cardSettings: fixture.cardStore
+        onCardSettingsRequested: encoded => fixture.cardStore = encoded
     }
 }
 """
@@ -93,6 +97,46 @@ class TodayPaneTest(unittest.TestCase):
             QTest.mouseClick(root,Qt.LeftButton,Qt.NoModifier,QPoint(round(p.x()),round(p.y())))
             QTest.qWait(50)
             self.assertEqual(activated,["calendar"])
+            def find_item(name):
+                def walk(item):
+                    if item.objectName() == name:
+                        return item
+                    for child in item.childItems():
+                        hit = walk(child)
+                        if hit is not None:
+                            return hit
+                    return None
+                return walk(root.contentItem())
+            def click(item):
+                self.assertIsNotNone(item)
+                QTest.qWait(50)
+                self.assertTrue(item.property("visible"))
+                point = item.mapToScene(QPointF(item.width()/2,item.height()/2))
+                QTest.mouseClick(root, Qt.LeftButton, Qt.NoModifier, QPoint(round(point.x()),round(point.y())))
+                QTest.qWait(80)
+            click(find_item("todayCardSettings"))
+            self.assertTrue(rail.property("editingCards"))
+            click(find_item("todayToggle_weather"))
+            self.assertEqual(fixture.property("cardStore"), '["weather"]')
+            click(find_item("todayCardSettings"))
+            self.assertFalse(root.findChild(QObject,"todayWeather").property("visible"))
+            self.assertEqual(root.findChild(QObject,"todayWeatherCity").property("text"), "")
+            self.assertTrue(root.findChild(QObject,"todayClock").property("visible"))
+            click(find_item("todayCardSettings"))
+            fixture.setProperty("presentationMode",True)
+            QTest.qWait(80)
+            self.assertFalse(rail.property("editingCards"))
+            self.assertFalse(find_item("todayCardSettings").property("visible"))
+            fixture.setProperty("presentationMode",False)
+            fixture.setProperty("cardStore","malformed")
+            QTest.qWait(80)
+            click(find_item("todayCardSettings"))
+            self.assertFalse(find_item("todayToggle_weather").property("enabled"))
+            self.assertEqual(fixture.property("cardStore"),"malformed")
+            click(find_item("todayCardReset"))
+            self.assertEqual(fixture.property("cardStore"),"[]")
+            click(find_item("todayCardSettings"))
+            self.assertTrue(root.findChild(QObject,"todayWeather").property("visible"))
             for mode, target in (("privacyMode",rail),("presentationMode",fixture),("safeMode",fixture)):
                 target.setProperty(mode,True)
                 QTest.qWait(80)

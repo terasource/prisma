@@ -7,6 +7,7 @@ import "."
 import "Language.js" as Language
 import "DesktopOrganizer.js" as Organizer
 import "DesktopBoardLayout.js" as Board
+import "TodayData.js" as Today
 
 // An ordinary, independently usable Prizma window, never a desktop shell or
 // native overlay. Opening/closing it has no effect on actual desktop icons.
@@ -47,6 +48,12 @@ Window {
         DesktopTodayPane {
             panel: board.panel
             privacyMode: !board.allowed
+            configurable: typeof board.panel.organizerTodayCards === "string"
+            cardSettings: board.panel.organizerTodayCards ?? ""
+            onCardSettingsRequested: encoded => {
+                if (board.allowed && board.todayVisible && Today.readHidden(encoded) !== null)
+                    board.panel.organizerTodayCards = encoded
+            }
             onShortcutRequested: mode => {
                 if (board.allowed && board.visible && !board.panel.presentationMode
                     && ["calendar","dashboard","focus","activity","metrics","battery","overview"].includes(mode)

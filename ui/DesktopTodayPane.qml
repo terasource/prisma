@@ -14,6 +14,26 @@ ScrollView {
     objectName: "desktopTodayPane"
     required property var panel
     property bool privacyMode: false
+    property bool configurable: false
+    property string cardSettings: ""
+    property bool editingCards: false
+    readonly property var hiddenCards: Today.readHidden(cardSettings)
+    signal cardSettingsRequested(string encoded)
+    function cardEnabled(key) { return !(hiddenCards ?? []).includes(key) }
+    function toggleCard(key) {
+        if (!configurable || restricted || !editingCards) return
+        const next = Today.toggleHidden(cardSettings, key)
+        if (next !== null) cardSettingsRequested(next)
+    }
+    onRestrictedChanged: if (restricted) editingCards = false
+    readonly property var cardChoices: [
+        {id:"weather", label:Language.text("Hava durumu")},
+        {id:"agenda", label:Language.text("Bugünkü program")},
+        {id:"tasks", label:Language.text("Açık görevler")},
+        {id:"focus", label:Language.text("Odak")},
+        {id:"media", label:Language.text("Medya")},
+        {id:"system", label:Language.text("Sistem")}
+    ]
     readonly property bool restricted: privacyMode || panel.safeMode === true
         || panel.presentationMode === true || panel.tools?.presentationMode === true
     signal shortcutRequested(string mode)
@@ -33,19 +53,19 @@ ScrollView {
     readonly property string clockReading: !clockKnown ? "—" : typeof panel.timeText === "function"
         ? panel.timeText(now) : Qt.formatTime(now, "HH:mm")
     readonly property bool plannerReady: !restricted && !!panel.planner
-    readonly property var agenda: !plannerReady ? ({total:0, rows:[]})
+    readonly property var agenda: !plannerReady || !cardEnabled("agenda") ? ({total:0, rows:[]})
         : Today.agenda(panel.plannerEvents ?? panel.planner.events ?? [], now)
-    readonly property var tasks: !plannerReady ? ({total:0, rows:[]}) : Today.tasks(panel.planner.tasks ?? [])
-    readonly property var weather: restricted ? null : Today.weather(panel.overview?.weather ?? {})
+    readonly property var tasks: !plannerReady || !cardEnabled("tasks") ? ({total:0, rows:[]}) : Today.tasks(panel.planner.tasks ?? [])
+    readonly property var weather: restricted || !cardEnabled("weather") ? null : Today.weather(panel.overview?.weather ?? {})
     readonly property string weatherStatus: restricted || !panel.overview ? "" : Today.text(panel.overview.weatherStatus, 100)
-    readonly property var media: restricted ? null : Today.media(panel.session?.media ?? {})
-    readonly property bool focusKnown: !restricted && typeof panel.timerRunning === "boolean"
+    readonly property var media: restricted || !cardEnabled("media") ? null : Today.media(panel.session?.media ?? {})
+    readonly property bool focusKnown: !restricted && cardEnabled("focus") && typeof panel.timerRunning === "boolean"
     readonly property bool focusActive: focusKnown && (panel.timerRunning === true || panel.focusSessionStarted === true)
     readonly property bool focusFinished: focusKnown && panel.timerFinished === true
     readonly property int battery: Today.percent(panel.batteryPercent ?? panel.metrics?.battery ?? panel.session?.metrics?.battery) ?? -1
     readonly property int cpu: restricted ? -1 : Today.percent(panel.cpuPercent ?? panel.metrics?.cpu ?? panel.session?.metrics?.cpu) ?? -1
     readonly property int ram: restricted ? -1 : Today.percent(panel.memoryPercent ?? panel.metrics?.memory ?? panel.session?.metrics?.memory) ?? -1
-    function request(mode) { if (Today.shortcut(mode, restricted)) shortcutRequested(mode) }
+    function request(mode) { if (!editingCards && Today.shortcut(mode, restricted)) shortcutRequested(mode) }
 
     component Line: Text {
         Layout.fillWidth: true
@@ -129,9 +149,57 @@ ScrollView {
                 Layout.fillWidth: false; visible: rail.restricted
                 text: Language.text("Özel görünüm")
             }
+            PanelButton {
+                objectName: "todayCardSettings"
+                visible: rail.configurable && !rail.restricted
+                iconOnly: true
+                symbol: rail.editingCards ? "check" : "sliders"
+                text: Language.text(rail.editingCards ? "Bitti" : "Bugün kartlarını seç")
+                tipEnabled: true
+                selected: rail.editingCards
+                Layout.preferredHeight: 28; Layout.preferredWidth: 30
+                onClicked: rail.editingCards = !rail.editingCards
+            }
+        }
+        PanelCard {
+            objectName: "todayCardChoices"
+            visible: rail.editingCards && !rail.restricted
+            Layout.fillWidth: true
+            implicitHeight: options.implicitHeight + 2 * Look.inset
+            ColumnLayout {
+                id: options
+                anchors.fill: parent; anchors.margins: Look.inset
+                spacing: Look.unit
+                Caption { text: Language.text("Saat her zaman görünür.") }
+                Caption {
+                    visible: rail.hiddenCards === null
+                    text: Language.text("Kart ayarı geçersiz; sıfırla.")
+                    wrapMode: Text.WordWrap
+                }
+                Repeater {
+                    model: rail.cardChoices
+                    delegate: CompactCheckBox {
+                        required property var modelData
+                        objectName: "todayToggle_" + modelData.id
+                        Layout.fillWidth: true
+                        text: modelData.label
+                        enabled: rail.hiddenCards !== null
+                        checked: rail.cardEnabled(modelData.id)
+                        onToggled: rail.toggleCard(modelData.id)
+                    }
+                }
+                PanelButton {
+                    objectName: "todayCardReset"
+                    Layout.fillWidth: true
+                    text: Language.text("Kartları sıfırla")
+                    symbol: "back"
+                    onClicked: if (rail.configurable && !rail.restricted && rail.editingCards) rail.cardSettingsRequested("[]")
+                }
+            }
         }
         Card {
             objectName: "todayClock"
+            visible: !rail.editingCards
             heading: rail.clockKnown ? Language.locale().toString(rail.now, "dddd") : Language.text("Saat")
             glyph: "calendar"
             destination: "calendar"
@@ -146,7 +214,7 @@ ScrollView {
         }
         Card {
             objectName: "todayWeather"
-            visible: !rail.restricted && !!rail.weather
+            visible: !rail.editingCards && !rail.restricted && !!rail.weather
             heading: Language.text("Hava durumu")
             glyph: "sun"; destination: "overview"; stain: "navy"
             RowLayout {
@@ -182,7 +250,7 @@ ScrollView {
         }
         Card {
             objectName: "todayAgenda"
-            visible: rail.plannerReady
+            visible: !rail.editingCards && rail.plannerReady && rail.cardEnabled("agenda")
             heading: Language.text("Bugünkü program")
             glyph: "calendar"; destination: "calendar"; stain: "rust"
             Caption {
@@ -210,7 +278,7 @@ ScrollView {
         }
         Card {
             objectName: "todayTasks"
-            visible: rail.plannerReady
+            visible: !rail.editingCards && rail.plannerReady && rail.cardEnabled("tasks")
             heading: Language.text("Açık görevler") + (rail.plannerReady ? " · " + rail.tasks.total : "")
             glyph: "check"; destination: "dashboard"; stain: "teal"
             Caption { visible: rail.tasks.total === 0; text: visible ? Language.text("Açık görev yok") : "" }
@@ -231,7 +299,7 @@ ScrollView {
         }
         Card {
             objectName: "todayFocus"
-            visible: rail.focusKnown
+            visible: !rail.editingCards && rail.focusKnown
             heading: Language.text("Odak")
             glyph: "timer"; destination: "focus"; stain: "ochre"
             RowLayout {
@@ -261,7 +329,7 @@ ScrollView {
         }
         Card {
             objectName: "todayMedia"
-            visible: !!rail.media
+            visible: !rail.editingCards && !!rail.media
             heading: Language.text("Medya")
             glyph: "music"; destination: "activity"; stain: "rose"
             RowLayout {
@@ -282,7 +350,7 @@ ScrollView {
         }
         Card {
             objectName: "todaySystem"
-            visible: rail.cpu >= 0 || rail.ram >= 0 || rail.battery >= 0
+            visible: !rail.editingCards && rail.cardEnabled("system") && (rail.cpu >= 0 || rail.ram >= 0 || rail.battery >= 0)
             heading: rail.restricted ? Language.text("Pil") : Language.text("Sistem")
             glyph: rail.restricted ? "battery" : "cpu"
             destination: rail.cpu >= 0 || rail.ram >= 0 ? "metrics" : "battery"

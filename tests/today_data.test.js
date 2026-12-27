@@ -51,3 +51,17 @@ test('display projection sanitizes control marks and restricted shortcuts cannot
     }
     for(const rejected of ['launch','settings','clipboard','https://example.com','']) assert.equal(context.shortcut(rejected,false),false)
 })
+
+test('local Today preferences are bounded exact card IDs and preserve malformed raw input', () => {
+    assert.deepEqual(plain(context.readHidden('')), [])
+    assert.equal(context.readHidden('["weather","weather"]'), null)
+    assert.equal(context.readHidden('["unknown"]'), null)
+    assert.equal(context.readHidden('["clock"]'), null)
+    assert.equal(context.readHidden('x'.repeat(300)), null)
+    assert.equal(context.toggleHidden('broken', 'weather'), null)
+    const a = context.toggleHidden('', 'weather')
+    assert.equal(a, '["weather"]')
+    assert.equal(context.toggleHidden(a, 'media'), '["weather","media"]')
+    assert.equal(context.toggleHidden(a, 'weather'), '[]')
+    assert.equal(context.toggleHidden(a, 'clock'), null)
+})
