@@ -94,9 +94,41 @@ PanelCard {
                     Text { Layout.fillWidth: true; elide: Text.ElideRight; textFormat: Text.PlainText; text: packs.preview ? packs.preview.author + " · " + packs.preview.license : ""; color: packs.preview?.theme.soft ?? Look.soft; font { family: Look.family; pixelSize: Look.captionSize } }
                     Text { Layout.fillWidth: true; elide: Text.ElideRight; textFormat: Text.PlainText; text: packs.preview?.theme.about ?? ""; color: packs.preview?.theme.quiet ?? Look.quiet; font { family: Look.family; pixelSize: Look.captionSize } }
                 }
-                Repeater {
-                    model: packs.preview ? [packs.preview.theme.card, packs.preview.theme.chip, packs.preview.theme.bright] : []
-                    Rectangle { required property string modelData; width: 20; height: 36; color: modelData; radius: Look.smallRadius; border.color: packs.preview?.theme.edge ?? "transparent" }
+            }
+        }
+        // Reuse the same static structural miniature as the gallery, only
+        // while there is a valid candidate. No change to the active theme.
+        Loader {
+            active: !!packs.preview
+            visible: active
+            Layout.fillWidth: true
+            Layout.preferredHeight: item?.implicitHeight ?? 0
+            sourceComponent: ColumnLayout {
+                spacing: Look.unit
+                RowLayout {
+                    Layout.fillWidth: true; spacing: Look.gap
+                    Text { Layout.fillWidth: true; text: Language.text("Mevcut temel tema"); color: Look.quiet; elide: Text.ElideRight; font { family: Look.family; pixelSize: Look.captionSize; weight: Font.Medium } }
+                    Text { Layout.fillWidth: true; text: Language.text("Yeni tema"); color: Look.quiet; elide: Text.ElideRight; font { family: Look.family; pixelSize: Look.captionSize; weight: Font.Medium } }
+                }
+                RowLayout {
+                    Layout.fillWidth: true; spacing: Look.gap
+                    ThemePreview {
+                        objectName: "communityThemeCompareCurrent"
+                        previewPrefix: "themeImportCurrent"
+                        theme: Look.theme
+                        Layout.fillWidth: true; Layout.minimumWidth: 0; Layout.preferredWidth: 1; Layout.preferredHeight: Look.unit * 21
+                    }
+                    ThemePreview {
+                        objectName: "communityThemeCompareCandidate"
+                        previewPrefix: "themeImportCandidate"
+                        theme: packs.preview?.theme ?? Look.theme
+                        Layout.fillWidth: true; Layout.minimumWidth: 0; Layout.preferredWidth: 1; Layout.preferredHeight: Look.unit * 21
+                    }
+                }
+                Text {
+                    Layout.fillWidth: true; wrapMode: Text.WordWrap
+                    text: Language.text("Örnek yapı · kişisel ayarlar değişmez."); color: Look.quiet
+                    font { family: Look.family; pixelSize: Look.captionSize }
                 }
             }
         }

@@ -10,7 +10,8 @@ Rectangle {
     required property var theme
     property bool chosen: false
     property color selectionColor: accent
-    readonly property string prefix: "themePreview-" + theme.id
+    property string previewPrefix: "themePreview"
+    readonly property string prefix: previewPrefix + "-" + theme.id
     readonly property color accent: theme.bright || "#f0efea"
     readonly property color ink: Look.foregroundFor(theme.ground)
     readonly property bool glass: theme.cards === "glass"

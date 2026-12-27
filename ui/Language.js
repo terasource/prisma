@@ -1,6 +1,9 @@
 .pragma library
 
 const english = {
+    "Mevcut temel tema": "Current base theme",
+    "Yeni tema": "New theme",
+    "Örnek yapı · kişisel ayarlar değişmez.": "Structural examples · personal settings stay unchanged.",
     "Yalnız önizleme": "Preview only",
     "Yerleşim örneği; pencereleri değiştirmez.": "Layout example; does not modify windows.",
     "Ekran izni yalnız yakalama isteğinde kontrol edilir.": "Screen permission is checked only on a capture request.",

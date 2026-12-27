@@ -51,3 +51,5 @@ Use a new ID for a different theme. The repository-wide example validator reject
 ### Yerel kişisel görünüm geçmişi
 
 Topluluk paketinden farklı olan eski kişisel görünüm kayıtları okunurken en fazla 128 KiB JSON ve son 12 benzersiz ad değerlendirilir. Bilinen ve aralık içindeki cam/tema ayarları korunur; eski kısmi kayıtlar geçerlidir. Eksik topluluk temasına başvuran görünüm, paket geri gelene kadar görünmez fakat okuma ham kayıtları değiştirmez. Sadece kullanıcının yeni kayıt/kaldırma eylemi normalleştirilmiş listeyi kaydeder. Renk, animasyon hızı, cam ve yerel ikon paketi kimliği dışında veri uygulanmaz.
+
+Geçerli import kodu bulunduğunda galeri ile aynı statik `ThemePreview` yapısı iki sütunda görüntülenir: aktif temel tema ve yeni paket. Halka/çubuk, sekme, kart yapısı, cut ve cam karşılaştırılır; kişisel ayarların birebir görselini iddia etmez. Önizleme dosyayı kurmaz veya aktif görünümü değiştirmez. Geçersiz/boş kodda örnekler yüklenmez.
