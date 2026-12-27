@@ -15,7 +15,7 @@ Item {
     readonly property bool present: media.available === true
     readonly property var sources: !panel.presentationMode ? Array.from(panel.session.mediaSources ?? []) : []
     readonly property string selectedSource: String(panel.session.selectedMediaSource ?? "")
-    readonly property bool sourceChoice: panel.mediaSourceChoice
+    readonly property bool sourceChoice: panel.mediaSourceChoice === true
     readonly property bool missingSource: sourceChoice && !!selectedSource && !sources.some(row => row.id === selectedSource)
     readonly property real playerRoom: height - (sourceChoice ? 34 : 0)
     readonly property bool coverLit: panel.coverBackdrop && present
