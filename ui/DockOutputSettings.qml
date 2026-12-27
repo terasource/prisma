@@ -17,8 +17,9 @@ ColumnLayout {
     readonly property var targets: panel.dockOutputTargets
     readonly property var selected: targets.find(row => Profiles.sameTarget(requested, row)) ?? null
     readonly property bool editable: !panel.safeMode && !!panel.dockOutputProfileState && !!selected
+    readonly property bool privateMode: panel.presentationMode || panel.tools?.clipboardPrivate === true
     readonly property var visual: selected ? panel.dockVisualForOutput(selected.name)
-        : ({ size: panel.dockSize, gap: Look.get("dockGap"), localSize: false, localGap: false, groupOrder: Look.get("dockGroupOrder"), localGroupOrder: false })
+        : ({ size: panel.dockSize, gap: Look.get("dockGap"), localSize: false, localGap: false, groupOrder: Look.get("dockGroupOrder"), localGroupOrder: false, alignment: Look.get("dockPlace"), localAlignment: false })
     spacing: Look.unit
 
     RowLayout {
@@ -132,6 +133,58 @@ ColumnLayout {
         settingValue: options.visual.gap
         customValue: options.visual.localGap
     }
+    RowLayout {
+        Layout.fillWidth: true
+        visible: !!options.selected
+        enabled: options.editable && !options.privateMode
+        spacing: Look.unit
+        ColumnLayout {
+            Layout.fillWidth: true
+            Layout.minimumWidth: 0
+            spacing: 1
+            Text {
+                Layout.fillWidth: true
+                text: Language.text("Ekrana özel hizalama")
+                color: Look.ink
+                font { family: Look.family; pixelSize: Look.bodySize }
+                elide: Text.ElideRight
+            }
+            Text {
+                Layout.fillWidth: true
+                text: Language.text(options.visual.localAlignment ? "Ekrana özel" : "Genel ayar") + " · "
+                    + Language.text(options.visual.alignment === "left" ? "Sol" : options.visual.alignment === "right" ? "Sağ" : "Orta")
+                color: Look.quiet
+                font { family: Look.family; pixelSize: Look.captionSize }
+                elide: Text.ElideRight
+            }
+        }
+        PanelButton {
+            objectName: "dockOutputAlignmentReset"
+            Layout.preferredWidth: 24
+            Layout.preferredHeight: 24
+            iconOnly: true; symbol: "undo"; iconSize: 13
+            text: Language.text("Genel ayara dön")
+            enabled: options.visual.localAlignment && options.editable && !options.privateMode
+            onClicked: options.panel.setDockOutputPreference(options.selected, "alignment", null)
+        }
+        PanelComboBox {
+            id: alignmentChoice
+            objectName: "dockOutputAlignment"
+            Layout.preferredWidth: 105
+            Layout.minimumWidth: 70
+            model: [Language.text("Sol"), Language.text("Orta"), Language.text("Sağ")]
+            readonly property var values: ["left", "centre", "right"]
+            Accessible.name: Language.text("Ekrana özel hizalama")
+            function syncIndex() { currentIndex = values.indexOf(options.visual.alignment) }
+            Component.onCompleted: syncIndex()
+            onEnabledChanged: if (!enabled) popup.close()
+            Connections { target: options; function onVisualChanged() { alignmentChoice.syncIndex() } }
+            onActivated: index => {
+                if (!options.panel.setDockOutputPreference(options.selected, "alignment", values[index]))
+                    syncIndex()
+            }
+        }
+    }
     DockGroupOrderEditor {
         visible: !!options.selected && options.panel.dockStatus
         objectPrefix: "dockOutputGroup"
@@ -159,7 +212,7 @@ ColumnLayout {
             Layout.preferredHeight: 28
             text: Language.text("Sıfırla")
             symbol: "undo"; iconSize: 12
-            enabled: !options.panel.safeMode
+            enabled: !options.panel.safeMode && !options.privateMode
             onClicked: options.panel.resetDockOutputProfiles()
         }
     }

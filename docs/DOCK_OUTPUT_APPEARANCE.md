@@ -2,11 +2,14 @@
 
 Settings → Dock → Per-output appearance lets the user explicitly choose one
 currently connected output and set its visual scale (60–130%), icon spacing
-(0–16 px), and independent four-group order (apps/readings/tray/clock). Each
-value independently inherits the global dock setting until explicitly overridden. The small undo button restores inheritance for that value; Reset
-clears only the output overrides. Existing alignment, top/bottom edge,
-fullscreen rules, global pins, window management and OS work areas are not
-modified.
+(0–16 px), horizontal alignment (left/centre/right), and independent
+four-group order (apps/readings/tray/clock). Each value independently inherits
+the global dock setting until explicitly overridden. The small undo button
+restores inheritance for that value; Reset clears only the output overrides.
+Horizontal alignment overrides apply only to the selected connector's dock
+window; the global alignment in Measurements remains the default. The existing
+top/bottom edge, fullscreen rules, global pins, window management and OS work
+areas are not modified.
 
 The resize grip acts on an output's local scale only if that scale was
 explicitly overridden; otherwise it keeps the existing global behavior. A
@@ -25,10 +28,12 @@ guessing which physical monitor is connected.
 At most 16 versioned records are stored in the machine-local
 `runtime/dockAppearance` Qt settings category, outside Prizma backup and
 theme/profile exports. No serial number is queried or stored. Existing version-1 size/gap records remain valid without rewriting; the new
-optional groupOrder field accepts only a complete four-group permutation.
-Resetting only the group order preserves local size/gap and resumes the current
-global group order (or the legacy whole-side setting if no global order exists).
-An older application binary may not understand the optional field. Malformed data
+optional groupOrder field accepts only a complete four-group permutation, and
+the optional alignment field accepts only left, centre or right. Resetting
+only one field preserves every other override and resumes the current global
+setting. Alignment changes and full local reset are blocked in private and
+presentation modes as well as safe mode. An older application binary may not
+understand the optional fields. Malformed data
 fails closed to global defaults and is not silently rewritten; the explicit
 Reset action can clear the local records. Safe mode ignores local overrides.
 
@@ -42,9 +47,10 @@ PRIZMA_REQUIRE_NAMED_SCREENS=1 QT_QPA_PLATFORM=offscreen:configfile="$PWD/tests/
 ```
 
 The test changes the two real offscreen dock windows independently, verifies
-global inheritance, separate local group positions, narrow fit fallback,
-ambiguity/disconnection and independent field reset, and drives the actual
-settings/keyboard and resize grip. Physical monitor/layer-shell behavior is not
+global inheritance, separate local group positions and actual per-screen
+horizontal dock x positions, narrow fit fallback, ambiguity/disconnection,
+private and safe-mode rejection, and independent field reset. It drives the
+actual settings/keyboard and resize grip. Physical monitor/layer-shell behavior is not
 claimed from this synthetic fixture.
 
 The normal Linux verification also runs this targeted fixture in a separate isolated offscreen process. Requiring the named screens prevents a false green from an unsupported or misconfigured Qt offscreen backend.
@@ -52,8 +58,8 @@ The normal Linux verification also runs this targeted fixture in a separate isol
 The shared compact group editor is also used for the global dock order. A local
 override is created only by moving a group in an explicitly selected output's
 editor. Its status is shown as local versus inherited. The existing global
-whole-side menu command is hidden on a locally overridden dock so it cannot
+whole-side reading-order menu command is hidden on a locally overridden dock so it cannot
 misleadingly appear to change that dock's local ordering. On narrow outputs,
 the existing adaptive layout guard uses the safe legacy arrangement or hides
-readings if necessary, without changing either preference. No OS placement
-or monitor configuration is changed.
+readings if necessary, without changing either preference. No application-window geometry, monitor configuration or OS work
+area is changed.

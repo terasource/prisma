@@ -60,7 +60,7 @@ Window {
     // visual override. A preview/synthetic host without this helper uses globals.
     readonly property var visualProfile: typeof island.dockVisualForOutput === "function"
         ? island.dockVisualForOutput(screen?.name ?? "")
-        : ({ size: island.dockSize ?? 80, gap: Look.get("dockGap"), localSize: false, localGap: false, groupOrder: Look.get("dockGroupOrder"), localGroupOrder: false, target: null })
+        : ({ size: island.dockSize ?? 80, gap: Look.get("dockGap"), localSize: false, localGap: false, groupOrder: Look.get("dockGroupOrder"), localGroupOrder: false, alignment: Look.get("dockPlace"), localAlignment: false, target: null })
     readonly property real unit: Math.max(smallestSize, Math.min(largestSize, visualProfile.size)) / 100
     function px(size) { return Math.max(1, Math.round(size * unit)) }
     function type(size) { return Math.max(8, Math.round(size * unit)) }
@@ -73,7 +73,7 @@ Window {
     readonly property int iconRoom: visualProfile.gap
     readonly property int iconPixels: px(Look.get("dockIcon"))
     // Read by the window's owner, which fastens it to that side.
-    readonly property string place: Look.get("dockPlace")
+    readonly property string place: visualProfile.alignment ?? Look.get("dockPlace")
     readonly property bool atTop: Look.get("dockTop")
     readonly property int topInset: atTop ? 48 : 0
     function popupY(anchor, size, margin) { return atTop ? (anchor?.height ?? trayHeight) + margin : -size - margin }

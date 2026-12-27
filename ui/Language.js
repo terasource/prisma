@@ -15,6 +15,8 @@ const english = {
     "Yalnızca isteğinle · %1": "Only on request · %1",
     "+%1 diğer tema": "+%1 more themes",
     "İndirme veya kurulum yok; yerel örnekler kullanılabilir.": "No download or installation; local examples remain available.",
+    "Ekrana özel hizalama": "Display-specific alignment",
+    "Genel hizalama": "Global alignment",
     "Ekrana özel grup sırası": "Display-specific group order",
     "Yalnız seçilen ekran · dar ekranda eski düzen": "Selected display only · narrow displays use legacy layout",
     "Genel grup sırasına dön": "Return to global group order",

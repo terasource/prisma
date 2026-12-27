@@ -1000,6 +1000,7 @@ ColumnLayout {
                             panel: appearance.panel
                             wanted: appearance.fits(Language.text("Ekrana özel görünüm ekran çıkışı monitör boyut ikon aralığı alt bar"))
                                 || appearance.fits(Language.text("Ekrana özel grup sırası"))
+                                || appearance.fits(Language.text("Ekrana özel hizalama"))
                             Layout.fillWidth: true
                         }
                     }
@@ -1062,7 +1063,7 @@ ColumnLayout {
                     }
                     Group {
                         title: Language.text("Ölçüler")
-                        Pick { key: "dockPlace"; text: Language.text("Ekrandaki yeri"); room: 200; options: [{ value: "left", name: "pick-dockPlace-left", label: Language.text("Sol") }, { value: "centre", name: "pick-dockPlace-centre", label: Language.text("Orta") }, { value: "right", name: "pick-dockPlace-right", label: Language.text("Sağ") }] }
+                        Pick { key: "dockPlace"; text: Language.text("Genel hizalama"); room: 200; options: [{ value: "left", name: "pick-dockPlace-left", label: Language.text("Sol") }, { value: "centre", name: "pick-dockPlace-centre", label: Language.text("Orta") }, { value: "right", name: "pick-dockPlace-right", label: Language.text("Sağ") }] }
                         Slide { key: "dockIcon"; text: Language.text("İkon boyutu"); unit: "" }
                         Slide { key: "dockGap"; text: Language.text("İkon aralığı"); unit: " px" }
                         Slide { key: "dockRadius"; text: Language.text("Köşe yuvarlaklığı"); unit: " px" }

@@ -428,11 +428,12 @@ Window {
         // Safe recovery must not reuse a global size that may itself be the
         // failing customization. The saved value and connector store stay intact.
         const visual = DockOutputProfiles.effective(dockOutputProfileState, target,
-            { size: safeMode ? 80 : dockSize, gap: Look.get("dockGap"), groupOrder: Look.get("dockGroupOrder") })
+            { size: safeMode ? 80 : dockSize, gap: Look.get("dockGap"), groupOrder: Look.get("dockGroupOrder"), alignment: Look.get("dockPlace") })
         return Object.assign({ target }, visual)
     }
     function setDockOutputPreference(target, field, value) {
-        if (safeMode || field === "groupOrder" && presentationMode || !dockOutputTargets.some(row => DockOutputProfiles.sameTarget(row, target))) return false
+        if (safeMode || (field === "groupOrder" || field === "alignment") && presentationMode
+            || field === "alignment" && tools?.clipboardPrivate === true || !dockOutputTargets.some(row => DockOutputProfiles.sameTarget(row, target))) return false
         const changed = DockOutputProfiles.setPreference(dockOutputProfileState, target, field, value)
         const encoded = DockOutputProfiles.encode(changed)
         if (encoded === null) return false
@@ -440,7 +441,7 @@ Window {
         return true
     }
     function resetDockOutputProfiles() {
-        if (safeMode) return false
+        if (safeMode || presentationMode || tools?.clipboardPrivate === true) return false
         dockOutputProfileStore = DockOutputProfiles.encode(DockOutputProfiles.empty())
         return true
     }
