@@ -11,6 +11,8 @@ ColumnLayout {
     required property var panel
     readonly property var source: panel.updates
     readonly property var packages: Array.from(source?.packages ?? [])
+    readonly property var releases: typeof prizmaReleaseUpdates === "undefined" ? null : prizmaReleaseUpdates
+    readonly property string releaseState: releases?.state ?? "disabled"
     spacing: 9
     Component.onCompleted: source?.check(false)
 
@@ -20,10 +22,83 @@ ColumnLayout {
         Layout.fillWidth: true
         PanelButton {
             objectName: "updatesCheck"
+            visible: page.source !== null
             Layout.preferredHeight: 28
             text: page.source?.busy ? Language.text("Bakılıyor…") : Language.text("Yeniden bak")
             enabled: page.source?.available === true && !page.source.busy
             onClicked: page.source.check(true)
+        }
+    }
+    PanelCard {
+        objectName: "prizmaReleaseCard"
+        Layout.fillWidth: true
+        Layout.preferredHeight: releaseColumn.implicitHeight + 20
+        ColumnLayout {
+            id: releaseColumn
+            anchors { fill: parent; margins: 10 }
+            spacing: 6
+            RowLayout {
+                Layout.fillWidth: true
+                Text {
+                    Layout.fillWidth: true
+                    text: "Prizma · " + (page.releases?.currentVersion || Language.text("Geliştirme sürümü"))
+                    textFormat: Text.PlainText; elide: Text.ElideRight
+                    color: page.panel.ink
+                    font { family: page.panel.typeface; pixelSize: Look.bodySize; weight: Font.DemiBold }
+                }
+                PanelButton {
+                    objectName: "prizmaReleaseCheck"
+                    text: page.releaseState === "checking" ? Language.text("Bakılıyor…") : Language.text("Sürümü kontrol et")
+                    Layout.preferredHeight: 27
+                    visible: page.releaseState !== "disabled"
+                    enabled: page.releaseState !== "checking"
+                    onClicked: page.releases.check()
+                }
+            }
+            Text {
+                objectName: "prizmaReleaseStatus"
+                Layout.fillWidth: true
+                text: page.releaseState === "disabled" ? Language.text("Sürüm kaynağı henüz yapılandırılmamış.")
+                    : page.releaseState === "checking" ? Language.text("Güncellemelere bakılıyor…")
+                    : page.releaseState === "available" ? Language.text("Yeni sürüm: %1").arg(page.releases.latestVersion)
+                    : page.releaseState === "current" ? Language.text("Yeni sürüm yok.")
+                    : page.releaseState === "error" ? Language.text("Sürüm bilgisi alınamadı.")
+                    : Language.text("Yalnızca isteğinle sürüm bilgisi alınır.")
+                color: page.releaseState === "available" ? page.panel.accent : Look.soft
+                textFormat: Text.PlainText; wrapMode: Text.Wrap
+                font { family: page.panel.typeface; pixelSize: Look.bodySize }
+            }
+            Text {
+                Layout.fillWidth: true
+                visible: page.releaseState !== "disabled"
+                text: Language.text("Kaynak: %1 · Otomatik kurulum yok").arg(page.releases?.sourceHost ?? "")
+                color: Look.quiet; textFormat: Text.PlainText; elide: Text.ElideRight
+                font { family: page.panel.typeface; pixelSize: Look.type(10) }
+            }
+            ScrollView {
+                Layout.fillWidth: true
+                Layout.preferredHeight: 65
+                visible: page.releaseState === "available" && (page.releases?.notes ?? "").length > 0
+                clip: true
+                TextArea {
+                    text: page.releases?.notes ?? ""
+                    readOnly: true; selectByMouse: true
+                    textFormat: TextEdit.PlainText; wrapMode: TextEdit.Wrap
+                    color: page.panel.ink; background: null
+                    font { family: page.panel.typeface; pixelSize: Look.type(11) }
+                    padding: 0
+                }
+            }
+            PanelButton {
+                objectName: "prizmaReleaseOpen"
+                Layout.fillWidth: true
+                Layout.preferredHeight: 29
+                visible: page.releaseState === "available"
+                text: Language.text("Resmî sürüm sayfası")
+                onClicked: {
+                    if (!page.releases.openRelease()) page.panel.flash("refresh", Language.text("Sürüm sayfası açılamadı"), -1, "#ffad9d", 4000)
+                }
+            }
         }
     }
     PanelCard {
@@ -43,6 +118,7 @@ ColumnLayout {
     ListView {
         id: list
         objectName: "updatesList"
+        visible: page.source !== null
         Layout.fillWidth: true
         Layout.fillHeight: true
         clip: true
@@ -78,8 +154,9 @@ ColumnLayout {
                 : page.source.busy || !page.source.checkedAt ? Language.text("Güncellemelere bakılıyor…") : Language.text("Her şey güncel.")
             hint: page.source?.available === false ? "pacman-contrib" : ""
         }
-        ListFade { parent: list.parent; list: list }
+        ListFade { parent: list; list: list; z: 2 }
     }
+    Item { Layout.fillHeight: true; visible: page.source === null }
     PanelButton {
         objectName: "updatesInstall"
         Layout.fillWidth: true

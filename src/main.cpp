@@ -27,6 +27,7 @@
 #include "lyrics.h"
 #include "emoji_book.h"
 #include "system_updates.h"
+#include "release_updates.h"
 #include "live_wallpaper.h"
 #include "shot_editor.h"
 #include "snap_zones.h"
@@ -1346,6 +1347,7 @@ int main(int argc, char *argv[])
     EmojiBook emoji({QStandardPaths::locate(QStandardPaths::GenericDataLocation, QStringLiteral("plasma/emoji/tr.dict")),
                      QStandardPaths::locate(QStandardPaths::GenericDataLocation, QStringLiteral("plasma/emoji/en.dict"))});
     SystemUpdates updates(desktopSession && !liveProbe);
+    ReleaseUpdates releaseUpdates(ReleaseUpdates::buildConfig(desktopSession && !liveProbe));
     LiveWallpaper live(desktopSession && !liveProbe && !safeMode);
     NotchOverview overview;
     NotchTools tools;
@@ -1452,6 +1454,7 @@ int main(int argc, char *argv[])
     engine.rootContext()->setContextProperty("prizmaLyrics", &lyrics);
     engine.rootContext()->setContextProperty("prizmaEmoji", &emoji);
     engine.rootContext()->setContextProperty("prizmaUpdates", &updates);
+    engine.rootContext()->setContextProperty("prizmaReleaseUpdates", &releaseUpdates);
     engine.rootContext()->setContextProperty("prizmaLive", desktopSession && !liveProbe && !safeMode ? &live : nullptr);
     engine.rootContext()->setContextProperty("prizmaShots", nullptr);
     engine.rootContext()->setContextProperty("prizmaSnap", nullptr);

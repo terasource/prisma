@@ -150,3 +150,5 @@ Görünüm ayarlarındaki **Tema kodunu kopyala** ile renk ve cam ayarlarını p
 Ana sayfadaki GitHub sekmesi yalnızca **Etkinlik** düğmesine basınca veya Enter ile onaylayınca yazdığın kullanıcı adını GitHub’a gönderir. Herkese açık son 30 olayı listeler. Hesap parolası veya erişim belirteci istemez. Son başarılı sorgunun kullanıcı adı yerel ayarlara kaydedilir.
 
 Windows ve Linux’ta Başlat aramasına `steam` ve oyun adını yazabilirsin. Arama yerel Steam kitaplıklarını okur. Uygulama simgesinin üzerinde bekleyip pencere önizlemesini başka bir konuma sürükleyebilirsin.
+
+Prizma release availability is separate from system package updates. Source builds have no release server configured; no background polling or automatic installation. Release builders can configure a public HTTPS metadata endpoint and official release page as documented in [Release checklist](docs/RELEASE_CHECKLIST.md#optional-prizma-release-availability-metadata).

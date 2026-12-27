@@ -15,3 +15,24 @@ The current program is development/preview software. A passing CI job creates ev
 - [ ] Run a reviewed platform smoke-test matrix on fresh real hardware with no personal window/data changes: KDE Wayland monitor attach/detach, Windows shell recovery and native shortcuts, macOS permissions and notch behavior; include failure/recovery/uninstall in an isolated test account or VM. Device reads on CI without hardware are not sufficient.
 - [ ] Verify package installation/removal in disposable clean environments, and verify the actual release artifacts match their manifests. Sign/notarize and independently verify the final packages if distribution requires it. A plain SHA-256 comparison checks bytes; it is not proof of origin.
 - [ ] Prepare versioned README/demo screenshots, reproducible notes, known limitations, support and disclosure channels, and a changelog. Obtain explicit maintainer approval for license, signing, tagging, publishing or changing visibility. No workflow creates a GitHub release, changes repository visibility or requests signing secrets.
+
+### Optional Prizma release availability metadata
+
+Before publishing, decide the canonical public release origin and stable package version. This feature is **disabled** in ordinary developer/source builds and in automated UI checks. The publisher can supply all three CMake cache variables together:
+
+```sh
+cmake -S . -B build \
+  -DPRIZMA_RELEASE_VERSION=1.2.3 \
+  -DPRIZMA_RELEASE_MANIFEST=https://release.example.invalid/stable.json \
+  -DPRIZMA_RELEASE_PAGE=https://release.example.invalid/releases
+```
+
+The `.invalid` host is an illustration, not a live service. Use the version shipped by that package (not the Git revision) and verify the official page before enabling. Current development packaging keeps its existing version schemes. The manifest contract is a UTF-8 JSON object with schema number `1`, a stable `major.minor.patch` version, and optional plain-text notes (max 4096 characters):
+
+```json
+{"schema": 1, "version": "1.2.4", "notes": "Improved display recovery.\nSee the release page for full notes."}
+```
+
+Only an explicit click in Updates → Prizma checks this manifest, with an eight-second deadline and 64 KiB response cap. HTTPS certificate validation remains enabled; no redirects, cookies, authentication reuse, installation, artifact downloading, telemetry or scheduled polling. The source sees normal request connection metadata (e.g. IP address), and the generic Prizma request header. No profile/version/device details are transmitted. Manifest links are ignored; the separate configured official page opens only on a user click. Manifest information is **not a cryptographic artifact signature**. Signing, notarization, release publication, and update/rollback installation remain separate release gates.
+
+Offline `release-updates` test exercises default-off, no automatic/duplicate fetch, numeric ordering, malformed/oversized metadata, redirect rejection, and ignores untrusted URLs. `native-panel` / `native-island` exercise the card disabled in test mode.

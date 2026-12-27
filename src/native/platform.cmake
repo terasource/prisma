@@ -18,6 +18,7 @@ qt_add_executable(prizma-preview WIN32 MACOSX_BUNDLE
     src/shot_editor.cpp src/shot_editor.h src/notch_tools.cpp src/notes.cpp src/planner.cpp src/planner_ics.cpp src/island_chat.cpp src/recent_folder.cpp
     src/usage_limits.cpp src/limit_feed_transport.cpp src/limit_feed_transport.h src/theme_pack_files.h src/token_usage.cpp src/token_counts.cpp src/prompt_activity.cpp
     src/gemini_sessions.cpp src/cover_art.cpp src/exchange_rates.cpp)
+prizma_release_sources(prizma-preview)
 target_compile_features(prizma-preview PRIVATE cxx_std_20)
 target_include_directories(prizma-preview PRIVATE src)
 target_compile_definitions(prizma-preview PRIVATE QT_NO_KEYWORDS PRIZMA_PORTABLE_SHOTS)
@@ -63,6 +64,7 @@ qt_add_resources(prizma-preview native_try PREFIX "/panel" BASE "ui" FILES ui/Na
 install(TARGETS prizma-preview BUNDLE DESTINATION . RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 include(CTest)
 if(BUILD_TESTING)
+    prizma_release_tests()
     add_executable(native-recovery-test tests/native_recovery_test.cpp src/native/startup_recovery.h)
     target_include_directories(native-recovery-test PRIVATE src)
     target_link_libraries(native-recovery-test PRIVATE Qt6::Core)

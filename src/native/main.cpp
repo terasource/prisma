@@ -15,6 +15,7 @@
 #include "usage_limits.h"
 #include "theme_pack_files.h"
 #include "startup_recovery.h"
+#include "release_updates.h"
 
 #include <QtConcurrentRun>
 #include <QDir>
@@ -245,6 +246,7 @@ int main(int argc, char **argv)
         }
         qInfo() << "Hardware probe: displays" << ids.size() << "metrics" << metrics.keys();
     }
+    ReleaseUpdates releaseUpdates(ReleaseUpdates::buildConfig(!check));
     NativeDesktop desktop(island, check);
     NativeSession session(check);
     Comfort comfort(check);
@@ -279,6 +281,7 @@ int main(int argc, char **argv)
     });
     auto *ctx = engine.rootContext();
     ctx->setContextProperty("prizmaSafeMode", safeMode);
+    ctx->setContextProperty("prizmaReleaseUpdates", &releaseUpdates);
     ctx->setContextProperty("desktop", &desktop);
     ctx->setContextProperty("prizmaNative", &hub);
     ctx->setContextProperty("prizmaDesktopFeed", &hub);
@@ -354,7 +357,7 @@ int main(int argc, char **argv)
         if (hub.history().size() != 1 || !hub.history().first().toMap().value("actionable").toBool())
             fail("Notification history is unavailable");
         QStringList modes{"battery", "mixer", "overview", "dashboard", "notes", "calendar", "tools", "clipboard", "focus", "activity",
-                          "sessions", "tokens", "downloads", "chat", "appearance", "controls"};
+                          "sessions", "tokens", "downloads", "chat", "appearance", "updates", "controls"};
         if (!island) modes << "windows" << "search";
         QObject::connect(&step, &QTimer::timeout, &app, [&, modes]() mutable {
             if (modes.isEmpty()) {
@@ -364,6 +367,12 @@ int main(int argc, char **argv)
                     fail("Invalid panel input mask");
                 app.exit(failed ? 3 : 0);
                 return;
+            }
+            if (panel->property("mode").toString() == "updates") {
+                auto *card = panel->findChild<QObject *>("prizmaReleaseCard");
+                auto *button = panel->findChild<QObject *>("prizmaReleaseCheck");
+                if (!card || !button || button->property("visible").toBool() || releaseUpdates.state() != "disabled")
+                    fail("Release metadata card must be present and disabled in native checks");
             }
             panel->setProperty("mode", modes.takeFirst());
         });
