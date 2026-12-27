@@ -1,0 +1,70 @@
+# Prizma
+
+A compact desktop companion for windows, workspaces, media and daily utilities. Built with Qt Quick/QML and C++, with a shared design system and platform-specific backends.
+
+[🇹🇷 Türkçe](README.md) · [Roadmap](TODO.md) · [Contributing](CONTRIBUTING.md) · [Theme packs](docs/THEME_PACKS.md)
+
+<p align="center">
+  <img src="docs/media/structural-gallery-dark.png" alt="Dark structural theme gallery" width="430" />
+  <img src="docs/media/media-cover-tinted.png" alt="Compact cover-tinted media player" width="430" />
+</p>
+<p align="center">
+  <img src="docs/media/controls-local-rings-light.png" alt="Light quick controls with ring sliders" width="350" />
+  <img src="docs/media/compact-navigation.png" alt="Compact navigation capsule" width="350" />
+</p>
+
+*Screenshots from isolated Linux UI fixtures using synthetic data, not real accounts or native hardware. Work in progress.*
+
+## What it does
+
+- **Workspace:** project profiles, window search, layout history, explicit restore and selected-window tiling on KDE.
+- **Dock and island:** configurable readings and tabs, adaptive overflow, compact media controls, timers and notifications.
+- **Appearance:** a shared token-based design system, structural theme previews, ring/bar controls, glass and optional wallpaper accents, reduced motion.
+- **Personal tools:** typed clipboard history, temporary file stash, local calendar import, screenshot editor and mail notification activity.
+- **AI workflow:** optional local multi-account quota and agent-status feeds, credential-free HTTPS quota source and freshness checks. No generic agent action or approval execution.
+- **Community themes:** data-only portable packs, explicit preview/install, author metadata and validation. No executable theme scripts.
+
+## Platform status
+
+| Platform | Surface | Status |
+|---|---|---|
+| KDE Plasma / Wayland | Top island and dock | Primary development platform; native KDE backend |
+| Windows x64 | Top island and dock | Preview; keeps Windows taskbar intact |
+| macOS | Top island only | Preview; keeps system Dock and menu bar intact |
+| Other Linux environments | — | Qt-only visual preview is available; compositor integration is not claimed |
+
+Cross-platform parity and real Windows/macOS hardware validation are ongoing. See the [implementation and test status](docs/REFERANS_PARITE.md), not just the visual previews.
+
+## Build and try
+
+Get Qt 6.8+, Qt Quick Controls, Qt Multimedia, Qt SVG, CMake and Ninja. KDE builds also require the dependencies listed in [CMakeLists.txt](CMakeLists.txt).
+
+```sh
+cmake -S . -B build -G Ninja
+cmake --build build --parallel 2
+ctest --test-dir build --output-on-failure
+```
+
+For a Qt-only Linux preview (without real desktop integrations):
+
+```sh
+cmake -S . -B build-native -G Ninja -DPRIZMA_NATIVE_PREVIEW=ON
+cmake --build build-native --parallel 2
+build-native/prizma-preview --try
+```
+
+`--try` uses synthetic data in a separate window, does not control devices, open apps, or save settings. Native build and recovery details are in the [Turkish README](README.md). Avoid heavy builds on a system running games; use `--parallel 1` when necessary.
+
+## Contribute a theme
+
+Create a pack from Appearance, or start from the examples. Packs are validated against [the schema](docs/prizma-theme.schema.json) and the runtime's token constraints. Before submitting your own pack:
+
+```sh
+node scripts/validate-theme-pack.js --all
+```
+
+See [theme documentation](docs/THEME_PACKS.md) for metadata, contrast, previews and the format. Theme packs cannot run code or modify OS preferences.
+
+## Development and release
+
+The project is being prepared for a public open-source release. The project license, asset/dependency audit and verified native release assets are still pending; no license or binary publication is implied by this README. See [contribution notes](CONTRIBUTING.md), [security](SECURITY.md), [release checklist](docs/RELEASE_CHECKLIST.md), and [performance measurements](docs/PERFORMANCE.md).

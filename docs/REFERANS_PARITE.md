@@ -77,3 +77,21 @@ K = kaynakta mevcut; P = kısmi/eksik; A = açık. K gerçek platform testinin t
 - `9687db4`: geçici dosya rafı; [davranış](TEMPORARY_STASH.md).
 
 İlk iki commit için Linux 16 CTest ve Linux Qt native-preview iki test geçti; gerçek Windows/macOS donanımı doğrulanmadı. Tek eski arayüz testi eski `c37a943` ve güncel kaynakta yeniden üretildi, `9b98cd8` sonrası odaklı senaryo geçti. Sonraki birleşik testler ayrı kaydedilir.
+
+## 27 Aralık — ikinci entegrasyon turu
+
+Aşağıdaki dilimler yerel ana dala ayrı commit olarak alındı. Her birinin geliştirme klonundaki kontrolü ayrı; birleşik son sürümün doğrulaması henüz bitmedi.
+
+| Alan | Eklenenler | Kalan doğrulama / kapsam |
+|---|---|---|
+| Görünüm | Yapısal tema kartları, yerel çubuk/halka seçimi, cam ışığı ve kontrast, kompakt gezinme | Native duvar kâğıdı kaynağı ve donanım testi |
+| Dock | Uygulama/durum tarafı, ekran filtresi, sabit tray ve taşma, ekran süresi, disk alanı, masaüstü togglesı | Native tray eşitliği, ekran başına özel ada sırası |
+| Oturum | Geometriye özel başlangıç önerisi, seçili KDE pencerelerini önizleyerek döşeme ve geri alma | Windows döşeme yalnız okuma önizlemesi; canlı native test |
+| AI | Yerel JSON/isteğe bağlı HTTPS limit kaynağı, muhafazakâr T3 tahmini, ajan durum dosyası | Gerçek hesap kimliği ve kesin oturum rotası; generic ajan yalnız durum |
+| Günlük | Pano türleri/klavye/pin, güvenli ekran yakalama ve editör, ICS tekrarları, bildirim araması, posta etkinliği, sistem ayarları araması | Posta gelen kutusu değil; OAuth, telefon ve cihaz izinleri ayrı; gerçek OS davranışı |
+| Hareket | Hız seçenekleri, düşük efekt ve OS azaltılmış hareket | Fiziksel monitör, oyun sırasında ölçüm |
+| Yayın | CLI tema doğrulama, platform CI tanımları, native `--try`, sade kurtarma, izinli sürüm bilgisi sorgusu, startup/RSS benchmark aracı | Gerçek Windows/macOS, imza/paketleme, lisans seçimi, beta ve yayın |
+
+**Doğrulama kaydı:** `b24a17d` kaynak anlık görüntüsünde 62 JS, 155 başarılı arayüz senaryosu ve bir atlama, üç ek görünüm/proje/token kontrolü. `aabfe41` Linux derlemesinde 21/21 CTest. Native birleşiminde iki başarısız deneme kontrolü `305390e` ile düzeltildi, hedefli ikisi yeniden geçti. `abf90e3` itibarıyla 70 JS ve 10 hedefli arayüz senaryosu geçti. Disk, ayarlar araması, ajan durumu, posta, kompakt navigasyon ve performans aracı ayrı klonlarda doğrulandı; birleşik son derleme/regresyon **bekliyor**. Native Qt Linux önizleme sonuçları Windows veya macOS donanım testi değildir.
+
+**Düşük yük kuralı (Alp 11:44):** Minecraft oynarken paralel derleme, performans ölçümü ve ağır UI testleri yok. Yalnızca hafif kaynak incelemesi, düzeltme ve Git işlemleri. Oyun sonrasında mevcut build ağacında tek düşük öncelikli incremental derleme (`nice -n 19 ionice -c 3 cmake --build ... --parallel 1`) ve toplu test. Kendi uygulamasını kapatma veya kurulu panelini yeniden başlatma.

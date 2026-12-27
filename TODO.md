@@ -69,3 +69,18 @@ Ayrıntılı üç kaynak karşılaştırması, platform kısıtları ve sıralı
 - [ ] Proje lisansını seç, bağımlılık ve varlık lisanslarını listele. Smooth kodu veya görselleri bu çalışmaya aktarılmadı.
 - [ ] Windows’ta güvenli deneme ve kabuğu geri yükleme akışını çökme senaryosuyla test et. Linux ve macOS için kurulum ve kaldırmayı belgele.
 - [ ] Her platform için kısa demo ve test paketi yayımla. Gönüllü geri bildirimle kurulum başarısını, bir hafta sonra kullanımı ve en çok kapatılan modülleri değerlendir.
+
+## 27 Aralık — ikinci tur teslim ve açık işler
+
+- [x] Yerel tema paketi üretici + doğrulama CLI, yapısal galeri, yerel halka/çubuk stili, kompakt gezinme ve cam kontrastı.
+- [x] Dock taraf değişimi, ekran filtresi, tray pin/taşma, ekran süresi/disk, destekli masaüstü togglesı.
+- [x] Güvenli KDE çalışma alanı devamı ve seçerek döşeme; native döşeme salt okunur önizleme.
+- [x] AI HTTPS/local JSON ve multi-agent durum feed, muhafazakâr T3 tahmin; hassas verileri göstermeme.
+- [x] Pano filtre/pin, ekran görüntüsü yakalama/editör, yerel ICS tekrarları, bildirim ve posta etkinliği, allowlist sistem ayarları.
+- [x] Native deneme/kurtarma, opt-in sürüm bilgisi, CI tanımları, benchmark raporu.
+- [ ] Son birleşik kaynak doğrulaması (oyun sırasında ertelendi); doğrudan gerçek Windows/macOS ve farklı Linux compositor/hardware testleri.
+- [ ] Ekran başına duvar kâğıdı ve ada düzeni, platformlar arası canlı önizleme ve güvenli tuş/kurulum uçları.
+- [ ] Gerçek sağlayıcı kimliği/oturum rotası, isteğe bağlı posta/telefon entegrasyonları, topluluk tema kataloğu.
+- [ ] Lisans/varlık incelemesi, imzalı dağıtım, gönüllü beta. Yayın yapılmadı.
+
+Referansların ayrıntılı güncel paritesi ve test sınırları: [REFERANS_PARITE.md](docs/REFERANS_PARITE.md).
