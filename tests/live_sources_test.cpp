@@ -540,14 +540,21 @@ int main(int argc, char *argv[])
         QDir(home.path()).mkpath("alt");
         write(home.filePath("alt/Yaz Tatili (2).txt"), "x");
         write(home.filePath("alt/baska.txt"), "x");
-        FileSearch search(home.path());
-        search.search("(2) yaz");
-        for (int i = 0; i < 200 && search.results().isEmpty(); ++i) {
-            QCoreApplication::processEvents(QEventLoop::AllEvents, 10);
-            QThread::msleep(10);
+        const bool finderAvailable = !QStandardPaths::findExecutable(QStringLiteral("fd")).isEmpty()
+            || !QStandardPaths::findExecutable(QStringLiteral("fdfind")).isEmpty();
+        check(finderAvailable, "file-search integration requires fd or fdfind on PATH");
+        if (finderAvailable) {
+            FileSearch search(home.path());
+            search.search("(2) yaz");
+            for (int i = 0; i < 200 && search.results().isEmpty(); ++i) {
+                QCoreApplication::processEvents(QEventLoop::AllEvents, 10);
+                QThread::msleep(10);
+            }
+            check(search.results().size() == 1
+                  && search.results().first().toMap().value("name").toString() == u"Yaz Tatili (2).txt",
+                  "words are matched literally, in any order");
+            check(!search.open("/etc/passwd", false), "only offered files open");
         }
-        check(search.results().size() == 1, "words are matched literally, in any order");
-        check(!search.open("/etc/passwd", false), "only offered files open");
     }
     ExchangeRates rates(false);
     check(rates.read(R"(<e><Cube><Cube time='2026-12-24'><Cube currency='USD' rate='1.2'/><Cube currency='TRY' rate='50'/><Cube currency='GBP' rate='0.8'/><Cube currency='JPY' rate='170'/></Cube></Cube></e>)")

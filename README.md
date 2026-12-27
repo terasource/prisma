@@ -105,7 +105,7 @@ Başka dağıtımlarda kaynaktan: `cmake -S . -B build -G Ninja -DCMAKE_INSTALL_
 PRIZMA_VERIFY_KWIN=1 PRIZMA_VERIFY_PERF=1 bash scripts/verify-local.sh "$build"
 ```
 
-Başka bir terminaldeysen son argümanı derleme klasörünle değiştir veya temiz bir derleme için çıkar. Testler için ayrıca Node.js, Python 3, PySide6, `dbus-run-session`, `kwin_wayland` ve `kscreen-doctor` gerekli. KWin bayrağını kaldırırsan sanal ekran, dock, monitör önerisi ve güvenli açılış testleri atlanır. Performans bayrağını kaldırırsan normal/hafif görünüm karşılaştırması atlanır. Betik çıktıda geçici dizini verir: ekran görüntüleri, loglar, isteğe bağlı `performance.json` ve kurulum dosyaları yalnızca orada bulunur.
+Başka bir terminaldeysen son argümanı derleme klasörünle değiştir veya temiz bir derleme için çıkar. Testler için ayrıca Node.js, Python 3, PySide6, `fd` (veya `fdfind`), `dbus-run-session`, `kwin_wayland` ve `kscreen-doctor` gerekli. `fd` masaüstü kullanımı için isteğe bağlıdır, ancak gerçek dosya arama entegrasyon testinde zorunludur. KWin bayrağını kaldırırsan sanal ekran, dock, monitör önerisi ve güvenli açılış testleri atlanır. Performans bayrağını kaldırırsan normal/hafif görünüm karşılaştırması atlanır. Betik çıktıda geçici dizini verir: ekran görüntüleri, loglar, isteğe bağlı `performance.json` ve kurulum dosyaları yalnızca orada bulunur.
 
 ## Masa grupları, Bugün ve yerel öneriler
 

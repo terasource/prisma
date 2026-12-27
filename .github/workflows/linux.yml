@@ -25,7 +25,7 @@ jobs:
       # Install build and test tools before checkout (inside ephemeral CI only).
       - name: Install Qt and KDE dependencies
         run: |
-          pacman -Syu --noconfirm --needed git cmake ninja pkgconf python pyside6 nodejs-lts-jod dbus \
+          pacman -Syu --noconfirm --needed git cmake ninja pkgconf python pyside6 nodejs-lts-jod dbus fd \
             qt6-base qt6-declarative qt6-multimedia qt6-multimedia-ffmpeg qt6-websockets qt6-svg \
             layer-shell-qt kwin plasma-workspace karchive kiconthemes kconfig kcoreaddons \
             kglobalaccel kguiaddons kidletime kwindowsystem ktexteditor glib2 lz4 wayland libpulse ttf-dejavu

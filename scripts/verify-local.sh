@@ -10,6 +10,12 @@ if (( $# > 1 )) || [[ ${1:-} == --source-only ]]; then
     printf 'Usage: bash scripts/verify-local.sh [build-directory | --source-only]\n' >&2
     exit 2
 fi
+# live-sources exercises a real finder, not the lifecycle test's mock command.
+# It is optional for desktop use but a required dependency of full validation.
+if ! command -v fd >/dev/null 2>&1 && ! command -v fdfind >/dev/null 2>&1; then
+    printf '%s\n' 'File-search validation requires fd (fd-find / fdfind) on PATH.' >&2
+    exit 2
+fi
 state=$(mktemp -d "${TMPDIR:-/tmp}/prizma-verify.XXXXXX")
 build=${1:-"$state/build"}
 mkdir -p -- "$build"
