@@ -34,6 +34,11 @@ class SourceIntegrityTest(unittest.TestCase):
         self.assertGreater(len(keys), 100)
         self.assertEqual(duplicates(keys), [])
 
+    def test_qml_import_qualifiers_are_unique(self):
+        for path in (ROOT / "ui").glob("*.qml"):
+            qualifiers = re.findall(r'^import\s+[^\n]*\s+as\s+(\w+)\s*$', path.read_text(), re.M)
+            self.assertEqual(duplicates(qualifiers), [], path.name)
+
     def test_panel_fixture_methods_do_not_shadow_each_other(self):
         tree = ast.parse((ROOT / "tests/panel_ui.py").read_text())
         for cls in ast.walk(tree):
