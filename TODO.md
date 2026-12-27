@@ -18,7 +18,7 @@ Bu dosya **tek sıralı iş listesi**; ayrıntılar [SOZLESME](docs/SOZLESME.md)
 
 ## P0 — önce sağlamlaştır (oyun sürerken 01 + kaynak incelemesi, 02 ertelenebilir)
 
-- [ ] **P0-01 — Son 46 commit statik entegrasyon incelemesi (KOD).** `CMakeLists.txt`, `src/native/platform.cmake`, `ui/qmldir`, `Main.qml`, `Language.js`, mock/test sınıfları, `CapabilitiesPane.qml`. Çakışma çözümlerinde kayıp kaynak, tekrar anahtar, eksik model veya yanlış platform yeteneği bulunmasın. `git diff --check`, kaynak listesi ve sabit fixture sözleşmelerini kontrol et. İlk iş budur.
+- [x] **P0-01 — Son 46 commit statik entegrasyon incelemesi (statik kontrol tamam).** `CMakeLists.txt`, `src/native/platform.cmake`, `ui/qmldir`, `Main.qml`, `Language.js`, mock/test sınıfları, `CapabilitiesPane.qml`. Çakışma çözümlerinde kayıp kaynak, tekrar anahtar, eksik model veya yanlış platform yeteneği bulunmasın. `git diff --check`, kaynak listesi ve sabit fixture sözleşmelerini kontrol et. `65d7659`: 127 kaynak, eksiksiz ve tekrar yok; fixture AST isimleri temiz, üç tekrar çeviri anahtarı kaldırıldı. Üç kaynak testi geçti. Runtime ve capability davranışı P0-02/P0-08 altında.
 - [ ] **P0-02 — Son birleşik regresyon (KOD, oyun sonrasına bırak).** Aynı kaynak revizyonunda JS, Python/QML UI, KDE CTest, Qt-only native CTest ve `tests/native_check_isolation.py`; önceden var olan test başarısızlığını yeni hatadan ayır. Başarı: beklenmedik failure yok, skip nedenleri kayıtlı, gerçek native donanım iddiası yok.
 - [ ] **P0-03 — Oyun/yük politikası (KISMİ).** Var olan `src/game_mode.*` ve ölçüm servislerinin görünürlük/oyun durumuyla kapanmasını incele. İsteğe bağlı oyun performans modu: pahalı animasyonları ve görünmeyen ölçümleri azalt; App/AI öncelikli bildirim ve temel kontroller çalışsın. Minecraft pencere/tam ekran, ikinci ekran ve oyun çıkışı üzerinde ayrı izole test. CPU/GPU önceliğini veya OS scheduler'ı izinsiz değiştirme.
 - [ ] **P0-04 — Tek performans bütçesi (KOD).** `scripts/compare-panel-performance.py`, `docs/PERFORMANCE.md`. Aynı makinede normal/hafif/sakin, boşta/hover, 1/2/3 ekran, çok pencere, oyun açık-kapalı karşılaştırması; CPU, RSS, açılış ve kare zamanları. Önce ölç, sonra hedef belirle; kararlı üç tekrar ve medyan, izole profiller.
@@ -96,6 +96,7 @@ Bu dosya **tek sıralı iş listesi**; ayrıntılar [SOZLESME](docs/SOZLESME.md)
 
 | Tarih | Kimlik | Durum / kanıt |
 |---|---|---|
-| 27 Aralık | Yol haritası | Ana sıra oluşturuldu; sıradaki P0-01. Oyun boyunca P0-02 beklemede. |
+| 27 Aralık | P0-01 | `65d7659`: kaynak kontrolü 3/3; `bash scripts/verify-local.sh --source-only` artık derlemeden çalışır. P0-02 oyun nedeniyle beklemede. P0-03 kaynak incelemesine geç. |
+| 27 Aralık | Yol haritası | `a83e80a`: 52 iş, tek kaynak. |
 
 Durum güncellemesi örneği: `P1-04 | KOD | <commit> | hedefli test geçti | son platform/hardware doğrulaması bekliyor`. Açık kalan işi kapatmak yerine bir sonraki ayrı kimliğe bağla. Bu dosya ürünü planlamak içindir; her büyük dilim için mevcut kodu okuyup ayrı küçük uygulama/test planı yaz.
