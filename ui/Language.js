@@ -1,6 +1,12 @@
 .pragma library
 
 const english = {
+    "Konum, boyut ve görünümü sıfırla; gizli gruplar değişmez.": "Reset position, size and view; hidden groups stay hidden.",
+    "Grubu panodan gizle": "Hide group from board",
+    "Grubu göster": "Show group",
+    "Gizli gruplar (%1)": "Hidden groups (%1)",
+    "Tüm grupları göster": "Show all groups",
+    "Tüm gruplar gizli. Aşağıdan geri getir.": "All groups are hidden. Restore them below.",
     "Önceki": "Previous",
     "Sonraki": "Next",
     "Özeti doğrulandı": "Digest verified",

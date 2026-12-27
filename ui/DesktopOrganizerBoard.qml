@@ -33,6 +33,28 @@ Window {
     readonly property var groupIds: groups.map(group => group.id)
     readonly property var layoutState: allowed && visible ? Board.parse(panel.organizerLayout) : null
     readonly property var arrangement: layoutState ?? Board.empty()
+    // Hidden slots keep their geometry and index in the complete group list.
+    readonly property var hiddenGroupIds: Board.hiddenIds(layoutState, groupIds)
+    readonly property bool visibilityAvailable: allowed && visible && !!modelState && !!layoutState
+        && panel.mirror !== true && panel.safeMode !== true && panel.presentationMode !== true
+        && panel.tools?.clipboardPrivate !== true && panel.tools?.presentationMode !== true
+        && !draggingId && !referenceDrag && !moveDraft
+    function isGroupVisible(id) { return groupIds.includes(id) && !hiddenGroupIds.includes(id) }
+    function visibilitySnapshot() { return {groups: panel.organizerStore, layout: panel.organizerLayout} }
+    function visibilityFresh(snapshot) {
+        return visibilityAvailable && !!snapshot && snapshot.groups === panel.organizerStore
+            && snapshot.layout === panel.organizerLayout
+    }
+    function setGroupHidden(id, hidden, snapshot) {
+        if (!visibilityFresh(snapshot)) return false
+        if (!store(Board.setHidden(layoutState, groupIds, id, hidden))) return false
+        if (hidden && frontId === id) frontId = ""
+        if (!hidden) frontId = id
+        return true
+    }
+    function restoreHiddenGroups(snapshot) {
+        return visibilityFresh(snapshot) && store(Board.restoreAll(layoutState, groupIds))
+    }
     readonly property var metrics: Board.canvasMetrics(groups.length, view.width, view.height)
     property string frontId: ""
     property string draggingId: ""
@@ -43,7 +65,8 @@ Window {
     readonly property bool referenceMoveAvailable: allowed && visible && !!modelState
         && panel.organizerPreviewOnly === false && panel.mirror !== true
     readonly property bool moveFresh: referenceMoveAvailable && !!moveDraft
-        && panel.organizerStore === moveDraft.raw
+        && panel.organizerStore === moveDraft.raw && isGroupVisible(moveDraft.plan.source)
+        && isGroupVisible(moveDraft.plan.target)
     function clearReferenceDrag() {
         referenceDrag = null
         referenceDropTarget = ""
@@ -51,8 +74,8 @@ Window {
     function cancelReferenceMove() { moveDraft = null; clearReferenceDrag() }
     function beginReferenceDrag(groupId, kind, ref, raw) {
         clearReferenceDrag()
-        if (!referenceMoveAvailable || moveDraft || panel.organizerStore !== raw) return false
-        const targets = Organizer.moveTargets(modelState, groupId, kind, ref).map(row => row.id)
+        if (!referenceMoveAvailable || moveDraft || !isGroupVisible(groupId) || panel.organizerStore !== raw) return false
+        const targets = Organizer.moveTargets(modelState, groupId, kind, ref).map(row => row.id).filter(id => isGroupVisible(id))
         if (!targets.length) return false
         referenceDrag = { source:groupId, kind, ref, raw, targets }
         return true
@@ -112,15 +135,23 @@ Window {
         target: board.panel
         ignoreUnknownSignals: true
         function onOrganizerStoreChanged() {
+            restoreMenu.close()
             if (board.referenceDrag || board.moveDraft) {
                 board.cancelReferenceMove()
                 board.feedback = Language.text("Düzen değişti; yeniden önizle.")
             }
         }
     }
+    onVisibilityAvailableChanged: if (!visibilityAvailable) restoreMenu.close()
     onWidthChanged: clearReferenceDrag()
     onHeightChanged: clearReferenceDrag()
-    onLayoutStateChanged: clearReferenceDrag()
+    onLayoutStateChanged: {
+        clearReferenceDrag()
+        if (moveDraft && (!isGroupVisible(moveDraft.plan.source) || !isGroupVisible(moveDraft.plan.target))) cancelReferenceMove()
+        if (!isGroupVisible(draggingId)) draggingId = ""
+        if (!isGroupVisible(frontId)) frontId = ""
+        restoreMenu.close()
+    }
     onTodaySideChanged: clearReferenceDrag()
     Shortcut {
         sequence: "Escape"
@@ -182,8 +213,8 @@ Window {
             }
         }
     }
-    onAllowedChanged: if (!allowed) { cancelReferenceMove(); if (visible) close() }
-    onVisibleChanged: if (!visible) { frontId = ""; draggingId = ""; feedback = ""; cancelReferenceMove() }
+    onAllowedChanged: if (!allowed) { restoreMenu.close(); cancelReferenceMove(); if (visible) close() }
+    onVisibleChanged: if (!visible) { restoreMenu.close(); frontId = ""; draggingId = ""; feedback = ""; cancelReferenceMove() }
     onGroupsChanged: {
         if (!groupIds.includes(frontId)) frontId = ""
         if (!groupIds.includes(draggingId)) draggingId = ""
@@ -197,38 +228,42 @@ Window {
         feedback = ""
         return true
     }
-    function place(id, x, y) { return store(Board.move(layoutState, groupIds, id, metrics, x, y)) }
+    function place(id, x, y) { return isGroupVisible(id) && store(Board.move(layoutState, groupIds, id, metrics, x, y)) }
     function nudge(id, dx, dy) {
+        if (!isGroupVisible(id)) return false
         const card = Board.cardGeometry(arrangement, groupIds, id, metrics)
         if (!card) return false
         frontId = id
         return place(id, card.x + dx, card.y + dy)
     }
     function cycleSize(id, size) {
+        if (!isGroupVisible(id)) return false
         const next = Board.sizeNames[(Board.sizeNames.indexOf(size) + 1) % Board.sizeNames.length]
         frontId = id
         return store(Board.setSize(layoutState, groupIds, id, next))
     }
     function collapse(id, collapsed) {
+        if (!isGroupVisible(id)) return false
         frontId = id
         return store(Board.setCollapsed(layoutState, groupIds, id, collapsed))
     }
     function toggleGroupView(id, current) {
+        if (!isGroupVisible(id)) return false
         frontId = id
         return store(Board.setView(layoutState, groupIds, id, current === "grid" ? "list" : "grid"))
     }
-    function resetGroup(id) { return store(Board.resetGroup(layoutState, groupIds, id)) }
+    function resetGroup(id) { return isGroupVisible(id) && store(Board.resetGroup(layoutState, groupIds, id)) }
     function resetAll() {
         // Explicit reset is the only way to replace unreadable geometry. Group
         // contents, references and the real desktop are never changed.
         if (allowed && visible && modelState) {
-            panel.organizerLayout = Board.encode(Board.empty())
+            panel.organizerLayout = Board.encode(Board.resetLayout(layoutState, groupIds))
             frontId = ""
             feedback = Language.text("Pano düzeni sıfırlandı")
         }
     }
     function openItem(groupId, kind, ref) {
-        if (!allowed || !visible || moveDraft) return
+        if (!allowed || !visible || moveDraft || !isGroupVisible(groupId)) return
         if (panel.organizerPreviewOnly === true) {
             feedback = Language.text("Bu denemede gerçek dosyalar veya uygulamalar açılmaz.")
             return
@@ -291,6 +326,8 @@ Window {
             PanelButton {
                 objectName: "boardResetAll"
                 text: Language.text("Düzeni sıfırla")
+                Accessible.description: Language.text("Konum, boyut ve görünümü sıfırla; gizli gruplar değişmez.")
+                tipText: Accessible.description
                 symbol: "undo"; iconSize: 15
                 enabled: board.allowed && !!board.modelState
                 onClicked: board.resetAll()
@@ -349,6 +386,7 @@ Window {
                             property real previewX: 0
                             property real previewY: 0
                             objectName: "boardGroup-" + groupId
+                            visible: board.isGroupVisible(groupId)
                             x: mover.active ? previewX : geometry?.x ?? 12
                             y: mover.active ? previewY : geometry?.y ?? 12
                             width: geometry?.width ?? 240
@@ -399,6 +437,7 @@ Window {
                                         contentItem: RowLayout {
                                             spacing: Look.unit
                                             SymbolIcon {
+                                                visible: card.geometry?.size !== "compact"
                                                 name: "dots"; ink: Look.quiet
                                                 Layout.preferredWidth: 12; Layout.preferredHeight: 12
                                             }
@@ -412,6 +451,7 @@ Window {
                                                 font { family: Look.family; pixelSize: Look.bodySize; weight: Font.DemiBold }
                                             }
                                             Text {
+                                                visible: card.geometry?.size !== "compact"
                                                 text: card.modelData.items.length
                                                 color: Look.quiet
                                                 font { family: Look.family; pixelSize: Look.captionSize }
@@ -426,7 +466,7 @@ Window {
                                         DragHandler {
                                             id: mover
                                             target: null
-                                            enabled: board.allowed && !!board.layoutState && !board.referenceDrag && !board.moveDraft
+                                            enabled: card.visible && board.allowed && !!board.layoutState && !board.referenceDrag && !board.moveDraft
                                             onActiveChanged: {
                                                 if (active) {
                                                     board.frontId = card.groupId
@@ -473,6 +513,20 @@ Window {
                                         onClicked: board.collapse(card.groupId, !card.geometry.collapsed)
                                     }
                                     HeaderButton {
+                                        id: hideButton
+                                        objectName: "boardHide-" + card.groupId
+                                        symbol: "minus"
+                                        text: Language.text("Grubu panodan gizle")
+                                        Accessible.name: text + ": " + card.modelData.name
+                                        enabled: board.visibilityAvailable && card.visible
+                                        property var snapshot: null
+                                        onPressed: snapshot = board.visibilitySnapshot()
+                                        onClicked: {
+                                            if (board.setGroupHidden(card.groupId, true, snapshot)) restoreButton.forceActiveFocus(Qt.TabFocusReason)
+                                            snapshot = null
+                                        }
+                                    }
+                                    HeaderButton {
                                         objectName: "boardReset-" + card.groupId
                                         symbol: "undo"; text: Language.text("Grup düzenini sıfırla")
                                         enabled: !!board.layoutState
@@ -484,7 +538,7 @@ Window {
                                     objectName: "boardContents-" + card.groupId
                                     readonly property bool gridMode: card.geometry?.view === "grid"
                                     readonly property int columnCount: gridMode ? Math.max(2, Math.floor(width / 84)) : 1
-                                    visible: !(card.geometry?.collapsed ?? false)
+                                    visible: card.visible && !(card.geometry?.collapsed ?? false)
                                     Layout.fillWidth: true
                                     Layout.fillHeight: true
                                     Layout.minimumHeight: 0
@@ -623,9 +677,10 @@ Window {
             Text {
                 anchors.centerIn: parent
                 width: Math.max(0, parent.width - 24)
-                visible: board.groups.length === 0
+                visible: board.groups.length === 0 || board.hiddenGroupIds.length === board.groups.length
                 horizontalAlignment: Text.AlignHCenter
-                text: Language.text("İlk grubunu oluştur.")
+                text: Language.text(board.groups.length === 0 ? "İlk grubunu oluştur." : "Tüm gruplar gizli. Aşağıdan geri getir.")
+                wrapMode: Text.WordWrap
                 color: Look.quiet
                 font { family: Look.family; pixelSize: Look.bodySize }
             }
@@ -691,14 +746,60 @@ Window {
                 }
             }
         }
-        Text {
+        RowLayout {
             Layout.fillWidth: true
-            text: board.feedback || (board.todaySide !== "off" && !board.todayVisible ? Language.text("Bugün paneli için pencereyi genişlet.") : Language.text(board.layoutState ? board.referenceMoveAvailable ? "Başvuruyu gruplar arasında sürükle · dosyalar taşınmaz" : "Yalnızca başvurular · dosyalar taşınmaz"
-                : "Düzen okunamadı; varsayılan görünüm gösteriliyor"))
-            color: Look.quiet
-            textFormat: Text.PlainText
-            elide: Text.ElideRight
-            font { family: Look.family; pixelSize: Look.captionSize }
+            Layout.minimumHeight: 28
+            spacing: Look.gap
+            Text {
+                Layout.fillWidth: true
+                Layout.minimumWidth: 0
+                text: board.feedback || (board.todaySide !== "off" && !board.todayVisible ? Language.text("Bugün paneli için pencereyi genişlet.") : Language.text(board.layoutState ? board.referenceMoveAvailable ? "Başvuruyu gruplar arasında sürükle · dosyalar taşınmaz" : "Yalnızca başvurular · dosyalar taşınmaz"
+                    : "Düzen okunamadı; varsayılan görünüm gösteriliyor"))
+                color: Look.quiet
+                textFormat: Text.PlainText
+                elide: Text.ElideRight
+                font { family: Look.family; pixelSize: Look.captionSize }
+            }
+            PanelButton {
+                id: restoreButton
+                objectName: "boardRestoreHidden"
+                text: Language.text("Gizli gruplar (%1)").arg(board.hiddenGroupIds.length)
+                symbol: "grid"; iconSize: 14
+                visible: board.hiddenGroupIds.length > 0
+                enabled: board.visibilityAvailable
+                Layout.preferredHeight: 28
+                onClicked: {
+                    restoreMenu.snapshot = board.visibilitySnapshot()
+                    restoreMenu.popup(restoreButton, restoreButton.width - restoreMenu.width, -restoreMenu.height)
+                }
+                PanelMenu {
+                    id: restoreMenu
+                    objectName: "boardHiddenMenu"
+                    width: 230
+                    height: Math.min(implicitHeight, Math.max(100, board.height - 48))
+                    property var snapshot: null
+                    onClosed: snapshot = null
+                    Instantiator {
+                        model: board.groups.filter(group => board.hiddenGroupIds.includes(group.id))
+                        delegate: PanelMenuItem {
+                            required property var modelData
+                            objectName: "boardRestore-" + modelData.id
+                            text: modelData.name
+                            Accessible.name: Language.text("Grubu göster") + ": " + text
+                            enabled: board.visibilityFresh(restoreMenu.snapshot)
+                            onTriggered: board.setGroupHidden(modelData.id, false, restoreMenu.snapshot)
+                        }
+                        onObjectAdded: (index, object) => restoreMenu.insertItem(index, object)
+                        onObjectRemoved: (index, object) => restoreMenu.removeItem(object)
+                    }
+                    PanelMenuItem {
+                        objectName: "boardRestoreAll"
+                        text: Language.text("Tüm grupları göster")
+                        enabled: board.visibilityFresh(restoreMenu.snapshot)
+                        onTriggered: board.restoreHiddenGroups(restoreMenu.snapshot)
+                    }
+                }
+            }
         }
     }
 }

@@ -10871,6 +10871,125 @@ class PanelTest(unittest.TestCase):
                 board.close()
             for k,v in previous.items(): self.window.setProperty(k,v)
 
+    def test_desktop_board_visibility_preserves_layout_and_reference_data(self):
+        class BoardTools(QObject):
+            privacyChanged = Signal()
+            private = False
+            opened = []
+            clipboardPrivate = Property(bool, lambda self: self.private, notify=privacyChanged)
+            presentationMode = Property(bool, lambda self: False, constant=True)
+            @Slot(QUrl, result=bool)
+            def openLocalFile(self, url):
+                self.opened.append(url.toString())
+                return True
+        tools = self.keep = BoardTools()
+        self.engine.rootContext().setContextProperty("notchTools", tools)
+        keys = ("organizerStore", "organizerLayout", "organizerTodaySide")
+        previous = {k:self.window.property(k) for k in keys}
+        fixture = {"version":1,"nextId":3,"groups":[
+            {"id":"g1","name":"Work","items":[{"kind":"file","ref":"file:///fixture/Report.txt","label":"Report.txt"}]},
+            {"id":"g2","name":"Other","items":[{"kind":"file","ref":"file:///fixture/Notes.txt","label":"Notes.txt"}]}]}
+        raw = json.dumps(fixture)
+        legacy = {"version":1,"entries":[{"id":"g1","x":0.1,"y":0.2,"size":"compact","collapsed":False,"view":"grid"}]}
+        board = None
+        try:
+            self.window.setProperty("organizerStore", raw)
+            self.window.setProperty("organizerLayout", json.dumps(legacy))
+            self.window.setProperty("organizerTodaySide", "off")
+            self.assertTrue(self.window.openOrganizerBoard())
+            QTest.qWait(180)
+            board = self.window.findChild(QObject,"desktopOrganizerBoard")
+            board.setWidth(800)
+            QTest.qWait(80)
+            def item(name):
+                def walk(parent):
+                    for child in parent.childItems():
+                        yield child
+                        yield from walk(child)
+                return next(obj for obj in walk(board.contentItem()) if obj.objectName() == name)
+            def click(name):
+                target = item(name)
+                self.assertTrue(target.isVisible() and target.isEnabled(), name)
+                QTest.mouseClick(board, Qt.LeftButton, Qt.NoModifier, target.mapToScene(QPointF(target.width()/2,target.height()/2)).toPoint())
+                QTest.qWait(100)
+            def snapshot():
+                return {"groups":self.window.property("organizerStore"),"layout":self.window.property("organizerLayout")}
+            card = item("boardGroup-g1")
+            other = item("boardGroup-g2")
+            before = (card.x(),card.y(),card.width(),card.height(),other.x(),other.y())
+            stale = snapshot()
+            self.assertFalse(item("boardRestoreHidden").isVisible())
+            click("boardHide-g1")
+            self.assertFalse(card.isVisible())
+            self.assertTrue(other.isVisible())
+            self.assertFalse(board.setGroupHidden("g2", True, stale), "stale layout may not write")
+            self.assertFalse(board.setGroupHidden("g2", True, {"groups":"stale","layout":self.window.property("organizerLayout")}),
+                "stale group snapshot may not write")
+            board.openItem("g1","file","file:///fixture/Report.txt")
+            self.assertEqual(tools.opened, [])
+            self.assertFalse(board.beginReferenceDrag("g2","file","file:///fixture/Notes.txt",raw), "hidden group cannot be a drag target")
+            self.assertEqual(json.loads(self.window.property("organizerLayout"))["entries"][0], {**legacy["entries"][0],"hidden":True})
+            self.assertEqual(self.window.property("organizerStore"), raw)
+            click("boardRestoreHidden")
+            menu = board.findChild(QObject,"boardHiddenMenu")
+            self.assertTrue(menu.property("visible"))
+            restore = board.findChild(QObject,"boardRestore-g1")
+            self.assertIsNotNone(restore)
+            self.assertTrue(restore.property("enabled"))
+            # Actual keyboard menu navigation and trigger (not invoking the mutator directly).
+            QTest.keyClick(board, Qt.Key_Down)
+            QTest.keyClick(board, Qt.Key_Return)
+            QTest.qWait(150)
+            self.assertTrue(card.isVisible(), "restore menu must restore the chosen group")
+            self.assertEqual(json.loads(self.window.property("organizerLayout")), legacy)
+            self.assertEqual((card.x(),card.y(),card.width(),card.height(),other.x(),other.y()), before)
+            click("boardHide-g1")
+            click("boardHide-g2")
+            self.assertFalse(card.isVisible())
+            self.assertFalse(other.isVisible())
+            self.assertTrue(item("boardRestoreHidden").isVisible())
+            self.grab(board, "desktop-board-groups-hidden")
+            click("boardResetAll")
+            self.assertFalse(card.isVisible(), "geometry reset must not restore hidden groups")
+            self.assertFalse(other.isVisible())
+            self.assertEqual(json.loads(self.window.property("organizerLayout"))["entries"][0]["size"],"regular")
+            click("boardRestoreHidden")
+            restore_all = board.findChild(QObject,"boardRestoreAll")
+            self.assertIsNotNone(restore_all)
+            self.assertTrue(restore_all.isVisible() and restore_all.isEnabled())
+            QTest.mouseClick(board, Qt.LeftButton, Qt.NoModifier, restore_all.mapToScene(QPointF(restore_all.width()/2,restore_all.height()/2)).toPoint())
+            QTest.qWait(150)
+            self.assertTrue(card.isVisible())
+            self.assertTrue(other.isVisible())
+            self.assertEqual(self.window.property("organizerStore"), raw)
+            self.assertEqual(tools.opened, [])
+            # Twelve hidden groups still expose a bounded, keyboard-accessible
+            # restore menu at the smallest supported board height.
+            many = {"version":1,"nextId":13,"groups":[{"id":f"g{i}","name":f"Group {i}","items":[]} for i in range(1,13)]}
+            self.window.setProperty("organizerStore", json.dumps(many))
+            self.window.setProperty("organizerLayout", json.dumps({"version":1,"entries":[
+                {"id":f"g{i}","x":None,"y":None,"size":"regular","collapsed":False,"hidden":True} for i in range(1,13)]}))
+            board.setHeight(300)
+            QTest.qWait(100)
+            click("boardRestoreHidden")
+            menu = board.findChild(QObject,"boardHiddenMenu")
+            self.assertTrue(menu.property("visible"))
+            self.assertLessEqual(menu.property("height"), board.height()-48)
+            self.assertEqual(menu.property("count"), 13)
+            for _ in range(13): QTest.keyClick(board, Qt.Key_Down)
+            QTest.keyClick(board, Qt.Key_Return)
+            QTest.qWait(150)
+            self.assertFalse(item("boardRestoreHidden").isVisible(), "restore-all remains keyboard reachable")
+            snap = snapshot()
+            tools.private = True
+            tools.privacyChanged.emit()
+            QTest.qWait(100)
+            self.assertFalse(board.isVisible())
+            self.assertFalse(board.setGroupHidden("g1", True, snap))
+        finally:
+            if board is not None: board.close()
+            for key,value in previous.items(): self.window.setProperty(key,value)
+
     def test_desktop_board_is_explicit_bounded_and_private(self):
         class BoardTools(QObject):
             privacyChanged = Signal()

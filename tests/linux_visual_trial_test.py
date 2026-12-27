@@ -33,6 +33,13 @@ assert not board.beginReferenceDrag("g1", "file", "file:///prizma-demo/Report.pd
 assert not board.applyReferenceMove(), "sample references do not mutate the real/read-only store"
 assert board.toggleGroupView("g1", "list")
 assert '"view":"grid"' in window.property("organizerLayout")
+snapshot = {"groups":window.property("organizerStore"),"layout":window.property("organizerLayout")}
+assert board.setGroupHidden("g1", True, snapshot)
+assert '"hidden":true' in window.property("organizerLayout")
+assert not board.setGroupHidden("g1", False, snapshot), "stale sample snapshot rejected"
+assert window.property("organizerStore") == snapshot["groups"]
+assert board.setGroupHidden("g1", False, {"groups":window.property("organizerStore"),"layout":window.property("organizerLayout")})
+assert '"hidden":true' not in window.property("organizerLayout")
 board.openItem("g1", "file", "file:///prizma-demo/Report.pdf")
 assert board.property("feedback"), "sample reference is illustrative only"
 assert not board.property("todayFocusControlAvailable")

@@ -25,10 +25,13 @@ function validIds(ids) {
 }
 function fraction(value) { return Number.isFinite(value) && value >= 0 && value <= 1 }
 function validEntry(entry) {
-    // Legacy v1 entries omit view (list). New entries may add exactly one
-    // declarative mode, never references or arbitrary extra properties.
+    // Legacy v1 entries omit view and hidden (list, visible). Only the
+    // two allowlisted optional metadata fields may be added.
     const keys = ["id", "x", "y", "size", "collapsed"]
-    return (exact(entry, keys) || (exact(entry, keys.concat(["view"])) && viewNames.includes(entry.view))) && validId(entry.id)
+    if (entry && Object.prototype.hasOwnProperty.call(entry, "view")) keys.push("view")
+    if (entry && Object.prototype.hasOwnProperty.call(entry, "hidden")) keys.push("hidden")
+    return exact(entry, keys) && (!keys.includes("view") || viewNames.includes(entry.view))
+        && (!keys.includes("hidden") || entry.hidden === true) && validId(entry.id)
         && ((entry.x === null && entry.y === null) || (fraction(entry.x) && fraction(entry.y)))
         && sizeNames.includes(entry.size) && typeof entry.collapsed === "boolean"
 }
@@ -113,4 +116,31 @@ function setCollapsed(state, ids, id, collapsed) {
 function setView(state, ids, id, view) {
     return viewNames.includes(view) ? changed(state, ids, id, entry => Object.assign({}, entry, { view })) : null
 }
-function resetGroup(state, ids, id) { return changed(state, ids, id, () => null) }
+function hiddenIds(state, ids) {
+    if (!valid(state) || !validIds(ids)) return []
+    return ids.filter(id => entryFor(state, id).hidden === true)
+}
+function defaultHidden(id) { return { id, x:null, y:null, size:"regular", collapsed:false, hidden:true } }
+function withoutHidden(entry) {
+    const next = Object.assign({}, entry)
+    delete next.hidden
+    return next
+}
+function setHidden(state, ids, id, hidden) {
+    if (!valid(state) || !validIds(ids) || !ids.includes(id) || typeof hidden !== "boolean"
+            || (entryFor(state, id).hidden === true) === hidden) return null
+    return changed(state, ids, id, entry => hidden ? Object.assign({}, entry, {hidden:true}) : withoutHidden(entry))
+}
+function resetGroup(state, ids, id) {
+    return changed(state, ids, id, entry => entry.hidden === true ? defaultHidden(id) : null)
+}
+// Geometry/view resets are independent of visibility. Invalid storage can only
+// be discarded by an explicit reset; no hidden IDs can be inferred from it.
+function resetLayout(state, ids) {
+    if (!validIds(ids)) return null
+    return { version, entries: hiddenIds(state, ids).map(defaultHidden) }
+}
+function restoreAll(state, ids) {
+    if (!valid(state) || !validIds(ids) || !hiddenIds(state, ids).length) return null
+    return { version, entries: state.entries.filter(entry => ids.includes(entry.id)).map(withoutHidden) }
+}
