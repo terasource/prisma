@@ -2,6 +2,7 @@ cmake_minimum_required(VERSION 3.22)
 project(prizma_preview LANGUAGES C CXX)
 include(GNUInstallDirs)
 include(src/release_updates.cmake)
+include(src/file_suggestions.cmake)
 
 set(panel_files
         ui/qmldir ui/Look.qml ui/DeviceStudioPane.qml ui/PhoneShortcuts.qml ui/SitesPane.qml ui/IslandChatPane.qml
@@ -104,6 +105,7 @@ qt_add_executable(prizma-preview
     src/workspace_library.cpp src/workspace_library.h
 )
 prizma_release_sources(prizma-preview)
+prizma_file_suggestions_sources(prizma-preview)
 qt_generate_wayland_protocol_client_sources(prizma-preview
     FILES ${CMAKE_CURRENT_SOURCE_DIR}/src/protocols/kde-output-order-v1.xml
         ${CMAKE_CURRENT_SOURCE_DIR}/src/protocols/fake-input.xml)
@@ -175,6 +177,7 @@ endforeach()
 include(CTest)
 if(BUILD_TESTING)
     prizma_release_tests()
+    prizma_file_suggestions_tests()
     find_package(Qt6 REQUIRED COMPONENTS Test Widgets)
     add_executable(local-command-server-test tests/local_command_server_test.cpp src/agent/local_command_server.cpp src/agent/local_command_server.h)
     target_include_directories(local-command-server-test PRIVATE src)

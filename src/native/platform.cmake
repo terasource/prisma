@@ -19,6 +19,7 @@ qt_add_executable(prizma-preview WIN32 MACOSX_BUNDLE
     src/usage_limits.cpp src/limit_feed_transport.cpp src/limit_feed_transport.h src/theme_pack_files.h src/token_usage.cpp src/token_counts.cpp src/prompt_activity.cpp
     src/gemini_sessions.cpp src/cover_art.cpp src/exchange_rates.cpp)
 prizma_release_sources(prizma-preview)
+prizma_file_suggestions_sources(prizma-preview)
 target_compile_features(prizma-preview PRIVATE cxx_std_20)
 target_include_directories(prizma-preview PRIVATE src)
 target_compile_definitions(prizma-preview PRIVATE QT_NO_KEYWORDS PRIZMA_PORTABLE_SHOTS)
@@ -65,6 +66,7 @@ install(TARGETS prizma-preview BUNDLE DESTINATION . RUNTIME DESTINATION ${CMAKE_
 include(CTest)
 if(BUILD_TESTING)
     prizma_release_tests()
+    prizma_file_suggestions_tests()
     add_executable(native-recovery-test tests/native_recovery_test.cpp src/native/startup_recovery.h)
     target_include_directories(native-recovery-test PRIVATE src)
     target_link_libraries(native-recovery-test PRIVATE Qt6::Core)
