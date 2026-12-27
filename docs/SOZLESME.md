@@ -63,6 +63,9 @@ Tema ile tasarım ayrı şeyler değildir. Hepsi `ui/Themes.js` içindedir, Ayar
 | **Köz** | grafit | sıcak gri | dolgu | 16 / 9 | grafit | normal |
 | **Nane** | petrol | koyu yeşil | yazı | 11 / 7 | petrol | hızlı |
 | **Hale** | antrasit | grafit, kehribar halkalar | yazı | 20 / 12 | grafit | hızlı |
+| **Monokrom** | siyaha yakın | ince çizgi, yüksek kontrast | dolgu | 12 / 6 | siyah | hızlı |
+| **Aurora** | koyu petrol | düşük ışımalı cam, halkalar | nokta | 28 / 16 | petrol cam | sakin |
+| **Kâğıt** | sıcak fildişi | mat kâğıt, bakır | yazı | 13 / 7 | açık mat | akıcı |
 
 ### Bir tema neyi belirler
 

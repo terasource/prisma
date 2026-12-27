@@ -1,6 +1,12 @@
 .pragma library
 
 const english = {
+    "Monokrom": "Monochrome",
+    "Yüksek kontrast, ince çizgiler ve serinkanlı siyah beyaz": "High contrast, fine lines and calm black and white",
+    "Aurora": "Aurora",
+    "Kuzey ışıkları · petrol cam, camgöbeği halkalar ve sakin hareket": "Northern lights · deep teal glass, cyan rings and calm motion",
+    "Kâğıt": "Paper",
+    "Sıcak fildişi, mürekkep yazılar ve bakır vurgulu düz kartlar": "Warm ivory, ink lettering and flat copper-accented cards",
     "Mevcut temel tema": "Current base theme",
     "Yeni tema": "New theme",
     "Örnek yapı · kişisel ayarlar değişmez.": "Structural examples · personal settings stay unchanged.",

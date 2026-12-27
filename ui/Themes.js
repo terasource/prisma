@@ -141,6 +141,30 @@ const list = [
         icons: { tab: "line" },
         settings: { pace: 120, dockOpacity: 95 },
         glass: { cornerRoundness: 55, glassTransparency: 4, shadowStrength: 55, glowStrength: 0, rimThickness: 35, rimTransparency: 65, rimColor: 0, blurBehind: 0, widgetSpacing: 8 }
+    }, {
+        id: "monokrom", name: "Monokrom", about: "Yüksek kontrast, ince çizgiler ve serinkanlı siyah beyaz",
+        levels: "bar", cards: "line", tabs: "fill", start: "own", figures: "bold", switcherLight: false, preset: -1,
+        ground: "#090a0c", bright: "#f4f4f4", card: "#17191d", raised: "#22252a", chip: "#30333a", pressed: "#3c4149",
+        quiet: "#c8cbd1", soft: "#e4e6eb", faint: "#a3a7ae", edge: "#457f8590",
+        outer: 12, inner: 6, icons: { tab: "line" },
+        settings: { pace: 155, dockOpacity: 98 },
+        glass: { cornerRoundness: 46, glassTransparency: 0, shadowStrength: 10, glowStrength: 0, rimThickness: 14, rimTransparency: 70, rimColor: 0, blurBehind: 0, widgetSpacing: 7 }
+    }, {
+        id: "aurora", name: "Aurora", about: "Kuzey ışıkları · petrol cam, camgöbeği halkalar ve sakin hareket",
+        levels: "ring", cards: "glass", tabs: "dot", start: "own", figures: "light", switcherLight: false, preset: -1,
+        ground: "#0b2026", bright: "#69e7d0", card: "#162adfc3", raised: "#2a45d7bd", chip: "#3440bda9", pressed: "#454db6a9",
+        quiet: "#c7e1db", soft: "#e5f3ee", faint: "#adc8c1", edge: "#4169e7d0",
+        outer: 28, inner: 16, icons: { tab: "line" },
+        settings: { pace: 85, dockOpacity: 88 },
+        glass: { cornerRoundness: 62, glassTransparency: 18, shadowStrength: 48, glowStrength: 18, rimThickness: 28, rimTransparency: 65, rimColor: 0, blurBehind: 1, widgetSpacing: 10 }
+    }, {
+        id: "paper", name: "Kâğıt", about: "Sıcak fildişi, mürekkep yazılar ve bakır vurgulu düz kartlar",
+        levels: "bar", cards: "solid", tabs: "words", start: "warm", figures: "bold", switcherLight: true, preset: -1,
+        ground: "#f7f2e6", bright: "#884c32", card: "#fffaf0", raised: "#eee6d6", chip: "#e5dacc", pressed: "#dbcab5",
+        quiet: "#5c4a3a", soft: "#4b3a2d", faint: "#6a584b", edge: "#70a18a72",
+        outer: 13, inner: 7, icons: { tab: "line" },
+        settings: { pace: 105, dockOpacity: 100 },
+        glass: { cornerRoundness: 42, glassTransparency: 0, shadowStrength: 22, glowStrength: 0, rimThickness: 16, rimTransparency: 72, rimColor: 0, blurBehind: 0, widgetSpacing: 9 }
     }
 ]
 

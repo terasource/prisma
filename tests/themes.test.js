@@ -132,3 +132,16 @@ test('local theme reads are bounded and keep the newest unique named entries', (
     assert.equal(actual[0].name,'Theme 3')
     assert.equal(actual.at(-1).preset,1)
 })
+
+test('three additional coherent presets cover high contrast, aurora glass and warm paper', () => {
+    const mono = list.find(theme=>theme.id==='monokrom'), aurora = list.find(theme=>theme.id==='aurora'), paper = list.find(theme=>theme.id==='paper')
+    assert.ok(mono && aurora && paper)
+    assert.equal(mono.cards,'line')
+    assert.equal(mono.glass.glowStrength,0)
+    assert.equal(aurora.cards,'glass')
+    assert.equal(aurora.levels,'ring')
+    assert.ok(aurora.glass.glowStrength <= 20)
+    assert.equal(paper.cards,'solid')
+    assert.ok(light(parse(paper.ground).rgb) > .75)
+    assert.equal(paper.glass.blurBehind,0)
+})

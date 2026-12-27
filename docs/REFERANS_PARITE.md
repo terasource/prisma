@@ -31,7 +31,7 @@ K = kaynakta mevcut; P = kısmi/eksik; A = açık. K gerçek platform testinin t
 | Üst/alt bar, tüm veya ana ekran, görünür pencereler filtresi | P: mevcut dock politikalarını platform bazında doğrula |
 | Kenara gelince açılma, akıllı gizlenme, tam ekran | K/P: temel var; işaretçi merkezinden çift yönlü açılış ve native regresyon |
 | Hover magnify, tıklama yaylanması, açılış hop, sakin ve üç hız | P: mevcut hareket ve azaltma ayarı var; açılan pencere gelince animasyon durması, sistem azaltılmış hareket, sade etkiler |
-| Cam, açık/koyu, duvar kâğıdı vurgu, tema kodu | P: 15 tema, yerel topluluk paketi/oluşturucu, okunabilir uyarlanabilir KDE ana ekran vurgusu; elle seçilen renk öncelikli, native kaynak yoksa tema rengi; ekran bazlı native kaynaklar bekliyor |
+| Cam, açık/koyu, duvar kâğıdı vurgu, tema kodu | P: 18 tema, yerel topluluk paketi/oluşturucu, okunabilir uyarlanabilir KDE ana ekran vurgusu; elle seçilen renk öncelikli, native kaynak yoksa tema rengi; ekran bazlı native kaynaklar bekliyor |
 | Refract Glow / dairesel ses ve parlaklık | K: Hale (ortak QML), yatay sürgü, yüzde ve kullanılamıyor; fiziksel Windows/macOS doğrulaması bekleniyor |
 | Medya kapak temaları, gerçek dalga, seek ve hover player | P: kaynakta var; eşleşen medya oturumu, farklı sağlayıcılarda doğrulama |
 | Dinamik ada: müzik, zamanlayıcı, etkinlik, bildirim, ses, mikrofon/kamera, kod | P: mevcut olay türleri var; kamera kullanım algılama ve öncelik/izinler tüm platformlarda doğrulanacak |
