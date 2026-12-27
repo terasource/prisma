@@ -7,6 +7,9 @@
 #include <LayerShellQt/Window>
 
 #include <QElapsedTimer>
+#include <QSettings>
+#include <QTemporaryDir>
+#include <QTimer>
 #include <QFile>
 #include <QGuiApplication>
 #include <QRasterWindow>
@@ -168,6 +171,33 @@ int main(int argc, char **argv)
     const auto session = QStringLiteral("11111111-2222-4333-8444-555555555555");
     LayoutProfiles layouts(true);
     TokenUsage tokens(false, false);
+    // The probe only runs in an isolated profile. Ensure an optional feed
+    // never leaves a polling timer running when it has no selected source.
+    {
+        QSettings().remove(QStringLiteral("panel/agentStatusFile"));
+        PromptNotifications optionalFeed(tokens, layouts, true);
+        const auto *poll = optionalFeed.findChild<QTimer *>(QStringLiteral("agentFeedPoll"));
+        if (!poll || poll->isActive() || optionalFeed.agentFeedEnabled()) {
+            std::fputs("FAIL: disabled agent feed polls\n", stderr);
+            return 3;
+        }
+        QTemporaryDir fixture;
+        QFile data(fixture.filePath(QStringLiteral("agents.json")));
+        const QByteArray body = R"({"version":1,"agents":[]})";
+        if (!fixture.isValid() || !data.open(QIODevice::WriteOnly) || data.write(body) != body.size())
+            return 3;
+        data.close();
+        if (!optionalFeed.chooseAgentFeed(QUrl::fromLocalFile(data.fileName())) || !poll->isActive()
+            || optionalFeed.agentFeedStatus() != u"ready") {
+            std::fputs("FAIL: enabled agent feed does not poll\n", stderr);
+            return 3;
+        }
+        optionalFeed.removeAgentFeed();
+        if (poll->isActive() || optionalFeed.agentFeedEnabled() || optionalFeed.agentFeedStatus() != u"disabled") {
+            std::fputs("FAIL: removed agent feed still polls\n", stderr);
+            return 3;
+        }
+    }
     PromptNotifications notifications(tokens, layouts, false);
     if (!waitFor([&] { return layouts.available(); }))
         return 3;

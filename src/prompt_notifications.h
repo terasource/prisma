@@ -10,6 +10,7 @@
 
 class LayoutProfiles;
 class TokenUsage;
+class QTimer;
 
 class PromptNotifications final : public QObject
 {
@@ -90,6 +91,7 @@ private:
 
     LayoutProfiles &m_layouts;
     bool m_enabled = false;
+    QTimer *m_agentTimer = nullptr;
     QString m_agentFeedPath;
     QString m_agentStatus = QStringLiteral("disabled");
     QVariantList m_agentRows;

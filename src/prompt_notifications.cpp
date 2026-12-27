@@ -141,11 +141,14 @@ PromptNotifications::PromptNotifications(TokenUsage &tokens, LayoutProfiles &lay
     auto *timer = new QTimer(this);
     connect(timer, &QTimer::timeout, this, &PromptNotifications::readEvents);
     timer->start(900);
-    auto *agentTimer = new QTimer(this);
-    agentTimer->setInterval(5000);
-    connect(agentTimer, &QTimer::timeout, this, [this] { readAgentFeed(QDateTime::currentMSecsSinceEpoch()); });
-    agentTimer->start();
-    readAgentFeed(QDateTime::currentMSecsSinceEpoch());
+    m_agentTimer = new QTimer(this);
+    m_agentTimer->setObjectName(QStringLiteral("agentFeedPoll"));
+    m_agentTimer->setInterval(5000);
+    connect(m_agentTimer, &QTimer::timeout, this, [this] { readAgentFeed(QDateTime::currentMSecsSinceEpoch()); });
+    if (!m_agentFeedPath.isEmpty()) {
+        readAgentFeed(QDateTime::currentMSecsSinceEpoch());
+        m_agentTimer->start();
+    }
     readEvents();
 }
 
@@ -156,12 +159,15 @@ bool PromptNotifications::chooseAgentFeed(const QUrl &url)
     m_agentFeedPath = url.toLocalFile();
     QSettings().setValue("panel/agentStatusFile", m_agentFeedPath);
     readAgentFeed(QDateTime::currentMSecsSinceEpoch());
+    m_agentTimer->start();
     Q_EMIT agentFeedChanged();
     return true;
 }
 
 void PromptNotifications::removeAgentFeed()
 {
+    if (!m_enabled) return;
+    m_agentTimer->stop();
     m_agentFeedPath.clear();
     QSettings().remove("panel/agentStatusFile");
     readAgentFeed(QDateTime::currentMSecsSinceEpoch());
