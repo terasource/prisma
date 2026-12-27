@@ -42,6 +42,16 @@ void mappedPreviewBoundary()
     require(!preview.validFor(QStringLiteral("work"), windows), "expired preview refused");
     preview = {};
     require(!preview.validFor(QStringLiteral("work"), windows), "consumed or canceled plan refused");
+    MappedLayoutReview review;
+    const MappedLayoutPreview fresh{QStringLiteral("work"), windows, plan, mapping, QDeadlineTimer(60000)};
+    review.begin();
+    review.cancel();
+    require(!review.complete(fresh, true) && !review.prepared.validFor(QStringLiteral("work"), windows), "late reply after cancellation cannot rearm review");
+    review.begin();
+    require(review.complete(fresh, true) && review.prepared.validFor(QStringLiteral("work"), windows), "fresh explicit review accepts reply");
+    require(!review.complete(fresh, true), "duplicate completion cannot rearm a review");
+    review.begin();
+    require(review.complete(fresh, false) && !review.prepared.validFor(QStringLiteral("work"), windows), "no matches must not produce applicable plan");
 }
 
 void profileStoreBoundary()

@@ -120,7 +120,7 @@ public:
     Q_INVOKABLE QStringList savedOutputs(const QString &id) const;
     Q_INVOKABLE bool previewMappedGeometry(const QString &id, const QVariantMap &mapping);
     Q_INVOKABLE bool applyMappedGeometry(const QString &id);
-    Q_INVOKABLE void cancelMappedPreview() { m_preparedMapping = {}; }
+    Q_INVOKABLE void cancelMappedPreview() { m_mappedReview.cancel(); }
     Q_INVOKABLE bool applyAdaptedGeometry(const QString &id);
     Q_INVOKABLE QVariantList projectBrowserUrls() const;
     Q_INVOKABLE bool applyAdapted(const QString &id);
@@ -284,7 +284,7 @@ private:
     bool m_browserProbeRunning = false;
     QString m_pendingPreviewVersion;
     QJsonObject m_pendingMapping;
-    MappedLayoutPreview m_preparedMapping;
+    MappedLayoutReview m_mappedReview;
     int m_retryRow = -1;
     QString m_foregroundProject;
     bool m_projectInFront = false;

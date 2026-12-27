@@ -51,11 +51,27 @@ ColumnLayout {
     property bool stalePreview: false
     property string mappingProfileId: ""
     property bool showingMappedPreview: false
+    property bool mappingRequestPending: false
+    function cancelMappingReview() {
+        if (!mappingRequestPending && !(showingMappedPreview && showingPreview)) return
+        mappingRequestPending = false
+        if (showingMappedPreview) {
+            showingMappedPreview = false
+            showingPreview = false
+        }
+        api.cancelMappedPreview?.()
+    }
+    Component.onDestruction: cancelMappingReview()
     property var mappingSelections: ({})
     property var importSummary: ({})
-    readonly property bool reportPrivate: panel.presentationMode || panel.tools?.clipboardPrivate === true
+    readonly property bool reportPrivate: panel.safeMode || panel.presentationMode || panel.tools?.clipboardPrivate === true
     readonly property var reportRows: reportPrivate ? [] : Array.from(api.restoreReport ?? [], (entry, row) => ({entry, row}))
-    onReportPrivateChanged: if (reportPrivate) { cancelPaletteReview(); restoreDetails.close() }
+    onReportPrivateChanged: if (reportPrivate) {
+        cancelMappingReview()
+        cancelPaletteReview()
+        outputMapper.close()
+        restoreDetails.close()
+    }
     readonly property var issueRows: reportRows.filter(item =>
         ["unmatched", "missingOutput", "constrained", "notOpened"].includes(item.entry.status))
 
@@ -299,7 +315,17 @@ ColumnLayout {
             layouts.showingPreview = true
             restoreDetails.open()
         }
+        function onBusyChanged() {
+            if (!layouts.api.busy && layouts.mappingRequestPending) Qt.callLater(function() {
+                if (!layouts.api.busy && layouts.mappingRequestPending) layouts.cancelMappingReview()
+            })
+        }
         function onMappedPreviewReady() {
+            if (!layouts.mappingRequestPending || layouts.reportPrivate || layouts.panel.mode !== "profiles") {
+                layouts.cancelMappingReview()
+                return
+            }
+            layouts.mappingRequestPending = false
             layouts.paletteSelection = null
             layouts.paletteCancelled = false
             layouts.showingResumePreview = false
@@ -313,22 +339,26 @@ ColumnLayout {
 
     Dialog {
         id: outputMapper
-        anchors.centerIn: Overlay.overlay
+        parent: layouts
+        x: Math.max(0, Math.round((layouts.width - width) / 2))
+        y: Math.max(0, Math.round((layouts.height - height) / 2))
         width: Math.min(420, layouts.width)
         height: Math.min(320, layouts.height)
         modal: true
         title: Language.text("Kayıtlı monitörleri eşleştir")
         standardButtons: Dialog.Apply | Dialog.Close
         Component.onCompleted: standardButton(Dialog.Apply).objectName = "mappingReviewButton"
+        onClosed: if (layouts.mappingRequestPending) layouts.cancelMappingReview()
         readonly property var sources: layouts.mappingProfileId ? layouts.api.savedOutputs(layouts.mappingProfileId) : []
         readonly property var targets: [({ id: "", name: Language.text("Monitör seç") })].concat(layouts.api.windowMenu?.outputs ?? [])
         onApplied: {
+            if (layouts.reportPrivate || layouts.api.busy || layouts.mappingRequestPending) return
             const selected = Object.assign({}, layouts.mappingSelections)
             for (const source of sources) {
                 if (!(source in selected) && targets.some(target => target.id === source))
                     selected[source] = source
             }
-            layouts.api.previewMappedGeometry(layouts.mappingProfileId, selected)
+            layouts.mappingRequestPending = layouts.api.previewMappedGeometry(layouts.mappingProfileId, selected)
         }
         contentItem: ColumnLayout {
             Label {
@@ -659,7 +689,9 @@ ColumnLayout {
 
     Dialog {
         id: restoreDetails
-        anchors.centerIn: Overlay.overlay
+        parent: layouts
+        x: Math.max(0, Math.round((layouts.width - width) / 2))
+        y: Math.max(0, Math.round((layouts.height - height) / 2))
         width: Math.min(420, layouts.width)
         height: Math.min(330, layouts.height)
         modal: true
@@ -677,18 +709,31 @@ ColumnLayout {
         title: layouts.showingResumePreview && layouts.showingPreview ? Language.text("Oturuma devam önizlemesi")
                : layouts.showingMappedPreview && layouts.showingPreview ? Language.text("Monitör eşleştirme planı")
                : layouts.showingPreview ? Language.text("Tahmini pencere planı") : Language.text("Pencere raporu")
-        standardButtons: !layouts.reportPrivate && layouts.showingPreview && !layouts.stalePreview
+        readonly property bool canApply: !layouts.reportPrivate && layouts.showingPreview && !layouts.stalePreview
             && (layouts.previewProfileId || layouts.showingMappedPreview)
             && (!(layouts.showingResumePreview || layouts.showingMappedPreview) || layouts.reportRows.some(row => row.entry.status === "move"))
-            ? Dialog.Apply | Dialog.Close : Dialog.Close
-        onStandardButtonsChanged: {
-            const applyButton = standardButton(Dialog.Apply)
-            if (applyButton)
-                applyButton.objectName = "restorePreviewApply"
-            const closeButton = standardButton(Dialog.Close)
-            if (closeButton) closeButton.objectName = "restorePreviewClose"
+        footer: RowLayout {
+            spacing: Look.gap
+            Item { Layout.fillWidth: true }
+            PanelButton {
+                objectName: "restorePreviewApply"
+                visible: restoreDetails.canApply
+                enabled: visible && !layouts.api.busy
+                Layout.preferredHeight: 30
+                text: Language.text("Uygula")
+                selected: true
+                accent: layouts.panel.accent
+                onClicked: restoreDetails.applyReview()
+            }
+            PanelButton {
+                objectName: "restorePreviewClose"
+                Layout.preferredHeight: 30
+                text: Language.text("Kapat")
+                onClicked: restoreDetails.close()
+            }
         }
-        onApplied: {
+        function applyReview() {
+            if (!canApply) return
             if (layouts.reportPrivate) { layouts.cancelPaletteReview(); return }
             if (layouts.paletteSelection && !layouts.paletteReviewAllowed()) { layouts.cancelPaletteReview(); return }
             if (layouts.api.busy || (layouts.showingResumePreview && layouts.panel.presentationMode))
@@ -705,11 +750,7 @@ ColumnLayout {
             }
         }
         onClosed: {
-            if (layouts.showingMappedPreview && layouts.showingPreview) {
-                layouts.api.cancelMappedPreview?.()
-                layouts.showingMappedPreview = false
-                layouts.showingPreview = false
-            }
+            layouts.cancelMappingReview()
             if (layouts.paletteSelection) {
                 layouts.paletteCancelled = true
                 layouts.showingPreview = false
@@ -1065,7 +1106,7 @@ ColumnLayout {
                     PanelMenuItem {
                         objectName: "mappingMenu" + row.index
                         text: Language.text("Kayıtlı monitörleri eşleştir…")
-                        enabled: layouts.api.available && !layouts.api.busy
+                        enabled: layouts.api.available && !layouts.api.busy && !layouts.reportPrivate
                         onTriggered: {
                             layouts.mappingProfileId = row.modelData.id
                             layouts.mappingSelections = ({})

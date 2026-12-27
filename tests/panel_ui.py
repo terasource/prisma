@@ -295,6 +295,7 @@ class LayoutBoundary(QObject):
         self.resume_match = True
         self.mapping_actions = []
         self.mapping_accept = False
+        self.mapping_delay = 0
         self.tile_actions = []
         self.tile_preview = {}
         self.tile_undo = False
@@ -308,9 +309,11 @@ class LayoutBoundary(QObject):
     @Slot(str, "QVariantMap", result=bool)
     def previewMappedGeometry(self, profile, selection):
         self.mapping_actions.append(("preview", profile, selection))
-        self.report_rows = [{"title":"Editor", "output":"DP-1", "status":"move"}]
-        self.restoreReportChanged.emit()
-        QTimer.singleShot(0, self.mappedPreviewReady.emit)
+        def complete():
+            self.report_rows = [{"title":"Editor", "output":"DP-1", "status":"move"}]
+            self.restoreReportChanged.emit()
+            self.mappedPreviewReady.emit()
+        QTimer.singleShot(self.mapping_delay, complete)
         return True
 
     @Slot(str, result=bool)
@@ -1649,6 +1652,53 @@ class PanelTest(unittest.TestCase):
         self.assertFalse(any(button.property("visible") for button in buttons))
         self.assertEqual(self.layouts.resume_actions, [("preview", "saved-work")])
         self.assertEqual(self.layouts.restored, [])
+
+    def test_delayed_mapping_cannot_reopen_after_picker_cancel_or_privacy(self):
+        self.layouts.tile_outputs = [{"id":"DP-1", "name":"DP-1", "current":True}]
+        self.layouts.windowMenuChanged.emit()
+        self.layouts.mapping_delay = 450
+        self.window.setWidth(360)
+        self.window.setProperty("mode", "search")
+        QTest.qWait(350)
+        self.find_item("commandQuery").setProperty("text", "Yazılım profilini aç")
+        QTest.keyClick(self.window, Qt.Key_Return)
+        QTest.qWait(350)
+        self.assertEqual(self.layouts.history_actions, [("preview", "saved-work", "")])
+        self.click("restorePreviewClose")
+        self.assertFalse(self.find_item("restoreReportButton").isEnabled())
+        def start():
+            self.click("projectLinksButton0")
+            self.click("mappingMenu0")
+            self.click("mappingReviewButton")
+        start()
+        QTest.keyClick(self.window, Qt.Key_Escape)
+        QTest.qWait(550)
+        self.assertEqual(self.layouts.mapping_actions[-1], ("cancel",))
+        self.assertFalse(any(item.isVisible() for item in self.window.findChildren(QObject,"restorePreviewApply")))
+        self.assertFalse(self.find_item("restoreReportButton").isEnabled(), "late mapping did not revive declined palette review")
+        self.assertEqual(self.layouts.restored, [])
+        start()
+        class Privacy(QObject):
+            changed = Signal()
+            private = False
+            clipboardPrivate = Property(bool, lambda self:self.private, notify=changed)
+            presentationMode = Property(bool, lambda self:False, constant=True)
+        privacy = Privacy()
+        self.engine.rootContext().setContextProperty("notchTools", privacy)
+        privacy.private = True; privacy.changed.emit()
+        QTest.qWait(550)
+        privacy.private = False; privacy.changed.emit()
+        QTest.qWait(100)
+        self.assertEqual(self.layouts.mapping_actions[-1], ("cancel",))
+        self.assertFalse(any(item.isVisible() for item in self.window.findChildren(QObject,"restorePreviewApply")))
+        self.assertEqual(self.layouts.restored, [])
+        self.layouts.mapping_delay = 0
+        self.layouts.mapping_accept = True
+        start()
+        self.capture("audit-review-before")
+        self.click("restorePreviewApply")
+        self.capture("audit-review-after")
+        self.assertEqual(self.layouts.mapping_actions[-1], ("apply", "saved-work"))
 
     def test_expired_mapping_review_hides_old_rows_and_returns_to_mapping_picker(self):
         self.layouts.tile_outputs = [{"id":"DP-1", "name":"DP-1", "current":True}]

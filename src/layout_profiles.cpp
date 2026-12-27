@@ -595,7 +595,7 @@ LayoutProfiles::LayoutProfiles(bool connectToKwin)
         m_preparedResume = {};
         clearTilePreview();
         replaceTileUndo({});
-        m_preparedMapping = {};
+        m_mappedReview.cancel();
         if (!m_restoreReport.isEmpty()) {
             m_reportSource = {};
             replaceReport({});
@@ -1191,7 +1191,7 @@ bool LayoutProfiles::previewMappedGeometry(const QString &id, const QVariantMap 
     if (busy() || !available() || !loadProfiles()) {
         return false;
     }
-    m_preparedMapping = {};
+    m_mappedReview.cancel();
     const auto outputs = savedOutputs(id);
     if (outputs.isEmpty() || outputs.size() > 16 || outputs.size() != mapping.size()) {
         setStatus(tr("Her kayıtlı monitör için bir bağlı monitör seç."));
@@ -1210,7 +1210,10 @@ bool LayoutProfiles::previewMappedGeometry(const QString &id, const QVariantMap 
     if (windows.isEmpty() || windows.size() > 128 || !validSnapshot(windows)) {
         return false;
     }
-    return start(QStringLiteral("preview-mapping"), id, tr("Monitör eşleştirme önizlemesi"), windows, {{"mapping", mapped}});
+    m_mappedReview.begin();
+    const bool started = start(QStringLiteral("preview-mapping"), id, tr("Monitör eşleştirme önizlemesi"), windows, {{"mapping", mapped}});
+    if (!started) m_mappedReview.cancel();
+    return started;
 }
 
 bool LayoutProfiles::applyMappedGeometry(const QString &id)
@@ -1218,12 +1221,12 @@ bool LayoutProfiles::applyMappedGeometry(const QString &id)
     if (busy() || !available()) return false;
     const int index = loadProfiles() ? profileIndex(m_profiles, id) : -1;
     const auto current = index < 0 ? QJsonArray{} : m_profiles.at(index).toObject().value("windows").toArray();
-    if (!m_preparedMapping.validFor(id, current)) {
-        m_preparedMapping = {};
+    if (!m_mappedReview.prepared.validFor(id, current)) {
+        m_mappedReview.cancel();
         setStatus(tr("Monitör eşleştirme önizlemesi artık geçerli değil. Yeniden önizle."));
         return false;
     }
-    const auto reviewed = std::exchange(m_preparedMapping, {});
+    const auto reviewed = std::exchange(m_mappedReview.prepared, {});
     return start(QStringLiteral("apply-mapping"), id, tr("Eşlenen pencere düzeni"), reviewed.windows,
                  {{"mapping", reviewed.mapping}, {"mappedPlan", reviewed.plan}});
 }
@@ -1839,7 +1842,7 @@ bool LayoutProfiles::start(const QString &action, const QString &profileId, cons
                            const QJsonArray &windows, const QJsonObject &options)
 {
     if (!windowOperation(action) && action != u"apply-resume") m_preparedResume = {};
-    if (!windowOperation(action) && action != u"apply-mapping") m_preparedMapping = {};
+    if (!windowOperation(action) && action != u"apply-mapping" && action != u"preview-mapping") m_mappedReview.cancel();
     QFile source(QStringLiteral(":/kwin/window_layout.js"));
     const auto runtime = QStandardPaths::writableLocation(QStandardPaths::RuntimeLocation);
     const auto pattern = QDir(runtime.isEmpty() ? QDir::tempPath() : runtime).filePath(QStringLiteral("prizma-layout-XXXXXX.js"));
@@ -2129,9 +2132,11 @@ void LayoutProfiles::complete(const QString &token, const QString &json)
         finish(tr("Devam planı hazır; hiçbir uygulama ya da dosya açılmayacak."));
         Q_EMIT resumePreviewReady();
     } else if (m_action == u"preview-mapping") {
-        if (result.value("move").toInt() > 0)
-            m_preparedMapping = {m_profileId, m_restoreWindows, result.value("mappedPlan").toObject(),
-                                 m_pendingMapping, QDeadlineTimer(60000)};
+        if (!m_mappedReview.complete({m_profileId, m_restoreWindows, result.value("mappedPlan").toObject(),
+                                      m_pendingMapping, QDeadlineTimer(60000)}, result.value("move").toInt() > 0)) {
+            finish(QString());
+            return;
+        }
         m_reportSource = {};
         replaceReport(result.value("report").toArray());
         finish(tr("Eşleştirme önizlendi; pencere düzeni değiştirilmedi."));
@@ -2233,6 +2238,7 @@ void LayoutProfiles::unloadScript()
 void LayoutProfiles::finish(const QString &status, bool success)
 {
     const auto action = m_action;
+    if (action == u"preview-mapping" && m_mappedReview.pending) m_mappedReview.cancel();
     unloadScript();
     m_timeout.stop();
     m_script.reset();

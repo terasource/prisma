@@ -19,3 +19,20 @@ struct MappedLayoutPreview {
             && !windows.isEmpty() && windows == currentWindows && !plan.isEmpty() && !mapping.isEmpty();
     }
 };
+
+// Exactly one in-flight read-only mapping review. A canceled operation cannot
+// repopulate the prepared plan when KWin replies asynchronously.
+struct MappedLayoutReview {
+    MappedLayoutPreview prepared;
+    bool pending = false;
+
+    void begin() { prepared = {}; pending = true; }
+    void cancel() { prepared = {}; pending = false; }
+    bool complete(const MappedLayoutPreview &preview, bool hasMatches)
+    {
+        if (!pending) return false;
+        pending = false;
+        if (hasMatches) prepared = preview;
+        return true;
+    }
+};
