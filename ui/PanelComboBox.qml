@@ -5,7 +5,14 @@ import QtQuick.Controls
 // Drawn explicitly so the list stays readable whatever palette the desktop supplies.
 ComboBox {
     id: control
-    property color ink: (Look.light ? Look.ink : "#f5f3f1")
+    // Album-art pages may be dark even in a light global theme. Keep the
+    // entire control and its separate popup on the same local palette.
+    property bool darkBackdrop: false
+    property color ink: darkBackdrop ? "#f5f5f7" : (Look.light ? Look.ink : "#f5f3f1")
+    readonly property color restingFill: darkBackdrop ? "#292c34" : Look.card
+    readonly property color hoverFill: darkBackdrop ? "#353944" : Look.raised
+    readonly property color pressedFill: darkBackdrop ? "#424653" : Look.chip
+    readonly property color popupFill: darkBackdrop ? "#1c1f26" : Look.ground
     property color accent: Window.window?.accent ?? "#f0efea"
     implicitHeight: Look.controlHeight
     font { family: Look.family; pixelSize: Look.bodySize }
@@ -15,7 +22,7 @@ ComboBox {
 
     background: Rectangle {
         radius: Look.controlRadius
-        color: control.down || control.popup.visible ? Look.chip : control.hovered ? Look.raised : control.flat ? "transparent" : Look.card
+        color: control.down || control.popup.visible ? control.pressedFill : control.hovered ? control.hoverFill : control.flat ? "transparent" : control.restingFill
         border.width: control.visualFocus ? 1.5 : 0
         border.color: control.accent
     }
@@ -56,7 +63,7 @@ ComboBox {
         }
         background: Rectangle {
             radius: Look.smallRadius
-            color: option.highlighted ? Qt.alpha(control.accent, 0.24) : option.chosen ? Look.raised : "transparent"
+            color: option.highlighted ? Qt.alpha(control.accent, 0.24) : option.chosen ? control.hoverFill : "transparent"
         }
     }
     popup: Popup {
@@ -76,7 +83,7 @@ ComboBox {
         }
         background: Rectangle {
             radius: Look.controlRadius
-            color: Look.ground
+            color: control.popupFill
             border.color: "#45ffffff"
         }
         contentItem: ListView {

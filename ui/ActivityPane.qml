@@ -108,6 +108,7 @@ Item {
             objectName: "mediaSourcePicker"
             Layout.fillWidth: true
             Layout.preferredHeight: 28
+            darkBackdrop: activity.coverLit
             ink: activity.primaryInk
             accent: activity.progressInk
             model: [{id: "", label: Language.text("Otomatik kaynak")}].concat(activity.sources)

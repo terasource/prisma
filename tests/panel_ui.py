@@ -8215,6 +8215,63 @@ class PanelTest(unittest.TestCase):
         QTest.qWait(300)
         self.assertEqual(self.find_item("batteryDetail").property("value"), 76)
 
+    def test_media_source_picker_contrast_matches_cover_surface_and_theme(self):
+        class Sources(SessionBoundary):
+            mediaSources = Property("QVariantList", lambda self: [{"id": "a", "label": "Alpha"}, {"id": "b", "label": "Beta"}], constant=True)
+            selectedMediaSource = Property(str, lambda self: "", constant=True)
+
+        def composite(top, bottom):
+            share = top.alphaF()
+            return QColor.fromRgbF(*(top_channel * share + bottom_channel * (1 - share)
+                                    for top_channel, bottom_channel in zip(top.getRgbF()[:3], bottom.getRgbF()[:3])))
+
+        def luminance(color):
+            channels = [x / 12.92 if x <= 0.04045 else ((x + 0.055) / 1.055) ** 2.4 for x in color.getRgbF()[:3]]
+            return sum(x * factor for x, factor in zip(channels, (0.2126, 0.7152, 0.0722)))
+
+        def contrast(ink, background):
+            foreground = composite(ink, background)
+            light, dark = sorted((luminance(foreground), luminance(background)), reverse=True)
+            return (light + 0.05) / (dark + 0.05)
+
+        session = Sources()
+        session.play(sourceId="a", title="Cover source", duration=180000, position=10000)
+        self.engine.rootContext().setContextProperty("prizmaSession", session)
+        self.window.setProperty("reducedMotion", True)
+        self.window.setProperty("mode", "activity")
+        QTest.qWait(180)
+        picker = self.find_item("mediaSourcePicker")
+        for theme, ground in (("inci", "#f2f1fb"), ("paper", "#f7f2e6"), ("hale", "#101215"), ("gece", "#100f22"), ("aurora", "#0b2026")):
+            self.window.setProperty("custom", json.dumps({"theme": theme}))
+            for cover in (True, False):
+                self.window.setProperty("coverBackdrop", cover)
+                QTest.qWait(80)
+                surface = QColor("#17191f" if cover else ground)
+                fill = composite(picker.property("background").property("color"), surface)
+                self.assertGreaterEqual(contrast(picker.property("contentItem").property("color"), fill), 4.5, (theme, cover, "closed"))
+                popup = next(child for child in picker.findChildren(QObject) if child.metaObject().className().startswith("Popup_QMLTYPE_"))
+                self.click("mediaSourcePicker")
+                QTest.qWait(100)
+                self.assertTrue(popup.property("visible"))
+                fill = composite(picker.property("background").property("color"), surface)
+                self.assertGreaterEqual(contrast(picker.property("contentItem").property("color"), fill), 4.5, (theme, cover, "open trigger"))
+                popup_bg = composite(popup.property("background").property("color"), surface)
+                def descendants(item):
+                    for child in item.childItems():
+                        yield child
+                        yield from descendants(child)
+                options = [item for item in descendants(popup.property("contentItem"))
+                           if item.property("text") in ("Alpha", "Beta", picker.property("currentText")) and item.property("background") is not None]
+                self.assertEqual(len(options), 3)
+                self.assertTrue(any(option.property("highlighted") for option in options))
+                for option in options:
+                    bg = composite(option.property("background").property("color"), popup_bg)
+                    self.assertGreaterEqual(contrast(option.property("contentItem").property("color"), bg), 4.5, (theme, cover, "popup"))
+                if theme in ("inci", "aurora") and cover:
+                    self.capture("media-source-" + theme + "-cover")
+                QMetaObject.invokeMethod(popup, "close")
+                QTest.qWait(50)
+
     def test_media_picker_explicit_source_lock_does_not_fall_back(self):
         class Sources(SessionBoundary):
             sourcesChanged = Signal()
