@@ -18,6 +18,10 @@ const english = {
     "Duraklatıldı": "Paused",
     "Çalıyor": "Playing",
 
+    "Hava efekti": "Weather effect",
+    "Yağmur": "Rain",
+    "Kar": "Snow",
+    "Yalnızca görsel efekt; gerçek havayı takip etmez.": "Visual effect only; does not track actual weather.",
     "Yerel saate göre hafif renk tonu": "Subtle tint by local time",
     "Saat kullanır; ağ, konum ve hava durumu kullanmaz.": "Uses the clock, not network, location or weather.",
     "Klasörde çok fazla öğe var; daha küçük bir klasör seç.": "Too many entries in this folder; choose a smaller folder.",

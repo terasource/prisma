@@ -20,6 +20,11 @@ namespace {
 const QString id = QStringLiteral("app.prizma.live");
 const QStringList scenes{QStringLiteral("aurora"), QStringLiteral("waves"), QStringLiteral("stars"), QStringLiteral("silk"), QStringLiteral("video")};
 
+QString validatedEffect(const QString &effect)
+{
+    return effect == u"rain" || effect == u"snow" ? effect : QStringLiteral("off");
+}
+
 // Safe inside a script whatever a file is called.
 QString quoted(const QString &text)
 {
@@ -44,6 +49,7 @@ LiveWallpaper::LiveWallpaper(bool live, QObject *parent) : QObject(parent), m_li
     if (!scenes.contains(m_scene))
         m_scene.clear();
     m_video = settings.value("live/video").toUrl();
+    m_ambientEffect = validatedEffect(settings.value("live/ambientEffect").toString());
     m_ambientTint = settings.value("live/ambientTint", false).toBool();
     m_lockFace = lockConfig()->group(QStringLiteral("Greeter")).readEntry("WallpaperPlugin") == id;
     // A new version brings its own drawings.
@@ -92,7 +98,7 @@ void LiveWallpaper::run(const QString &script, std::function<void(bool, const QS
     });
 }
 
-QString LiveWallpaper::applyScript(const QString &scene, const QString &file, bool ambientTint)
+QString LiveWallpaper::applyScript(const QString &scene, const QString &file, bool ambientTint, const QString &effect)
 {
     // Answers with what each desktop wore before.
     return QStringLiteral(R"JS(
@@ -105,9 +111,10 @@ QString LiveWallpaper::applyScript(const QString &scene, const QString &file, bo
             d.writeConfig("Video", %2);
             d.writeConfig("Playing", true);
             d.writeConfig("AmbientTint", %3);
+            d.writeConfig("AmbientEffect", %4);
         }
         print(JSON.stringify(before));
-    )JS").arg(quoted(scene), quoted(file), ambientTint ? QStringLiteral("true") : QStringLiteral("false"));
+    )JS").arg(quoted(scene), quoted(file), ambientTint ? QStringLiteral("true") : QStringLiteral("false"), quoted(validatedEffect(effect)));
 }
 
 QString LiveWallpaper::ambientScript(bool wanted)
@@ -120,6 +127,18 @@ QString LiveWallpaper::ambientScript(bool wanted)
             d.writeConfig("AmbientTint", %1);
         }
     )JS").arg(wanted ? QStringLiteral("true") : QStringLiteral("false"));
+}
+
+QString LiveWallpaper::effectScript(const QString &effect)
+{
+    // Never switch the desktop or enable the live wallpaper implicitly.
+    return QStringLiteral(R"JS(
+        for (const d of desktops()) {
+            if (d.wallpaperPlugin !== "app.prizma.live") continue;
+            d.currentConfigGroup = ["Wallpaper", "app.prizma.live", "General"];
+            d.writeConfig("AmbientEffect", %1);
+        }
+    )JS").arg(quoted(validatedEffect(effect)));
 }
 
 QString LiveWallpaper::removeScript(const QVariantMap &before)
@@ -155,7 +174,8 @@ void LiveWallpaper::apply(const QString &scene, const QUrl &video)
         return;
     }
     const auto appliedTint = m_ambientTint;
-    run(applyScript(scene, video.toString(), appliedTint), [this, scene, video, appliedTint](bool worked, const QString &answer) {
+    const auto appliedEffect = m_ambientEffect;
+    run(applyScript(scene, video.toString(), appliedTint, appliedEffect), [this, scene, video, appliedTint, appliedEffect](bool worked, const QString &answer) {
         if (!worked) {
             Q_EMIT failed();
             return;
@@ -172,6 +192,7 @@ void LiveWallpaper::apply(const QString &scene, const QUrl &video)
         writeLock();
         Q_EMIT changed();
         if (appliedTint != m_ambientTint) run(ambientScript(m_ambientTint));
+        if (appliedEffect != m_ambientEffect) run(effectScript(m_ambientEffect));
         run(pauseScript(m_pausedCorners, m_paused));
     });
 }
@@ -225,6 +246,19 @@ void LiveWallpaper::setAmbientTint(bool wanted)
         auto group = config->group(QStringLiteral("Greeter")).group(QStringLiteral("Wallpaper")).group(id).group(QStringLiteral("General"));
         group.writeEntry("AmbientTint", wanted);
         config->syncNow();
+    }
+    Q_EMIT changed();
+}
+
+void LiveWallpaper::setAmbientEffect(const QString &effect)
+{
+    if (!m_live || validatedEffect(effect) != effect || effect == m_ambientEffect) return;
+    m_ambientEffect = effect;
+    QSettings().setValue("live/ambientEffect", effect);
+    if (!m_scene.isEmpty()) {
+        run(effectScript(effect), [this, effect](bool worked, const QString &) {
+            if (!worked && effect == m_ambientEffect) Q_EMIT failed();
+        });
     }
     Q_EMIT changed();
 }

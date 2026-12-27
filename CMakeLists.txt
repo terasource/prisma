@@ -139,7 +139,7 @@ target_link_libraries(prizma-preview PRIVATE
 # The shaders are kept compiled: "qsb --glsl '100 es,120,150' --hlsl 50 --msl 12 -o x.frag.qsb x.frag".
 set(LIVE_WALLPAPER integration/wallpaper/metadata.json integration/wallpaper/contents/config/main.xml
     integration/wallpaper/contents/ui/main.qml integration/wallpaper/contents/ui/Scene.qml integration/wallpaper/contents/ui/Film.qml
-    integration/wallpaper/contents/ui/AmbientTint.qml integration/wallpaper/contents/ui/AmbientTime.js
+    integration/wallpaper/contents/ui/AmbientTint.qml integration/wallpaper/contents/ui/AmbientTime.js integration/wallpaper/contents/ui/WeatherOverlay.qml
     integration/wallpaper/contents/ui/LockFace.qml integration/wallpaper/contents/ui/LockSong.qml
     integration/wallpaper/contents/shaders/aurora.frag.qsb integration/wallpaper/contents/shaders/waves.frag.qsb
     integration/wallpaper/contents/shaders/stars.frag.qsb integration/wallpaper/contents/shaders/silk.frag.qsb)

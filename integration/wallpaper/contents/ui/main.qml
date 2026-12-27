@@ -23,6 +23,12 @@ WallpaperItem {
         playing: root.playing
         surfaceVisible: root.visible
     }
+    WeatherOverlay {
+        anchors.fill: parent
+        effect: root.lockFace ? "off" : (root.configuration.AmbientEffect || "off")
+        playing: root.playing
+        surfaceVisible: root.visible
+    }
     // Its own loader, so that a missing part of the clock can never take the picture with it.
     Loader {
         anchors.fill: parent

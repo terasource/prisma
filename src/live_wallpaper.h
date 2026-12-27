@@ -14,6 +14,7 @@ class LiveWallpaper final : public QObject
     // "aurora", "waves", "stars", "silk", "video" or nothing.
     Q_PROPERTY(QString scene READ scene NOTIFY changed)
     Q_PROPERTY(QUrl video READ video NOTIFY changed)
+    Q_PROPERTY(QString ambientEffect READ ambientEffect WRITE setAmbientEffect NOTIFY changed)
     Q_PROPERTY(bool ambientTint READ ambientTint WRITE setAmbientTint NOTIFY changed)
     Q_PROPERTY(bool lockFace READ lockFace WRITE setLockFace NOTIFY changed)
 
@@ -21,6 +22,8 @@ public:
     explicit LiveWallpaper(bool live, QObject *parent = nullptr);
     QString scene() const { return m_scene; }
     QUrl video() const { return m_video; }
+    QString ambientEffect() const { return m_ambientEffect; }
+    void setAmbientEffect(const QString &effect);
     bool ambientTint() const { return m_ambientTint; }
     void setAmbientTint(bool wanted);
     bool lockFace() const { return m_lockFace; }
@@ -35,8 +38,9 @@ public:
     void pause(const QStringList &corners, bool everywhere);
     static bool install(const QString &folder);
     static QString pauseScript(const QStringList &corners, bool everywhere);
-    static QString applyScript(const QString &scene, const QString &file, bool ambientTint = false);
+    static QString applyScript(const QString &scene, const QString &file, bool ambientTint = false, const QString &effect = QStringLiteral("off"));
     static QString ambientScript(bool wanted);
+    static QString effectScript(const QString &effect);
     static QString removeScript(const QVariantMap &before);
 
 Q_SIGNALS:
@@ -48,7 +52,7 @@ private:
     void writeLock();
     static QString shelf();
     bool m_live, m_lockFace = false, m_paused = false;
-    QString m_scene, m_weather;
+    QString m_scene, m_weather, m_ambientEffect = QStringLiteral("off");
     QUrl m_video;
     QStringList m_pausedCorners;
     bool m_english = false, m_ambientTint = false;

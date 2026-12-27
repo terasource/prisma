@@ -207,6 +207,36 @@ ColumnLayout {
         checked: gallery.live?.ambientTint ?? false
         onToggled: gallery.live.ambientTint = checked
     }
+    RowLayout {
+        Layout.fillWidth: true
+        visible: gallery.moving && typeof gallery.live?.ambientEffect === "string"
+        enabled: !gallery.panel.safeMode
+        spacing: 5
+        Text {
+            text: Language.text("Hava efekti")
+            color: Look.quiet
+            font { family: gallery.panel.typeface; pixelSize: Look.captionSize }
+        }
+        Repeater {
+            model: [{id:"off", label:"Kapalı"}, {id:"rain", label:"Yağmur"}, {id:"snow", label:"Kar"}]
+            delegate: PanelButton {
+                required property var modelData
+                Layout.fillWidth: true
+                Layout.preferredHeight: 30
+                text: Language.text(modelData.label)
+                selected: gallery.live?.ambientEffect === modelData.id
+                onClicked: gallery.live.ambientEffect = modelData.id
+            }
+        }
+    }
+    Text {
+        Layout.fillWidth: true
+        visible: gallery.moving && typeof gallery.live?.ambientEffect === "string"
+        text: Language.text("Yalnızca görsel efekt; gerçek havayı takip etmez.")
+        color: Look.quiet
+        wrapMode: Text.WordWrap
+        font { family: gallery.panel.typeface; pixelSize: Look.captionSize }
+    }
     CompactCheckBox {
         objectName: "lockFaceChoice"
         visible: gallery.moving
