@@ -90,12 +90,13 @@ Bu dosya **tek sıralı iş listesi**; ayrıntılar [SOZLESME](docs/SOZLESME.md)
 - [x] Stash, pano pin, media player, bildirim filtre, native capture/edit, ICS tekrar, mail activity (inbox değil). `9687db4`, `bcd2a59`, `8fddb92`, `79ba953`, `46bc869`, `abf90e3`, `6761dee`, `627df40`, `aadaf8d`.
 - [x] Native --try/recovery, platform capability listesi, release check, CI ve performans aracı, English README/synthetic screenshots. `9e3b7ed`, `305390e`, `c70adc0`, `aabfe41`, `d32e055`, `4095cbc`, `df8f0cc`.
 
-**Son test kanıtı:** `b24a17d` 62 JS, 155/156 arayüz (1 skip), 3 ek kontrol; `aabfe41` 21/21 Linux CTest; `305390e` iki native deneme hedefi tekrar geçti; `abf90e3` 70 JS, 10 hedefli UI; son altı geliştirme klonunun ayrı testleri geçti. Son birleşik kaynak, gerçek Windows/macOS, gerçek AI rota ve farklı donanım doğrulaması **bekliyor**. Bugün oyun sırasında yeni derleme yapılmadı.
+**Son test kanıtı:** `b24a17d` 62 JS, 155/156 arayüz (1 skip), 3 ek kontrol; `aabfe41` 21/21 Linux CTest; `305390e` iki native deneme hedefi tekrar geçti; `abf90e3` 70 JS, 10 hedefli UI; son altı geliştirme klonunun ayrı testleri geçti. Son kaynak `339d89b` üzerinde izole, düşük öncelikli ve seri JS testleri **77/77** geçti (2,85 sn; read-only ilk deneme geçici fixture yazamadığından izole profile geçildi). Birleşik C++/QML, gerçek Windows/macOS, gerçek AI rota ve farklı donanım doğrulaması **bekliyor**. Oyun sırasında yeni derleme yapılmadı.
 
 ## İlerleme kaydı (en yeni önce)
 
 | Tarih | Kimlik | Durum / kanıt |
 |---|---|---|
+| 27 Aralık | P0-02 | `339d89b`: derlemesiz JS paket 77/77, tek işlem ve izole profil. C++/QML regresyonu bekliyor. |
 | 27 Aralık | P0-08 | `5dc2b35`: platform durum sözleşmesi, 4 JS + 3 statik PASS; QML bekliyor. |
 | 27 Aralık | P0-05 | `2f5cd48`: kapalı opsiyonel ajan feed zamanlayıcısı durduruldu; kaynak 3/3, C++ probe bekliyor. |
 | 27 Aralık | P0-03 | `acf6e6a`: oyun hafif görünüm ve varsayılan kayıt tamponu kapalı. JS 3/3; UI/ölçüm ertelendi. |
