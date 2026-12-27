@@ -64,7 +64,9 @@ private Q_SLOTS:
         QVERIFY(listing.verify(token, rows));
         // Organizer's canonical encoder escapes characters QUrl may retain.
         auto canonical = file;
-        canonical["ref"] = QUrl::fromLocalFile(report).toString(QUrl::FullyEncoded).replace("&", "%26");
+        // The review lists canonical folder paths, not the original lexical
+        // QTemporaryDir path (e.g. macOS /var vs /private/var).
+        canonical["ref"] = file.value("ref").toString().replace("&", "%26");
         QVERIFY(listing.verify(token, {project, canonical}));
         // Preview is not durable authority: any selected entry changed afterwards is stale.
         QVERIFY(!put(dir, "Report & notes.pdf", "changed contents").isEmpty());
@@ -93,7 +95,8 @@ private Q_SLOTS:
             QCOMPARE(item.value("openable").toBool(), item.value("name").toString() == u"document.PDF");
         }
         const auto ref = [&](const char *name) {
-            return QUrl::fromLocalFile(QDir(dir.path()).filePath(QString::fromLatin1(name))).toString(QUrl::FullyEncoded);
+            return QUrl::fromLocalFile(QDir(folder(dir).toLocalFile()).filePath(QString::fromLatin1(name)))
+                .toString(QUrl::FullyEncoded);
         };
         QVERIFY(listing.verifyOpen(token, ref("document.PDF")));
         QVERIFY(!listing.verifyOpen(token, ref("shortcut.website")));
@@ -110,6 +113,53 @@ private Q_SLOTS:
         QVERIFY(!listing.verifyOpen(token, ref("document.PDF")));
         listing.setBlocked(true);
         QVERIFY(!listing.verifyOpen(token, ref("document.PDF")));
+    }
+
+    void canonicalReviewRejectsSymlinkParentAliases()
+    {
+#ifndef Q_OS_WIN
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QDir root(folder(dir).toLocalFile());
+        QVERIFY(root.mkdir("real"));
+        const auto selected = root.filePath("real");
+        const auto alias = root.filePath("alias");
+        QVERIFY(QFile::link(selected, alias));
+        QVERIFY(QFileInfo(alias).isSymLink());
+        {
+            QFile file(QDir(selected).filePath("document.pdf"));
+            QVERIFY(file.open(QIODevice::WriteOnly));
+            QCOMPARE(file.write("fixture"), 7);
+        }
+        OrganizerFolderListing listing;
+        QSignalSpy completed(&listing, &OrganizerFolderListing::completed);
+        // An alias is never authorized merely because it resolves to a local
+        // directory. Only an explicitly selected canonical path may be listed.
+        const auto aliasToken = listing.request(QUrl::fromLocalFile(alias));
+        QVERIFY(!aliasToken.isEmpty());
+        QTRY_COMPARE_WITH_TIMEOUT(completed.size(), 1, 4000);
+        QCOMPARE(result(completed).value("status").toString(), "invalid-folder");
+        QVERIFY(result(completed).value("items").toList().isEmpty());
+
+        const auto token = listing.request(QUrl::fromLocalFile(selected));
+        QVERIFY(!token.isEmpty());
+        QTRY_COMPARE_WITH_TIMEOUT(completed.size(), 2, 4000);
+        const auto rows = result(completed).value("items").toList();
+        QCOMPARE(rows.size(), 1);
+        const auto reviewed = rows.first().toMap();
+        const auto ref = reviewed.value("ref").toString();
+        QVERIFY(listing.verify(token, rows));
+        QVERIFY(listing.verifyOpen(token, ref));
+
+        auto aliased = reviewed;
+        const auto aliasRef = QUrl::fromLocalFile(QDir(alias).filePath("document.pdf"))
+            .toString(QUrl::FullyEncoded);
+        aliased["ref"] = aliasRef;
+        QVERIFY(!listing.verify(token, {aliased}));
+        QVERIFY(!listing.verifyOpen(token, aliasRef));
+#else
+        QSKIP("POSIX directory symlink fixture; QFile::link uses shortcuts on Windows");
+#endif
     }
 
     void boundedListingAndInvalidUrls()
