@@ -2,6 +2,20 @@
 
 The current program is development/preview software. A passing CI job creates evidence, not a release approval or license grant.
 
+## Current local evidence
+
+The 27 December local Linux checkpoint at `9abf423`, with the stale-mapping
+test assertion tightened in `5dbdb63`, passed 156 JavaScript, 35 KDE CTest,
+13 Qt-only native CTest, 219 Qt UI scenarios (218 ordinary plus the required
+separate named-screen fixture), the isolated PDF ON/OFF checks, staged Linux
+manifest and all 11 private KWin scenarios. The final KWin layout scenario was
+rerun after aligning its assertion with synchronous rejection of a consumed
+mapping review; actual private window geometry was checked unchanged on failure.
+This is not a hosted Windows/macOS CI run, a physical display/device test, or
+an end-to-end signed release. The new follow-up commits are being revalidated
+locally; see [TODO](../TODO.md) for exact checkpoints. The [asset inventory](ASSET_PROVENANCE.md)
+and [vault threat model](VAULT_THREAT_MODEL.md) identify unresolved release gates.
+
 ## Automated checks
 
 - Linux: the Arch-based CI runs the actual KDE build, C++/JS/Qt and Python tests, isolated snapshots and CMake staging. It validates required/allowed staged paths and executable bits and writes `release-manifest.json` in the temporary verification directory. It also runs both Qt-only native layout variants on Linux, simulates an abrupt startup interruption in temporary settings, verifies visual-only `--try`, and checks that smoke/trial modes leave ordinary and stale test settings/cache untouched. Native startup recovery does not claim to restore an OS taskbar: native Prizma does not hide it. Preview and virtual-compositor test profiles drop known live AI/OBS/desktop overrides before running fixtures.
