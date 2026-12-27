@@ -15,6 +15,10 @@ ColumnLayout {
     readonly property var weather: panel.overview?.weather ?? ({})
     readonly property var cities: panel.overview?.cities ?? []
     readonly property var buildResults: panel.overview?.buildResults ?? []
+    readonly property var buildRunning: panel.overview?.buildRunning ?? []
+    readonly property var pastBuilds: (panel.overview?.buildHistory ?? []).filter(row => !buildResults.some(latest => latest.log === row.log))
+    readonly property bool buildPrivate: isPresentation || panel.tools?.clipboardPrivate === true
+    property bool buildHistoryExpanded: false
     readonly property var studio: typeof prizmaDeviceStudio === "undefined" ? null : prizmaDeviceStudio
     readonly property var library: typeof prizmaWorkspaceLibrary === "undefined" ? null : prizmaWorkspaceLibrary
     readonly property string projectPath: panel.layouts?.projectContext?.path || ""
@@ -44,6 +48,7 @@ ColumnLayout {
     onBuildResultsChanged: buildLogError = ""
 
     function openBuildLog(name) {
+        if (buildPrivate || !visible) return
         buildLogError = panel.overview?.openBuildLog(name) ? "" : Language.text("Sonuç günlüğü açılamadı.")
         if (buildLogError)
             Qt.callLater(page.revealItem, buildError)
@@ -95,7 +100,19 @@ ColumnLayout {
         interval: 60000
         onTriggered: page.projectTabs = {state: "expired"}
     }
-    onVisibleChanged: if (!visible) clearProjectTabs()
+    function refreshBuildCards() {
+        if (buildPrivate) panel.overview?.clearBuildResults?.()
+        else panel.overview?.refreshBuildResult(projectPath)
+    }
+    onVisibleChanged: {
+        if (!visible) { clearProjectTabs(); panel.overview?.clearBuildResults?.(); buildHistoryExpanded = false }
+        else refreshBuildCards()
+    }
+    onBuildPrivateChanged: {
+        buildHistoryExpanded = false
+        buildLogError = ""
+        if (visible) refreshBuildCards()
+    }
     Connections {
         target: page.panel.layouts
         ignoreUnknownSignals: true
@@ -145,7 +162,7 @@ ColumnLayout {
                 target: "sessions", activity,
                 detail: [activity.project || Language.text("Oturum"), activity.agentFeed ? "" : (activity.session || "").slice(-8)].filter(Boolean).join(" · ")
             })),
-        ...(showBuildAttention ? buildResults.filter(result => result.exitCode !== 0).map(result => ({
+        ...(!buildPrivate && showBuildAttention ? buildResults.filter(result => result.exitCode !== 0).map(result => ({
             text: result.kind === "test" ? Language.text("Son test başarısız") : Language.text("Son derleme başarısız"),
             target: "build", log: result.log
         })) : []),
@@ -157,20 +174,21 @@ ColumnLayout {
     spacing: Look.gap
     Component.onCompleted: {
         panel.overview?.refreshWeather()
-        panel.overview?.refreshBuildResult(projectPath)
+        refreshBuildCards()
         if (projectPath && !isPresentation) library?.refreshRecentFiles()
     }
     onProjectPathChanged: {
         clearProjectTabs()
         projectTaskInput?.clear()
-        panel.overview?.refreshBuildResult(projectPath)
+        buildHistoryExpanded = false
+        refreshBuildCards()
         if (projectPath && !isPresentation) library?.refreshRecentFiles()
     }
     Timer {
-        running: page.visible
+        running: page.visible && !page.buildPrivate
         repeat: true
         interval: 4000
-        onTriggered: page.panel.overview?.refreshBuildResult(page.projectPath)
+        onTriggered: page.refreshBuildCards()
     }
 
     ScrollView {
@@ -419,14 +437,29 @@ ColumnLayout {
         font.pixelSize: Look.captionSize
     }
     Repeater {
-        model: page.isPresentation ? [] : page.buildResults
+        model: page.buildPrivate ? [] : page.buildRunning
+        SummaryCard {
+            required property var modelData
+            required property int index
+            objectName: "overviewRunningBuild" + index
+            Layout.fillWidth: true
+            title: (modelData.kind === "test" ? Language.text("Test") : Language.text("Derleme")) + " · " + Language.text("Çalışıyor")
+            detail: (modelData.project || "") + " · " + (Number(modelData.durationMs || 0) / 1000).toFixed(1) + Language.text(" sn")
+            symbol: "timer"
+            focusPolicy: Qt.NoFocus
+            enabled: false
+            Accessible.description: Language.text("Güncel durum · Son ölçülen süre")
+        }
+    }
+    Repeater {
+        model: page.buildPrivate ? [] : page.buildResults
         SummaryCard {
             required property var modelData
             objectName: modelData.kind === "test" ? "overviewTestResult" : "overviewBuildResult"
             Layout.fillWidth: true
             title: (modelData.kind === "test" ? Language.text("Test") : Language.text("Derleme"))
                 + " · " + (modelData.exitCode === 0 ? Language.text("Başarılı") : Language.text("Başarısız"))
-            detail: (modelData.project || "") + " · "
+            detail: Language.text("Son sonuç") + " · " + (modelData.project || "") + " · "
                 + (Number(modelData.durationMs || 0) / 1000).toFixed(1) + Language.text(" sn")
             symbol: "check"
             Accessible.description: Language.text("Sonuç günlüğünü aç") +
@@ -434,11 +467,37 @@ ColumnLayout {
             onClicked: page.openBuildLog(modelData.log)
         }
     }
+    PanelButton {
+        objectName: "overviewBuildHistoryToggle"
+        visible: !page.buildPrivate && page.pastBuilds.length > 0
+        Layout.fillWidth: true
+        Layout.preferredHeight: 28
+        symbol: "history"
+        text: Language.text("Önceki sonuçlar (%1)").arg(page.pastBuilds.length)
+        selected: page.buildHistoryExpanded
+        onClicked: page.buildHistoryExpanded = !page.buildHistoryExpanded
+    }
+    Repeater {
+        model: !page.buildPrivate && page.buildHistoryExpanded ? page.pastBuilds : []
+        SummaryCard {
+            required property var modelData
+            required property int index
+            objectName: "overviewBuildHistory" + index
+            Layout.fillWidth: true
+            title: (modelData.kind === "test" ? Language.text("Test") : Language.text("Derleme"))
+                + " · " + (modelData.exitCode === 0 ? Language.text("Başarılı") : Language.text("Başarısız"))
+            detail: (modelData.project || "") + " · " + Language.locale().toString(new Date(modelData.finishedAt), "d MMM HH:mm")
+                + " · " + (Number(modelData.durationMs || 0) / 1000).toFixed(1) + Language.text(" sn")
+            symbol: "history"
+            Accessible.description: Language.text("Sonuç günlüğünü aç")
+            onClicked: page.openBuildLog(modelData.log)
+        }
+    }
     Text {
         id: buildError
         objectName: "overviewBuildError"
         Layout.fillWidth: true
-        visible: !page.isPresentation && text !== ""
+        visible: !page.buildPrivate && text !== ""
         text: page.buildLogError
         textFormat: Text.PlainText
         wrapMode: Text.WordWrap

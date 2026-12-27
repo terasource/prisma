@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QNetworkAccessManager>
+#include "build_status.h"
 #include <QObject>
 #include <QSettings>
 #include <QVariantList>
@@ -11,6 +12,8 @@ class NotchOverview final : public QObject
     Q_OBJECT
     Q_PROPERTY(QVariantMap integrationChecks READ integrationChecks NOTIFY integrationChecksChanged)
     Q_PROPERTY(QVariantList buildResults READ buildResults NOTIFY buildResultsChanged)
+    Q_PROPERTY(QVariantList buildRunning READ buildRunning NOTIFY buildResultsChanged)
+    Q_PROPERTY(QVariantList buildHistory READ buildHistory NOTIFY buildResultsChanged)
     Q_PROPERTY(QVariantList cities READ cities NOTIFY weatherChanged)
     Q_PROPERTY(QVariantMap weather READ weather NOTIFY weatherChanged)
     Q_PROPERTY(QString weatherStatus READ weatherStatus NOTIFY weatherChanged)
@@ -23,7 +26,10 @@ public:
     QVariantMap integrationChecks() const { return m_integrationChecks; }
     Q_INVOKABLE void refreshIntegrationChecks();
     Q_INVOKABLE QString checkProjectTabs(const QVariantList &checkpointUrls);
-    QVariantList buildResults() const { return m_buildResults; }
+    QVariantList buildResults() const { return m_build.latest; }
+    QVariantList buildRunning() const { return m_build.running; }
+    QVariantList buildHistory() const { return m_build.history; }
+    Q_INVOKABLE void clearBuildResults();
     Q_INVOKABLE void refreshBuildResult(const QString &projectPath = {});
     Q_INVOKABLE bool openBuildLog(const QString &name) const;
     QVariantList cities() const { return m_cities; }
@@ -54,7 +60,7 @@ private:
     void setIntegrationCheck(const QString &key, const QVariant &result);
     QVariantMap m_integrationChecks;
     bool m_kateProbePending = false;
-    QVariantList m_buildResults;
+    BuildStatus::Snapshot m_build;
     bool m_projectTabsInFlight = false;
     QNetworkAccessManager m_network;
     void browseWallhaven(const QString &words, const QString &order, int serial);

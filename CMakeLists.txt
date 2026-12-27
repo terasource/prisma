@@ -103,7 +103,7 @@ qt_add_executable(prizma-preview
     src/cover_art.cpp src/cover_art.h
     src/prompt_notifications.cpp src/prompt_notifications.h
     src/window_previews.cpp src/window_previews.h
-    src/notch_overview.cpp src/notch_overview.h
+    src/notch_overview.cpp src/notch_overview.h src/build_status.cpp src/build_status.h
     src/notch_tools.cpp src/notch_tools.h
     src/workspace_library.cpp src/workspace_library.h
 )
@@ -187,6 +187,10 @@ if(BUILD_TESTING)
     prizma_organizer_folder_tests()
     prizma_notes_tests()
     find_package(Qt6 REQUIRED COMPONENTS Test Widgets)
+    add_executable(build-status-test tests/build_status_test.cpp src/build_status.cpp src/build_status.h)
+    target_include_directories(build-status-test PRIVATE src)
+    target_link_libraries(build-status-test PRIVATE Qt6::Test)
+    add_test(NAME build-status COMMAND build-status-test)
     add_executable(panel-agent-control-test tests/panel_agent_control_test.cpp src/agent/local_command_server.cpp src/agent/local_command_server.h src/agent/panel_agent_control.cpp src/agent/panel_agent_control.h)
     target_include_directories(panel-agent-control-test PRIVATE src)
     target_link_libraries(panel-agent-control-test PRIVATE Qt6::Test Qt6::Network)
@@ -263,7 +267,7 @@ if(BUILD_TESTING)
         target_link_libraries(desktop-feed-test PRIVATE Qt6::Test Qt6::DBus Qt6::Gui)
         add_test(NAME desktop-feed COMMAND ${DBUS_RUN_SESSION} -- $<TARGET_FILE:desktop-feed-test>)
         add_executable(workspace-integrations-test tests/workspace_integrations_test.cpp
-            src/notch_overview.cpp src/workspace_content.cpp src/browser_sessions.cpp src/app_launcher.cpp)
+            src/notch_overview.cpp src/build_status.cpp src/workspace_content.cpp src/browser_sessions.cpp src/app_launcher.cpp)
         target_include_directories(workspace-integrations-test PRIVATE src)
         target_compile_definitions(workspace-integrations-test PRIVATE QT_NO_KEYWORDS)
         target_link_libraries(workspace-integrations-test PRIVATE Qt6::Test Qt6::Gui Qt6::DBus Qt6::Concurrent

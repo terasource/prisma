@@ -513,7 +513,12 @@ class OverviewBoundary(QObject):
         self.log_names = []
         self.can_open_log = True
         self.build = []
+        self.running_build = []
+        self.build_history = []
+        self.build_cleared = 0
 
+    buildRunning = Property("QVariantList", lambda self: self.running_build, notify=buildResultsChanged)
+    buildHistory = Property("QVariantList", lambda self: self.build_history, notify=buildResultsChanged)
     buildResults = Property("QVariantList", lambda self: self.build, notify=buildResultsChanged)
 
     @Slot()
@@ -523,6 +528,10 @@ class OverviewBoundary(QObject):
     @Slot(str)
     def refreshBuildResult(self, _project):
         pass
+
+    @Slot()
+    def clearBuildResults(self):
+        self.build_cleared += 1
 
     @Slot("QVariantList", result=str)
     def checkProjectTabs(self, urls):
@@ -1040,6 +1049,38 @@ class PanelTest(unittest.TestCase):
         self.window.setProperty("timerDeadline", 0)
         QTest.qWait(100)
         self.assertEqual(visible_attention(), ["OBS kaydı sürüyor", "Son test başarısız"])
+
+    def test_overview_build_running_is_status_only_and_history_routes_exactly(self):
+        now = QDateTime.currentMSecsSinceEpoch()
+        latest = {"kind":"test", "project":"Fixture", "exitCode":0, "durationMs":900, "finishedAt":now-5000, "log":"latest.log"}
+        previous = {"kind":"test", "project":"Fixture", "exitCode":1, "durationMs":1500, "finishedAt":now-10000, "log":"previous.log"}
+        self.overview.build = [latest]
+        self.overview.running_build = [{"kind":"build", "project":"Fixture", "durationMs":2400, "state":"running"}]
+        self.overview.build_history = [latest, previous]
+        self.overview.buildResultsChanged.emit()
+        self.window.setProperty("mode", "overview")
+        QTest.qWait(350)
+        current = self.find_item("overviewRunningBuild0")
+        self.assertFalse(current.isEnabled(), "running metadata is not a log action")
+        self.assertIn("Çalışıyor", QAccessible.queryAccessibleInterface(current).text(QAccessible.Text.Name))
+        self.assertIn("Son sonuç", QAccessible.queryAccessibleInterface(self.find_item("overviewTestResult")).text(QAccessible.Text.Name))
+        self.assertEqual(self.overview.logs_opened, 0)
+        self.click("overviewBuildHistoryToggle")
+        QTest.qWait(150)
+        item = self.find_item("overviewBuildHistory0")
+        item.forceActiveFocus()
+        QTest.keyClick(self.window, Qt.Key_Return)
+        self.assertEqual(self.overview.log_names, ["previous.log"])
+        class Privacy(QObject):
+            changed = Signal()
+            clipboardPrivate = Property(bool, lambda self: True, constant=True)
+            presentationMode = Property(bool, lambda self: False, constant=True)
+        private = Privacy()
+        self.engine.rootContext().setContextProperty("notchTools", private)
+        QTest.qWait(120)
+        self.assertFalse(self.find_item("overviewBuildHistoryToggle").isVisible())
+        self.assertGreater(self.overview.build_cleared, 0)
+        self.assertEqual(self.overview.log_names, ["previous.log"])
 
     def test_overview_build_card_announces_result_and_reports_missing_log(self):
         self.window.setWidth(312)

@@ -267,79 +267,22 @@ QString NotchOverview::checkProjectTabs(const QVariantList &checkpointUrls)
 
 void NotchOverview::refreshBuildResult(const QString &projectPath)
 {
-    const QDir base(buildStatusDirectory());
-    QString recordPath = base.filePath(QStringLiteral("latest.json"));
-    if (!projectPath.isEmpty()) {
-        const QFileInfo project(projectPath);
-        const auto groups = base.filePath(QStringLiteral("projects"));
-        const auto canonical = project.canonicalFilePath();
-        recordPath.clear();
-        if (project.isAbsolute() && project.isDir() && !canonical.isEmpty() && !QFileInfo(groups).isSymLink()) {
-            const auto scope = QCryptographicHash::hash(QFile::encodeName(canonical), QCryptographicHash::Sha256).toHex();
-            const auto folder = QDir(groups).filePath(QString::fromLatin1(scope));
-            if (!QFileInfo(folder).isSymLink())
-                recordPath = QDir(folder).filePath(QStringLiteral("latest.json"));
-        }
-    }
-    const auto readRecord = [](const QString &path) -> QVariantMap {
-        QFile file(path);
-        QVariantMap result;
-        if (!path.isEmpty() && !QFileInfo(path).isSymLink() && file.open(QIODevice::ReadOnly)
-            && file.size() <= 8192) {
-            const auto item = QJsonDocument::fromJson(file.read(8193)).object();
-            const auto kind = item.value("kind").toString();
-            const auto name = item.value("project").toString().left(120);
-            const auto code = item.value("exitCode").toInt(-1000);
-            const auto duration = item.value("durationMs").toInteger(-1);
-            const auto finished = item.value("finishedAt").toInteger(-1);
-            const auto log = item.value("log").toString();
-            const QRegularExpression validLog(QStringLiteral("^[0-9a-f]{32}\\.log$"));
-            if (item.value("version").toInt() == 1 && (kind == "build" || kind == "test") && !name.isEmpty()
-                && code >= -255 && code <= 255 && duration >= 0 && finished > 0 && validLog.match(log).hasMatch()) {
-                result = {{"kind", kind}, {"project", name}, {"exitCode", code}, {"durationMs", duration},
-                          {"finishedAt", finished}, {"log", log}};
-            }
-        }
-        return result;
-    };
-    QVariantList results;
-    if (!recordPath.isEmpty()) {
-        const QDir scope(QFileInfo(recordPath).absolutePath());
-        const auto legacy = readRecord(recordPath);
-        for (const auto *kind : {"build", "test"}) {
-            const auto key = QString::fromLatin1(kind);
-            auto row = readRecord(scope.filePath(QStringLiteral("latest-%1.json").arg(key)));
-            if (row.value("kind").toString() != key)
-                row.clear();
-            if (legacy.value("kind").toString() == key
-                && legacy.value("finishedAt").toLongLong() > row.value("finishedAt").toLongLong())
-                row = legacy;
-            if (!row.isEmpty())
-                results.append(row);
-        }
-    }
-    if (results != m_buildResults) {
-        m_buildResults = results;
+    const auto next = BuildStatus::read(buildStatusDirectory(), projectPath, QDateTime::currentMSecsSinceEpoch());
+    if (next.latest != m_build.latest || next.running != m_build.running || next.history != m_build.history) {
+        m_build = next;
         Q_EMIT buildResultsChanged();
     }
 }
-
+void NotchOverview::clearBuildResults()
+{
+    if (m_build.latest.isEmpty() && m_build.running.isEmpty() && m_build.history.isEmpty()) return;
+    m_build = {};
+    Q_EMIT buildResultsChanged();
+}
 bool NotchOverview::openBuildLog(const QString &name) const
 {
-    const auto current = std::any_of(m_buildResults.cbegin(), m_buildResults.cend(), [&name](const auto &row) {
-        return row.toMap().value("log").toString() == name;
-    });
-    if (!current)
-        return false;
-    if (name.isEmpty())
-        return false;
-    const QDir folder(buildStatusDirectory());
-    const QFileInfo log(folder.filePath(QStringLiteral("logs/") + name));
-    const QString base = QFileInfo(folder.filePath(QStringLiteral("logs"))).canonicalFilePath();
-    if (base.isEmpty() || log.isSymLink() || !log.isFile() || !log.isReadable()
-        || log.canonicalPath() != base || QFileInfo(folder.filePath(QStringLiteral("logs"))).isSymLink())
-        return false;
-    return QDesktopServices::openUrl(QUrl::fromLocalFile(log.absoluteFilePath()));
+    const auto path = BuildStatus::logPath(buildStatusDirectory(), name, m_build);
+    return !path.isEmpty() && QDesktopServices::openUrl(QUrl::fromLocalFile(path));
 }
 
 void NotchOverview::searchCity(const QString &query)

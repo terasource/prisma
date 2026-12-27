@@ -21,6 +21,9 @@ const english = {
     "En çok 8 etiket, her biri en çok 24 karakter olmalı.": "Use up to 8 tags, at most 24 characters each.",
     "Eşleşen not yok.": "No matching notes.",
 
+    "Son sonuç": "Last result",
+    "Güncel durum · Son ölçülen süre": "Current status · Last measured duration",
+    "Önceki sonuçlar (%1)": "Earlier results (%1)",
     "Dosya ayrıntıları": "File details",
     "Değiştirildi: %1": "Modified: %1",
     "Görsel önizleme": "Image preview",
