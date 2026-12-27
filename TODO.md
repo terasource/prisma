@@ -1,10 +1,17 @@
 # Prizma — ana geliştirme listesi
 
-Güncelleme: 27 Aralık 2026 · Başlangıç durumu `df8f0cc` (46 yerel commit, önceki `c37a943` üzerine).
+Güncelleme: 27 Aralık 2026, 13:36 · Başlangıç durumu `df8f0cc` (46 yerel commit, önceki `c37a943` üzerine).
 
 **Hedef:** KDE/Windows için kompakt ada ve dock, macOS için ada; hızlı, güvenilir, kişiselleştirilebilir ve açık kaynak yayımlanmaya hazır masaüstü araçları. Refract/Smooth/Neaty Desk ve tasarım sistemlerinin iyi davranışlarını Prizma'ya özgü Qt Quick/QML + C++ mimarisinde uygulamak. Ne işletim sistemi kabuğunu zorla değiştirmek ne de kanıtsız platform eşitliği iddia etmek.
 
 Bu dosya **tek sıralı iş listesi**; ayrıntılar [SOZLESME](docs/SOZLESME.md), [referans karşılaştırması](docs/REFERANS_PARITE.md), [ilk 30 özellik kaydı](FEATURES.md) ve ilgili modül belgelerinde. Yeni görev bu listede kimlik alır; tamamlandığında commit/test ve kalan sınır yazılır. Bir özelliğin kodunun bulunması, gerçek platformda çalıştığı anlamına gelmez.
+
+## Aktif çalışma sırası
+
+1. Birleşik kaynak doğrulaması: son mini araç/tema/tanı/ekran editörü paketi (150 JS, 34 KDE, 12 native, 15 dosyalı paket geldi; Qt UI regresyonu sürüyor).
+2. Sonraki güvenlik ve UI dilimleri: profil seçiminde önizleme zorunluluğu, monitör eşleme planı stale koruması, tema karşılaştırmasının sadeleştirilmesi, medya kaynak kontrastı, tek pano girdisinin geçmişten silinmesi, mini gezginde doğrulanmış açık dosya eylemi.
+3. Kalan ürün kapsamı: MCP yerel review genişliği, ek widget tipleri, yerel takvim filtreleri ve platform capability. Fiziksel Windows/macOS testi, doğrulanmış gerçek sağlayıcı oturumu, kullanıcı lisansı/yayın ve güvenli kasa tasarım kapısı ayrı bekler.
+4. Performans iyileştirmesi, Rust deneyi ve ölçüm bütçesi ürün işlevleri yeterli seviyeye geldikten sonra.
 
 ## Çalışma kuralı
 
