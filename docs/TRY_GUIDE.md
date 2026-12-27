@@ -1,0 +1,26 @@
+# Prizma'yı güvenli deneme — kısa kullanım yolu
+
+Bu kılavuz geliştirme dalındaki özellikleri keşfetmek içindir. Kurulu paneli
+yeniden başlatmak, otomatik kurulum veya gerçek masaüstü dosyalarını taşımak
+gerekmez. Önce [README'deki Qt-only görsel denemeyi](../README.en.md#build-and-try)
+kullan: `build-native/prizma-preview --try`. Bu ayrı örnek penceresi gerçek
+uygulama, cihaz, pano veya hesap erişimi yapmaz. Aşağıdaki normal oturum
+eylemleri, ancak yetenek destekliyse ve kullanıcı açıkça seçerse çalışır.
+
+| Özellik | Normal Prizma oturumunda nasıl bulunur |
+| --- | --- |
+| Tema galerisi | Ayarlar → Görünüm → Topluluk temaları → Yerel örnek katalog. Önce karşılaştır, Ekle veya İptal; görünümü değiştirmek ayrı adımdır. |
+| Widget paketi | Bugün/Genel görünüm → Widget paketleri. Örnek veri manifestini seç, önizle, ekle. CPU/RAM/pil/saat/odak; desteklenmeyen değer çizgi olarak kalır. |
+| Masa grupları | Araçlar → Masa grupları → Pano. Açıkça seçilen dosya ve uygulama referanslarını grupla; kaynak dosyalar taşınmaz. |
+| Today | Pano üzerindeki Bugün sağ/sol/kapalı düğmesi ve kart seçimi. Başlat'ta `Günümü sağa ekle` komutu ayrı yerleşim önizlemesi açar. |
+| Birim dönüştürme | Başlat: `birim 5 km -> m`, `unit 1 MB -> Mbit`; sonucu Enter ile açıkça kopyala. |
+| Pencere/profil | Pencereler veya Başlat'ta kayıtlı profil arama; kesin seçimi doğrula ve ayrı önizleme ekranında Uygula/İptal. |
+| Notlar ve takvim | Notlarda Ctrl+F, etiket; Takvim → Yapılacaklar checklist ve açık silme geri alma. Takvimde Yerel/ICS kaynak filtresi. |
+| Mini araçlar | Araçlar → Dosya gezgini (seçilmiş klasör), Sistem → Süreç listesi (Linux, salt okunur). Dosya açma yalnız açıkça seçilen doğrulanmış sıradan dosyalar için. |
+| Geçici raf | Dosyaları seç, tekli ayrıntı/önizleme veya çoklu referans kopyalama. PDF ilk sayfası yalnız QtPdf ile açık derleme seçeneğinde. |
+| Yerel ajan | KDE'de Genel ayarlarında oturumluk opt-in MCP. Tema ve Today değişikliğini yalnız önizleme için ister, son işlemi kullanıcı yerel UI'da yapar. |
+| Tanı | Genel → Yetenekler veya Device Studio → Tanı; kişisel veri içermeyen durum özeti önce görünür, sonra kullanıcı kopyalar. |
+
+Windows/macOS preview arayüzü ve gerçek API/donanım yetenekleri ayrı
+doğrulanmalıdır. Linux'ta Qt-only binary varsayılan görsel denemenin dışında
+gerçek KDE işlevi sağlamaz. Güncel kapsam ve test kayıtları [TODO.md](../TODO.md).
