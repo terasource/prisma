@@ -2637,6 +2637,55 @@ class PanelTest(unittest.TestCase):
         QTest.qWait(40)
         self.assertIsNone(self.window.property("flashed"), "an event is announced once")
 
+    def test_calendar_ics_requires_explicit_confirmation_and_ignores_all_day_alerts(self):
+        class ImportPlanner(PlannerBoundary):
+            def __init__(self):
+                super().__init__()
+                self.applied = []
+                self.cancelled = []
+            @Slot(QUrl, result="QVariantMap")
+            def previewIcs(self, url):
+                return {"token": "reviewed", "count": 1, "duplicates": 1, "skipped": 2, "titles": ["Sample event"]}
+            @Slot(str, result=int)
+            def confirmIcs(self, token):
+                self.applied.append(token)
+                self.rows = [{"id": "all-day", "title": "All day note", "date": QDateTime.currentDateTime().addDays(-1).toString("yyyy-MM-dd"),
+                              "endDate": QDateTime.currentDateTime().addDays(1).toString("yyyy-MM-dd"), "time": "", "allDay": True}]
+                self.eventsChanged.emit()
+                return 1
+            @Slot(str)
+            def cancelIcs(self, token):
+                self.cancelled.append(token)
+        planner = ImportPlanner()
+        self.engine.rootContext().setContextProperty("prizmaPlanner", planner)
+        self.window.setProperty("mode", "calendar")
+        QTest.qWait(350)
+        self.assertTrue(self.find_item("calendarImport").isVisible())
+        pane = self.find_item("calendarPane")
+        pane.beginImport(QUrl.fromLocalFile("/tmp/sample.ics"))
+        QTest.qWait(120)
+        self.assertTrue(self.find_item("calendarImportPreview").isVisible())
+        self.assertEqual(planner.applied, [])
+        self.click("calendarCancelImport")
+        self.assertEqual(planner.cancelled, ["reviewed"])
+        self.assertEqual(planner.rows, [])
+        pane.beginImport(QUrl.fromLocalFile("/tmp/sample.ics"))
+        QTest.qWait(120)
+        self.click("calendarConfirmImport")
+        self.assertEqual(planner.applied, ["reviewed"])
+        self.assertEqual(self.find_item("calendarImportStatus").property("text"), "1 etkinlik içe aktarıldı")
+        self.assertIsNone(self.window.property("flashed"))
+        self.assertIsNone(self.window.property("nextEvent"))
+        self.click("calendarDay-" + str(QDateTime.currentDateTime().date().day()))
+        QTest.qWait(80)
+        def walk(item):
+            for child in item.childItems():
+                yield child
+                yield from walk(child)
+        displayed = [item.property("text") for item in walk(self.window.contentItem()) if item.isVisible()]
+        self.assertIn("All day note", displayed)
+        self.assertIn("Tüm gün", displayed)
+
     def test_event_can_be_added_with_a_meeting_link(self):
         planner = PlannerBoundary()
         self.engine.rootContext().setContextProperty("prizmaPlanner", planner)

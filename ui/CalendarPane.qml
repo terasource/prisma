@@ -3,10 +3,12 @@ import QtQuick
 import "."
 import "Language.js" as Language
 import QtQuick.Controls
+import QtQuick.Dialogs
 import QtQuick.Layouts
 
 ColumnLayout {
     id: calendar
+    objectName: "calendarPane"
     required property var panel
     palette.window: Look.ground
     palette.base: "#0e0e10"
@@ -21,6 +23,40 @@ ColumnLayout {
     readonly property var planner: typeof prizmaPlanner === "undefined" ? null : prizmaPlanner
     Connections { target: calendar.panel; function onOpenTasksRequested() { calendar.changePage("tasks") } }
     property string page: "month"
+    property var importPreview: null
+    property string importMessage: ""
+    readonly property bool canImport: typeof planner?.previewIcs === "function" && !panel.presentationMode
+
+    FileDialog {
+        id: calendarFile
+        title: Language.text("Yerel takvim dosyasını seç")
+        fileMode: FileDialog.OpenFile
+        nameFilters: ["iCalendar (*.ics)"]
+        onAccepted: calendar.beginImport(selectedFile)
+    }
+    function beginImport(file) {
+        if (!canImport) return
+        clearImport()
+        const preview = planner.previewIcs(file)
+        if (preview.error) {
+            importMessage = preview.error === "size" ? Language.text("Takvim dosyası sınırı aşıyor")
+                : preview.error === "format" ? Language.text("Takvim biçimi desteklenmiyor")
+                : Language.text("Takvim dosyası okunamadı")
+        } else importPreview = preview
+    }
+    function clearImport() {
+        if (importPreview?.token) planner?.cancelIcs(importPreview.token)
+        importPreview = null
+        importMessage = ""
+    }
+    function applyImport() {
+        if (!canImport || !importPreview?.token) return
+        const added = planner.confirmIcs(importPreview.token)
+        importPreview = null
+        importMessage = added >= 0 ? Language.text("%1 etkinlik içe aktarıldı").arg(added)
+            : Language.text("Takvim içe aktarılamadı")
+    }
+    Component.onDestruction: if (importPreview?.token) planner?.cancelIcs(importPreview.token)
     property int selectedDay: 1
     Component.onCompleted: if (panel.dashboardDay) { selectedDay = panel.dashboardDay; panel.dashboardDay = 0; changePage("day") }
     readonly property string selectedDate: dateKey(selectedDay)
@@ -29,14 +65,27 @@ ColumnLayout {
     readonly property bool currentMonth: panel.calendarMonth === panel.clock.getMonth()
         && panel.calendarYear === panel.clock.getFullYear()
     readonly property var allEvents: planner?.events ?? []
-    readonly property var eventDates: new Set(allEvents.map(event => event.date))
-    readonly property var dayEvents: allEvents.filter(event => event.date === selectedDate)
+    // Check only the visible month: a long all-day event requires no expansion
+    // into thousands of persistent or in-memory event records.
+    readonly property var eventDates: {
+        const dates = new Set()
+        for (let day = 1; day <= days; ++day) {
+            const date = dateKey(day)
+            if (allEvents.some(event => onDate(event, date))) dates.add(date)
+        }
+        return dates
+    }
+    readonly property var dayEvents: allEvents.filter(event => onDate(event, selectedDate))
     spacing: 6
 
+    function onDate(event, date) {
+        return event.date === date || (event.allDay && event.endDate && event.date < date && date < event.endDate)
+    }
     function dateKey(day) {
         return Qt.formatDate(new Date(panel.calendarYear, panel.calendarMonth, day), "yyyy-MM-dd")
     }
     function changePage(next) {
+        clearImport()
         page = next
         titleInput.clear()
         linkInput.clear()
@@ -235,7 +284,7 @@ ColumnLayout {
             }
             Text {
                 visible: calendar.page === "day"
-                text: entry.modelData.time ?? ""
+                text: entry.modelData.allDay ? Language.text("Tüm gün") : entry.modelData.time ?? ""
                 color: calendar.panel.accent
                 font { family: calendar.panel.typeface; pixelSize: Look.bodySize }
             }
@@ -273,6 +322,63 @@ ColumnLayout {
             }
         }
     }
+    PanelCard {
+        objectName: "calendarImportPreview"
+        visible: calendar.page === "month" && !!calendar.importPreview
+        Layout.fillWidth: true
+        Layout.preferredHeight: importContents.implicitHeight + Look.gap * 2
+        ColumnLayout {
+            id: importContents
+            anchors.top: parent.top
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.margins: Look.gap
+            spacing: Look.unit
+            Text {
+                Layout.fillWidth: true
+                text: Language.text("%1 yeni · %2 mevcut · %3 atlandı")
+                    .arg(calendar.importPreview?.count ?? 0).arg(calendar.importPreview?.duplicates ?? 0).arg(calendar.importPreview?.skipped ?? 0)
+                textFormat: Text.PlainText
+                color: calendar.panel.ink
+                font { family: calendar.panel.typeface; pixelSize: Look.bodySize; weight: Font.DemiBold }
+            }
+            Text {
+                Layout.fillWidth: true
+                visible: text !== ""
+                elide: Text.ElideRight
+                textFormat: Text.PlainText
+                text: Array.from(calendar.importPreview?.titles ?? []).join(" · ")
+                color: calendar.panel.muted
+                font { family: calendar.panel.typeface; pixelSize: Look.captionSize }
+            }
+            RowLayout {
+                Item { Layout.fillWidth: true }
+                PanelButton {
+                    objectName: "calendarCancelImport"
+                    Layout.preferredHeight: 28
+                    text: Language.text("Vazgeç")
+                    onClicked: calendar.clearImport()
+                }
+                PanelButton {
+                    objectName: "calendarConfirmImport"
+                    Layout.preferredHeight: 28
+                    text: Language.text("İçe aktar")
+                    enabled: !!calendar.importPreview?.token && calendar.canImport
+                    accent: calendar.panel.accent
+                    onClicked: calendar.applyImport()
+                }
+            }
+        }
+    }
+    Text {
+        objectName: "calendarImportStatus"
+        visible: calendar.page === "month" && calendar.importMessage !== ""
+        Layout.fillWidth: true
+        wrapMode: Text.WordWrap
+        text: calendar.importMessage
+        color: calendar.panel.muted
+        font { family: calendar.panel.typeface; pixelSize: Look.captionSize }
+    }
     RowLayout {
         Layout.fillWidth: true
         PanelButton {
@@ -281,6 +387,13 @@ ColumnLayout {
             Layout.preferredHeight: 30
             glyph: "go-previous"; text: Language.text("Takvim")
             onClicked: calendar.changePage("month")
+        }
+        PanelButton {
+            objectName: "calendarImport"
+            visible: calendar.page === "month" && calendar.canImport && !calendar.importPreview
+            Layout.preferredHeight: 30
+            symbol: "folder"; text: Language.text("ICS içe aktar")
+            onClicked: calendarFile.open()
         }
         Item { Layout.fillWidth: true }
         PanelButton {

@@ -327,7 +327,7 @@ Window {
         if (presentationMode && !allowedInPresentation(mode))
             mode = ""
         if (presentationMode) {
-            if (flashed?.target === "alert" || flashed?.symbol === "tokens") flashed = null
+            if (["alert", "event", "reminder"].includes(flashed?.target) || flashed?.symbol === "tokens") flashed = null
             popover.displayMode = allowedInPresentation(mode) ? mode : ""
             captureUntil = 0
             monitorSuggestedProfileId = ""
@@ -1016,13 +1016,15 @@ Window {
     onMinuteChanged: remindEvents()
     onPlannerEventsChanged: remindEvents()
     function eventStart(event) {
+        // All-day entries live in the day view, not the timed meeting countdown.
+        if (event.allDay) return NaN
         return event.at || new Date(event.date + "T" + event.time + ":00").getTime()
     }
     function remindEvents() {
         // Held back, not lost: the next minute tries again.
         if (presentationMode || flashed?.target === "event") return
         for (const event of plannerEvents) {
-            if (event.kind === "reminder") continue
+            if (event.kind === "reminder" || event.allDay) continue
             const left = Math.round((eventStart(event) - minute) / 60000)
             if (left > 5 || left < -1) continue
             const key = event.id + (left > 0 ? "soon" : "now")

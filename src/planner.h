@@ -3,6 +3,7 @@
 #include <QObject>
 #include <QSettings>
 #include <QVariantList>
+#include <QUrl>
 
 class Planner final : public QObject
 {
@@ -23,6 +24,11 @@ public:
     // Unlike an event, a reminder has an exact moment and is announced then, not before.
     Q_INVOKABLE bool addReminder(double at, const QString &title);
     Q_INVOKABLE bool removeEvent(const QString &id);
+    // Preview a selected local file. A one-use token binds the confirmed import
+    // to these sanitized in-memory records, not a file that might later change.
+    Q_INVOKABLE QVariantMap previewIcs(const QUrl &url);
+    Q_INVOKABLE int confirmIcs(const QString &token);
+    Q_INVOKABLE void cancelIcs(const QString &token);
     // Opens the meeting address stored with the event.
     Q_INVOKABLE bool joinEvent(const QString &id) const;
     // A web address typed with or without https://, or nothing if it is not one.
@@ -39,4 +45,6 @@ private:
     bool save(QString group, QVariantMap record);
     bool remove(QString group, const QString &id);
     QSettings m_settings;
+    QVariantList m_importPreview;
+    QString m_importToken;
 };

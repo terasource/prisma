@@ -44,7 +44,7 @@ qt_add_executable(prizma-preview
     src/dock_manager.h
     src/output_order.h
     src/device_studio.cpp src/device_studio.h
-    src/planner.cpp src/planner.h
+    src/planner.cpp src/planner.h src/planner_ics.cpp src/planner_ics.h
     src/island_chat.cpp src/island_chat.h
     src/main.cpp src/output_meter.cpp src/output_meter.h src/session.cpp src/session.h
     src/layout_profiles.cpp src/layout_profiles.h
@@ -173,6 +173,10 @@ endforeach()
 include(CTest)
 if(BUILD_TESTING)
     find_package(Qt6 REQUIRED COMPONENTS Test Widgets)
+    add_executable(planner-ics-test tests/planner_ics_test.cpp src/planner.cpp src/planner.h src/planner_ics.cpp src/planner_ics.h)
+    target_include_directories(planner-ics-test PRIVATE src)
+    target_link_libraries(planner-ics-test PRIVATE Qt6::Test Qt6::Gui)
+    add_test(NAME planner-ics COMMAND planner-ics-test)
     add_executable(usage-limits-test tests/usage_limits_test.cpp src/usage_limits.cpp src/usage_limits.h)
     target_include_directories(usage-limits-test PRIVATE src)
     target_link_libraries(usage-limits-test PRIVATE Qt6::Test)
@@ -218,7 +222,7 @@ if(BUILD_TESTING)
         set_tests_properties(workspace-integrations PROPERTIES TIMEOUT 20)
     endif()
     add_executable(island-services-test tests/island_services_test.cpp
-        src/device_studio.cpp src/island_chat.cpp src/planner.cpp src/day_log.cpp src/backup.cpp)
+        src/device_studio.cpp src/island_chat.cpp src/planner.cpp src/planner_ics.cpp src/day_log.cpp src/backup.cpp)
     target_include_directories(island-services-test PRIVATE src)
     target_link_libraries(island-services-test PRIVATE Qt6::Test Qt6::DBus Qt6::WebSockets Qt6::Gui Qt6::Concurrent)
     add_test(NAME island-services COMMAND island-services-test)

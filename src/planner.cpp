@@ -1,14 +1,18 @@
 #include "planner.h"
+#include "planner_ics.h"
 
 #include <QDateTime>
 #include <QDesktopServices>
 #include <QDir>
 #include <QRegularExpression>
 #include <QSaveFile>
+#include <QSet>
 #include <QStandardPaths>
+#include <QTimeZone>
 #include <QUrl>
 #include <QUuid>
 #include <algorithm>
+#include <utility>
 
 namespace {
 const QString taskGroup = QStringLiteral("planner/tasks/");
@@ -81,6 +85,17 @@ QVariantList Planner::tasks() const
 QVariantList Planner::events() const
 {
     auto result = records(eventGroup);
+    for (auto &entry : result) {
+        // Timed imports retain the absolute instant, not a guessed wall clock
+        // time. Recompute their local presentation when the calendar is read.
+        auto event = entry.toMap();
+        if (event.contains("icsKey") && !event.value("allDay").toBool() && event.contains("at")) {
+            const auto local = QDateTime::fromMSecsSinceEpoch(event.value("at").toLongLong());
+            event.insert("date", local.date().toString(Qt::ISODate));
+            event.insert("time", local.time().toString("HH:mm"));
+            entry = event;
+        }
+    }
     std::stable_sort(result.begin(), result.end(), [](const QVariant &a, const QVariant &b) {
         const auto left = a.toMap(), right = b.toMap();
         return left.value("date").toString() + left.value("time").toString()
@@ -193,6 +208,71 @@ bool Planner::removeEvent(const QString &id)
     return true;
 }
 
+QVariantMap Planner::previewIcs(const QUrl &url)
+{
+    m_importToken.clear();
+    m_importPreview.clear();
+    const auto parsed = PlannerIcs::readLocal(url);
+    if (!parsed.error.isEmpty())
+        return {{"error", parsed.error}};
+    QSet<QString> existing;
+    for (const auto &entry : records(eventGroup)) {
+        const auto key = entry.toMap().value("icsKey").toString();
+        if (!key.isEmpty()) existing.insert(key);
+    }
+    int duplicate = 0;
+    QStringList titles;
+    for (const auto &entry : parsed.events) {
+        const auto record = entry.toMap();
+        if (existing.contains(record.value("icsKey").toString())) ++duplicate;
+        else {
+            m_importPreview.append(entry);
+            if (titles.size() < 3) titles.append(record.value("title").toString());
+        }
+    }
+    if (!m_importPreview.isEmpty()) m_importToken = newId();
+    return {{"token", m_importToken}, {"count", m_importPreview.size()},
+            {"skipped", parsed.skipped}, {"duplicates", duplicate}, {"titles", titles}};
+}
+
+int Planner::confirmIcs(const QString &token)
+{
+    if (token.isEmpty() || token != m_importToken) return -1;
+    const auto preview = std::exchange(m_importPreview, {});
+    m_importToken.clear();
+    // Recheck against current settings in case an event was added since preview.
+    QSet<QString> existing;
+    for (const auto &entry : records(eventGroup))
+        existing.insert(entry.toMap().value("icsKey").toString());
+    QStringList saved;
+    for (const auto &entry : preview) {
+        auto record = entry.toMap();
+        const auto key = record.value("icsKey").toString();
+        if (existing.contains(key)) continue;
+        existing.insert(key);
+        const auto id = newId();
+        record.insert("id", id);
+        m_settings.setValue(eventGroup + id, record);
+        saved.append(id);
+    }
+    m_settings.sync();
+    if (m_settings.status() != QSettings::NoError) {
+        // Retain no pending import in memory after a failed write.
+        for (const auto &id : saved) m_settings.remove(eventGroup + id);
+        m_settings.sync();
+        return -1;
+    }
+    if (!saved.isEmpty()) Q_EMIT eventsChanged();
+    return saved.size();
+}
+
+void Planner::cancelIcs(const QString &token)
+{
+    if (token != m_importToken) return;
+    m_importToken.clear();
+    m_importPreview.clear();
+}
+
 QString Planner::webLink(const QString &text)
 {
     const auto typed = text.trimmed();
@@ -228,12 +308,24 @@ bool Planner::openInCalendar(const QString &id) const
         return false;
     const QString path = dir.filePath(id + ".ics");
     QSaveFile file(path);
-    const QByteArray start = event.value("date").toString().remove(u'-').toLatin1()
-        + 'T' + event.value("time").toString().remove(u':').toLatin1() + "00";
+    QByteArray start;
+    if (event.value("allDay").toBool())
+        start = "DTSTART;VALUE=DATE:" + event.value("date").toString().remove(u'-').toLatin1();
+    else if (event.contains("at"))
+        start = "DTSTART:" + QDateTime::fromMSecsSinceEpoch(event.value("at").toLongLong(), QTimeZone::UTC)
+            .toString("yyyyMMdd'T'HHmmss'Z'").toLatin1();
+    else
+        start = "DTSTART:" + event.value("date").toString().remove(u'-').toLatin1()
+            + 'T' + event.value("time").toString().remove(u':').toLatin1() + "00";
+    QByteArray end;
+    if (event.value("allDay").toBool() && event.contains("endDate"))
+        end = "DTEND;VALUE=DATE:" + event.value("endDate").toString().remove(u'-').toLatin1() + "\r\n";
+    else if (event.contains("endsAt")) end = "DTEND:" + QDateTime::fromMSecsSinceEpoch(event.value("endsAt").toLongLong(), QTimeZone::UTC)
+        .toString("yyyyMMdd'T'HHmmss'Z'").toLatin1() + "\r\n";
     const QByteArray data = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Prizma//Calendar//TR\r\n"
         "BEGIN:VEVENT\r\nUID:" + id.toLatin1() + "@prizma\r\nDTSTAMP:"
         + QDateTime::currentDateTimeUtc().toString("yyyyMMdd'T'HHmmss'Z'").toLatin1()
-        + "\r\nDTSTART:" + start + "\r\n" + summaryLine(event.value("title").toString())
+        + "\r\n" + start + "\r\n" + end + summaryLine(event.value("title").toString())
         + (event.contains("link") ? foldedLine("URL:" + event.value("link").toString().toLatin1()) : QByteArray())
         + "END:VEVENT\r\nEND:VCALENDAR\r\n";
     return file.open(QIODevice::WriteOnly) && file.write(data) == data.size() && file.commit()
