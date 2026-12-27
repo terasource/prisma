@@ -922,6 +922,7 @@ PanelWidgetSurface {
             MediaSeekSlider {
                 objectName: "islandSeek"
                 session: island.panel.session
+                interactionAllowed: !island.panel.presentationMode
                 waveform: true
                 playing: island.panel.session.media?.playing === true
                 showsWhenDisabled: true
@@ -951,6 +952,7 @@ PanelWidgetSurface {
         MediaSeekSlider {
             objectName: "islandCompactSeek"
             session: island.panel.session
+            interactionAllowed: !island.panel.presentationMode
             waveform: true
             playing: island.panel.session.media?.playing === true
             anchors { left: parent.left; right: parent.right; bottom: parent.bottom; leftMargin: 10; rightMargin: 10; bottomMargin: 2 }

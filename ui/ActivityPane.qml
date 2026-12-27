@@ -262,6 +262,7 @@ Item {
             MediaSeekSlider {
                 objectName: "mediaSeek"
                 session: activity.panel.session
+                interactionAllowed: !activity.panel.presentationMode
                 Layout.fillWidth: true
                 Layout.minimumWidth: 0
                 Layout.preferredHeight: 20

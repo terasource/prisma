@@ -73,6 +73,7 @@ ColumnLayout {
     component Seek: MediaSeekSlider {
         objectName: "dashboardSeek"
         session: home.panel.session
+        interactionAllowed: !home.panel.presentationMode
         millisecondsPerUnit: home.media.duration ?? 0
         waveform: home.media.available === true && home.panel.mediaProgress >= 0
         playing: home.media.playing === true
