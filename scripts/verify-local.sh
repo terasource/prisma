@@ -3,8 +3,11 @@
 # prefix. Does not use signed-in apps or touch the running KDE session.
 set -euo pipefail
 root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
-if (( $# > 1 )); then
-    printf 'Usage: bash scripts/verify-local.sh [build-directory]\n' >&2
+if [[ ${1:-} == --source-only && $# == 1 ]]; then
+    exec python3 -B "$root/tests/source_integrity_test.py"
+fi
+if (( $# > 1 )) || [[ ${1:-} == --source-only ]]; then
+    printf 'Usage: bash scripts/verify-local.sh [build-directory | --source-only]\n' >&2
     exit 2
 fi
 state=$(mktemp -d "${TMPDIR:-/tmp}/prizma-verify.XXXXXX")
@@ -12,6 +15,8 @@ build=${1:-"$state/build"}
 mkdir -p -- "$build"
 build=$(cd -- "$build" && pwd)
 printf 'Isolated test outputs: %s\n' "$state"
+
+python3 -B "$root/tests/source_integrity_test.py"
 
 # Build with the caller's toolchain. Exercises use an empty profile and fresh buses.
 cmake -S "$root" -B "$build" -G Ninja
