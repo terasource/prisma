@@ -2273,6 +2273,15 @@ class PanelTest(unittest.TestCase):
                 self.calls.append(("copy", id))
                 return True
 
+            @Slot(str, result=bool)
+            def removeClipboardEntry(self, id):
+                if self.private or not self.enabled or not any(row["id"] == id for row in self.rows):
+                    return False
+                self.calls.append(("remove", id))
+                self.rows = [row for row in self.rows if row["id"] != id]
+                self.clipboardChanged.emit()
+                return True
+
         tools = PortableTools()
         self.engine.rootContext().setContextProperty("notchTools", tools)
         self.desktop.native = True
@@ -2287,6 +2296,10 @@ class PanelTest(unittest.TestCase):
         QTest.keyClick(self.window, Qt.Key_Tab, Qt.ControlModifier)
         self.assertEqual(clipboard.property("kind"), "link")
         self.assertEqual(view.property("count"), 1)
+        QTest.keyClick(self.window, Qt.Key_Delete, Qt.ControlModifier)
+        self.assertEqual(tools.calls[-1], ("remove", "link"))
+        self.assertEqual(self.window.property("mode"), "clipboard")
+        self.assertEqual(view.property("count"), 0)
         # Select a file category and pin by keyboard, then copy it by Enter.
         for expected in ("image", "text", "path"):
             QTest.keyClick(self.window, Qt.Key_Tab, Qt.ControlModifier)
@@ -2294,6 +2307,11 @@ class PanelTest(unittest.TestCase):
         self.assertEqual(view.property("count"), 1)
         QTest.keyClick(self.window, Qt.Key_Tab, Qt.ControlModifier | Qt.ShiftModifier)
         self.assertEqual(clipboard.property("kind"), "text")
+        QTest.qWait(100)
+        self.click("clipboardRemove0")
+        self.assertEqual(tools.calls[-1], ("remove", "text"))
+        self.assertEqual(view.property("count"), 0)
+        self.assertTrue(self.window.findChild(QObject, "clipboardFilter").hasActiveFocus())
         QTest.keyClick(self.window, Qt.Key_Tab, Qt.ControlModifier)
         self.assertEqual(clipboard.property("kind"), "path")
         QTest.keyClick(self.window, Qt.Key_P, Qt.ControlModifier)
@@ -2308,6 +2326,9 @@ class PanelTest(unittest.TestCase):
         tools.clipboardPrivacyChanged.emit()
         QTest.qWait(100)
         self.assertEqual(self.window.findChild(QObject, "clipboardList").property("count"), 0)
+        calls_before = list(tools.calls)
+        QTest.keyClick(self.window, Qt.Key_Delete, Qt.ControlModifier)
+        self.assertEqual(tools.calls, calls_before)
         # KDE can opt into the same true-MIME session history, then return
         # to its default Klipper backend with no implicit native paste.
         clips = ClipsBoundary()
@@ -2325,6 +2346,10 @@ class PanelTest(unittest.TestCase):
         QTest.qWait(150)
         self.assertFalse(clipboard.property("portable"))
         self.assertIn("refresh", clips.calls)
+        self.assertEqual(self.window.findChild(QObject, "clipboardList").property("count"), 3)
+        calls_before = list(clips.calls)
+        QTest.keyClick(self.window, Qt.Key_Delete, Qt.ControlModifier)
+        self.assertEqual(clips.calls, calls_before)
         self.assertEqual(self.window.findChild(QObject, "clipboardList").property("count"), 3)
 
     def test_alert_code_is_only_copied_on_click(self):

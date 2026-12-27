@@ -749,13 +749,15 @@ bool NotchTools::keepClipboardEntry(const QString &id, bool keep)
     return false;
 }
 
-void NotchTools::removeClipboardEntry(const QString &id)
+bool NotchTools::removeClipboardEntry(const QString &id)
 {
+    if (m_clipboardPrivate || m_presentationMode || !m_clipboardEnabled) return false;
+    expireClipboard();
     const auto removed = m_history.removeIf([&id](const ClipboardEntry &entry) { return entry.id == id; });
-    if (removed) {
-        scheduleClipboardExpiry();
-        Q_EMIT clipboardChanged();
-    }
+    if (!removed) return false;
+    scheduleClipboardExpiry();
+    Q_EMIT clipboardChanged();
+    return true;
 }
 
 void NotchTools::clearClipboard()

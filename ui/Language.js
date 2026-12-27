@@ -459,7 +459,8 @@ const english = {
     "Sabit": "Pinned",
     "Sabitlemeyi kaldır": "Unpin",
     "%1 dosya": "%1 files",
-    "Enter kopyalar · Ctrl+P sabitler · Ctrl+Tab tür": "Enter copy · Ctrl+P pin · Ctrl+Tab category",
+    "Enter kopyala · Ctrl+P sabitle · Ctrl+Del kaldır · Ctrl+Tab tür": "Enter copy · Ctrl+P pin · Ctrl+Del remove · Ctrl+Tab category",
+    "Yalnızca Prizma geçmişinden kaldır": "Remove from Prizma history only",
     "Enter yapıştırır · Ctrl+Enter kopyalar · Ctrl+Tab tür": "Enter paste · Ctrl+Enter copy · Ctrl+Tab category",
 
     "Geçici raf": "Temporary stash",

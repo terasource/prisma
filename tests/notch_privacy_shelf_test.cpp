@@ -451,6 +451,40 @@ private Q_SLOTS:
         QVERIFY(QFile::exists(two.toLocalFile()));
     }
 
+    void removingHistoryNeverAltersLiveClipboard()
+    {
+        qint64 now = 0;
+        NotchTools tools(nullptr, [&] { return now; });
+        tools.setClipboardRetentionMinutes(1);
+        tools.setClipboardEnabled(true);
+        auto *clipboard = QGuiApplication::clipboard();
+        clipboard->setText("pinned fixture");
+        const auto pinned = tools.clipboardEntries().first().toMap().value("id").toString();
+        QVERIFY(tools.keepClipboardEntry(pinned, true));
+        clipboard->setText("live fixture");
+        const auto live = tools.clipboardEntries().first().toMap().value("id").toString();
+        QVERIFY(tools.removeClipboardEntry(live));
+        QCOMPARE(clipboard->text(), QString("live fixture"));
+        QCOMPARE(tools.clipboardEntries().size(), 1);
+        QVERIFY(!tools.restoreClipboard(live));
+        QVERIFY(!tools.removeClipboardEntry(live));
+        QVERIFY(tools.removeClipboardEntry(pinned));
+        QVERIFY(tools.clipboardEntries().isEmpty());
+        QCOMPARE(clipboard->text(), QString("live fixture"));
+        clipboard->setText("expiring fixture");
+        const auto expiring = tools.clipboardEntries().first().toMap().value("id").toString();
+        now = 60000;
+        QVERIFY(!tools.removeClipboardEntry(expiring));
+        QCOMPARE(clipboard->text(), QString("expiring fixture"));
+        clipboard->setText("privacy fixture");
+        const auto privacy = tools.clipboardEntries().first().toMap().value("id").toString();
+        tools.setClipboardPrivate(true);
+        QVERIFY(!tools.removeClipboardEntry(privacy));
+        QCOMPARE(clipboard->text(), QString("privacy fixture"));
+        tools.setClipboardPrivate(false);
+        QVERIFY(tools.clipboardEntries().isEmpty());
+    }
+
     void portableClipboardKeepsTypedFileMimeAndSessionPins()
     {
         qint64 now = 0;

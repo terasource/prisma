@@ -63,6 +63,14 @@ ColumnLayout {
         source?.keepClipboardEntry?.(entry.id, !entry.kept)
     }
 
+    function remove(entry) {
+        if (blocked || !portable || !entry || !source?.clipboardEnabled) return
+        const previousIndex = list.currentIndex
+        if (!source.removeClipboardEntry(entry.id)) return
+        list.currentIndex = entries.length ? Math.max(0, Math.min(previousIndex, entries.length - 1)) : -1
+        filter.forceActiveFocus()
+    }
+
     function focusSearch() { filter.forceActiveFocus() }
     function use(entry, paste) {
         if (!entry || blocked || !source) return
@@ -115,6 +123,9 @@ ColumnLayout {
                 } else if (event.key === Qt.Key_P && page.portable) {
                     event.accepted = true
                     page.keep(page.entries[list.currentIndex])
+                } else if (event.key === Qt.Key_Delete && page.portable) {
+                    event.accepted = true
+                    page.remove(page.entries[list.currentIndex])
                 }
             }
         }
@@ -273,7 +284,7 @@ ColumnLayout {
                 }
                 Text {
                     id: foot
-                    anchors { left: parent.left; right: parent.right; bottom: parent.bottom; leftMargin: 11; rightMargin: (row.highlighted ? (page.portable ? 60 : 31) : row.modelData.kept ? 60 : 9); bottomMargin: 8 }
+                    anchors { left: parent.left; right: parent.right; bottom: parent.bottom; leftMargin: 11; rightMargin: (row.highlighted ? (page.portable ? 86 : 31) : row.modelData.kept ? 60 : 9); bottomMargin: 8 }
                     text: row.picture ? (page.portable ? row.modelData.title : row.modelData.width + " × " + row.modelData.height)
                         : row.modelData.fileCount > 0 ? Language.text("%1 dosya").arg(row.modelData.fileCount) : row.modelData.kind === "color" ? row.modelData.title
                         : row.modelData.lines > 1 ? Language.text("%1 satır").arg(row.modelData.lines) : Language.text("%1 karakter").arg(row.modelData.length ?? String(row.modelData.text ?? "").length)
@@ -305,6 +316,17 @@ ColumnLayout {
                     focusPolicy: Qt.NoFocus
                     onClicked: page.keep(row.modelData)
                 }
+                PanelButton {
+                    objectName: "clipboardRemove" + row.index
+                    anchors { right: parent.right; rightMargin: 58; bottom: parent.bottom; bottomMargin: 4 }
+                    width: 25; height: 25
+                    visible: page.portable && row.highlighted
+                    enabled: !page.blocked && page.source?.clipboardEnabled === true
+                    iconOnly: true; iconSize: 13; symbol: "trash"
+                    text: Language.text("Yalnızca Prizma geçmişinden kaldır")
+                    focusPolicy: Qt.NoFocus
+                    onClicked: page.remove(row.modelData)
+                }
                 Rectangle { anchors.fill: parent; radius: Look.cardRadius; color: "transparent"; border { width: 2; color: Look.focusRing } visible: row.highlighted }
             }
         }
@@ -320,7 +342,7 @@ ColumnLayout {
     Text {
         Layout.fillWidth: true
         horizontalAlignment: Text.AlignHCenter
-        text: page.blocked ? "" : page.portable ? Language.text("Enter kopyalar · Ctrl+P sabitler · Ctrl+Tab tür") : Language.text("Enter yapıştırır · Ctrl+Enter kopyalar · Ctrl+Tab tür")
+        text: page.blocked ? "" : page.portable ? Language.text("Enter kopyala · Ctrl+P sabitle · Ctrl+Del kaldır · Ctrl+Tab tür") : Language.text("Enter yapıştırır · Ctrl+Enter kopyalar · Ctrl+Tab tür")
         color: Look.quiet
         font { family: page.panel.typeface; pixelSize: Look.type(10); weight: Font.Medium }
     }

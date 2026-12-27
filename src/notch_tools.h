@@ -87,7 +87,7 @@ public:
     Q_INVOKABLE void collectClipboard();
     Q_INVOKABLE bool restoreClipboard(const QString &id);
     Q_INVOKABLE bool keepClipboardEntry(const QString &id, bool keep);
-    Q_INVOKABLE void removeClipboardEntry(const QString &id);
+    Q_INVOKABLE bool removeClipboardEntry(const QString &id);
     Q_INVOKABLE void clearClipboard();
     Q_INVOKABLE void captureScreenshot(bool region);
     Q_INVOKABLE void recordRegion();
