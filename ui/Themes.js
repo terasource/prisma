@@ -153,25 +153,61 @@ function formerly(design, glass) {
     return was(72, 42, 45) ? "buzlu" : was(62, 12, 100) ? "neon" : was(50, 9, 78) ? "aksam" : was(20, 0, 0) ? "sade" : ""
 }
 
+const glassLimits = {cornerRoundness:100, glassTransparency:65, shadowStrength:100, glowStrength:100,
+    rimThickness:100, rimTransparency:100, rimColor:5, blurBehind:1, widgetSpacing:20}
+function validGlass(key, value) {
+    return Number.isInteger(value) && value >= 0 && value <= glassLimits[key]
+}
+function validLook(key, value) {
+    return key === "pace" ? Number.isInteger(value) && value >= 25 && value <= 250
+        : typeof value === "string" && /^#[0-9a-f]{6}$/i.test(value)
+}
+function record(value) { return value !== null && typeof value === "object" && !Array.isArray(value) }
+
+// Local snapshots predate whole themes and can have partial glass values.
+// Sanitize on read without rewriting the user's raw stored data; only an
+// explicit save/removal will persist the bounded, normalized list.
+function storedOwnThemes(source) {
+    if (typeof source !== "string" || source.length > 131072) return []
+    let stored
+    try { stored = JSON.parse(source) } catch (_) { return [] }
+    if (!Array.isArray(stored)) return []
+    const rows = []
+    for (const theme of stored) {
+        if (!record(theme) || typeof theme.name !== "string" || ![-1,0,1,2,3].includes(theme.preset) || !record(theme.values)) continue
+        const name = theme.name.trim().slice(0,24)
+        if (!name || /[\u0000-\u001f\u007f]/.test(name)) continue
+        const chosen = theme.base ?? theme.look?.design
+        const base = typeof chosen === "string" && /^[a-z0-9][a-z0-9._-]{0,63}$/.test(chosen) ? chosen : "klasik"
+        const values = {}, look = {}, icons = {}
+        for (const key of Object.keys(glassLimits)) if (validGlass(key, theme.values[key])) values[key] = theme.values[key]
+        for (const key of owned) if (validLook(key, theme.look?.[key])) look[key] = theme.look[key]
+        const tab = theme.icons?.tab
+        if (typeof tab === "string" && /^(?:line|color|(?:theme|own):[^\/\\\u0000-\u001f\u007f]{1,128})$/.test(tab)) icons.tab = tab
+        const previous = rows.findIndex(row => row.name === name)
+        if (previous >= 0) rows.splice(previous, 1)
+        rows.push({name, base, preset:theme.preset, values, look, icons})
+        if (rows.length > 12) rows.shift()
+    }
+    return rows
+}
+
 // Only settings that belong to a theme may cross the clipboard boundary.
 function fromCode(source, extensions = []) {
     if (typeof source !== "string" || source.length > 4096 || !source.startsWith("Prizma/1 ")) return null
     let data
     try { data = JSON.parse(source.slice(9)) } catch (_) { return null }
     if (!data || !list.concat(extensions).some(t => t.id === data.base) || ![-1,0,1,2,3].includes(data.preset)) return null
-    const limits = {cornerRoundness:100, glassTransparency:65, shadowStrength:100, glowStrength:100,
-        rimThickness:100, rimTransparency:100, rimColor:5, blurBehind:1, widgetSpacing:20}
     const values = {}, look = {}
-    for (const key of Object.keys(limits)) {
+    for (const key of Object.keys(glassLimits)) {
         const n = data.values?.[key]
-        if (!Number.isInteger(n) || n < 0 || n > limits[key]) return null
+        if (!validGlass(key, n)) return null
         values[key] = n
     }
     for (const key of owned) {
         const value = data.look?.[key]
         if (value === undefined) continue
-        if (key === "pace" ? !Number.isInteger(value) || value < 25 || value > 250
-            : typeof value !== "string" || !/^#[0-9a-f]{6}$/i.test(value)) return null
+        if (!validLook(key, value)) return null
         look[key] = value
     }
     const tab = data.icons?.tab

@@ -47,3 +47,7 @@ Use a new ID for a different theme. The repository-wide example validator reject
 - Submit data-only packs via PR alongside light/dark wallpaper screenshots of Settings, Home, Controls and the launcher (when available), with normal and reduced motion. No private notification text, tokens, account IDs, files, executable scripts, or copyrighted assets.
 - Use `node --test tests/themes.test.js tests/theme_packs.test.js` and the isolated QML tests; if the PR adds a behavior or shape rather than a palette, contribute it to the shared component system first.
 - The maintainers review readability, compact layout, icon contrast and unsupported capabilities. New QML behavior is reviewed and shipped as part of Prizma itself. A future widget extension API needs its own permissions, lifecycle and performance design; theme files do not grant that access.
+
+### Yerel kişisel görünüm geçmişi
+
+Topluluk paketinden farklı olan eski kişisel görünüm kayıtları okunurken en fazla 128 KiB JSON ve son 12 benzersiz ad değerlendirilir. Bilinen ve aralık içindeki cam/tema ayarları korunur; eski kısmi kayıtlar geçerlidir. Eksik topluluk temasına başvuran görünüm, paket geri gelene kadar görünmez fakat okuma ham kayıtları değiştirmez. Sadece kullanıcının yeni kayıt/kaldırma eylemi normalleştirilmiş listeyi kaydeder. Renk, animasyon hızı, cam ve yerel ikon paketi kimliği dışında veri uygulanmaz.

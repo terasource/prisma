@@ -108,3 +108,27 @@ test('wallpaper accents retain a readable foreground in light and dark themes', 
     for (const seed of ['#777777','#ffff00','#0055aa','#ff0000','#292929'])
         assert.ok(contrast(parse(seed).rgb, parse(accentForeground(seed)).rgb) >= 4.5)
 })
+
+test('local saved themes preserve old partial glass settings but ignore malformed values', () => {
+    const read = new Function(source + '\nreturn storedOwnThemes')()
+    const rows = read(JSON.stringify([
+        {name:' Old ', preset:1, values:{cornerRoundness:45, glowStrength:1000, unknown:44}, look:{design:'tayf', pace:75, ground:'not-a-color', dockGap:999}, icons:{tab:'line'}},
+        {name:'Bad', preset:99, values:{}},
+        {name:'Array', preset:1, values:[]},
+        {name:'Missing community', base:'community.own', preset:-1, values:{widgetSpacing:8}}
+    ]))
+    assert.deepEqual(rows, [{name:'Old', base:'tayf', preset:1, values:{cornerRoundness:45}, look:{pace:75}, icons:{tab:'line'}},
+        {name:'Missing community', base:'community.own', preset:-1, values:{widgetSpacing:8}, look:{}, icons:{}}])
+})
+
+test('local theme reads are bounded and keep the newest unique named entries', () => {
+    const read = new Function(source + '\nreturn storedOwnThemes')()
+    assert.deepEqual(read('x'.repeat(131073)), [])
+    assert.deepEqual(read('{}'), [])
+    const rows = Array.from({length:15}, (_,i) => ({name:'Theme '+i, preset:-1, values:{widgetSpacing:8}}))
+    rows.push({name:'Theme 14', preset:1, values:{widgetSpacing:9}})
+    const actual = read(JSON.stringify(rows))
+    assert.equal(actual.length, 12)
+    assert.equal(actual[0].name,'Theme 3')
+    assert.equal(actual.at(-1).preset,1)
+})

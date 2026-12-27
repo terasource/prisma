@@ -1655,12 +1655,7 @@ Window {
         themePackStore = JSON.stringify(communityPacks.filter(pack => pack.theme.id !== id))
         return true
     }
-    readonly property var storedOwnThemes: {
-        try {
-            const list = JSON.parse(savedThemes)
-            return Array.isArray(list) ? list.filter(theme => theme?.name && [-1, 0, 1, 2, 3].includes(theme.preset) && theme.values) : []
-        } catch (broken) { return [] }
-    }
+    readonly property var storedOwnThemes: Themes.storedOwnThemes(savedThemes)
     readonly property var ownThemes: storedOwnThemes.filter(theme => !String(theme.base ?? "").startsWith("community.") || communityThemes.some(pack => pack.id === theme.base))
     // Alt+Tab is drawn by KWin and has to be told. Not at every step of a slider.
     readonly property string switcherLook: mirror ? "" : JSON.stringify(Look.switcher)
