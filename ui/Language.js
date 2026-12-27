@@ -1,6 +1,8 @@
 .pragma library
 
 const english = {
+    "Oyunda hafif görünüm": "Light appearance while gaming",
+    "Oyun sırasında gölge, ışıma ve bulanıklığı geçici kapatır. Tema ve ayarlar korunur.": "Temporarily disables shadows, glow and blur while gaming. Your theme and settings are preserved.",
     "Etkinleştir": "Enable",
     "Ekran görüntüsü": "Screenshot",
     "Platform desteği": "Platform support",

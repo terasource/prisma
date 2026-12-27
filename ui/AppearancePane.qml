@@ -677,6 +677,7 @@ ColumnLayout {
                         Toggle { offered: !appearance.panel.nativeShell; text: Language.text("Arka plan bulanıklığı"); hint: Language.text("Cam şeffaflığı %15 ve üstündeyken görünür"); checked: (appearance.panel.glassPreferences.blurBehind ?? 1) > 0; enabled: !appearance.panel.safeMode; onToggled: appearance.updateGlass("blurBehind", checked ? 1 : 0) }
                         Toggle { objectName: "reduceMotionToggle"; text: Language.text("Hareketi azalt"); hint: Language.text(Look.systemReducedMotion ? "Sistem hareketi azaltıyor" : "Açılma, büyüme ve zıplama animasyonları durur"); checked: appearance.panel.reducedMotion; onToggled: appearance.panel.reducedMotion = checked }
                         Toggle { text: Language.text("Hafif görünüm"); hint: Language.text("Işık, gölge ve bulanıklık kapanır, yavaş bilgisayar için"); checked: appearance.panel.lowEffects || appearance.panel.safeMode; enabled: !appearance.panel.safeMode; onToggled: appearance.panel.lowEffects = checked }
+                        Toggle { objectName: "gameLightEffectsToggle"; offered: !!appearance.panel.game; text: Language.text("Oyunda hafif görünüm"); hint: Language.text("Oyun sırasında gölge, ışıma ve bulanıklığı geçici kapatır. Tema ve ayarlar korunur."); checked: appearance.panel.gameLightEffects; onToggled: appearance.panel.gameLightEffects = checked }
                     }
                 }
                 Section {

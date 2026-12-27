@@ -34,3 +34,9 @@ No universal numeric performance budget is enforced by default. Record a baselin
 `--budget /path/to/budget.json` accepts positive or zero absolute maximum values keyed by `appearance.phase.metric`, e.g. `normal.startup.first_frame_ms`, `normal.idle.cpu_pct`, `light.idle.rss_kib`, `normal.hover.frame_interval_ms_p95`. Unknown or unmeasurable metrics and malformed limits fail rather than pass vacuously. A breached limit yields JSON with `budget.violations` and exit 2; measurement/configuration errors exit 1. No-budget runs emit the same data without declaring a performance pass.
 
 Offline report/validation regression tests: `python3 tests/performance_report_test.py`. Expensive measurement is opt-in; no default CI timing threshold.
+
+## Oyun sırasında hafif görünüm
+
+KDE oyun modu etkinken yeni `gameLightEffects` tercihi (varsayılan açık) mevcut hafif cam yolunu geçici olarak kullanır. Bulanıklık, gölge ve ışıma azaltılır; kullanıcının seçtiği tema ve kalıcı hafif görünüm ayarı yeniden yazılmaz. Oyundan çıkınca kendi görünümü geri döner. Ayarlar → Görünüm → Rahatlık içinde kapatılabilir; animasyon azaltma yine çalışır. Yeni profillerde son an kayıt tamponu varsayılan kapalıdır (`games`/`always` açıkça seçilirse var olan davranış sürer); kayıtlı tercihler değiştirilmez.
+
+Kaynak politikası saf JS testleriyle kontrol edilir. Gerçek UI geçişi ve oyun sırasında kaynak kullanımı ilgili regresyon/benchmark turunda doğrulanacaktır; bu değişikliğin FPS etkisi henüz ölçülmedi.

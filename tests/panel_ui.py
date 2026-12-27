@@ -838,7 +838,7 @@ class PanelTest(unittest.TestCase):
         self.window = self.engine.rootObjects()[0]
         self.window.setProperty("dockSize", 100)
         self.worn = {name: self.window.property(name) for name in ("custom", "dockIconStyle", "tabIconStyle", "reducedMotion",
-                                                                   "focusQuietEnabled", "focusBuildFailures", "focusObsStatus", "themePackStore")}
+                                                                   "focusQuietEnabled", "focusBuildFailures", "focusObsStatus", "themePackStore", "lowEffects", "gameLightEffects", "momentMode")}
         self.window.show()
         self.window.requestActivate()
         QTest.qWait(90)
@@ -2391,8 +2391,17 @@ class PanelTest(unittest.TestCase):
             self.engine.rootContext().setContextProperty(name, value)
         QTest.qWait(60)
         started = QDateTime.currentMSecsSinceEpoch()
+        self.window.setProperty("lowEffects", False)
+        self.window.setProperty("gameLightEffects", True)
+        self.assertFalse(self.window.property("lightAppearance"))
         game.set_manual(True)
         self.assertTrue(self.window.property("motionDisabled"))
+        self.assertTrue(self.window.property("lightAppearance"))
+        self.assertFalse(self.window.property("lowEffects"), "temporary game state must not rewrite the preference")
+        self.window.setProperty("gameLightEffects", False)
+        self.assertFalse(self.window.property("lightAppearance"))
+        self.assertTrue(self.window.property("motionDisabled"))
+        self.window.setProperty("gameLightEffects", True)
         osd.message.emit("bluetooth", "Kulaklık")
         QTest.qWait(40)
         self.assertIsNone(self.window.property("flashed"))
@@ -2410,6 +2419,7 @@ class PanelTest(unittest.TestCase):
         QTest.qWait(80)
         self.assertEqual(self.window.property("mode"), "approval")
         self.assertEqual(self.window.property("flashed").toVariant()["text"], "Oyundayken: 1 AI işi")
+        self.assertFalse(self.window.property("lightAppearance"), "normal appearance returns when the game ends")
 
     def test_new_track_shows_a_card_with_player_buttons(self):
         self.assertIsNone(self.window.property("flashed"), "music already playing at the start is no news")

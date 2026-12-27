@@ -1,6 +1,7 @@
 import QtQuick
 import "."
 import "Language.js" as Language
+import "PerformancePolicy.js" as PerformancePolicy
 import "WorkspaceRules.js" as WorkspaceRules
 import "Tones.js" as Tones
 import "Themes.js" as Themes
@@ -25,7 +26,7 @@ Window {
     // Set on the rails of other displays: the first rail, which owns the timer and one-off decisions.
     property var primary: null
     readonly property bool mirror: primary !== null
-    readonly property var sharedKeys: ["language", "supportReminders", "autoCool", "reducedMotion", "lowEffects", "dockOnAllOutputs", "slimWhenMaximized",
+    readonly property var sharedKeys: ["language", "supportReminders", "autoCool", "reducedMotion", "lowEffects", "gameLightEffects", "dockOnAllOutputs", "slimWhenMaximized",
         "softwareRendering", "rememberTab", "clearedHistoryAt", "notchMode", "notchOnAllOutputs", "coverGlow", "dockGrouping", "dockMagnify", "dockStatus", "dockSize", "dockHiddenParts", "dockAddedParts", "lyricsShown", "lyricsInIsland", "dockLimitSource", "dockBadges", "systemWarnings", "dockAutoHide", "dockAlwaysHide", "dockMinimize", "recordSound", "recordMicrophone", "recordOutput", "momentMode", "momentSeconds", "dockFolders", "custom",
         "reserveTop", "focusQuietEnabled", "completionPopups", "focusApprovals", "focusCompletions", "focusBuildFailures",
         "focusObsStatus", "suggestOnSecondMonitor", "monitorSuggestionProfile", "adaptOnDisconnect", "dockProjectPins",
@@ -78,13 +79,14 @@ Window {
         property bool recordSound: true
         property bool recordMicrophone: false
         property string recordOutput: ""
-        property string momentMode: "games"
+        property string momentMode: PerformancePolicy.defaultReplayMode()
         property int momentSeconds: 30
         property var dockFolders: []
         property string custom: "{}"
         property bool dockMinimize: true
         property bool softwareRendering: false
         property bool lowEffects: false
+        property bool gameLightEffects: true
         property bool dockOnAllOutputs: false
         property bool rememberTab: false
         property var presentationWidgets: ["battery"]
@@ -309,8 +311,9 @@ Window {
     property alias reducedMotion: preferences.reducedMotion
     readonly property bool safeMode: typeof prizmaSafeMode !== "undefined" && prizmaSafeMode
     property alias lowEffects: preferences.lowEffects
+    property alias gameLightEffects: preferences.gameLightEffects
     property alias dockOnAllOutputs: preferences.dockOnAllOutputs
-    readonly property bool lightAppearance: safeMode || lowEffects
+    readonly property bool lightAppearance: PerformancePolicy.lightEffects(safeMode, lowEffects, gameMode, gameLightEffects)
     readonly property var game: typeof prizmaGame === "undefined" ? null : prizmaGame
     readonly property bool gameMode: game?.active ?? false
     readonly property bool motionDisabled: lightAppearance || reducedMotion || gameMode || Look.systemReducedMotion
@@ -1296,8 +1299,7 @@ Window {
     function readCode() { if (presentationMode) return; mode = ""; screenAction.what = "code"; screenAction.restart() }
 
     // The last moments, kept in memory: during games, always or not at all.
-    readonly property bool momentWanted: !mirror && !presentationMode && (recorder?.available ?? false)
-        && (momentMode === "always" || momentMode === "games" && gameMode)
+    readonly property bool momentWanted: PerformancePolicy.replayWanted(momentMode, gameMode, recorder?.available ?? false, presentationMode, mirror)
     readonly property string momentTarget: {
         const full = Array.from(layouts?.fullscreenOutputs ?? [])
         return gameMode && full.length && !full.includes(recordTarget) ? full[0] : recordTarget
