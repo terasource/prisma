@@ -68,7 +68,7 @@ PanelWidgetSurface {
     readonly property bool showsMicrophone: microphoneApps.length > 0 && !showsMusic && !showsPrompt && !showsCapture && !showsJob
         && !panel.timerRunning && !panel.timerFinished
     readonly property var brand: panel.providerBrand(prompt?.source)
-    readonly property bool waiting: prompt?.phase === "approval" || panel.awaitingPromptEvent
+    readonly property bool waiting: ["approval", "question"].includes(prompt?.phase) || panel.awaitingPromptEvent
     readonly property int otherActive: Math.max(0, panel.promptActivities.filter(activity => activity.active).length
         - (prompt?.active ? 1 : 0))
     readonly property bool multipleApprovals: panel.promptActivities.filter(activity => activity.phase === "approval").length > 1

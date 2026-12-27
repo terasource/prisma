@@ -1,4 +1,6 @@
 #include "prompt_notifications.h"
+#include "agent_status_feed.h"
+#include <QSettings>
 
 #include "layout_profiles.h"
 #include "session_origin.h"
@@ -67,7 +69,7 @@ QString providerFor(const QString &source)
 
 int activityPriority(const QVariantMap &activity)
 {
-    if (activity.value("phase").toString() == u"approval")
+    if (activity.value("phase").toString() == u"approval" || activity.value("phase").toString() == u"question")
         return 3;
     if (activity.value("active").toBool())
         return 2;
@@ -102,6 +104,9 @@ PromptNotifications::PromptNotifications(TokenUsage &tokens, LayoutProfiles &lay
 {
     if (!enabled)
         return;
+    m_enabled = true;
+    const auto path = QSettings().value("panel/agentStatusFile").toString();
+    if (AgentStatusFeed::validPath(path)) m_agentFeedPath = path;
 
     auto bus = QDBusConnection::sessionBus();
     if (bus.isConnected()) {
@@ -136,7 +141,38 @@ PromptNotifications::PromptNotifications(TokenUsage &tokens, LayoutProfiles &lay
     auto *timer = new QTimer(this);
     connect(timer, &QTimer::timeout, this, &PromptNotifications::readEvents);
     timer->start(900);
+    auto *agentTimer = new QTimer(this);
+    agentTimer->setInterval(5000);
+    connect(agentTimer, &QTimer::timeout, this, [this] { readAgentFeed(QDateTime::currentMSecsSinceEpoch()); });
+    agentTimer->start();
+    readAgentFeed(QDateTime::currentMSecsSinceEpoch());
     readEvents();
+}
+
+bool PromptNotifications::chooseAgentFeed(const QUrl &url)
+{
+    if (!m_enabled || !url.isLocalFile() || !url.host().isEmpty() || !AgentStatusFeed::validPath(url.toLocalFile())
+        || !QFileInfo(url.toLocalFile()).isFile()) return false;
+    m_agentFeedPath = url.toLocalFile();
+    QSettings().setValue("panel/agentStatusFile", m_agentFeedPath);
+    readAgentFeed(QDateTime::currentMSecsSinceEpoch());
+    Q_EMIT agentFeedChanged();
+    return true;
+}
+
+void PromptNotifications::removeAgentFeed()
+{
+    m_agentFeedPath.clear();
+    QSettings().remove("panel/agentStatusFile");
+    readAgentFeed(QDateTime::currentMSecsSinceEpoch());
+    Q_EMIT agentFeedChanged();
+}
+
+void PromptNotifications::readAgentFeed(qint64 now)
+{
+    const auto result = m_agentFeedPath.isEmpty() ? AgentStatusFeed::Result{{}, "disabled"} : AgentStatusFeed::readLocal(m_agentFeedPath, now);
+    if (m_agentStatus != result.status) { m_agentStatus = result.status; Q_EMIT agentFeedChanged(); }
+    if (m_agentRows != result.rows) { m_agentRows = result.rows; refreshActivities(now); }
 }
 
 void PromptNotifications::readEvents()
@@ -256,6 +292,8 @@ void PromptNotifications::refreshActivities(qint64 now)
     }
     for (const auto &activity : std::as_const(sessions))
         activities.append(activity);
+    for (const auto &value : std::as_const(m_agentRows))
+        if (value.toMap().value("updated").toLongLong() > now - AgentStatusFeed::maxAge) activities.append(value);
     std::stable_sort(activities.begin(), activities.end(), [](const QVariant &left, const QVariant &right) {
         const auto a = left.toMap();
         const auto b = right.toMap();

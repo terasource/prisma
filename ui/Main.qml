@@ -508,7 +508,7 @@ Window {
     readonly property var allPromptActivities: previewActivities ?? (promptNotifications
         ? promptNotifications.activities : tokens ? tokens.activities : [])
     readonly property var promptActivities: presentationMode ? [] : !focusQuiet ? allPromptActivities
-        : allPromptActivities.filter(item => (focusApprovals && item.phase === "approval")
+        : allPromptActivities.filter(item => (focusApprovals && ["approval", "question"].includes(item.phase))
             || (focusCompletions && item.phase === "finished"))
     readonly property var promptActivity: presentationMode ? null : (previewPrompt ?? (promptActivities.length ? promptActivities[0] : null))
     readonly property bool hasActivePrompt: !!promptActivity?.active
@@ -1399,7 +1399,7 @@ Window {
     }
 
     // A hidden island still announces what needs attention.
-    readonly property string notice: timerFinished ? "timer" : promptActivity?.phase === "approval"
+    readonly property string notice: timerFinished ? "timer" : ["approval", "question"].includes(promptActivity?.phase)
         || activityGlass.recentFinish ? promptActivity.phase + promptActivity.session : ""
     onNoticeChanged: if (notice && covered) noticeUntil = Date.now() + 5000
     // Windows run behind the rail unless the user asks for a clear strip.
@@ -1577,8 +1577,12 @@ Window {
     }
 
     function promptStatus(activity) {
+        if (activity.phase === "question")
+            return Language.text("Soru bekliyor")
         if (activity.phase === "approval")
             return Language.text("Onay bekliyor")
+        if (activity.agentFeed && activity.phase === "running")
+            return Language.text("İşleniyor")
         if (activity.active && clock.getTime() - activity.updated > 90000)
             return Language.text("Olay bekleniyor")
         switch (activity.phase) {

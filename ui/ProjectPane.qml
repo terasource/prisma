@@ -26,7 +26,7 @@ ColumnLayout {
     readonly property var info: source?.info?.path === path ? source.info : ({})
     function inside(folder) { return !!path && (folder === path || String(folder ?? "").startsWith(path + "/")) }
     function spent(rows) { return Array.from(rows ?? []).filter(entry => entry.project === path).reduce((sum, entry) => sum + entry.seconds, 0) }
-    readonly property var sessions: Array.from(panel.promptActivities ?? []).filter(entry => inside(entry.cwd))
+    readonly property var sessions: Array.from(panel.promptActivities ?? []).filter(entry => !entry.agentFeed && inside(entry.cwd))
     readonly property var tasks: Array.from(planner?.tasks ?? []).filter(task => task.projectPath === path)
     readonly property var files: Array.from(library?.recentFiles ?? []).filter(file => inside(file.path)).slice(0, 4)
     property int shelfRevision: 0

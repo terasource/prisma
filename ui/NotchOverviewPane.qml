@@ -119,6 +119,7 @@ ColumnLayout {
             panel.openStudio(2)
         } else if (item.activity) {
             const event = item.activity
+            if (event.agentFeed) { panel.sessionHistory = false; panel.toggle("sessions", true); return }
             if (panel.promptNotifications?.openSession(event.source || "", event.session || "", event.cwd || "")) {
                 sessionRouteError = ""
                 panel.mode = ""
@@ -129,12 +130,12 @@ ColumnLayout {
         }
     }
 
-    readonly property var attentionPriority: ({ approval: 0, failed: 1, finished: 2 })
+    readonly property var attentionPriority: ({ approval: 0, question: 0, failed: 1, finished: 2 })
     readonly property bool showBuildAttention: !panel.focusQuiet || panel.focusBuildFailures
     readonly property bool showObsAttention: !panel.focusQuiet || panel.focusObsStatus
     readonly property var attention: [
         ...(panel.promptActivities ?? [])
-            .filter(activity => ["approval", "failed", "finished"].includes(activity.phase)
+            .filter(activity => ["approval", "question", "failed", "finished"].includes(activity.phase)
                 && Number(activity.updated) > Math.max(panel.clearedHistoryAt || 0, attentionMinute - 30 * 60 * 1000))
             .sort((left, right) => attentionPriority[left.phase] - attentionPriority[right.phase]
                 || Number(right.updated) - Number(left.updated))
@@ -142,7 +143,7 @@ ColumnLayout {
             .map(activity => ({
                 text: (activity.source || "AI") + " · " + panel.promptStatus(activity),
                 target: "sessions", activity,
-                detail: [activity.project || Language.text("Oturum"), (activity.session || "").slice(-8)].filter(Boolean).join(" · ")
+                detail: [activity.project || Language.text("Oturum"), activity.agentFeed ? "" : (activity.session || "").slice(-8)].filter(Boolean).join(" · ")
             })),
         ...(showBuildAttention ? buildResults.filter(result => result.exitCode !== 0).map(result => ({
             text: result.kind === "test" ? Language.text("Son test başarısız") : Language.text("Son derleme başarısız"),

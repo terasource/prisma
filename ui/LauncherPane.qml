@@ -320,7 +320,7 @@ ColumnLayout {
             }
             const wantedSession = queryText.replace(/\b(?:oturumuna|oturumunu|oturumu|oturum|git|ac)\b/g, " ").trim()
             for (const session of panel.promptActivities ?? []) {
-                if (!session.session || !(wantedSession
+                if (session.agentFeed || !session.session || !(wantedSession
                     ? normalized(session.source + " " + (session.project ?? "")).includes(wantedSession)
                     : queryText.includes("oturum")))
                     continue

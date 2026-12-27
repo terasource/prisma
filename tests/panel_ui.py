@@ -906,6 +906,31 @@ class PanelTest(unittest.TestCase):
         self.assertIn("Approval", QAccessible.queryAccessibleInterface(first).text(QAccessible.Text.Name))
         self.assertIn("Failed", QAccessible.queryAccessibleInterface(second).text(QAccessible.Text.Name))
 
+    def test_generic_agent_status_does_not_route_or_approve(self):
+        now = QDateTime.currentMSecsSinceEpoch()
+        notifications = NotificationsBoundary([
+            {"source": "Agent", "project": "Worker A", "session": "feed:privatehash", "phase": "question",
+             "agentFeed": True, "actionable": False, "active": True, "updated": now},
+            {"source": "Agent", "project": "Worker B", "session": "feed:otherhash", "phase": "approval",
+             "agentFeed": True, "actionable": False, "active": True, "updated": now},
+        ], [])
+        self.engine.rootContext().setContextProperty("prizmaPromptNotifications", notifications)
+        self.window.setProperty("mode", "overview")
+        QTest.qWait(350)
+        button = self.find_item("overviewAttention0")
+        self.assertNotIn("vatehash", QAccessible.queryAccessibleInterface(button).text(QAccessible.Text.Name))
+        button.forceActiveFocus()
+        QTest.keyClick(self.window, Qt.Key_Return)
+        QTest.qWait(300)
+        self.assertEqual(self.window.property("mode"), "sessions")
+        self.assertEqual(notifications.opened, [])
+        row = self.find_item("promptSessionRow")
+        self.assertFalse(row.property("actionable"))
+        self.window.setProperty("mode", "tokens")
+        QTest.qWait(200)
+        self.assertFalse(self.find_item("openActivePromptSource").isVisible())
+        self.assertEqual(notifications.opened, [])
+
     def test_overview_routes_same_named_ai_jobs_by_session_id(self):
         now = QDateTime.currentMSecsSinceEpoch()
         closed = "10000000-0000-0000-0000-000000000001"

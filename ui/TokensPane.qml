@@ -124,7 +124,7 @@ ColumnLayout {
             }
             PanelButton {
                 objectName: "openActivePromptSource"
-                visible: !!pane.panel.promptNotifications && !!activity.status?.session
+                visible: !!pane.panel.promptNotifications && !!activity.status?.session && !activity.status?.agentFeed
                 text: Language.text("Oturumu aç")
                 iconOnly: false
                 accent: pane.panel.accent

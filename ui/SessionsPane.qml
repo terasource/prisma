@@ -5,6 +5,7 @@ import "Language.js" as Language
 import "Tones.js" as Tones
 import "NotificationFilters.js" as NotificationFilters
 import QtQuick.Controls
+import QtQuick.Dialogs
 import QtQuick.Layouts
 
 ColumnLayout {
@@ -47,6 +48,47 @@ ColumnLayout {
     readonly property bool showingHistory: panel.sessionHistory
     property string routeError: ""
     spacing: Look.gap
+
+    FileDialog {
+        id: agentChooser
+        title: Language.text("Yerel ajan durum dosyası seç")
+        fileMode: FileDialog.OpenFile
+        nameFilters: ["JSON (*.json)"]
+        onAccepted: if (!pane.notifications?.chooseAgentFeed(selectedFile)) pane.routeError = Language.text("Ajan dosyası okunamıyor")
+    }
+    RowLayout {
+        Layout.fillWidth: true
+        visible: !pane.showingHistory && !pane.panel.presentationMode && pane.notifications?.agentFeedSupported === true
+        PanelButton {
+            objectName: "agentFeedChoose"
+            symbol: "folder"
+            iconOnly: true
+            text: Language.text("Yerel ajan durum dosyası seç")
+            Layout.preferredWidth: 30
+            Layout.preferredHeight: 28
+            onClicked: agentChooser.open()
+        }
+        Text {
+            objectName: "agentFeedStatus"
+            Layout.fillWidth: true
+            color: pane.panel.muted
+            font.pixelSize: Look.captionSize
+            elide: Text.ElideRight
+            text: ({ ready: Language.text("Ajan durumları güncel"), stale: Language.text("Ajan durumları eskimiş"),
+                invalid: Language.text("Ajan dosyası geçersiz"), unavailable: Language.text("Ajan dosyası okunamıyor") })[pane.notifications?.agentFeedStatus]
+                ?? Language.text("Yerel ajan durum kaynağı kapalı")
+        }
+        PanelButton {
+            objectName: "agentFeedRemove"
+            visible: pane.notifications?.agentFeedEnabled === true
+            symbol: "close"
+            iconOnly: true
+            text: Language.text("Ajan kaynağını kaldır")
+            Layout.preferredWidth: 30
+            Layout.preferredHeight: 28
+            onClicked: pane.notifications.removeAgentFeed()
+        }
+    }
 
     function selectHistory(show) {
         panel.sessionHistory = show
@@ -168,12 +210,12 @@ ColumnLayout {
             id: row
             required property var modelData
             readonly property bool desktop: modelData.desktop === true
-            readonly property bool actionable: !desktop || modelData.actionable === true
+            readonly property bool actionable: (!desktop && !modelData.agentFeed) || modelData.actionable === true
             readonly property var brand: { const found = desktop ? { icon: "bell", color: Look.quiet } : pane.panel.providerBrand(modelData.source)
                 return { icon: found.icon, color: Qt.color(found.color) } }
             readonly property string project: modelData.project || modelData.model || Language.text("Oturum")
-            readonly property string identity: (modelData.session ?? "").slice(-8)
-            readonly property bool approval: pane.showingHistory ? modelData.approval === true : modelData.phase === "approval"
+            readonly property string identity: modelData.agentFeed ? "" : (modelData.session ?? "").slice(-8)
+            readonly property bool approval: pane.showingHistory ? modelData.approval === true : ["approval", "question"].includes(modelData.phase)
             readonly property string status: desktop ? (modelData.body || "") : pane.showingHistory
                 ? (approval ? Language.text("Onay istendi") : Language.text("Yanıt tamamlandı"))
                 : pane.panel.promptStatus(modelData)
@@ -250,7 +292,7 @@ ColumnLayout {
                     }
                     Text {
                         Layout.fillWidth: true
-                        text: [row.status, row.progress, row.identity].filter(Boolean).join(" · ")
+                        text: [row.status, row.progress, row.identity, row.modelData.agentFeed ? Language.text("Yalnızca durum") : ""].filter(Boolean).join(" · ")
                         textFormat: Text.PlainText
                         elide: Text.ElideRight
                         color: row.approval ? "#f2c583" : pane.panel.muted
