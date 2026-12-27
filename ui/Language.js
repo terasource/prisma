@@ -1,6 +1,8 @@
 .pragma library
 
 const english = {
+    "Bugün paneli: kapalı, sağ veya sol": "Today rail: off, right or left",
+    "Bugün paneli için pencereyi genişlet.": "Widen the window to show Today.",
     "Özel görünüm": "Private view",
     "Aç: %1": "Open: %1",
     "Yüksek %1° · Düşük %2°": "High %1° · Low %2°",

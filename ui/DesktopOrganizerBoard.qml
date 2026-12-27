@@ -36,6 +36,24 @@ Window {
     property string frontId: ""
     property string draggingId: ""
     property string feedback: ""
+    readonly property string todaySide: ["off", "left", "right"].includes(panel.organizerTodaySide) ? panel.organizerTodaySide : "off"
+    readonly property bool todayVisible: allowed && visible && todaySide !== "off" && width >= 640
+    function cycleToday() {
+        if (!allowed || !visible) return
+        panel.organizerTodaySide = todaySide === "off" ? "right" : todaySide === "right" ? "left" : "off"
+    }
+    Component {
+        id: todayRail
+        DesktopTodayPane {
+            panel: board.panel
+            privacyMode: !board.allowed
+            onShortcutRequested: mode => {
+                if (board.allowed && board.visible && !board.panel.presentationMode
+                    && ["calendar","dashboard","focus","activity","metrics","battery","overview"].includes(mode)
+                    && board.panel.mode !== mode) board.panel.toggle(mode, true)
+            }
+        }
+    }
     onAllowedChanged: if (!allowed && visible) close()
     onVisibleChanged: if (!visible) { frontId = ""; draggingId = ""; feedback = "" }
     onGroupsChanged: {
@@ -126,6 +144,15 @@ Window {
                 }
             }
             PanelButton {
+                objectName: "boardToday"
+                text: Language.text("Bugün") + (board.todaySide === "right" ? " →" : board.todaySide === "left" ? " ←" : "")
+                symbol: "calendar"; iconSize: 15
+                selected: board.todaySide !== "off"
+                enabled: board.allowed
+                Accessible.name: Language.text("Bugün paneli: kapalı, sağ veya sol")
+                onClicked: board.cycleToday()
+            }
+            PanelButton {
                 objectName: "boardResetAll"
                 text: Language.text("Düzeni sıfırla")
                 symbol: "undo"; iconSize: 15
@@ -138,9 +165,20 @@ Window {
                 onClicked: board.close()
             }
         }
-        Rectangle {
+        RowLayout {
+            Layout.fillWidth: true; Layout.fillHeight: true; spacing: Look.gap
+            Loader {
+                objectName: "boardTodayRailLeft"
+                active: board.todayVisible && board.todaySide === "left"
+                visible: active
+                Layout.preferredWidth: active ? Math.min(264, board.width * .36) : 0
+                Layout.fillHeight: true
+                sourceComponent: todayRail
+            }
+            Rectangle {
             Layout.fillWidth: true
             Layout.fillHeight: true
+            Layout.minimumWidth: 80
             Layout.minimumHeight: 80
             radius: Look.cardRadius
             color: Qt.tint(Look.ground, Qt.alpha(Look.ink, 0.035))
@@ -371,11 +409,20 @@ Window {
                 color: Look.quiet
                 font { family: Look.family; pixelSize: Look.bodySize }
             }
+            }
+            Loader {
+                objectName: "boardTodayRailRight"
+                active: board.todayVisible && board.todaySide === "right"
+                visible: active
+                Layout.preferredWidth: active ? Math.min(264, board.width * .36) : 0
+                Layout.fillHeight: true
+                sourceComponent: todayRail
+            }
         }
         Text {
             Layout.fillWidth: true
-            text: board.feedback || Language.text(board.layoutState ? "Yalnızca başvurular · dosyalar taşınmaz"
-                : "Düzen okunamadı; varsayılan görünüm gösteriliyor")
+            text: board.feedback || (board.todaySide !== "off" && !board.todayVisible ? Language.text("Bugün paneli için pencereyi genişlet.") : Language.text(board.layoutState ? "Yalnızca başvurular · dosyalar taşınmaz"
+                : "Düzen okunamadı; varsayılan görünüm gösteriliyor"))
             color: Look.quiet
             textFormat: Text.PlainText
             elide: Text.ElideRight

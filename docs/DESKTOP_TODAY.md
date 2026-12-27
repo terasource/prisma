@@ -24,3 +24,7 @@ Setting `privacyMode`, the existing panel's safe/presentation mode, or its tool 
 The only explicit shortcut signals are `calendar`, `dashboard`, `focus`, `activity`, `metrics`, `battery`, and `overview`. No navigation occurs automatically or inside the component. No global launch, playback, timer or desktop manipulation is provided.
 
 Verification: `node --test tests/today_data.test.js` exercises projections, sorting, limits, data validity and shortcut allowlist. `python3 tests/desktop_today_pane_test.py` uses an offscreen synthetic QML fixture, checks actual pointer-click navigation signal, privacy/safe/presentation transitions, missing data, and no QML warnings. Both are included in `scripts/verify-local.sh`. Actual board integration is still pending.
+
+### Board bağlantısı
+
+Normal masa grupları penceresinde **Bugün** düğmesi kapalı → sağ → sol → kapalı seçimini yapar. Ayar yalnız cihazdaki `runtime/organizer` içinde saklanır. Sütun yalnız görünür ve izinli board'da yüklenir; küçük pencere tek sütunlu gruplar veya genişletme önerisiyle uyarlanır. Today kısayolu tıklandığında sadece mevcut Prizma sayfası açılır; yeni veri isteği yok. Özel veya sunum modunda board zaten kapanır. Gerçek işletim sistemi masaüstü katmanı değil, bağımsız normal Prizma penceresidir.

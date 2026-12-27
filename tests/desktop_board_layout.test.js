@@ -66,3 +66,11 @@ test('strict versioned layout does not store references or accept invalid values
     assert.equal(encode({version:1,entries:[{...state.entries[0],ref:'file:///private'}]}),null)
     assert.equal(encode({version:1,entries:[state.entries[0],state.entries[0]]}),null)
 })
+test('a narrow desktop canvas beside Today switches to one vertical column', () => {
+    const metrics = canvasMetrics(2,410,520)
+    assert.equal(metrics.width,410)
+    assert.equal(metrics.columns,1)
+    const first=cardGeometry(empty(),['g1','g2'],'g1',metrics)
+    const second=cardGeometry(empty(),['g1','g2'],'g2',metrics)
+    assert.ok(second.y >= first.y + first.height)
+})

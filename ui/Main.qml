@@ -134,9 +134,11 @@ Window {
         category: "runtime/organizer"
         property string groups: ""
         property string boardLayout: ""
+        property string todaySide: "off"
     }
     property alias organizerStore: organizerPreferences.groups
     property alias organizerLayout: organizerPreferences.boardLayout
+    property alias organizerTodaySide: organizerPreferences.todaySide
     readonly property bool organizerAvailable: !!tools && !safeMode && !presentationMode
         && tools.clipboardPrivate === false && tools.presentationMode === false
     function organizerCatalog() {

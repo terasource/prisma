@@ -5159,6 +5159,7 @@ class PanelTest(unittest.TestCase):
         self.engine.rootContext().setContextProperty("notchTools", tools)
         previous = self.window.property("organizerStore")
         previous_layout = self.window.property("organizerLayout")
+        previous_today = self.window.property("organizerTodaySide")
         fixture = {"version": 1, "nextId": 3, "groups": [
             {"id": "g1", "name": "Work", "items": [
                 {"kind": "file", "ref": "file:///fixtures/Report.txt", "label": "Report.txt"},
@@ -5168,6 +5169,7 @@ class PanelTest(unittest.TestCase):
         try:
             self.window.setProperty("organizerStore", json.dumps(fixture))
             self.window.setProperty("organizerLayout", "")
+            self.window.setProperty("organizerTodaySide", "off")
             self.window.setProperty("mode", "organizer")
             QTest.qWait(350)
             self.assertIsNone(self.window.findChild(QObject, "desktopOrganizerBoard"))
@@ -5229,6 +5231,15 @@ class PanelTest(unittest.TestCase):
             self.assertLessEqual(card.y() + card.height(), viewport.property("contentHeight"))
             board.setWidth(704)
             QTest.qWait(100)
+            click_board("boardToday")
+            self.assertEqual(self.window.property("organizerTodaySide"), "right")
+            self.assertTrue(item("boardTodayRailRight").property("active"))
+            self.assertTrue(item("desktopTodayPane").isVisible())
+            self.grab(board, "desktop-board-today")
+            click_board("boardToday")
+            self.assertTrue(item("boardTodayRailLeft").property("active"))
+            click_board("boardToday")
+            self.assertEqual(self.window.property("organizerTodaySide"), "off")
             click_board("boardSize-g1")
             self.assertEqual(json.loads(self.window.property("organizerLayout"))["entries"][0]["size"], "large")
             click_board("boardCollapse-g1")
@@ -5271,6 +5282,7 @@ class PanelTest(unittest.TestCase):
                 board.close()
             self.window.setProperty("organizerStore", previous)
             self.window.setProperty("organizerLayout", previous_layout)
+            self.window.setProperty("organizerTodaySide", previous_today)
 
     def test_time_limits_page(self):
         class Limits(QObject):

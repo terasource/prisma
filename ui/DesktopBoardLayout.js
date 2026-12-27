@@ -5,6 +5,7 @@ const version = 1
 const maxEntries = 12
 const maxStore = 8192
 const margin = 12
+const minCanvasWidth = 344 // large card + two margins, one-column fallback
 const gap = 12
 const sizes = ({ compact: [200, 124], regular: [240, 176], large: [320, 236] })
 const sizeNames = ["compact", "regular", "large"]
@@ -56,7 +57,7 @@ function dimension(value, fallback, high) {
 function canvasMetrics(count, viewportWidth, viewportHeight) {
     const groups = clamp(Number.isInteger(count) ? count : 0, 0, maxEntries)
     // A small screen scrolls rather than shrinking the interactive cards.
-    const width = Math.max(520, dimension(viewportWidth, 520, 8192))
+    const width = Math.max(minCanvasWidth, dimension(viewportWidth, minCanvasWidth, 8192))
     const columns = clamp(Math.floor((width - 2 * margin + gap) / (sizes.regular[0] + gap)), 1, 6)
     const cellWidth = (width - 2 * margin - (columns - 1) * gap) / columns
     const rows = Math.max(1, Math.ceil(groups / columns))
@@ -65,7 +66,7 @@ function canvasMetrics(count, viewportWidth, viewportHeight) {
     return { width, height, columns, cellWidth }
 }
 function validMetrics(metrics) {
-    return !!metrics && Number.isFinite(metrics.width) && metrics.width >= 520 && metrics.width <= 8192
+    return !!metrics && Number.isFinite(metrics.width) && metrics.width >= minCanvasWidth && metrics.width <= 8192
         && Number.isFinite(metrics.height) && metrics.height >= 200 && metrics.height <= 8192
         && Number.isInteger(metrics.columns) && metrics.columns >= 1 && metrics.columns <= 6
         && Number.isFinite(metrics.cellWidth) && metrics.cellWidth >= sizes.regular[0]
