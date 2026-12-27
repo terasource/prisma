@@ -1,86 +1,101 @@
-# Prizma yol haritası
+# Prizma — ana geliştirme listesi
 
-Prizma’yı ortak bir tema ve ayarlar altında çalışan bir masaüstü araçları paketine dönüştürmek istiyoruz. İlk genişleme Windows’ta başlayacak. Linux’ta ada ve dock, macOS’ta yalnızca üst ada kapsamı korunacak.
+Güncelleme: 27 Aralık 2026 · Başlangıç durumu `df8f0cc` (46 yerel commit, önceki `c37a943` üzerine).
 
-## Önce performans
+**Hedef:** KDE/Windows için kompakt ada ve dock, macOS için ada; hızlı, güvenilir, kişiselleştirilebilir ve açık kaynak yayımlanmaya hazır masaüstü araçları. Refract/Smooth ve tasarım sistemlerinin iyi davranışlarını Prizma'ya özgü Qt Quick/QML + C++ mimarisinde uygulamak. Ne işletim sistemi kabuğunu zorla değiştirmek ne de kanıtsız platform eşitliği iddia etmek.
 
-- [ ] Mevcut sürümün açılış süresini, boşta CPU ve RAM kullanımını, uygulama kapanışından dock güncellemesine kadar geçen süreyi ve animasyonlarda kaçırılan kareleri ölç.
-- [ ] Pencere, ses ve cihaz değişikliklerini mümkün olduğunda olaylardan izle. Sık sorgulamaları azalt, yavaş donanım işlemlerini arayüzden ayır.
-- [ ] Her modülü ayrı açıp kapatılabilir yap. Kapalı modüllerin zamanlayıcılarını ve arka plan işlerini durdur.
-- [ ] Aynı donanımda boşta, oyun sırasında ve çok sayıda pencere açıkken ölçümleri tekrarla. İlk sonuçlara göre performans sınırları belirle ve sürümler arasındaki farkları otomatik raporla.
+Bu dosya **tek sıralı iş listesi**; ayrıntılar [SOZLESME](docs/SOZLESME.md), [referans karşılaştırması](docs/REFERANS_PARITE.md), [ilk 30 özellik kaydı](FEATURES.md) ve ilgili modül belgelerinde. Yeni görev bu listede kimlik alır; tamamlandığında commit/test ve kalan sınır yazılır. Bir özelliğin kodunun bulunması, gerçek platformda çalıştığı anlamına gelmez.
 
-## Windows genelinde ortak tema
+## Çalışma kuralı
 
-- [ ] Renk, yazı, simge, köşe, boşluk ve hareket ayarlarını tek tema tanımında topla. İlk olarak ada, dock ve sağ tık menülerine uygula.
-- [ ] **Dosya Gezgini** için gezinme çubuğu, klasör görünümü ve sağ tık menüsünü aynı temayla prototiple. Büyük klasörlerde açılış ve kaydırma hızını ölç.
-- [ ] **Görev Yöneticisi** için süreç listesi, arama, sıralama ve CPU, bellek, disk ve ağ grafiklerini ortak temayla prototiple. Ekran kapalıyken veri toplama maliyetini ölç.
-- [ ] Başlat menüsü, hızlı ayarlar, bildirimler ve pencere başlıklarını sonraki tema adayları olarak değerlendir.
-- [ ] Her bileşende Windows’un desteklediği özelleştirmeleri araştır. Gerekirse ayrı bir Prizma arayüzü dene. Kullanıcının her bileşeni tek başına varsayılan görünümüne döndürebildiğini doğrula.
+- **P0** = doğruluk, veri güvenliği, çökme/perf riski; **P1** = ilk halka (görsel kalite ve günlük deneyim); **P2** = platform ve ek araçlar; **P3** = yayın/ekosistem ve deneysel büyüme.
+- `[x]` = uygulandı ve belirtilen kapsamda doğrulandı; `[ ]` = açık. `KOD` = kaynak var, birleşik/platform testi bekliyor; `KISMİ` = mevcut parçayı tamamla; `YENİ` = henüz yok; `KOŞULLU` = donanım/izin/ürün kararı gerekir. Bu dosyada `[x]` bir önceki snapshot'ın kanıtını taşıyabilir; son birleşik sürüm statüsü P0-02'de.
+- Her işin başında ilgili kodu ve mevcut testi oku. Tek sorumluluklu modül; mümkünse mevcut bileşeni genişlet. Veri sözleşmesi + test + işlev + erişilebilirlik + belge + ayrı yerel commit. Tamamlandı diye işaretlemek için gözlemlenmiş çıktı gerekir. Bir sonraki işe geçerken önceki satırda durum, commit ve test kaydı bulunmalı.
+- **Minecraft/oyun sırasında:** kod, doküman, inceleme ve küçük statik kontroller dışında ağır iş yok. Derleme, UI regresyonu, benchmark ve paralel C++ işleri ertelenir. Oyundan sonra mevcut build ağacını kullan, tek düşük öncelikli incremental iş (`nice -n 19 ionice -c 3 cmake --build <build> --parallel 1`); doğrulamayı toplu yap. Kurulu paneli yeniden başlatma, kullanıcının uygulamasını kapatma, OS ayarını değiştirme.
+- Ortak kod: `ui/Look.qml`, `Themes.js`, `Panel*`, `RailWidget`, `PanelWidgetSurface`; `src/*` servisleri ve `src/native/*` adaptörleri. Yeni tasarım tokenlarını merkezi tanımla; yeni dosya için hem KDE hem native CMake kaynaklarını güncelle.
+- Varsayılan ağ kapalı; izin, veri kaynağı ve eylem açıkça ayrılır. Temalar **veri** paketidir, kod çalıştırmaz. Kısayol veya kabuk değişikliği sessiz yapılmaz. Sunum/özel mod hassas içeriği saklar. Kaynak görünmüyorsa değer uydurma.
+- UI kabulü: 4/8 px ritim, küçük metnin okunurluğu, kompakt hiyerarşi; açık/koyu/geçirgen ve cut/line görünümlerde taşmama; klavye ve erişilebilirlik. Hareket azaltma ve hafif mod her yeni animasyona üstün gelir. Windows/macOS'ta gerçek donanım testini Linux Qt önizlemesi yerine sayma.
 
-## Refract videosu ve [Smooth](https://github.com/fursonek/smooth) karşılaştırması
+## P0 — önce sağlamlaştır (oyun sürerken 01 + kaynak incelemesi, 02 ertelenebilir)
 
-İlk sürümde amaç günlük kullanımı hızlandırmak. Aynı işi yapan mevcut Prizma panellerini genişletelim. macOS’ta Dock ve sistem kısayolları kullanıcıda kalsın.
+- [ ] **P0-01 — Son 46 commit statik entegrasyon incelemesi (KOD).** `CMakeLists.txt`, `src/native/platform.cmake`, `ui/qmldir`, `Main.qml`, `Language.js`, mock/test sınıfları, `CapabilitiesPane.qml`. Çakışma çözümlerinde kayıp kaynak, tekrar anahtar, eksik model veya yanlış platform yeteneği bulunmasın. `git diff --check`, kaynak listesi ve sabit fixture sözleşmelerini kontrol et. İlk iş budur.
+- [ ] **P0-02 — Son birleşik regresyon (KOD, oyun sonrasına bırak).** Aynı kaynak revizyonunda JS, Python/QML UI, KDE CTest, Qt-only native CTest ve `tests/native_check_isolation.py`; önceden var olan test başarısızlığını yeni hatadan ayır. Başarı: beklenmedik failure yok, skip nedenleri kayıtlı, gerçek native donanım iddiası yok.
+- [ ] **P0-03 — Oyun/yük politikası (KISMİ).** Var olan `src/game_mode.*` ve ölçüm servislerinin görünürlük/oyun durumuyla kapanmasını incele. İsteğe bağlı oyun performans modu: pahalı animasyonları ve görünmeyen ölçümleri azalt; App/AI öncelikli bildirim ve temel kontroller çalışsın. Minecraft pencere/tam ekran, ikinci ekran ve oyun çıkışı üzerinde ayrı izole test. CPU/GPU önceliğini veya OS scheduler'ı izinsiz değiştirme.
+- [ ] **P0-04 — Tek performans bütçesi (KOD).** `scripts/compare-panel-performance.py`, `docs/PERFORMANCE.md`. Aynı makinede normal/hafif/sakin, boşta/hover, 1/2/3 ekran, çok pencere, oyun açık-kapalı karşılaştırması; CPU, RSS, açılış ve kare zamanları. Önce ölç, sonra hedef belirle; kararlı üç tekrar ve medyan, izole profiller.
+- [ ] **P0-05 — Servis yaşam döngüsü (KISMİ).** `session`, `system_readings`, `output_meter`, `window_previews`, `live_jobs`, `usage_limits` ve görünür widget modelleri; kapalı/gizli modüllerde süreli iş ve gereksiz abonelik durmalı; görünür/yeniden açıldığında taze durum; ağ/komut süre sınırı. Ana thread'de bloklayan süreç yok.
+- [ ] **P0-06 — Ayar verisi ve göçler (KISMİ).** Eski, eksik, bozuk veya aşırı büyük ayarlarla açılış; tema/eklenti/yerleşim şeması sürümlü, güvenli varsayılan, atomik yazma, geri alma. Kurtarma ayar kaybı yaratmamalı; macOS/Windows ayrımı korunmalı.
+- [ ] **P0-07 — Gizlilik ve yetki regresyonu (KISMİ).** Pano, stash, screenshot, posta, bildirim, AI feed, proje rafı ve sunum modu geçişlerinde eski eşzamansız cevap tekrar görünmesin. Yerel dosya ve HTTPS kaynakları boyut, süre, kimlik, redirect/symlink kontrolleri; kullanıcı verisi/log/path yok. Özelliklere özgü fixture kullan.
+- [ ] **P0-08 — Platform yetenek görünümü (KISMİ).** `CapabilitiesPane.qml` gerçek yerel capture, Windows salt okunur tile preview, takvim, posta, ajan durum kaynağı ve sistem ayarları desteğini ayırt etsin. Hazır/kapalı/izin bekliyor/desteklenmiyor/yalnız önizleme; sayfayı açmak yeni cihaz sorgusu başlatmasın.
 
-| İş | Windows ve Linux | macOS |
-| --- | --- | --- |
-| Mor Ufuk, Kutup, Köz, Nane, İnci, Gece ve Hale | Eklendi | Ada ayarlarına eklendi |
-| Uygulama ve durum adalarını ayırma | İsteğe bağlı eklendi | Alt bar yok |
-| Tema arama, GitHub ve YouTube komutları | Başlat aramasına eklendi | Başlat yok |
-| Numarayla pencere seçme ve kapatma | Pencereler görünümüne eklendi | Sistem geçişi korunuyor |
+## P1 — görsel kalite ve kullanım (önce ortak UI, sonra adaptör)
 
-Ayrıntılı üç kaynak karşılaştırması, platform kısıtları ve sıralı uygulama: [REFERANS_PARITE.md](docs/REFERANS_PARITE.md).
+- [ ] **P1-01 — Bileşen ve tema denetimi (KISMİ).** Açık-koyu, cam, cut, line, neon, Hale ile ana sayfalar/ayarlar. Başlık, metin, ikon, kart, hover, focus ve seçili renklerin tutarlı semantiği; keyfi değerleri kademeli tokenlaştır. 360–520 px ada ve takılı 2K/4K ayarlar taşmamalı.
+- [ ] **P1-02 — Tema galerisi/karşılaştırması (KOD).** `ThemePreview.qml`, `ThemePacksPane.qml`, `AppearancePane.qml`; gerçek yapı minyatürlerinin import önizlemesi ve yan yana 2 tema, örnek panel/medya/dock; uygulama öncesi iptal, tek geri al. Görselleri değiştirmeden canlı ayar denemesi.
+- [ ] **P1-03 — Hareket sistemi (KISMİ).** `Look.qml`, `BottomDock`, `ActivityIsland`, `PointerLight`: sakin/normal/hızlı, hover magnification, açılış hop, tıklama spring, çıkış iptali. Açılan pencere gerçek sinyali gelince bounce bitsin; reduced-motion ve hafif modda sürekli loop yok; hareketin FPS maliyetini ölç.
+- [ ] **P1-04 — Dock yerleşim modeli (KISMİ).** `DockReadings.js`, `BottomDock.qml`, `dock_manager.h`, widget arrangement: uygulama, saat, durum ve isteğe bağlı tray gruplarını ayrı sıra, yerleşim, boşluk, boyut ile yönet; sürükle/klavye; reset/undo; taşma aktif/sabitlenen uygulamayı korusun. Global varsayılan eski düzen korunur.
+- [ ] **P1-05 — Ekran başına dock/kapsül profili (YENİ).** Güvenilir output kimliği üzerinden ayrı kenar, hizalama, öğe sırası, yoğunluk ve görünürlük; çıktıyı çıkar/tak, aynı adla iki ekran, ölçek/değişen geometri; eşleşme belirsizse global fallback, seri numarası dışa aktarılmaz. macOS'ta dock yaratma.
+- [ ] **P1-06 — Duvar kâğıdı/tema uyarlaması (KISMİ).** KDE ana ekran paleti mevcut. Ekran başına palette izleme ve gerçek Windows/macOS adaptörü; dosya erişimi yalnız OS izinli kaynaktan; cache, debounce ve kontrast; manuel renk öncelikli, video duvar kâğıdı/erişimsiz kaynak fallback. Rastgele tahmini renk yok.
+- [ ] **P1-07 — Tema seçicinin kalitesi (KISMİ).** Çarpıcı ama sade 3 yeni özgün preset: Monokrom (kontrast), Aurora (düşük ışıklı cam), Paper (açık kart). Ortak tokenlarla yaz; temaların ayrı davranışı veya kodu olmasın. Aynı bileşen kayıtları ve gerçek kontrol önizlemesi.
+- [ ] **P1-08 — Kenar açılışı ve akıllı gizlenme (KISMİ).** KDE/Windows dokunulabilir giriş alanı, imleçten çift yönlü ortaya geliş, doğru ekran, hareket azaltma, oyun/büyütülmüş pencere ve dock üst/alt kenar; popup açıkken kapanmasın; diğer ekranı etkilemesin.
+- [ ] **P1-09 — Ada olay öncelikleri (KISMİ).** Müzik, timer, mikrofon, kamera (yalnız destekli izinli API), OBS, ses ve AI durumları birbiriyle çakışmasın. Öncelik/kuyruk ve dismiss; kullanıcı denetimini saklamayan ölçülü animasyon; özel/sunum ve focus filtreleri.
+- [ ] **P1-10 — Ana sayfa/kompakt navigasyon (KOD).** `NavCapsule`, `DashboardPane`, `NotchNavigation`, `WidgetGrid`: favori sayfalar, aktif sekme, sabit ayarlar ve klavye overflow; girişte kullanışlı 2/3 sütun içerik. Kullanıcı gizlenen kartları geri alabilir.
+- [ ] **P1-11 — Medya denetimi (KISMİ).** `MixerPane`, `CoverBackdrop`, `WaveBars`, `media_source`, native hub: kapak teması, oturum seçimi, gerçek ses dalgası, seek, kısayol, lyrics scroll; çoklu eşzamanlı medya doğru uygulamayı yönetir, süre bilinmiyorsa gösterge sahte değil. Kapak metninin kontrastı.
+- [ ] **P1-12 — Bildirim merkezi (KISMİ).** Arama/filtre/gruplama var. Okunmamış grupları, sessiz saat, geçici snooze, kaynak ve durum; yalnız Prizma görüntüsünü temizle, OS bildirimini silmek ayrı açık eylem. Kaynak yoksa route yok.
+- [ ] **P1-13 — Pano / raf / screenshot birleşik akışı (KOD).** Seçici arama, tür/pin/TTL, geçici stash, yeni kopya annotation, kaynak geri alma; drag-copy (move değil) ve Esc; aynı MIME doğrulama politikasını paylaş. Dosyanın kendisini izinsiz okuma/yazma; tüm platformda izinli sürükleme testi.
+- [ ] **P1-14 — Arama komut paleti (KISMİ).** `LauncherPane`, `QuickAnswers`, `system_settings_routes`, `file_search`, `SteamLibrary`: uygulama, pencere, proje, sistem ayarı, zamanlayıcı, ses aygıtı, web/GitHub/YouTube, dosya arama ve hesap; sonuç kategorisi ve kısayol, onaylı eylem. Özel modda hassas başlık yok, yazılan metin otomatik çalışmaz.
+- [ ] **P1-15 — Pencere seçici (KISMİ).** `window_switcher`, `WindowsPane`, `window_previews`: arama, canlı önizleme destekleniyorsa, sayıyla seçim, geçici grup, diğer ekran/desktop; yanlış kapatma riskini azalt; izin/ölçek/thumbnail hatasında ikon fallback; macOS sistem geçişi değişmez.
+- [ ] **P1-16 — Kısayol ve erişilebilirlik (KISMİ).** Klavye odak halkaları, UI'da geri dönme, ekran okuyucu etiket, TR/EN (gösterilmeyen açıklama yok), geniş metin, renk körlüğüne karşı ikon/metin durum; çakışan kısayolu göster, eski OS kısayolu yeniden etkinleştirilebilir.
+- [ ] **P1-17 — İlk açılış ve keşif (KISMİ).** `TourPane`, Genel ve görünüm: 3 ilk tercih, izne göre sonraki öneriler, yerleşim/tema hızlı seç, kapatılabilir tur; gereksiz modül kapalı, tek tık güvenli mod. Kişisel hesap sıkıştırma yok.
 
-### Eklenen işlevler
+## P2 — yetenekler ve günlük araçlar
 
-- [x] Hale: dairesel ses/parlaklık göstergesi, gerçek yatay slider, eksik aygıt için — ve ortak QML tema sözleşmesi.
-- [x] Açık İnci ve koyu Gece paletleri, görünüm kodu paylaşımı ve geri alma.
-- [x] Ortak ana sayfada medya, odak, pano, görev, bildirim, posta bildirimleri ve haftalık takvim.
-- [x] Takvime Türkçe ve İngilizce tek cümleyle etkinlik ekleme ve kayıt öncesi tarih önizlemesi.
-- [x] Kullanıcının isteğiyle GitHub hesabının son 30 herkese açık olayını listeleme.
-- [x] Üst ve alt kenar seçimi, gruplu ada görünümü, orta tık davranışı ve önizlemeden medya denetimi.
-- [x] Yerel Steam kitaplıklarında arama, önizlemeyi başka ekrana sürükleme ve ekran görüntüsünü adadan taşıma.
-- [x] İsteğe bağlı ada bildirimleri ve kullanıcı tıklayarak doğrulama kodunu kopyalama.
+- [ ] **P2-01 — Çalışma alanı güvenliği (KISMİ).** `layout_profiles`, `workspace_library`, `ProjectPane`, `ProfilesPane`: başlatma önizlemesi (uygulama/taşınacak/dokunulmayacak), seçici geri yükleme, geometri undo, modlar, geçmiş, monitör uyarlama, proje rafı. 30 orijinal maddeyi `FEATURES.md` ile tekrar eşleştir; belge/tarayıcı içeriği izinsiz kayıt yok.
+- [ ] **P2-02 — Windows pencere döşeme (KOŞULLU).** Mevcut `src/native/tile_preset.h` salt okunur örnekten başlayarak Win32 pencere kimliği/visible virtual desktop/DPI/work area/preview/rollback sözleşmesi; gerçek Windows testi olmadan yazma kapalı. Linux KDE seçili pencere akışının davranışını referans al.
+- [ ] **P2-03 — Platform olayları ve kısayollar (KOŞULLU).** KDE KWin/BUS, Windows izinli shell API, macOS Accessibility/Dock ve safe area. Hotplug, DPI, fullscreen, sleep/wake, desktop transition. OS kancası gerekiyorsa explicit enable, durdurma ve hata geri dönüş; sistem taskbar/Dock korunur.
+- [ ] **P2-04 — Native tray ve sistem göstergeleri (KISMİ).** KDE SNI pin/overflow mevcut; Windows/macOS için OS tarafından izin verilen gerçek status gösterimi. CPU/RAM/disk/ağ/batarya, ekran süresi, GitHub event, disk boşluğu; gizlenen modül ek tarama yapmaz. Sunumda yalnız allowlist.
+- [ ] **P2-05 — Hızlı denetim cihaz eşitliği (KISMİ).** Wi-Fi/Bluetooth, ses çıkışı/per-app, mikrofon, parlaklık, night light, güç, renk seçimi; permission/unsupported/failed-write/readback ve gerçek cihaz testi. Cihaz yoksa boş değer; filtreyle gerçek parlaklık karışmaz.
+- [ ] **P2-06 — Takvim (KISMİ).** Yerel ICS ve sınırlı DAILY/WEEKLY tekrar var. Daha kapsamlı standart kurallar, çakışma göstergesi, birden çok yerel takvim, tarih/saat dilimi ve iptal/istisna. Uzak takvim bağlantısı ayrı opt-in (OAuth, erişim/geri çekme); otomatik etkinlik oluşturma yok.
+- [ ] **P2-07 — Notlar ve görevler (KISMİ).** `NotesPane`, `DayPane`, `FocusPane`, `planner`, `notes`: defter/etiket, checklist, tarih, yerel arama, bağlantılı proje, klavye; hatırlatma gizliliği ve veri dışa aktarma. Otomatik bulut senkronizasyonu yok.
+- [ ] **P2-08 — AI gerçek hesap ve kesin route (KISMİ).** `prompt_notifications`, `session_origin`, `usage_limits`, `SessionsPane`, `TokensPane`: sağlayıcı/account/workspace/oturum kimliği güvenilir eşleşme; generic feed yalnız durum; T3 tahmini belirsizlik ve freshness. Claude/Codex/Gemini/T3 iki ayrı test oturumu; A seçilince B yerinde kalır. Gerçek hesap kullanımına izinsiz erişme veya yeni işlem başlatma.
+- [ ] **P2-09 — Ajan gözlem ekranı (KISMİ).** Yerel JSON agent durumuna görev/son güncelleme/elapsed ve güvenli filtre; çalışan/soru/onay/bitti/hata, toplu dikkat kartı. Yönlendirme sadece birebir doğrulanmış route; generic dosya bir onay yetkisi değildir.
+- [ ] **P2-10 — Derleme/test kaydı (KISMİ).** `project_tools`, `build_status_projects_test.py`: farklı iş tipleri, proje ve son sonuç/elapsed, son başarısız kontrol, loga güvenli route, dedupe; otomatik komut çalıştırmaz. Aktif test sonucu ile geçmişi karıştırma.
+- [ ] **P2-11 — Posta (KOŞULLU).** Mevcut Mail Activity yalnız bilinen masaüstü bildirimleri. Gerçek inbox gerekiyorsa sağlayıcı bazlı resmi OAuth/minimum scope, read-only listeleme, revoke, cache/TTL; gönderme/silme ayrı izin. Önce mimari ve fixture, hiç hesap bağlamadan. Notification/call/OTP aynı şey değil.
+- [ ] **P2-12 — Telefon ve çağrı (KOŞULLU).** Mevcut `PhonePane`, `CallPane`, KDE Connect ve native hub adaptörleri; cihaz eşleştirme izinli, mesaj yanıtlama, çağrı kontrolü yalnız destekleyen platform, gönderilecek içerik/alıcının açık onayı; native destek yoksa doğru göster.
+- [ ] **P2-13 — Küçük yardımcı araçlar (KISMİ).** Hesap makinesi, emoji, QR, dönüştürme, not/paylaşım ve dosya araması. Erişilebilir kısa giriş, hatalı girdi güvenli; gerektiğinde opt-in ağ ve açık sonuç aksiyonu; benzer 3 menü yerine tek ortak kart.
+- [ ] **P2-14 — Yerel dosya/screenshot mini düzenleyici (KISMİ).** Crop/annotation, gerçek dosya tipi, kopya kaydet, sürükle, izin reddi, kapanışta temp cleanup; GIF/video kaydı platform izinlerine bağlı. Gizli içerik sunumda tekrar gözükmez.
+- [ ] **P2-15 — Modüler çalışma zamanı (KISMİ).** Ortak widget sözleşmesi + capability/lifecycle; kategori bazında etkinleştirme, modül ayarına git/reset, bağımlılık ve lazy load. Yeni native servis bir interface ile; veri tanımlı community widget v1 (manifest + izin + yerel fixture). **Dışarıdan yürütülebilir eklenti motoru** ayrı güvenlik tasarımı gerektirir; varsayılan yok.
+- [ ] **P2-16 — Ayar arama ve sorun çözme (KISMİ).** Genel > capability, platform sistem ayarları alias, entegrasyon teşhisi, hata nedeni ve güvenli geri alma; kullanıcıya okunabilir log export (kişisel path/başlık/credential redaksiyonu), kendiliğinden komut çalıştırma yok.
+- [ ] **P2-17 — Qt dışında doğrulanmayan Linux ortamları (KOŞULLU).** Hyprland/GNOME/X11 gibi compositor'larda hangi yetenekler gerçekten var araştır. Backend arayüzünden seç; desteklenmeyenlerde bağımsız görsel ada veya kapalı, yanlış KWin çağrısı yok. Önce bir compositor, ayrı paket/test.
 
-### Görünüm ve düzen
+## P3 — açık kaynak, dağıtım ve genişleme
 
-- [ ] Açık ve koyu duvar kâğıtları üzerinde kontrastı test et.
-- [x] KDE ana ekran duvar kâğıdından isteğe bağlı, kontrast koruyan vurgu rengi; manuel renk öncelikli.
-- [ ] Ekran başına ve native Windows/macOS duvar kâğıdı kaynakları.
-- [x] Veriye dayalı topluluk tema paketi: yerel dosya/kod ekleme, önizleme, galeri, arama, dışa aktarma ve kaldırma. [Tema paketi kılavuzu](docs/THEME_PACKS.md).
-- [ ] Çevrimiçi topluluk galerisi, isteğe bağlı güncelleme ve paket katkı süreci (kod çalıştırmaz).
-- [x] 13 durum okumasını Shift-sürükle, Shift+ok veya sağ menü ile sırala; kaydet ve gizlenenleri koru.
-- [ ] Saat ve uygulama ada grupları; kamera boşluğu, açılır paneller, fiziksel çoklu ekran sınırları.
-- [ ] Hareketi azalt ayarına uyan basma, açılma, kenardan belirme ve canlı ses dalgası efektleri ekle.
+- [ ] **P3-01 — Lisans ve varlık envanteri (KOŞULLU).** `src`, font, ikon, duvar kâğıdı, bağımlılıklar, üçüncü taraf bildirimler ve örnek theme-pack lisansı; Smooth GPL kaynak/varlığı kopyalanmasın. Proje lisansının seçimi Alp'e ait; yayın yok.
+- [ ] **P3-02 — CI/iş yükü düzeni (KOD).** Linux KDE, Windows x64, macOS native matrix; kaynak cache, artifact SHA, PR güvenliği; hızlı lint/JS ayrı, yavaş C++ nightly veya elle. CI'ı gerçek çalıştırmadan badge yeşil iddia etme. Yerel düşük kaynak prosedürü.
+- [ ] **P3-03 — Güvenli paketler ve kaldırma (KISMİ).** Arch/CachyOS/Qt-only önizleme; Windows portable ZIP, macOS app/dmg; imza/notarization ürün kararı; clean install, uninstall, update rollback, --try/--restore/--safe-mode, user data korunur. Fiziksel Windows ve macOS'ta test olmadan çıkış yok.
+- [ ] **P3-04 — Sürüm ve güncelleme (KISMİ).** Opt-in metadata kontrolü mevcut. Sürüm adı/checksum/manifest, changelog, indirme kaynağı doğrulama, explicit onay, rollback. Otomatik yükleme yok, resmî release kaynağı ancak Alp yayınlayınca.
+- [ ] **P3-05 — Topluluk tema kataloğu (YENİ).** Veriye dayalı `.prizmatheme` kapasitesi; önce statik örnek katalog/PR şeması ve validator, sonra isteğe bağlı uzak katalog metadata + içerik hash'i, yerel preview/install/remove; ağ yoksa yerel galeri; asla kod/harici varlık yükleme. Theme pack'ler sürümlü, kaldırma güvenli.
+- [ ] **P3-06 — Açık kaynak tanıtım paketi (KISMİ).** Türkçe/İngilizce README ve gerçek synthetic ekran görüntüleri var. Platforma özgü kısa demo, şeffaf destek tablosu, 1 dakikalık kurulum, iyi ilk issue, PR template, issue triage, tema katkı örneği, güvenlik/katkı rehberi. Badge/yıldız ve destek programı uygunluğu uydurma.
+- [ ] **P3-07 — Gönüllü beta ve kabul (KOŞULLU).** Kendi cihazları dışında gönüllü KDE, Windows, macOS testleri; opt-in sorun raporu, kurulum süresi, çökme, ilk haftada kullanım, en çok kapatılan modül, görsel geri bildirim. Telemetri varsayılan yok. Yayın/başvuru ancak Alp'in açık izniyle.
+- [ ] **P3-08 — Dosya gezgini mini prototipi (YENİ/deneysel).** Sistem Explorer/Finder/Dolphin'i patch etme; Prizma ortak görünümünde ayrı izinli dosya gezinti kartı: klasör geri/ileri, breadcrumb, liste/ızgara, seçili öğe, büyük klasörde lazy enumeration. Varsayılan dosya yöneticisini değiştirme. Başarı: kompakt panel erişilebilir, çökmede OS dosyaları etkilenmez.
+- [ ] **P3-09 — Görev yöneticisi mini prototipi (YENİ/deneysel).** Önce salt okunur process listesi, CPU/RAM/disk/ağ, arama/sıralama, olay/cadence budget, sadece görünürken ölçüm. OS görev yöneticisine müdahale yok, işlem sonlandırma ayrı bilinçli güvenli eylem ve onay mekanizması. Platform adaptörleriyle.
+- [ ] **P3-10 — Yeni kapsam kararı.** Başlat, bildirim, pencere başlığı ve file/task prototiplerini beta verisine göre önceliklendir. Ürün bir desktop shell companion olarak kalsın; sistem uygulamalarını zorla skin'leme; platform resmi API veya kendi arayüzü. Temayı tüm ekranlara zorla yayma.
 
-### Günlük kullanım
+## Tamamlanan kaynak dilimleri / referans kayıtları
 
-- [ ] Pencere taşıma sırasında Esc ile iptali farklı pencere yöneticilerinde doğrula.
-- [x] Geçici dosya rafı, pin, süre, sürükleme ve özel mod. [Belge](docs/TEMPORARY_STASH.md).
-- [ ] Dosya, pano ve ekran görüntüsünü adadan sürüklemeyi üç gerçek platformda doğrula.
-- [ ] Başlat aramasına ayrıntılı sistem ayarlarını ekle. Sistem kısayollarını tek tek geri verme ve kurmadan deneme seçeneklerini sun.
-- [ ] İsteğe bağlı oturum geri yüklemesi için kapanış öncesi açık uygulamaları göster. Belge ve tarayıcı verilerini izinsiz kaydetme.
-- [ ] Birleşik e-posta kutusu, telefon bildirimlerine yanıt ve çağrı denetimleri için sağlayıcı ve platform izinlerini incele. Hesap bağlantısı varsayılan olarak kapalı olsun.
-- [ ] Şarkı sözleri, notlar, pano araması, bildirimler, zamanlayıcı ve ekran görüntüsü düzenleyicisinin portlar arasındaki farklarını kapat.
-- [x] Opt-in yerel JSON AI limit kaynağı, birden çok hesap ve tüm limit pencereleri. [Belge](docs/AI_LIMIT_FEED.md).
-- [ ] Gerçek sağlayıcı hesapları, HTTPS feed, GitHub etkinliği, ekran süresi ve ajan bildirimlerini ayrı açılabilir bileşenlere dönüştür.
+- [x] 30 ilk talebin kod kapsamı `FEATURES.md` içinde; gerçek #17 AI oturum rotası test durumu orada ayrıca açık. Bu liste onları yeni projeymiş gibi tekrar uygulamaz.
+- [x] Hale, halka slider, tema paketleri + üretici/doğrulama CLI, duvar kâğıdı ana ekran rengi, yapısal tema galerisi, bar/ring override, cam/kontrast, kompakt nav. `6131e7e`–`a10800e` ilgili commitler.
+- [x] Dock Shift-sürükle sıralama, grup tarafı, ekran filtresi, SNI pin, ekran süresi, disk, masaüstü togglesı. İlgili commitler `d40abcd`, `4166970`, `ab302f7`, `5c64bb1`, `b1cbdeb`, `c59c162`, `1d1d590`.
+- [x] Yerel/HTTPS çoklu hesap limitleri, tahmin ve status-only ajan feed. `7d778e5`, `5c028f9`, `4d15c58`, `f1aa881`.
+- [x] Geometri devamı, KDE seçili tile, native read-only örnek, güvenli sistem ayarları araması. `a214fc3`, `db45eb8`, `7c8f9ea`, `7cd7529`.
+- [x] Stash, pano pin, media player, bildirim filtre, native capture/edit, ICS tekrar, mail activity (inbox değil). `9687db4`, `bcd2a59`, `8fddb92`, `79ba953`, `46bc869`, `abf90e3`, `6761dee`, `627df40`, `aadaf8d`.
+- [x] Native --try/recovery, platform capability listesi, release check, CI ve performans aracı, English README/synthetic screenshots. `9e3b7ed`, `305390e`, `c70adc0`, `aabfe41`, `d32e055`, `4095cbc`, `df8f0cc`.
 
-### Açık kaynak yayını
+**Son test kanıtı:** `b24a17d` 62 JS, 155/156 arayüz (1 skip), 3 ek kontrol; `aabfe41` 21/21 Linux CTest; `305390e` iki native deneme hedefi tekrar geçti; `abf90e3` 70 JS, 10 hedefli UI; son altı geliştirme klonunun ayrı testleri geçti. Son birleşik kaynak, gerçek Windows/macOS, gerçek AI rota ve farklı donanım doğrulaması **bekliyor**. Bugün oyun sırasında yeni derleme yapılmadı.
 
-- [ ] Proje lisansını seç, bağımlılık ve varlık lisanslarını listele. Smooth kodu veya görselleri bu çalışmaya aktarılmadı.
-- [ ] Windows’ta güvenli deneme ve kabuğu geri yükleme akışını çökme senaryosuyla test et. Linux ve macOS için kurulum ve kaldırmayı belgele.
-- [ ] Her platform için kısa demo ve test paketi yayımla. Gönüllü geri bildirimle kurulum başarısını, bir hafta sonra kullanımı ve en çok kapatılan modülleri değerlendir.
+## İlerleme kaydı (en yeni önce)
 
-## 27 Aralık — ikinci tur teslim ve açık işler
+| Tarih | Kimlik | Durum / kanıt |
+|---|---|---|
+| 27 Aralık | Yol haritası | Ana sıra oluşturuldu; sıradaki P0-01. Oyun boyunca P0-02 beklemede. |
 
-- [x] Yerel tema paketi üretici + doğrulama CLI, yapısal galeri, yerel halka/çubuk stili, kompakt gezinme ve cam kontrastı.
-- [x] Dock taraf değişimi, ekran filtresi, tray pin/taşma, ekran süresi/disk, destekli masaüstü togglesı.
-- [x] Güvenli KDE çalışma alanı devamı ve seçerek döşeme; native döşeme salt okunur önizleme.
-- [x] AI HTTPS/local JSON ve multi-agent durum feed, muhafazakâr T3 tahmin; hassas verileri göstermeme.
-- [x] Pano filtre/pin, ekran görüntüsü yakalama/editör, yerel ICS tekrarları, bildirim ve posta etkinliği, allowlist sistem ayarları.
-- [x] Native deneme/kurtarma, opt-in sürüm bilgisi, CI tanımları, benchmark raporu.
-- [ ] Son birleşik kaynak doğrulaması (oyun sırasında ertelendi); doğrudan gerçek Windows/macOS ve farklı Linux compositor/hardware testleri.
-- [ ] Ekran başına duvar kâğıdı ve ada düzeni, platformlar arası canlı önizleme ve güvenli tuş/kurulum uçları.
-- [ ] Gerçek sağlayıcı kimliği/oturum rotası, isteğe bağlı posta/telefon entegrasyonları, topluluk tema kataloğu.
-- [ ] Lisans/varlık incelemesi, imzalı dağıtım, gönüllü beta. Yayın yapılmadı.
-
-Referansların ayrıntılı güncel paritesi ve test sınırları: [REFERANS_PARITE.md](docs/REFERANS_PARITE.md).
+Durum güncellemesi örneği: `P1-04 | KOD | <commit> | hedefli test geçti | son platform/hardware doğrulaması bekliyor`. Açık kalan işi kapatmak yerine bir sonraki ayrı kimliğe bağla. Bu dosya ürünü planlamak içindir; her büyük dilim için mevcut kodu okuyup ayrı küçük uygulama/test planı yaz.
