@@ -8287,6 +8287,92 @@ class PanelTest(unittest.TestCase):
         finally:
             self.window.setProperty("organizerStore", previous)
 
+    def test_organizer_moves_only_selected_reference_after_preview(self):
+        class Tools(QObject):
+            privacyChanged=Signal()
+            private=False
+            clipboardPrivate=Property(bool,lambda self:self.private,notify=privacyChanged)
+            presentationMode=Property(bool,lambda self:False,constant=True)
+            opened=[]
+            @Slot(QUrl,result=bool)
+            def openLocalFile(self,url):
+                self.opened.append(url.toString())
+                return True
+        tools=Tools()
+        self.engine.rootContext().setContextProperty("notchTools",tools)
+        previous=self.window.property("organizerStore")
+        fixture={"version":1,"nextId":4,"groups":[
+            {"id":"g1","name":"Work","items":[{"kind":"file","ref":"file:///fixture/report.txt","label":"report.txt"},{"kind":"app","ref":"browser.desktop","label":"Browser"}]},
+            {"id":"g2","name":"Archive","items":[]},
+            {"id":"g3","name":"Duplicate","items":[{"kind":"file","ref":"file:///fixture/report.txt","label":"report.txt"}]}
+        ]}
+        raw=json.dumps(fixture,separators=(",",":"))
+        try:
+            self.window.setProperty("organizerStore",raw)
+            self.window.setProperty("mode","organizer")
+            QTest.qWait(400)
+            pane=self.window.findChild(QObject,"desktopOrganizerPane")
+            self.click("organizerMove-0")
+            self.assertEqual(self.window.property("organizerStore"),raw)
+            target=self.window.findChild(QObject,"organizerMoveTarget")
+            self.assertTrue(target.hasActiveFocus())
+            self.assertEqual(target.property("count"),1,"duplicate target excluded")
+            self.assertFalse(self.window.findChild(QObject,"organizerMoveApply").isEnabled())
+            QTest.keyClick(self.window,Qt.Key_Down)
+            QTest.keyClick(self.window,Qt.Key_Return)
+            QTest.qWait(150)
+            self.assertTrue(self.window.findChild(QObject,"organizerMoveApply").isEnabled())
+            self.capture("organizer-move-review")
+            QTest.keyClick(self.window,Qt.Key_Tab)
+            QTest.keyClick(self.window,Qt.Key_Tab)
+            apply=self.window.findChild(QObject,"organizerMoveApply")
+            self.assertTrue(apply.hasActiveFocus())
+            QTest.keyClick(self.window,Qt.Key_Space)
+            QTest.qWait(150)
+            result=json.loads(self.window.property("organizerStore"))
+            self.assertEqual(result["groups"][0]["items"],[fixture["groups"][0]["items"][1]])
+            self.assertEqual(result["groups"][1]["items"],[fixture["groups"][0]["items"][0]])
+            self.assertEqual(result["groups"][2],fixture["groups"][2])
+            self.assertEqual(tools.opened,[])
+            self.assertEqual(self.desktop.launched,[])
+            self.window.setProperty("organizerStore",raw)
+            QTest.qWait(150)
+            pane.choose("g1")
+            self.click("organizerMove-0")
+            target=self.window.findChild(QObject,"organizerMoveTarget")
+            QTest.keyClick(self.window,Qt.Key_Down)
+            QTest.keyClick(self.window,Qt.Key_Return)
+            QTest.qWait(100)
+            changed=json.loads(raw); changed["groups"][2]["name"]="External change"
+            changed_raw=json.dumps(changed,separators=(",",":"))
+            self.window.setProperty("organizerStore",changed_raw)
+            QTest.qWait(100)
+            self.assertFalse(pane.applyReferenceMove())
+            self.assertEqual(self.window.property("organizerStore"),changed_raw)
+            self.click("organizerMove-0")
+            self.click("organizerMoveCancel")
+            self.assertIsNone(pane.property("moveDraft"))
+            self.assertEqual(self.window.property("organizerStore"),changed_raw)
+            self.click("organizerMove-0")
+            tools.private=True; tools.privacyChanged.emit()
+            QTest.qWait(100)
+            self.assertFalse(pane.applyReferenceMove())
+            self.assertIsNone(pane.property("moveDraft"))
+            self.assertEqual(self.window.property("organizerStore"),changed_raw)
+            tools.private=False; tools.privacyChanged.emit()
+            QTest.qWait(100)
+            self.click("organizerMove-0")
+            self.window.setProperty("mode","")
+            QTest.qWait(350)
+            self.window.setProperty("mode","organizer")
+            QTest.qWait(350)
+            pane=self.window.findChild(QObject,"desktopOrganizerPane")
+            self.assertIsNone(pane.property("moveDraft"))
+            self.assertFalse(pane.applyReferenceMove())
+            self.assertEqual(self.window.property("organizerStore"),changed_raw)
+        finally:
+            self.window.setProperty("organizerStore",previous)
+
     def test_desktop_today_focus_actions_route_to_exact_existing_countdown(self):
         class BoardTools(QObject):
             privacyChanged = Signal()

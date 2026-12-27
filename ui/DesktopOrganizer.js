@@ -169,6 +169,34 @@ function removeItem(state, id, kind, ref) {
     })
 }
 
+// Moving an existing reference changes two group arrays in a single valid
+// next state. It never resolves, opens or recreates the referenced object.
+function moveTargets(state, source, kind, ref) {
+    if (!validState(state)) return []
+    const origin = state.groups.find(group => group.id === source)
+    if (!origin?.items.some(item => item.kind === kind && item.ref === ref)) return []
+    return state.groups.filter(group => group.id !== source && group.items.length < maxItems
+        && !group.items.some(item => item.kind === kind && item.ref === ref))
+        .map(group => ({id:group.id, name:group.name, count:group.items.length}))
+}
+function moveReference(state, source, target, kind, ref) {
+    if (!moveTargets(state, source, kind, ref).some(group => group.id === target)) return null
+    const item = state.groups.find(group => group.id === source).items.find(row => row.kind === kind && row.ref === ref)
+    const groups = state.groups.map(group => group.id === source
+        ? {id:group.id, name:group.name, items:group.items.filter(row => row.kind !== kind || row.ref !== ref)}
+        : group.id === target ? {id:group.id, name:group.name, items:group.items.concat([item])} : group)
+    return checked({version:state.version, nextId:state.nextId, groups})
+}
+function previewMove(state, source, target, kind, ref) {
+    const next = moveReference(state, source, target, kind, ref)
+    return next ? {before:encode(state), after:encode(next), source, target, kind, ref} : null
+}
+function applyMove(state, plan) {
+    if (!exact(plan, ["before","after","source","target","kind","ref"]) || encode(state) !== plan.before) return null
+    const next = moveReference(state, plan.source, plan.target, plan.kind, plan.ref)
+    return next && encode(next) === plan.after ? next : null
+}
+
 // One bounded data-only batch. The caller independently revalidates each
 // watcher ID against the live metadata service before supplying its URL.
 function autoFileBatch(state, target, folder, extensions, rows) {

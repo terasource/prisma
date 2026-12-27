@@ -19,7 +19,7 @@ ColumnLayout {
     readonly property var group: groups.find(entry => entry.id === selectedId) ?? groups[0] ?? null
     readonly property var items: group?.items ?? []
     property string selectedId: ""
-    property string editMode: "" // create, rename, app
+    property string editMode: "" // create, rename, app, move
     property string editTarget: ""
     property string removeTarget: ""
     property string feedback: ""
@@ -27,6 +27,28 @@ ColumnLayout {
     property var smartPlan: null
     property var smartSelection: []
     property var smartUndo: null
+    property var moveDraft: null
+    property string moveTargetId: ""
+    readonly property bool moveFresh: available && panel.mode === "organizer" && visible && editMode === "move"
+        && !!moveDraft && panel.organizerStore === moveDraft.before && group?.id === moveDraft.source
+    readonly property var moveOptions: moveFresh
+        ? Organizer.moveTargets(modelState, moveDraft.source, moveDraft.kind, moveDraft.ref) : []
+    readonly property var moveItemPreview: moveFresh ? liveItem(moveDraft.kind, moveDraft.ref) : null
+    readonly property var moveReview: moveFresh && moveTargetId
+        ? Organizer.previewMove(modelState, moveDraft.source, moveTargetId, moveDraft.kind, moveDraft.ref) : null
+    onVisibleChanged: if (!visible && editMode === "move") clearEditor()
+    Connections {
+        target: pane.panel
+        function onModeChanged() {
+            if (pane.editMode === "move" && pane.panel.mode !== "organizer") pane.clearEditor()
+        }
+        function onOrganizerStoreChanged() {
+            if (pane.editMode === "move" && pane.moveDraft && pane.panel.organizerStore !== pane.moveDraft.before) {
+                pane.clearEditor()
+                pane.feedback = Language.text("Düzen değişti; yeniden önizle.")
+            }
+        }
+    }
     readonly property var folderListing: panel.organizerFolderListing
     property string folderRequest: ""
     property string folderReview: ""
@@ -50,6 +72,8 @@ ColumnLayout {
         catalogRows = []
         smartPlan = null
         smartSelection = []
+        moveDraft = null
+        moveTargetId = ""
         nameInput?.clear()
         appSearch?.clear()
     }
@@ -224,6 +248,38 @@ ColumnLayout {
     function removeItem(kind, ref) {
         if (liveItem(kind, ref) && group) store(Organizer.removeItem(modelState, group.id, kind, ref))
     }
+    function beginReferenceMove(kind, ref) {
+        if (!available || panel.mode !== "organizer" || !visible || !group || !liveItem(kind, ref)) return false
+        const source = group.id
+        clearEditor()
+        moveDraft = {before:panel.organizerStore, source, kind, ref}
+        editMode = "move"
+        feedback = ""
+        moveTarget.forceActiveFocus()
+        return true
+    }
+    function chooseMoveTarget(id) {
+        if (!moveFresh || !moveOptions.some(row => row.id === id)) return false
+        moveTargetId = id
+        return true
+    }
+    function applyReferenceMove() {
+        if (!moveFresh || !moveReview || panel.organizerStore !== moveDraft.before) return false
+        const target = moveReview.target
+        const next = Organizer.applyMove(Organizer.parse(panel.organizerStore), moveReview)
+        if (!next) {
+            clearEditor()
+            feedback = Language.text("Düzen değişti; yeniden önizle.")
+            return false
+        }
+        // Clear the review before the single store assignment; its change
+        // signal must not mistake this explicit commit for an external edit.
+        clearEditor()
+        if (!store(next)) return false
+        selectedId = target
+        feedback = Language.text("Başvuru taşındı; dosyalar aynı yerde.")
+        return true
+    }
     FileDialog {
         id: filePicker
         title: Language.text("Dosya seç")
@@ -310,7 +366,7 @@ ColumnLayout {
         Layout.fillHeight: true
         spacing: Look.gap
         RowLayout {
-            visible: !pane.smartPlan && !pane.folderRequest
+            visible: pane.editMode !== "move" && !pane.smartPlan && !pane.folderRequest
             Layout.fillWidth: true
             spacing: Look.unit
             Action { objectName:"organizerSmartFiles"; Layout.fillWidth:true; Layout.minimumWidth:0; text:Language.text("Dosyaları ayır"); symbol:"grid"; onClicked:{ pane.clearEditor(); smartFiles.open() } }
@@ -321,7 +377,7 @@ ColumnLayout {
             Action { objectName:"organizerSmartUndo"; visible:!!pane.smartUndo; iconOnly:true; symbol:"history"; text:Language.text("Gruplamayı geri al"); Layout.preferredWidth:Look.controlHeight; onClicked:pane.undoSmart() }
         }
         RowLayout {
-            visible: !pane.smartPlan && !pane.folderRequest
+            visible: pane.editMode !== "move" && !pane.smartPlan && !pane.folderRequest
             Layout.fillWidth: true
             spacing: Look.unit
             PanelComboBox {
@@ -420,7 +476,7 @@ ColumnLayout {
             }
         }
         RowLayout {
-            visible: !!pane.group && pane.editMode !== "app" && !pane.smartPlan && !pane.folderRequest
+            visible: !!pane.group && pane.editMode !== "app" && pane.editMode !== "move" && !pane.smartPlan && !pane.folderRequest
             Layout.fillWidth: true
             spacing: Look.unit
             Action {
@@ -467,7 +523,7 @@ ColumnLayout {
         ListView {
             id: refs
             objectName: "organizerItems"
-            visible: pane.editMode !== "app" && !pane.smartPlan && !pane.folderRequest
+            visible: pane.editMode !== "app" && pane.editMode !== "move" && !pane.smartPlan && !pane.folderRequest
             Layout.fillWidth: true
             Layout.fillHeight: true
             Layout.minimumHeight: 56
@@ -541,6 +597,15 @@ ColumnLayout {
                         onClicked: pane.openItem(card.modelData.kind, card.modelData.ref)
                     }
                     Action {
+                        objectName: "organizerMove-" + card.index
+                        Layout.preferredWidth: Look.controlHeight
+                        iconOnly: true; symbol: "forward"
+                        text: Language.text("Başvuruyu gruba taşı")
+                        Accessible.name: text + ": " + card.modelData.label
+                        enabled: pane.groups.length > 1
+                        onClicked: pane.beginReferenceMove(card.modelData.kind, card.modelData.ref)
+                    }
+                    Action {
                         objectName: "organizerRemove-" + card.index
                         Layout.preferredWidth: Look.controlHeight
                         iconOnly: true; symbol: "close"
@@ -559,6 +624,83 @@ ColumnLayout {
                 text: Language.text(pane.group ? "Bu grup boş. Bir başvuru ekle." : "İlk grubunu oluştur.")
                 color: Look.quiet
                 font { family: Look.family; pixelSize: Look.bodySize }
+            }
+        }
+        ColumnLayout {
+            visible: pane.editMode === "move"
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            spacing: Look.gap
+            Caption {
+                Layout.fillWidth: true
+                text: Language.text("Başvuru taşıma önizlemesi")
+            }
+            PanelCard {
+                Layout.fillWidth: true
+                Layout.preferredHeight: 64
+                RowLayout {
+                    anchors.fill: parent
+                    anchors.margins: Look.gap
+                    spacing: Look.gap
+                    SymbolIcon {
+                        name: pane.moveItemPreview?.kind === "app" ? "apps" : pane.moveItemPreview?.kind === "folder" ? "folder" : "note"
+                        ink: pane.panel.accent
+                        Layout.preferredWidth: 22; Layout.preferredHeight: 22
+                    }
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        Layout.minimumWidth: 0
+                        Text {
+                            Layout.fillWidth: true
+                            text: pane.moveItemPreview?.label ?? ""
+                            textFormat: Text.PlainText; elide: Text.ElideRight
+                            color: Look.ink
+                            font { family: Look.family; pixelSize: Look.bodySize; weight: Font.DemiBold }
+                        }
+                        Caption {
+                            Layout.fillWidth: true
+                            text: Language.text("Kaynak grup: %1").arg(pane.moveFresh ? pane.group.name : "")
+                        }
+                    }
+                }
+            }
+            PanelComboBox {
+                id: moveTarget
+                objectName: "organizerMoveTarget"
+                Layout.fillWidth: true
+                enabled: pane.moveFresh && pane.moveOptions.length > 0
+                Accessible.name: Language.text("Hedef grup seç")
+                model: pane.moveOptions.map(row => row.name + " · " + row.count + "/" + Organizer.maxItems)
+                currentIndex: pane.moveOptions.findIndex(row => row.id === pane.moveTargetId)
+                displayText: currentIndex < 0 ? Language.text("Hedef grup seç") : currentText
+                onActivated: index => pane.chooseMoveTarget(pane.moveOptions[index]?.id ?? "")
+            }
+            Text {
+                Layout.fillWidth: true
+                text: pane.moveOptions.length ? Language.text("Yalnızca grup başvurusu değişir; dosyalar taşınmaz.")
+                    : Language.text("Uygun hedef yok · grup dolu veya başvuru zaten var.")
+                textFormat: Text.PlainText; wrapMode: Text.WordWrap
+                color: Look.quiet
+                font { family: Look.family; pixelSize: Look.captionSize }
+            }
+            Item { Layout.fillHeight: true }
+            RowLayout {
+                Layout.fillWidth: true
+                Action {
+                    objectName: "organizerMoveCancel"
+                    text: Language.text("Vazgeç")
+                    symbol: "back"
+                    onClicked: pane.clearEditor()
+                }
+                Item { Layout.fillWidth: true }
+                Action {
+                    objectName: "organizerMoveApply"
+                    text: Language.text("Başvuruyu taşı")
+                    symbol: "forward"
+                    enabled: pane.moveFresh && !!pane.moveReview
+                    selected: enabled
+                    onClicked: pane.applyReferenceMove()
+                }
             }
         }
         ListView {
