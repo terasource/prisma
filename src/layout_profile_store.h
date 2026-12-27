@@ -151,7 +151,7 @@ inline Error write(const QString &path, const QJsonArray &profiles, WriteMode mo
     }
     root.insert("version", 1);
     root.insert("profiles", profiles);
-    const auto bytes = QJsonDocument(root).toJson(QJsonDocument::Compact);
+    const auto bytes = QJsonDocument(root).toJson(QJsonDocument::Indented);
     if (bytes.size() > maxStoreBytes) return Error::TooLarge;
     if (const auto error = checkPath(path); error != Error::None) return error;
     QSaveFile file(path);
