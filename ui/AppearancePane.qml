@@ -201,7 +201,7 @@ ColumnLayout {
                                     radius: Look.corner(12)
                                     color: themeTile.modelData.ground
                                     // Something behind the glass to see through it.
-                                    gradient: clear ? behind : null
+                                    gradient: clear && Qt.color(themeTile.modelData.ground).hslLightness < 0.6 ? behind : null
                                     Gradient { id: behind; orientation: Gradient.Horizontal; GradientStop { position: 0; color: "#33507f" } GradientStop { position: 0.55; color: "#7a5570" } GradientStop { position: 1; color: "#a5745a" } }
                                     border { width: themeTile.chosen || themeTile.visualFocus ? 2 : 1; color: themeTile.chosen ? appearance.panel.accent : themeTile.hovered ? "#8affffff" : "#3affffff" }
                                 }
@@ -223,7 +223,7 @@ ColumnLayout {
                                     Bit { x: 11; y: 20; width: parent.width - 22; height: 13 }
                                     Bit { tile: 1; x: 11; y: 36; width: (parent.width - 25) / 2; height: 13 }
                                     Bit { tile: 2; x: 14 + (parent.width - 25) / 2; y: 36; width: (parent.width - 25) / 2; height: 13 }
-                                    Text { anchors { left: parent.left; right: parent.right; bottom: parent.bottom; bottomMargin: 6 } horizontalAlignment: Text.AlignHCenter; text: Language.text(small.one.name); elide: Text.ElideRight; color: (Look.light ? Look.ink : "#f5f5f7"); font { family: Look.family; pixelSize: Look.type(11); weight: Font.DemiBold } }
+                                    Text { anchors { left: parent.left; right: parent.right; bottom: parent.bottom; bottomMargin: 6 } horizontalAlignment: Text.AlignHCenter; text: Language.text(small.one.name); elide: Text.ElideRight; color: (Qt.color(small.one.ground).hslLightness > 0.6 ? "#19182b" : "#f5f5f7"); font { family: Look.family; pixelSize: Look.type(11); weight: Font.DemiBold } }
                                 }
                             }
                         }

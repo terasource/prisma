@@ -31,9 +31,9 @@ Button {
     property bool soft: false
     property color ground: Look.card
     property int fontSize: 12
-    // On a filled button the drawing turns dark.
     readonly property bool filled: selected && !plain && !soft
-    readonly property color face: filled ? Look.onAccent : Look.ink
+    readonly property color face: !filled ? Look.ink
+        : accent.r * 0.299 + accent.g * 0.587 + accent.b * 0.114 < 0.55 ? "#ffffff" : "#141416"
     // Buttons with a label rest on a faint plate; icons stay bare until they are pointed at.
     property bool quiet: iconOnly
     property bool hasIndicator: false
@@ -115,6 +115,7 @@ Button {
                 visible: !button.iconOnly
                 anchors.verticalCenter: parent.verticalCenter
                 text: button.text
+                textFormat: Text.PlainText
                 color: button.face
                 font.pixelSize: button.fontSize
                 font.weight: Font.DemiBold

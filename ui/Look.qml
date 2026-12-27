@@ -49,7 +49,7 @@ QtObject {
     readonly property string bright: accent || theme.bright
     readonly property bool light: Qt.color(theme.ground).hslLightness > 0.65
     readonly property color ink: light ? "#19182b" : "#f5f5f7"
-    readonly property color onAccent: Qt.color(bright || "#ffffff").hslLightness < 0.6 ? "#ffffff" : "#141416"
+    readonly property color onAccent: light || Qt.color(bright || "#ffffff").hslLightness < 0.6 ? "#ffffff" : "#141416"
     readonly property bool ownGround: hex(get("ground")) !== ""
     readonly property color ground: {
         const tone = Qt.color(hex(get("ground")) || theme.ground)
@@ -90,7 +90,7 @@ QtObject {
         const up = by => stained ? Qt.lighter(panes.navy, by) : by > 1.3 ? chip : raised
         return { "#1fffe4c8": tile, "#2bffe4c8": up(1.4), "#30ffe4c8": up(1.2), "#3dffe4c8": up(1.4),
             "#d99f63": bright, "#e5ad74": Qt.lighter(bright || "#ffffff", 1.08), "#e8ae74": bright, "#ffc48a": bright, "#d98a4a": Qt.darker(bright || "#ffffff", 1.2),
-            "#fbf4ec": "#f5f5f7", "#f8e9dd": "#f5f5f7", "#b8a797": quiet, "#cbbbab": soft, "#1fffd9b0": frosted ? theme.edge : neon ? Qt.alpha(bright, 0.6) : "#33ffffff",
+            "#fbf4ec": ink, "#f8e9dd": ink, "#b8a797": quiet, "#cbbbab": soft, "#1fffd9b0": frosted ? theme.edge : neon ? Qt.alpha(bright, 0.6) : "#33ffffff",
             "#1c120b": ground, "#24170d": ground, "#4a301a": stained ? "#2a1d38" : ground, "#2a1508": ground, "#150d07": ground, "#5c3d1f": Qt.alpha(ground, 0.75) }
     }
     function warm(usualTone) { return theme.start === "warm" ? usualTone : warmth[usualTone] ?? usualTone }

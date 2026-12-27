@@ -97,7 +97,7 @@ Rectangle {
         }
         GradientStop {
             position: 1
-            color: Qt.alpha(Qt.darker(surface.body, 1.5), surface.chipped ? 0 : surface.materialAlpha(surface.black ? 1 : 0.88))
+            color: Qt.alpha(Qt.darker(surface.body, Look.light ? 1.035 : 1.5), surface.chipped ? 0 : surface.materialAlpha(surface.black ? 1 : 0.88))
         }
     }
 

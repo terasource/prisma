@@ -23,20 +23,20 @@ LevelInput {
                 anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
                 height: level.height
                 radius: Look.corner(18)
-                color: "#f0efea"
+                color: Look.light ? Look.bright : "#f0efea"
             }
         }
         Text {
             anchors { horizontalCenter: parent.horizontalCenter; top: parent.top; topMargin: 11 }
             text: Math.round(level.value) + "%"
-            color: level.share > 0.88 ? "#1a1a1c" : "#f2f1ec"
+            color: level.share > 0.88 ? Look.light ? "#ffffff" : "#1a1a1c" : Look.ink
             font { family: Look.family; pixelSize: Look.type(11); weight: Font.Medium; features: ({ "tnum": 1 }) }
         }
         SymbolIcon {
             anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom; bottomMargin: 12 }
             width: 19; height: 19
             name: level.symbol
-            ink: level.share > 0.16 ? "#1a1a1c" : "#f2f1ec"
+            ink: level.share > 0.16 ? Look.light ? "#ffffff" : "#1a1a1c" : Look.ink
         }
     }
     handle: Item {}

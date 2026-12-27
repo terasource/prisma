@@ -77,6 +77,7 @@ ColumnLayout {
             Layout.fillWidth: true
             spacing: 1
             LabelText {
+                Layout.fillWidth: true
                 readonly property int hour: home.panel.clock.getHours()
                 text: Language.text(hour < 6 ? "İyi geceler" : hour < 12 ? "Günaydın" : hour < 18 ? "İyi günler" : "İyi akşamlar")
                 font { pixelSize: Look.type(17); weight: Font.Bold }

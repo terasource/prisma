@@ -51,7 +51,7 @@ ColumnLayout {
                 width: 26; height: 26
                 radius: Look.round(13)
                 color: tile.active ? tile.hue : Look.chip
-                SymbolIcon { anchors.centerIn: parent; width: 15; height: 15; name: tile.glyph; ink: "#ffffff" }
+                SymbolIcon { anchors.centerIn: parent; width: 15; height: 15; name: tile.glyph; ink: tile.active ? "#ffffff" : Look.ink }
             }
             Column {
                 anchors { left: parent.left; right: parent.right; bottom: parent.bottom; leftMargin: 10; rightMargin: 6; bottomMargin: 7 }
@@ -59,7 +59,7 @@ ColumnLayout {
                     width: parent.width
                     text: tile.text
                     elide: Text.ElideRight
-                    color: "#f5f5f7"
+                    color: tile.active ? "#f5f5f7" : Look.ink
                     font { family: controls.panel.typeface; pixelSize: Look.type(12); weight: Font.DemiBold }
                 }
                 Text {
