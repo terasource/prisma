@@ -55,3 +55,28 @@ There is no claim of secure erasure of system-level temporary storage.
 The tests inject synthetic images and permission failures into the storage
 boundary; the offscreen native smoke confirms actual capture is unavailable
 there. Physical macOS and Windows screen capture has not been tested.
+
+## KDE capture privacy transaction
+
+KDE's explicit Spectacle full-screen/region capture retains its normal
+Pictures/Prizma PNG, clipboard copy and preview workflow. The external process
+now receives a unique output path in an owned temporary directory; a valid
+current completion promotes that file to a new numbered PNG when a destination
+already exists, rather than overwriting another file. Entering private or
+presentation mode invalidates the capture epoch, cancels an owned screenshot
+process if still pending, and cleans only its staging directory. Ending the
+mode does not revive an earlier timer or completion. An earlier successfully
+saved screenshot is untouched. Cleanup is ordinary file removal, not secure
+erasure. Existing OS-wide Spectacle sessions or recordings are not stopped.
+
+Starting a region recording is also gated before the 260 ms popover delay and
+again at actual launch. An intervening privacy/presentation transition
+invalidates that request; a recording already launched by the user remains
+under their existing system controls.
+
+Synthetic C++ tests in the notch-privacy-shelf target cover invalidated
+capture/record epochs, rejected stale promotion, cleanup, distinct destination
+names and prior-file preservation. They were added but deliberately not
+compiled or executed during the user's gaming session. Physical Spectacle
+region-selection cancellation and the live process/clipboard flow require
+later isolated verification.

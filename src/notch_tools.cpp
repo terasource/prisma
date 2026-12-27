@@ -20,6 +20,7 @@
 #include <QVariantMap>
 
 #include <algorithm>
+#include <utility>
 
 using namespace Qt::StringLiterals;
 
@@ -475,7 +476,7 @@ void NotchTools::setClipboardPrivate(bool enabled)
 {
     if (m_clipboardPrivate == enabled) return;
     m_clipboardPrivate = enabled;
-    if (enabled) { clearClipboard(); clearStash(); }
+    if (enabled) { cancelPendingCapture(); clearClipboard(); clearStash(); }
     Q_EMIT clipboardPrivacyChanged();
 }
 
@@ -483,7 +484,7 @@ void NotchTools::setPresentationMode(bool enabled)
 {
     if (m_presentationMode == enabled) return;
     m_presentationMode = enabled;
-    if (enabled) { clearClipboard(); clearStash(); }
+    if (enabled) { cancelPendingCapture(); clearClipboard(); clearStash(); }
     Q_EMIT clipboardPrivacyChanged();
     Q_EMIT shelfChanged();
     Q_EMIT snippetsChanged();
@@ -680,75 +681,101 @@ void NotchTools::clearClipboard()
     setStatus(m_clipboardEnabled ? tr("Pano geçmişi temizlendi.") : tr("Pano geçmişi kapatıldı."));
 }
 
+void NotchTools::cancelPendingCapture()
+{
+    m_captureEpoch.invalidate();
+    auto *process = std::exchange(m_captureProcess, nullptr);
+    auto stage = std::exchange(m_captureStage, std::shared_ptr<ScreenshotStage>{});
+    if (process && process->state() != QProcess::NotRunning) process->kill();
+    if (stage) stage->discard();
+    if (m_captureBusy) {
+        m_captureBusy = false;
+        Q_EMIT captureBusyChanged();
+    }
+}
+
 void NotchTools::captureScreenshot(bool region)
 {
-    if (!stashAvailable() || !captureAvailable() || m_captureBusy) {
-        return;
-    }
-    auto location = QStandardPaths::writableLocation(QStandardPaths::PicturesLocation);
-    if (location.isEmpty()) {
-        location = QDir::homePath();
-    }
-    const auto folder = QDir(location).filePath(u"Prizma"_s);
-    if (!QDir().mkpath(folder)) {
-        setStatus(tr("Prizma yakalama klasörü oluşturulamadı."));
-        return;
-    }
-
-    const auto time = QDateTime::currentDateTime().toString(u"yyyy-MM-dd_HH-mm-ss-zzz"_s);
-    const auto fileName = QDir(folder).filePath(u"Prizma_%1.png"_s.arg(time));
+    if (!stashAvailable() || !captureAvailable() || m_captureBusy) return;
+    const auto token = m_captureEpoch.begin();
     m_captureBusy = true;
     Q_EMIT captureBusyChanged();
+    if (!m_captureEpoch.allows(token, stashAvailable())) return;
     setStatus(region ? tr("Spectacle'da yakalanacak alanı seç.") : tr("Ekran görüntüsü hazırlanıyor."));
 
-    QTimer::singleShot(260, this, [this, region, fileName] {
-        if (!stashAvailable()) { m_captureBusy = false; Q_EMIT captureBusyChanged(); return; }
+    QTimer::singleShot(260, this, [this, region, token] {
+        if (!m_captureEpoch.allows(token, stashAvailable())) return;
+        auto stage = std::make_shared<ScreenshotStage>();
+        if (!stage->isValid()) {
+            finishScreenshot(token, *stage, false);
+            return;
+        }
+        m_captureStage = stage;
         auto *process = new QProcess(this);
+        m_captureProcess = process;
         process->setStandardOutputFile(QProcess::nullDevice());
         process->setStandardErrorFile(QProcess::nullDevice());
-        connect(process, &QProcess::errorOccurred, this, [this, process, fileName](QProcess::ProcessError error) {
-            if (error == QProcess::FailedToStart) {
-                finishScreenshot(fileName, false);
-                process->deleteLater();
+        const auto complete = [this, process, stage, token](bool completed) {
+            if (m_captureProcess == process && m_captureEpoch.allows(token, stashAvailable())) {
+                m_captureProcess = nullptr;
+                m_captureStage.reset();
+                finishScreenshot(token, *stage, completed);
             }
-        });
-        connect(process, &QProcess::finished, this, [this, process, fileName](int code, QProcess::ExitStatus exit) {
-            finishScreenshot(fileName, exit == QProcess::NormalExit && code == 0);
+            // A stale process can only clean its own staging directory.
+            stage->discard();
             process->deleteLater();
+        };
+        connect(process, &QProcess::errorOccurred, this, [complete](QProcess::ProcessError error) {
+            if (error == QProcess::FailedToStart) complete(false);
+        });
+        connect(process, &QProcess::finished, this, [complete](int code, QProcess::ExitStatus exit) {
+            complete(exit == QProcess::NormalExit && code == 0);
         });
         QTimer::singleShot(region ? 300000 : 20000, process, [process] {
-            if (process->state() != QProcess::NotRunning) {
-                process->kill();
-            }
+            if (process->state() != QProcess::NotRunning) process->kill();
         });
         process->start(m_spectacle,
                        {u"--new-instance"_s, u"--background"_s, u"--nonotify"_s,
-                        region ? u"--region"_s : u"--fullscreen"_s, u"--output"_s, fileName});
+                        region ? u"--region"_s : u"--fullscreen"_s, u"--output"_s, stage->path()});
     });
 }
 
-void NotchTools::finishScreenshot(const QString &fileName, bool completed)
+void NotchTools::finishScreenshot(CaptureEpoch::Token token, const ScreenshotStage &stage, bool completed)
 {
-    m_captureBusy = false;
-    Q_EMIT captureBusyChanged();
-    if (!stashAvailable()) return;
-    const QImage image = completed ? QImageReader(fileName, "png").read() : QImage();
-    if (!image.isNull()) {
+    if (!m_captureEpoch.allows(token, stashAvailable())) return;
+    const QFileInfo staged(stage.path());
+    const QImage image = completed && stage.isValid() && staged.isFile() && !staged.isSymLink()
+        ? QImageReader(stage.path(), "png").read() : QImage();
+    QUrl promoted;
+    if (!image.isNull() && m_captureEpoch.allows(token, stashAvailable())) {
+        auto location = QStandardPaths::writableLocation(QStandardPaths::PicturesLocation);
+        if (location.isEmpty()) location = QDir::homePath();
+        const auto folder = QDir(location).filePath(u"Prizma"_s);
+        const auto time = QDateTime::currentDateTime().toString(u"yyyy-MM-dd_HH-mm-ss-zzz"_s);
+        promoted = stage.promote(m_captureEpoch, token, stashAvailable(), folder, u"Prizma_%1.png"_s.arg(time));
+    }
+    if (!m_captureEpoch.allows(token, stashAvailable())) return;
+    if (!promoted.isEmpty()) {
+        m_latestCapture = promoted;
         QGuiApplication::clipboard()->setImage(image);
-        m_latestCapture = QUrl::fromLocalFile(fileName);
+        if (!m_captureEpoch.allows(token, stashAvailable())) return;
         setStatus(tr("Ekran görüntüsü kaydedildi ve panoya kopyalandı."));
-        Q_EMIT captureSaved(m_latestCapture);
+        if (m_captureEpoch.allows(token, stashAvailable())) Q_EMIT captureSaved(promoted);
     } else {
         setStatus(tr("Ekran görüntüsü kaydedilmedi."));
+    }
+    if (m_captureEpoch.allows(token, stashAvailable())) {
+        m_captureBusy = false;
+        Q_EMIT captureBusyChanged();
     }
 }
 
 void NotchTools::recordRegion()
 {
-    if (!captureAvailable() || !isWayland() || m_captureBusy) {
-        return;
-    }
-    QTimer::singleShot(260, this, [this] {
+    if (!stashAvailable() || !captureAvailable() || !isWayland() || m_captureBusy) return;
+    const auto token = m_captureEpoch.begin();
+    QTimer::singleShot(260, this, [this, token] {
+        if (!m_captureEpoch.allows(token, stashAvailable()) || m_captureBusy) return;
         const bool started = QProcess::startDetached(m_spectacle, {u"--record"_s, u"region"_s, u"--background"_s});
         setStatus(started ? tr("Kayıt alanını Spectacle'da seç. Kaydı sistem tepsisinden durdur.")
                           : tr("Spectacle başlatılamadı."));

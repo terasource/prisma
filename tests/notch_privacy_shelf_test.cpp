@@ -1,4 +1,6 @@
 #include "notch_tools.h"
+#include "capture_transaction.h"
+#include <QImage>
 
 #include <QClipboard>
 #include <QCryptographicHash>
@@ -21,6 +23,59 @@ private Q_SLOTS:
         QCoreApplication::setApplicationName("NotchPrivacyShelf");
         QSettings::setDefaultFormat(QSettings::IniFormat);
         QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, m_settings.path());
+    }
+
+    void captureTransactionsInvalidateAcrossPrivacyTransitions()
+    {
+        CaptureEpoch guard;
+        const auto first = guard.begin();
+        QVERIFY(guard.allows(first, true));
+        QVERIFY(!guard.allows(first, false));
+        guard.invalidate(); // private or presentation mode entered
+        QVERIFY(!guard.allows(first, true)); // later exit must not revive queued start/finish
+        const auto second = guard.begin();
+        QVERIFY(guard.allows(second, true));
+        QVERIFY(!guard.allows(first, true));
+        guard.invalidate();
+        QVERIFY(!guard.allows(second, true)); // same gate is used for deferred recording
+    }
+
+    void screenshotStagePromotesOnlyFreshOwnedFiles()
+    {
+        QTemporaryDir output;
+        QVERIFY(output.isValid());
+        ScreenshotStage stage;
+        QVERIFY(stage.isValid());
+        const auto pending = stage.path();
+        QImage fixture(12, 8, QImage::Format_ARGB32);
+        fixture.fill(Qt::blue);
+        QVERIFY(fixture.save(pending, "PNG"));
+        const auto existing = output.filePath("Prizma_fixture.png");
+        QFile original(existing);
+        QVERIFY(original.open(QIODevice::WriteOnly));
+        QCOMPARE(original.write("preserve"), qint64(8));
+        original.close();
+        CaptureEpoch guard;
+        const auto rejected = guard.begin();
+        guard.invalidate();
+        QVERIFY(stage.promote(guard, rejected, true, output.path(), "Prizma_fixture.png").isEmpty());
+        QCOMPARE(QDir(output.path()).entryList(QDir::Files).size(), 1);
+        QVERIFY(stage.discard());
+        QVERIFY(!QFile::exists(pending));
+
+        ScreenshotStage accepted;
+        QVERIFY(accepted.isValid());
+        QVERIFY(fixture.save(accepted.path(), "PNG"));
+        const auto next = guard.begin();
+        QVERIFY(guard.allows(next, true));
+        const auto promoted = accepted.promote(guard, next, true, output.path(), "Prizma_fixture.png");
+        QVERIFY(promoted.isLocalFile());
+        QVERIFY(promoted.toLocalFile() != existing);
+        QCOMPARE(QImage(promoted.toLocalFile()).convertToFormat(fixture.format()), fixture);
+        QVERIFY(original.open(QIODevice::ReadOnly));
+        QCOMPARE(original.readAll(), QByteArray("preserve"));
+        QVERIFY(accepted.discard());
+        QVERIFY(QFile::exists(promoted.toLocalFile()));
     }
 
     void expiresAndRespectsCutoff()

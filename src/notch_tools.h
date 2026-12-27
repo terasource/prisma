@@ -8,6 +8,10 @@
 #include <QUrl>
 #include <QVariantList>
 #include <functional>
+#include <memory>
+#include "capture_transaction.h"
+
+class QProcess;
 
 class NotchTools final : public QObject
 {
@@ -121,7 +125,8 @@ private:
     void saveShelf();
     void captureClipboard();
     void setStatus(const QString &status);
-    void finishScreenshot(const QString &fileName, bool completed);
+    void cancelPendingCapture();
+    void finishScreenshot(CaptureEpoch::Token token, const ScreenshotStage &stage, bool completed);
 
     QList<StashEntry> m_stash;
     QTimer m_stashExpiry;
@@ -142,4 +147,7 @@ private:
     bool m_clipboardEnabled = false;
     bool m_restoringClipboard = false;
     bool m_captureBusy = false;
+    CaptureEpoch m_captureEpoch;
+    QProcess *m_captureProcess = nullptr;
+    std::shared_ptr<ScreenshotStage> m_captureStage;
 };

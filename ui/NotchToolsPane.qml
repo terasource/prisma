@@ -607,7 +607,7 @@ ColumnLayout {
             ToolButton {
                 Layout.fillWidth: true
                 Layout.preferredHeight: 41
-                enabled: !!pane.tools && pane.tools.captureAvailable && pane.tools.wayland && !pane.tools.captureBusy
+                enabled: !!pane.tools && pane.tools.captureAvailable && pane.tools.wayland && !pane.tools.captureBusy && pane.tools.stashAvailable
                 glyph: "media-record"
                 text: Language.text("Alan seç ve ekranı kaydet")
                 onClicked: {
