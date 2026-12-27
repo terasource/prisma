@@ -129,7 +129,7 @@ function checked(state) { return encode(state) !== null ? state : null }
 function createGroup(state, name) {
     name = groupName(name)
     if (!validState(state) || !name || state.groups.length >= maxGroups || state.nextId >= maxId) return null
-    return checked({ ...state, nextId: state.nextId + 1,
+    return checked({ version: state.version, nextId: state.nextId + 1,
         groups: state.groups.concat([{ id: "g" + state.nextId, name, items: [] }]) })
 }
 function updateGroup(state, id, change) {
@@ -140,19 +140,19 @@ function updateGroup(state, id, change) {
     if (!changed) return null
     const groups = state.groups.slice()
     groups[at] = changed
-    return checked({ ...state, groups })
+    return checked({ version: state.version, nextId: state.nextId, groups })
 }
 function renameGroup(state, id, name) {
     name = groupName(name)
-    return name ? updateGroup(state, id, group => ({ ...group, name })) : null
+    return name ? updateGroup(state, id, group => ({ id: group.id, name, items: group.items })) : null
 }
 function removeGroup(state, id) {
     if (!validState(state) || !state.groups.some(group => group.id === id)) return null
-    return checked({ ...state, groups: state.groups.filter(group => group.id !== id) })
+    return checked({ version: state.version, nextId: state.nextId, groups: state.groups.filter(group => group.id !== id) })
 }
 function addItem(state, id, item) {
     if (!validItem(item)) return null
-    return updateGroup(state, id, group => ({ ...group, items: group.items.concat([item]) }))
+    return updateGroup(state, id, group => ({ id: group.id, name: group.name, items: group.items.concat([item]) }))
 }
 function addApp(state, id, reference, rows) {
     const found = appChoices(rows).find(row => row.id === reference)
@@ -165,6 +165,6 @@ function addLocal(state, id, kind, url) {
 function removeItem(state, id, kind, ref) {
     return updateGroup(state, id, group => {
         if (!group.items.some(item => item.kind === kind && item.ref === ref)) return null
-        return { ...group, items: group.items.filter(item => item.kind !== kind || item.ref !== ref) }
+        return { id: group.id, name: group.name, items: group.items.filter(item => item.kind !== kind || item.ref !== ref) }
     })
 }
