@@ -24,8 +24,12 @@ historical reference alone never authorizes a read. Choosing a new child
 branch discards the prior forward path. Manual Refresh preserves the route,
 but no rows are cached, and a missing or changed child cannot be reopened
 from Forward. A failed child scan does not retain stale results but permits
-explicitly returning to its visited parent. The breadcrumb shows only the
-selected-root ancestry, not arbitrary parent paths above it. The explicit copy button revalidates the current reference and
+explicitly returning to its visited parent. The scrollable breadcrumb shows
+only selected-root folder names, not arbitrary parent paths above the root.
+Each visited ancestor can be selected directly (also by keyboard); the exact
+current review token, ancestor index and reference must still match. One new
+bounded listing is requested and the skipped visited descendants remain
+available to Forward; no intermediate reads or cached directory contents. The explicit copy button revalidates the current reference and
 copies its local URL string through the existing clipboard route; it never
 copies file contents or launches an application. A separate explicit Open file
 button is shown for reviewed PDF, TXT, PNG, JPEG, WebP, GIF, BMP and TIFF regular

@@ -5,7 +5,7 @@ const path = require("node:path")
 const read = name => fs.readFileSync(path.resolve(__dirname, "../ui/" + name), "utf8")
     .replace(".pragma library", "").replace(/^\.import.*$/gm, "")
 const Organizer = Function(read("DesktopOrganizer.js") + "\nreturn {localReference};")()
-const { normalized, visible, folderLabel, directChild, validRoute } = Function("Organizer", read("MiniExplorer.js") + "\nreturn {normalized,visible,folderLabel,directChild,validRoute};")(Organizer)
+const { normalized, visible, folderLabel, directChild, validRoute, ancestorRoute } = Function("Organizer", read("MiniExplorer.js") + "\nreturn {normalized,visible,folderLabel,directChild,validRoute,ancestorRoute};")(Organizer)
 const input = [
     {kind:"file", ref:"file:///fixture/%C4%B0%C5%9F%20notu.pdf", name:"İş notu.pdf", size:1024},
     {kind:"folder", ref:"file:///fixture/Project", name:"Project", size:-1},
@@ -66,4 +66,22 @@ test("one bounded ancestry route covers Back, current and Forward without anothe
     assert.equal(validRoute(root, path.slice(0, 12), path[12], []), true)
     assert.equal(validRoute(root, [], root, path.slice(1)), false)
     assert.equal(validRoute(root, path.slice(0, 12), path[12], [path[13]]), false)
+})
+
+
+test("direct ancestor jump preserves the entire visited suffix as Forward and rejects stale routes", () => {
+    const root = "file:///root", a = root + "/alpha", b = a + "/beta", c = b + "/gamma", d = c + "/delta"
+    const history = [root, a, b], forward = [d]
+    assert.deepEqual(ancestorRoute(root, history, c, forward, 0, root),
+        {folder:root, history:[], forward:[a, b, c, d]})
+    assert.deepEqual(ancestorRoute(root, history, c, forward, 1, a),
+        {folder:a, history:[root], forward:[b, c, d]})
+    assert.deepEqual(ancestorRoute(root, history, c, forward, 2, b),
+        {folder:b, history:[root, a], forward:[c, d]})
+    assert.deepEqual(history, [root, a, b])
+    assert.deepEqual(forward, [d])
+    for (const [index, ref] of [[0, a], [1, root], [3, c], [4, d], [-1, root], [0.5, root], [0, "file:///other"]])
+        assert.equal(ancestorRoute(root, history, c, forward, index, ref), null)
+    assert.equal(ancestorRoute(root, [root, "file://server/share"], c, forward, 0, root), null)
+    assert.equal(ancestorRoute(root, history, c, [root + "/sibling"], 0, root), null)
 })

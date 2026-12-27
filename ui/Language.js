@@ -82,6 +82,7 @@ const english = {
     "Klasörü yeniden oku": "Refresh folder",
     "Önceki klasör": "Previous folder",
     "Sonraki klasör": "Next folder",
+    "Klasöre dön: %1 · %2. düzey": "Return to folder: %1 · level %2",
     "Öğeleri ara": "Search entries",
     "Ad A–Z": "Name A–Z",
     "Ad Z–A": "Name Z–A",

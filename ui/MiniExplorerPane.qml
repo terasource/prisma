@@ -26,6 +26,9 @@ ColumnLayout {
     property var pendingForward: []
     property var rows: []
     readonly property var visibleRows: available ? Explorer.visible(rows, query.text, sortMode) : []
+    readonly property var breadcrumbRows: available && !!reviewToken && !!currentFolder
+        && Explorer.validRoute(navigationRoot, history, currentFolder, forwardHistory)
+        ? history.map((ref, index) => ({ref, index, token: reviewToken, label: Explorer.folderLabel(ref)})) : []
     property string sortMode: "nameAsc"
     property string feedback: ""
     property int skipped: 0
@@ -101,6 +104,11 @@ ColumnLayout {
         // failed, Back still returns to the visited parent without saving it.
         const nextForward = currentFolder ? [currentFolder].concat(forwardHistory) : []
         return begin(history[history.length - 1], history.slice(0, -1), nextForward, navigationRoot)
+    }
+    function jumpAncestor(index, ref, token) {
+        if (!available || requestToken || !reviewToken || token !== reviewToken || !currentFolder) return false
+        const route = Explorer.ancestorRoute(navigationRoot, history, currentFolder, forwardHistory, index, ref)
+        return route ? begin(route.folder, route.history, route.forward, navigationRoot) : false
     }
     function forwardFolder() {
         if (!available || requestToken || !reviewToken || !currentFolder || !forwardHistory.length) return false
@@ -224,10 +232,100 @@ ColumnLayout {
             onClicked: folderPicker.open()
         }
     }
-    Hint {
-        Layout.fillWidth: true
-        visible: !!pane.currentFolder
-        text: pane.history.concat([pane.currentFolder]).map(ref => Explorer.folderLabel(ref)).join(" / ")
+    Flickable {
+        id: breadcrumb
+        objectName: "miniExplorerBreadcrumb"
+        Layout.fillWidth: true; Layout.minimumWidth: 0
+        Layout.preferredHeight: crumbRow.height + (contentWidth > width ? 6 : 0)
+        visible: pane.available && !!pane.currentFolder && !!pane.reviewToken
+        clip: true
+        contentWidth: crumbRow.implicitWidth
+        contentHeight: crumbRow.height
+        boundsBehavior: Flickable.StopAtBounds
+        flickableDirection: Flickable.HorizontalFlick
+        function showCurrent() { contentX = Math.max(0, contentWidth - width) }
+        function showFocused(item) {
+            const left = item.mapToItem(crumbRow, 0, 0).x
+            if (left < contentX) contentX = Math.max(0, left)
+            else if (left + item.width > contentX + width)
+                contentX = Math.min(Math.max(0, contentWidth - width), left + item.width - width)
+        }
+        // The current location remains visible as the path grows; keyboard
+        // focus scrolls earlier segments into view without a new directory read.
+        onContentWidthChanged: Qt.callLater(showCurrent)
+        onWidthChanged: Qt.callLater(showCurrent)
+        ScrollBar.horizontal: ScrollBar {
+            policy: breadcrumb.contentWidth > breadcrumb.width ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff
+            height: 6
+            contentItem: Rectangle { implicitHeight: 4; radius: 2; color: Look.quiet; opacity: 0.8 }
+            background: Rectangle { radius: 3; color: Look.card }
+        }
+        Row {
+            id: crumbRow
+            height: Look.controlHeight
+            spacing: Look.unit
+            Repeater {
+                model: pane.breadcrumbRows
+                delegate: Row {
+                    id: segment
+                    required property var modelData
+                    spacing: Look.unit
+                    Button {
+                        id: crumb
+                        objectName: "miniExplorerCrumb-" + segment.modelData.index
+                        text: segment.modelData.label
+                        width: Math.min(140, Math.max(32, crumbLabel.implicitWidth + 2 * Look.unit))
+                        height: Look.controlHeight
+                        padding: Look.unit
+                        hoverEnabled: true
+                        Accessible.name: Language.text("Klasöre dön: %1 · %2. düzey").arg(text).arg(segment.modelData.index + 1)
+                        onActiveFocusChanged: if (activeFocus) breadcrumb.showFocused(crumb)
+                        onClicked: pane.jumpAncestor(segment.modelData.index, segment.modelData.ref, segment.modelData.token)
+                        contentItem: Text {
+                            id: crumbLabel
+                            text: crumb.text
+                            textFormat: Text.PlainText
+                            elide: Text.ElideRight
+                            verticalAlignment: Text.AlignVCenter
+                            horizontalAlignment: Text.AlignHCenter
+                            color: Look.ink
+                            font { family: Look.family; pixelSize: Look.captionSize }
+                        }
+                        background: Rectangle {
+                            radius: Look.smallRadius
+                            color: crumb.down ? Look.pressed : crumb.hovered ? Look.raised : Look.card
+                            border.width: crumb.visualFocus ? 2 : 0
+                            border.color: pane.panel.accent
+                        }
+                        PanelToolTip {
+                            parent: crumb
+                            text: crumb.text
+                            visible: crumbLabel.truncated && crumb.hovered && !crumb.down
+                        }
+                    }
+                    SymbolIcon {
+                        anchors.verticalCenter: parent.verticalCenter
+                        name: "forward"; ink: Look.quiet
+                        width: 10; height: 10
+                    }
+                }
+            }
+            Words {
+                id: currentCrumb
+                objectName: "miniExplorerCurrentCrumb"
+                text: Explorer.folderLabel(pane.currentFolder)
+                width: Math.min(140, implicitWidth + Look.unit)
+                height: Look.controlHeight
+                verticalAlignment: Text.AlignVCenter
+                font.pixelSize: Look.captionSize; font.weight: Font.DemiBold
+                HoverHandler { id: currentPointer }
+                PanelToolTip {
+                    parent: currentCrumb
+                    text: currentCrumb.text
+                    visible: currentCrumb.truncated && currentPointer.hovered
+                }
+            }
+        }
     }
     RowLayout {
         Layout.fillWidth: true

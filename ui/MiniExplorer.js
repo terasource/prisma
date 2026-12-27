@@ -38,6 +38,16 @@ function validRoute(root, history, folder, forward) {
     return route[0] === root && route.every((ref, index) => !index || directChild(route[index - 1], ref))
 }
 
+// Clicking an already visited ancestor is equivalent to repeated Back, but
+// starts only one fresh read and keeps all skipped successful visits available
+// for explicit Forward. The index and exact reference are both checked.
+function ancestorRoute(root, history, folder, forward, index, ref) {
+    if (!validRoute(root, history, folder, forward) || !Number.isInteger(index)
+        || index < 0 || index >= history.length || history[index] !== ref) return null
+    return {folder: ref, history: history.slice(0, index),
+            forward: history.slice(index + 1).concat([folder], forward)}
+}
+
 function normalized(input) {
     if (!input || !Number.isInteger(input.length) || input.length < 0 || input.length > maxRows)
         return []
