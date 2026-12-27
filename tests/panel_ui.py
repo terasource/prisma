@@ -5496,6 +5496,31 @@ class PanelTest(unittest.TestCase):
             reach = ((radius - side) ** 2 + (radius - below) ** 2) ** 0.5 if radius > max(side, below) else 0
             self.assertLess(reach, radius - 6, page)
 
+    def test_rescheduled_calendar_event_invalidates_stale_flash_and_announces_exact_new_time(self):
+        planner = PlannerBoundary()
+        self.engine.rootContext().setContextProperty("prizmaPlanner", planner)
+        planner.plan(3,"Original","https://example.test/old")
+        QTest.qWait(200)
+        self.assertIn("Original",self.window.property("flashed").toVariant()["text"])
+        row = dict(planner.rows[0], title="Renamed", link="https://example.test/new")
+        planner.rows = [row]
+        planner.eventsChanged.emit()
+        QTest.qWait(80)
+        self.assertIsNone(self.window.property("flashed"),"the old title/link flash must not survive editing")
+        # A new start has a new notice identity; same start/title edits never
+        # duplicate an already delivered upcoming notice.
+        new_start = QDateTime.currentDateTime().addSecs(120)
+        planner.rows = [dict(row,date=new_start.toString("yyyy-MM-dd"),time=new_start.toString("HH:mm"))]
+        planner.eventsChanged.emit()
+        QTest.qWait(100)
+        shown = self.window.property("flashed").toVariant()
+        self.assertTrue(shown["text"].endswith("Renamed"))
+        self.assertEqual(shown["event"],row["id"])
+        self.window.setProperty("flashed",None)
+        planner.eventsChanged.emit()
+        QTest.qWait(40)
+        self.assertIsNone(self.window.property("flashed"))
+
     def test_event_reminder_joins_the_meeting_in_one_click(self):
         planner = PlannerBoundary()
         self.engine.rootContext().setContextProperty("prizmaPlanner", planner)
@@ -6404,6 +6429,96 @@ class PanelTest(unittest.TestCase):
         displayed = [item.property("text") for item in walk(self.window.contentItem()) if item.isVisible()]
         self.assertIn("All day note", displayed)
         self.assertIn("Tüm gün", displayed)
+
+    def test_manual_calendar_event_editor_exact_review_type_and_private_guards(self):
+        class EventEditorPlanner(PlannerBoundary):
+            def __init__(self):
+                super().__init__()
+                self.reviewed=[]
+                self.updated=[]
+                self.cancelled=[]
+                self.selected=""
+            @Slot(str,result="QVariantMap")
+            def reviewLocalEvent(self,event_id):
+                self.reviewed.append(event_id)
+                self.selected=event_id
+                row=next(item for item in self.rows if item["id"]==event_id)
+                return {"token":"review-"+event_id,"id":event_id,"title":row["title"],"date":row["date"],
+                    "time":row["time"],"timed":event_id=="timed","endTime":row.get("endTime","11:00") if event_id=="timed" else "",
+                    "link":row.get("link","")}
+            @Slot(str,str,str,result=str)
+            def timedEventTimeError(self,date,start,end):
+                return "zone" if end=="12:15" else ""
+            @Slot(str,str,str,str,str,str,result=str)
+            def updateLocalEvent(self,token,date,start,end,title,link):
+                self.updated.append((token,date,start,end,title,link))
+                self.rows = [dict(row,date=date,time=start,title=title,link=link,endTime=end) if row["id"]==self.selected else row for row in self.rows]
+                self.eventsChanged.emit()
+                return ""
+            @Slot(str)
+            def cancelLocalEventEdit(self,token):
+                self.cancelled.append(token)
+        planner = EventEditorPlanner()
+        self.engine.rootContext().setContextProperty("prizmaPlanner",planner)
+        self.window.setWidth(360)
+        self.window.setProperty("mode","calendar")
+        QTest.qWait(300)
+        pane=self.find_item("calendarPane")
+        day=pane.dateKey(8)
+        at=QDateTime.fromString(day+"T10:00:00",Qt.ISODate).toMSecsSinceEpoch()
+        planner.rows=[{"id":"point","title":"Original point","date":day,"time":"09:00","sourceKind":"local"},
+            {"id":"timed","title":"Original interval","date":day,"time":"10:00","sourceKind":"local","at":at,"endsAt":at+3600000},
+            {"id":"ics","title":"Imported","date":day,"time":"12:00","sourceKind":"ics"},
+            {"id":"reminder","title":"Reminder","date":day,"time":"13:00","sourceKind":"local","kind":"reminder"}]
+        planner.eventsChanged.emit()
+        self.click("calendarDay-8")
+        self.assertTrue(self.find_item("calendarEventEditor0").isVisible())
+        self.assertTrue(self.find_item("calendarEventEditor1").isVisible())
+        self.assertFalse(self.find_item("calendarEventEditor2").isVisible())
+        self.assertFalse(self.find_item("calendarEventEditor3").isVisible())
+        self.click("calendarEventEditor0")
+        self.assertEqual(planner.reviewed,["point"])
+        self.assertEqual(self.find_item("calendarEditTitle").property("text"),"Original point")
+        self.assertFalse(self.find_item("calendarEditEnd").isVisible())
+        self.find_item("calendarEditTitle").setProperty("text","Updated point")
+        self.find_item("calendarEditStart").setProperty("text","09:15")
+        self.find_item("calendarEditDate").setProperty("text","2027-02-30")
+        QTest.qWait(50)
+        self.assertFalse(self.find_item("calendarEditSave").isEnabled())
+        self.find_item("calendarEditDate").setProperty("text",day)
+        self.find_item("calendarEditLink").setProperty("text","https://example.test/meeting")
+        self.click("calendarEditSave")
+        self.assertEqual(planner.updated,[("review-point",day,"09:15","","Updated point","https://example.test/meeting")])
+        self.click("calendarEventEditor1")
+        self.assertTrue(self.find_item("calendarEditEnd").isVisible())
+        self.assertEqual(self.find_item("calendarEditEnd").property("text"),"11:00")
+        self.find_item("calendarEditEnd").setProperty("text","09:00")
+        QTest.qWait(50)
+        self.assertFalse(self.find_item("calendarEditSave").isEnabled())
+        self.find_item("calendarEditEnd").setProperty("text","12:15")
+        QTest.qWait(50)
+        self.assertFalse(self.find_item("calendarEditSave").isEnabled())
+        self.find_item("calendarEditEnd").setProperty("text","12:30")
+        self.find_item("calendarEditTitle").setProperty("text","Edited interval")
+        self.capture("calendar-event-editor")
+        self.click("calendarEditSave")
+        self.assertEqual(planner.updated[-1],("review-timed",day,"10:00","12:30","Edited interval",""))
+        self.click("calendarEventEditor1")
+        # Even a changed record without its signal cannot pass the UI review.
+        planner.rows[1]["title"]="Unseen newer title"
+        self.click("calendarEditSave")
+        self.assertEqual(len(planner.updated),2)
+        self.assertIn("review-timed",planner.cancelled)
+        self.click("calendarEventEditor1")
+        draft=self.find_item("calendarEditTitle")
+        draft.setProperty("text","Private draft")
+        self.engine.rootContext().setContextProperty("prizmaSafeMode",True)
+        QTest.qWait(150)
+        self.assertFalse(draft.isVisible())
+        self.assertEqual(draft.property("text"),"")
+        self.assertEqual(len(planner.updated),2)
+        self.assertIsNone(pane.property("eventEditReview").toVariant() if isinstance(pane.property("eventEditReview"),QJSValue) else pane.property("eventEditReview"))
+        self.engine.rootContext().setContextProperty("prizmaSafeMode",False)
 
     def test_manual_calendar_optional_end_validates_and_creates_only_exact_intervals(self):
         class TimedPlanner(PlannerBoundary):

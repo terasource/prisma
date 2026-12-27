@@ -4,6 +4,7 @@
 #include <QDateTime>
 #include <QFile>
 #include <QSettings>
+#include <QSignalSpy>
 #include <QSet>
 #include <QTemporaryDir>
 #include <QTest>
@@ -20,6 +21,8 @@ private Q_SLOTS:
     void labeledImportSnapshotAndGlobalDedupe();
     void labeledImportValidationAndCapacity();
     void optionalManualTimedEvent();
+    void localEventEditExactIdentityAndValidation();
+    void localEventEditRejectsStaleAndImported();
     void manualTimeRejectsAmbiguousAndMissingWallTimes();
     void finiteRecurrence();
     void monthlyFiniteRecurrence();
@@ -341,6 +344,133 @@ void PlannerIcsTest::optionalManualTimedEvent()
     QCOMPARE(planner.events(),saved);
     Planner reopened;
     QCOMPARE(reopened.events(),saved);
+}
+
+void PlannerIcsTest::localEventEditExactIdentityAndValidation()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    QSettings::setDefaultFormat(QSettings::IniFormat);
+    QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, dir.path());
+    QCoreApplication::setOrganizationName("PrizmaIcsTest");
+    QCoreApplication::setApplicationName("EventEdit");
+    Planner planner;
+    QSignalSpy changed(&planner, &Planner::eventsChanged);
+    QVERIFY(planner.addEvent("2027-01-05", "10:00", "Legacy point", "https://example.test/old"));
+    QVERIFY(planner.addTimedEvent("2027-01-06", "09:00", "10:30", "Timed event", ""));
+    const auto pointId = planner.events().first().toMap().value("id").toString();
+    const auto timedId = planner.events().last().toMap().value("id").toString();
+    // Future/unknown fields are preserved, not reconstructed from UI values.
+    QSettings settings;
+    const auto pointKey = "planner/events/" + pointId;
+    auto point = settings.value(pointKey).toMap();
+    point.insert("futureMetadata", "keep");
+    settings.setValue(pointKey, point);
+    settings.sync();
+    auto review = planner.reviewLocalEvent(pointId);
+    auto token = review.value("token").toString();
+    QVERIFY(!token.isEmpty());
+    QCOMPARE(review.value("title"), QVariant("Legacy point"));
+    QCOMPARE(review.value("timed"), QVariant(false));
+    QCOMPARE(review.value("endTime"), QVariant(""));
+    QVERIFY(!review.contains("futureMetadata"));
+    QCOMPARE(planner.updateLocalEvent(token, "2027-02-30", "10:00", "", "No", ""), QString("format"));
+    QCOMPARE(planner.updateLocalEvent(token, "2027-01-05", "10:00", "11:00", "No", ""), QString("type"));
+    QCOMPARE(planner.updateLocalEvent(token, "2027-01-05", "10:00", "", "No", "javascript:alert(1)"), QString("link"));
+    QCOMPARE(planner.updateLocalEvent(token, "2027-01-05", "10:00", "", "Bad\nTitle", ""), QString("title"));
+    if (qgetenv("TZ") == "Europe/Warsaw") {
+        QCOMPARE(planner.updateLocalEvent(token, "2027-03-28", "02:30", "", "Gap", ""), QString("zone"));
+        QCOMPARE(planner.updateLocalEvent(token, "2027-10-31", "02:30", "", "Fold", ""), QString("zone"));
+    }
+    QCOMPARE(changed.count(), 2);
+    QCOMPARE(planner.updateLocalEvent(token, "2027-01-07", "12:45", "", "Renamed point", ""), QString());
+    QCOMPARE(changed.count(), 3);
+    QCOMPARE(planner.updateLocalEvent(token, "2027-01-07", "12:45", "", "Again", ""), QString("stale"));
+    QCOMPARE(planner.events().size(), 2);
+    const auto edited = planner.events().last().toMap();
+    QCOMPARE(edited.value("id"), QVariant(pointId));
+    QCOMPARE(edited.value("title"), QVariant("Renamed point"));
+    QCOMPARE(edited.value("date"), QVariant("2027-01-07"));
+    QCOMPARE(edited.value("time"), QVariant("12:45"));
+    QCOMPARE(edited.value("futureMetadata"), QVariant("keep"));
+    QVERIFY(!edited.contains("link") && !edited.contains("at") && !edited.contains("endsAt") && !edited.contains("kind"));
+    review = planner.reviewLocalEvent(timedId);
+    token = review.value("token").toString();
+    QVERIFY(!token.isEmpty());
+    QCOMPARE(review.value("timed"), QVariant(true));
+    QCOMPARE(review.value("endTime"), QVariant("10:30"));
+    QCOMPARE(planner.updateLocalEvent(token, "2027-01-08", "10:00", "", "Timed", ""), QString("type"));
+    QCOMPARE(planner.updateLocalEvent(token, "2027-01-08", "10:00", "09:00", "Timed", ""), QString("order"));
+    if (qgetenv("TZ") == "Europe/Warsaw") {
+        QCOMPARE(planner.updateLocalEvent(token, "2027-03-28", "02:30", "03:30", "Gap", ""), QString("zone"));
+        QCOMPARE(planner.updateLocalEvent(token, "2027-10-31", "02:30", "03:30", "Fold", ""), QString("zone"));
+    }
+    QCOMPARE(planner.updateLocalEvent(token, "2027-01-08", "10:00", "11:45", "Moved timed", "example.test/meet"), QString());
+    QCOMPARE(changed.count(), 4);
+    const auto timed = planner.events().last().toMap();
+    QCOMPARE(timed.value("id"), QVariant(timedId));
+    QCOMPARE(timed.value("title"), QVariant("Moved timed"));
+    QCOMPARE(timed.value("date"), QVariant("2027-01-08"));
+    QCOMPARE(timed.value("time"), QVariant("10:00"));
+    QCOMPARE(timed.value("link"), QVariant("https://example.test/meet"));
+    QCOMPARE(timed.value("endsAt").toLongLong() - timed.value("at").toLongLong(), qint64(105*60000));
+    const auto expected = PlannerLocalTime::sameDay("2027-01-08", "10:00", "11:45", QTimeZone::LocalTime);
+    QCOMPARE(timed.value("at").toLongLong(), expected.at);
+    review = planner.reviewLocalEvent(timedId);
+    token = review.value("token").toString();
+    QCOMPARE(planner.updateLocalEvent(token, "2027-01-08", "10:00", "11:45", "Title only", "example.test/meet"), QString());
+    QCOMPARE(planner.events().last().toMap().value("at"), timed.value("at"));
+    QCOMPARE(planner.events().last().toMap().value("endsAt"), timed.value("endsAt"));
+    Planner reopened;
+    QCOMPARE(reopened.events(), planner.events());
+}
+
+void PlannerIcsTest::localEventEditRejectsStaleAndImported()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    QSettings::setDefaultFormat(QSettings::IniFormat);
+    QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, dir.path());
+    QCoreApplication::setOrganizationName("PrizmaIcsTest");
+    QCoreApplication::setApplicationName("EventEditStale");
+    Planner planner;
+    QVERIFY(planner.addEvent("2027-01-05", "10:00", "Point"));
+    const auto id = planner.events().first().toMap().value("id").toString();
+    const auto token = planner.reviewLocalEvent(id).value("token").toString();
+    QVERIFY(!token.isEmpty());
+    QSettings settings;
+    const auto key = "planner/events/" + id;
+    auto changed = settings.value(key).toMap();
+    changed.insert("unknown", 42);
+    settings.setValue(key, changed);
+    settings.sync();
+    QCOMPARE(planner.updateLocalEvent(token, "2027-01-05", "11:30", "", "Stale", ""), QString("stale"));
+    QCOMPARE(settings.value(key).toMap(), changed);
+    auto fresh = planner.reviewLocalEvent(id).value("token").toString();
+    QVERIFY(!fresh.isEmpty());
+    // Even QVariant-compatible number/string replacements are different
+    // persisted values and must invalidate the reviewed record.
+    changed.insert("unknown", QString("42"));
+    settings.setValue(key,changed);
+    settings.sync();
+    QCOMPARE(planner.updateLocalEvent(fresh, "2027-01-05", "11:30", "", "Type changed", ""), QString("stale"));
+    QCOMPARE(settings.value(key).toMap().value("unknown").metaType().id(), int(QMetaType::QString));
+    fresh = planner.reviewLocalEvent(id).value("token").toString();
+    QVERIFY(!fresh.isEmpty());
+    planner.cancelLocalEventEdit(fresh);
+    QCOMPARE(planner.updateLocalEvent(fresh, "2027-01-05", "11:30", "", "Canceled", ""), QString("stale"));
+    fresh = planner.reviewLocalEvent(id).value("token").toString();
+    QVERIFY(planner.removeEvent(id));
+    QCOMPARE(planner.updateLocalEvent(fresh, "2027-01-05", "11:30", "", "Deleted", ""), QString("stale"));
+    const auto file = dir.filePath("fixture.ics");
+    QVERIFY(put(file, fixture));
+    auto preview = planner.previewLabeledIcs(QUrl::fromLocalFile(file), "School");
+    QCOMPARE(planner.confirmIcs(preview.value("token").toString()), 2);
+    QVERIFY(planner.addReminder(QDateTime::currentMSecsSinceEpoch() + 3600000, "Reminder"));
+    const auto original = planner.events();
+    for (const auto &entry : original)
+        QVERIFY(planner.reviewLocalEvent(entry.toMap().value("id").toString()).value("token").toString().isEmpty());
+    QCOMPARE(planner.events(), original);
 }
 
 void PlannerIcsTest::manualTimeRejectsAmbiguousAndMissingWallTimes()

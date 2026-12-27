@@ -1542,24 +1542,35 @@ Window {
         && event.date <= Qt.formatDate(new Date(minute), "yyyy-MM-dd")) ?? null
     property var reminded: ({})
     onMinuteChanged: remindEvents()
-    onPlannerEventsChanged: remindEvents()
+    onPlannerEventsChanged: {
+        // A reviewed manual event may be rescheduled, renamed, removed or
+        // have its link changed. Never keep an outdated actionable flash.
+        if (flashed?.target === "event" && !plannerEvents.some(event => eventNoticeStamp(event) === flashed.eventStamp))
+            flashed = null
+        remindEvents()
+    }
     function eventStart(event) {
         // All-day entries live in the day view, not the timed meeting countdown.
         if (event.allDay) return NaN
         return event.at || new Date(event.date + "T" + event.time + ":00").getTime()
+    }
+    function eventNoticeStamp(event) {
+        return JSON.stringify([event.id,eventStart(event),event.title,event.link ?? "",event.kind ?? "",!!event.allDay])
     }
     function remindEvents() {
         // Held back, not lost: the next minute tries again.
         if (presentationMode || flashed?.target === "event") return
         for (const event of plannerEvents) {
             if (event.kind === "reminder" || event.allDay) continue
-            const left = Math.round((eventStart(event) - minute) / 60000)
+            const start = eventStart(event)
+            if (!Number.isFinite(start)) continue
+            const left = Math.round((start - minute) / 60000)
             if (left > 5 || left < -1) continue
-            const key = event.id + (left > 0 ? "soon" : "now")
+            const key = event.id + ":" + start + (left > 0 ? ":soon" : ":now")
             if (reminded[key]) continue
             reminded[key] = true
             flash("calendar", (left > 0 ? Language.text("%1 dk sonra").arg(left) : Language.text("Şimdi")) + " · " + event.title,
-                -1, "#ffd39a", 15000, { target: "event", event: event.id, urgent: true, action: event.link ? Language.text("Katıl") : "" })
+                -1, "#ffd39a", 15000, { target: "event", event: event.id, eventStamp: eventNoticeStamp(event), urgent: true, action: event.link ? Language.text("Katıl") : "" })
             if (!mirror) nativeHub?.post(left > 0 ? Language.text("%1 dk sonra").arg(left) : Language.text("Şimdi"), event.title, "calendar")
             return
         }

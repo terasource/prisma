@@ -147,6 +147,78 @@ std::optional<QString> dueDateOf(const QVariantMap &record)
     return date.toString();
 }
 
+bool validEventClock(const QString &text)
+{
+    const auto time = QTime::fromString(text, "HH:mm");
+    return time.isValid() && time.toString("HH:mm") == text;
+}
+
+// QVariant's value equality can coerce a number/string comparison. For a
+// reviewed write, compare type and nested values as well. Unmanageable deep
+// or unsupported metadata fails closed instead of being silently repaired.
+bool sameStoredEventValue(const QVariant &left, const QVariant &right, int depth = 0)
+{
+    if (depth > 16 || left.metaType() != right.metaType()) return false;
+    const auto compareMap = [&](const auto &a, const auto &b) {
+        if (a.size() != b.size()) return false;
+        for (auto it = a.cbegin(); it != a.cend(); ++it) {
+            const auto other = b.constFind(it.key());
+            if (other == b.cend() || !sameStoredEventValue(it.value(),other.value(),depth+1)) return false;
+        }
+        return true;
+    };
+    if (left.metaType().id() == QMetaType::QVariantMap) return compareMap(left.toMap(),right.toMap());
+    if (left.metaType().id() == QMetaType::QVariantHash) return compareMap(left.toHash(),right.toHash());
+    if (left.metaType().id() == QMetaType::QVariantList) {
+        const auto a = left.toList(), b = right.toList();
+        if (a.size() != b.size()) return false;
+        for (qsizetype i=0; i<a.size(); ++i)
+            if (!sameStoredEventValue(a.at(i),b.at(i),depth+1)) return false;
+        return true;
+    }
+    return left == right;
+}
+
+std::optional<QVariantMap> localEventDraft(const QVariantMap &record, const QString &id)
+{
+    if (!validId(id) || record.value("id").metaType().id() != QMetaType::QString
+        || record.value("id").toString() != id) return std::nullopt;
+    // Imported events, reminders and malformed/ambiguous event types are
+    // never reclassified as ordinary editable local appointments.
+    for (const auto *field : {"icsKey", "kind", "allDay", "endDate", "calendarLabel"})
+        if (record.contains(field)) return std::nullopt;
+    if (record.contains("sourceKind") && (record.value("sourceKind").metaType().id() != QMetaType::QString
+        || record.value("sourceKind").toString() != u"local")) return std::nullopt;
+    for (const auto *field : {"date", "time", "title"})
+        if (record.value(field).metaType().id() != QMetaType::QString) return std::nullopt;
+    auto date = record.value("date").toString(), time = record.value("time").toString();
+    const auto title = record.value("title").toString();
+    if (date.isEmpty() || !validDueDate(date) || !validEventClock(time)
+        || title.isEmpty() || renameTitle(title,maxTaskTitle) != title) return std::nullopt;
+    const auto link = record.value("link").toString();
+    if (record.contains("link") && (record.value("link").metaType().id() != QMetaType::QString
+        || link.isEmpty() || Planner::webLink(link) != link)) return std::nullopt;
+    const bool timed = record.contains("at");
+    if (timed != record.contains("endsAt")) return std::nullopt;
+    QString end;
+    if (timed) {
+        if (record.value("at").metaType().id() != QMetaType::LongLong
+            || record.value("endsAt").metaType().id() != QMetaType::LongLong) return std::nullopt;
+        const auto at = record.value("at").toLongLong(), endsAt = record.value("endsAt").toLongLong();
+        const auto start = QDateTime::fromMSecsSinceEpoch(at), finish = QDateTime::fromMSecsSinceEpoch(endsAt);
+        if (!start.isValid() || !finish.isValid() || start.date() != finish.date()) return std::nullopt;
+        date = start.date().toString(Qt::ISODate);
+        time = start.time().toString("HH:mm");
+        end = finish.time().toString("HH:mm");
+        // A timezone change can yield an overnight, ambiguous or
+        // sub-minute interval. Do not round/reinterpret an existing instant.
+        const auto interval = PlannerLocalTime::sameDay(date,time,end,QTimeZone::LocalTime);
+        if (!interval.error.isEmpty() || interval.at != at || interval.endsAt != endsAt) return std::nullopt;
+    }
+    return QVariantMap{{"id",id},{"title",title},{"date",date},{"time",time},{"endTime",end},
+                       {"link",link},{"timed",timed}};
+}
+
 QByteArray foldedLine(const QByteArray &line);
 
 QByteArray summaryLine(QString title)
@@ -607,6 +679,80 @@ bool Planner::removeEvent(const QString &id)
         return false;
     Q_EMIT eventsChanged();
     return true;
+}
+
+QVariantMap Planner::reviewLocalEvent(const QString &id)
+{
+    m_eventEdit = {};
+    if (!validId(id)) return {};
+    m_settings.sync();
+    if (m_settings.status() != QSettings::NoError) return {};
+    const auto before = m_settings.value(eventGroup + id).toMap();
+    const auto draft = localEventDraft(before,id);
+    if (!draft) return {};
+    m_eventEdit = EventEdit{newId(),id,before,*draft};
+    auto review = *draft;
+    review.insert("token",m_eventEdit.token);
+    return review;
+}
+
+QString Planner::updateLocalEvent(const QString &token, const QString &date, const QString &time,
+                                  const QString &endTime, const QString &title, const QString &link)
+{
+    if (token.isEmpty() || token != m_eventEdit.token) return QStringLiteral("stale");
+    m_settings.sync();
+    const auto key = eventGroup + m_eventEdit.id;
+    const auto before = m_settings.value(key).toMap();
+    const auto reviewed = localEventDraft(before,m_eventEdit.id);
+    if (m_settings.status() != QSettings::NoError || !sameStoredEventValue(before,m_eventEdit.expected)
+        || !reviewed || *reviewed != m_eventEdit.draft) {
+        m_eventEdit = {};
+        return QStringLiteral("stale");
+    }
+    if (date.isEmpty() || !validDueDate(date) || !validEventClock(time)) return QStringLiteral("format");
+    const auto name = renameTitle(title,maxTaskTitle);
+    if (name.isEmpty()) return QStringLiteral("title");
+    const auto address = webLink(link);
+    if (address.isEmpty() && !link.trimmed().isEmpty()) return QStringLiteral("link");
+    const bool timed = reviewed->value("timed").toBool();
+    // An old floating/point event is never silently promoted to a duration;
+    // a duration-bearing event must keep a valid same-day interval.
+    if (timed == endTime.isEmpty()) return QStringLiteral("type");
+    PlannerLocalTime::Interval interval;
+    if (timed) {
+        interval = PlannerLocalTime::sameDay(date,time,endTime,QTimeZone::LocalTime);
+        if (!interval.error.isEmpty()) return interval.error;
+    } else if (!PlannerLocalTime::exactWallTime(QDate::fromString(date,Qt::ISODate),
+                  QTime::fromString(time,"HH:mm"),QTimeZone::LocalTime).isValid()) return QStringLiteral("zone");
+    auto after = before;
+    after.insert("title",name);
+    if (address.isEmpty()) after.remove("link");
+    else after.insert("link",address);
+    if (date != reviewed->value("date").toString() || time != reviewed->value("time").toString()
+        || endTime != reviewed->value("endTime").toString()) {
+        after.insert("date",date);
+        after.insert("time",time);
+        if (timed) {
+            after.insert("at",interval.at);
+            after.insert("endsAt",interval.endsAt);
+        }
+    }
+    // Commit consumes the one-use token, even on a write error. Preserve all
+    // fields not explicitly edited, and retain the stable record UUID.
+    m_eventEdit = {};
+    if (after == before) return {};
+    if (!save(eventGroup,after)) {
+        m_settings.setValue(key,before);
+        m_settings.sync();
+        return QStringLiteral("write");
+    }
+    Q_EMIT eventsChanged();
+    return {};
+}
+
+void Planner::cancelLocalEventEdit(const QString &token)
+{
+    if (token == m_eventEdit.token) m_eventEdit = {};
 }
 
 QVariantMap Planner::previewIcs(const QUrl &url)

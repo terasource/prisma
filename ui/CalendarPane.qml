@@ -274,6 +274,7 @@ ColumnLayout {
     }
     onSelectedChecklistTaskChanged: if (!selectedChecklistTask && checklistDialog?.visible) checklistDialog.close()
     onTasksPrivateChanged: if (tasksPrivate) {
+        closeEventEditor()
         closeTitleEditor()
         ++checklistFocusGeneration
         clearTaskExport()
@@ -292,6 +293,85 @@ ColumnLayout {
         clearImport()
         calendarFile.close()
     }
+    readonly property bool eventEditCapable: typeof planner?.reviewLocalEvent === "function"
+        && typeof planner?.updateLocalEvent === "function" && typeof planner?.cancelLocalEventEdit === "function"
+    property var eventEditReview: null
+    property string eventEditExpected: ""
+    readonly property var selectedEventEdit: !tasksPrivate && eventEditReview
+        ? allEvents.find(event => event.id === eventEditReview.id) ?? null : null
+    function eventSnapshot(event) { return event ? JSON.stringify(event) : "" }
+    function canEditEvent(event) {
+        return eventEditCapable && page === "day" && !tasksPrivate && event?.sourceKind === "local"
+            && !event.kind && !event.allDay
+    }
+    function openEventEditor(eventId) {
+        if (!canEditEvent(allEvents.find(row => row.id === eventId))) return
+        closeEventEditor()
+        const review = planner.reviewLocalEvent(eventId)
+        if (!review?.token || review.id !== eventId) {
+            if (review?.token) planner.cancelLocalEventEdit(review.token)
+            panel.report(Language.text("Bu yerel etkinlik düzenlenemiyor."))
+            return
+        }
+        const event = Array.from(planner.events ?? []).find(row => row.id === eventId)
+        if (!canEditEvent(event)) { planner.cancelLocalEventEdit(review.token); return }
+        eventEditExpected = eventSnapshot(event)
+        eventEditReview = review
+        eventEditDialog.titleText = review.title
+        eventEditDialog.dateText = review.date
+        eventEditDialog.startText = review.time
+        eventEditDialog.endText = review.endTime
+        eventEditDialog.linkText = review.link
+        eventEditDialog.failureText = ""
+        eventEditDialog.open()
+    }
+    function clearEventEditor() {
+        const review = eventEditReview
+        eventEditReview = null
+        eventEditExpected = ""
+        if (review?.token) planner?.cancelLocalEventEdit(review.token)
+        eventEditDialog?.clearFields()
+    }
+    function closeEventEditor() { eventEditDialog?.close(); clearEventEditor() }
+    onSelectedEventEditChanged: if (eventEditDialog?.visible && eventEditExpected
+        && eventSnapshot(selectedEventEdit) !== eventEditExpected) closeEventEditor()
+    readonly property string eventEditValidation: {
+        if (!eventEditReview || tasksPrivate) return ""
+        if (!TaskTitles.normalize(eventEditDialog.titleText,"")) return "title"
+        if (!eventEditDialog.dateText || !TaskDates.isOptionalDate(eventEditDialog.dateText)
+            || !/^(?:[01][0-9]|2[0-3]):[0-5][0-9]$/.test(eventEditDialog.startText)) return "format"
+        if (eventEditReview.timed) {
+            if (!eventEditDialog.endText) return "type"
+            return Intervals.manualEndError(eventEditDialog.startText,eventEditDialog.endText)
+                || (typeof planner?.timedEventTimeError === "function"
+                    ? planner.timedEventTimeError(eventEditDialog.dateText,eventEditDialog.startText,eventEditDialog.endText) : "format")
+        }
+        return ""
+    }
+    function eventEditErrorText(error) {
+        return Language.text(({title:"Geçerli bir başlık gir.", format:"Tarih YYYY-MM-DD ve saat SS:DD biçiminde olmalı.",
+            type:"Süreli etkinlikte bitiş saati zorunludur.", order:"Bitiş, aynı gün başlangıçtan sonra olmalı.",
+            zone:"Bu saat diliminde saat yok veya iki kez oluşuyor. Başka bir saat seç.", duration:"Geçerli süre 25 saati aşamaz.",
+            link:"Geçerli bir toplantı bağlantısı gir.", write:"Etkinlik kaydedilemedi."})[error] ?? "")
+    }
+    function saveEventEditor() {
+        const review = eventEditReview
+        if (tasksPrivate || page !== "day" || !eventEditDialog.visible || !review?.token || eventEditValidation) return
+        const current = Array.from(planner.events ?? []).find(event => event.id === review.id)
+        if (!canEditEvent(current) || eventSnapshot(current) !== eventEditExpected) {
+            closeEventEditor()
+            panel.report(Language.text("Etkinlik değişti. Yeniden düzenle."))
+            return
+        }
+        const error = planner.updateLocalEvent(review.token,eventEditDialog.dateText,eventEditDialog.startText,
+            review.timed ? eventEditDialog.endText : "",eventEditDialog.titleText,eventEditDialog.linkText)
+        if (error === "") closeEventEditor()
+        else if (error === "stale" || error === "write") {
+            closeEventEditor()
+            panel.report(Language.text(error === "stale" ? "Etkinlik değişti. Yeniden düzenle." : "Etkinlik kaydedilemedi."))
+        } else eventEditDialog.failureText = eventEditErrorText(error)
+    }
+
     property var importPreview: null
     property string importMessage: ""
     readonly property bool canImport: typeof planner?.previewIcs === "function" && !tasksPrivate
@@ -331,7 +411,10 @@ ColumnLayout {
         importMessage = added >= 0 ? Language.text("%1 etkinlik içe aktarıldı").arg(added)
             : Language.text("Takvim içe aktarılamadı")
     }
-    Component.onDestruction: if (importPreview?.token) planner?.cancelIcs(importPreview.token)
+    Component.onDestruction: {
+        if (importPreview?.token) planner?.cancelIcs(importPreview.token)
+        if (eventEditReview?.token) planner?.cancelLocalEventEdit(eventEditReview.token)
+    }
     property int selectedDay: 1
     Component.onCompleted: if (panel.dashboardDay) { selectedDay = panel.dashboardDay; panel.dashboardDay = 0; changePage("day") }
     readonly property string selectedDate: dateKey(selectedDay)
@@ -402,6 +485,7 @@ ColumnLayout {
     }
     function changePage(next) {
         if (next === "tasks" && tasksPrivate) return
+        closeEventEditor()
         closeTitleEditor()
         if (checklistDialog.visible) checklistDialog.close()
         closeDueEditor()
@@ -870,6 +954,15 @@ ColumnLayout {
                 onClicked: calendar.openTitleEditor(entry.modelData.id, "")
             }
             PanelButton {
+                objectName: "calendarEventEditor" + entry.index
+                visible: calendar.canEditEvent(entry.modelData)
+                Layout.preferredWidth: 28; Layout.preferredHeight: 28
+                iconOnly: true; symbol: "editor"; text: Language.text("Etkinliği düzenle")
+                Accessible.name: text + " · " + entry.modelData.title
+                accent: calendar.panel.accent
+                onClicked: calendar.openEventEditor(entry.modelData.id)
+            }
+            PanelButton {
                 objectName: "plannerTaskDueEditor" + entry.index
                 visible: calendar.page === "tasks" && !calendar.tasksPrivate && calendar.dueDateCapable
                 enabled: entry.dueStatus !== "unavailable"
@@ -920,6 +1013,18 @@ ColumnLayout {
                 }
             }
         }
+    }
+    ManualEventEditDialog {
+        id: eventEditDialog
+        parent: calendar
+        review: calendar.eventEditReview
+        restricted: calendar.tasksPrivate
+        accent: calendar.panel.accent
+        validationMessage: calendar.eventEditErrorText(calendar.eventEditValidation)
+        canSave: !calendar.tasksPrivate && !!calendar.eventEditReview?.token && !calendar.eventEditValidation
+        onSaveRequested: calendar.saveEventEditor()
+        onCancelRequested: calendar.closeEventEditor()
+        onClosed: calendar.clearEventEditor()
     }
     Dialog {
         id: titleDialog

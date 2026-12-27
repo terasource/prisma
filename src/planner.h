@@ -48,6 +48,11 @@ public:
     // Unlike an event, a reminder has an exact moment and is announced then, not before.
     Q_INVOKABLE bool addReminder(double at, const QString &title);
     Q_INVOKABLE bool removeEvent(const QString &id);
+    // One reviewed local appointment. The token binds all persisted fields.
+    Q_INVOKABLE QVariantMap reviewLocalEvent(const QString &id);
+    Q_INVOKABLE QString updateLocalEvent(const QString &token, const QString &date, const QString &time,
+                                         const QString &endTime, const QString &title, const QString &link);
+    Q_INVOKABLE void cancelLocalEventEdit(const QString &token);
     // Preview a selected local file. A one-use token binds the confirmed import
     // to these sanitized in-memory records, not a file that might later change.
     Q_INVOKABLE QVariantMap previewIcs(const QUrl &url);
@@ -82,6 +87,11 @@ private:
     bool save(QString group, QVariantMap record);
     bool remove(QString group, const QString &id);
     QSettings m_settings;
+    struct EventEdit {
+        QString token, id;
+        QVariantMap expected, draft;
+    };
+    EventEdit m_eventEdit;
     QVariantList m_importPreview;
     QString m_importToken;
 };
