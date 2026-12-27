@@ -18,6 +18,11 @@ A compact desktop companion for windows, workspaces, media and daily utilities. 
   <img src="docs/media/settings-navigation-search.png" alt="Bilingual settings navigation without changing preferences" width="430" />
 </p>
 
+<p align="center">
+  <img src="docs/media/first-use-theme.png" alt="First-use guide with explicit theme preview and apply" width="430" />
+  <img src="docs/media/stash-batch-selection.png" alt="Multi-file clipboard reference selection" width="430" />
+</p>
+
 *Screenshots from isolated Linux UI fixtures using synthetic data, not real accounts or native hardware. Work in progress.*
 
 ## What it does
@@ -25,8 +30,8 @@ A compact desktop companion for windows, workspaces, media and daily utilities. 
 - **Workspace:** project profiles, window search, layout history, explicit restore and selected-window tiling on KDE. A separate draggable groups board organizes references without moving original files; opted-in folder suggestions are reviewed before applying.
 - **Dock and island:** configurable readings and tabs, adaptive overflow, compact media controls, timers and notifications.
 - **Appearance:** a shared token-based design system, structural theme previews, ring/bar controls, glass and optional wallpaper accents, reduced motion.
-- **Personal tools:** typed clipboard history, temporary file stash with explicit bounded image previews, local calendar import, screenshot editor, Today rail and mail notification activity. Settings search navigates to controls without changing them.
-- **AI workflow:** optional local multi-account quota and agent-status feeds, credential-free HTTPS quota source and freshness checks. KDE offers optional session-only local MCP built-in-theme review; only local Apply can change the theme. No generic agent action or approval execution.
+- **Personal tools:** typed clipboard history, temporary file stash with explicit bounded image previews and selectable reference batches, local calendar import with supported recurrence exceptions, searchable tagged notes, screenshot editor, Today rail and mail notification activity. Optional first-page PDF preview is built with `-DPRIZMA_STASH_PDF=ON` and requires QtPdf at runtime. Settings search navigates to controls without changing them.
+- **AI workflow:** optional local multi-account quota and agent-status feeds, credential-free HTTPS quota source and freshness checks. KDE offers optional session-only local MCP built-in-theme review; only local Apply can change the theme. Completed AI replies in local history can be snoozed without hiding approvals or system notifications. Build/test cards can separate running and last results for explicitly recorded project runs. No generic agent action or approval execution.
 - **Community themes:** data-only portable packs, explicit preview/install, author metadata and validation. No executable theme scripts.
 
 ## Platform status
