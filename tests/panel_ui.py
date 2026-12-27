@@ -5703,6 +5703,94 @@ class PanelTest(unittest.TestCase):
         self.assertEqual(self.window.property("mode"), "")
         self.assertEqual(self.window.property("recentEmoji").toVariant(), ["😍"])
 
+    def test_release_metadata_freshness_error_and_configured_link_ui(self):
+        now = QDateTime.currentMSecsSinceEpoch()
+        class Release(QObject):
+            changed = Signal()
+            status = "idle"
+            failure = ""
+            last = 0
+            success = 0
+            checks = 0
+            opens = 0
+            state = Property(str, lambda self: self.status, notify=changed)
+            currentVersion = Property(str, lambda self: "1.2.3", constant=True)
+            latestVersion = Property(str, lambda self: "1.2.4" if self.status == "available" else "", notify=changed)
+            notes = Property(str, lambda self: "<b>Plain note</b> https://untrusted.invalid/" if self.status == "available" else "", notify=changed)
+            sourceHost = Property(str, lambda self: "metadata.example.invalid", constant=True)
+            pageHost = Property(str, lambda self: "official.example.invalid", constant=True)
+            releasePageUrl = Property(str, lambda self: "https://official.example.invalid/releases" if self.status == "available" else "", notify=changed)
+            errorKind = Property(str, lambda self: self.failure, notify=changed)
+            lastCheckedAt = Property("qlonglong", lambda self: self.last, notify=changed)
+            lastSuccessAt = Property("qlonglong", lambda self: self.success, notify=changed)
+            @Slot()
+            def check(self):
+                self.checks += 1
+                self.status = "checking"
+                self.changed.emit()
+            @Slot(result=bool)
+            def openRelease(self):
+                if self.status != "available": return False
+                self.opens += 1
+                return True
+            def finish(self, status, error=""):
+                self.status, self.failure, self.last = status, error, now
+                if status == "available": self.success = now
+                self.changed.emit()
+        class Privacy(QObject):
+            changed = Signal()
+            private = False
+            clipboardPrivate = Property(bool, lambda self: self.private, notify=changed)
+            presentationMode = Property(bool, lambda self: False, constant=True)
+        release, clips, privacy = Release(), ClipsBoundary(), Privacy()
+        self.engine.rootContext().setContextProperty("prizmaReleaseUpdates", release)
+        self.engine.rootContext().setContextProperty("prizmaClips", clips)
+        self.engine.rootContext().setContextProperty("notchTools", privacy)
+        self.window.setProperty("mode", "updates")
+        QTest.qWait(350)
+        self.assertEqual(release.checks, 0, "opening updates never fetches Prizma metadata")
+        self.assertFalse(self.find_item("prizmaReleaseOpen").isVisible())
+        self.click("prizmaReleaseCheck")
+        self.assertEqual(release.checks, 1)
+        self.assertFalse(self.find_item("prizmaReleaseCheck").isEnabled())
+        release.finish("available")
+        QTest.qWait(150)
+        self.assertTrue(self.find_item("prizmaReleaseCheckTime").isVisible())
+        self.assertIn("official.example.invalid", self.find_item("prizmaReleasePageHost").property("text"))
+        self.assertIn("<b>Plain note</b>", self.find_item("prizmaReleaseNotesText").property("text"))
+        self.click("prizmaReleaseCopy")
+        self.assertEqual(clips.calls, [("copy", "https://official.example.invalid/releases")])
+        self.click("prizmaReleaseOpen")
+        self.assertEqual(release.opens, 1)
+        self.capture("release-freshness-available")
+        privacy.private = True
+        privacy.changed.emit()
+        QTest.qWait(60)
+        self.assertFalse(self.find_item("prizmaReleaseCopy").isEnabled())
+        privacy.private = False
+        privacy.changed.emit()
+        release.finish("stale")
+        QTest.qWait(100)
+        self.assertFalse(self.find_item("prizmaReleaseNotes").isVisible())
+        self.assertFalse(self.find_item("prizmaReleaseCopy").isVisible())
+        self.assertFalse(self.find_item("prizmaReleaseOpen").isVisible())
+        self.assertTrue(self.find_item("prizmaReleaseCheck").isEnabled())
+        self.assertEqual(release.checks, 1, "expiry never triggers a network check")
+        self.assertIn(self.find_item("prizmaReleaseStatus").property("text"), ("Sürüm bilgisi eskidi. Yeniden kontrol et.", "Release information is stale. Check again."))
+        self.click("prizmaReleaseCheck")
+        release.finish("error", "network")
+        QTest.qWait(100)
+        self.assertIn(self.find_item("prizmaReleaseStatus").property("text"), ("Sürüm kaynağına ulaşılamadı.", "Could not reach the release source."))
+        detail = self.find_item("prizmaReleaseCheckTime").property("text")
+        self.assertTrue("Son geçerli bilgi" in detail or "Last valid information" in detail)
+        self.assertFalse(self.find_item("prizmaReleaseOpen").isVisible())
+        release.finish("error", "tls")
+        QTest.qWait(80)
+        self.assertIn(self.find_item("prizmaReleaseStatus").property("text"), ("Güvenli sürüm bağlantısı kurulamadı.", "Could not establish a secure release connection."))
+        self.assertEqual(release.opens, 1)
+        self.assertEqual(release.checks, 2)
+        self.assertEqual(len(clips.calls), 1)
+
     def test_updates_page_and_game_panel(self):
         class Updates(QObject):
             changed = Signal()

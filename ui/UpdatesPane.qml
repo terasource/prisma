@@ -13,6 +13,9 @@ ColumnLayout {
     readonly property var packages: Array.from(source?.packages ?? [])
     readonly property var releases: typeof prizmaReleaseUpdates === "undefined" ? null : prizmaReleaseUpdates
     readonly property string releaseState: releases?.state ?? "disabled"
+    readonly property string releaseError: releases?.errorKind ?? ""
+    readonly property string freshPageUrl: releaseState === "available" ? releases?.releasePageUrl ?? "" : ""
+    function releaseTimestamp(value) { return Language.locale().toString(new Date(value), "dd MMM HH:mm") }
     spacing: 9
     Component.onCompleted: source?.check(false)
 
@@ -61,8 +64,16 @@ ColumnLayout {
                 text: page.releaseState === "disabled" ? Language.text("Sürüm kaynağı henüz yapılandırılmamış.")
                     : page.releaseState === "checking" ? Language.text("Güncellemelere bakılıyor…")
                     : page.releaseState === "available" ? Language.text("Yeni sürüm: %1").arg(page.releases.latestVersion)
-                    : page.releaseState === "current" ? Language.text("Yeni sürüm yok.")
-                    : page.releaseState === "error" ? Language.text("Sürüm bilgisi alınamadı.")
+                    : page.releaseState === "current" ? Language.text("Yeni sürüm yok · Kaynak sürümü: %1").arg(page.releases?.latestVersion ?? "—")
+                    : page.releaseState === "stale" ? Language.text("Sürüm bilgisi eskidi. Yeniden kontrol et.")
+                    : page.releaseState === "error" ? (({
+                        network: Language.text("Sürüm kaynağına ulaşılamadı."),
+                        timeout: Language.text("Sürüm sorgusu zaman aşımına uğradı."),
+                        tls: Language.text("Güvenli sürüm bağlantısı kurulamadı."),
+                        http: Language.text("Sunucu geçerli sürüm yanıtı vermedi."),
+                        redirect: Language.text("Beklenmeyen sürüm yönlendirmesi reddedildi."),
+                        metadata: Language.text("Geçersiz veya çok büyük sürüm bilgisi.")
+                    })[page.releaseError] ?? Language.text("Sürüm bilgisi alınamadı."))
                     : Language.text("Yalnızca isteğinle sürüm bilgisi alınır.")
                 color: page.releaseState === "available" ? page.panel.accent : Look.soft
                 textFormat: Text.PlainText; wrapMode: Text.Wrap
@@ -75,12 +86,32 @@ ColumnLayout {
                 color: Look.quiet; textFormat: Text.PlainText; elide: Text.ElideRight
                 font { family: page.panel.typeface; pixelSize: Look.type(10) }
             }
+            Text {
+                objectName: "prizmaReleaseCheckTime"
+                Layout.fillWidth: true
+                visible: page.releaseState !== "disabled" && (page.releases?.lastCheckedAt ?? 0) > 0
+                text: Language.text("Son kontrol: %1").arg(page.releaseTimestamp(page.releases?.lastCheckedAt ?? 0))
+                    + (page.releaseState === "error" && (page.releases?.lastSuccessAt ?? 0) > 0
+                        ? " · " + Language.text("Son geçerli bilgi: %1").arg(page.releaseTimestamp(page.releases.lastSuccessAt)) : "")
+                color: Look.quiet; textFormat: Text.PlainText; elide: Text.ElideRight
+                font { family: page.panel.typeface; pixelSize: Look.type(10) }
+            }
+            Text {
+                objectName: "prizmaReleasePageHost"
+                Layout.fillWidth: true
+                visible: page.freshPageUrl !== ""
+                text: Language.text("Sürüm sayfası: %1 · İmza doğrulaması yok").arg(page.releases?.pageHost ?? "")
+                color: Look.quiet; textFormat: Text.PlainText; elide: Text.ElideRight
+                font { family: page.panel.typeface; pixelSize: Look.type(10) }
+            }
             ScrollView {
+                objectName: "prizmaReleaseNotes"
                 Layout.fillWidth: true
                 Layout.preferredHeight: 65
                 visible: page.releaseState === "available" && (page.releases?.notes ?? "").length > 0
                 clip: true
                 TextArea {
+                    objectName: "prizmaReleaseNotesText"
                     text: page.releases?.notes ?? ""
                     readOnly: true; selectByMouse: true
                     textFormat: TextEdit.PlainText; wrapMode: TextEdit.Wrap
@@ -89,14 +120,31 @@ ColumnLayout {
                     padding: 0
                 }
             }
-            PanelButton {
-                objectName: "prizmaReleaseOpen"
+            RowLayout {
                 Layout.fillWidth: true
-                Layout.preferredHeight: 29
-                visible: page.releaseState === "available"
-                text: Language.text("Resmî sürüm sayfası")
-                onClicked: {
-                    if (!page.releases.openRelease()) page.panel.flash("refresh", Language.text("Sürüm sayfası açılamadı"), -1, "#ffad9d", 4000)
+                visible: page.freshPageUrl !== ""
+                PanelButton {
+                    objectName: "prizmaReleaseOpen"
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: 29
+                    text: Language.text("Resmî sürüm sayfası")
+                    onClicked: {
+                        if (!page.releases.openRelease()) page.panel.flash("refresh", Language.text("Sürüm sayfası açılamadı"), -1, "#ffad9d", 4000)
+                    }
+                }
+                PanelButton {
+                    objectName: "prizmaReleaseCopy"
+                    Layout.preferredWidth: 30
+                    Layout.preferredHeight: 29
+                    text: Language.text("Sürüm bağlantısını kopyala")
+                    iconOnly: true; symbol: "copy"
+                    enabled: !!page.panel.clips && !page.panel.presentationMode && page.panel.tools?.clipboardPrivate !== true
+                    onClicked: {
+                        // The C++ property rechecks monotonic freshness; a stale
+                        // result cannot be shared even before this view updates.
+                        const url = page.releases?.releasePageUrl ?? ""
+                        if (url && !page.panel.presentationMode && page.panel.tools?.clipboardPrivate !== true) page.panel.clips.copy(url)
+                    }
                 }
             }
         }
