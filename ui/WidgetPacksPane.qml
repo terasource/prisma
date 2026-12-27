@@ -48,7 +48,7 @@ ColumnLayout {
             spacing: Look.gap
             Text {
                 Layout.fillWidth: true
-                text: Language.text("Yerel işlemci, bellek, pil, disk boş alanı, saat ve odak süresi. Kod veya ağ erişimi yok.")
+                text: Language.text("Yerel metrikler, saat, odak süresi ve izinli ağ hızı. Kod veya ağ isteği yok.")
                 color: Look.quiet
                 wrapMode: Text.WordWrap
                 font { family: page.panel.typeface; pixelSize: Look.captionSize }
@@ -80,9 +80,10 @@ ColumnLayout {
                     objectName: "widgetPackExampleType"
                     Accessible.name: Language.text("Örnek widget türü")
                     model: [Language.text("İşlemci"), Language.text("Bellek"), Language.text("Pil"),
-                        Language.text("Saat"), Language.text("Odak"), Language.text("Disk")]
+                        Language.text("Saat"), Language.text("Odak"), Language.text("Disk"),
+                        Language.text("İndirme"), Language.text("Yükleme")]
                     enabled: !page.blocked && page.panel.widgetPackState.ok
-                    Layout.preferredWidth: 93
+                    Layout.preferredWidth: 116
                     Layout.preferredHeight: Look.controlHeight
                 }
                 PanelButton {
@@ -103,6 +104,14 @@ ColumnLayout {
                     pack: page.candidate
                     sample: true
                 }
+            }
+            Text {
+                Layout.fillWidth: true
+                visible: !!page.candidate && WidgetPacks.networkMetric(page.candidate.metric)
+                text: Language.text("Canlı hız için alt bardaki internet hızı açık olmalı.")
+                color: Look.quiet
+                font.pixelSize: Look.captionSize
+                wrapMode: Text.WordWrap
             }
             RowLayout {
                 Layout.fillWidth: true

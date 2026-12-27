@@ -1,4 +1,5 @@
 .pragma library
+.import "TodayData.js" as Today
 
 // Widget manifest v1 is deliberately declarative data, not a plugin loader.
 // There are no labels from the host, paths, URLs, code, scripts or permissions.
@@ -9,13 +10,15 @@ const maxStore = maximum * maxCode * 2
 const fields = ["format", "version", "id", "metric", "style"]
 const percentageMetrics = ["cpu", "memory", "battery"]
 
+function networkMetric(metric) { return metric === "networkDown" || metric === "networkUp" }
+
 function valid(pack) {
     return !!pack && typeof pack === "object" && !Array.isArray(pack)
         && Object.keys(pack).length === fields.length && fields.every(key => Object.prototype.hasOwnProperty.call(pack,key))
         && pack.format === "prizma-widget" && pack.version === 1
         && typeof pack.id === "string" && /^community\.widget\.[a-z0-9][a-z0-9-]{0,31}$/.test(pack.id)
         && ([...percentageMetrics, "focus", "homeDiskFree"].includes(pack.metric) && ["number", "bar"].includes(pack.style)
-            || pack.metric === "clock" && pack.style === "number")
+            || (pack.metric === "clock" || networkMetric(pack.metric)) && pack.style === "number")
 }
 function canonical(pack) {
     return {format:"prizma-widget", version:1, id:pack.id, metric:pack.metric, style:pack.style}
@@ -37,7 +40,8 @@ function encode(pack) { return valid(pack) ? prefix + JSON.stringify(canonical(p
 const examples = [
     ["cpu-bar", "cpu", "bar"], ["memory-bar", "memory", "bar"], ["battery-bar", "battery", "bar"],
     ["clock", "clock", "number"], ["focus", "focus", "bar"],
-    ["home-disk-free", "homeDiskFree", "bar"]
+    ["home-disk-free", "homeDiskFree", "bar"],
+    ["network-down", "networkDown", "number"], ["network-up", "networkUp", "number"]
 ].map(row => encode({format:"prizma-widget", version:1, id:"community.widget." + row[0], metric:row[1], style:row[2]}))
 const example = examples[0]
 function decodeStore(raw) {
@@ -89,7 +93,15 @@ function sampleReading(pack) {
     if (!valid(pack)) return null
     if (pack.metric === "clock") return {text:"09:41",progress:null}
     if (pack.metric === "focus") return {text:"12:30",progress:50}
+    if (networkMetric(pack.metric)) return {bytesPerSecond:pack.metric === "networkDown" ? 1048576 : 65536,progress:null}
     return {text:"42%",progress:42}
+}
+// Share Today's exact validity and age contract. Only a single aggregate
+// directional byte rate is returned; no interface or other snapshot fields.
+function networkReading(pack, snapshot, now, optedIn) {
+    if (!valid(pack) || !networkMetric(pack.metric) || optedIn !== true) return null
+    const rates = Today.networkRates(snapshot, now)
+    return rates ? {bytesPerSecond:pack.metric === "networkDown" ? rates.down : rates.up,progress:null} : null
 }
 // Callers supply only the selected pre-existing local value. No new provider,
 // timer or personal context is involved.
@@ -115,4 +127,4 @@ function widgetReading(pack, value) {
     const n = metricValue(pack, {[pack.metric]:value})
     return n === null ? null : {text:n + "%",progress:n}
 }
-function symbol(metric) { return metric === "focus" ? "timer" : metric === "homeDiskFree" ? "folder" : metric }
+function symbol(metric) { return metric === "focus" ? "timer" : metric === "homeDiskFree" ? "folder" : metric === "networkDown" ? "download" : metric === "networkUp" ? "up" : metric }

@@ -15,6 +15,12 @@ PanelWidgetSurface {
     readonly property var reading: {
         if (!ready) return null
         if (sample) return WidgetPacks.sampleReading(pack)
+        if (WidgetPacks.networkMetric(metric)) {
+            // The existing explicit dock speed opt-in also governs these
+            // local cards; no sample, live read or added polling can bypass it.
+            if (panel.todayNetworkOptIn !== true || typeof panel.todayNetworkNow !== "function") return null
+            return WidgetPacks.networkReading(pack, panel.metrics, panel.todayNetworkNow(), true)
+        }
         if (metric === "homeDiskFree") return WidgetPacks.widgetReading(pack, panel.homeVolume)
         if (metric === "clock") return WidgetPacks.widgetReading(pack, panel.clock)
         if (metric === "focus") return WidgetPacks.widgetReading(pack, {
@@ -25,9 +31,13 @@ PanelWidgetSurface {
     }
     readonly property string metric: ready ? pack.metric : ""
     readonly property string label: ({cpu:Language.text("İşlemci"),memory:Language.text("Bellek"),battery:Language.text("Pil"),
-        clock:Language.text("Saat"),focus:Language.text("Odak süresi (kalan)"),homeDiskFree:Language.text("Disk boş alanı")})[metric] ?? ""
+        clock:Language.text("Saat"),focus:Language.text("Odak süresi (kalan)"),homeDiskFree:Language.text("Disk boş alanı"),
+        networkDown:Language.text("İndirme hızı"),networkUp:Language.text("Yükleme hızı")})[metric] ?? ""
     readonly property bool bar: ready && pack.style === "bar"
-    readonly property string displayed: reading?.text ?? "—"
+    readonly property string displayed: reading?.bytesPerSecond !== undefined
+        ? Language.text("%1/sn").arg(reading.bytesPerSecond < 1024 ? reading.bytesPerSecond + " B"
+            : Language.locale().formattedDataSize(reading.bytesPerSecond, 1, Locale.DataSizeIecFormat))
+        : reading?.text ?? "—"
     readonly property real progress: reading?.progress ?? 0
     objectName: sample ? "widgetPackPreviewCard" : ready ? "widgetPackCard-" + pack.id : ""
     visible: ready
@@ -66,7 +76,7 @@ PanelWidgetSurface {
                 text: card.displayed
                 textFormat: Text.PlainText
                 color: card.panel.ink
-                font { family: card.panel.typeface; pixelSize: card.bar ? Look.type(16) : Look.type(21); weight: Look.heavy; features: ({"tnum":1}) }
+                font { family: card.panel.typeface; pixelSize: card.bar || WidgetPacks.networkMetric(card.metric) ? Look.type(16) : Look.type(21); weight: Look.heavy; features: ({"tnum":1}) }
             }
             Item { Layout.fillWidth: true }
             Text {

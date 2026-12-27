@@ -2,9 +2,9 @@ const {readFileSync}=require('node:fs')
 const {resolve}=require('node:path')
 const {test}=require('node:test')
 const assert=require('node:assert/strict')
-const {parse,encode,valid,decodeStore,install,remove,move,exportCode,metricValue,widgetReading,sampleReading,examples,example,maxCode,maximum}=new Function(
-    readFileSync(resolve(__dirname,'../ui/WidgetPacks.js'),'utf8').replace('.pragma library','') +
-    '\nreturn {parse,encode,valid,decodeStore,install,remove,move,exportCode,metricValue,widgetReading,sampleReading,examples,example,maxCode,maximum}')()
+const {parse,encode,valid,decodeStore,install,remove,move,exportCode,metricValue,widgetReading,networkReading,sampleReading,examples,example,maxCode,maximum}=new Function("Today",
+    readFileSync(resolve(__dirname,'../ui/WidgetPacks.js'),'utf8').replace('.pragma library','').replace('.import "TodayData.js" as Today','') +
+    '\nreturn {parse,encode,valid,decodeStore,install,remove,move,exportCode,metricValue,widgetReading,networkReading,sampleReading,examples,example,maxCode,maximum}')(new Function(readFileSync(resolve(__dirname,'../ui/TodayData.js'),'utf8').replace('.pragma library','')+'\nreturn {networkRates}')())
 const cpu={format:'prizma-widget',version:1,id:'community.widget.cpu-bar',metric:'cpu',style:'bar'}
 const json=JSON.stringify(cpu)
 
@@ -81,7 +81,7 @@ test('clock and focus manifests have explicit styles and bounded numeric reading
     assert.equal(widgetReading(focus,null),null)
     assert.deepEqual(widgetReading(cpu,24),{text:'24%',progress:24})
     assert.ok(examples.every(code=>parse(code)))
-    assert.equal(new Set(examples.map(code=>parse(code).metric)).size,6)
+    assert.equal(new Set(examples.map(code=>parse(code).metric)).size,8)
 })
 
 
@@ -115,4 +115,29 @@ test('installed order changes by a single exact adjacent move without changing m
         assert.equal(move(raw,id,delta),null)
     for (const malformed of ['{broken',JSON.stringify([cpu,second,second]),JSON.stringify([{...cpu,script:'evil'},second]),' '.repeat(maximum*maxCode*2+1)])
         assert.equal(move(malformed,second.id,-1),null)
+})
+
+test('network manifest is number only, explicitly opted in, and shares the existing fresh byte rates',()=>{
+    const down={...cpu,id:'community.widget.network-down',metric:'networkDown',style:'number'}
+    const up={...down,id:'community.widget.network-up',metric:'networkUp'}
+    const now=new Date(2026,11,27,13,5,0)
+    const valid={networkRateValid:true,networkSampledAt:now.getTime()-2000,rxBytesPerSecond:512,txBytesPerSecond:2048,interface:'private0'}
+    for(const pack of [down,up]) {
+        assert.deepEqual(parse(encode(pack)),pack)
+        assert.equal(encode({...pack,style:'bar'}),'')
+        assert.equal(parse(JSON.stringify({...pack,networkInterface:'private0'})),null)
+        assert.ok(sampleReading(pack).bytesPerSecond>0)
+        assert.equal(networkReading(pack,valid,now,false),null)
+        assert.equal(networkReading(pack,valid,now,undefined),null)
+        assert.equal(networkReading(pack,valid,now,'true'),null)
+        for (const bad of [{networkRateValid:false},{networkSampledAt:now.getTime()-6001},
+            {networkSampledAt:now.getTime()+1},{networkSampledAt:0},{rxBytesPerSecond:-1},{txBytesPerSecond:null}])
+            assert.equal(networkReading(pack,{...valid,...bad},now,true),null)
+    }
+    assert.deepEqual(networkReading(down,valid,now,true),{bytesPerSecond:512,progress:null})
+    assert.deepEqual(networkReading(up,valid,now,true),{bytesPerSecond:2048,progress:null})
+    assert.deepEqual(networkReading(up,{...valid,txBytesPerSecond:0},now,true),{bytesPerSecond:0,progress:null})
+    assert.equal(networkReading(cpu,valid,now,true),null)
+    assert.equal(widgetReading(down,valid),null,'raw metrics cannot bypass the opt-in and freshness path')
+    assert.ok(!encode(down).includes('private0')&&!encode(down).includes('512'))
 })

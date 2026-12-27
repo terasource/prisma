@@ -2638,6 +2638,106 @@ class PanelTest(unittest.TestCase):
         self.assertEqual(json.loads(self.window.property("widgetPackStore")), [clock,focus])
         self.assertEqual(clips.calls, [("copy", "PrizmaWidget/1 " + json.dumps(focus,separators=(",",":")))])
 
+    def test_widget_network_uses_only_opted_in_valid_fresh_byte_rates(self):
+        privacy,clips=ScreenPrivacyBoundary(),ClipsBoundary()
+        self.engine.rootContext().setContextProperty("notchTools",privacy)
+        self.engine.rootContext().setContextProperty("prizmaClips",clips)
+        keys=("widgetPackStore","dockAddedParts","language","focusQuietEnabled")
+        saved={key:self.window.property(key) for key in keys}
+        previous=dict(self.session.readings)
+        down={"format":"prizma-widget","version":1,"id":"community.widget.network-down","metric":"networkDown","style":"number"}
+        up={**down,"id":"community.widget.network-up","metric":"networkUp"}
+        cpu={**down,"id":"community.widget.cpu","metric":"cpu","style":"number"}
+        def update(**changes):
+            self.session.readings={**previous,"networkRateValid":True,
+                "networkSampledAt":QDateTime.currentMSecsSinceEpoch(),"rxBytesPerSecond":512,
+                "txBytesPerSecond":2048,"interface":"fixture-private-interface",**changes}
+            self.session.metricsChanged.emit()
+            QTest.qWait(90)
+        def value(pack): return self.find_item("widgetPackValue-"+pack["id"]).property("text")
+        def unavailable(): self.assertEqual((value(down),value(up)),("—","—"))
+        try:
+            self.window.setProperty("language","en")
+            self.window.setProperty("focusQuietEnabled",False)
+            self.window.setProperty("widgetPackStore","[]")
+            self.window.setDockPart("network",False)
+            update()
+            self.window.setProperty("mode","widgetPacks")
+            QTest.qWait(230)
+            code=self.find_item("widgetPackCode")
+            code.setProperty("text",json.dumps({**down,"style":"bar"}))
+            self.assertFalse(self.find_item("widgetPackInstall").isEnabled())
+            selector=self.find_item("widgetPackExampleType")
+            selector.setProperty("currentIndex",6)
+            self.click("widgetPackExample")
+            QTest.qWait(90)
+            sample=self.find_item("widgetPackPreviewValue").property("text")
+            self.assertIn("MiB/s",sample)
+            self.assertNotIn("512",sample)
+            self.assertFalse(self.window.property("todayNetworkOptIn"),"sample never enables network")
+            self.assertEqual(json.loads(self.window.property("widgetPackStore")),[])
+            self.capture("network-widget-sample")
+            self.click("widgetPackInstall")
+            selector.setProperty("currentIndex",7)
+            self.click("widgetPackExample")
+            QTest.qWait(90)
+            self.assertIn("KiB/s",self.find_item("widgetPackPreviewValue").property("text"))
+            self.click("widgetPackInstall")
+            self.click("widgetPackCopy-community.widget.network-up")
+            self.assertEqual(clips.calls,[("copy","PrizmaWidget/1 "+json.dumps(up,separators=(",",":")))])
+            code.setProperty("text",json.dumps(cpu))
+            self.click("widgetPackInstall")
+            self.assertEqual(json.loads(self.window.property("widgetPackStore")),[down,up,cpu])
+            self.click("widgetPackBack")
+            update()
+            unavailable()
+            self.window.setDockPart("network",True)
+            update()
+            self.assertTrue(self.window.property("todayNetworkOptIn"))
+            self.assertEqual(value(down),"512 B/s")
+            self.assertRegex(value(up),r"^2(?:\.0)? KiB/s$")
+            self.capture("network-widget-overview")
+            for bad in ({"networkRateValid":False},{"networkSampledAt":0},{"rxBytesPerSecond":-1},
+                        {"networkSampledAt":QDateTime.currentMSecsSinceEpoch()-7000},
+                        {"networkSampledAt":QDateTime.currentMSecsSinceEpoch()+10000}):
+                update(**bad)
+                unavailable()
+            update(rxBytesPerSecond=0,txBytesPerSecond=0)
+            self.assertEqual((value(down),value(up)),("0 B/s","0 B/s"))
+            update(networkSampledAt=QDateTime.currentMSecsSinceEpoch()-4000)
+            self.assertEqual(value(down),"512 B/s")
+            QTest.qWait(2500)
+            unavailable() # existing clock invalidates a stalled snapshot; no new sample arrives
+            update()
+            self.window.setProperty("language","tr")
+            QTest.qWait(90)
+            self.assertIn("B/sn",value(down))
+            self.window.setDockPart("network",False)
+            unavailable()
+            self.window.setDockPart("network",True)
+            update()
+            for setting in ("private","presenting"):
+                setattr(privacy,setting,True)
+                privacy.changed.emit()
+                QTest.qWait(100)
+                self.assertTrue(self.window.property("widgetPacksBlocked"))
+                cards=self.window.findChild(QObject,"overviewWidgetPackCards")
+                self.assertTrue(cards is None or not cards.isVisible())
+                self.assertEqual(json.loads(self.window.property("widgetPackStore")),[down,up,cpu])
+                setattr(privacy,setting,False)
+                privacy.changed.emit()
+                self.window.setProperty("mode","overview")
+                QTest.qWait(100)
+            self.engine.rootContext().setContextProperty("prizmaSafeMode",True)
+            QTest.qWait(100)
+            self.assertTrue(self.window.property("widgetPacksBlocked"))
+            self.assertEqual(json.loads(self.window.property("widgetPackStore")),[down,up,cpu])
+        finally:
+            self.engine.rootContext().setContextProperty("prizmaSafeMode",False)
+            self.session.readings=previous
+            self.session.metricsChanged.emit()
+            for key,val in saved.items(): self.window.setProperty(key,val)
+
     def test_installed_widget_order_matches_overview_and_retains_keyboard_focus(self):
         from PySide6.QtGui import QAccessible
         privacy=ScreenPrivacyBoundary()
