@@ -518,7 +518,7 @@ int main(int argc, char *argv[])
           && mediaTrackPath(QStringLiteral("spotify:track:1")).isEmpty() && mediaTrackPath({}).isEmpty(), "tracks named by text or path can be seeked");
     check(mediaBrand("blob:https://www.youtube.com/1234", "Video") == u"youtube" && mediaBrand("https://music.youtube.com/watch", {}) == u"youtubemusic"
           && mediaBrand({}, "Video - YouTube") == u"youtube" && mediaBrand("https://notyoutube.com/", "x").isEmpty(), "the playing site is recognised");
-    check(GameMode::isGame("steam_app_570", {}) && GameMode::isGame("0ad", {"Game", "StrategyGame"}) && GameMode::isGame("game.exe", {})
+    check(GameMode::isGame("Minecraft* 1.21.1", {}) && GameMode::isGame("steam_app_570", {}) && GameMode::isGame("0ad", {"Game", "StrategyGame"}) && GameMode::isGame("game.exe", {})
           && !GameMode::isGame("steam", {"Game"}) && !GameMode::isGame("firefox", {"Network"}) && !GameMode::isGame({}, {"Game"}), "games are told from launchers and programs");
     const auto found = FileSearch::rank({"/home/x/deep/er/old rapor eski.txt", "/home/x/rapor.pdf", "/home/x/belgeler/raporlar/"}, "rapor", "/home/x");
     check(found.size() == 3 && found.at(0).toMap().value("name") == QStringLiteral("rapor.pdf") && found.at(0).toMap().value("detail") == QStringLiteral("~")

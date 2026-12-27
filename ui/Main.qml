@@ -646,7 +646,7 @@ Window {
     // A page can be open while another program has the keyboard: opened by leaning on the edge, or because that
     // program took the focus while the pointer was here. Escape must still close the page instead of reaching the
     // program, and the page may not stay behind once the pointer has left.
-    readonly property bool strayed: mode !== "" && !active && Qt.application.state !== Qt.ApplicationActive
+    readonly property bool strayed: !gameMode && mode !== "" && !active && Qt.application.state !== Qt.ApplicationActive
     property bool hadFocus: false
     onStrayedChanged: if (strayed) guardTimer.restart(); else { guardTimer.stop(); desktop.guardEscape?.(false) }
     Timer { id: guardTimer; interval: 180; onTriggered: if (shell.strayed) desktop.guardEscape?.(true) }

@@ -140,9 +140,11 @@ constexpr auto projectObserver = R"JS(
                 && !(focus.output === window.output && present(focus)) && !(focus.desktopWindow && focus.output === window.output)
                 && !stacked.slice(index + 1).some(other => present(other) && !other.skipTaskbar && !ours(other)
                     && other.output === window.output && other.pid !== window.pid)));
-        const front = filled.find(window => window === workspace.activeWindow);
+        // A windowed game needs its keys too, without hiding the dock as fullscreen.
+        const front = active && present(active) ? active : null;
+        const gameClass = front && /^minecraft(?:\*|\s|$)/i.test(String(front.resourceClass));
         const screens = JSON.stringify({ outputs: filled.map(window => String(window.output.name)).sort(),
-            app: front ? String(front.desktopFileName || front.resourceClass || "").split("/").pop().replace(/\.desktop$/i, "") : "" });
+            app: gameClass ? "minecraft" : front ? String(front.desktopFileName || front.resourceClass || "").split("/").pop().replace(/\.desktop$/i, "") : "" });
         if (screens !== fullscreen) {
             fullscreen = screens;
             callDBus(request.service, "/Prizma/Layouts", "app.prizma.Layouts", "fullscreenWindows", request.token, screens);
@@ -207,7 +209,12 @@ constexpr auto projectObserver = R"JS(
         });
     }
     workspace.windowList().forEach(follow);
-    workspace.windowAdded.connect(window => { follow(window); survey(); });
+    function tasksChanged(w) {
+        if (w && w.normalWindow && !w.skipTaskbar)
+            callDBus(request.service, "/Prizma/Layouts", "app.prizma.Layouts", "taskListChanged", request.token);
+    }
+    workspace.windowAdded.connect(window => { follow(window); survey(); tasksChanged(window); });
+    workspace.windowRemoved.connect(tasksChanged);
     for (const name of ["windowRemoved", "windowActivated", "currentDesktopChanged", "currentActivityChanged",
                         "screensChanged"]) {
         if (workspace[name] && workspace[name].connect)
@@ -544,6 +551,11 @@ LayoutProfiles::LayoutProfiles(bool connectToKwin)
                  .filePath(QStringLiteral("window-profiles.json")))
 {
     m_timeout.setSingleShot(true);
+    m_taskRefresh.setSingleShot(true);
+    connect(&m_taskRefresh, &QTimer::timeout, this, [this] {
+        if (busy()) m_taskRefresh.start(80);
+        else refreshWindows(m_taskOutput);
+    });
     connect(&m_timeout, &QTimer::timeout, this, [this] {
         finish(tr("KWin zamanında yanıt vermedi."));
     });
@@ -1360,6 +1372,12 @@ void LayoutProfiles::setFullscreen(const QStringList &outputs, const QString &ap
     }
 }
 
+void LayoutProfiles::taskListChanged(const QString &token)
+{
+    if (!m_projectToken.isEmpty() && token == m_projectToken && calledFromDBus() && message().service() == m_kwinOwner)
+        m_taskRefresh.start(60);
+}
+
 void LayoutProfiles::fullscreenWindows(const QString &token, const QString &json)
 {
     if (m_projectToken.isEmpty() || token != m_projectToken || !calledFromDBus() || message().service() != m_kwinOwner)
@@ -1507,6 +1525,7 @@ QString LayoutProfiles::foregroundProject() const
 
 void LayoutProfiles::refreshWindows(const QString &output)
 {
+    m_taskOutput = output;
     if (!busy() && available()) {
         start(QStringLiteral("list-windows"), {}, {}, {}, {{QStringLiteral("output"), output}});
     }

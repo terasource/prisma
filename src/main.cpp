@@ -1532,34 +1532,45 @@ int main(int argc, char *argv[])
         KSignalHandler::self()->watchSignal(SIGTERM);
         KSignalHandler::self()->watchSignal(SIGINT);
         QObject::connect(KSignalHandler::self(), &KSignalHandler::signalReceived, &app, [] { QCoreApplication::quit(); });
-        auto *palette = new QAction(QCoreApplication::translate("Prizma", "Prizma komut paleti"), &desktop);
-        palette->setObjectName(QStringLiteral("prizma-command-palette"));
-        if (!liveProbe && KGlobalAccel::setGlobalShortcut(palette, QKeySequence(Qt::CTRL | Qt::Key_Space)))
-            QObject::connect(palette, &QAction::triggered, &desktop, &Desktop::openPaletteShortcut);
-        auto *clips = new QAction(QCoreApplication::translate("Prizma", "Prizma pano geçmişi"), &desktop);
-        clips->setObjectName(QStringLiteral("prizma-clipboard-history"));
-        // Meta+V stays with Plasma's own clipboard menu.
-        if (!liveProbe && KGlobalAccel::setGlobalShortcut(clips, QKeySequence(Qt::META | Qt::SHIFT | Qt::Key_V)))
-            QObject::connect(clips, &QAction::triggered, &desktop, &Desktop::openClipboardShortcut);
-        const struct { const char *id, *label, *method; Qt::Key key; } extras[] = {
-            {"prizma-pick-color", QT_TRANSLATE_NOOP("Prizma", "Prizma renk seçici"), "pickColor", Qt::Key_C},
-            {"prizma-copy-text", QT_TRANSLATE_NOOP("Prizma", "Prizma ekrandaki yazıyı kopyala"), "copyScreenText", Qt::Key_T},
-            {"prizma-notes", QT_TRANSLATE_NOOP("Prizma", "Prizma notlar"), "openNotes", Qt::Key_N},
-            {"prizma-record", QT_TRANSLATE_NOOP("Prizma", "Prizma ekran kaydı"), "toggleRecording", Qt::Key_R},
-            {"prizma-moment", QT_TRANSLATE_NOOP("Prizma", "Prizma son anı kaydet"), "saveMoment", Qt::Key_B},
-            {"prizma-emoji", QT_TRANSLATE_NOOP("Prizma", "Prizma emoji ve simgeler"), "openEmoji", Qt::Key_E},
-            {"prizma-game", QT_TRANSLATE_NOOP("Prizma", "Prizma oyun paneli"), "openGame", Qt::Key_G},
-            {"prizma-snip", QT_TRANSLATE_NOOP("Prizma", "Prizma alan yakala ve düzenle"), "snip", Qt::Key_X},
-            {"prizma-dictate", QT_TRANSLATE_NOOP("Prizma", "Prizma konuşarak yaz"), "dictate", Qt::Key_Space},
-            {"prizma-code", QT_TRANSLATE_NOOP("Prizma", "Prizma karekod oku"), "readCode", Qt::Key_Q},
-            {"prizma-gif", QT_TRANSLATE_NOOP("Prizma", "Prizma GIF kaydı"), "toggleGif", Qt::Key_F},
-            {"prizma-translate", QT_TRANSLATE_NOOP("Prizma", "Prizma seçili metni çevir"), "openTranslate", Qt::Key_D}};
-        for (const auto &extra : extras) {
-            auto *action = new QAction(QCoreApplication::translate("Prizma", extra.label), &desktop);
-            action->setObjectName(QString::fromLatin1(extra.id));
-            if (!liveProbe && KGlobalAccel::setGlobalShortcut(action, QKeySequence(Qt::META | Qt::SHIFT | extra.key)))
-                QObject::connect(action, &QAction::triggered, window, [window, method = extra.method] { QMetaObject::invokeMethod(window, method); });
-        }
+        // Destroying registered actions releases the grabs without erasing
+        // user bindings. Recreate them with KGlobalAccel autoload on return.
+        auto *owner = new QObject(&desktop);
+        const auto syncShortcuts = [owner, &desktop, &game, window, liveProbe] {
+            delete owner->findChild<QObject *>(QStringLiteral("shortcutBindings"), Qt::FindDirectChildrenOnly);
+            if (game.active()) return;
+            auto *bindings = new QObject(owner);
+            bindings->setObjectName(QStringLiteral("shortcutBindings"));
+            auto *palette = new QAction(QCoreApplication::translate("Prizma", "Prizma komut paleti"), bindings);
+            palette->setObjectName(QStringLiteral("prizma-command-palette"));
+            if (!liveProbe && KGlobalAccel::setGlobalShortcut(palette, QKeySequence(Qt::CTRL | Qt::Key_Space)))
+                QObject::connect(palette, &QAction::triggered, &desktop, &Desktop::openPaletteShortcut);
+            auto *clips = new QAction(QCoreApplication::translate("Prizma", "Prizma pano geçmişi"), bindings);
+            clips->setObjectName(QStringLiteral("prizma-clipboard-history"));
+            // Meta+V stays with Plasma's own clipboard menu.
+            if (!liveProbe && KGlobalAccel::setGlobalShortcut(clips, QKeySequence(Qt::META | Qt::SHIFT | Qt::Key_V)))
+                QObject::connect(clips, &QAction::triggered, &desktop, &Desktop::openClipboardShortcut);
+            const struct { const char *id, *label, *method; Qt::Key key; } extras[] = {
+                {"prizma-pick-color", QT_TRANSLATE_NOOP("Prizma", "Prizma renk seçici"), "pickColor", Qt::Key_C},
+                {"prizma-copy-text", QT_TRANSLATE_NOOP("Prizma", "Prizma ekrandaki yazıyı kopyala"), "copyScreenText", Qt::Key_T},
+                {"prizma-notes", QT_TRANSLATE_NOOP("Prizma", "Prizma notlar"), "openNotes", Qt::Key_N},
+                {"prizma-record", QT_TRANSLATE_NOOP("Prizma", "Prizma ekran kaydı"), "toggleRecording", Qt::Key_R},
+                {"prizma-moment", QT_TRANSLATE_NOOP("Prizma", "Prizma son anı kaydet"), "saveMoment", Qt::Key_B},
+                {"prizma-emoji", QT_TRANSLATE_NOOP("Prizma", "Prizma emoji ve simgeler"), "openEmoji", Qt::Key_E},
+                {"prizma-game", QT_TRANSLATE_NOOP("Prizma", "Prizma oyun paneli"), "openGame", Qt::Key_G},
+                {"prizma-snip", QT_TRANSLATE_NOOP("Prizma", "Prizma alan yakala ve düzenle"), "snip", Qt::Key_X},
+                {"prizma-dictate", QT_TRANSLATE_NOOP("Prizma", "Prizma konuşarak yaz"), "dictate", Qt::Key_Space},
+                {"prizma-code", QT_TRANSLATE_NOOP("Prizma", "Prizma karekod oku"), "readCode", Qt::Key_Q},
+                {"prizma-gif", QT_TRANSLATE_NOOP("Prizma", "Prizma GIF kaydı"), "toggleGif", Qt::Key_F},
+                {"prizma-translate", QT_TRANSLATE_NOOP("Prizma", "Prizma seçili metni çevir"), "openTranslate", Qt::Key_D}};
+            for (const auto &extra : extras) {
+                auto *action = new QAction(QCoreApplication::translate("Prizma", extra.label), bindings);
+                action->setObjectName(QString::fromLatin1(extra.id));
+                if (!liveProbe && KGlobalAccel::setGlobalShortcut(action, QKeySequence(Qt::META | Qt::SHIFT | extra.key)))
+                    QObject::connect(action, &QAction::triggered, window, [window, method = extra.method] { QMetaObject::invokeMethod(window, method); });
+            }
+        };
+        QObject::connect(&game, &GameMode::activeChanged, &desktop, syncShortcuts);
+        syncShortcuts();
     }
     if (snapshotting && !benchmarking) {
         if (mode == u"island" || mode == u"island-claude" || mode == u"island-gemini") {

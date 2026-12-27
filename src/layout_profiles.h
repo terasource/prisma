@@ -149,6 +149,7 @@ public Q_SLOTS:
     Q_SCRIPTABLE QString inspectContent(const QString &token, const QString &json);
     // From KWin itself; its scripts are not told.
     void setShowingDesktop(bool showing);
+    Q_SCRIPTABLE void taskListChanged(const QString &token);
     Q_SCRIPTABLE void fullscreenWindows(const QString &token, const QString &json);
     Q_SCRIPTABLE void pointerMoved(const QString &token, const QString &zone);
     Q_SCRIPTABLE void windowsOverDock(const QString &token, const QString &json);
@@ -203,6 +204,8 @@ private:
     QString m_name;
     QString m_status;
     QString m_windowStatus;
+    QTimer m_taskRefresh;
+    QString m_taskOutput;
     QVariantMap m_windowMenu;
     std::function<QVariantMap(QVariantMap)> m_naming;
     QVariantMap m_projectContext;

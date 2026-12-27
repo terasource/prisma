@@ -150,3 +150,5 @@ Ayrıntılar [FEATURES.md](../FEATURES.md) içinde.
 - Lisans (öneri: GPL-3.0). Seçilene kadar proje hukuken açık kaynak sayılmaz.
 - Bağış adresi. Gelince `ui/Main.qml` içindeki `donateUrl` doldurulur.
 - Notion bağlantısı.
+
+Linux'ta öndeki oyun pencere modunda da Prizma kısayollarını serbest bırakır. Tam ekran çıkışları ayrı izlenir. KWin pencere ekleme ve kaldırma olayları görev çubuğu listesini yeniler.
