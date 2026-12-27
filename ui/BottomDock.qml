@@ -7,6 +7,7 @@ import "NoticePrivacy.js" as NoticePrivacy
 import "DockReadings.js" as DockReadings
 import "DockTray.js" as DockTray
 import QtQuick.Controls
+import QtQuick.Layouts
 import QtQuick.Window
 
 Window {
@@ -177,7 +178,9 @@ Window {
         island.customize("dockTrayPins", DockTray.toggled(trayPins, item.pinKey).join(","))
     }
     function activateTray(id) {
-        if (wantsTray && trayItems.some(item => item.id === id)) traySource.activate(id)
+        if (!wantsTray || !DockTray.current(trayItems, id)) return false
+        traySource.activate(id)
+        return true
     }
     readonly property int systemRoom: (hiddenParts.includes("sound") ? 0 : 37) + (hiddenParts.includes("battery") ? 0 : 88)
     readonly property bool showsSystem: systemRoom > 0 && spare >= systemRoom + trayRoom
@@ -1776,38 +1779,91 @@ Window {
         Component.onCompleted: if (dock.floatingMenus) trayPopup.popupType = Popup.Window
         x: parent.width - width
         y: dock.popupY(parent, height, 8)
-        width: 252
-        height: Math.min(360, 58 + Math.max(1, dock.trayItems.length) * 38 + (dock.trayPins.length ? 36 : 0))
+        width: Math.min(286, dock.availableWidth)
+        height: Math.min(360, Math.max(170, 104 + Math.max(1, dock.trayItems.length) * 42 + (dock.trayPins.length ? 36 : 0)))
         padding: 8
         focus: true
         closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
-        onAboutToShow: dock.traySource?.refresh()
-        onOpened: trayList.forceActiveFocus()
-        onClosed: dock.menuClosedAt = Date.now()
+        readonly property var filtered: dock.wantsTray ? DockTray.search(dock.trayItems, traySearch.text) : []
+        property string selectedId: ""
+        property bool keyboardDismissal: false
+        // Never carry a positional selection into a replaced/reordered model.
+        onFilteredChanged: selectedId = ""
+        function step(direction) {
+            if (!filtered.length) { selectedId = ""; return }
+            const index = filtered.findIndex(row => row.id === selectedId)
+            const next = index < 0 ? (direction > 0 ? 0 : filtered.length - 1)
+                : (index + direction + filtered.length) % filtered.length
+            const row = filtered[next]
+            selectedId = DockTray.current(filtered, row.id) ? row.id : ""
+            if (selectedId) trayList.positionViewAtIndex(next, ListView.Contain)
+        }
+        function activate(id) {
+            if (visible && DockTray.current(filtered, id) && dock.activateTray(id)) close()
+        }
+        onAboutToShow: { traySearch.clear(); selectedId = ""; keyboardDismissal = false; dock.traySource?.refresh() }
+        onOpened: { trayList.positionViewAtBeginning(); traySearch.forceActiveFocus() }
+        onClosed: {
+            selectedId = ""; traySearch.clear(); dock.menuClosedAt = Date.now()
+            if (keyboardDismissal && dock.wantsTray) dock.restoreFocus(trayOverflowButton, true)
+        }
         background: Rectangle { color: Look.ground; radius: Look.outer(11); border.color: "#40ffffff" }
-        contentItem: Column {
+        contentItem: ColumnLayout {
             spacing: 4
-            Text { width: parent.width; text: Language.text("Bildirim alanı"); color: Look.ink; font.pixelSize: Look.bodySize; font.bold: true }
-            Text { visible: dock.trayItems.length === 0; text: Language.text("Arka plan uygulaması yok"); color: Look.quiet; font.pixelSize: Look.captionSize }
+            RowLayout {
+                Layout.fillWidth: true
+                Text { Layout.fillWidth: true; text: Language.text("Bildirim alanı"); color: Look.ink; font.pixelSize: Look.bodySize; font.bold: true }
+                Text { color: Look.quiet; text: trayPopup.filtered.length + " / " + dock.trayItems.length; font.pixelSize: Look.captionSize }
+            }
+            PanelTextField {
+                id: traySearch
+                objectName: "dockTraySearch"
+                Layout.fillWidth: true
+                placeholderText: Language.text("Arka plan uygulamalarını ara")
+                Accessible.name: placeholderText
+                maximumLength: 120
+                Keys.priority: Keys.BeforeItem
+                Keys.onDownPressed: event => { trayPopup.step(1); event.accepted = true }
+                Keys.onUpPressed: event => { trayPopup.step(-1); event.accepted = true }
+                Keys.onReturnPressed: event => { trayPopup.activate(trayPopup.selectedId); event.accepted = true }
+                Keys.onEnterPressed: event => { trayPopup.activate(trayPopup.selectedId); event.accepted = true }
+                Keys.onEscapePressed: event => { trayPopup.keyboardDismissal = true; trayPopup.close(); event.accepted = true }
+            }
             ListView {
                 id: trayList
                 objectName: "dockTrayList"
-                width: parent.width
-                height: Math.max(0, trayPopup.availableHeight - 30 - (dock.trayPins.length ? 36 : 0))
+                Layout.fillWidth: true
+                Layout.fillHeight: true
                 clip: true
-                model: dock.trayItems
+                model: trayPopup.filtered
                 spacing: 2
+                boundsBehavior: Flickable.StopAtBounds
                 ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+                Text {
+                    anchors.centerIn: parent
+                    visible: trayList.count === 0
+                    width: parent.width
+                    horizontalAlignment: Text.AlignHCenter
+                    wrapMode: Text.WordWrap
+                    text: Language.text(dock.trayItems.length === 0 ? "Arka plan uygulaması yok" : "Eşleşen uygulama yok")
+                    color: Look.quiet; font.pixelSize: Look.captionSize
+                }
                 delegate: Row {
                     id: trayLine
                     required property var modelData
                     required property int index
-                    width: trayList.width - 8; height: 36
+                    readonly property bool canPin: DockTray.pinnable(dock.trayItems, modelData)
+                    readonly property string pinState: canPin ? DockTray.visibility(modelData, dock.trayPins, dock.trayShown) : "unknown"
+                    width: trayList.width - 8; height: 40
                     spacing: 3
                     PanelButton {
                         objectName: "dockTrayActivate-" + trayLine.index
                         width: parent.width - 39; height: parent.height
                         text: trayLine.modelData.name
+                        selected: trayPopup.selectedId === trayLine.modelData.id
+                        Accessible.description: trayLine.pinState === "visible" ? Language.text("Alt barda sabit")
+                            : trayLine.pinState === "overflow" ? Language.text("Sabit · taşma alanında") : ""
+                        soft: true
                         contentItem: Row {
                             spacing: 7
                             Image {
@@ -1816,24 +1872,37 @@ Window {
                                 source: DockTray.icon(trayLine.modelData)
                                 fillMode: Image.PreserveAspectFit
                             }
-                            Text {
+                            Column {
                                 anchors.verticalCenter: parent.verticalCenter
                                 width: parent.width - 30
-                                text: trayLine.modelData.name
-                                textFormat: Text.PlainText
-                                elide: Text.ElideRight
-                                color: Look.ink
-                                font { family: Look.family; pixelSize: Look.bodySize }
+                                spacing: 1
+                                Text {
+                                    width: parent.width
+                                    text: trayLine.modelData.name
+                                    textFormat: Text.PlainText
+                                    elide: Text.ElideRight
+                                    color: Look.ink
+                                    font { family: Look.family; pixelSize: Look.bodySize }
+                                }
+                                Text {
+                                    objectName: "dockTrayPinState-" + trayLine.index
+                                    visible: trayLine.pinState !== "unpinned" && trayLine.pinState !== "unknown"
+                                    width: parent.width
+                                    text: Language.text(trayLine.pinState === "visible" ? "Alt barda sabit" : "Sabit · taşma alanında")
+                                    elide: Text.ElideRight
+                                    color: Look.quiet
+                                    font { family: Look.family; pixelSize: Look.captionSize }
+                                }
                             }
                         }
-                        onClicked: { trayPopup.close(); dock.activateTray(trayLine.modelData.id) }
+                        onClicked: trayPopup.activate(trayLine.modelData.id)
                     }
                     PanelButton {
                         objectName: "dockTrayPinToggle-" + trayLine.index
                         width: 36; height: parent.height
                         iconOnly: true; iconSize: 16; symbol: "pin"
                         selected: dock.trayPins.includes(trayLine.modelData.pinKey)
-                        enabled: DockTray.pinnable(dock.trayItems, trayLine.modelData)
+                        enabled: trayLine.canPin
                         text: Language.text(selected ? "Bildirim alanı sabitini kaldır" : "Bildirim alanından sabitle")
                         onClicked: dock.setTrayPin(trayLine.modelData)
                     }
@@ -1842,7 +1911,7 @@ Window {
             PanelButton {
                 objectName: "dockTrayResetPins"
                 visible: dock.trayPins.length > 0
-                width: parent.width; height: 30
+                Layout.fillWidth: true; Layout.preferredHeight: 30
                 text: Language.text("Bildirim alanı sabitlerini temizle")
                 onClicked: dock.island.customize("dockTrayPins", "")
             }

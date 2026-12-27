@@ -3,7 +3,7 @@ const assert = require("node:assert/strict")
 const fs = require("node:fs")
 const path = require("node:path")
 const source = fs.readFileSync(path.resolve(__dirname, "../ui/DockTray.js"), "utf8").replace(".pragma library", "")
-const { normalized, pinnable, shown, toggled } = Function(source + "\nreturn {normalized, pinnable, shown, toggled};")()
+const { normalized, pinnable, shown, toggled, search, current, visibility } = Function(source + "\nreturn {normalized, pinnable, shown, toggled, search, current, visibility};")()
 const a = {id: ":1.20/StatusNotifierItem", pinKey: "app1"}
 const b = {id: ":1.33/StatusNotifierItem", pinKey: "app2"}
 test("persistent pin key survives bus registration changes and preserves order", () => {
@@ -20,4 +20,16 @@ test("ambiguous and transient apps cannot become persistent pins", () => {
     assert.equal(pinnable([a,duplicate], a), false)
     assert.deepEqual(shown([a,duplicate,b], ["app1","app2"], 3), [b])
     assert.equal(pinnable([a], {id: a.id, pinKey: ""}), false)
+})
+
+test("tray search folds names and stable keys, never bus addresses", () => {
+    const items = [{...a,name:"İş İzi"},{...b,name:"Browser"}]
+    assert.deepEqual(search(items,"is izi"),[items[0]])
+    assert.deepEqual(search(items,"APP2"),[items[1]])
+    assert.deepEqual(search(items,":1.33"),[])
+    assert.equal(current(items,items[1].id),items[1])
+    assert.equal(current([items[1],items[1]],items[1].id),null)
+    assert.equal(visibility(items[0],["app1"],[items[0]]),"visible")
+    assert.equal(visibility(items[0],["app1"],[]),"overflow")
+    assert.equal(visibility(items[1],["app1"],[]),"unpinned")
 })
