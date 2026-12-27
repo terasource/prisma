@@ -20,7 +20,7 @@ PanelCard {
     readonly property string candidateCode: remoteSelectionId !== "" ? (remoteMatches ? remoteIndex.packCode : "")
         : catalogCode !== "" ? catalogCode : code.text.trim()
     readonly property var preview: !catalogBlocked && candidateCode.length <= ThemePacks.maxCode ? ThemePacks.parse(candidateCode) : null
-    readonly property bool catalogBlocked: panel.safeMode || panel.presentationMode || panel.tools?.clipboardPrivate === true
+    readonly property bool catalogBlocked: panel.themePacksBlocked
     property bool catalogOpen: false
     readonly property var remoteIndex: typeof prizmaRemoteThemeCatalog === "undefined" ? null : prizmaRemoteThemeCatalog
     readonly property string remoteState: remoteIndex?.state ?? "disabled"
@@ -410,6 +410,15 @@ PanelCard {
                 }
             }
         }
+        Text {
+            objectName: "themePackPreflight"
+            visible: !!packs.preview
+            Layout.fillWidth: true
+            text: Language.text("Paket erişimi: yalnızca görünüm. Kişisel veri, kod veya harici istek yok.")
+            textFormat: Text.PlainText; wrapMode: Text.WordWrap
+            color: Look.quiet
+            font { family: Look.family; pixelSize: Look.captionSize }
+        }
         // Reuse the same static structural miniature as the gallery, only
         // while there is a valid candidate. No change to the active theme.
         Loader {
@@ -534,6 +543,7 @@ PanelCard {
                     text: Language.text("Tema paketini kaldır"); iconOnly: true; symbol: "trash"
                     Accessible.name: text + " · " + row.modelData.theme.name
                     Layout.preferredWidth: Look.controlHeight; Layout.preferredHeight: Look.controlHeight
+                    enabled: !packs.catalogBlocked
                     onClicked: packs.panel.removeThemePack(row.modelData.theme.id)
                 }
             }

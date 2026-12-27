@@ -20,6 +20,17 @@ function valid(pack) {
         && ([...percentageMetrics, "focus", "homeDiskFree"].includes(pack.metric) && ["number", "bar"].includes(pack.style)
             || (pack.metric === "clock" || networkMetric(pack.metric)) && pack.style === "number")
 }
+// A candidate describes exactly one fixed host reading. This is explanatory
+// preflight, not a permission request, grant, provider registration or read.
+function preflight(pack) {
+    if (!valid(pack)) return null
+    const reading = ({
+        cpu:"cpuPercent", memory:"memoryPercent", battery:"batteryPercent", clock:"localClock",
+        focus:"countdownRemaining", homeDiskFree:"homeAvailablePercent",
+        networkDown:"downloadRate", networkUp:"uploadRate"
+    })[pack.metric]
+    return {reading, requiresExistingNetworkOptIn:networkMetric(pack.metric)}
+}
 function canonical(pack) {
     return {format:"prizma-widget", version:1, id:pack.id, metric:pack.metric, style:pack.style}
 }

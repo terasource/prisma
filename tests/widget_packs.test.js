@@ -2,9 +2,9 @@ const {readFileSync}=require('node:fs')
 const {resolve}=require('node:path')
 const {test}=require('node:test')
 const assert=require('node:assert/strict')
-const {parse,encode,valid,decodeStore,install,remove,move,exportCode,metricValue,widgetReading,networkReading,sampleReading,examples,example,maxCode,maximum}=new Function("Today",
+const {parse,encode,valid,preflight,decodeStore,install,remove,move,exportCode,metricValue,widgetReading,networkReading,sampleReading,examples,example,maxCode,maximum}=new Function("Today",
     readFileSync(resolve(__dirname,'../ui/WidgetPacks.js'),'utf8').replace('.pragma library','').replace('.import "TodayData.js" as Today','') +
-    '\nreturn {parse,encode,valid,decodeStore,install,remove,move,exportCode,metricValue,widgetReading,networkReading,sampleReading,examples,example,maxCode,maximum}')(new Function("Calendar",readFileSync(resolve(__dirname,'../ui/TodayData.js'),'utf8').replace('.pragma library','').replace('.import "CalendarIntervals.js" as Calendar','')+'\nreturn {networkRates}')(new Function(readFileSync(resolve(__dirname,'../ui/CalendarIntervals.js'),'utf8').replace('.pragma library','')+'\nreturn {dayBounds,interval,occursOn,timeLabel}')()))
+    '\nreturn {parse,encode,valid,preflight,decodeStore,install,remove,move,exportCode,metricValue,widgetReading,networkReading,sampleReading,examples,example,maxCode,maximum}')(new Function("Calendar",readFileSync(resolve(__dirname,'../ui/TodayData.js'),'utf8').replace('.pragma library','').replace('.import "CalendarIntervals.js" as Calendar','')+'\nreturn {networkRates}')(new Function(readFileSync(resolve(__dirname,'../ui/CalendarIntervals.js'),'utf8').replace('.pragma library','')+'\nreturn {dayBounds,interval,occursOn,timeLabel}')()))
 const cpu={format:'prizma-widget',version:1,id:'community.widget.cpu-bar',metric:'cpu',style:'bar'}
 const json=JSON.stringify(cpu)
 
@@ -140,4 +140,16 @@ test('network manifest is number only, explicitly opted in, and shares the exist
     assert.equal(networkReading(cpu,valid,now,true),null)
     assert.equal(widgetReading(down,valid),null,'raw metrics cannot bypass the opt-in and freshness path')
     assert.ok(!encode(down).includes('private0')&&!encode(down).includes('512'))
+})
+
+test('widget preflight explains exactly one host-allowlisted reading and no permission grant',()=>{
+    const expected={cpu:'cpuPercent',memory:'memoryPercent',battery:'batteryPercent',clock:'localClock',
+        focus:'countdownRemaining',homeDiskFree:'homeAvailablePercent',networkDown:'downloadRate',networkUp:'uploadRate'}
+    for(const [metric, reading] of Object.entries(expected)) {
+        const pack={...cpu,metric,style:'number'}
+        assert.deepEqual(preflight(pack),{reading,requiresExistingNetworkOptIn:metric.startsWith('network')})
+    }
+    for(const bad of [null, {...cpu,script:'bad'}, {...cpu,path:'/private'}, {...cpu,url:'https://bad.invalid'},
+        {...cpu,provider:'dynamic'}, {...cpu,permissions:['network']},{...cpu,metric:'clipboard'}])
+        assert.equal(preflight(bad),null)
 })

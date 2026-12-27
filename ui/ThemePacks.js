@@ -58,9 +58,37 @@ function valid(pack) {
         || !exact(t.glass,Object.keys(glassBounds)) || !Object.keys(glassBounds).every(key => integer(t.glass[key],0,glassBounds[key]))) return false
     return readable(t)
 }
+// Run only after JSON.parse establishes valid JSON, on bounded input. The
+// lexical scan keeps string contents opaque and compares decoded member names
+// per object, including escaped spellings. For a stored array, flag only its
+// affected top-level record; a bad legacy record must not hide valid siblings.
+function ambiguousEntries(raw) {
+    const duplicates = new Set(), stack = []
+    const tokens = /"(?:\\.|[^"\\])*"|[{}\[\],]/g
+    let entry = 0, token
+    while ((token = tokens.exec(raw)) !== null) {
+        const first = token[0][0]
+        if (first === "{" || first === "[") stack.push(first === "{" ? new Set() : null)
+        else if (first === "}" || first === "]") stack.pop()
+        else if (first === "," && stack.length === 1 && stack[0] === null) ++entry
+        else if (first === '"' && stack.length && stack[stack.length - 1] !== null) {
+            let after = tokens.lastIndex
+            while (/\s/.test(raw[after] ?? "")) ++after
+            if (raw[after] !== ":") continue
+            const key = JSON.parse(token[0]), keys = stack[stack.length - 1]
+            if (keys.has(key)) duplicates.add(entry)
+            keys.add(key)
+        }
+    }
+    return duplicates
+}
 function parse(code) {
     if (typeof code !== "string" || code.length > maxCode) return null
-    try { const pack = JSON.parse(code.startsWith(prefix) ? code.slice(prefix.length) : code); return valid(pack) ? pack : null } catch (_) { return null }
+    try {
+        const raw = code.startsWith(prefix) ? code.slice(prefix.length) : code
+        const pack = JSON.parse(raw)
+        return valid(pack) && ambiguousEntries(raw).size === 0 ? pack : null
+    } catch (_) { return null }
 }
 function encode(pack) { return valid(pack) ? prefix + JSON.stringify(pack) : "" }
 function installed(saved) {
@@ -68,9 +96,10 @@ function installed(saved) {
     try {
         const input = JSON.parse(saved)
         if (!Array.isArray(input)) return []
-        const seen = new Set(), output = []
-        for (const pack of input.slice(0,maximum * 4)) {
-            if (!valid(pack) || seen.has(pack.theme.id)) continue
+        const seen = new Set(), output = [], ambiguous = ambiguousEntries(saved)
+        for (let i = 0; i < Math.min(input.length, maximum * 4); ++i) {
+            const pack = input[i]
+            if (ambiguous.has(i) || !valid(pack) || seen.has(pack.theme.id)) continue
             seen.add(pack.theme.id); output.push(pack)
             if (output.length === maximum) break
         }

@@ -12,6 +12,7 @@ ColumnLayout {
     readonly property bool blocked: panel.widgetPacksBlocked !== false
     readonly property var installed: blocked ? [] : panel.installedWidgetPacks
     readonly property var candidate: blocked ? null : WidgetPacks.parse(code.text)
+    readonly property var review: WidgetPacks.preflight(candidate)
     readonly property bool duplicate: !!candidate && installed.some(pack => pack.id === candidate.id)
     // Preview samples never reorder installed cards; the user explicitly
     // moves an installed row after clearing or installing a candidate.
@@ -106,8 +107,23 @@ ColumnLayout {
                 }
             }
             Text {
+                objectName: "widgetPackPreflight"
                 Layout.fillWidth: true
-                visible: !!page.candidate && WidgetPacks.networkMetric(page.candidate.metric)
+                visible: !!page.review
+                text: page.review ? Language.text("Paket erişimi: %1. Kod, dosya veya harici istek yok.").arg(Language.text(({
+                    cpuPercent:"Mevcut toplam işlemci yüzdesi", memoryPercent:"Mevcut toplam bellek yüzdesi",
+                    batteryPercent:"Mevcut pil yüzdesi", localClock:"Yerel saat",
+                    countdownRemaining:"Odak sayacının kalan süresi", homeAvailablePercent:"Ev diski boş alan yüzdesi",
+                    downloadRate:"Mevcut toplam indirme hızı", uploadRate:"Mevcut toplam yükleme hızı"
+                })[page.review.reading])) : ""
+                textFormat: Text.PlainText
+                wrapMode: Text.WordWrap
+                color: Look.quiet
+                font.pixelSize: Look.captionSize
+            }
+            Text {
+                Layout.fillWidth: true
+                visible: page.review?.requiresExistingNetworkOptIn === true
                 text: Language.text("Canlı hız için alt bardaki internet hızı açık olmalı.")
                 color: Look.quiet
                 font.pixelSize: Look.captionSize

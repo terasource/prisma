@@ -2261,18 +2261,19 @@ Window {
     function exportWidgetPack(id) {
         return widgetPacksBlocked || mode !== "widgetPacks" ? "" : WidgetPacks.exportCode(widgetPackStore, id)
     }
+    readonly property bool themePacksBlocked: safeMode || presentationMode || tools?.clipboardPrivate === true
     readonly property var communityPacks: ThemePacks.installed(themePackStore)
     readonly property var communityThemes: communityPacks.map(pack => pack.theme)
     readonly property var availableThemes: builtInThemes.concat(communityThemes)
     function installThemePack(code) {
-        if (safeMode) return false
+        if (themePacksBlocked) return false
         const pack = ThemePacks.parse(code)
         if (!pack || communityPacks.length >= ThemePacks.maximum || availableThemes.some(theme => theme.id === pack.theme.id)) return false
         themePackStore = JSON.stringify(communityPacks.concat([pack]))
         return true
     }
     function removeThemePack(id) {
-        if (safeMode || !communityPacks.some(pack => pack.theme.id === id)) return false
+        if (themePacksBlocked || !communityPacks.some(pack => pack.theme.id === id)) return false
         if (Look.theme.id === id) applyTheme(Themes.find("klasik"), true)
         if (lookBefore?.base === id) lookBefore = null
         themePackStore = JSON.stringify(communityPacks.filter(pack => pack.theme.id !== id))

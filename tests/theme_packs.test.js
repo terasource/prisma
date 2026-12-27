@@ -55,3 +55,27 @@ test('current appearance can become a standalone data-only pack without copying 
     assert.equal(draft(base,{...metadata,license:''},visual),null)
     assert.equal(draft(base,metadata,{...visual,settings:{pace:110,dockOpacity:10}}),null)
 })
+
+test('theme JSON rejects duplicate member spellings at every nested depth', () => {
+    const {parse, installed} = Packs()
+    const pack = fixture(), raw = JSON.stringify(pack)
+    const duplicates = [
+        raw.replace('"version":1','"version":7,"version":1'),
+        raw.replace('"author":"Community"','"author": {"script":"file:///tmp/bad"},"author":"Community"'),
+        raw.replace('"id":"community.sunset"','"id":"../bad","id":"community.sunset"'),
+        raw.replace('"dockOpacity":','"dockOpacity":1,"\\u0064ockOpacity":'),
+        raw.replace('"cornerRoundness":','"cornerRoundness":-1,"cornerRoundness":')
+    ]
+    for (const duplicate of duplicates) {
+        assert.equal(parse(duplicate), null, duplicate)
+        assert.equal(parse('Prizma/2 ' + duplicate), null)
+    }
+    const good = fixture(); good.theme.id = 'community.other'
+    // An ambiguous legacy record is ignored, but a valid sibling remains.
+    assert.deepEqual(installed('[' + duplicates[0] + ',' + JSON.stringify(good) + ']'), [good])
+    assert.deepEqual(installed('[' + JSON.stringify(good) + ',' + duplicates[1] + ']'), [good])
+    const punctuation = fixture()
+    punctuation.theme.about = 'A quote " and colon: plus { }, [ ]'
+    assert.deepEqual(parse(JSON.stringify(punctuation)), punctuation)
+    assert.deepEqual(installed(JSON.stringify([{},punctuation])), [punctuation])
+})

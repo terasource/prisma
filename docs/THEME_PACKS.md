@@ -31,7 +31,7 @@ Start from [Boreal](../examples/themes/boreal.prizmatheme), [Copper Dusk](../exa
 
 The static catalog manifest (`prizma-theme-catalog`, version 1) is bundled with the application, bounded to six entries, checked by the existing theme validator and compared exactly against the repository's local example files by `tests/theme_catalog.test.js`. It has no download URLs, code, or remote refresh, and remains available independently of the remote metadata pilot below. Catalog browsing and candidate comparison are unavailable during safe/private/presentation modes.
 
-All fields in the sample are required. Unknown fields are rejected, as are invalid colors, namespaces, unsafe or unreadable palettes. Names are bounded, the file is capped at 8 KiB, and at most 12 packs can be installed. Invalid persisted entries do not break startup. Safe mode ignores every community pack. There is no automatic download or update of third-party packs.
+All fields in the sample are required. Unknown fields and duplicate JSON member names (including escape-equivalent names at every depth) are rejected, as are invalid colors, namespaces, unsafe or unreadable palettes. Names are bounded, the file is capped at 8 KiB, and at most 12 packs can be installed. Invalid/ambiguous persisted entries are ignored individually without hiding valid siblings; reading the store does not rewrite it. The candidate-only access summary identifies appearance-only access, without code, personal data or external requests. Adding/removing packs is blocked in safe/private/presentation modes. Safe mode ignores every community pack. There is no automatic download or update of third-party packs.
 
 ## Validate before contributing
 
@@ -149,3 +149,5 @@ publication/review policy and remote rollout are still deferred.
 The CTest `remote-theme-catalog` exercises the actual index and exact-byte retrieval client via an injected
 synthetic Qt transport; the Qt UI suite exercises strict validator integration,
 explicit add and stale/privacy cancellation. No real external URL is used in tests.
+
+Executable extensions are a separate, undecided design; see [plugin isolation](PLUGIN_ISOLATION.md). No executable loader or new permissions are introduced.
