@@ -144,6 +144,21 @@ if(APPLE OR WIN32)
         target_sources(prizma-preview PRIVATE src/native/headset.cpp)
         target_include_directories(prizma-preview PRIVATE "${prizma_hid_SOURCE_DIR}/mac")
         target_link_libraries(prizma-preview PRIVATE hidapi)
+        # Native artifacts contain a statically linked HIDAPI. Stage the
+        # pinned upstream file bytes alongside the executable/bundle; do not
+        # synthesize notices or choose a licensing alternative here.
+        if(APPLE)
+            set(notice_destination "$<TARGET_BUNDLE_CONTENT_DIR:prizma-preview>/Resources/licenses/hidapi")
+        else()
+            set(notice_destination "$<TARGET_FILE_DIR:prizma-preview>/licenses/hidapi")
+            install(DIRECTORY "$<TARGET_FILE_DIR:prizma-preview>/licenses/hidapi"
+                DESTINATION "${CMAKE_INSTALL_BINDIR}/licenses")
+        endif()
+        add_custom_command(TARGET prizma-preview POST_BUILD
+            COMMAND "${CMAKE_COMMAND}" "-DSOURCE_DIR=${prizma_hid_SOURCE_DIR}"
+                "-DDEST_DIR=${notice_destination}"
+                -P "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/stage_hidapi_notices.cmake"
+            VERBATIM)
     endfunction()
     prizma_headset()
 endif()

@@ -202,8 +202,82 @@ if mode == "extra-root":
             self.assertEqual(result.stdout.strip(), "Prizma MCP helper runtime ready")
             self.assertEqual(result.stderr, "")
 
-    def test_mac_bundle_allows_only_internal_relative_framework_links(self):
+    def test_hidapi_notice_copy_preserves_pinned_source_bytes_and_rejects_missing(self):
+        names = ("LICENSE.txt", "LICENSE-bsd.txt", "LICENSE-gpl3.txt", "LICENSE-orig.txt")
+        with tempfile.TemporaryDirectory() as temp:
+            source = Path(temp) / "pinned source"
+            source.mkdir()
+            destination = Path(temp) / "packaged notices"
+            payload = {n: (n + "\r\n").encode() for n in names}
+            for name, contents in payload.items():
+                (source / name).write_bytes(contents)
+            args = ["cmake", f"-DSOURCE_DIR={source}", f"-DDEST_DIR={destination}", "-P",
+                    str(ROOT / "src/native/stage_hidapi_notices.cmake")]
+            subprocess.run(args, check=True, capture_output=True)
+            self.assertEqual({p.name: p.read_bytes() for p in destination.iterdir()}, payload)
+            shutil.rmtree(destination)
+            (source / names[1]).unlink()
+            missing = subprocess.run(args, capture_output=True, text=True)
+            self.assertNotEqual(missing.returncode, 0)
+            self.assertIn(names[1], missing.stderr)
+            self.assertFalse(destination.exists())
+            (source / names[1]).touch()
+            empty = subprocess.run(args, capture_output=True, text=True)
+            self.assertNotEqual(empty.returncode, 0)
+            self.assertIn(names[1], empty.stderr)
+            self.assertFalse(destination.exists())
+
+    def test_native_manifests_require_all_hidapi_notices_nonempty(self):
         from release_manifest import inspect_tree
+        names = ("LICENSE.txt", "LICENSE-bsd.txt", "LICENSE-gpl3.txt", "LICENSE-orig.txt")
+        for kind, prefix, base in [
+            ("windows", "licenses/hidapi", ("Prizma.exe", "Qt6Core.dll", "Qt6Gui.dll", "Qt6Qml.dll", "Qt6Quick.dll",
+                                              "platforms/qwindows.dll", "platforms/qoffscreen.dll")),
+            ("mac-app", "Contents/Resources/licenses/hidapi", ("Contents/Info.plist", "Contents/MacOS/Prizma",
+                                                                "Contents/PlugIns/platforms/libqcocoa.dylib")),
+        ]:
+            with self.subTest(kind=kind), tempfile.TemporaryDirectory() as temp:
+                stage = Path(temp)
+                for filename in base:
+                    path = stage / filename
+                    path.parent.mkdir(parents=True, exist_ok=True)
+                    path.write_bytes(b"synthetic native file")
+                with self.assertRaisesRegex(ValueError, "Missing package files:.*LICENSE"):
+                    inspect_tree(stage, kind)
+                folder = stage / prefix
+                folder.mkdir(parents=True)
+                for name in names:
+                    (folder / name).write_bytes(name.encode())
+                paths = {row["path"] for row in inspect_tree(stage, kind)}
+                self.assertTrue({prefix + "/" + name for name in names} <= paths)
+                for name in names:
+                    path = folder / name
+                    original = path.read_bytes()
+                    path.touch()
+                    path.write_bytes(b"")
+                    with self.assertRaisesRegex(ValueError, "Empty required package file:.*" + name):
+                        inspect_tree(stage, kind)
+                    path.unlink()
+                    with self.assertRaisesRegex(ValueError, "Missing package files:.*" + name):
+                        inspect_tree(stage, kind)
+                    path.symlink_to(folder / names[0] if name != names[0] else folder / names[1])
+                    with self.assertRaisesRegex(ValueError, "Unexpected symbolic link:.*" + name):
+                        inspect_tree(stage, kind)
+                    path.unlink()
+                    path.write_bytes(original)
+
+    def test_native_hidapi_notice_packaging_routes(self):
+        native = (ROOT / "src/native/platform.cmake").read_text()
+        workflow = (ROOT / ".github/workflows/native.yml").read_text()
+        self.assertIn('stage_hidapi_notices.cmake', native)
+        self.assertIn('$<TARGET_BUNDLE_CONTENT_DIR:prizma-preview>/Resources/licenses/hidapi', native)
+        self.assertIn('$<TARGET_FILE_DIR:prizma-preview>/licenses/hidapi', native)
+        self.assertIn('Copy-Item -Recurse build-native/licenses output/licenses -ErrorAction Stop', workflow)
+        self.assertIn('python scripts/release_manifest.py mac-app "$mount/Prizma.app"', workflow)
+        self.assertIn('python scripts/release_manifest.py windows output --manifest', workflow)
+
+    def test_mac_bundle_allows_only_internal_relative_framework_links(self):
+        from release_manifest import MAC_HIDAPI_NOTICES, inspect_tree
         with tempfile.TemporaryDirectory() as temp:
             app = Path(temp) / "Prizma.app"
             framework = app / "Contents/Frameworks/QtCore.framework/Versions/A"
@@ -214,6 +288,11 @@ if mode == "extra-root":
             (app / "Contents/MacOS").mkdir()
             (app / "Contents/MacOS/Prizma").write_bytes(b"fixture")
             (app / "Contents/Info.plist").write_bytes(b"fixture")
+            for name in MAC_HIDAPI_NOTICES:
+                notice = app / name
+                notice.parent.mkdir(parents=True, exist_ok=True)
+                notice.write_bytes(b"synthetic notice fixture")
+
             plugin = app / "Contents/PlugIns/platforms/libqcocoa.dylib"
             plugin.parent.mkdir(parents=True)
             plugin.write_bytes(b"fixture")
@@ -225,13 +304,18 @@ if mode == "extra-root":
                 inspect_tree(app, "mac-app")
 
     def test_mac_manifest_requires_bundled_cocoa_platform(self):
-        from release_manifest import inspect_tree
+        from release_manifest import MAC_HIDAPI_NOTICES, inspect_tree
         with tempfile.TemporaryDirectory() as temp:
             app = Path(temp) / "Prizma.app"
             executable = app / "Contents/MacOS/Prizma"
             executable.parent.mkdir(parents=True)
             executable.write_bytes(b"fixture")
             (app / "Contents/Info.plist").write_bytes(b"fixture")
+            for name in MAC_HIDAPI_NOTICES:
+                notice = app / name
+                notice.parent.mkdir(parents=True, exist_ok=True)
+                notice.write_bytes(b"synthetic notice fixture")
+
             plugin = app / "Contents/PlugIns/platforms/libqcocoa.dylib"
             with self.assertRaisesRegex(ValueError, "Missing package files: Contents/PlugIns/platforms/libqcocoa.dylib"):
                 inspect_tree(app, "mac-app")

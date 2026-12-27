@@ -19,7 +19,7 @@ review, a selected project license or permission to distribute. The
 | Linux runtime services | KWin/Plasma, libpulse (`parec`), Python 3, Inter font, Qt multimedia FFmpeg backend | Required by the Arch recipe; `parec` is an external process, not a direct PulseAudio link. QML font family is Inter Variable, no tracked font binary found. |
 | Windows SDK / OS libraries | user32, ole32, oleaut32, wbemuuid, shell32, dwmapi, dxva2, windowsapp, psapi, advapi32 | Native CMake links against the SDK. Audit actual deployment/redistributables separately. |
 | macOS system frameworks | CoreGraphics, CoreWLAN, UserNotifications, ServiceManagement, AppKit, IOKit, CoreAudio; helper also CoreDisplay and Foundation | Native CMake uses OS frameworks, not an assertion that they are separately redistributed. |
-| Native HIDAPI | `FetchContent` for Windows/macOS, tag `hidapi-0.15.0`, hash `5d84dec684c27b97b921d2f3b73218cb773cf4ea915caee317ac8fc73cef8136`; builds with `BUILD_SHARED_LIBS OFF` and links `hidapi` into the executable | [Native CMake](../src/native/platform.cmake), [pinned upstream license](https://github.com/libusb/hidapi/blob/hidapi-0.15.0/LICENSE.txt). Upstream lists GPLv3, BSD-style and original HIDAPI alternatives. No explicit HIDAPI license staging rule or notice check was found in this build/deployment path. **Record selected dependency terms and verify the corresponding notices for the actual native artifact before release.** |
+| Native HIDAPI | `FetchContent` for Windows/macOS, tag `hidapi-0.15.0`, hash `5d84dec684c27b97b921d2f3b73218cb773cf4ea915caee317ac8fc73cef8136`; builds with `BUILD_SHARED_LIBS OFF` and links `hidapi` into the executable | [Native CMake](../src/native/platform.cmake), [pinned upstream license](https://github.com/libusb/hidapi/blob/hidapi-0.15.0/LICENSE.txt). Upstream lists GPLv3, BSD-style and original HIDAPI alternatives. CMake copies the exact four upstream license files from the fetched source; native packaging and manifest require their presence. **Record selected dependency terms and verify the corresponding notices in the actual native artifact before release.** |
 | Apple Silicon m1ddc | `PRIZMA_MAC_DDC=ON` (default, arm64 only); helper source commit `13d3c78010cf0d6e04cbfd5875cf55c2eaa2d5c7`, hash `1f2740682580ff4403fa38e3140ea7fa624e9292d44eacbdaa1508a12eae589a` | [Native CMake](../src/native/platform.cmake) builds and copies m1ddc into the app and its MIT [pinned license](https://github.com/waydabber/m1ddc/blob/13d3c78010cf0d6e04cbfd5875cf55c2eaa2d5c7/LICENSE) to `Contents/Resources/m1ddc-LICENSE.txt`. [Native CI](../.github/workflows/native.yml) checks the notice and runs helper usage on ARM64. No actual Mac artifact was inspected here. |
 
 KDE builds use C++17, native C++20 / Objective-C++ on Apple. CMake 3.22+,
@@ -96,10 +96,13 @@ Prizma notice merely because a feature can invoke them.
 
 ## Unresolved release items
 
-- **HIDAPI notice:** inspect the final Windows ZIP/macOS app for the statically
-  linked dependency and its license/attribution. Current native workflow
-  explicitly checks m1ddc's license only; deployment tools do not by themselves
-  prove the HIDAPI notice is preserved.
+- **HIDAPI notice:** CMake stages `LICENSE.txt`, `LICENSE-bsd.txt`,
+  `LICENSE-gpl3.txt` and `LICENSE-orig.txt` unchanged from the pinned source.
+  Windows output carries `licenses/hidapi/`; macOS bundle carries
+  `Contents/Resources/licenses/hidapi/`. The native release validators require
+  each as a nonempty regular file. Source and synthetic fixture checks are not
+  a real native artifact verification, nor a choice of licensing alternative.
+  Review the actual artifact, notice bytes and selected dependency terms.
 - **KDE protocol provenance:** `src/protocols/fake-input.xml` and
   `kde-output-order-v1.xml` are tracked abbreviated wire descriptions with
   no SPDX/copyright header and used by `qt_generate_wayland_protocol_client_sources`.

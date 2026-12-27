@@ -23,15 +23,18 @@ LINUX_FILES = frozenset({
     "share/plasma/plasmoids/app.prizma.panelbridge/contents/ui/main.qml",
     "share/plasma/plasmoids/app.prizma.panelbridge/metadata.json",
 })
+HIDAPI_NOTICE_NAMES = frozenset({"LICENSE.txt", "LICENSE-bsd.txt", "LICENSE-gpl3.txt", "LICENSE-orig.txt"})
+WINDOWS_HIDAPI_NOTICES = frozenset(f"licenses/hidapi/{name}" for name in HIDAPI_NOTICE_NAMES)
+MAC_HIDAPI_NOTICES = frozenset(f"Contents/Resources/licenses/hidapi/{name}" for name in HIDAPI_NOTICE_NAMES)
 WINDOWS_REQUIRED = frozenset({
     "Prizma.exe", "Qt6Core.dll", "Qt6Gui.dll", "Qt6Qml.dll", "Qt6Quick.dll", "platforms/qwindows.dll",
     "platforms/qoffscreen.dll",
-})
+}) | WINDOWS_HIDAPI_NOTICES
 MAC_COCOA_PLUGIN = "Contents/PlugIns/platforms/libqcocoa.dylib"
 REQUIRED = {
     "linux": LINUX_FILES,
     "windows": WINDOWS_REQUIRED,
-    "mac-app": frozenset({"Contents/Info.plist", "Contents/MacOS/Prizma", MAC_COCOA_PLUGIN}),
+    "mac-app": frozenset({"Contents/Info.plist", "Contents/MacOS/Prizma", MAC_COCOA_PLUGIN}) | MAC_HIDAPI_NOTICES,
     "mac-dmg": frozenset({"Prizma.dmg"}),
 }
 # Catch common accidental profile, key and checkout files by path only.

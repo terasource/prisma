@@ -58,6 +58,7 @@ jobs:
         run: |
           New-Item -ItemType Directory output
           Copy-Item build-native/prizma-preview.exe output/Prizma.exe
+          Copy-Item -Recurse build-native/licenses output/licenses -ErrorAction Stop
           # The normal backend is deployed by default; the headless packaged
           # trial check needs a second QPA plugin from the same Qt SDK.
           windeployqt --release --include-plugins qoffscreen --qmldir ui output/Prizma.exe
