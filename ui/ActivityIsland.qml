@@ -16,7 +16,9 @@ PanelWidgetSurface {
     readonly property var microphoneApps: panel.presentationMode ? [] : panel.nativeShell
         ? (panel.session.devices?.micApps ?? [])
         : typeof prizmaDeviceStudio === "undefined" ? [] : (prizmaDeviceStudio.audio.apps ?? [])
-    readonly property var flashed: panel.flashed
+    readonly property bool hardwareNotice: panel.flashed?.target === "systemMic"
+    readonly property var flashed: hardwareNotice ? null : panel.flashed
+    onHardwareNoticeChanged: if (hardwareNotice) voiceMessage.stop()
     // A new track: its cover and the player's buttons, for a few seconds.
     readonly property bool showsTrackCard: flashed?.target === "music" && panel.mode === ""
     readonly property bool showsTrackTime: showsTrackCard && panel.mediaProgress >= 0
@@ -33,7 +35,7 @@ PanelWidgetSurface {
         : voiceStreams.length > 0 && voiceStreams.every(stream => stream.muted)
     readonly property bool confirmedMuted: voiceStreams.length > 0 && voiceStreams.every(stream => stream.muted)
     readonly property bool mixedMute: !confirmedMuted && voiceStreams.some(stream => stream.muted)
-    readonly property bool voiceNotice: voiceMessage.running && !flashed && voiceStreams.length > 0
+    readonly property bool voiceNotice: hardwareNotice || (voiceMessage.running && !flashed && voiceStreams.length > 0)
     readonly property string voiceStatus: pendingMute >= 0 && (mixedMute || confirmedMuted !== (pendingMute === 1))
         ? Language.text("Mikrofon ayarlanıyor…") : mixedMute ? Language.text("Kısmen sessiz")
         : confirmedMuted ? Language.text("mikrofon kapalı") : Language.text("mikrofon açık")
@@ -75,7 +77,7 @@ PanelWidgetSurface {
         + (otherActive > 0 ? " · " + otherActive + (multipleApprovals ? Language.text(" oturum daha") : Language.text(" iş sürüyor")) : "") : ""
     readonly property real preferredWidth: showsTrackCard ? 336 : flashed ? (flashed.value >= 0 && !flashed.text ? 210
             : Math.max(190, Math.min(330, flashText.implicitWidth + (flashed.value >= 0 ? 150 : 54) + (flashAction.visible ? flashAction.width + 8 : 0))))
-        : contentWidth + (micButton.visible ? 27 : 0) + (recordButton.visible ? recordButton.width + 4 : 0)
+        : Math.max(contentWidth, hardwareNotice ? 180 : 0) + (micButton.visible ? 27 : 0) + (recordButton.visible ? recordButton.width + 4 : 0)
     readonly property real contentWidth: showsPrompt
         ? (panel.narrow ? 218 : panel.width < 880 ? 248 : 288) + (otherActive > 0 ? 28 : 0)
         : (showsCapture ? 229 : showsJob ? 236 : showsMusic ? (panel.width < 1000 ? 158 : panel.lyricsInIsland && panel.lyricsTimed ? 340 : 256) : showsMicrophone ? 180 : panel.songPlaying && !panel.timerRunning ? (panel.narrow ? 106 : 146)
@@ -87,14 +89,14 @@ PanelWidgetSurface {
     property real expandedHeight: compactHeight
     property real compactWidth: Math.min(preferredWidth, Math.max(90, panel.width - (panel.narrow ? 236 : 248)))
     HoverHandler { id: revealStrip }
-    readonly property bool strip: !panel.notchMode && panel.slimWhenMaximized && panel.layouts.maximizedOutput === panel.outputName
+    readonly property bool strip: !hardwareNotice && !panel.notchMode && panel.slimWhenMaximized && panel.layouts.maximizedOutput === panel.outputName
         && panel.outputName !== "" && !panel.mode && !revealStrip.hovered && !showsPrompt && !showsMicrophone && !showsCapture
     // An open page brings its own band of tabs. A question keeps the header of the session that asks, and the search
     // needs neither. A message, such as the volume, takes the band's place for its few seconds.
     readonly property bool plainPage: ["search", "tour"].includes(panel.mode)
-    readonly property bool headed: !expanded || (!!flashed && !plainPage) || panel.mode === "approval"
+    readonly property bool headed: !expanded || ((!!flashed || hardwareNotice) && !plainPage) || panel.mode === "approval"
     readonly property bool banded: expanded && !headed && !plainPage
-    property real compactHeight: expanded ? (plainPage ? 14 : 46) : strip ? 6 : showsTrackCard ? (showsTrackTime ? 78 : 56) : showsPrompt ? 40 : showsMusic ? (showsSeek ? 43 : 34) : 28
+    property real compactHeight: expanded ? (plainPage ? 14 : 46) : strip ? 6 : showsTrackCard ? (showsTrackTime ? 78 : 56) : showsPrompt ? 40 : showsMusic ? (showsSeek ? 43 : 34) : hardwareNotice ? 34 : 28
     width: expanded ? expandedWidth : compactWidth
     height: expanded ? expandedHeight : compactHeight
     radius: Look.ownCorners ? Look.outer(0) : Look.cut ? (expanded ? 28 : 11) : expanded ? panel.glassRadius(24, 34) : panel.glassRadius(showsPrompt ? 12 : 9, showsTrackCard ? 26 : height / 2) // An open page keeps its corners clear of the text.
@@ -559,9 +561,11 @@ PanelWidgetSurface {
             Text {
                 objectName: "voiceNoticeStatus"
                 width: parent.width
-                text: island.voiceStatus
+                text: island.hardwareNotice
+                    ? (island.panel.flashed?.symbol === "mic-muted" ? Language.text("mikrofon kapalı") : Language.text("mikrofon açık"))
+                    : island.voiceStatus
                 horizontalAlignment: Text.AlignHCenter
-                color: island.confirmedMuted ? "#ffad9d" : island.panel.ink
+                color: island.hardwareNotice ? island.panel.flashed.tone : island.confirmedMuted ? "#ffad9d" : island.panel.ink
                 font { family: island.panel.typeface; pixelSize: Look.type(11); weight: Font.DemiBold }
                 fontSizeMode: Text.HorizontalFit
                 minimumPixelSize: 8
@@ -569,7 +573,10 @@ PanelWidgetSurface {
             }
             Text {
                 width: parent.width
-                text: island.voiceStreams.map(stream => stream.name + (island.mixedMute ? (stream.muted ? " ✓" : " ○") : "")).join(", ")
+                objectName: "voiceNoticeApps"
+                text: island.hardwareNotice
+                    ? (island.microphoneApps.join(", ") || Language.text("Sistem mikrofonu"))
+                    : island.voiceStreams.map(stream => stream.name + (island.mixedMute ? (stream.muted ? " ✓" : " ○") : "")).join(", ")
                 textFormat: Text.PlainText
                 horizontalAlignment: Text.AlignHCenter
                 color: island.panel.muted
@@ -654,8 +661,8 @@ PanelWidgetSurface {
             iconSize: 13
             text: island.voiceStreams.map(stream => stream.name).join(", ") + " · " + island.voiceStatus + " · "
                 + (island.voiceMuted ? Language.text("Mikrofonu aç") : Language.text("Mikrofonu kapat"))
-            symbol: island.voiceMuted ? "mic-muted" : "microphone"
-            iconInk: island.voiceMuted ? "#ff9d8f" : "#eabe79"
+            symbol: island.hardwareNotice ? island.panel.flashed.symbol : island.voiceMuted ? "mic-muted" : "microphone"
+            iconInk: island.hardwareNotice ? island.panel.flashed.tone : island.voiceMuted ? "#ff9d8f" : "#eabe79"
             accent: island.panel.accent
             onClicked: island.toggleVoice()
         }
