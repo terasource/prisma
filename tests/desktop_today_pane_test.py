@@ -96,6 +96,102 @@ class TodayPaneTest(unittest.TestCase):
         cls.app = QGuiApplication.instance() or QGuiApplication([])
         cls.app.setQuitOnLastWindowClosed(False)
 
+    def test_quick_links_require_live_capabilities_and_clear_when_hidden(self):
+        engine = QQmlEngine()
+        problems = []
+        engine.warnings.connect(lambda errors: problems.extend(map(str, errors)))
+        component = QQmlComponent(engine)
+        fixture_qml = QML.replace(b'property var overview:',b"""
+        property int hardwareCalls: 0
+        property bool audioReady: true
+        property var studio: QtObject {
+            function refreshAudio() { fixture.hardwareCalls++ }
+            function setPlayerVolume(keys, value) { fixture.hardwareCalls++ }
+            function mutePlayer(keys, value) { fixture.hardwareCalls++ }
+            function selectAudio(input, name) { fixture.hardwareCalls++ }
+        }
+        function toggle(mode, centered) { fixture.hardwareCalls++ }
+        property var testSession: QtObject {
+            property bool audioReady: fixture.audioReady
+            function setVolume(value) { fixture.hardwareCalls++ }
+            function toggleMute() { fixture.hardwareCalls++ }
+        }
+        property var overview:""").replace(
+            b'property var session: ({media:{available:true,title:"Secret Song",artist:"Secret Artist",playing:true,artwork:"https://not-requested.invalid"}})',
+            b'property var session: testSession')
+        component.setData(fixture_qml, QUrl.fromLocalFile(str(Path(__file__).resolve().parent / "today_quick_fixture.qml")))
+        root = component.create()
+        self.assertIsNotNone(root, component.errorString())
+        try:
+            QTest.qWait(80)
+            rail = root.findChild(QObject,"desktopTodayPane")
+            fixture = root.property("fixture")
+            fixture.setProperty("cardStore",'["weather","agenda","tasks","focus","media"]')
+            QTest.qWait(80)
+            def routes():
+                value = rail.property("quickRoutes")
+                return value.toVariant() if isinstance(value,QJSValue) else value
+            def item(name):
+                def walk(parent):
+                    for child in parent.childItems():
+                        yield child
+                        yield from walk(child)
+                return next(obj for obj in walk(root.contentItem()) if obj.objectName() == name)
+            activated=[]
+            rail.shortcutRequested.connect(activated.append)
+            self.assertEqual(routes(),["controls","mixer","battery"])
+            self.assertEqual(fixture.property("hardwareCalls"),0)
+            button = item("todayQuick_controls")
+            self.assertFalse(button.property("iconOnly"))
+            p = button.mapToScene(QPointF(button.width()/2,button.height()/2))
+            QTest.mouseClick(root,Qt.LeftButton,Qt.NoModifier,p.toPoint())
+            QTest.qWait(80)
+            self.assertEqual(activated,["controls"])
+            self.assertEqual(fixture.property("hardwareCalls"),0,"rail navigation signal cannot directly invoke backend")
+            fixture.setProperty("densityStore","compact")
+            QTest.qWait(80)
+            self.assertTrue(item("todayQuick_mixer").property("iconOnly"))
+            item("todayQuick_mixer").forceActiveFocus()
+            QTest.keyClick(root,Qt.Key_Space)
+            QTest.qWait(80)
+            self.assertEqual(activated,["controls","mixer"])
+            fixture.setProperty("audioReady",False)
+            QTest.qWait(80)
+            self.assertEqual(routes(),["battery"])
+            rail.requestQuick("mixer")
+            rail.request("controls")
+            self.assertEqual(activated,["controls","mixer"])
+            fixture.setProperty("audioReady",True)
+            for property_name in ("safeMode","presentationMode","organizerPreviewOnly","mirror"):
+                fixture.setProperty(property_name,True)
+                QTest.qWait(60)
+                self.assertEqual(routes(),[])
+                rail.requestQuick("controls")
+                self.assertEqual(activated,["controls","mixer"])
+                fixture.setProperty(property_name,False)
+                QTest.qWait(60)
+            rail.setProperty("privacyMode",True)
+            QTest.qWait(60)
+            self.assertEqual(routes(),[])
+            rail.setProperty("privacyMode",False)
+            fixture.setProperty("cardStore",'["weather","agenda","tasks","focus","media","system"]')
+            QTest.qWait(60)
+            self.assertEqual(routes(),[])
+            fixture.setProperty("cardStore",'["weather","agenda","tasks","focus","media"]')
+            fixture.setProperty("cpuPercent",-1)
+            fixture.setProperty("memoryPercent",-1)
+            QTest.qWait(60)
+            self.assertEqual(routes(),["controls","mixer"],"do not duplicate battery destination")
+            fixture.setProperty("batteryPercent",-1)
+            QTest.qWait(60)
+            self.assertEqual(routes(),[],"links never create a new empty System card")
+            self.assertEqual(fixture.property("hardwareCalls"),0)
+            self.assertEqual(problems,[])
+        finally:
+            root.close()
+            root.deleteLater()
+            QTest.qWait(20)
+
     def test_week_agenda_is_bounded_explicit_reactive_and_private(self):
         engine = QQmlEngine()
         problems = []

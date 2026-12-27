@@ -175,6 +175,16 @@ Window {
         panel.toggleTimer()
         return true
     }
+    function openTodayShortcut(mode) {
+        if (!allowed || !todayVisible || !visible || panel.presentationMode
+                || typeof panel.toggle !== "function" || panel.mode === mode) return false
+        const pane = todaySide === "left" ? leftToday.item : rightToday.item
+        if (!pane || !pane.visible || pane.editingCards
+                || !Today.shortcut(mode, pane.restricted, pane.quickRoutes)
+                || (mode === "battery" && !pane.batteryRouteAvailable)) return false
+        panel.toggle(mode, true)
+        return true
+    }
     function cycleToday() {
         if (!allowed || !visible) return
         panel.organizerTodaySide = todaySide === "off" ? "right" : todaySide === "right" ? "left" : "off"
@@ -206,11 +216,7 @@ Window {
                 if (board.allowed && board.todayVisible && Today.readHidden(encoded) !== null)
                     board.panel.organizerTodayCards = encoded
             }
-            onShortcutRequested: mode => {
-                if (board.allowed && board.visible && !board.panel.presentationMode
-                    && ["calendar","dashboard","focus","activity","metrics","battery","overview"].includes(mode)
-                    && board.panel.mode !== mode) board.panel.toggle(mode, true)
-            }
+            onShortcutRequested: mode => board.openTodayShortcut(mode)
         }
     }
     onAllowedChanged: if (!allowed) { restoreMenu.close(); cancelReferenceMove(); if (visible) close() }

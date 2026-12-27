@@ -185,7 +185,20 @@ ScrollView {
     function networkText(rate) {
         return Language.text("%1/sn").arg(Language.locale().formattedDataSize(rate, 1))
     }
-    function request(mode) { if (!editingCards && Today.shortcut(mode, restricted)) shortcutRequested(mode) }
+    readonly property bool systemReadingPresent: cpu >= 0 || ram >= 0 || battery >= 0 || !!screenTimeText || !!network
+    readonly property string systemDestination: cpu >= 0 || ram >= 0 || !!network ? "metrics" : battery >= 0 ? "battery" : ""
+    readonly property var quickRoutes: Today.quickShortcuts(panel,
+        !restricted && visible && !editingCards && cardEnabled("system") && hiddenCards !== null && systemReadingPresent,
+        systemDestination === "battery")
+    readonly property bool batteryRouteAvailable: !restricted && visible && !editingCards && cardEnabled("system")
+        && battery >= 0 && (systemDestination === "battery" || quickRoutes.includes("battery"))
+    function request(mode) {
+        if (visible && !editingCards && Today.shortcut(mode, restricted, quickRoutes)
+                && (mode !== "battery" || batteryRouteAvailable)) shortcutRequested(mode)
+    }
+    function requestQuick(mode) {
+        if (quickRoutes.includes(mode)) request(mode)
+    }
 
     component Line: Text {
         Layout.fillWidth: true
@@ -675,10 +688,10 @@ ScrollView {
         Card {
             objectName: "todaySystem"
             Layout.row: 3 + rail.cardOrder.indexOf("system"); Layout.column: 0
-            visible: !rail.editingCards && rail.cardEnabled("system") && (rail.cpu >= 0 || rail.ram >= 0 || rail.battery >= 0 || !!rail.screenTimeText || !!rail.network)
+            visible: !rail.editingCards && rail.cardEnabled("system") && rail.systemReadingPresent
             heading: rail.restricted ? Language.text("Pil") : Language.text("Sistem")
             glyph: rail.restricted ? "battery" : "cpu"
-            destination: rail.cpu >= 0 || rail.ram >= 0 || !!rail.network ? "metrics" : rail.battery >= 0 ? "battery" : ""
+            destination: rail.systemDestination
             stain: "green"
             Meter { objectName: "todayCpuMeter"; visible: !rail.compactMode && reading >= 0; label: "CPU"; glyph: "cpu"; reading: rail.cpu }
             Meter { visible: !rail.compactMode && reading >= 0; label: "RAM"; glyph: "memory"; reading: rail.ram }
@@ -731,6 +744,30 @@ ScrollView {
                         horizontalAlignment: Text.AlignRight
                         text: rail.network ? "↑ " + rail.networkText(rail.network.up) : ""
                         Accessible.name: rail.network ? Language.text("Yükleme") + ": " + rail.networkText(rail.network.up) : ""
+                    }
+                }
+            }
+            RowLayout {
+                objectName: "todayQuickSettings"
+                visible: rail.quickRoutes.length > 0
+                Layout.fillWidth: true
+                spacing: Look.unit
+                Repeater {
+                    model: rail.quickRoutes
+                    delegate: PanelButton {
+                        required property string modelData
+                        objectName: "todayQuick_" + modelData
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: rail.compactMode ? 22 : 28
+                        symbol: modelData === "controls" ? "sliders" : modelData === "mixer" ? "volume" : "battery"
+                        iconOnly: rail.compactMode
+                        text: Language.text(modelData === "controls" ? "Hızlı" : modelData === "mixer" ? "Ses" : "Pil")
+                        tipText: Language.text(modelData === "controls" ? "Hızlı ayarlar" : modelData === "mixer" ? "Ses karıştırıcısı" : "Pil")
+                        tipEnabled: true
+                        Accessible.name: tipText
+                        iconSize: 13
+                        fontSize: Look.captionSize
+                        onClicked: rail.requestQuick(modelData)
                     }
                 }
             }

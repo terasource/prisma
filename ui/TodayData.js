@@ -136,8 +136,38 @@ function screenTime(snapshot, now) {
     const elapsed = Math.floor((now.getTime() - start.getTime()) / 1000);
     return Number.isFinite(elapsed) && snapshot.seconds <= elapsed ? snapshot.seconds : null;
 }
-function shortcut(mode, restricted) {
-    return !restricted && ["calendar","dashboard","focus","activity","metrics","battery","overview"].includes(mode)
+// New links live only on the actual board owner. Use existing readiness
+// flags and callable backend methods; never query devices or retain metadata.
+function quickShortcuts(panel, allowed, existingBattery) {
+    if (!allowed || !panel || panel.organizerPreviewOnly !== false || panel.mirror !== false
+            || panel.safeMode === true || panel.presentationMode === true
+            || panel.tools?.clipboardPrivate === true || panel.tools?.presentationMode === true
+            || typeof panel.toggle !== "function") return []
+    const session = panel.session
+    const devices = session?.devices
+    const audio = session?.audioReady === true && typeof session.setVolume === "function"
+        && typeof session.toggleMute === "function"
+    const radio = typeof session?.toggleDevice === "function"
+        && (devices?.wifiReady === true || devices?.bluetoothReady === true || devices?.micReady === true)
+    const brightness = typeof session?.setBrightness === "function"
+        && (percent(devices?.brightness) !== null
+            || Array.from(devices?.brightnessDisplays ?? []).some(display => percent(display?.value) !== null))
+    const power = typeof session?.setPowerProfile === "function"
+        && Array.from(devices?.powerProfiles ?? []).some(profile => ["power-saver","balanced","performance"].includes(profile))
+    const studio = panel.nativeHub ?? panel.studio
+    const mixer = audio && typeof studio?.refreshAudio === "function"
+        && typeof studio.setPlayerVolume === "function" && typeof studio.mutePlayer === "function"
+        && typeof studio.selectAudio === "function"
+    const battery = percent(panel.batteryPercent ?? panel.metrics?.battery ?? session?.metrics?.battery) !== null
+    const routes = []
+    if (audio || radio || brightness || power) routes.push("controls")
+    if (mixer) routes.push("mixer")
+    if (battery && !existingBattery) routes.push("battery")
+    return routes
+}
+function shortcut(mode, restricted, quickRoutes = []) {
+    return !restricted && (["calendar","dashboard","focus","activity","metrics","battery","overview"].includes(mode)
+        || (["controls","mixer"].includes(mode) && quickRoutes.includes(mode)))
 }
 
 // Local, data-only visibility. Clock stays available; do not overwrite corrupt

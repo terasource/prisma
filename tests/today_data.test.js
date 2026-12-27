@@ -194,3 +194,26 @@ test('week projection follows actual local day boundaries across DST and ignores
     assert.equal(found[3].total,0,'exact next midnight is exclusive')
     assert.equal(found[3].date,'2026-03-30')
 })
+
+test('quick settings links require known real capabilities and exact destinations',()=>{
+    const fn=()=>{}
+    const panel={mirror:false,organizerPreviewOnly:false,safeMode:false,presentationMode:false,
+      batteryPercent:75,toggle:fn,session:{audioReady:true,setVolume:fn,toggleMute:fn},
+      studio:{refreshAudio:fn,setPlayerVolume:fn,mutePlayer:fn,selectAudio:fn}}
+    const modes=(state,allowed=true,existingBattery=false)=>plain(context.quickShortcuts(state,allowed,existingBattery))
+    assert.deepEqual(modes(panel),['controls','mixer','battery'])
+    assert.deepEqual(modes(panel,true,true),['controls','mixer'])
+    assert.deepEqual(modes({...panel,studio:null}),['controls','battery'])
+    assert.deepEqual(modes({...panel,session:{audioReady:true},batteryPercent:-1}),[])
+    assert.deepEqual(modes({...panel,session:{audioReady:false,devices:{wifiReady:true},toggleDevice:fn},batteryPercent:-1}),['controls'])
+    assert.deepEqual(modes({...panel,session:{audioReady:false,devices:{brightness:0},setBrightness:fn},batteryPercent:-1}),['controls'])
+    assert.deepEqual(modes({...panel,session:{audioReady:false,devices:{wifiReady:'true'},toggleDevice:fn},batteryPercent:-1}),[])
+    assert.deepEqual(modes({...panel,session:{audioReady:false,devices:{powerProfiles:['balanced']},setPowerProfile:fn},batteryPercent:-1}),['controls'])
+    for(const denied of [{mirror:true},{organizerPreviewOnly:true},{safeMode:true},{presentationMode:true},{mirror:undefined},{toggle:null}])
+        assert.deepEqual(modes({...panel,...denied}),[])
+    assert.deepEqual(modes(panel,false),[])
+    assert.equal(context.shortcut('controls',false,['controls']),true)
+    assert.equal(context.shortcut('mixer',false,['controls']),false)
+    assert.equal(context.shortcut('controls',true,['controls']),false)
+    assert.equal(context.shortcut('launch',false,['launch']),false)
+})

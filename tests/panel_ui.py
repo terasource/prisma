@@ -10553,6 +10553,128 @@ class PanelTest(unittest.TestCase):
         finally:
             self.window.setProperty("organizerStore",previous)
 
+    def test_desktop_today_quick_routes_open_existing_pages_without_device_actions(self):
+        class BoardTools(QObject):
+            changed = Signal()
+            private = False
+            clipboardPrivate = Property(bool, lambda self: self.private, notify=changed)
+            presentationMode = Property(bool, lambda self: False, constant=True)
+        class QuickSession(QObject):
+            readyChanged = Signal()
+            volumeFeedback = Signal(int,bool)
+            microphoneFeedback = Signal(bool)
+            ready = True
+            audioReady = Property(bool, lambda self:self.ready, notify=readyChanged)
+            deviceRefreshes = 0
+            volume_requests = []
+            mute_requests = 0
+            devices = Property("QVariantMap", lambda self: {}, constant=True)
+            metrics = Property("QVariantMap", lambda self: {"cpu":24,"memory":51,"battery":76}, constant=True)
+            media = Property("QVariantMap", lambda self: {}, constant=True)
+            volume = Property(int, lambda self:63, constant=True)
+            muted = Property(bool, lambda self:False, constant=True)
+            @Slot()
+            def refreshDevices(self):
+                self.deviceRefreshes += 1
+            @Slot(int)
+            def setVolume(self, value):
+                self.volume_requests.append(value)
+            @Slot()
+            def toggleMute(self):
+                self.mute_requests += 1
+        class QuickStudio(StudioBoundary):
+            refreshes = 0
+            selections = []
+            @Slot()
+            def refreshAudio(self):
+                self.refreshes += 1
+            @Slot(bool,str)
+            def selectAudio(self, input_, name):
+                self.selections.append((input_,name))
+        tools,session,studio=BoardTools(), QuickSession(), QuickStudio()
+        self.engine.rootContext().setContextProperty("notchTools",tools)
+        self.engine.rootContext().setContextProperty("prizmaSession",session)
+        self.engine.rootContext().setContextProperty("prizmaDeviceStudio",studio)
+        keys=("organizerStore","organizerTodaySide","organizerTodayCards","organizerTodayDensity")
+        previous={key:self.window.property(key) for key in keys}
+        board=None
+        try:
+            self.window.setProperty("organizerStore",'{"version":1,"nextId":1,"groups":[]}')
+            self.window.setProperty("organizerTodaySide","right")
+            self.window.setProperty("organizerTodayCards",'["weather","agenda","tasks","focus","media"]')
+            self.window.setProperty("organizerTodayDensity","normal")
+            self.assertTrue(self.window.openOrganizerBoard())
+            QTest.qWait(100)
+            board=self.window.findChild(QObject,"desktopOrganizerBoard")
+            board.setWidth(752)
+            board.setHeight(600)
+            QTest.qWait(100)
+            rail=board.findChild(QObject,"desktopTodayPane")
+            def routes():
+                value=rail.property("quickRoutes")
+                return value.toVariant() if isinstance(value,QJSValue) else value
+            def item(name):
+                def walk(parent):
+                    for child in parent.childItems():
+                        yield child
+                        yield from walk(child)
+                return next(obj for obj in walk(board.contentItem()) if obj.objectName() == name)
+            def click(name):
+                button=item(name)
+                self.assertTrue(button.isVisible() and button.isEnabled(),name)
+                QTest.mouseClick(board,Qt.LeftButton,Qt.NoModifier,
+                    button.mapToScene(QPointF(button.width()/2,button.height()/2)).toPoint())
+                QTest.qWait(400)
+            self.assertEqual(routes(),["controls","mixer","battery"])
+            self.assertEqual(studio.refreshes,0)
+            self.assertEqual(session.deviceRefreshes,0)
+            self.grab(board,"desktop-today-quick-links")
+            click("todayQuick_controls")
+            self.assertEqual(self.window.property("mode"),"controls")
+            self.assertTrue(self.find_item("volumeSlider").isVisible())
+            click("todayQuick_mixer")
+            self.assertEqual(self.window.property("mode"),"mixer")
+            self.assertTrue(studio.open_mixer)
+            self.assertGreater(studio.refreshes,0)
+            self.window.setProperty("organizerTodayDensity","compact")
+            QTest.qWait(100)
+            self.assertTrue(item("todayQuick_battery").property("iconOnly"))
+            click("todayQuick_battery")
+            self.assertEqual(self.window.property("mode"),"battery")
+            session.ready=False
+            session.readyChanged.emit()
+            QTest.qWait(80)
+            self.assertEqual(routes(),["battery"])
+            self.assertFalse(board.openTodayShortcut("mixer"))
+            self.assertFalse(board.openTodayShortcut("controls"))
+            self.assertFalse(board.openTodayShortcut("launch"))
+            self.assertEqual(self.window.property("mode"),"battery")
+            session.ready=True
+            session.readyChanged.emit()
+            QTest.qWait(80)
+            self.window.setProperty("organizerTodayCards",'["weather","agenda","tasks","focus","media","system"]')
+            QTest.qWait(80)
+            self.assertEqual(routes(),[])
+            self.assertFalse(board.openTodayShortcut("controls"))
+            self.window.setProperty("mode","")
+            self.assertFalse(board.openTodayShortcut("battery"))
+            tools.private=True
+            tools.changed.emit()
+            QTest.qWait(80)
+            self.assertFalse(board.isVisible())
+            self.assertFalse(board.openTodayShortcut("mixer"))
+            self.assertEqual(session.volume_requests,[])
+            self.assertEqual(session.mute_requests,0)
+            self.assertEqual(studio.levels,[])
+            self.assertEqual(studio.muted,[])
+            self.assertEqual(studio.selections,[])
+            self.assertEqual(self.desktop.launched,[])
+        finally:
+            if board is not None:
+                board.close()
+            for key,value in previous.items():
+                self.window.setProperty(key,value)
+
     def test_desktop_today_week_agenda_opens_existing_calendar(self):
         class BoardTools(QObject):
             clipboardPrivate = Property(bool, lambda self: False, constant=True)
