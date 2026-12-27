@@ -11,7 +11,7 @@ QtObject {
     readonly property var usual: ({
         theme: "klasik", githubUser: "", islandAlerts: false, homeDashboard: false, themeIcons: true, wallpaperAccent: false, accent: "", ground: "", family: "", textSize: 100, pace: 100, motionPreset: "personal", controlsLevelStyle: "theme",
         clock12: false, clockSeconds: false, idle: "clock", trackRest: 60, pageSize: 100, peekDelay: 110, leaveDelay: 420, messages: 100, lip: true, lipWidth: 124,
-        tabOrder: "", tabsHidden: "",
+        tabOrder: "", tabsHidden: "", compactNavigation: false,
         dockGap: 2, dockRadius: 16, dockBottom: 5, dockIcon: 30, dockGrow: 30, dockPlace: "centre", dockOpacity: 100, dockLines: true, middleClose: false, dockTop: false, dockIslands: false,
         dockReadingOrder: "",
         dockReadingSide: "right",

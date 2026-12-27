@@ -741,6 +741,11 @@ ColumnLayout {
                     }
                     Group {
                         title: Language.text("Sekmeler")
+                        Option {
+                            key: "compactNavigation"
+                            text: Language.text("Kompakt gezinme")
+                            hint: Language.text("İlk sekmeler ve açık sayfa; diğerleri menüde")
+                        }
                         Line {
                             id: tabLine
                             property string chosen: "activity"
@@ -756,8 +761,10 @@ ColumnLayout {
                             readonly property bool wanted: tabLine.wanted
                             visible: wanted
                             Layout.fillWidth: true
-                            Layout.bottomMargin: Look.gap
-                            spacing: Look.unit
+                            Layout.minimumWidth: 0
+                            Layout.preferredWidth: 0
+                            Layout.bottomMargin: 6
+                            spacing: 3
                             Repeater {
                                 model: appearance.panel.orderedTabs
                                 PanelButton {

@@ -11,6 +11,7 @@ Item {
     property color ink: Look.ink
     property color quietInk: Look.faint
     readonly property bool tight: width < 420
+    readonly property bool compactMode: Look.get("compactNavigation")
     // The icons share the band: the busy dot and the rounded ends stay free on both sides.
     readonly property real room: Math.min(30, (width - 58 - 11 - row.spacing * panel.shownTabs.length) / Math.max(1, panel.shownTabs.length - 1))
     // The empty part of the band is the island's handle, as its header is while it is closed.
@@ -24,9 +25,20 @@ Item {
         radius: 3.5
         color: "#ff453a"
     }
+    Loader {
+        active: nav.compactMode
+        visible: active
+        anchors.fill: parent
+        sourceComponent: NavCapsule {
+            panel: nav.panel
+            ink: nav.ink
+            quietInk: nav.quietInk
+            islandHeight: nav.parent?.height ?? nav.height
+        }
+    }
     // Tayf writes the tabs out. They seldom all fit, so the row slides and keeps the open one in view; the settings stay put.
     Loader {
-        active: Look.lined
+        active: Look.lined && !nav.compactMode
         visible: active
         anchors { fill: parent; leftMargin: 34; rightMargin: 18 }
         sourceComponent: Item {
@@ -109,7 +121,7 @@ Item {
         y: 9
         spacing: nav.tight ? 0 : 3
         Repeater {
-            model: Look.lined ? [] : nav.panel.shownTabs
+            model: Look.lined || nav.compactMode ? [] : nav.panel.shownTabs
             delegate: Item {
                 id: tab
                 required property var modelData
