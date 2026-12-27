@@ -23,6 +23,7 @@ private Q_SLOTS:
     void recurrenceDeduplication();
     void detachedTimedExceptions();
     void detachedAllDayAndFloating();
+    void floatingLocalRoundTrip();
     void detachedExceptionSafety();
     void detachedImportRemainsAddOnly();
 };
@@ -185,7 +186,9 @@ void PlannerIcsTest::optionalManualTimedEvent()
     const auto timed = planner.events().first().toMap();
     QCOMPARE(timed.value("title").toString(), QString("Exact timed event"));
     QCOMPARE(timed.value("sourceKind").toString(), QString("local"));
-    QCOMPARE(timed.value("at").toLongLong(), QDateTime(QDate(2027,1,5), QTime(9,0), QTimeZone::systemTimeZone(), QDateTime::TransitionResolution::Reject).toMSecsSinceEpoch());
+    QCOMPARE(timed.value("at").toLongLong(), QDateTime(QDate(2027,1,5), QTime(9,0), QTimeZone::LocalTime, QDateTime::TransitionResolution::Reject).toMSecsSinceEpoch());
+    QCOMPARE(timed.value("date"), QVariant("2027-01-05"));
+    QCOMPARE(timed.value("time"), QVariant("09:00"));
     QCOMPARE(timed.value("endsAt").toLongLong()-timed.value("at").toLongLong(), qint64(90*60000));
     QVERIFY(!timed.contains("icsKey") && !timed.contains("kind") && !timed.value("allDay").toBool());
     QCOMPARE(planner.events().last().toMap(), old);
@@ -364,6 +367,40 @@ void PlannerIcsTest::detachedAllDayAndFloating()
         + detached("cap", "RECURRENCE-ID:20270101T090000Z", "STATUS:CANCELLED\r\n") + meeting("single","")));
     QCOMPARE(cap.error, QString());
     QCOMPARE(cap.events.size(),500);
+}
+
+void PlannerIcsTest::floatingLocalRoundTrip()
+{
+    // A floating wall time is local time, not an inferred named time zone.
+    // The CTest POSIX-TZ fixture exercises a backend that disagrees with libc
+    // about a seconds-resolution offset; ordinary UTC/IANA zones also run it.
+    const QByteArray body = "BEGIN:VEVENT\r\nUID:floating-duration\r\nSUMMARY:Local appointment\r\n"
+        "DTSTART:20270101T091534\r\nDTEND:20270101T101534\r\nRRULE:FREQ=DAILY;COUNT=3\r\nEND:VEVENT\r\n";
+    const auto parsed = PlannerIcs::parse(calendar(body));
+    QCOMPARE(parsed.skipped, 0);
+    QCOMPARE(parsed.events.size(), 3);
+    for (int i = 0; i < 3; ++i) {
+        const auto record = parsed.events.at(i).toMap();
+        const QDate day = QDate(2027,1,1).addDays(i);
+        const auto at = record.value("at").toLongLong();
+        const auto local = QDateTime::fromMSecsSinceEpoch(at);
+        QCOMPARE(local.date(), day);
+        QCOMPARE(local.time(), QTime(9,15,34));
+        QCOMPARE(record.value("date").toString(), day.toString(Qt::ISODate));
+        QCOMPARE(record.value("time"), QVariant("09:15"));
+        QCOMPARE(record.value("endsAt").toLongLong()-at, qint64(3600000));
+    }
+    // The explicit DST CTest fixture uses the same platform-local conversion
+    // to make sure the ambiguous and missing times are still rejected.
+    if (qgetenv("TZ") == "Europe/Warsaw") {
+        const auto rejected = PlannerIcs::parse(calendar(
+            meeting("floating-gap", "", "DTSTART:20270328T023000")
+            + meeting("floating-fold", "", "DTSTART:20271031T023000")));
+        QCOMPARE(rejected.skipped, 2);
+        QVERIFY(rejected.events.isEmpty());
+        QCOMPARE(PlannerLocalTime::sameDay("2027-03-28", "02:30", "03:30", QTimeZone::LocalTime).error, QString("zone"));
+        QCOMPARE(PlannerLocalTime::sameDay("2027-10-31", "02:30", "03:30", QTimeZone::LocalTime).error, QString("zone"));
+    }
 }
 
 void PlannerIcsTest::detachedExceptionSafety()

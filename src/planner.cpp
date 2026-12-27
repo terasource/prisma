@@ -371,13 +371,13 @@ bool Planner::addEvent(const QString &date, const QString &time, const QString &
 
 QString Planner::timedEventTimeError(const QString &date, const QString &time, const QString &endTime) const
 {
-    return PlannerLocalTime::sameDay(date,time,endTime,QTimeZone::systemTimeZone()).error;
+    return PlannerLocalTime::sameDay(date,time,endTime,QTimeZone::LocalTime).error;
 }
 
 bool Planner::addTimedEvent(const QString &date, const QString &time, const QString &endTime,
                             const QString &title, const QString &link)
 {
-    const auto interval = PlannerLocalTime::sameDay(date,time,endTime,QTimeZone::systemTimeZone());
+    const auto interval = PlannerLocalTime::sameDay(date,time,endTime,QTimeZone::LocalTime);
     if (!interval.error.isEmpty()) return false;
     return saveEvent(date,time,title,link,{{"at",interval.at},{"endsAt",interval.endsAt}});
 }

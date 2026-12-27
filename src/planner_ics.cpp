@@ -1,5 +1,6 @@
 #include "planner_ics.h"
 #include "planner.h"
+#include "planner_local_time.h"
 
 #include <QCryptographicHash>
 #include <QDateTime>
@@ -109,10 +110,9 @@ std::optional<Start> startOf(const Property &property)
     const auto time = QTime::fromString(raw.mid(9, 6), "HHmmss");
     if (!date.isValid() || !time.isValid() || date.toString("yyyyMMdd") != raw.left(8)
         || time.toString("HHmmss") != raw.mid(9, 6)) return std::nullopt;
-    const QTimeZone tz = utc ? QTimeZone(QTimeZone::UTC) : zone.isEmpty() ? QTimeZone::systemTimeZone() : QTimeZone(zone.toUtf8());
-    if (!tz.isValid()) return std::nullopt;
+    const QTimeZone tz = utc ? QTimeZone(QTimeZone::UTC) : zone.isEmpty() ? QTimeZone(QTimeZone::LocalTime) : QTimeZone(zone.toUtf8());
     // Do not guess what a repeated or nonexistent wall-clock time means at a DST transition.
-    const QDateTime instant(date, time, tz, QDateTime::TransitionResolution::Reject);
+    const auto instant = PlannerLocalTime::exactWallTime(date, time, tz);
     if (!instant.isValid()) return std::nullopt;
     return Start{date, instant, false};
 }
