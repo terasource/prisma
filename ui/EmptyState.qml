@@ -7,6 +7,8 @@ Column {
     property string symbol: "folder"
     property string title: ""
     property string hint: ""
+    property color titleInk: Look.ink
+    property color hintInk: Look.quiet
     width: Math.min(260, parent ? parent.width - 24 : 260)
     spacing: 5
 
@@ -23,7 +25,7 @@ Column {
         horizontalAlignment: Text.AlignHCenter
         wrapMode: Text.WordWrap
         text: empty.title
-        color: "#e9e6e4"
+        color: empty.titleInk
         font { family: Look.family; pixelSize: Look.type(13); weight: Font.DemiBold }
     }
     Text {
@@ -32,7 +34,7 @@ Column {
         horizontalAlignment: Text.AlignHCenter
         wrapMode: Text.WordWrap
         text: empty.hint
-        color: "#a19da4"
+        color: empty.hintInk
         lineHeight: 1.15
         font { family: Look.family; pixelSize: Look.captionSize }
     }

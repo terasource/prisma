@@ -6953,6 +6953,94 @@ class PanelTest(unittest.TestCase):
             watcher.stop()
             self.window.setProperty("organizerStore", previous)
 
+    def test_mini_explorer_narrow_empty_status_and_sort_readability(self):
+        class Tools(QObject):
+            clipboardPrivate = Property(bool, lambda self: False, constant=True)
+            presentationMode = Property(bool, lambda self: False, constant=True)
+        class Listing(QObject):
+            completed = Signal(str, "QVariantMap")
+            calls = []
+            blocked = Property(bool, lambda self: False, constant=True)
+            @Slot(QUrl, result=str)
+            def request(self, url):
+                self.calls.append(url.toString())
+                return "fixture-token"
+            @Slot()
+            def cancel(self):
+                pass
+            @Slot(str, "QVariantList", result=bool)
+            def verify(self, token, rows):
+                return True
+
+        def contrast(foreground, background):
+            def luminance(color):
+                channels = [v / 12.92 if v <= .04045 else ((v + .055) / 1.055) ** 2.4 for v in color.getRgbF()[:3]]
+                return sum(v * factor for v, factor in zip(channels, (.2126, .7152, .0722)))
+            light, dark = sorted((luminance(foreground), luminance(background)), reverse=True)
+            return (light + .05) / (dark + .05)
+
+        def descendants(item):
+            for child in item.childItems():
+                yield child
+                yield from descendants(child)
+        def label(text):
+            return next(item for item in descendants(self.find_item("miniExplorerPane")) if item.isVisible() and item.property("text") == text)
+        tools, listing, clips = Tools(), Listing(), ClipsBoundary()
+        for key, value in (("notchTools", tools), ("prizmaOrganizerFolderListing", listing), ("prizmaClips", clips)):
+            self.engine.rootContext().setContextProperty(key, value)
+        previous_language = self.window.property("language")
+        self.window.setProperty("language", "tr")
+        self.window.setProperty("reducedMotion", True)
+        self.window.setWidth(312)
+        self.window.setProperty("mode", "miniExplorer")
+        QTest.qWait(180)
+        pane = self.find_item("miniExplorerPane")
+        try:
+            for theme, ground in (("inci", "#f2f1fb"), ("hale", "#101215"), ("aurora", "#0b2026")):
+                self.window.setProperty("custom", json.dumps({"theme": theme, "textSize": 120}))
+                QTest.qWait(100)
+                title = label("Okumak için yerel klasör seç.")
+                self.assertGreaterEqual(contrast(title.property("color"), QColor(ground)), 4.5, theme)
+                self.assertFalse(title.property("truncated"))
+                self.capture("mini-explorer-empty-" + theme)
+                sorter = self.find_item("miniExplorerSort")
+                for mode, expected in (("sizeAsc", "Boyut ↑"), ("sizeDesc", "Boyut ↓")):
+                    self.assertTrue(pane.setSort(mode))
+                    QTest.qWait(50)
+                    self.assertEqual(sorter.property("displayText"), expected)
+                    self.assertFalse(sorter.property("contentItem").property("truncated"), (theme, expected))
+            self.window.setProperty("language", "en")
+            QTest.qWait(60)
+            self.assertEqual(sorter.property("displayText"), "Size ↓")
+            self.assertFalse(sorter.property("contentItem").property("truncated"))
+            self.window.setProperty("language", "tr")
+            QTest.qWait(60)
+            self.assertEqual(listing.calls, [], "opening and sorting empty state must not read files")
+            self.assertTrue(pane.scanFolder(QUrl("file:///fixture/root")))
+            QTest.qWait(100)
+            loading = label("Klasör okunuyor · yalnızca doğrudan öğeler")
+            self.assertFalse(loading.property("truncated"))
+            spinner = self.find_item("miniExplorerBusyIndicator").property("contentItem")
+            spinner_ink = spinner.property("color") or spinner.property("pen")
+            self.assertIsInstance(spinner_ink, QColor)
+            self.assertGreaterEqual(contrast(spinner_ink, QColor("#0b2026")), 3.0, "loading indicator must be visible")
+            self.capture("mini-explorer-loading")
+            listing.completed.emit("fixture-token", {"status": "ok", "items": [{"kind": "folder", "name": "fixture-folder", "ref": "file:///fixture/root/fixture-folder", "size": -1}, {"kind": "file", "name": "fixture-file.pdf", "ref": "file:///fixture/root/fixture-file.pdf", "size": 1099511627776}], "skipped": 5, "truncated": True})
+            QTest.qWait(100)
+            for key in ("miniExplorerName-0", "miniExplorerName-1", "miniExplorerSize-0", "miniExplorerSize-1", "miniExplorerEnter-0", "miniExplorerCopy-0"):
+                item = self.find_item(key)
+                self.assertTrue(item.isVisible(), key)
+                if item.property("truncated") is not None:
+                    self.assertFalse(item.property("truncated"), key)
+                x = item.mapToScene(QPointF(0,0)).x()
+                self.assertGreaterEqual(x, 0, key)
+                self.assertLessEqual(x + item.width(), self.window.width(), key)
+            footer = next(item for item in descendants(pane) if item.isVisible() and "120" in (item.property("text") or ""))
+            self.assertFalse(footer.property("truncated"), "listing cap and skipped count may not be clipped away")
+            self.capture("mini-explorer-narrow-list")
+        finally:
+            self.window.setProperty("language", previous_language)
+
     def test_mini_explorer_explicit_listing_sort_navigation_and_privacy(self):
         class Privacy(QObject):
             changed = Signal()

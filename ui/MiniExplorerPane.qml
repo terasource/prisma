@@ -208,9 +208,12 @@ ColumnLayout {
             objectName: "miniExplorerSort"
             Layout.preferredWidth: 145
             model: [{id:"nameAsc", label:Language.text("Ad A–Z")}, {id:"nameDesc", label:Language.text("Ad Z–A")},
-                {id:"sizeDesc", label:Language.text("Boyut büyükten küçüğe")}, {id:"sizeAsc", label:Language.text("Boyut küçükten büyüğe")}]
+                {id:"sizeDesc", label:Language.text("Boyut ↓"), description:Language.text("Boyut büyükten küçüğe")},
+                {id:"sizeAsc", label:Language.text("Boyut ↑"), description:Language.text("Boyut küçükten büyüğe")}]
             textRole: "label"; valueRole: "id"
             currentIndex: model.findIndex(option => option.id === pane.sortMode)
+            Accessible.name: Language.text("Sıralama")
+            Accessible.description: model[currentIndex]?.description ?? currentText
             onActivated: index => pane.setSort(model[index].id)
         }
     }
@@ -218,8 +221,19 @@ ColumnLayout {
         objectName: "miniExplorerScanning"
         visible: !!pane.requestToken
         Layout.fillWidth: true; Layout.fillHeight: true
-        Hint { Layout.fillWidth: true; text: Language.text("Klasör okunuyor · yalnızca doğrudan öğeler") }
-        BusyIndicator { Layout.alignment: Qt.AlignHCenter; running: !!pane.requestToken }
+        Hint {
+            Layout.fillWidth: true; text: Language.text("Klasör okunuyor · yalnızca doğrudan öğeler")
+            horizontalAlignment: Text.AlignHCenter; wrapMode: Text.WordWrap; elide: Text.ElideNone
+        }
+        BusyIndicator {
+            objectName: "miniExplorerBusyIndicator"
+            Layout.alignment: Qt.AlignHCenter
+            running: !!pane.requestToken
+            palette.dark: Look.ink
+            palette.text: Look.ink
+            palette.highlight: Look.ink
+            Accessible.name: Language.text("Klasör okunuyor · yalnızca doğrudan öğeler")
+        }
         PanelButton { Layout.alignment: Qt.AlignHCenter; text: Language.text("Vazgeç"); symbol: "close"; onClicked: pane.reset() }
     }
     ListView {
@@ -284,6 +298,7 @@ ColumnLayout {
     Hint {
         Layout.fillWidth: true
         visible: !!pane.currentFolder
+        wrapMode: Text.WordWrap; elide: Text.ElideNone
         text: Language.text("%1 / %2 öğe").arg(pane.visibleRows.length).arg(pane.rows.length)
             + (pane.skipped ? " · " + Language.text("%1 uygun olmayan öğe atlandı").arg(pane.skipped) : "")
             + (pane.truncated ? " · " + Language.text("İlk 120 öğe gösteriliyor") : "")
