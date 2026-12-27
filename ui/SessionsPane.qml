@@ -22,21 +22,23 @@ ColumnLayout {
     property string category: "all"
     readonly property var snoozes: panel.activeHistorySnoozes ?? []
     readonly property int snoozedCount: snoozes.length
+    readonly property var unreadReplies: panel.unreadHistoryReplies ?? []
     readonly property var filteredHistory: NotificationFilters.matching(NotificationFilters.historySlice(history, snoozes, category === "snoozed"),
-        search.text, category, seenBefore)
+        search.text, category, unreadReplies, seenBefore)
+    readonly property var matchingUnread: filteredHistory.filter(row => unreadReplies.some(entry => NotificationFilters.sameNotice(row, entry)))
     readonly property bool filtering: category !== "all" || search.text.trim() !== ""
     function resetFilter() { search.clear(); category = "all"; unfolded = [] }
     Connections {
         target: pane.panel
         function onPresentationModeChanged() { if (pane.panel.presentationMode) pane.resetFilter() }
         function onMailPrivacyBlockedChanged() { if (pane.panel.mailPrivacyBlocked) pane.resetFilter() }
-        function onSnoozeBlockedChanged() { if (pane.panel.snoozeBlocked && pane.category === "snoozed") pane.resetFilter() }
+        function onSnoozeBlockedChanged() { if (pane.panel.snoozeBlocked && ["snoozed","unread"].includes(pane.category)) pane.resetFilter() }
     }
     property double seenBefore: -1
     readonly property var grouped: {
         const rows = [], first = {}
         for (const row of filteredHistory) {
-            const key = row.desktop ? "d:" + row.source : ""
+            const key = row.desktop ? "d:" + row.source : category === "unread" ? "a:" + row.source : ""
             if (!key || unfolded.includes(key)) { rows.push(key ? Object.assign({}, row, { group: key, head: !first[key] }) : row); if (key) first[key] = row; continue }
             if (first[key]) { first[key].more++; continue }
             first[key] = Object.assign({}, row, { group: key, more: 0 })
@@ -231,9 +233,33 @@ ColumnLayout {
             {value:"desktop",name:"noticeFilter-desktop",label:Language.text("Uygulamalar")},
             {value:"ai",name:"noticeFilter-ai",label:"AI"},
             {value:"approval",name:"noticeFilter-approval",label:Language.text("Onay")},
-            {value:"unread",name:"noticeFilter-unread",label:Language.text("Yeni")}]
+            {value:"recent",name:"noticeFilter-recent",label:Language.text("Yeni")}]
+            .concat(pane.panel.snoozeBlocked === false ? [{value:"unread",name:"noticeFilter-unread",label:Language.text("Okunmadı") + (pane.unreadReplies.length ? " " + pane.unreadReplies.length : "")}] : [])
         chosen: pane.category
         onPicked: value => { pane.category = value; pane.unfolded = []; rows.positionViewAtBeginning() }
+    }
+
+    RowLayout {
+        visible: pane.showingHistory && pane.panel.snoozeBlocked === false && pane.category === "unread"
+        Layout.fillWidth: true
+        spacing: Look.gap
+        Text {
+            Layout.fillWidth: true
+            text: Language.text("Yerel AI okunmadı · oturumluk")
+            color: Look.quiet
+            elide: Text.ElideRight
+            font { family: pane.panel.typeface; pixelSize: Look.captionSize }
+        }
+        PanelButton {
+            objectName: "noticeMarkMatchingRead"
+            text: Language.text("%1 yanıtı okundu işaretle").arg(pane.matchingUnread.length)
+            tipText: Language.text("Aramayla eşleşen tüm açık AI yanıtları; kapalı gruplar dahil.")
+            enabled: pane.matchingUnread.length > 0
+            Layout.preferredHeight: 26
+            fontSize: 11
+            symbol: "check"
+            onClicked: pane.panel.markHistoryRead(pane.matchingUnread)
+        }
     }
 
     PanelButton {
@@ -284,6 +310,7 @@ ColumnLayout {
             readonly property var deferred: pane.showingHistory ? NotificationFilters.snoozedEntry(modelData, pane.snoozes) : null
             readonly property string deferredLabel: deferred ? Language.text("%1 dk sonra görünür").arg(Math.max(1,
                 Math.ceil((deferred.expiresAt - pane.panel.clock.getTime()) / 60000))) : ""
+            readonly property bool unread: pane.showingHistory && pane.unreadReplies.some(entry => NotificationFilters.sameNotice(modelData,entry))
             readonly property bool completion: pane.showingHistory && pane.panel.snoozeBlocked === false && NotificationFilters.completionEligible(modelData)
             readonly property string progress: !pane.showingHistory && modelData.planTotal > 0
                 ? modelData.planDone + "/" + modelData.planTotal + Language.text(" plan adımı") : ""
@@ -338,7 +365,8 @@ ColumnLayout {
                     }
                     Rectangle {
                         objectName: "noticeUnread"
-                        visible: row.desktop && pane.seenBefore >= 0 && (row.modelData.at ?? 0) > pane.seenBefore
+                        visible: row.unread || row.desktop && pane.seenBefore >= 0 && (row.modelData.at ?? 0) > pane.seenBefore
+                        Accessible.name: Language.text(row.unread ? "Yerel okunmamış AI yanıtı" : "Son ziyaretten sonra yeni")
                         anchors { right: parent.right; top: parent.top; margins: -3 }
                         width: 10; height: 10; radius: 5
                         color: "#ffffff"
@@ -395,32 +423,47 @@ ColumnLayout {
                         color: pane.panel.muted
                         font { family: pane.panel.typeface; pixelSize: Look.type(10) }
                     }
-                    PanelButton {
-                        objectName: row.completion ? "noticeSnooze" : ""
-                        visible: row.completion
-                        enabled: !!row.deferred || pane.snoozedCount < NotificationFilters.maxSnoozes
+                    RowLayout {
                         Layout.alignment: Qt.AlignRight
-                        Layout.preferredWidth: 28
-                        Layout.preferredHeight: 23
-                        iconOnly: true
-                        symbol: row.deferred ? "back" : "timer"
-                        text: Language.text(row.deferred ? "Şimdi göster" : "10 dk ertele")
-                        Accessible.name: text
-                        tipText: Language.text(row.deferred ? "Şimdi göster" : "Yalnız Prizma geçmişinden 10 dk ertele")
-                        onClicked: pane.panel.changeHistorySnooze(row.modelData, !!row.deferred)
-                    }
-                    PanelButton {
-                        objectName: "noticeGroup"
-                        visible: (row.modelData.more ?? 0) > 0 || row.modelData.head === true
-                        Layout.alignment: Qt.AlignRight
-                        Layout.preferredWidth: Math.max(28, implicitWidth - 10)
-                        Layout.preferredHeight: 20
-                        ground: Look.chip
-                        fontSize: 11
-                        text: row.modelData.head ? "–" : "+" + (row.modelData.more ?? 0)
-                        tipEnabled: false
-                        Accessible.name: row.modelData.head ? Language.text("Grubu kapat") : Language.text("Grubu aç")
-                        onClicked: pane.unfolded = row.modelData.head ? pane.unfolded.filter(key => key !== row.modelData.group) : pane.unfolded.concat([row.modelData.group])
+                        visible: row.completion || row.unread || (row.modelData.more ?? 0) > 0 || row.modelData.head === true
+                        spacing: 2
+                        PanelButton {
+                            objectName: row.unread ? "noticeMarkRead" : ""
+                            visible: row.unread
+                            Layout.preferredWidth: 28
+                            Layout.preferredHeight: 23
+                            iconOnly: true
+                            symbol: "check"
+                            text: Language.text("Okundu işaretle")
+                            Accessible.name: text
+                            tipText: Language.text("Yalnızca Prizma'da bu AI yanıtını okundu işaretle.")
+                            onClicked: pane.panel.markHistoryRead([row.modelData])
+                        }
+                        PanelButton {
+                            objectName: row.completion ? "noticeSnooze" : ""
+                            visible: row.completion
+                            enabled: !!row.deferred || pane.snoozedCount < NotificationFilters.maxSnoozes
+                            Layout.preferredWidth: 28
+                            Layout.preferredHeight: 23
+                            iconOnly: true
+                            symbol: row.deferred ? "back" : "timer"
+                            text: Language.text(row.deferred ? "Şimdi göster" : "10 dk ertele")
+                            Accessible.name: text
+                            tipText: Language.text(row.deferred ? "Şimdi göster" : "Yalnız Prizma geçmişinden 10 dk ertele")
+                            onClicked: pane.panel.changeHistorySnooze(row.modelData, !!row.deferred)
+                        }
+                        PanelButton {
+                            objectName: "noticeGroup"
+                            visible: (row.modelData.more ?? 0) > 0 || row.modelData.head === true
+                            Layout.preferredWidth: Math.max(28, implicitWidth - 10)
+                            Layout.preferredHeight: 23
+                            ground: Look.chip
+                            fontSize: 11
+                            text: row.modelData.head ? "–" : "+" + (row.modelData.more ?? 0)
+                            tipEnabled: false
+                            Accessible.name: row.modelData.head ? Language.text("Grubu kapat") : Language.text("Grubu aç")
+                            onClicked: pane.unfolded = row.modelData.head ? pane.unfolded.filter(key => key !== row.modelData.group) : pane.unfolded.concat([row.modelData.group])
+                        }
                     }
                 }
             }

@@ -185,3 +185,5 @@ Prizma release availability is separate from system package updates. Source buil
 ### Yerel ajan köprüsü (Linux)
 
 `prizma-local-mcp` KDE/Linux paketiyle gelir ve isteğe bağlı Node.js 18+ gerektirir. Dinleyici ya da masaüstü işlemi başlatmadan `prizma-local-mcp --check-runtime` ile kontrol edebilirsin. Geliştirici ağacından çalışan önizlemelerde yalnız açıkça etkinleştirdiğin soket yolunu kopyala ve [yerel ajan bağlantı kılavuzunu](docs/LOCAL_AGENT_CONTROL.md) kullan. Windows/macOS'ta canlı bağlantı henüz sunulmaz.
+
+Bildirim geçmişindeki **Okunmadı** filtresi yalnız Prizma'nın kesin kimlikli AI tamamlanma yanıtlarını gösterir; sağlayıcıya göre gruplar. Tek yanıtı veya aramaya uyan ertelenmemiş yanıtları okundu işaretlemek geçmişi silmez, OS/AI sağlayıcısının okunma durumunu değiştirmez. Bu durum oturumluk, özel/sunum modunda sıfırlanır. Uygulama bildirimlerindeki Yeni göstergesi yalnız son ziyaretten sonra gelen olayları belirtir.

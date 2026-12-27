@@ -1127,8 +1127,8 @@ Window {
         .filter(row => row.at > clearedHistoryAt && NotificationFilters.completionEligible(row))
     readonly property var activeHistorySnoozes: snoozeBlocked ? [] : mirror ? primary.activeHistorySnoozes : historySnoozes
     onSnoozableHistoryChanged: pruneHistorySnoozes(Date.now())
-    onSnoozeBlockedChanged: if (snoozeBlocked && !mirror) historySnoozes = []
-    onClearedHistoryAtChanged: if (!mirror) historySnoozes = []
+    onSnoozeBlockedChanged: if (snoozeBlocked && !mirror) { historySnoozes = []; historyReadEntries = [] }
+    onClearedHistoryAtChanged: if (!mirror) { historySnoozes = []; historyReadEntries = [] }
     function changeHistorySnooze(row, restore) {
         if (snoozeBlocked) return false
         if (mirror) return primary.changeHistorySnooze(row, restore)
@@ -1144,6 +1144,32 @@ Window {
         if (mirror || !historySnoozes?.length) return
         const next = snoozeBlocked ? [] : NotificationFilters.activeSnoozes(historySnoozes, snoozableHistory, now)
         if (next.length !== historySnoozes.length) historySnoozes = next
+    }
+
+    // A read marker is local to this Prizma session. Only exact, currently
+    // observed completed prompt events participate; desktop/approval status
+    // and provider/OS read state are not inferred or modified.
+    property var historyReadEntries: []
+    readonly property var readableHistory: snoozeBlocked ? [] : Array.from(promptNotifications?.history ?? [])
+        .filter(row => row.at > clearedHistoryAt)
+    readonly property var activeHistoryReads: snoozeBlocked ? [] : mirror ? primary.activeHistoryReads : historyReadEntries
+    readonly property var unreadHistoryReplies: snoozeBlocked ? [] : NotificationFilters.unreadReplies(readableHistory,
+        activeHistoryReads, activeHistorySnoozes)
+    onReadableHistoryChanged: if (!mirror && historyReadEntries?.length) {
+        const next = NotificationFilters.pruneRead(historyReadEntries, readableHistory)
+        if (next.length !== historyReadEntries.length) historyReadEntries = next
+    }
+    function markHistoryRead(rows) {
+        if (snoozeBlocked || !sessionHistory || mode !== "sessions") return false
+        if (mirror) return primary.commitHistoryRead(rows)
+        return commitHistoryRead(rows)
+    }
+    function commitHistoryRead(rows) {
+        if (snoozeBlocked || mirror) return false
+        const next = NotificationFilters.markRead(historyReadEntries, readableHistory, rows, activeHistorySnoozes)
+        if (!next) return false
+        historyReadEntries = next
+        return true
     }
 
     function allowDesktopNotice(notice) { return NoticePrivacy.allowed(notice, mailPrivacyBlocked, presentationMode) }

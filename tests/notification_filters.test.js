@@ -2,7 +2,7 @@ const {readFileSync} = require('node:fs')
 const {resolve} = require('node:path')
 const {test} = require('node:test')
 const assert = require('node:assert/strict')
-const {matching, completionEligible, activeSnoozes, snoozeCompletion, restoreCompletion, historySlice, snoozeDurationMs, maxSnoozes}=new Function(readFileSync(resolve(__dirname,'../ui/NotificationFilters.js'),'utf8').replace('.pragma library','')+'\nreturn {matching, completionEligible, activeSnoozes, snoozeCompletion, restoreCompletion, historySlice, snoozeDurationMs, maxSnoozes}')()
+const {matching, completionEligible, activeSnoozes, snoozeCompletion, restoreCompletion, historySlice, snoozeDurationMs, maxSnoozes, readEligible, unreadReplies, markRead, pruneRead, maxRead}=new Function(readFileSync(resolve(__dirname,'../ui/NotificationFilters.js'),'utf8').replace('.pragma library','')+'\nreturn {matching, completionEligible, activeSnoozes, snoozeCompletion, restoreCompletion, historySlice, snoozeDurationMs, maxSnoozes, readEligible, unreadReplies, markRead, pruneRead, maxRead}')()
 const rows=[{desktop:true,source:'Mail',summary:'İstanbul görüşmesi',body:'Çarşamba',at:20},{desktop:false,source:'Codex',project:'Prizma',cwd:'/private/not-indexed',approval:true,at:10},{desktop:false,source:'Claude',project:'Other',at:2}]
 test('multi-word Turkish folding and public fields only',()=>{
     assert.deepEqual(matching(rows,'istanbul carsamba','all',0),[rows[0]])
@@ -13,7 +13,7 @@ test('categories are applied before grouping without mutating input',()=>{
     assert.deepEqual(matching(rows,'','desktop',0),[rows[0]])
     assert.deepEqual(matching(rows,'','ai',0),rows.slice(1))
     assert.deepEqual(matching(rows,'','approval',0),[rows[1]])
-    assert.deepEqual(matching(rows,'','unread',10),[rows[0]])
+    assert.deepEqual(matching(rows,'','recent',[],10),[rows[0]])
     assert.equal(rows.length,3)
 })
 
@@ -51,4 +51,33 @@ test('snooze capacity is bounded and does not drop existing valid entries', ()=>
     assert.equal(entries.length,maxSnoozes)
     assert.equal(snoozeCompletion(entries,many,many[maxSnoozes],1000),null)
     assert.deepEqual(activeSnoozes(entries,many,2000),entries)
+})
+
+test('only unique exact completion IDs are tracked and snoozed replies stay out',()=>{
+    const other = {...finished,id:'turn:other',at:99}
+    const duplicate = {...finished,project:'conflicting'}
+    assert.equal(readEligible(finished,history),true)
+    for (const row of [approval,critical,unknown]) assert.equal(readEligible(row,history),false)
+    assert.equal(readEligible(finished,[finished,duplicate]),false)
+    assert.deepEqual(unreadReplies([finished,other,approval,critical],[],[]),[finished,other])
+    const deferred = snoozeCompletion([],history,finished,1000)
+    assert.deepEqual(unreadReplies([finished,other,approval,critical],[],deferred),[other])
+    assert.equal(markRead([],history,[finished],deferred),null)
+    assert.equal(markRead([],history,[{...finished,at:99}],[]),null)
+    assert.equal(markRead([],history,[approval],[]),null)
+    assert.equal(markRead([],history,[finished,approval],[]),null,'reject whole stale or protected batch')
+    const marked=markRead([], [finished,other], [other], [])
+    assert.deepEqual(marked,[{id:other.id,at:other.at}])
+    assert.deepEqual(unreadReplies([finished,other],marked,[]),[finished])
+    assert.deepEqual(matching([finished,other],'','unread',[finished]),[finished])
+    assert.deepEqual(pruneRead(marked,[{...other,at:999}]),[])
+})
+test('bounded mark-read state prunes evicted/replaced IDs without silently evicting known entries',()=>{
+    const many=Array.from({length:maxRead+1},(_,i)=>({...finished,id:'read:'+i,at:i+1}))
+    assert.equal(markRead([],many,many,[]),null)
+    const current=many.slice(0,maxRead)
+    const read=markRead([],current,current,[])
+    assert.equal(read.length,maxRead)
+    assert.deepEqual(unreadReplies(current,read,[]),[])
+    assert.deepEqual(pruneRead(read,current.slice(1)).length,maxRead-1)
 })

@@ -8478,6 +8478,69 @@ class PanelTest(unittest.TestCase):
         self.assertIn(empty_state.property("title"), ("Şimdilik görünür bildirim yok.", "No visible notifications for now."))
         self.assertTrue(self.find_item("notificationSnoozedTab").isVisible())
 
+    def test_local_ai_unread_group_marks_exact_replies_and_keeps_history(self):
+        now = QDateTime.currentMSecsSinceEpoch()
+        class Privacy(QObject):
+            changed = Signal()
+            private = False
+            clipboardPrivate = Property(bool, lambda self: self.private, notify=changed)
+            presentationMode = Property(bool, lambda self: False, constant=True)
+        class Feed(QObject):
+            history = Property("QVariantList", lambda self: [
+                {"desktop":True,"id":1,"at":now-3000,"source":"System","summary":"Critical","urgency":2,"actionable":False}], constant=True)
+        privacy, feed = Privacy(), Feed()
+        notices = NotificationsBoundary([], [
+            {"id":"reply-a","at":now-1000,"source":"Codex","project":"One","approval":False},
+            {"id":"reply-b","at":now-1100,"source":"Codex","project":"Two","approval":False},
+            {"id":"reply-c","at":now-1200,"source":"Claude Code","project":"Deferred","approval":False},
+            {"id":"approval","at":now-1300,"source":"Codex","project":"Review","approval":True},
+        ])
+        self.engine.rootContext().setContextProperty("notchTools", privacy)
+        self.engine.rootContext().setContextProperty("prizmaDesktopFeed", feed)
+        self.engine.rootContext().setContextProperty("prizmaPromptNotifications", notices)
+        self.window.setProperty("clearedHistoryAt",0)
+        self.window.setProperty("sessionHistory",True)
+        self.window.setProperty("mode","sessions")
+        QTest.qWait(400)
+        listing=self.find_item("notificationHistoryList")
+        self.assertEqual(listing.property("count"),5)
+        self.click("noticeFilter-unread")
+        self.assertEqual(listing.property("count"),2,"two providers, Codex collapsed")
+        self.assertEqual(self.find_item("noticeGroup").property("text"),"+1")
+        self.click("noticeGroup")
+        self.assertEqual(listing.property("count"),3)
+        self.click("noticeMarkRead")
+        self.assertEqual(listing.property("count"),2)
+        self.assertEqual(len(notices.past),4)
+        self.assertEqual(notices.opened,[])
+        self.window.setProperty("mode","")
+        QTest.qWait(150)
+        self.window.setProperty("mode","sessions")
+        QTest.qWait(300)
+        self.click("noticeFilter-unread")
+        self.assertEqual(self.find_item("notificationHistoryList").property("count"),2,"read decision survives pane unload")
+        self.find_item("notificationSearch").setProperty("text","Two")
+        QTest.qWait(100)
+        self.click("noticeMarkMatchingRead")
+        self.assertEqual(self.find_item("notificationHistoryList").property("count"),0)
+        self.find_item("notificationSearch").setProperty("text","")
+        QTest.qWait(100)
+        self.assertEqual(self.find_item("notificationHistoryList").property("count"),1)
+        self.click("noticeSnooze")
+        self.assertEqual(self.find_item("notificationHistoryList").property("count"),0)
+        self.click("noticeFilter-all")
+        self.assertEqual(self.find_item("notificationHistoryList").property("count"),4,"marked replies, approval and critical remain")
+        self.click("notificationSnoozedTab")
+        self.assertEqual(self.find_item("notificationHistoryList").property("count"),1)
+        self.assertFalse(self.find_item("noticeMarkMatchingRead").isVisible())
+        privacy.private=True
+        privacy.changed.emit()
+        QTest.qWait(120)
+        entries=self.window.property("historyReadEntries")
+        self.assertEqual(entries.toVariant() if isinstance(entries,QJSValue) else entries,[])
+        self.assertEqual(notices.opened,[])
+        self.assertEqual(self.window.property("clearedHistoryAt"),0)
+
     def test_notices_of_one_program_share_a_row(self):
         now = QDateTime.currentMSecsSinceEpoch()
 

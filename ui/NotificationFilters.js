@@ -3,12 +3,13 @@
 function fold(text) {
     return String(text ?? "").toLocaleLowerCase().replace(/ı/g,"i").normalize("NFD").replace(/[\u0300-\u036f]/g,"")
 }
-function matching(rows, query, category, seenBefore) {
+function matching(rows, query, category, unread, seenBefore = -1) {
     const terms = fold(query).trim().split(/\s+/).filter(Boolean).slice(0,12)
     return Array.from(rows ?? []).filter(row => {
         if (category === "desktop" && !row.desktop || category === "ai" && row.desktop
             || category === "approval" && (row.desktop || row.approval !== true)
-            || category === "unread" && !(seenBefore >= 0 && row.at > seenBefore)) return false
+            || category === "recent" && !(seenBefore >= 0 && row.at > seenBefore)
+            || category === "unread" && !Array.from(unread ?? []).some(entry => sameNotice(row, entry))) return false
         // Only fields already presented in the notification surface. Do not
         // inspect raw project paths, file contents, or provider logs.
         const fields = row.desktop ? [row.source,row.summary,row.body] : [row.source,row.project,row.model,(row.session ?? "").slice(-8)]
@@ -56,4 +57,46 @@ function restoreCompletion(entries, history, row, now) {
 }
 function historySlice(rows, active, showSnoozed) {
     return Array.from(rows ?? []).filter(row => !!snoozedEntry(row, active) === showSnoozed)
+}
+
+
+// PromptNotifications owns at most 200 historical events with deduplicated
+// IDs. Desktop daemon IDs cannot establish equivalent durable read identity.
+// Track this session's explicit local decisions, not provider or OS read state.
+const maxRead = 200
+function knownReplies(history) {
+    const known = new Map()
+    for (const row of Array.from(history ?? [])) {
+        if (!row || row.desktop || typeof row.id !== "string") continue
+        if (known.has(row.id)) known.set(row.id,null)
+        else known.set(row.id,completionEligible(row) ? row : null)
+    }
+    return known
+}
+function readEligible(row, history) {
+    return completionEligible(row) && sameNotice(knownReplies(history).get(row.id),row)
+}
+function pruneRead(entries, history) {
+    const known = knownReplies(history), seen = new Set(), result = []
+    for (const entry of Array.from(entries ?? []).slice(0,maxRead)) {
+        if (!entry || seen.has(entry.id) || !sameNotice(known.get(entry.id),entry)) continue
+        seen.add(entry.id); result.push({id:entry.id,at:entry.at})
+    }
+    return result
+}
+function unreadReplies(history, entries, snoozes) {
+    const known = knownReplies(history), read = new Map(pruneRead(entries,history).map(entry=>[entry.id,entry]))
+    return Array.from(history ?? []).filter(row => completionEligible(row) && sameNotice(known.get(row.id),row)
+        && !sameNotice(row,read.get(row.id) ?? {}) && !snoozedEntry(row,snoozes))
+}
+function markRead(entries, history, requested, snoozes) {
+    if (!Array.isArray(requested) || !requested.length || requested.length > maxRead) return null
+    const active = pruneRead(entries,history)
+    const remaining = new Map(unreadReplies(history,active,snoozes).map(row=>[row.id,row]))
+    const additions = new Map()
+    for (const row of requested) {
+        if (!completionEligible(row) || !sameNotice(remaining.get(row.id),row)) return null
+        additions.set(row.id,{id:row.id,at:row.at})
+    }
+    return active.length + additions.size <= maxRead ? active.concat(Array.from(additions.values())) : null
 }
