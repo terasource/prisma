@@ -6288,6 +6288,112 @@ class PanelTest(unittest.TestCase):
             watcher.stop()
             self.window.setProperty("organizerStore", previous)
 
+    def test_mini_explorer_explicit_listing_sort_navigation_and_privacy(self):
+        class Privacy(QObject):
+            changed = Signal()
+            private = False
+            presenting = False
+            clipboardPrivate = Property(bool, lambda self: self.private, notify=changed)
+            presentationMode = Property(bool, lambda self: self.presenting, notify=changed)
+
+        class Listing(QObject):
+            changed = Signal()
+            completed = Signal(str, "QVariantMap")
+            private = False
+            calls = []
+            sequence = 0
+            accepted = True
+            def set_blocked(self, value):
+                self.private = value
+                if value:
+                    self.cancel()
+                self.changed.emit()
+            blocked = Property(bool, lambda self: self.private, set_blocked, notify=changed)
+
+            @Slot(QUrl, result=str)
+            def request(self, url):
+                self.sequence += 1
+                self.calls.append(("request", url.toString()))
+                return "token-" + str(self.sequence)
+
+            @Slot()
+            def cancel(self):
+                self.calls.append(("cancel",))
+
+            @Slot(str, "QVariantList", result=bool)
+            def verify(self, token, rows):
+                self.calls.append(("verify", token, rows))
+                return self.accepted
+
+        privacy, listing, clips = Privacy(), Listing(), ClipsBoundary()
+        self.engine.rootContext().setContextProperty("notchTools", privacy)
+        self.engine.rootContext().setContextProperty("prizmaOrganizerFolderListing", listing)
+        self.engine.rootContext().setContextProperty("prizmaClips", clips)
+        self.window.setProperty("mode", "tools")
+        QTest.qWait(350)
+        self.assertFalse(any(call[0] == "request" for call in listing.calls))
+        self.click("openMiniExplorer")
+        QTest.qWait(350)
+        pane = self.find_item("miniExplorerPane")
+        self.assertEqual(self.find_item("miniExplorerRows").property("count"), 0)
+        self.assertFalse(pane.scanFolder(QUrl("file://server/share")))
+        self.assertTrue(pane.scanFolder(QUrl("file:///fixture/root")))
+        self.assertTrue(self.find_item("miniExplorerScanning").isVisible())
+        rows = [
+            {"kind": "folder", "name": "Child", "ref": "file:///fixture/root/Child", "size": -1},
+            {"kind": "file", "name": "İş.pdf", "ref": "file:///fixture/root/%C4%B0%C5%9F.pdf", "size": 0},
+            {"kind": "file", "name": "large.png", "ref": "file:///fixture/root/large.png", "size": 4096},
+        ]
+        result = {"status": "ok", "items": rows, "skipped": 2, "truncated": False}
+        listing.completed.emit("token-1", result)
+        QTest.qWait(120)
+        self.assertEqual(self.find_item("miniExplorerRows").property("count"), 3)
+        self.assertEqual(self.find_item("miniExplorerSize-0").property("text"), "Klasör")
+        query = self.find_item("miniExplorerQuery")
+        query.setProperty("text", "is")
+        QTest.qWait(100)
+        self.assertEqual(self.find_item("miniExplorerRows").property("count"), 1)
+        self.assertIn("0", self.find_item("miniExplorerSize-0").property("text"))
+        self.click("miniExplorerCopy-0")
+        self.assertEqual(clips.calls[-1], ("copy", rows[1]["ref"]))
+        query.setProperty("text", "")
+        self.assertTrue(pane.setSort("sizeDesc"))
+        QTest.qWait(80)
+        self.assertEqual(self.find_item("miniExplorerName-1").property("text"), "large.png")
+        listing.accepted = False
+        self.assertFalse(pane.enterFolder(rows[0]["ref"]))
+        self.assertIn("değişti", pane.property("feedback"))
+        listing.accepted = True
+        self.assertTrue(pane.enterFolder(rows[0]["ref"]))
+        listing.completed.emit("token-2", {"status": "ok", "items": [], "skipped": 0, "truncated": False})
+        QTest.qWait(100)
+        self.assertEqual(self.find_item("miniExplorerRows").property("count"), 0)
+        self.assertTrue(pane.backFolder())
+        listing.completed.emit("token-3", result)
+        QTest.qWait(100)
+        self.assertEqual(self.find_item("miniExplorerRows").property("count"), 3)
+        self.assertTrue(pane.enterFolder(rows[0]["ref"]))
+        listing.completed.emit("token-4", {"status": "folder-limit", "items": []})
+        QTest.qWait(100)
+        self.assertEqual(self.find_item("miniExplorerRows").property("count"), 0)
+        self.assertIn("512", pane.property("feedback"))
+        self.assertTrue(pane.backFolder(), "failed child read permits explicit return")
+        listing.completed.emit("token-5", result)
+        QTest.qWait(100)
+        self.assertTrue(pane.refreshFolder())
+        privacy.private = True
+        privacy.changed.emit()
+        QTest.qWait(100)
+        listing.completed.emit("token-6", result)
+        QTest.qWait(100)
+        self.assertNotEqual(self.window.property("mode"), "miniExplorer")
+        privacy.private = False
+        privacy.changed.emit()
+        self.window.setProperty("mode", "miniExplorer")
+        QTest.qWait(350)
+        self.assertEqual(self.find_item("miniExplorerRows").property("count"), 0, "no automatic restoration of prior folder")
+        self.assertEqual(listing.sequence, 6)
+
     def test_organizer_selected_folder_listing_reviews_revalidates_and_clears(self):
         class Privacy(QObject):
             changed = Signal()

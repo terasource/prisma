@@ -259,7 +259,17 @@ ColumnLayout {
             onClicked: pane.panel.toggle("fileSuggestions", true)
         }
         PanelButton {
+            objectName: "openMiniExplorer"
+            visible: !!pane.panel && pane.panel.miniExplorerAvailable
+            iconOnly: true; symbol: "search"; text: Language.text("Mini dosya gezgini")
+            Layout.preferredWidth: 30; Layout.preferredHeight: 28
+            onClicked: pane.panel.toggle("miniExplorer", true)
+        }
+        PanelButton {
             objectName: "shelfSnippets"
+            iconOnly: pane.width < 375
+            symbol: pane.width < 375 ? (pane.currentTab === 1 ? "folder" : "clipboard") : ""
+            Layout.preferredWidth: pane.width < 375 ? 28 : implicitWidth
             Layout.preferredHeight: 28
             fontSize: 11
             text: pane.currentTab === 1 ? Language.text("Dosya rafı") : Language.text("Kayıtlı parçalar")
@@ -267,6 +277,8 @@ ColumnLayout {
         }
         PanelButton {
             visible: pane.currentTab === 0
+            iconOnly: pane.width < 375
+            Layout.preferredWidth: pane.width < 375 ? 28 : implicitWidth
             Layout.preferredHeight: 28
             fontSize: 11
             text: Language.text("Dosya ekle")

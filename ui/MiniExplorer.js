@@ -1,0 +1,53 @@
+.pragma library
+.import "DesktopOrganizer.js" as Organizer
+
+const maxRows = 120
+const maxDepth = 12
+
+function fold(value) {
+    return String(value ?? "").toLowerCase().replace(/ı/g, "i").normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+}
+
+function folderLabel(ref) {
+    const local = Organizer.localReference("folder", String(ref ?? ""))
+    if (!local) return ""
+    try { return decodeURIComponent(local.ref.slice(7).split("/").filter(Boolean).slice(-1)[0] ?? "/") } catch (_) { return "" }
+}
+
+function normalized(input) {
+    if (!input || !Number.isInteger(input.length) || input.length < 0 || input.length > maxRows)
+        return []
+    const rows = [], seen = new Set()
+    for (let i = 0; i < input.length; ++i) {
+        const row = input[i]
+        const local = Organizer.localReference(row?.kind, row?.ref)
+        if (!local || seen.has(local.ref)) continue
+        let name
+        try { name = decodeURIComponent(local.ref.split("/").filter(Boolean).slice(-1)[0] ?? "") } catch (_) { continue }
+        if (!name || row.name !== undefined && row.name !== name) continue
+        seen.add(local.ref)
+        const size = local.kind === "file" && Number.isFinite(row.size) && Number.isInteger(row.size) && row.size >= 0 ? row.size : -1
+        rows.push({kind: local.kind, ref: local.ref, name, size})
+    }
+    return rows
+}
+
+function compareName(a, b) {
+    const left = fold(a.name), right = fold(b.name)
+    return left < right ? -1 : left > right ? 1 : a.name < b.name ? -1 : a.name > b.name ? 1 : 0
+}
+
+function visible(rows, query, sort) {
+    const tokens = fold(query).slice(0, 120).trim().split(/\s+/).filter(Boolean).slice(0, 12)
+    const selected = rows.filter(row => tokens.every(token => fold(row.name).includes(token)))
+    return selected.sort((a,b) => {
+        if (a.kind !== b.kind) return a.kind === "folder" ? -1 : 1
+        const name = compareName(a,b)
+        if (a.kind === "file" && (sort === "sizeAsc" || sort === "sizeDesc")) {
+            if ((a.size < 0) !== (b.size < 0)) return a.size < 0 ? 1 : -1
+            if (a.size >= 0 && b.size >= 0 && a.size !== b.size)
+                return sort === "sizeAsc" ? a.size - b.size : b.size - a.size
+        }
+        return sort === "nameDesc" ? -name : name
+    })
+}

@@ -1,0 +1,273 @@
+pragma ComponentBehavior: Bound
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Dialogs
+import QtQuick.Layouts
+import "."
+import "Language.js" as Language
+import "DesktopOrganizer.js" as Organizer
+import "MiniExplorer.js" as Explorer
+
+ColumnLayout {
+    id: pane
+    objectName: "miniExplorerPane"
+    required property var panel
+    readonly property var listing: panel.organizerFolderListing
+    readonly property bool available: panel.miniExplorerAvailable
+    property string requestToken: ""
+    property string reviewToken: ""
+    property string currentFolder: ""
+    property string pendingFolder: ""
+    property var history: []
+    property var pendingHistory: []
+    property var rows: []
+    readonly property var visibleRows: available ? Explorer.visible(rows, query.text, sortMode) : []
+    property string sortMode: "nameAsc"
+    property string feedback: ""
+    property int skipped: 0
+    property bool truncated: false
+    spacing: Look.gap
+
+    function reset() {
+        if (requestToken || reviewToken) listing?.cancel()
+        requestToken = ""; reviewToken = ""
+        currentFolder = ""; pendingFolder = ""
+        history = []; pendingHistory = []; rows = []
+        skipped = 0; truncated = false; feedback = ""
+        query?.clear()
+    }
+    Component.onDestruction: if (requestToken || reviewToken) listing?.cancel()
+    onAvailableChanged: if (!available) { folderPicker.close(); reset() }
+
+    function begin(url, nextHistory) {
+        if (!available || requestToken || !listing || !Organizer.localReference("folder", String(url))) return false
+        const token = listing.request(url)
+        if (!token) {
+            feedback = Language.text("Klasör okunamadı veya önceki istek sürüyor.")
+            return false
+        }
+        requestToken = token
+        reviewToken = ""
+        pendingFolder = String(url)
+        pendingHistory = nextHistory.slice(0, Explorer.maxDepth)
+        currentFolder = ""
+        history = []
+        rows = []; skipped = 0; truncated = false
+        feedback = ""; query.clear()
+        return true
+    }
+    function scanFolder(url) { return begin(url, []) }
+    function refreshFolder() { return currentFolder ? begin(currentFolder, history) : false }
+    function setSort(value) {
+        if (!["nameAsc", "nameDesc", "sizeAsc", "sizeDesc"].includes(value)) return false
+        sortMode = value
+        return true
+    }
+    function verified(ref, kind = "") {
+        if (!available || requestToken || !reviewToken) return null
+        const row = rows.find(item => item.ref === ref && (!kind || item.kind === kind))
+        if (!row || !listing.verify(reviewToken, [{kind: row.kind, ref: row.ref}])) {
+            feedback = Language.text("Öğe değişti; klasörü yeniden oku.")
+            return null
+        }
+        return available ? row : null
+    }
+    function enterFolder(ref) {
+        if (history.length >= Explorer.maxDepth) {
+            feedback = Language.text("12 klasör sınırı doldu; yeni bir klasör seç.")
+            return false
+        }
+        const row = verified(ref, "folder")
+        return row && currentFolder ? begin(row.ref, history.concat([currentFolder])) : false
+    }
+    function backFolder() {
+        if (!available || !history.length) return false
+        return begin(history[history.length - 1], history.slice(0, -1))
+    }
+    function copyReference(ref) {
+        if (typeof panel.clips?.copy !== "function" || panel.clips.available === false) return false
+        const row = verified(ref)
+        if (!row || !available) return false
+        // This is a reference string only, never a file-content clipboard operation.
+        panel.clips.copy(row.ref)
+        feedback = Language.text("Başvuru panoya gönderildi.")
+        return true
+    }
+    Connections {
+        target: pane.listing
+        ignoreUnknownSignals: true
+        function onCompleted(token, result) {
+            if (!pane.available || token !== pane.requestToken) return
+            pane.requestToken = ""
+            const folder = pane.pendingFolder, visited = pane.pendingHistory
+            pane.pendingFolder = ""; pane.pendingHistory = []
+            if (result.status !== "ok") {
+                pane.listing.cancel()
+                // A failed child read never exposes stale rows, but the
+                // explicitly visited parent remains available for Back.
+                pane.history = visited
+                pane.feedback = Language.text(result.status === "folder-limit"
+                    ? "Klasörde 512 öğeden fazla var; daha küçük bir klasör seç."
+                    : "Klasör okunamadı veya artık erişilemiyor.")
+                return
+            }
+            pane.currentFolder = folder
+            pane.history = visited
+            pane.reviewToken = token
+            pane.rows = Explorer.normalized(result.items)
+            pane.skipped = result.skipped ?? 0
+            pane.truncated = result.truncated === true
+        }
+    }
+    FolderDialog {
+        id: folderPicker
+        title: Language.text("Klasör seç")
+        onAccepted: pane.scanFolder(selectedFolder)
+    }
+
+    component Words: Text {
+        color: Look.ink
+        textFormat: Text.PlainText
+        font { family: Look.family; pixelSize: Look.bodySize }
+        elide: Text.ElideRight
+    }
+    component Hint: Words { color: Look.quiet; font.pixelSize: Look.captionSize }
+    component Action: PanelButton {
+        Layout.preferredWidth: Look.controlHeight; Layout.preferredHeight: Look.controlHeight
+        iconOnly: true; iconSize: 15
+        accent: pane.panel.accent
+    }
+    RowLayout {
+        Layout.fillWidth: true
+        SymbolIcon { name: "search"; ink: pane.panel.accent; Layout.preferredWidth: 22; Layout.preferredHeight: 22 }
+        ColumnLayout {
+            Layout.fillWidth: true; spacing: 1
+            Words { Layout.fillWidth: true; text: Language.text("Mini dosya gezgini"); font.pixelSize: Look.headingSize; font.weight: Font.DemiBold }
+            Hint { Layout.fillWidth: true; text: Language.text("Yalnızca seçili klasör · salt okunur") }
+        }
+        Action { symbol: "back"; text: Language.text("Dosya rafı"); onClicked: pane.panel.toggle("tools", true) }
+    }
+    RowLayout {
+        Layout.fillWidth: true
+        Action {
+            objectName: "miniExplorerBack"
+            symbol: "back"; text: Language.text("Önceki klasör")
+            enabled: pane.available && !pane.requestToken && pane.history.length > 0
+            onClicked: pane.backFolder()
+        }
+        Action {
+            objectName: "miniExplorerRefresh"
+            symbol: "refresh"; text: Language.text("Klasörü yeniden oku")
+            enabled: pane.available && !pane.requestToken && !!pane.currentFolder
+            onClicked: pane.refreshFolder()
+        }
+        PanelButton {
+            objectName: "miniExplorerChooseFolder"
+            Layout.fillWidth: true; Layout.preferredHeight: Look.controlHeight
+            symbol: "folder"; text: Language.text("Klasör seç")
+            enabled: pane.available && !pane.requestToken
+            onClicked: folderPicker.open()
+        }
+    }
+    Hint {
+        Layout.fillWidth: true
+        visible: !!pane.currentFolder
+        text: pane.history.concat([pane.currentFolder]).map(ref => Explorer.folderLabel(ref)).join(" / ")
+    }
+    RowLayout {
+        Layout.fillWidth: true
+        PanelTextField {
+            id: query
+            objectName: "miniExplorerQuery"
+            Layout.fillWidth: true; Layout.minimumWidth: 0
+            placeholderText: Language.text("Öğeleri ara")
+            Accessible.name: placeholderText
+            maximumLength: 120
+        }
+        PanelComboBox {
+            id: sorter
+            objectName: "miniExplorerSort"
+            Layout.preferredWidth: 145
+            model: [{id:"nameAsc", label:Language.text("Ad A–Z")}, {id:"nameDesc", label:Language.text("Ad Z–A")},
+                {id:"sizeDesc", label:Language.text("Boyut büyükten küçüğe")}, {id:"sizeAsc", label:Language.text("Boyut küçükten büyüğe")}]
+            textRole: "label"; valueRole: "id"
+            currentIndex: model.findIndex(option => option.id === pane.sortMode)
+            onActivated: index => pane.setSort(model[index].id)
+        }
+    }
+    ColumnLayout {
+        objectName: "miniExplorerScanning"
+        visible: !!pane.requestToken
+        Layout.fillWidth: true; Layout.fillHeight: true
+        Hint { Layout.fillWidth: true; text: Language.text("Klasör okunuyor · yalnızca doğrudan öğeler") }
+        BusyIndicator { Layout.alignment: Qt.AlignHCenter; running: !!pane.requestToken }
+        PanelButton { Layout.alignment: Qt.AlignHCenter; text: Language.text("Vazgeç"); symbol: "close"; onClicked: pane.reset() }
+    }
+    ListView {
+        id: list
+        objectName: "miniExplorerRows"
+        visible: !pane.requestToken
+        Layout.fillWidth: true; Layout.fillHeight: true
+        clip: true; spacing: Look.unit
+        model: pane.visibleRows
+        boundsBehavior: Flickable.StopAtBounds
+        ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+        delegate: PanelCard {
+            id: row
+            required property var modelData
+            required property int index
+            width: list.width - 5; height: 45
+            RowLayout {
+                anchors.fill: parent; anchors.margins: 6; spacing: Look.unit
+                SymbolIcon {
+                    name: row.modelData.kind === "folder" ? "folder" : "note"
+                    ink: row.modelData.kind === "folder" ? pane.panel.accent : Look.quiet
+                    Layout.preferredWidth: 20; Layout.preferredHeight: 20
+                }
+                ColumnLayout {
+                    Layout.fillWidth: true; Layout.minimumWidth: 0; spacing: 1
+                    Words { objectName: "miniExplorerName-" + row.index; Layout.fillWidth: true; text: row.modelData.name }
+                    Hint {
+                        objectName: "miniExplorerSize-" + row.index
+                        Layout.fillWidth: true
+                        text: row.modelData.kind === "folder" ? Language.text("Klasör")
+                            : (row.modelData.name.includes(".") ? row.modelData.name.split(".").slice(-1)[0].toUpperCase() : Language.text("Dosya"))
+                              + " · " + (row.modelData.size >= 0 ? Language.locale().formattedDataSize(row.modelData.size, 1) : "—")
+                    }
+                }
+                Action {
+                    objectName: "miniExplorerEnter-" + row.index
+                    visible: row.modelData.kind === "folder"
+                    symbol: "forward"; text: Language.text("Klasöre gir")
+                    onClicked: pane.enterFolder(row.modelData.ref)
+                }
+                Action {
+                    objectName: "miniExplorerCopy-" + row.index
+                    visible: typeof pane.panel.clips?.copy === "function" && pane.panel.clips.available !== false
+                    symbol: "clipboard"; text: Language.text("Başvuruyu kopyala")
+                    onClicked: pane.copyReference(row.modelData.ref)
+                }
+            }
+        }
+        EmptyState {
+            anchors.centerIn: parent
+            visible: list.count === 0
+            symbol: "folder"
+            title: Language.text(!pane.currentFolder ? "Okumak için yerel klasör seç." : pane.rows.length ? "Eşleşen öğe yok." : "Klasörde uygun öğe yok.")
+        }
+    }
+    Hint {
+        Layout.fillWidth: true
+        visible: !!pane.currentFolder
+        text: Language.text("%1 / %2 öğe").arg(pane.visibleRows.length).arg(pane.rows.length)
+            + (pane.skipped ? " · " + Language.text("%1 uygun olmayan öğe atlandı").arg(pane.skipped) : "")
+            + (pane.truncated ? " · " + Language.text("İlk 120 öğe gösteriliyor") : "")
+    }
+    Hint {
+        Layout.fillWidth: true
+        visible: pane.feedback !== ""
+        text: pane.feedback
+        wrapMode: Text.WordWrap
+        elide: Text.ElideNone
+    }
+}

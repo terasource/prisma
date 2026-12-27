@@ -104,7 +104,11 @@ OrganizerFolderListing::Review OrganizerFolderListing::scan(const QString &folde
             continue;
         }
         const auto ref = QUrl::fromLocalFile(QDir(folder).filePath(name)).toString(QUrl::FullyEncoded);
-        items.append(QVariantMap{{"kind", review.stamps.value(name).kind}, {"ref", ref}});
+        const auto metadata = review.stamps.value(name);
+        // The shared explorer may display this metadata; directory sizes are
+        // intentionally unknown (never recurse into their contents).
+        items.append(QVariantMap{{"kind", metadata.kind}, {"ref", ref}, {"name", name},
+                                 {"size", metadata.kind == u"file" ? metadata.size : -1}});
     }
     review.result = {{"status", "ok"}, {"items", items}, {"skipped", skipped}, {"truncated", truncated}};
     return review;

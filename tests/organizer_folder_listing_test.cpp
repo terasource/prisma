@@ -55,8 +55,12 @@ private Q_SLOTS:
         QCOMPARE(result(completed).value("status").toString(), "ok");
         const auto project = rows.first().toMap();
         QCOMPARE(project.value("kind").toString(), "folder");
+        QCOMPARE(project.value("name").toString(), "Project");
+        QCOMPARE(project.value("size").toLongLong(), -1); // Never enumerate directory sizes.
         const auto file = rows.last().toMap();
         QCOMPARE(file.value("kind").toString(), "file");
+        QCOMPARE(file.value("name").toString(), "Report & notes.pdf");
+        QCOMPARE(file.value("size").toLongLong(), 7);
         QVERIFY(listing.verify(token, rows));
         // Organizer's canonical encoder escapes characters QUrl may retain.
         auto canonical = file;
