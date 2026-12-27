@@ -421,11 +421,11 @@ Window {
     function dockVisualForOutput(output) {
         const target = safeMode ? null : dockOutputTargets.find(row => row.name === output) ?? null
         const visual = DockOutputProfiles.effective(dockOutputProfileState, target,
-            { size: dockSize, gap: Look.get("dockGap") })
+            { size: dockSize, gap: Look.get("dockGap"), groupOrder: Look.get("dockGroupOrder") })
         return Object.assign({ target }, visual)
     }
     function setDockOutputPreference(target, field, value) {
-        if (safeMode || !dockOutputTargets.some(row => DockOutputProfiles.sameTarget(row, target))) return false
+        if (safeMode || field === "groupOrder" && presentationMode || !dockOutputTargets.some(row => DockOutputProfiles.sameTarget(row, target))) return false
         const changed = DockOutputProfiles.setPreference(dockOutputProfileState, target, field, value)
         const encoded = DockOutputProfiles.encode(changed)
         if (encoded === null) return false

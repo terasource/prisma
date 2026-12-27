@@ -60,7 +60,7 @@ Window {
     // visual override. A preview/synthetic host without this helper uses globals.
     readonly property var visualProfile: typeof island.dockVisualForOutput === "function"
         ? island.dockVisualForOutput(screen?.name ?? "")
-        : ({ size: island.dockSize ?? 80, gap: Look.get("dockGap"), localSize: false, localGap: false, target: null })
+        : ({ size: island.dockSize ?? 80, gap: Look.get("dockGap"), localSize: false, localGap: false, groupOrder: Look.get("dockGroupOrder"), localGroupOrder: false, target: null })
     readonly property real unit: Math.max(smallestSize, Math.min(largestSize, visualProfile.size)) / 100
     function px(size) { return Math.max(1, Math.round(size * unit)) }
     function type(size) { return Math.max(8, Math.round(size * unit)) }
@@ -116,8 +116,9 @@ Window {
     readonly property bool readingsFirst: showsStatus && Look.get("dockReadingSide") === "left"
     readonly property int islandGap: showsStatus && Look.get("dockIslands") ? px(8) : 0
     readonly property bool separateReadings: islandGap > 0 && Look.smoothPanels
-    readonly property bool groupOverride: showsStatus && DockReadings.validGroupOrder(Look.get("dockGroupOrder"))
-    readonly property var groupOrder: DockReadings.groupOrder(Look.get("dockGroupOrder"), Look.get("dockReadingSide"))
+    readonly property string effectiveGroupOrder: visualProfile.groupOrder ?? Look.get("dockGroupOrder")
+    readonly property bool groupOverride: showsStatus && DockReadings.validGroupOrder(effectiveGroupOrder)
+    readonly property var groupOrder: DockReadings.groupOrder(effectiveGroupOrder, Look.get("dockReadingSide"))
     readonly property var groupLanes: groupOverride ? DockReadings.groupLanes(groupOrder,
         {status: statusCore.width, tray: trayStrip.visible ? trayStrip.width : 0, clock: clockButton.visible ? clockButton.width : 0},
         statusRow.spacing, 3, px(11), islandGap) : null
@@ -2562,7 +2563,7 @@ Window {
         }
         EntryAction {
             objectName: "dockSwapReadingSide"
-            visible: dock.showsStatus
+            visible: dock.showsStatus && !dock.visualProfile.localGroupOrder
             text: Language.text(dock.readingsFirst ? "Bilgileri sağa taşı" : "Bilgileri sola taşı")
             onTriggered: dock.island.customize("dockReadingSide", dock.readingsFirst ? "right" : "left")
         }
@@ -2583,7 +2584,7 @@ Window {
         }
         EntryAction {
             objectName: "dockSwapReadingSideFromGround"
-            visible: dock.showsStatus
+            visible: dock.showsStatus && !dock.visualProfile.localGroupOrder
             text: Language.text(dock.readingsFirst ? "Bilgileri sağa taşı" : "Bilgileri sola taşı")
             onTriggered: dock.island.customize("dockReadingSide", dock.readingsFirst ? "right" : "left")
         }

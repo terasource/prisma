@@ -4,6 +4,7 @@ import QtQuick.Layouts
 import "."
 import "Language.js" as Language
 import "DockOutputProfiles.js" as Profiles
+import "DockReadings.js" as Readings
 
 // Settings for an explicitly selected, currently unique connector slot. These
 // choices do not describe a monitor serial number or change window placement.
@@ -17,7 +18,7 @@ ColumnLayout {
     readonly property var selected: targets.find(row => Profiles.sameTarget(requested, row)) ?? null
     readonly property bool editable: !panel.safeMode && !!panel.dockOutputProfileState && !!selected
     readonly property var visual: selected ? panel.dockVisualForOutput(selected.name)
-        : ({ size: panel.dockSize, gap: Look.get("dockGap"), localSize: false, localGap: false })
+        : ({ size: panel.dockSize, gap: Look.get("dockGap"), localSize: false, localGap: false, groupOrder: Look.get("dockGroupOrder"), localGroupOrder: false })
     spacing: Look.unit
 
     RowLayout {
@@ -130,6 +131,18 @@ ColumnLayout {
         minimum: 0; maximum: 16; suffix: " px"
         settingValue: options.visual.gap
         customValue: options.visual.localGap
+    }
+    DockGroupOrderEditor {
+        visible: !!options.selected && options.panel.dockStatus
+        objectPrefix: "dockOutputGroup"
+        heading: Language.text("Ekrana özel grup sırası") + " · " + Language.text(options.visual.localGroupOrder ? "Ekrana özel" : "Genel ayar")
+        hint: Language.text("Yalnız seçilen ekran · dar ekranda eski düzen")
+        order: Readings.groupOrder(options.visual.groupOrder, Look.get("dockReadingSide"))
+        customized: options.visual.localGroupOrder
+        editable: options.editable && !options.panel.presentationMode
+        resetText: Language.text("Genel grup sırasına dön")
+        onOrderEdited: value => options.panel.setDockOutputPreference(options.selected, "groupOrder", value)
+        onResetRequested: options.panel.setDockOutputPreference(options.selected, "groupOrder", null)
     }
     RowLayout {
         Layout.fillWidth: true

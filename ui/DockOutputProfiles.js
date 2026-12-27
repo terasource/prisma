@@ -1,4 +1,5 @@
 .pragma library
+.import "DockReadings.js" as Readings
 
 // Local visual overrides for a connector slot, never a physical-display serial
 // identity. No placement, output assignment, launcher or window actions.
@@ -49,9 +50,12 @@ function targets(screens, reported) {
 function validSize(value) { return Number.isInteger(value) && value >= 60 && value <= 130 }
 function validGap(value) { return Number.isInteger(value) && value >= 0 && value <= 16 }
 function validEntry(entry) {
-    return exact(entry, ["name", "manufacturer", "model", "size", "gap"]) && validTarget(identity(entry))
+    const oldShape = exact(entry, ["name", "manufacturer", "model", "size", "gap"])
+    const newShape = exact(entry, ["name", "manufacturer", "model", "size", "gap", "groupOrder"])
+        && Readings.validGroupOrder(entry.groupOrder)
+    return (oldShape || newShape) && validTarget(identity(entry))
         && (entry.size === null || validSize(entry.size)) && (entry.gap === null || validGap(entry.gap))
-        && (entry.size !== null || entry.gap !== null)
+        && (entry.size !== null || entry.gap !== null || newShape)
 }
 function valid(state) {
     return exact(state, ["version", "entries"]) && state.version === version
@@ -83,23 +87,27 @@ function effective(state, target, globals) {
     return { size: current?.size ?? bounded(globals?.size, 60, 130, 80),
         gap: current?.gap ?? bounded(globals?.gap, 0, 16, 2),
         localSize: current?.size !== null && current?.size !== undefined,
-        localGap: current?.gap !== null && current?.gap !== undefined }
+        localGap: current?.gap !== null && current?.gap !== undefined,
+        groupOrder: current?.groupOrder ?? (Readings.validGroupOrder(globals?.groupOrder) ? globals.groupOrder : ""),
+        localGroupOrder: current?.groupOrder !== undefined }
 }
 function clearTarget(state, target) {
     if (!find(state, target)) return null
     return { version, entries: state.entries.filter(entry => !sameTarget(identity(entry), target)) }
 }
 function setPreference(state, target, field, value) {
-    if (!valid(state) || !validTarget(target) || !["size", "gap"].includes(field)
-        || (value !== null && !(field === "size" ? validSize(value) : validGap(value)))) return null
+    if (!valid(state) || !validTarget(target) || !["size", "gap", "groupOrder"].includes(field)
+        || (value !== null && !(field === "size" ? validSize(value) : field === "gap" ? validGap(value)
+            : Readings.validGroupOrder(value)))) return null
     const current = find(state, target)
     if (!current && value === null) return null
     const next = Object.assign({}, current ?? target, { size: current?.size ?? null, gap: current?.gap ?? null })
-    next[field] = value
+    if (field === "groupOrder" && value === null) delete next.groupOrder
+    else next[field] = value
     const entries = state.entries.filter(entry => entry.name !== target.name)
     // An explicitly changed connector descriptor replaces its old slot entry;
     // a missing/replaced display never receives an old setting automatically.
-    if (next.size !== null || next.gap !== null) entries.push(next)
+    if (next.size !== null || next.gap !== null || next.groupOrder !== undefined) entries.push(next)
     const result = { version, entries }
     return encode(result) !== null ? result : null
 }

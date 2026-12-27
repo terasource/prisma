@@ -1,6 +1,10 @@
 .pragma library
 
 const english = {
+    "Ekrana özel grup sırası": "Display-specific group order",
+    "Yalnız seçilen ekran · dar ekranda eski düzen": "Selected display only · narrow displays use legacy layout",
+    "Genel grup sırasına dön": "Return to global group order",
+
     "Alt bar grup sırası": "Dock group order",
     "Alt bar grup sırası uygulamalar durum bildirim alanı saat": "Dock group order apps status tray clock",
     "Dar ekranda eski düzen; yer yoksa bilgiler gizlenir": "Narrow displays use legacy layout; readings hide if space is insufficient",

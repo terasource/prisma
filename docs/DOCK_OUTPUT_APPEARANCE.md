@@ -1,9 +1,9 @@
 # Dock appearance by output
 
 Settings → Dock → Per-output appearance lets the user explicitly choose one
-currently connected output and set its visual scale (60–130%) and icon spacing
-(0–16 px). Each value independently inherits the global dock setting until
-overridden. The small undo button restores inheritance for that value; Reset
+currently connected output and set its visual scale (60–130%), icon spacing
+(0–16 px), and independent four-group order (apps/readings/tray/clock). Each
+value independently inherits the global dock setting until explicitly overridden. The small undo button restores inheritance for that value; Reset
 clears only the output overrides. Existing alignment, top/bottom edge,
 fullscreen rules, global pins, window management and OS work areas are not
 modified.
@@ -24,7 +24,11 @@ guessing which physical monitor is connected.
 
 At most 16 versioned records are stored in the machine-local
 `runtime/dockAppearance` Qt settings category, outside Prizma backup and
-theme/profile exports. No serial number is queried or stored. Malformed data
+theme/profile exports. No serial number is queried or stored. Existing version-1 size/gap records remain valid without rewriting; the new
+optional groupOrder field accepts only a complete four-group permutation.
+Resetting only the group order preserves local size/gap and resumes the current
+global group order (or the legacy whole-side setting if no global order exists).
+An older application binary may not understand the optional field. Malformed data
 fails closed to global defaults and is not silently rewritten; the explicit
 Reset action can clear the local records. Safe mode ignores local overrides.
 
@@ -38,8 +42,18 @@ PRIZMA_REQUIRE_NAMED_SCREENS=1 QT_QPA_PLATFORM=offscreen:configfile="$PWD/tests/
 ```
 
 The test changes the two real offscreen dock windows independently, verifies
-global inheritance and ambiguity/disconnection fallbacks, and drives the
-actual settings and resize grip. Physical monitor/layer-shell behavior is not
+global inheritance, separate local group positions, narrow fit fallback,
+ambiguity/disconnection and independent field reset, and drives the actual
+settings/keyboard and resize grip. Physical monitor/layer-shell behavior is not
 claimed from this synthetic fixture.
 
 The normal Linux verification also runs this targeted fixture in a separate isolated offscreen process. Requiring the named screens prevents a false green from an unsupported or misconfigured Qt offscreen backend.
+
+The shared compact group editor is also used for the global dock order. A local
+override is created only by moving a group in an explicitly selected output's
+editor. Its status is shown as local versus inherited. The existing global
+whole-side menu command is hidden on a locally overridden dock so it cannot
+misleadingly appear to change that dock's local ordering. On narrow outputs,
+the existing adaptive layout guard uses the safe legacy arrangement or hides
+readings if necessary, without changing either preference. No OS placement
+or monitor configuration is changed.

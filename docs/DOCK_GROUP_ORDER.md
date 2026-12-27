@@ -3,9 +3,10 @@
 Appearance → Dock → Parts → Dock group order controls the left-to-right
 order of Apps, Readings, StatusNotifier tray, and Clock independently.
 Compact arrow buttons are keyboard accessible and retain focus after a move.
-The existing individual readings reorder remains independent. The setting is
-global, shared across outputs, and accepts only a complete four-group
-permutation. Invalid/missing values use the existing whole-side preference
+The existing individual readings reorder remains independent. The global setting is shared across outputs and accepts only a complete
+four-group permutation. Per-output appearance optionally overrides it for a
+unique matching connector slot; reset resumes the current global setting.
+See [output appearance](DOCK_OUTPUT_APPEARANCE.md). Invalid/missing values use the existing whole-side preference
 and its original geometry; Reset removes the override. Selecting the old
 whole-side menu command also restores that legacy arrangement.
 
