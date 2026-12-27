@@ -1,0 +1,27 @@
+const {test} = require('node:test')
+const assert = require('node:assert/strict')
+const {readFileSync} = require('node:fs')
+const {resolve} = require('node:path')
+const source = readFileSync(resolve(__dirname,'../ui/IslandAttention.js'),'utf8').replace('.pragma library','')
+const {timerHeader,advanceReview} = new Function(source+'\nreturn {timerHeader,advanceReview}')()
+
+test('timer completion beats incidental media/active AI, not approval, urgent or device feedback',()=>{
+    assert.equal(timerHeader({finished:true,phase:'running',flash:{target:'music',value:-1}}),true)
+    assert.equal(timerHeader({finished:true,phase:'finished'}),true)
+    assert.equal(timerHeader({finished:true,phase:'question'}),false)
+    assert.equal(timerHeader({finished:true,approvalId:'pending'}),false)
+    for(const flash of [{target:'system',value:-1},{target:'metrics',value:-1},{critical:true},{urgent:true},{target:'systemMic'},{value:25}])
+        assert.equal(timerHeader({finished:true,flash}),false)
+    assert.equal(timerHeader({finished:true,expanded:true}),false)
+    assert.equal(timerHeader({finished:true,voiceFeedback:true}),false)
+    assert.equal(timerHeader({finished:false}),false)
+})
+test('blocked review gets up to four visible seconds but never beyond bounded deadline',()=>{
+    const initial = {expiry:4000,deadline:30000}
+    assert.equal(advanceReview({...initial,now:3500,blocked:true}),7500)
+    assert.equal(advanceReview({expiry:7500,deadline:30000,now:5000,blocked:false}),7500)
+    assert.equal(advanceReview({expiry:7500,deadline:30000,now:7500,blocked:false}),0)
+    assert.equal(advanceReview({expiry:28000,deadline:30000,now:29500,blocked:true}),30000)
+    assert.equal(advanceReview({expiry:30000,deadline:30000,now:30000,blocked:true}),0)
+    assert.equal(advanceReview({expiry:1000,deadline:0,now:1000,blocked:true}),0)
+})

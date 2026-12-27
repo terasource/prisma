@@ -1,6 +1,7 @@
 import QtQuick
 import "."
 import "Language.js" as Language
+import "IslandAttention.js" as IslandAttention
 import QtQuick.Controls
 import QtQuick.Layouts
 
@@ -13,14 +14,18 @@ PanelWidgetSurface {
     readonly property var prompt: panel.promptActivity
     readonly property bool recentFinish: prompt?.phase === "finished"
         && panel.clock.getTime() - prompt.updated < 10000
-    readonly property bool showsPrompt: !!prompt?.active || recentFinish
+    readonly property bool timerAttention: IslandAttention.timerHeader({finished: panel.timerFinished, expanded,
+        approvalId: panel.approvalId, phase: prompt?.phase, flash: panel.flashed,
+        voiceFeedback: voiceMessage.running && voiceStreams.length > 0})
+    onTimerAttentionChanged: if (timerAttention && panel.covered) panel.noticeUntil = Date.now() + 5000
+    readonly property bool showsPrompt: !timerAttention && (!!prompt?.active || recentFinish)
     readonly property bool showsCapture: !panel.presentationMode && !showsPrompt && !panel.timerRunning && !panel.timerFinished
         && panel.captureUntil > 0
     readonly property var microphoneApps: panel.presentationMode ? [] : panel.nativeShell
         ? (panel.session.devices?.micApps ?? [])
         : typeof prizmaDeviceStudio === "undefined" ? [] : (prizmaDeviceStudio.audio.apps ?? [])
     readonly property bool hardwareNotice: panel.flashed?.target === "systemMic"
-    readonly property var flashed: hardwareNotice ? null : panel.flashed
+    readonly property var flashed: hardwareNotice || timerAttention ? null : panel.flashed
     onHardwareNoticeChanged: if (hardwareNotice) voiceMessage.stop()
     // A new track: its cover and the player's buttons, for a few seconds.
     readonly property bool showsTrackCard: flashed?.target === "music" && panel.mode === ""
@@ -93,7 +98,7 @@ PanelWidgetSurface {
     property real compactWidth: Math.min(preferredWidth, Math.max(90, panel.width - (panel.narrow ? 236 : 248)))
     HoverHandler { id: revealStrip }
     readonly property bool strip: !hardwareNotice && !panel.notchMode && panel.slimWhenMaximized && panel.layouts.maximizedOutput === panel.outputName
-        && panel.outputName !== "" && !panel.mode && !revealStrip.hovered && !showsPrompt && !showsMicrophone && !showsCapture
+        && panel.outputName !== "" && !panel.mode && !revealStrip.hovered && !showsPrompt && !showsMicrophone && !showsCapture && !timerAttention
     // An open page brings its own band of tabs. A question keeps the header of the session that asks, and the search
     // needs neither. A message, such as the volume, takes the band's place for its few seconds.
     readonly property bool plainPage: ["search", "tour"].includes(panel.mode)
@@ -137,6 +142,9 @@ PanelWidgetSurface {
     Behavior on signalColor { ColorAnimation { duration: island.panel.motionDisabled ? 0 : Look.time(180) } }
 
     function activate() {
+        // The visible timer owns its click. Hidden incidental flashes must not
+        // route this action to a track, notification, or history page instead.
+        if (timerAttention) { panel.openStopwatch(); return }
         if (panel.flashed?.target === "shelf") {
             panel.flashed = null
             if (!panel.presentationMode) panel.mode = "tools"
@@ -372,6 +380,7 @@ PanelWidgetSurface {
                     }
 
                     Text {
+                        objectName: "islandIdleTitle"
                         Layout.fillWidth: true
                         horizontalAlignment: Text.AlignHCenter
                         text: island.showsJob ? island.job.title + (island.job.progress >= 0 ? " · " + island.job.progress + "%" : "")

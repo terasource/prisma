@@ -7707,6 +7707,65 @@ class PanelTest(unittest.TestCase):
         self.click("timerReset")
         self.assertFalse(self.window.property("timerRunning"))
 
+    def test_timer_completion_beats_running_ai_and_hidden_track_click(self):
+        now = QDateTime.currentMSecsSinceEpoch()
+        notifications = NotificationsBoundary([
+            {"source":"Codex", "session":"fixture", "project":"Fixture", "active":True,
+             "phase":"tools", "started":now-2000, "updated":now}], [])
+        self.engine.rootContext().setContextProperty("prizmaPromptNotifications", notifications)
+        self.window.setProperty("mode", "")
+        QTest.qWait(200)
+        self.window.flash("disc", "Fixture song", -1, "", 6000, {"target":"music"})
+        self.window.setProperty("timerDeadline", QDateTime.currentMSecsSinceEpoch()-100)
+        QTest.qWait(700)
+        island = self.find_item("activityIsland")
+        self.assertTrue(island.property("timerAttention"))
+        self.assertFalse(island.property("showsPrompt"))
+        self.assertFalse(island.property("showsTrackCard"))
+        self.assertEqual(self.find_item("islandIdleTitle").property("text"), "Süre doldu")
+        self.click("activityButton")
+        QTest.qWait(250)
+        self.assertEqual(self.window.property("mode"), "focus")
+        self.assertEqual(self.window.property("timerReviewDeadline"), 0)
+        self.assertEqual(notifications.opened, [])
+        self.click("timerReset")
+        self.assertFalse(self.window.property("timerFinished"))
+
+    def test_timer_review_waits_for_approval_and_urgent_feedback_but_expires(self):
+        now = QDateTime.currentMSecsSinceEpoch()
+        approval = NotificationsBoundary([
+            {"source":"Claude Code", "session":"approval-fixture", "project":"Work", "active":True,
+             "phase":"approval", "started":now-3000, "updated":now}], [])
+        self.engine.rootContext().setContextProperty("prizmaPromptNotifications", approval)
+        self.window.setProperty("mode", "")
+        self.window.setProperty("timerDeadline", now-100)
+        QTest.qWait(4700)  # Longer than the old four-second visible window.
+        island = self.find_item("activityIsland")
+        self.assertTrue(self.window.property("timerFinished"))
+        self.assertFalse(island.property("timerAttention"))
+        self.assertIn("Onay bekliyor", self.find_item("islandState").property("text"))
+        self.assertGreater(self.window.property("timerReviewDeadline"), QDateTime.currentMSecsSinceEpoch())
+        running = NotificationsBoundary([
+            {"source":"Claude Code", "session":"running-fixture", "project":"Work", "active":True,
+             "phase":"tools", "started":now-3000, "updated":now}], [])
+        self.engine.rootContext().setContextProperty("prizmaPromptNotifications", running)
+        QTest.qWait(200)
+        self.assertTrue(island.property("timerAttention"))
+        self.assertEqual(self.find_item("islandIdleTitle").property("text"), "Süre doldu")
+        self.window.flash("heat", "Fixture warning", -1, "#ffad9d", 1500, {"target":"system", "urgent":True})
+        QTest.qWait(200)
+        self.assertFalse(island.property("timerAttention"))
+        self.assertEqual(self.find_item("islandFlashText").property("text"), "Fixture warning")
+        self.assertTrue(self.window.property("timerFinished"))
+        self.window.setProperty("flashed", None)
+        QTest.qWait(200)
+        self.assertTrue(island.property("timerAttention"))
+        self.window.setProperty("timerReviewDeadline", QDateTime.currentMSecsSinceEpoch()-100)
+        QTest.qWait(600)
+        self.assertFalse(self.window.property("timerFinished"))
+        self.assertTrue(island.property("showsPrompt"))
+        self.assertEqual(approval.opened, [])
+
     def test_focus_completion_returns_the_island_to_its_idle_state(self):
         self.window.setProperty("timerDeadline", QDateTime.currentMSecsSinceEpoch() - 100)
         QTest.qWait(600)

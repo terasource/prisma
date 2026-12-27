@@ -1,6 +1,7 @@
 import QtQuick
 import "."
 import "Language.js" as Language
+import "IslandAttention.js" as IslandAttention
 import "AgentObservation.js" as AgentObservation
 import "NoticePrivacy.js" as NoticePrivacy
 import "NotificationFilters.js" as NotificationFilters
@@ -599,7 +600,15 @@ Window {
     readonly property int watchSeconds: Math.floor((watchElapsed + (watchStarted ? Math.max(0, clock.getTime() - watchStarted) : 0)) / 1000)
     readonly property string watchText: (watchSeconds >= 3600 ? Math.floor(watchSeconds / 3600) + ":" : "")
         + String(Math.floor(watchSeconds / 60) % 60).padStart(2, "0") + ":" + String(watchSeconds % 60).padStart(2, "0")
+    function acknowledgeTimerReview() {
+        if (mirror) { primary.acknowledgeTimerReview(); return }
+        if (timerFinished && timerReviewDeadline > 0) {
+            timerReviewDeadline = 0
+            timerFinishedUntil = Date.now() + IslandAttention.visibleMs
+        }
+    }
     function openStopwatch() {
+        if (timerFinished) acknowledgeTimerReview()
         showStopwatch = !timerRunning && !focusSessionStarted && !timerFinished
         toggle("focus", true)
     }
@@ -695,6 +704,8 @@ Window {
             joinPrimary()
     }
     property double timerFinishedUntil: 0
+    // Session-only deadline; never stored or used to replay a notification.
+    property double timerReviewDeadline: 0
     readonly property bool timerFinished: timerFinishedUntil > 0
     property url recentCapture: ""
     property double captureUntil: 0
@@ -1663,8 +1674,9 @@ Window {
     }
 
     // A hidden island still announces what needs attention.
-    readonly property string notice: timerFinished ? "timer" : ["approval", "question"].includes(promptActivity?.phase)
-        || activityGlass.recentFinish ? promptActivity.phase + promptActivity.session : ""
+    readonly property string notice: approvalId ? "approval:" + approvalId
+        : ["approval", "question"].includes(promptActivity?.phase) ? promptActivity.phase + promptActivity.session
+        : timerFinished ? "timer" : activityGlass.recentFinish ? promptActivity.phase + promptActivity.session : ""
     onNoticeChanged: if (notice && covered) noticeUntil = Date.now() + 5000
     // Windows run behind the rail unless the user asks for a clear strip.
     readonly property real reservedHeight: reserveTop && !slimWhenMaximized ? 40 : 0
@@ -2183,6 +2195,7 @@ Window {
         timerMinutes = minutes
         pausedSeconds = minutes * 60
         timerFinishedUntil = 0
+        timerReviewDeadline = 0
     }
 
     function startFocusTimer(minutes) {
@@ -2202,6 +2215,7 @@ Window {
             if (pausedSeconds <= 0)
                 pausedSeconds = timerMinutes * 60
             timerFinishedUntil = 0
+            timerReviewDeadline = 0
             if (!focusSessionStarted) {
                 focusProjectName = layouts?.projectContext?.name ?? ""
                 focusSessionStarted = true
@@ -2221,13 +2235,18 @@ Window {
             focusSessionStarted = false
             pausedSeconds = 0
             showStopwatch = false
-            timerFinishedUntil = now + 4000
+            timerReviewDeadline = now + IslandAttention.reviewLifetimeMs
+            timerFinishedUntil = now + IslandAttention.visibleMs
             if (session.notifyTimer)
                 session.notifyTimer()
             else nativeHub?.post(Language.text("Odak sayacı"), Language.text("Süre doldu"), "focus")
-        } else if (timerFinished && now >= timerFinishedUntil) {
-            timerFinishedUntil = 0
-            pausedSeconds = timerMinutes * 60
+        } else if (timerFinished) {
+            const blocked = mode !== "focus" && !(activityGlass.timerAttention && activityGlass.visible)
+            timerFinishedUntil = IslandAttention.advanceReview({now, expiry: timerFinishedUntil, deadline: timerReviewDeadline, blocked})
+            if (!timerFinishedUntil) {
+                timerReviewDeadline = 0
+                pausedSeconds = timerMinutes * 60
+            }
         }
         if (reminders.length > 0) checkReminders(now)
         if (noticeUntil > 0 && now >= noticeUntil)
