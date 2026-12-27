@@ -1461,7 +1461,10 @@ int main(int argc, char *argv[])
     GameMode game(desktopSession && !liveProbe);
     Sensors sensors(!benchmarking);
     BatteryInfo battery(desktopSession && !liveProbe);
-    ScreenTools screenTools(desktopSession && !liveProbe);
+    ScreenTools screenTools(desktopSession && !liveProbe && !safeMode);
+    const auto screenPrivacy = [&] { screenTools.setBlocked(tools.clipboardPrivate() || tools.presentationMode()); };
+    QObject::connect(&tools, &NotchTools::clipboardPrivacyChanged, &screenTools, screenPrivacy);
+    screenPrivacy();
     ScreenRecorder recorder(desktopSession && !liveProbe);
     RecentFolder downloads(desktopSession && !liveProbe ? QStandardPaths::writableLocation(QStandardPaths::DownloadLocation) : QString());
     Notes notes(desktopSession && !liveProbe

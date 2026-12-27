@@ -56,15 +56,15 @@ ColumnLayout {
             enabled: page.recorder?.available ?? false
             onClicked: page.panel.toggleRecording()
         }
-        Wide { key: "color"; objectName: "deckColor"; text: Language.text("Renk seç"); symbol: "dropper"; enabled: !!page.panel.screenTools; onClicked: page.panel.pickColor() }
-        Wide { key: "text"; text: Language.text("Yazı kopyala"); symbol: "scan"; enabled: !!page.panel.screenTools; onClicked: page.panel.copyScreenText() }
+        Wide { key: "color"; objectName: "deckColor"; text: Language.text("Renk seç"); symbol: "dropper"; enabled: page.panel.screenToolsAllowed; onClicked: page.panel.pickColor() }
+        Wide { key: "text"; text: Language.text("Yazı kopyala"); symbol: "scan"; enabled: page.panel.screenToolsAllowed; onClicked: page.panel.copyScreenText() }
         Wide { key: "note"; text: Language.text("Not al"); symbol: "note"; enabled: !!page.panel.notes; onClicked: page.panel.openNotes() }
         Wide { key: "emoji"; objectName: "deckEmoji"; text: Language.text("Emoji"); symbol: "smile"; enabled: !!page.panel.emoji; onClicked: page.panel.openEmoji() }
         Wide { key: "game"; objectName: "deckGame"; text: Language.text("Oyun paneli"); symbol: "gamepad"; enabled: !!page.panel.game; onClicked: page.panel.openGame() }
         Wide { key: "updates"; objectName: "deckUpdates"; text: Language.text("Güncellemeler"); symbol: "refresh"; enabled: page.panel.updates?.available === true; onClicked: page.panel.toggle("updates", true) }
         Wide { key: "gif"; objectName: "deckGif"; text: "GIF"; symbol: "picture"; enabled: page.panel.gif?.available === true && !page.panel.gif.making; onClicked: page.panel.toggleGif() }
-        Wide { key: "code"; objectName: "deckCode"; text: Language.text("Karekod oku"); symbol: "scan"; enabled: !!page.panel.screenTools; onClicked: page.panel.readCode() }
-        Wide { key: "makecode"; objectName: "deckMakeCode"; text: Language.text("Karekod yap"); symbol: "grid"; enabled: !!page.panel.screenTools; onClicked: page.panel.openCode("") }
+        Wide { key: "code"; objectName: "deckCode"; text: Language.text("Karekod oku"); symbol: "scan"; enabled: page.panel.screenToolsAllowed; onClicked: page.panel.readCode() }
+        Wide { key: "makecode"; objectName: "deckMakeCode"; text: Language.text("Karekod yap"); symbol: "grid"; enabled: page.panel.screenToolsAllowed; onClicked: page.panel.openCode("") }
         Wide { key: "dictate"; objectName: "deckDictate"; text: Language.text("Konuş, yaz"); symbol: "microphone"; onClicked: page.panel.dictate() }
         Wide { key: "disk"; objectName: "deckDisk"; text: Language.text("Disk temizliği"); symbol: "trash"; enabled: !!page.panel.disk; onClicked: page.panel.toggle("disk", true) }
         Wide { key: "limits"; objectName: "deckLimits"; text: Language.text("Süre sınırları"); symbol: "timer"; enabled: !!page.panel.timeLimits; onClicked: page.panel.toggle("limits", true) }

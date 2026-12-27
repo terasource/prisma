@@ -1361,6 +1361,15 @@ Window {
     readonly property var processMonitor: typeof prizmaProcesses === "undefined" ? null : prizmaProcesses
     readonly property var notes: typeof prizmaNotes === "undefined" ? null : prizmaNotes
     readonly property var screenTools: typeof prizmaScreenTools === "undefined" ? null : prizmaScreenTools
+    readonly property bool screenToolsAllowed: !!screenTools && !safeMode && !presentationMode
+        && tools?.clipboardPrivate === false && tools?.presentationMode === false
+    onScreenToolsAllowedChanged: if (!screenToolsAllowed) {
+        screenAction.stop()
+        cancelCodeRead()
+        codeText = ""
+        if (flashed?.target === "screen-result") flashed = null
+        if (mode === "code") mode = ""
+    }
     readonly property var updates: typeof prizmaUpdates === "undefined" ? null : prizmaUpdates
     readonly property var emoji: typeof prizmaEmoji === "undefined" ? null : prizmaEmoji
     readonly property var live: typeof prizmaLive === "undefined" ? null : prizmaLive
@@ -1444,27 +1453,42 @@ Window {
     }
     function openNotes() { if (!presentationMode && notes) toggle("notes", true) }
     // The page folds away first; it must not be in the picture or under the pointer.
-    function pickColor() { mode = ""; screenAction.what = "color"; screenAction.restart() }
-    function copyScreenText() { mode = ""; screenAction.what = "text"; screenAction.restart() }
+    function pickColor() {
+        if (!screenToolsAllowed) return
+        mode = ""; cancelCodeRead(); screenAction.what = "color"; screenAction.restart()
+    }
+    function copyScreenText() {
+        if (!screenToolsAllowed) return
+        mode = ""; cancelCodeRead(); screenAction.what = "text"; screenAction.restart()
+    }
     Timer {
         id: screenAction
         property string what: ""
         interval: 380
-        onTriggered: if (what === "color") shell.screenTools?.pickColor(); else if (what === "code") shell.screenTools?.readCode(); else shell.screenTools?.copyText()
+        onTriggered: {
+            if (!shell.screenToolsAllowed || shell.mode !== "") return
+            if (what === "color") shell.screenTools.pickColor()
+            else if (what === "code" && shell.codeReadRequest) shell.screenTools.readCode(shell.codeReadRequest)
+            else if (what === "text") shell.screenTools.copyText()
+        }
     }
     Connections {
         target: shell.screenTools
         ignoreUnknownSignals: true
-        function onColorCopied(color) { shell.flash("dropper", Language.text("%1 kopyalandı").arg(color), -1, color, 4000, { urgent: true }) }
-        function onCodeRead(text) {
-            if (shell.mirror) return
-            shell.flash("scan", text, -1, "#a5edc5", 4000, { urgent: true })
+        function onColorCopied(color) {
+            if (shell.screenToolsAllowed) shell.flash("dropper", Language.text("%1 kopyalandı").arg(color), -1, color, 4000, { urgent: true, target: "screen-result" })
+        }
+        function onCodeRead(request, text) {
+            if (shell.mirror || !shell.screenToolsAllowed || shell.mode !== "" || !shell.codeReadRequest || request !== shell.codeReadRequest) return
+            shell.codeReadRequest = ""
+            shell.flash("scan", Language.text("Karekod okundu"), -1, "#a5edc5", 4000, { urgent: true, target: "screen-result" })
             shell.openCode(text)
         }
         function onTextCopied(text) {
-            shell.flash("scan", Language.text("Yazı kopyalandı") + " · " + text, -1, "#a5edc5", 4000, { urgent: true })
+            if (shell.screenToolsAllowed) shell.flash("scan", Language.text("Yazı kopyalandı") + " · " + text, -1, "#a5edc5", 4000, { urgent: true, target: "screen-result" })
         }
         function onFailed(reason) {
+            if (!shell.screenToolsAllowed) return
             shell.flash("scan", reason === "code" ? Language.text("Orada karekod bulunamadı") : reason === "empty" ? Language.text("Orada yazı bulunamadı") : reason === "language"
                 ? Language.text("Yazı tanıma dil dosyaları eksik") : Language.text("Yazı okunamadı"), -1, "#ffad9d", 4000, { urgent: true })
         }
@@ -1725,8 +1749,34 @@ Window {
         }
     }
     property string codeText: ""
-    function openCode(text) { if (presentationMode || !screenTools) return; codeText = text ?? ""; mode = ""; mode = "code" }
-    function readCode() { if (presentationMode) return; mode = ""; screenAction.what = "code"; screenAction.restart() }
+    property string codeReadRequest: ""
+    property double codeRequestSerial: 0
+    function newCodeRequest() {
+        if (mirror) return primary.newCodeRequest()
+        return String(++codeRequestSerial)
+    }
+    function cancelCodeRead() {
+        if (!codeReadRequest) return
+        const cancelled = codeReadRequest
+        codeReadRequest = ""
+        screenTools?.cancelCodeRead?.(cancelled)
+    }
+    function openCode(text) {
+        if (!screenToolsAllowed) return
+        mode = ""
+        cancelCodeRead()
+        codeText = text ?? ""
+        mode = "code"
+    }
+    function readCode() {
+        if (!screenToolsAllowed) return
+        mode = ""
+        if (mirror) { primary.readCode(); return }
+        cancelCodeRead()
+        codeReadRequest = newCodeRequest()
+        screenAction.what = "code"
+        screenAction.restart()
+    }
 
     // The last moments, kept in memory: during games, always or not at all.
     readonly property bool momentWanted: PerformancePolicy.replayWanted(momentMode, gameMode, recorder?.available ?? false, presentationMode, mirror)
@@ -2531,6 +2581,9 @@ Window {
     }
 
     onModeChanged: {
+        if (mode !== "code") codeText = ""
+        if (mode !== "") { screenAction.stop(); cancelCodeRead() }
+        if (mode === "code" && !screenToolsAllowed) { mode = ""; return }
         if (mode !== "fileSuggestions") externalFileRuleSuffix = ""
         if (mode !== "profiles") pendingPaletteProfilePreview = null
         if (mode !== "search") compactUnitConverter = false
@@ -2647,7 +2700,9 @@ Window {
         }
     }
 
-    Shortcut { sequence: "Escape"; onActivated: if (shell.mode !== "appearance" || !pane.item?.clearSearch?.()) shell.mode = "" }
+    Shortcut { sequence: "Escape"; onActivated: if (shell.mode !== "appearance" || !pane.item?.clearSearch?.()) {
+        shell.cancelCodeRead(); shell.mode = ""
+    } }
     Shortcut { enabled: !shell.islandOnly; sequence: "Ctrl+Space"; onActivated: shell.toggle("search") }
     Shortcut { sequence: "Ctrl+Q"; onActivated: shell.requestQuit() }
     Timer { objectName: "panelClockTimer"; running: true; repeat: true; interval: 500; onTriggered: shell.tick() }

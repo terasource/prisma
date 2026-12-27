@@ -761,6 +761,14 @@ class ClipsBoundary(QObject):
         self.calls.append((index, paste))
 
 
+class ScreenPrivacyBoundary(QObject):
+    changed = Signal()
+    private = False
+    presenting = False
+    clipboardPrivate = Property(bool, lambda self: self.private, notify=changed)
+    presentationMode = Property(bool, lambda self: self.presenting, notify=changed)
+
+
 class GameBoundary(QObject):
     activeChanged = Signal()
     automaticChanged = Signal()
@@ -4473,7 +4481,8 @@ class PanelTest(unittest.TestCase):
             @Slot()
             def copyText(self):
                 self.calls.append("text")
-        tools = ScreenBoundary()
+        tools, privacy = self.keep = (ScreenBoundary(), ScreenPrivacyBoundary())
+        self.engine.rootContext().setContextProperty("notchTools", privacy)
         self.engine.rootContext().setContextProperty("prizmaScreenTools", tools)
         self.window.setProperty("mode", "record")
         QTest.qWait(400)
@@ -9018,32 +9027,163 @@ class PanelTest(unittest.TestCase):
 
     def test_code_page_draws_and_opens(self):
         class Tools(QObject):
-            codeDrawn = Signal(str, str)
-            codeRead = Signal(str)
+            codeDrawn = Signal(str, str, str)
+            codeRead = Signal(str, str)
             colorCopied = Signal(str)
             textCopied = Signal(str)
             failed = Signal(str)
             drawn = []
+            scans = []
+            copied = []
 
-            @Slot(str)
-            def drawCode(self, text):
+            @Slot(str, str)
+            def drawCode(self, request, text):
                 self.drawn.append(text)
-                self.codeDrawn.emit(text, "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAAAAAA6fptVAAAACklEQVR4nGNgAAAAAgABSK+kcQAAAABJRU5ErkJggg==")
+                self.codeDrawn.emit(request, text, "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAAAAAA6fptVAAAACklEQVR4nGNgAAAAAgABSK+kcQAAAABJRU5ErkJggg==")
 
             @Slot(result=str)
             def clipboardText(self):
                 return "https://example.com/a"
-        tools = self.keep = Tools()
+
+            @Slot(str)
+            def readCode(self, request):
+                self.scans.append(request)
+
+            @Slot(str)
+            def copyPlain(self, text):
+                self.copied.append(text)
+
+        tools, privacy = self.keep = (Tools(), ScreenPrivacyBoundary())
+        self.engine.rootContext().setContextProperty("notchTools", privacy)
         self.engine.rootContext().setContextProperty("prizmaScreenTools", tools)
         self.window.setProperty("mode", "code")
         QTest.qWait(700)
         self.assertEqual(tools.drawn[-1], "https://example.com/a")
         self.assertTrue(self.find_item("codeOpen").isEnabled())
+        self.click("codeCopy")
+        self.assertEqual(tools.copied, ["https://example.com/a"])
         self.capture("code")
-        tools.codeRead.emit("WIFI:S:ev;;")
+        self.click("codeScan")
+        QTest.qWait(400)
+        self.assertEqual(len(tools.scans), 1)
+        tools.codeRead.emit(tools.scans[-1], "WIFI:S:ev;;")
         QTest.qWait(400)
         self.assertEqual((self.window.property("mode"), self.find_item("codeText").property("text")), ("code", "WIFI:S:ev;;"))
         self.assertFalse(self.find_item("codeOpen").isEnabled(), "only web links are opened")
+
+    def test_code_privacy_revokes_clipboard_reads_and_delayed_results(self):
+        class ScreenBoundary(QObject):
+            codeDrawn = Signal(str, str, str)
+            codeRead = Signal(str, str)
+            colorCopied = Signal(str)
+            textCopied = Signal(str)
+            failed = Signal(str)
+            reads = 0
+            draws = []
+            scans = []
+            cancelled = []
+            copied = []
+
+            @Slot(result=str)
+            def clipboardText(self):
+                self.reads += 1
+                return "https://fixture.invalid/secret"
+
+            @Slot(str, str)
+            def drawCode(self, request, text):
+                self.draws.append((request, text))
+
+            @Slot(str)
+            def readCode(self, request):
+                self.scans.append(request)
+
+            @Slot(str)
+            def cancelCodeRead(self, request):
+                self.cancelled.append(request)
+
+            @Slot(str)
+            def copyPlain(self, text):
+                self.copied.append(text)
+
+        png = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAAAAAA6fptVAAAACklEQVR4nGNgAAAAAgABSK+kcQAAAABJRU5ErkJggg=="
+        privacy, screen = self.keep = (ScreenPrivacyBoundary(), ScreenBoundary())
+        self.engine.rootContext().setContextProperty("notchTools", privacy)
+        self.engine.rootContext().setContextProperty("prizmaScreenTools", screen)
+        privacy.private = True
+        privacy.changed.emit()
+        self.window.setProperty("mode", "code")
+        QTest.qWait(400)
+        self.assertEqual(screen.reads, 0, "private QR opening must not read the clipboard")
+        self.assertEqual(screen.draws, [])
+        self.assertEqual(self.window.property("mode"), "")
+
+        privacy.private = False
+        privacy.changed.emit()
+        self.window.setProperty("mode", "code")
+        QTest.qWait(400)
+        self.assertEqual(screen.reads, 1)
+        old_request, secret = screen.draws[-1]
+        screen.codeDrawn.emit(old_request, secret, png)
+        QTest.qWait(50)
+        self.assertTrue(self.find_item("codeImage").property("source").toString().startswith("data:image/"))
+        privacy.private = True
+        privacy.changed.emit()
+        # While the exit animation still owns a page, it must no longer display
+        # the input or image. A reply racing the privacy transition cannot expose it.
+        screen.codeDrawn.emit(old_request, secret, png)
+        screen.codeRead.emit("unrequested", "fixture-private-scan")
+        QTest.qWait(400)
+        self.assertEqual(self.window.property("mode"), "")
+        self.assertEqual(self.window.property("codeText"), "")
+        self.assertIsNone(self.window.property("flashed"))
+
+        privacy.private = False
+        privacy.changed.emit()
+        QTest.qWait(100)
+        self.assertEqual(screen.reads, 1, "leaving privacy is not an explicit reopen")
+        self.window.setProperty("mode", "code")
+        QTest.qWait(400)
+        fresh_request, same_text = screen.draws[-1]
+        self.assertNotEqual(fresh_request, old_request)
+        self.assertEqual(same_text, secret)
+        screen.codeDrawn.emit(old_request, secret, png)
+        QTest.qWait(30)
+        self.assertFalse(self.find_item("codeImage").property("source").toString(), "same text cannot authorize an old render")
+        screen.codeDrawn.emit(fresh_request, same_text, png)
+        QTest.qWait(30)
+        self.assertTrue(self.find_item("codeImage").property("source").toString())
+        self.find_item("codeText").setProperty("text", "new text")
+        self.assertFalse(self.find_item("codeImage").property("source").toString(), "editing immediately hides the previous QR image")
+
+        # The 380 ms fold-away delay is not permission to read a screen later.
+        self.window.readCode()
+        privacy.presenting = True
+        privacy.changed.emit()
+        QTest.qWait(450)
+        self.assertEqual(screen.scans, [])
+        privacy.presenting = False
+        privacy.changed.emit()
+        self.window.readCode()
+        QTest.qWait(450)
+        scan = screen.scans[-1]
+        privacy.presenting = True
+        privacy.changed.emit()
+        privacy.presenting = False
+        privacy.changed.emit()
+        self.assertIn(scan, screen.cancelled)
+        screen.codeRead.emit(scan, "private-result")
+        QTest.qWait(100)
+        self.assertEqual(self.window.property("mode"), "")
+        self.assertIsNone(self.window.property("flashed"))
+        self.window.readCode()
+        QTest.qWait(450)
+        fresh_scan = screen.scans[-1]
+        self.window.setProperty("mode", "record")
+        self.assertIn(fresh_scan, screen.cancelled)
+        screen.codeRead.emit(fresh_scan, "closed-result")
+        QTest.qWait(200)
+        self.assertEqual(self.window.property("mode"), "record")
+        self.assertIsNone(self.window.property("flashed"))
 
     def grab(self, window, name):
         if folder := os.environ.get("PRIZMA_UI_CAPTURES"):

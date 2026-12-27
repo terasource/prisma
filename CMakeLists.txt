@@ -272,6 +272,12 @@ if(BUILD_TESTING)
     add_test(NAME notch-privacy-shelf COMMAND notch-privacy-shelf-test)
     set_tests_properties(notch-privacy-shelf PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
+    add_executable(screen-tools-privacy-test tests/screen_tools_privacy_test.cpp src/screen_tools.cpp src/screen_tools.h)
+    target_include_directories(screen-tools-privacy-test PRIVATE src)
+    target_link_libraries(screen-tools-privacy-test PRIVATE Qt6::Core Qt6::Gui Qt6::DBus Qt6::Test KF6::GuiAddons)
+    add_test(NAME screen-tools-privacy COMMAND screen-tools-privacy-test)
+    set_tests_properties(screen-tools-privacy PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 20)
+
     find_program(DBUS_RUN_SESSION dbus-run-session)
     if(DBUS_RUN_SESSION)
         add_executable(media-session-choice-test tests/media_session_choice_test.cpp src/media_source.cpp)

@@ -1865,6 +1865,7 @@ const english = {
     "GIF yapılamadı": "The GIF could not be made",
     "Orada karekod bulunamadı": "No QR code found there",
     "Karekod": "QR code",
+    "Karekod okundu": "QR code read",
     "Karekod oku": "Read QR code",
     "Karekod yap": "Make QR code",
     "Bağlantı ya da yazı": "Link or text",
