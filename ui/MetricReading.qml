@@ -20,6 +20,6 @@ RowLayout {
         text: reading.value < 0 ? "—" : reading.value + "%"
         horizontalAlignment: Text.AlignRight
         color: "#f4f2ef"
-        font { family: reading.family; pixelSize: Look.type(11); weight: Font.DemiBold }
+        font { family: reading.family; pixelSize: Look.captionSize; weight: Font.DemiBold }
     }
 }

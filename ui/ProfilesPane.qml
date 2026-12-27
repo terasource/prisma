@@ -99,7 +99,7 @@ ColumnLayout {
                             leftPadding: tabChoice.indicator.width + tabChoice.spacing
                             text: tabChoice.text
                             color: layouts.panel.ink
-                            font.pixelSize: Look.type(11)
+                            font.pixelSize: Look.captionSize
                             verticalAlignment: Text.AlignVCenter
                             textFormat: Text.PlainText
                             elide: Text.ElideMiddle
@@ -423,7 +423,7 @@ ColumnLayout {
 
     RowLayout {
         Layout.fillWidth: true
-        spacing: 8
+        spacing: Look.gap
         PanelTextField {
             id: nameField
             objectName: "profileName"
@@ -437,7 +437,7 @@ ColumnLayout {
             color: layouts.panel.ink
             maximumLength: 48
             selectByMouse: true
-            leftPadding: 12
+            leftPadding: Look.inset
             font { family: layouts.panel.typeface; pixelSize: Look.type(13) }
             onAccepted: layouts.saveLayout()
         }
@@ -774,7 +774,7 @@ ColumnLayout {
                                 + (row.modelData.content ? " · " + row.modelData.content : "")
                             elide: Text.ElideRight
                             color: layouts.panel.muted
-                            font { family: layouts.panel.typeface; pixelSize: Look.type(11) }
+                            font { family: layouts.panel.typeface; pixelSize: Look.captionSize }
                         }
                     }
                     Image {
@@ -905,14 +905,14 @@ ColumnLayout {
         }
         Text {
             anchors.fill: parent
-            anchors.margins: 12
+            anchors.margins: Look.inset
             visible: savedProfiles.count === 0
             verticalAlignment: Text.AlignVCenter
             horizontalAlignment: Text.AlignHCenter
             wrapMode: Text.WordWrap
             text: layouts.api.available ? Language.text("Pencerelerini yerleştirip ilk profilini kaydet.") : Language.text("Pencere profilleri için KDE Plasma oturumu gerekli.")
             color: layouts.panel.muted
-            font { family: layouts.panel.typeface; pixelSize: Look.type(12) }
+            font { family: layouts.panel.typeface; pixelSize: Look.bodySize }
         }
     }
 
@@ -922,6 +922,6 @@ ColumnLayout {
         text: layouts.api.status
         wrapMode: Text.WordWrap
         color: layouts.api.busy ? layouts.panel.accent : layouts.panel.ink
-        font { family: layouts.panel.typeface; pixelSize: Look.type(12) }
+        font { family: layouts.panel.typeface; pixelSize: Look.bodySize }
     }
 }

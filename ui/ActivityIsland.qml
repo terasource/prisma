@@ -83,7 +83,7 @@ PanelWidgetSurface {
         : (showsCapture ? 229 : showsJob ? 236 : showsMusic ? (panel.width < 1000 ? 158 : panel.lyricsInIsland && panel.lyricsTimed ? 340 : 256) : showsMicrophone ? 180 : panel.songPlaying && !panel.timerRunning ? (panel.narrow ? 106 : 146)
             : panel.timerRunning || panel.timerFinished ? 108 : Math.max(98, quietWidth.advanceWidth + 58)) + (historyButton.visible ? 29 : 0)
 
-    TextMetrics { id: quietWidth; text: island.panel.quietText ?? ""; font { family: Look.family; pixelSize: Look.type(12); weight: Font.DemiBold } }
+    TextMetrics { id: quietWidth; text: island.panel.quietText ?? ""; font { family: Look.family; pixelSize: Look.bodySize; weight: Font.DemiBold } }
     property bool expanded: false
     property real expandedWidth: compactWidth
     property real expandedHeight: compactHeight
@@ -330,7 +330,7 @@ PanelWidgetSurface {
                 padding: 5
                 focus: false
                 popupType: Popup.Window
-                background: Rectangle { color: Look.ground; radius: Look.corner(12); border.color: Look.quiet }
+                background: Rectangle { color: Look.ground; radius: Look.controlRadius; border.color: Look.quiet }
                 contentItem: Image {
                     source: capturePeek.visible ? island.panel.recentCapture : ""
                     asynchronous: true
@@ -396,7 +396,7 @@ PanelWidgetSurface {
                         color: island.panel.ink
                         elide: Text.ElideRight
                         maximumLineCount: 1
-                        font { family: island.panel.typeface; pixelSize: Look.type(12); weight: Font.DemiBold }
+                        font { family: island.panel.typeface; pixelSize: Look.bodySize; weight: Font.DemiBold }
                     }
 
                     SymbolIcon {
@@ -418,7 +418,7 @@ PanelWidgetSurface {
                     anchors.bottomMargin: island.showsSeek ? 9 : 0
                     anchors.leftMargin: 6
                     anchors.rightMargin: 7
-                    spacing: 8
+                    spacing: Look.gap
                     Item {
                         Layout.preferredWidth: 24
                         Layout.preferredHeight: 24
@@ -452,7 +452,7 @@ PanelWidgetSurface {
                             elide: Text.ElideRight
                             maximumLineCount: 1
                             color: island.panel.ink
-                            font { family: island.panel.typeface; pixelSize: Look.type(11); weight: Font.DemiBold }
+                            font { family: island.panel.typeface; pixelSize: Look.captionSize; weight: Font.DemiBold }
                         }
                         Text {
                             Layout.fillWidth: true
@@ -467,9 +467,10 @@ PanelWidgetSurface {
                         }
                     }
                     WaveBars {
+                        compact: true
                         Layout.preferredWidth: 13
                         Layout.preferredHeight: 14
-                        running: island.showsMusic && island.visible && !island.panel.motionDisabled
+                        running: island.showsMusic && island.panel.session.media?.playing === true && !island.expanded && island.visible && !island.panel.motionDisabled
                         tone: island.panel.coverLit ? island.panel.glowTone : island.panel.accent
                     }
                 }
@@ -505,7 +506,7 @@ PanelWidgetSurface {
 
                         RowLayout {
                             Layout.fillWidth: true
-                            spacing: 4
+                            spacing: Look.unit
                             Text {
                                 Layout.minimumWidth: 0
                                 Layout.maximumWidth: project.visible ? Math.max(48, Math.floor((island.compactWidth - 130) * 0.64)) : Infinity
@@ -513,7 +514,7 @@ PanelWidgetSurface {
                                 elide: Text.ElideRight
                                 maximumLineCount: 1
                                 color: island.panel.ink
-                                font { family: island.panel.typeface; pixelSize: Look.type(11); weight: Font.DemiBold }
+                                font { family: island.panel.typeface; pixelSize: Look.captionSize; weight: Font.DemiBold }
                             }
                             Rectangle {
                                 visible: project.visible
@@ -593,7 +594,7 @@ PanelWidgetSurface {
                                 Layout.alignment: Qt.AlignHCenter
                                 text: island.prompt ? island.panel.promptElapsed(island.prompt) : ""
                                 color: island.panel.ink
-                                font { family: "monospace"; pixelSize: Look.type(11); weight: Font.Medium }
+                                font { family: "monospace"; pixelSize: Look.captionSize; weight: Font.Medium }
                             }
                             ProgressBar {
                                 id: progress
@@ -636,7 +637,7 @@ PanelWidgetSurface {
                     : island.voiceStatus
                 horizontalAlignment: Text.AlignHCenter
                 color: island.hardwareNotice ? island.panel.flashed.tone : island.confirmedMuted ? "#ffad9d" : island.panel.ink
-                font { family: island.panel.typeface; pixelSize: Look.type(11); weight: Font.DemiBold }
+                font { family: island.panel.typeface; pixelSize: Look.captionSize; weight: Font.DemiBold }
                 fontSizeMode: Text.HorizontalFit
                 minimumPixelSize: 8
                 elide: Text.ElideRight
@@ -711,7 +712,7 @@ PanelWidgetSurface {
                     anchors { right: parent.right; rightMargin: 8; verticalCenter: parent.verticalCenter }
                     text: island.panel.recordTime
                     color: "#ffffff"
-                    font { family: island.panel.typeface; pixelSize: Look.type(11); weight: Font.DemiBold; features: ({ "tnum": 1 }) }
+                    font { family: island.panel.typeface; pixelSize: Look.captionSize; weight: Font.DemiBold; features: ({ "tnum": 1 }) }
                 }
             }
             PanelToolTip { parent: recordButton; text: Language.text("Durdur ve kaydet"); visible: recordButton.hovered && !recordButton.down }
@@ -773,7 +774,7 @@ PanelWidgetSurface {
                 elide: Text.ElideRight
                 maximumLineCount: 1
                 color: island.panel.ink
-                font { family: island.panel.typeface; pixelSize: Look.type(12); weight: Font.DemiBold }
+                font { family: island.panel.typeface; pixelSize: Look.bodySize; weight: Font.DemiBold }
             }
             Rectangle {
                 id: flashAction
@@ -788,7 +789,7 @@ PanelWidgetSurface {
                     anchors.centerIn: parent
                     text: flashRow.shown.action ?? ""
                     color: "#1a1a20"
-                    font { family: island.panel.typeface; pixelSize: Look.type(11); weight: Font.Bold }
+                    font { family: island.panel.typeface; pixelSize: Look.captionSize; weight: Font.Bold }
                 }
             }
             GlowBar {
@@ -805,7 +806,7 @@ PanelWidgetSurface {
                 horizontalAlignment: Text.AlignRight
                 text: Math.round(flashRow.shown.value) + (flashRow.shown.volumeLevel ? "%" : "")
                 color: island.panel.ink
-                font { family: island.panel.typeface; pixelSize: Look.type(12); weight: Font.DemiBold }
+                font { family: island.panel.typeface; pixelSize: Look.bodySize; weight: Font.DemiBold }
             }
         }
 
@@ -874,7 +875,7 @@ PanelWidgetSurface {
                     elide: Text.ElideRight
                     maximumLineCount: 1
                     color: island.panel.muted
-                    font { family: island.panel.typeface; pixelSize: Look.type(11) }
+                    font { family: island.panel.typeface; pixelSize: Look.captionSize }
                 }
             }
             RowLayout {
@@ -908,7 +909,7 @@ PanelWidgetSurface {
             id: trackTime
             anchors { left: parent.left; right: parent.right; bottom: parent.bottom; leftMargin: 12; rightMargin: 12; bottomMargin: 7 }
             height: 16
-            spacing: 8
+            spacing: Look.gap
             visible: opacity > 0
             enabled: island.showsTrackTime
             opacity: island.showsTrackTime ? 1 : 0
@@ -924,6 +925,8 @@ PanelWidgetSurface {
             TimeText { objectName: "islandElapsed"; at: Math.max(0, island.panel.mediaProgress) * trackTime.duration }
             PanelSlider {
                 objectName: "islandSeek"
+                waveform: true
+                playing: island.panel.session.media?.playing === true
                 showsWhenDisabled: true
                 Layout.fillWidth: true
                 Layout.preferredHeight: 16
@@ -951,6 +954,8 @@ PanelWidgetSurface {
 
         PanelSlider {
             objectName: "islandCompactSeek"
+            waveform: true
+            playing: island.panel.session.media?.playing === true
             anchors { left: parent.left; right: parent.right; bottom: parent.bottom; leftMargin: 10; rightMargin: 10; bottomMargin: 2 }
             height: 13
             visible: island.showsSeek && !island.voiceNotice

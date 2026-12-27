@@ -15,9 +15,9 @@ Switch {
         x: control.leftPadding
         y: (control.height - height) / 2
         radius: height / 2
-        color: control.checked ? control.accent : control.hovered ? "#38ffffff" : "#28ffffff"
+        color: control.checked ? control.accent : control.hovered ? Look.chip : Qt.alpha(Look.ink, 0.2)
         border.width: control.activeFocus ? 1.5 : 0
-        border.color: "#f5f3f1"
+        border.color: Look.focusRing
         Behavior on color { ColorAnimation { duration: Look.time(150) } }
         Rectangle {
             x: control.checked ? parent.width - width - 3 : 3
@@ -25,7 +25,7 @@ Switch {
             width: 14
             height: 14
             radius: 7
-            color: control.checked ? "#1a1a20" : "#f5f3f1"
+            color: control.checked ? Look.onAccent : Look.ink
             Behavior on x { NumberAnimation { duration: Look.time(150); easing.type: Easing.OutCubic } }
         }
     }

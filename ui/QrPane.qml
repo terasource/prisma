@@ -60,13 +60,13 @@ ColumnLayout {
                 wrapMode: Text.WordWrap
                 text: Language.text("Yazdığın ya da kopyaladığın şey burada karekod olur. Telefonunla okut.")
                 color: Look.quiet
-                font { family: page.panel.typeface; pixelSize: Look.type(12); weight: Font.Medium }
+                font { family: page.panel.typeface; pixelSize: Look.bodySize; weight: Font.Medium }
             }
         }
     }
     RowLayout {
         Layout.fillWidth: true
-        spacing: 8
+        spacing: Look.gap
         PanelButton { objectName: "codeScan"; Layout.fillWidth: true; Layout.preferredWidth: 100; Layout.preferredHeight: 40; symbol: "scan"; iconSize: 16; iconInk: "#ff9f0a"; text: Language.text("Ekrandan oku"); onClicked: page.panel.readCode() }
         PanelButton { objectName: "codeCopy"; Layout.fillWidth: true; Layout.preferredWidth: 100; Layout.preferredHeight: 40; symbol: "clipboard"; iconSize: 16; iconInk: "#30d158"; text: Language.text("Kopyala"); enabled: input.text.trim() !== ""; onClicked: page.tools.copyPlain(input.text.trim()) }
         PanelButton { objectName: "codeOpen"; Layout.fillWidth: true; Layout.preferredWidth: 100; Layout.preferredHeight: 40; symbol: "globe"; iconSize: 16; iconInk: "#0a84ff"; text: Language.text("Bağlantıyı aç"); enabled: page.link; onClicked: { Qt.openUrlExternally(input.text.trim()); page.panel.mode = "" } }

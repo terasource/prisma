@@ -19,7 +19,7 @@ ColumnLayout {
         color: "#f5f5f7"
         textFormat: Text.PlainText
         elide: Text.ElideRight
-        font { family: pane.panel.typeface; pixelSize: Look.type(12); weight: Font.DemiBold; features: ({ "tnum": 1 }) }
+        font { family: pane.panel.typeface; pixelSize: Look.bodySize; weight: Font.DemiBold; features: ({ "tnum": 1 }) }
     }
 
     RowLayout {
@@ -45,11 +45,11 @@ ColumnLayout {
             Layout.fillWidth: true
             spacing: 0
             Words { text: pane.panel.memoryPercent + "%"; font.pixelSize: Look.type(24); font.weight: Look.heavy }
-            Words { visible: pane.m.totalKiB > 0; text: pane.size(pane.m.usedKiB ?? 0) + " / " + pane.size(pane.m.totalKiB ?? 0); color: Look.quiet; font.pixelSize: Look.type(11) }
+            Words { visible: pane.m.totalKiB > 0; text: pane.size(pane.m.usedKiB ?? 0) + " / " + pane.size(pane.m.totalKiB ?? 0); color: Look.quiet; font.pixelSize: Look.captionSize }
         }
         PanelButton { Layout.alignment: Qt.AlignTop; Layout.preferredWidth: 29; Layout.preferredHeight: 29; iconOnly: true; symbol: "close"; text: Language.text("Kapat"); onClicked: pane.panel.mode = "" }
     }
-    Words { visible: pane.m.swapTotalKiB > 0; text: Language.text("Takas") + "  " + pane.size(pane.m.swapTotalKiB - pane.m.swapFreeKiB) + " / " + pane.size(pane.m.swapTotalKiB); color: Look.quiet; font.pixelSize: Look.type(11) }
+    Words { visible: pane.m.swapTotalKiB > 0; text: Language.text("Takas") + "  " + pane.size(pane.m.swapTotalKiB - pane.m.swapFreeKiB) + " / " + pane.size(pane.m.swapTotalKiB); color: Look.quiet; font.pixelSize: Look.captionSize }
     RowLayout {
         Layout.fillWidth: true
         spacing: 7
@@ -68,8 +68,8 @@ ColumnLayout {
                 Layout.fillWidth: true
                 Layout.preferredWidth: 80
                 Layout.preferredHeight: 66
-                Words { anchors { left: parent.left; right: heat.left; leftMargin: 11 } y: 9; text: tile.modelData.label; color: Look.soft; font.pixelSize: Look.type(11) }
-                Words { id: heat; anchors { right: parent.right; rightMargin: 11 } y: 9; text: tile.modelData.heat >= 0 ? Math.round(tile.modelData.heat) + "°" : ""; color: tile.modelData.heat > 85 ? "#ff453a" : Look.quiet; font.pixelSize: Look.type(11) }
+                Words { anchors { left: parent.left; right: heat.left; leftMargin: 11 } y: 9; text: tile.modelData.label; color: Look.soft; font.pixelSize: Look.captionSize }
+                Words { id: heat; anchors { right: parent.right; rightMargin: 11 } y: 9; text: tile.modelData.heat >= 0 ? Math.round(tile.modelData.heat) + "°" : ""; color: tile.modelData.heat > 85 ? "#ff453a" : Look.quiet; font.pixelSize: Look.captionSize }
                 Words { x: 11; y: 25; text: tile.value + "%"; font.pixelSize: Look.type(16) }
                 Rectangle {
                     anchors { left: parent.left; right: parent.right; bottom: parent.bottom; leftMargin: 11; rightMargin: 11; bottomMargin: 9 }
@@ -80,7 +80,7 @@ ColumnLayout {
         }
     }
     Words { visible: !pane.panel.hasMetrics; text: Language.text("Sistem verileri henüz hazır değil."); color: Look.quiet }
-    Words { text: Language.text("En çok bellek kullananlar"); color: Look.quiet; font.pixelSize: Look.type(11); Layout.topMargin: 2 }
+    Words { text: Language.text("En çok bellek kullananlar"); color: Look.quiet; font.pixelSize: Look.captionSize; Layout.topMargin: 2 }
     Component.onCompleted: pane.panel.session.refreshMemoryApps?.()
     Timer { interval: 5000; running: pane.visible; repeat: true; onTriggered: pane.panel.session.refreshMemoryApps?.() }
     ListView {
@@ -88,7 +88,7 @@ ColumnLayout {
         objectName: "memoryApps"
         Layout.fillWidth: true; Layout.fillHeight: true
         clip: true
-        spacing: 4
+        spacing: Look.unit
         boundsBehavior: Flickable.StopAtBounds
         model: pane.programs
         ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }

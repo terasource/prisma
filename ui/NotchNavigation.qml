@@ -65,7 +65,7 @@ Item {
                         verticalAlignment: Text.AlignVCenter
                         text: word.modelData.brief ?? word.modelData.name
                         color: word.current ? "#ffffff" : word.hovered || word.visualFocus ? "#d0d0d0" : "#8d8d8d"
-                        font { family: Look.family; pixelSize: Look.type(12); weight: word.current ? Font.DemiBold : Font.Normal }
+                        font { family: Look.family; pixelSize: Look.bodySize; weight: word.current ? Font.DemiBold : Font.Normal }
                     }
                 }
             }
@@ -101,6 +101,16 @@ Item {
             }
         }
     }
+    HoverHandler {
+        id: pointer
+        blocking: false
+        enabled: !Look.motionOff && !Look.lined && nav.enabled
+    }
+    Loader {
+        anchors.fill: parent
+        active: pointer.hovered && nav.visible && !Look.motionOff
+        sourceComponent: NavigationWave { cursorX: pointer.point.position.x }
+    }
     Row {
         id: row
         anchors.horizontalCenter: parent.horizontalCenter
@@ -119,7 +129,7 @@ Item {
                 Rectangle {
                     anchors { fill: parent; margins: 1 }
                     visible: tab.current && Look.filledTabs
-                    radius: Look.corner(8)
+                    radius: Look.smallRadius
                     color: nav.panel.accent
                     CutCorner { visible: Look.cut; size: 8 }
                 }
@@ -141,7 +151,7 @@ Item {
                         name: tab.modelData.glyph
                         worn: tab.current && Look.filledTabs ? "line" : ""
                         strong: tab.current || tabButton.hovered
-                        ink: tab.current ? (Look.filledTabs ? Look.ground : "#ffffff") : tabButton.hovered || tabButton.visualFocus ? "#c8c8cc" : Look.faint
+                        ink: tab.current ? (Look.filledTabs ? Look.onAccent : Look.ink) : tabButton.hovered || tabButton.visualFocus ? Look.ink : Look.faint
                     }
                     TapHandler {
                         acceptedButtons: Qt.RightButton

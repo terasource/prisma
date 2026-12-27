@@ -102,7 +102,7 @@ ColumnLayout {
                             elide: Text.ElideMiddle
                             maximumLineCount: 1
                             color: page.panel.ink
-                            font { family: page.panel.typeface; pixelSize: Look.type(11); weight: Font.Medium }
+                            font { family: page.panel.typeface; pixelSize: Look.captionSize; weight: Font.Medium }
                         }
                         Text {
                             anchors { left: parent.left; right: parent.right; top: name.bottom; topMargin: 2 }

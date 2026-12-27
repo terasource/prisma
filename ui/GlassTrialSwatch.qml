@@ -15,16 +15,16 @@ ColumnLayout {
     required property color tint
     required property color ink
     required property color muted
-    spacing: 4
+    spacing: Look.unit
 
     RowLayout {
         Layout.fillWidth: true
-        spacing: 4
+        spacing: Look.unit
         Text {
             Layout.fillWidth: true
             text: swatch.label
             color: swatch.ink
-            font.pixelSize: Look.type(12)
+            font.pixelSize: Look.bodySize
             font.weight: Font.DemiBold
             elide: Text.ElideRight
         }

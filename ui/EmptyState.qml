@@ -34,6 +34,6 @@ Column {
         text: empty.hint
         color: "#a19da4"
         lineHeight: 1.15
-        font { family: Look.family; pixelSize: Look.type(11) }
+        font { family: Look.family; pixelSize: Look.captionSize }
     }
 }

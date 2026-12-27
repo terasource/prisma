@@ -42,13 +42,13 @@ ColumnLayout {
             Layout.fillWidth: true
             text: activity.panel?.focusProjectName ? Language.text("Odak · %1").arg(activity.panel.focusProjectName) : Language.text("Odak sayacı")
             color: activity.panel.muted
-            font { family: activity.panel.typeface; pixelSize: Look.type(11); weight: Font.DemiBold }
+            font { family: activity.panel.typeface; pixelSize: Look.captionSize; weight: Font.DemiBold }
         }
         Text {
             visible: activity.panel.timerFinished
             text: Language.text("Süre doldu")
             color: activity.panel.accent
-            font { family: activity.panel.typeface; pixelSize: Look.type(11); weight: Font.DemiBold }
+            font { family: activity.panel.typeface; pixelSize: Look.captionSize; weight: Font.DemiBold }
         }
     }
     RowLayout {
@@ -90,7 +90,7 @@ ColumnLayout {
     PanelCard {
         Layout.fillWidth: true
         Layout.preferredHeight: 117
-        radius: Look.corner(12)
+        radius: Look.controlRadius
         light: activity.running || activity.panel.timerFinished ? 0.8 : 0
 
         ColumnLayout {
@@ -146,7 +146,7 @@ ColumnLayout {
                         text: modelData + Language.text(" dk")
                         onClicked: activity.panel.selectTime(modelData)
                         background: PanelCard {
-                            radius: Look.corner(8)
+                            radius: Look.smallRadius
                             lit: activity.panel.timerMinutes === option.modelData
                             hovered: option.hovered
                             focused: option.activeFocus
@@ -156,7 +156,7 @@ ColumnLayout {
                             color: activity.panel.ink
                             horizontalAlignment: Text.AlignHCenter
                             verticalAlignment: Text.AlignVCenter
-                            font { family: activity.panel.typeface; pixelSize: Look.type(12); weight: Font.Medium }
+                            font { family: activity.panel.typeface; pixelSize: Look.bodySize; weight: Font.Medium }
                         }
                     }
                 }

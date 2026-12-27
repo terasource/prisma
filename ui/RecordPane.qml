@@ -32,8 +32,8 @@ ColumnLayout {
     GridLayout {
         Layout.fillWidth: true
         columns: 3
-        columnSpacing: 8
-        rowSpacing: 8
+        columnSpacing: Look.gap
+        rowSpacing: Look.gap
         uniformCellWidths: true
         Wide {
             key: "shot"; objectName: "deckScreenshot"
@@ -75,7 +75,7 @@ ColumnLayout {
         Text {
             text: Language.text("Kayıtta")
             color: Look.quiet
-            font { family: page.panel.typeface; pixelSize: Look.type(11); weight: Font.Medium }
+            font { family: page.panel.typeface; pixelSize: Look.captionSize; weight: Font.Medium }
         }
         Repeater {
             model: page.outputs.length > 1 ? page.outputs : []
@@ -124,7 +124,7 @@ ColumnLayout {
             elide: Text.ElideRight
             text: Language.text("Son anı sakla")
             color: Look.quiet
-            font { family: page.panel.typeface; pixelSize: Look.type(11); weight: Font.Medium }
+            font { family: page.panel.typeface; pixelSize: Look.captionSize; weight: Font.Medium }
         }
         Repeater {
             model: [["off", Language.text("Kapalı")], ["games", Language.text("Oyunda")], ["always", Language.text("Hep")]]
@@ -202,7 +202,7 @@ ColumnLayout {
                     textFormat: Text.PlainText
                     elide: Text.ElideRight
                     color: slot.entry ? "#d5d5d9" : Look.quiet
-                    font { family: page.panel.typeface; pixelSize: Look.type(11); weight: Font.Medium }
+                    font { family: page.panel.typeface; pixelSize: Look.captionSize; weight: Font.Medium }
                 }
             }
         }

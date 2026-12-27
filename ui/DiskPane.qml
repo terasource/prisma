@@ -35,7 +35,7 @@ ColumnLayout {
         Layout.preferredHeight: 62
         Column {
             anchors { left: parent.left; right: parent.right; verticalCenter: parent.verticalCenter; margins: 13 }
-            spacing: 8
+            spacing: Look.gap
             Text {
                 objectName: "diskFree"
                 text: page.known ? Language.text("%1 boş, toplam %2").arg(page.size(page.state.free)).arg(page.size(page.state.total)) : Language.text("Bakılıyor…")
@@ -50,7 +50,7 @@ ColumnLayout {
     }
     RowLayout {
         Layout.fillWidth: true
-        spacing: 8
+        spacing: Look.gap
         PanelButton {
             objectName: "diskTrash"
             Layout.fillWidth: true; Layout.preferredWidth: 100; Layout.preferredHeight: 42
@@ -93,7 +93,7 @@ ColumnLayout {
             objectName: "diskList"
             anchors.fill: parent
             clip: true
-            spacing: 4
+            spacing: Look.unit
             model: Array.from(page.state[page.tab] ?? [])
             boundsBehavior: Flickable.StopAtBounds
             ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
@@ -109,7 +109,7 @@ ColumnLayout {
                 Column {
                     anchors { left: parent.left; leftMargin: 13; right: amount.left; rightMargin: 10; verticalCenter: parent.verticalCenter }
                     spacing: 1
-                    Text { width: parent.width; text: row.modelData.name; textFormat: Text.PlainText; elide: Text.ElideMiddle; color: page.panel.ink; font { family: page.panel.typeface; pixelSize: Look.type(12); weight: Font.DemiBold } }
+                    Text { width: parent.width; text: row.modelData.name; textFormat: Text.PlainText; elide: Text.ElideMiddle; color: page.panel.ink; font { family: page.panel.typeface; pixelSize: Look.bodySize; weight: Font.DemiBold } }
                     Text { width: parent.width; text: row.modelData.place + " · " + Language.locale().toString(new Date(row.modelData.at), "d MMM yyyy"); textFormat: Text.PlainText; elide: Text.ElideMiddle; color: Look.quiet; font { family: page.panel.typeface; pixelSize: Look.type(10) } }
                 }
                 Text {
@@ -117,7 +117,7 @@ ColumnLayout {
                     anchors { right: bin.visible ? bin.left : parent.right; rightMargin: bin.visible ? 4 : 13; verticalCenter: parent.verticalCenter }
                     text: page.size(row.modelData.size)
                     color: "#d5d5d9"
-                    font { family: page.panel.typeface; pixelSize: Look.type(12); weight: Font.DemiBold; features: ({ "tnum": 1 }) }
+                    font { family: page.panel.typeface; pixelSize: Look.bodySize; weight: Font.DemiBold; features: ({ "tnum": 1 }) }
                 }
                 PanelButton {
                     id: bin

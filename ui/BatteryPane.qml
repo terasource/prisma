@@ -15,7 +15,7 @@ ColumnLayout {
     readonly property color tone: percent <= 20 && !charging ? "#ffad9d" : charging ? "#a5edc5" : panel.accent
     readonly property var devices: panel.session.devices ?? ({})
     property string problem: ""
-    spacing: 8
+    spacing: Look.gap
     Component.onCompleted: { if (source) source.watching = true; panel.session.refreshDevices?.() }
     Component.onDestruction: if (source) source.watching = false
     Connections {
@@ -59,7 +59,7 @@ ColumnLayout {
                     text: page.stateText
                     elide: Text.ElideRight
                     color: page.panel.muted
-                    font { family: page.panel.typeface; pixelSize: Look.type(12) }
+                    font { family: page.panel.typeface; pixelSize: Look.bodySize }
                 }
                 SymbolIcon {
                     Layout.preferredWidth: 26; Layout.preferredHeight: 26
@@ -120,7 +120,7 @@ ColumnLayout {
                 Layout.fillWidth: true
                 text: page.battery.limit > 0 ? Language.text("%%1 dolunca dur").arg(page.battery.limit) : Language.text("Şarjı sınırla")
                 color: page.panel.ink
-                font { family: page.panel.typeface; pixelSize: Look.type(12); weight: Font.DemiBold }
+                font { family: page.panel.typeface; pixelSize: Look.bodySize; weight: Font.DemiBold }
             }
             Text {
                 Layout.fillWidth: true

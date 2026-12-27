@@ -1619,6 +1619,27 @@ class PanelTest(unittest.TestCase):
         self.assertLess(title.property("contentHeight"), 24)
         self.assertNotIn("\n", self.window.property("flashed").toVariant()["text"])
 
+    def test_waveform_follows_playback_and_motion_preference(self):
+        self.window.setProperty("reducedMotion", False)
+        self.session.play(duration=200000, position=50000, canSeek=True, playing=True)
+        self.window.setProperty("mode", "activity")
+        QTest.qWait(450)
+        wave = self.find_item("mediaSeekWave")
+        self.assertTrue(wave.property("animating"))
+        self.assertAlmostEqual(wave.property("progress"), 0.25, delta=0.02)
+        phase = wave.property("phase")
+        QTest.qWait(180)
+        self.assertNotEqual(wave.property("phase"), phase)
+        self.session.play(playing=False)
+        QTest.qWait(100)
+        self.assertFalse(wave.property("animating"))
+        self.session.play(playing=True)
+        self.window.setProperty("reducedMotion", True)
+        QTest.qWait(100)
+        self.assertFalse(wave.property("animating"))
+        self.click("mediaSeek")
+        self.assertAlmostEqual(self.session.media_requests[-1], 100000, delta=3000)
+
     def test_small_island_seeks_and_an_open_page_hides_the_line(self):
         self.session.play(duration=200000, position=50000, canSeek=True, playing=True)
         QTest.qWait(350)

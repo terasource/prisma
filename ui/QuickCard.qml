@@ -76,7 +76,7 @@ Rectangle {
         color: Look.warm("#fbf4ec")
         textFormat: Text.PlainText
         elide: Text.ElideRight
-        font { family: card.panel.typeface; pixelSize: Look.type(12); weight: Font.DemiBold }
+        font { family: card.panel.typeface; pixelSize: Look.bodySize; weight: Font.DemiBold }
     }
     component Round: Button {
         id: round
@@ -134,7 +134,7 @@ Rectangle {
             Column {
                 anchors { left: parent.left; right: parent.right; bottom: parent.bottom; leftMargin: 13; rightMargin: 8; bottomMargin: 9 }
                 Words { width: parent.width; text: link.text; font.pixelSize: Look.type(13); color: link.on ? Look.warm("#1c120b") : Look.warm("#fbf4ec") }
-                Words { width: parent.width; text: link.detail; font.pixelSize: Look.type(11); font.weight: Font.Medium; color: link.on ? Look.warm("#5c3d1f") : Look.warm("#b8a797") }
+                Words { width: parent.width; text: link.detail; font.pixelSize: Look.captionSize; font.weight: Font.Medium; color: link.on ? Look.warm("#5c3d1f") : Look.warm("#b8a797") }
             }
         }
     }
@@ -161,14 +161,14 @@ Rectangle {
             Accessible.name: row.label
             onAdjusted: percent => row.adjusted(percent)
             background: Rectangle {
-                radius: Look.corner(12)
+                radius: Look.controlRadius
                 color: Look.warm("#1fffe4c8")
                 border { width: level.visualFocus ? 1.5 : 0; color: Look.warm("#fbf4ec") }
                 Item {
                     width: parent.width * level.value / 100 * row.fill
                     height: parent.height
                     clip: true
-                    Rectangle { width: level.width; height: level.height; radius: Look.corner(12); color: row.tone }
+                    Rectangle { width: level.width; height: level.height; radius: Look.controlRadius; color: row.tone }
                 }
                 SymbolIcon { x: 12; anchors.verticalCenter: parent.verticalCenter; width: 17; height: 17; name: row.symbol; ink: level.value > 12 ? Look.warm("#1c120b") : Look.warm("#fbf4ec") }
             }
@@ -241,7 +241,7 @@ Rectangle {
         id: body
         x: 6; y: 6
         width: scroller.width - 12
-        spacing: 8
+        spacing: Look.gap
 
         RowLayout {
             Layout.fillWidth: true
@@ -259,7 +259,7 @@ Rectangle {
                 Layout.leftMargin: 4
                 spacing: 0
                 Words { Layout.fillWidth: true; text: desktop.accountName || "Prizma"; font.pixelSize: Look.type(14); font.weight: Font.Bold }
-                Words { Layout.fillWidth: true; text: Language.locale().toString(card.panel.clock, "d MMM dddd"); font.pixelSize: Look.type(11); font.weight: Font.Medium; color: Look.warm("#b8a797") }
+                Words { Layout.fillWidth: true; text: Language.locale().toString(card.panel.clock, "d MMM dddd"); font.pixelSize: Look.captionSize; font.weight: Font.Medium; color: Look.warm("#b8a797") }
             }
             Round { objectName: "quickQuiet"; text: Language.text("Oyun modu"); symbol: on ? "bell-off" : "gamepad"; on: card.panel.gameMode; enabled: !!card.panel.game; onClicked: card.panel.game.manual = !card.panel.game.manual }
             Round { objectName: "quickEdit"; text: card.editing ? Language.text("Bitti") : Language.text("Paneli düzenle"); symbol: card.editing ? "check" : "pencil"; on: card.editing; onClicked: card.editing = !card.editing }
@@ -270,7 +270,7 @@ Rectangle {
             key: "links"; place: 2
             RowLayout {
                 width: parent.width
-                spacing: 8
+                spacing: Look.gap
                 Link {
                     objectName: "quickWifi"
                     text: "Wi-Fi"; symbol: "wifi"; opens: "wifi"
@@ -294,7 +294,7 @@ Rectangle {
             wanted: !card.panel.nativeShell || display.reading >= 0
             Column {
                 width: parent.width
-                spacing: 4
+                spacing: Look.unit
                 BrightnessTarget { id: display; objectName: "quickBrightnessTarget"; width: parent.width; session: card.session; dimmer: card.panel.nativeShell ? card.actions : null }
                 Level {
                     width: parent.width
@@ -360,11 +360,11 @@ Rectangle {
                 color: Look.warm("#1fffe4c8")
                 RowLayout {
                     anchors { fill: parent; leftMargin: 14; rightMargin: 9 }
-                    spacing: 12
+                    spacing: Look.inset
                     ColumnLayout {
                         spacing: 0
                         Words { text: card.panel.batteryPercent + "%"; font.pixelSize: Look.type(16); font.weight: Look.heavy }
-                        Words { text: card.panel.charging ? Language.text("Şarj oluyor") : card.panel.metrics.full ? Language.text("Dolu") : card.panel.metrics.plugged ? Language.text("Fişe takılı") : Language.text("Pilde"); font.pixelSize: Look.type(11); color: card.panel.charging || card.panel.metrics.full || card.panel.metrics.plugged ? "#30d158" : Look.warm("#b8a797") }
+                        Words { text: card.panel.charging ? Language.text("Şarj oluyor") : card.panel.metrics.full ? Language.text("Dolu") : card.panel.metrics.plugged ? Language.text("Fişe takılı") : Language.text("Pilde"); font.pixelSize: Look.captionSize; color: card.panel.charging || card.panel.metrics.full || card.panel.metrics.plugged ? "#30d158" : Look.warm("#b8a797") }
                     }
                     Rectangle {
                         Layout.fillWidth: true
@@ -378,12 +378,12 @@ Rectangle {
                         objectName: "quickSaver"
                         visible: Array.from(card.devices.powerProfiles ?? []).includes("power-saver")
                         Layout.preferredHeight: 32
-                        leftPadding: 12; rightPadding: 12; topPadding: 0; bottomPadding: 0
+                        leftPadding: Look.inset; rightPadding: Look.inset; topPadding: 0; bottomPadding: 0
                         hoverEnabled: true
                         text: Language.text("Tasarruf")
                         HoverHandler { cursorShape: Qt.PointingHandCursor }
                         onClicked: card.session.setPowerProfile(card.saving ? "balanced" : "power-saver")
-                        background: Rectangle { radius: Look.corner(12); color: card.saving ? "#30d158" : saver.hovered ? Look.warm("#3dffe4c8") : "#26ffe4c8" }
+                        background: Rectangle { radius: Look.controlRadius; color: card.saving ? "#30d158" : saver.hovered ? Look.warm("#3dffe4c8") : "#26ffe4c8" }
                         contentItem: Words { text: saver.text; verticalAlignment: Text.AlignVCenter; color: card.saving ? "#0b2412" : Look.warm("#fbf4ec") }
                     }
                 }
@@ -411,7 +411,7 @@ Rectangle {
                 radius: Look.corner(15)
                 color: Look.warm("#1fffe4c8")
                 property string pointed: ""
-                Words { x: 14; y: 10; width: parent.width - 28; text: card.editing ? Language.text("Göstermek istemediğine tıkla") : background.pointed || Language.text("Arka planda"); font.pixelSize: Look.type(11); color: background.pointed ? Look.warm("#fbf4ec") : Look.warm("#cbbbab") }
+                Words { x: 14; y: 10; width: parent.width - 28; text: card.editing ? Language.text("Göstermek istemediğine tıkla") : background.pointed || Language.text("Arka planda"); font.pixelSize: Look.captionSize; color: background.pointed ? Look.warm("#fbf4ec") : Look.warm("#cbbbab") }
                 Flow {
                     id: programs
                     anchors { left: parent.left; right: parent.right; top: parent.top; leftMargin: 9; rightMargin: 9; topMargin: 31 }
@@ -474,7 +474,7 @@ Rectangle {
                     HoverHandler { cursorShape: Qt.PointingHandCursor }
                     onClicked: card.showSection(modelData, true)
                     background: Rectangle { radius: Look.corner(11); color: adder.hovered ? Look.warm("#3dffe4c8") : Look.warm("#1fffe4c8") }
-                    contentItem: Words { text: adder.text; font.pixelSize: Look.type(11); verticalAlignment: Text.AlignVCenter }
+                    contentItem: Words { text: adder.text; font.pixelSize: Look.captionSize; verticalAlignment: Text.AlignVCenter }
                 }
             }
         }

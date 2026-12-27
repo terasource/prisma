@@ -4,14 +4,13 @@ import "."
 import "Language.js" as Language
 import "Tones.js" as Tones
 import QtQuick.Controls
-import QtQuick.Shapes
 import QtQuick.Layouts
 
 ColumnLayout {
     id: controls
     required property var panel
     readonly property var deviceState: panel.session.devices ?? ({})
-    spacing: 8
+    spacing: Look.gap
 
     function refreshDevices() {
         if (panel.session.refreshDevices)
@@ -61,14 +60,14 @@ ColumnLayout {
                     text: tile.text
                     elide: Text.ElideRight
                     color: Look.pebbles && tile.active ? "#101013" : Look.smoothPanels ? Look.ink : tile.active ? "#f5f5f7" : Look.ink
-                    font { family: controls.panel.typeface; pixelSize: Look.type(12); weight: Font.DemiBold }
+                    font { family: controls.panel.typeface; pixelSize: Look.bodySize; weight: Font.DemiBold }
                 }
                 Text {
                     width: parent.width
                     text: tile.detail
                     elide: Text.ElideRight
                     color: Look.pebbles && tile.active ? "#173b30" : Look.smoothPanels ? Look.quiet : tile.active ? "#c5c5ca" : Look.quiet
-                    font { family: controls.panel.typeface; pixelSize: Look.type(11); weight: Font.Medium }
+                    font { family: controls.panel.typeface; pixelSize: Look.captionSize; weight: Font.Medium }
                 }
             }
         }
@@ -223,7 +222,7 @@ ColumnLayout {
         Text {
             text: Language.text("Sıcaklık")
             color: Look.quiet
-            font.pixelSize: Look.type(12)
+            font.pixelSize: Look.bodySize
         }
         PanelSlider {
             Layout.fillWidth: true
@@ -294,21 +293,10 @@ ColumnLayout {
                 Loader {
                     anchors.fill: parent
                     active: pointer.hovered
-                    sourceComponent: Shape {
-                        id: light
-                        preferredRendererType: Shape.CurveRenderer
-                        ShapePath {
-                            strokeWidth: -1
-                            fillGradient: RadialGradient {
-                                centerX: pointer.point.position.x
-                                centerY: pointer.point.position.y - quick.lift
-                                focalX: centerX; focalY: centerY
-                                centerRadius: light.width * 0.75
-                                GradientStop { position: 0; color: Qt.alpha(quick.hue, 0.48) }
-                                GradientStop { position: 1; color: Qt.alpha(quick.hue, 0) }
-                            }
-                            PathRectangle { width: light.width; height: light.height; radius: Look.inset }
-                        }
+                    sourceComponent: PointerLight {
+                        tone: Qt.alpha(quick.hue, 0.48)
+                        corner: Look.inset
+                        position: Qt.point(pointer.point.position.x, pointer.point.position.y - quick.lift)
                     }
                 }
                 color: parent.selected ? Look.bright : parent.hovered ? Look.raised : Look.card
@@ -347,7 +335,7 @@ ColumnLayout {
         text: controls.panel.statusText
         elide: Text.ElideRight
         color: "#ffd0bc"
-        font { family: controls.panel.typeface; pixelSize: Look.type(11) }
+        font { family: controls.panel.typeface; pixelSize: Look.captionSize }
     }
     Item { Layout.fillHeight: true }
     RowLayout {
@@ -362,7 +350,7 @@ ColumnLayout {
         Text {
             Layout.fillWidth: true
             color: Look.soft
-            font { family: Look.family; pixelSize: Look.type(11) }
+            font { family: Look.family; pixelSize: Look.captionSize }
             text: controls.panel.batteryPercent >= 0 ? controls.panel.batteryPercent + "%" : Language.text("Hızlı ayarlar")
         }
         PanelButton { objectName: "controlsTabs"; iconOnly: true; symbol: "grid"; text: Language.text("Sekmeler"); onClicked: controls.panel.showPanelTabs = !controls.panel.showPanelTabs }

@@ -10,7 +10,7 @@ import QtQuick.Layouts
 ColumnLayout {
     id: appearance
     required property var panel
-    spacing: 8
+    spacing: Look.gap
     property var trial: null
     property int section: 0
     property bool naming: false
@@ -145,7 +145,7 @@ ColumnLayout {
                             text: entry.modelData[0] ?? ""
                             elide: Text.ElideRight
                             color: entry.current ? "#ffffff" : Look.soft
-                            font { family: appearance.panel.typeface; pixelSize: Look.type(12); weight: Font.DemiBold }
+                            font { family: appearance.panel.typeface; pixelSize: Look.bodySize; weight: Font.DemiBold }
                         }
                     }
                 }
@@ -169,7 +169,7 @@ ColumnLayout {
                 ColumnLayout {
                     visible: appearance.section === 0 && appearance.query === ""
                     Layout.fillWidth: true
-                    spacing: 8
+                    spacing: Look.gap
                     GridLayout {
                         visible: !appearance.trial
                         enabled: !appearance.panel.safeMode
@@ -198,7 +198,7 @@ ColumnLayout {
                                 PanelToolTip { parent: themeTile; visible: themeTile.hovered; text: Language.text(themeTile.modelData.about) }
                                 background: Rectangle {
                                     readonly property bool clear: themeTile.modelData.cards === "glass"
-                                    radius: Look.corner(12)
+                                    radius: Look.controlRadius
                                     color: themeTile.modelData.ground
                                     // Something behind the glass to see through it.
                                     gradient: clear && Qt.color(themeTile.modelData.ground).hslLightness < 0.6 ? behind : null
@@ -223,7 +223,7 @@ ColumnLayout {
                                     Bit { x: 11; y: 20; width: parent.width - 22; height: 13 }
                                     Bit { tile: 1; x: 11; y: 36; width: (parent.width - 25) / 2; height: 13 }
                                     Bit { tile: 2; x: 14 + (parent.width - 25) / 2; y: 36; width: (parent.width - 25) / 2; height: 13 }
-                                    Text { anchors { left: parent.left; right: parent.right; bottom: parent.bottom; bottomMargin: 6 } horizontalAlignment: Text.AlignHCenter; text: Language.text(small.one.name); elide: Text.ElideRight; color: (Qt.color(small.one.ground).hslLightness > 0.6 ? "#19182b" : "#f5f5f7"); font { family: Look.family; pixelSize: Look.type(11); weight: Font.DemiBold } }
+                                    Text { anchors { left: parent.left; right: parent.right; bottom: parent.bottom; bottomMargin: 6 } horizontalAlignment: Text.AlignHCenter; text: Language.text(small.one.name); elide: Text.ElideRight; color: (Qt.color(small.one.ground).hslLightness > 0.6 ? "#19182b" : "#f5f5f7"); font { family: Look.family; pixelSize: Look.captionSize; weight: Font.DemiBold } }
                                 }
                             }
                         }
@@ -236,7 +236,7 @@ ColumnLayout {
                         Text {
                             text: Language.text("Renk")
                             color: Look.quiet
-                            font { family: appearance.panel.typeface; pixelSize: Look.type(11); weight: Font.DemiBold }
+                            font { family: appearance.panel.typeface; pixelSize: Look.captionSize; weight: Font.DemiBold }
                         }
                         Repeater {
                             id: presetDots
@@ -287,7 +287,7 @@ ColumnLayout {
                             elide: Text.ElideRight
                             text: appearance.panel.presets.find(entry => entry.id === (appearance.trial?.preset ?? appearance.panel.activeProfile))?.name ?? ""
                             color: appearance.panel.ink
-                            font { family: appearance.panel.typeface; pixelSize: Look.type(12); weight: Font.DemiBold }
+                            font { family: appearance.panel.typeface; pixelSize: Look.bodySize; weight: Font.DemiBold }
                         }
                     }
                     ColumnLayout {
@@ -301,7 +301,7 @@ ColumnLayout {
                                 Layout.fillWidth: true
                                 text: Language.text("Kendi temaların")
                                 color: appearance.panel.ink
-                                font { family: appearance.panel.typeface; pixelSize: Look.type(12); weight: Font.DemiBold }
+                                font { family: appearance.panel.typeface; pixelSize: Look.bodySize; weight: Font.DemiBold }
                             }
                             PanelButton {
                                 objectName: "themeUndo"
@@ -450,7 +450,7 @@ ColumnLayout {
                     ColumnLayout {
                         visible: !!appearance.trial
                         Layout.fillWidth: true
-                        spacing: 4
+                        spacing: Look.unit
 
                         RowLayout {
                             Layout.fillWidth: true
@@ -562,7 +562,7 @@ ColumnLayout {
                                     text: Language.text("Kenar rengi")
                                     color: appearance.panel.ink
                                     elide: Text.ElideRight
-                                    font { family: appearance.panel.typeface; pixelSize: Look.type(11); weight: Font.Medium }
+                                    font { family: appearance.panel.typeface; pixelSize: Look.captionSize; weight: Font.Medium }
                                 }
 
                                 Repeater {
@@ -770,7 +770,7 @@ ColumnLayout {
                                 Accessible.name: Language.text("Alt bar boyutu")
                                 onMoved: appearance.panel.dockSize = value
                             }
-                            Text { Layout.preferredWidth: 36; horizontalAlignment: Text.AlignRight; text: appearance.panel.dockSize + "%"; color: (Look.light ? Look.ink : "#d5d5d9"); font { family: appearance.panel.typeface; pixelSize: Look.type(11) } }
+                            Text { Layout.preferredWidth: 36; horizontalAlignment: Text.AlignRight; text: appearance.panel.dockSize + "%"; color: (Look.light ? Look.ink : "#d5d5d9"); font { family: appearance.panel.typeface; pixelSize: Look.captionSize } }
                         }
                         Toggle { objectName: "dockAlwaysHide"; text: Language.text("Alt barı otomatik gizle"); hint: Language.text("Fareyi alt kenara götürünce döner"); checked: appearance.panel.dockAlwaysHide; onToggled: appearance.panel.dockAlwaysHide = checked }
                         Toggle { objectName: "dockAutoHide"; enabled: !appearance.panel.dockAlwaysHide; text: Language.text("Pencere üstüne gelince alt bar gizlensin"); hint: Language.text("Fareyi alt kenara götürünce döner"); checked: appearance.panel.dockAutoHide; onToggled: appearance.panel.dockAutoHide = checked }
@@ -936,7 +936,7 @@ ColumnLayout {
                             textFormat: Text.PlainText
                             wrapMode: Text.WordWrap
                             color: (Look.light ? Look.ink : "#d5d5d9")
-                            font { family: appearance.panel.typeface; pixelSize: Look.type(11) }
+                            font { family: appearance.panel.typeface; pixelSize: Look.captionSize }
                         }
                         PanelButton {
                             readonly property bool wanted: String(backups.chosen) !== "" && appearance.query === ""
@@ -1144,7 +1144,7 @@ ColumnLayout {
                                 : Language.text("İsteğe bağlı. Kullanmak için bir dil modeli indir. İndirmezsen hiçbir yerde görünmez.")
                             color: (Look.light ? Look.ink : "#d5d5d9")
                             lineHeight: 1.15
-                            font { family: appearance.panel.typeface; pixelSize: Look.type(12) }
+                            font { family: appearance.panel.typeface; pixelSize: Look.bodySize }
                         }
                         Repeater {
                             model: 2
@@ -1268,7 +1268,7 @@ ColumnLayout {
                     horizontalAlignment: Text.AlignHCenter
                     text: Language.text("Böyle bir ayar yok.")
                     color: Look.quiet
-                    font { family: appearance.panel.typeface; pixelSize: Look.type(12) }
+                    font { family: appearance.panel.typeface; pixelSize: Look.bodySize }
                 }
             }
         }
@@ -1297,12 +1297,12 @@ ColumnLayout {
             readonly property bool wanted: Array.from(stack.children).some(line => line.wanted === true)
             visible: wanted
             Layout.fillWidth: true
-            spacing: 4
+            spacing: Look.unit
             Text {
                 Layout.leftMargin: 4
                 text: group.title
                 color: Look.quiet
-                font { family: appearance.panel.typeface; pixelSize: Look.type(11); weight: Font.DemiBold }
+                font { family: appearance.panel.typeface; pixelSize: Look.captionSize; weight: Font.DemiBold }
             }
             Rectangle {
                 Layout.fillWidth: true
@@ -1336,7 +1336,7 @@ ColumnLayout {
             Column {
                 anchors { left: parent.left; leftMargin: 2; right: holder.left; rightMargin: 8; verticalCenter: parent.verticalCenter }
                 spacing: 1
-                Text { width: parent.width; text: line.text; textFormat: Text.PlainText; elide: Text.ElideRight; color: appearance.panel.ink; font { family: appearance.panel.typeface; pixelSize: Look.type(12) } }
+                Text { width: parent.width; text: line.text; textFormat: Text.PlainText; elide: Text.ElideRight; color: appearance.panel.ink; font { family: appearance.panel.typeface; pixelSize: Look.bodySize } }
                 Text { width: parent.width; visible: text !== ""; text: line.hint; textFormat: Text.PlainText; elide: Text.ElideRight; color: Look.quiet; font { family: appearance.panel.typeface; pixelSize: Look.type(10) } }
             }
             RowLayout { id: holder; anchors { right: parent.right; verticalCenter: parent.verticalCenter } spacing: 5 }
@@ -1367,7 +1367,7 @@ ColumnLayout {
                 Accessible.name: slide.text
                 onMoved: appearance.panel.customize(slide.key, Math.round(value))
             }
-            Text { Layout.preferredWidth: 46; horizontalAlignment: Text.AlignRight; text: Look.get(slide.key) + slide.unit; color: (Look.light ? Look.ink : "#d5d5d9"); font { family: appearance.panel.typeface; pixelSize: Look.type(11); features: ({ "tnum": 1 }) } }
+            Text { Layout.preferredWidth: 46; horizontalAlignment: Text.AlignRight; text: Look.get(slide.key) + slide.unit; color: (Look.light ? Look.ink : "#d5d5d9"); font { family: appearance.panel.typeface; pixelSize: Look.captionSize; features: ({ "tnum": 1 }) } }
         }
         component Option: Toggle {
             required property string key
@@ -1413,12 +1413,12 @@ ColumnLayout {
                 objectName: "colourText-" + colour.key
                 Layout.preferredWidth: 72
                 Layout.preferredHeight: 26
-                leftPadding: 7; rightPadding: 4
+                leftPadding: 7; rightPadding: Look.unit
                 maximumLength: 7
                 text: Look.get(colour.key)
                 placeholderText: "#rrggbb"
                 Accessible.name: colour.text
-                font.pixelSize: Look.type(11)
+                font.pixelSize: Look.captionSize
                 onTextEdited: { const typed = text.trim(); const full = typed.startsWith("#") ? typed : "#" + typed; if (Look.hex(full)) appearance.panel.customize(colour.key, full.toLowerCase()) }
             }
         }
@@ -1446,7 +1446,7 @@ ColumnLayout {
                 Column {
                     anchors { left: mark.right; leftMargin: 10; right: chevron.left; rightMargin: 8; verticalCenter: parent.verticalCenter }
                     spacing: 1
-                    Text { width: parent.width; text: link.text; elide: Text.ElideRight; color: appearance.panel.ink; font { family: appearance.panel.typeface; pixelSize: Look.type(12) } }
+                    Text { width: parent.width; text: link.text; elide: Text.ElideRight; color: appearance.panel.ink; font { family: appearance.panel.typeface; pixelSize: Look.bodySize } }
                     Text { width: parent.width; visible: text !== ""; text: link.hint; elide: Text.ElideRight; color: Look.quiet; font { family: appearance.panel.typeface; pixelSize: Look.type(10) } }
                 }
                 SymbolIcon { id: chevron; anchors { right: parent.right; rightMargin: 6; verticalCenter: parent.verticalCenter } width: 12; height: 12; name: "forward"; ink: "#6b6b70" }
@@ -1461,14 +1461,14 @@ ColumnLayout {
             required property int maximum
             property string unit: "%"
             property int fallback: 0
-            spacing: 8
+            spacing: Look.gap
 
             Text {
                 Layout.preferredWidth: 116
                 elide: Text.ElideRight
                 text: setting.label
                 color: setting.panel.ink
-                font { family: setting.panel.typeface; pixelSize: Look.type(11); weight: Font.Medium }
+                font { family: setting.panel.typeface; pixelSize: Look.captionSize; weight: Font.Medium }
             }
             PanelSlider {
                 id: slider
@@ -1488,7 +1488,7 @@ ColumnLayout {
                 horizontalAlignment: Text.AlignRight
                 text: Math.round(slider.value) + setting.unit
                 color: setting.panel.muted
-                font { family: setting.panel.typeface; pixelSize: Look.type(11) }
+                font { family: setting.panel.typeface; pixelSize: Look.captionSize }
             }
         }
     }

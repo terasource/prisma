@@ -85,7 +85,7 @@ ColumnLayout {
         color: page.panel.ink
         elide: Text.ElideRight
         textFormat: Text.PlainText
-        font { family: page.panel.typeface; pixelSize: Look.type(12); weight: Font.DemiBold }
+        font { family: page.panel.typeface; pixelSize: Look.bodySize; weight: Font.DemiBold }
     }
 
     ListView {
@@ -124,11 +124,11 @@ ColumnLayout {
                 objectName: "projectState"
                 Layout.fillWidth: true
                 color: page.info.changes > 0 ? "#ff9f0a" : Look.quiet
-                font.pixelSize: Look.type(11)
+                font.pixelSize: Look.captionSize
                 text: page.info.exists === false ? Language.text("Klasör yerinde değil") : !page.info.branch ? page.path
                     : page.info.branch + " · " + (page.info.changes > 0 ? Language.text("%1 kaydedilmemiş değişiklik").arg(page.info.changes) : Language.text("hepsi kayıtlı"))
             }
-            Words { Layout.fillWidth: true; visible: text !== ""; color: Look.quiet; font.pixelSize: Look.type(11); font.weight: Font.Normal; text: page.info.commit ?? "" }
+            Words { Layout.fillWidth: true; visible: text !== ""; color: Look.quiet; font.pixelSize: Look.captionSize; font.weight: Font.Normal; text: page.info.commit ?? "" }
         }
         Column {
             id: times
@@ -182,7 +182,7 @@ ColumnLayout {
                 Layout.fillWidth: true
                 wrapMode: Text.WordWrap
                 maximumLineCount: 2
-                font.pixelSize: Look.type(11)
+                font.pixelSize: Look.captionSize
                 text: Language.text("Godot’ta dışa aktarma bitince ya da hata verince adada göster")
             }
             PanelButton {
@@ -224,7 +224,7 @@ ColumnLayout {
                 Accessible.name: modelData.text
                 HoverHandler { cursorShape: Qt.PointingHandCursor }
                 onClicked: page.use(modelData)
-                background: PanelCard { radius: Look.corner(12); hovered: row.hovered; focused: row.visualFocus }
+                background: PanelCard { radius: Look.controlRadius; hovered: row.hovered; focused: row.visualFocus }
                 contentItem: Item {
                     Rectangle {
                         id: mark

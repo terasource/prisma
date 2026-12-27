@@ -43,19 +43,33 @@ Button {
     property bool floatingTip: false
 
     implicitWidth: iconOnly ? 40 : label.implicitWidth + (mark || glyph ? 46 : 24)
-    implicitHeight: 32
+    implicitHeight: Look.controlHeight
     padding: 0
     hoverEnabled: true
     Accessible.name: text
     HoverHandler { cursorShape: Qt.PointingHandCursor }
 
     background: Rectangle {
-        radius: button.iconOnly ? Look.round(Math.min(width, height) / 2) : Look.corner(Math.min(14, height * 0.42))
+        radius: button.iconOnly ? Look.round(Math.min(width, height) / 2) : Math.min(Look.controlRadius, height / 2)
+        HoverHandler {
+            id: pointer
+            enabled: !Look.motionOff && !button.plain && !button.appIcon && button.enabled
+            blocking: false
+        }
+        Loader {
+            anchors.fill: parent
+            active: pointer.hovered && button.visible && !Look.motionOff
+            sourceComponent: PointerLight {
+                tone: Qt.alpha(button.filled ? button.face : button.accent, 0.17)
+                position: pointer.point.position
+                corner: button.background.radius
+            }
+        }
         readonly property color rest: button.quiet || button.plain ? "transparent" : button.ground
         color: button.filled ? (button.down ? Qt.darker(button.accent, 1.2) : button.hovered ? Qt.lighter(button.accent, 1.05) : button.accent)
             : button.plain ? "transparent" : button.soft && button.selected ? Look.chip : button.down ? Look.pressed : button.hovered ? Look.raised : rest
-        border.width: button.visualFocus ? 1.5 : 0
-        border.color: button.filled ? Look.quiet : button.accent
+        border.width: button.visualFocus ? 2 : 0
+        border.color: button.filled ? Look.ink : button.accent
         Behavior on color { ColorAnimation { duration: Look.time(120) } }
     }
 
@@ -64,7 +78,7 @@ Button {
         implicitHeight: 24
         opacity: button.enabled ? 1 : 0.38
         Row {
-            spacing: 8
+            spacing: Look.gap
             anchors.centerIn: parent
             Item {
                 visible: button.iconOnly || button.mark !== "" || button.glyph !== ""

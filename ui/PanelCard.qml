@@ -14,7 +14,7 @@ Rectangle {
     property real light: lit ? 1 : pressed ? 0.75 : hovered ? 0.5 : 0
     Behavior on light { NumberAnimation { duration: Look.time(130); easing.type: Easing.OutCubic } }
 
-    radius: Look.corner(16)
+    radius: Look.cardRadius
     // Grey at rest; an active card takes a little of its own colour.
     readonly property real tinge: lit ? 0.16 : 0
     readonly property color base: Look.stained ? Look.pane(stain) : Look.slab

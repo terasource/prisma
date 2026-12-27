@@ -36,8 +36,8 @@ ColumnLayout {
             spacing: 3
             Row {
                 width: parent.width
-                Text { width: parent.width - amount.width; text: gauge.name; elide: Text.ElideRight; color: Look.soft; font { family: page.panel.typeface; pixelSize: Look.type(11); weight: Font.DemiBold } }
-                Text { id: amount; text: gauge.detail; color: Look.soft; font { family: page.panel.typeface; pixelSize: Look.type(11); weight: Font.Medium } }
+                Text { width: parent.width - amount.width; text: gauge.name; elide: Text.ElideRight; color: Look.soft; font { family: page.panel.typeface; pixelSize: Look.captionSize; weight: Font.DemiBold } }
+                Text { id: amount; text: gauge.detail; color: Look.soft; font { family: page.panel.typeface; pixelSize: Look.captionSize; weight: Font.Medium } }
             }
             Text { text: gauge.value >= 0 ? gauge.value + "%" : "–"; color: page.panel.ink; font { family: page.panel.typeface; pixelSize: Look.type(21); weight: Look.heavy; features: ({ "tnum": 1 }) } }
             Rectangle {
@@ -55,7 +55,7 @@ ColumnLayout {
         signal adjusted(int percent)
         spacing: 10
         AppBadge { Layout.preferredWidth: 22; Layout.preferredHeight: 22; app: level.app; symbol: "volume" }
-        Text { Layout.preferredWidth: 104; text: level.label; textFormat: Text.PlainText; elide: Text.ElideRight; color: page.panel.ink; font { family: page.panel.typeface; pixelSize: Look.type(12); weight: Font.DemiBold } }
+        Text { Layout.preferredWidth: 104; text: level.label; textFormat: Text.PlainText; elide: Text.ElideRight; color: page.panel.ink; font { family: page.panel.typeface; pixelSize: Look.bodySize; weight: Font.DemiBold } }
         PanelSlider {
             id: slider
             Layout.fillWidth: true
@@ -80,7 +80,7 @@ ColumnLayout {
     SectionHeading { panel: page.panel; title: Language.text("Oyun paneli"); Layout.fillWidth: true }
     RowLayout {
         Layout.fillWidth: true
-        spacing: 8
+        spacing: Look.gap
         Gauge { name: Language.text("İşlemci"); value: page.metrics.cpu ?? -1; detail: page.metrics.cpuTemp >= 0 ? page.metrics.cpuTemp + "°" : ""; tone: "#0a84ff" }
         Gauge {
             objectName: "gameGraphics"
@@ -119,7 +119,7 @@ ColumnLayout {
     }
     RowLayout {
         Layout.fillWidth: true
-        spacing: 8
+        spacing: Look.gap
         Action { objectName: "gameFps"; text: "FPS"; symbol: "cpu"; selected: page.game?.showsFps ?? false; onClicked: page.game.showsFps = !page.game.showsFps }
         Action {
             objectName: "gameRecord"

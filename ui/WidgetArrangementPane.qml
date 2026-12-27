@@ -77,7 +77,7 @@ ColumnLayout {
         Layout.fillWidth: true
         text: Language.text("Sırayı veya tarafı değiştirmek için widget’ı sürükle.")
         color: editor.panel.muted
-        font { family: editor.panel.typeface; pixelSize: Look.type(11) }
+        font { family: editor.panel.typeface; pixelSize: Look.captionSize }
         wrapMode: Text.WordWrap
     }
 
@@ -89,7 +89,7 @@ ColumnLayout {
 
         Row {
             anchors.fill: parent
-            spacing: 8
+            spacing: Look.gap
 
             Repeater {
                 model: ["left", "right"]
@@ -108,7 +108,7 @@ ColumnLayout {
                         y: 6
                         text: zone.modelData === "left" ? Language.text("Sol taraf") : Language.text("Sağ taraf")
                         color: editor.panel.muted
-                        font { family: editor.panel.typeface; pixelSize: Look.type(11); weight: Font.DemiBold }
+                        font { family: editor.panel.typeface; pixelSize: Look.captionSize; weight: Font.DemiBold }
                     }
 
                     Column {
@@ -156,7 +156,7 @@ ColumnLayout {
                                         text: editor.panel.widgetCatalog[tile.modelData].name
                                         color: editor.panel.ink
                                         elide: Text.ElideRight
-                                        font { family: editor.panel.typeface; pixelSize: Look.type(11) }
+                                        font { family: editor.panel.typeface; pixelSize: Look.captionSize }
                                     }
                                 }
                                 MouseArea {

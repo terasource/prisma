@@ -17,7 +17,7 @@ ColumnLayout {
         const next = players.map(player => player.key)
         if (next.join("\n") !== keys.join("\n")) keys = next
     }
-    spacing: 8
+    spacing: Look.gap
     Component.onCompleted: if (studio) { studio.mixing = true; studio.refreshAudio() }
     Component.onDestruction: if (studio) studio.mixing = false
 
@@ -50,12 +50,12 @@ ColumnLayout {
                     textFormat: Text.PlainText
                     elide: Text.ElideRight
                     color: mixer.panel.ink
-                    font { family: mixer.panel.typeface; pixelSize: Look.type(12); weight: Font.DemiBold }
+                    font { family: mixer.panel.typeface; pixelSize: Look.bodySize; weight: Font.DemiBold }
                 }
                 Text {
                     text: level.silent ? Language.text("Sessiz") : Math.round(slider.pressed ? slider.value : level.reading) + "%"
                     color: mixer.panel.muted
-                    font { family: mixer.panel.typeface; pixelSize: Look.type(11) }
+                    font { family: mixer.panel.typeface; pixelSize: Look.captionSize }
                 }
             }
             PanelSlider {
@@ -148,7 +148,7 @@ ColumnLayout {
         text: mixer.panel.statusText ?? ""
         color: mixer.panel.muted
         wrapMode: Text.WordWrap
-        font.pixelSize: Look.type(12)
+        font.pixelSize: Look.bodySize
     }
     Flow {
         Layout.fillWidth: true

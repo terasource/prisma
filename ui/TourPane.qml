@@ -82,11 +82,11 @@ Item {
                     Rectangle {
                         Layout.preferredWidth: Math.max(27, key.implicitWidth + 16)
                         Layout.preferredHeight: 27
-                        radius: Look.corner(8)
+                        radius: Look.smallRadius
                         color: Look.chip
-                        Text { id: key; anchors.centerIn: parent; text: shortcut.modelData[0]; color: "#f5f5f7"; font { family: tour.panel.typeface; pixelSize: Look.type(12); weight: Font.DemiBold } }
+                        Text { id: key; anchors.centerIn: parent; text: shortcut.modelData[0]; color: "#f5f5f7"; font { family: tour.panel.typeface; pixelSize: Look.bodySize; weight: Font.DemiBold } }
                     }
-                    Text { Layout.fillWidth: true; text: shortcut.modelData[1]; color: "#f5f5f7"; font { family: tour.panel.typeface; pixelSize: Look.type(12) } }
+                    Text { Layout.fillWidth: true; text: shortcut.modelData[1]; color: "#f5f5f7"; font { family: tour.panel.typeface; pixelSize: Look.bodySize } }
                 }
             }
         }

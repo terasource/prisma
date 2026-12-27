@@ -7,7 +7,7 @@ RowLayout {
     id: heading
     required property var panel
     required property string title
-    spacing: 6
+    spacing: Look.gap
     // Extra actions sit between the title and the close button.
     default property alias actions: extra.data
 
@@ -16,13 +16,13 @@ RowLayout {
         text: heading.title
         color: heading.panel.ink
         elide: Text.ElideRight
-        font { family: heading.panel.typeface; pixelSize: Look.type(18); weight: Font.DemiBold; letterSpacing: -0.3 }
+        font { family: heading.panel.typeface; pixelSize: Look.headingSize; weight: Font.DemiBold; letterSpacing: -0.3 }
     }
-    RowLayout { id: extra; spacing: 6 }
+    RowLayout { id: extra; spacing: Look.gap }
     PanelButton {
         Layout.alignment: Qt.AlignVCenter
-        Layout.preferredWidth: 29
-        Layout.preferredHeight: 29
+        Layout.preferredWidth: Look.controlHeight
+        Layout.preferredHeight: Look.controlHeight
         text: Language.text("Kapat")
         symbol: "close"
         iconOnly: true

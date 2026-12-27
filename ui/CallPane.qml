@@ -49,7 +49,7 @@ RowLayout {
             horizontalAlignment: Text.AlignHCenter
             text: page.muted ? Language.text("Mikrofon kapalı") : page.live ? Language.text("Seni duyuyor") : Language.text("Mikrofon boşta")
             color: page.tone
-            font { family: page.panel.typeface; pixelSize: Look.type(12); weight: Font.DemiBold }
+            font { family: page.panel.typeface; pixelSize: Look.bodySize; weight: Font.DemiBold }
         }
         Text {
             Layout.fillWidth: true
@@ -57,14 +57,14 @@ RowLayout {
             horizontalAlignment: Text.AlignHCenter
             text: page.muted ? Language.text("Açmak için tıkla") : Language.text("Kapatmak için tıkla")
             color: Look.quiet
-            font { family: page.panel.typeface; pixelSize: Look.type(11) }
+            font { family: page.panel.typeface; pixelSize: Look.captionSize }
         }
     }
 
     ColumnLayout {
         Layout.fillWidth: true
         Layout.alignment: Qt.AlignVCenter
-        spacing: 8
+        spacing: Look.gap
         RowLayout {
             spacing: 10
             Text {
@@ -79,7 +79,7 @@ RowLayout {
                 radius: Look.corner(11)
                 color: "#12351d"
                 Rectangle { x: 9; anchors.verticalCenter: parent.verticalCenter; width: 6; height: 6; radius: 3; color: "#30d158" }
-                Text { id: liveText; anchors { right: parent.right; rightMargin: 9; verticalCenter: parent.verticalCenter } text: Language.text("Açık"); color: "#30d158"; font { family: page.panel.typeface; pixelSize: Look.type(11); weight: Font.DemiBold } }
+                Text { id: liveText; anchors { right: parent.right; rightMargin: 9; verticalCenter: parent.verticalCenter } text: Language.text("Açık"); color: "#30d158"; font { family: page.panel.typeface; pixelSize: Look.captionSize; weight: Font.DemiBold } }
             }
         }
         Text {
@@ -88,7 +88,7 @@ RowLayout {
             textFormat: Text.PlainText
             elide: Text.ElideRight
             color: Look.soft
-            font { family: page.panel.typeface; pixelSize: Look.type(12); weight: Font.Medium }
+            font { family: page.panel.typeface; pixelSize: Look.bodySize; weight: Font.Medium }
         }
         component Device: Rectangle {
             id: device

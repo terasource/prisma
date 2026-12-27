@@ -30,14 +30,14 @@ ColumnLayout {
         Layout.fillWidth: true
         Layout.preferredHeight: 34
         visible: page.source?.restartNeeded === true
-        radius: Look.corner(12)
+        radius: Look.controlRadius
         Text {
             anchors { fill: parent; leftMargin: 12; rightMargin: 12 }
             verticalAlignment: Text.AlignVCenter
             text: Language.text("Çekirdek güncellendi. Bilgisayarı yeniden başlatman gerekiyor.")
             elide: Text.ElideRight
             color: "#f2c583"
-            font { family: page.panel.typeface; pixelSize: Look.type(12); weight: Font.DemiBold }
+            font { family: page.panel.typeface; pixelSize: Look.bodySize; weight: Font.DemiBold }
         }
     }
     ListView {
@@ -46,7 +46,7 @@ ColumnLayout {
         Layout.fillWidth: true
         Layout.fillHeight: true
         clip: true
-        spacing: 4
+        spacing: Look.unit
         model: page.packages
         boundsBehavior: Flickable.StopAtBounds
         ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
@@ -55,11 +55,11 @@ ColumnLayout {
             required property var modelData
             width: ListView.view.width
             height: 40
-            radius: Look.corner(12)
+            radius: Look.controlRadius
             color: Look.card
             Column {
                 anchors { left: parent.left; leftMargin: 12; right: parent.right; rightMargin: row.modelData.aur ? 50 : 12; verticalCenter: parent.verticalCenter }
-                Text { width: parent.width; text: row.modelData.name; textFormat: Text.PlainText; elide: Text.ElideRight; color: page.panel.ink; font { family: page.panel.typeface; pixelSize: Look.type(12); weight: Font.DemiBold } }
+                Text { width: parent.width; text: row.modelData.name; textFormat: Text.PlainText; elide: Text.ElideRight; color: page.panel.ink; font { family: page.panel.typeface; pixelSize: Look.bodySize; weight: Font.DemiBold } }
                 Text { width: parent.width; text: row.modelData.from + "  →  " + row.modelData.to; textFormat: Text.PlainText; elide: Text.ElideRight; color: Look.quiet; font { family: page.panel.typeface; pixelSize: Look.type(10) } }
             }
             Rectangle {

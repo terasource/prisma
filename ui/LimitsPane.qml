@@ -80,7 +80,7 @@ ColumnLayout {
                         Text { width: parent.width; elide: Text.ElideRight; text: Language.text("%1 kullanıldı").arg(page.panel.durationText(row.modelData.seconds)); color: Look.quiet; font { family: page.panel.typeface; pixelSize: Look.type(10) } }
                     }
                     PanelButton { objectName: "limitLess"; Layout.preferredWidth: 28; Layout.preferredHeight: 28; iconOnly: true; symbol: "minus"; iconSize: 13; tipEnabled: false; text: Language.text("Azalt"); onClicked: row.change(row.modelData.minutes > 60 ? -30 : -15) }
-                    Text { objectName: "limitMinutes"; Layout.preferredWidth: 74; horizontalAlignment: Text.AlignHCenter; text: page.panel.durationText(row.modelData.minutes * 60); color: page.panel.ink; font { family: page.panel.typeface; pixelSize: Look.type(12); weight: Font.DemiBold } }
+                    Text { objectName: "limitMinutes"; Layout.preferredWidth: 74; horizontalAlignment: Text.AlignHCenter; text: page.panel.durationText(row.modelData.minutes * 60); color: page.panel.ink; font { family: page.panel.typeface; pixelSize: Look.bodySize; weight: Font.DemiBold } }
                     PanelButton { objectName: "limitMore"; Layout.preferredWidth: 28; Layout.preferredHeight: 28; iconOnly: true; symbol: "plus"; iconSize: 13; tipEnabled: false; text: Language.text("Artır"); onClicked: row.change(row.modelData.minutes >= 60 ? 30 : 15) }
                     PanelButton { objectName: "limitDrop"; Layout.preferredWidth: 28; Layout.preferredHeight: 28; iconOnly: true; symbol: "trash"; iconSize: 14; iconInk: "#ff6961"; text: Language.text("Kaldır"); onClicked: page.source.set(row.modelData.name, row.modelData.app, 0) }
                 }

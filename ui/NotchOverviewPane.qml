@@ -153,7 +153,7 @@ ColumnLayout {
                 : studio.recording ? Language.text("OBS kaydı sürüyor") : Language.text("OBS yayını sürüyor"),
                 target: "studio" }] : [])
     ]
-    spacing: 8
+    spacing: Look.gap
     Component.onCompleted: {
         panel.overview?.refreshWeather()
         panel.overview?.refreshBuildResult(projectPath)
@@ -185,7 +185,7 @@ ColumnLayout {
         objectName: "overviewGreeting"
         Layout.fillWidth: true
         implicitHeight: greeting.implicitHeight + (Look.stained ? 18 : 0)
-        radius: Look.corner(16)
+        radius: Look.cardRadius
         color: Look.stained ? Look.pane("plum") : "transparent"
     RowLayout {
         id: greeting
@@ -206,7 +206,7 @@ ColumnLayout {
             Text {
                 text: Language.locale().toString(page.panel.clock, "d MMMM dddd")
                 color: Look.quiet
-                font { family: page.panel.typeface; pixelSize: Look.type(11); weight: Font.Medium }
+                font { family: page.panel.typeface; pixelSize: Look.captionSize; weight: Font.Medium }
             }
         }
         Text {
@@ -245,7 +245,7 @@ ColumnLayout {
             anchors { left: art.right; leftMargin: 12; right: buttons.left; rightMargin: 8; verticalCenter: parent.verticalCenter }
             spacing: 2
             Text { width: parent.width; text: playing.media.title ?? ""; textFormat: Text.PlainText; elide: Text.ElideRight; color: page.panel.ink; font { family: page.panel.typeface; pixelSize: Look.type(13); weight: Font.DemiBold } }
-            Text { width: parent.width; text: playing.media.artist || page.panel.mediaSource; textFormat: Text.PlainText; elide: Text.ElideRight; color: Look.soft; font { family: page.panel.typeface; pixelSize: Look.type(11) } }
+            Text { width: parent.width; text: playing.media.artist || page.panel.mediaSource; textFormat: Text.PlainText; elide: Text.ElideRight; color: Look.soft; font { family: page.panel.typeface; pixelSize: Look.captionSize } }
         }
         Row {
             id: buttons
@@ -318,7 +318,7 @@ ColumnLayout {
                         textFormat: Text.PlainText
                         elide: Text.ElideRight
                         color: page.panel.ink
-                        font { family: page.panel.typeface; pixelSize: Look.type(12); weight: Font.Medium }
+                        font { family: page.panel.typeface; pixelSize: Look.bodySize; weight: Font.Medium }
                     }
                 }
             }
@@ -365,12 +365,12 @@ ColumnLayout {
                         textFormat: Text.PlainText
                         text: jobCard.modelData.title + (jobCard.modelData.detail ? " · " + jobCard.modelData.detail : "")
                         color: page.panel.ink
-                        font { family: page.panel.typeface; pixelSize: Look.type(12); weight: Font.DemiBold }
+                        font { family: page.panel.typeface; pixelSize: Look.bodySize; weight: Font.DemiBold }
                     }
                     Text {
                         text: jobCard.modelData.progress >= 0 ? jobCard.modelData.progress + "%" : Language.text("sürüyor")
                         color: page.panel.muted
-                        font { family: page.panel.typeface; pixelSize: Look.type(11) }
+                        font { family: page.panel.typeface; pixelSize: Look.captionSize }
                     }
                 }
                 GlowBar {
@@ -415,7 +415,7 @@ ColumnLayout {
         textFormat: Text.PlainText
         wrapMode: Text.WordWrap
         color: page.panel.ink
-        font.pixelSize: Look.type(11)
+        font.pixelSize: Look.captionSize
     }
     Repeater {
         model: page.isPresentation ? [] : page.buildResults
@@ -442,7 +442,7 @@ ColumnLayout {
         textFormat: Text.PlainText
         wrapMode: Text.WordWrap
         color: page.panel.ink
-        font.pixelSize: Look.type(11)
+        font.pixelSize: Look.captionSize
     }
     SummaryCard {
         visible: !!page.projectPath && !page.isPresentation
@@ -541,7 +541,7 @@ ColumnLayout {
             textFormat: Text.PlainText
             wrapMode: Text.WordWrap
             color: page.panel.muted
-            font.pixelSize: Look.type(11)
+            font.pixelSize: Look.captionSize
             text: {
                 const browsers = page.projectTabs.browsers
                 if (!browsers) return ""
@@ -626,7 +626,7 @@ ColumnLayout {
             color: page.panel.ink
             padding: 7
             background: Rectangle {
-                radius: Look.corner(8)
+                radius: Look.smallRadius
                 color: "#22ffffff"
                 border.color: citySearch.activeFocus ? page.panel.accent : "#29ffffff"
             }
@@ -648,7 +648,7 @@ ColumnLayout {
         text: page.panel.overview?.weatherStatus ?? ""
         visible: text !== ""
         color: page.panel.muted
-        font { family: page.panel.typeface; pixelSize: Look.type(11) }
+        font { family: page.panel.typeface; pixelSize: Look.captionSize }
         wrapMode: Text.WordWrap
     }
 
@@ -665,7 +665,7 @@ ColumnLayout {
             height: 28
             text: modelData.label
             onClicked: page.panel.overview.selectCity(index)
-            contentItem: Text { text: modelData.label; color: page.panel.ink; font.pixelSize: Look.type(11) }
+            contentItem: Text { text: modelData.label; color: page.panel.ink; font.pixelSize: Look.captionSize }
             background: Rectangle { radius: Look.corner(7); color: parent.hovered ? "#30ffffff" : "#16ffffff" }
         }
     }

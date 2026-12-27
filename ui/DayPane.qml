@@ -27,7 +27,7 @@ ColumnLayout {
         const rest = entries.filter(entry => !main.includes(entry)).reduce((sum, entry) => sum + entry.seconds, 0)
         return rest >= 60 ? main.concat([{ app: "", project: "", name: Language.text("Diğer"), seconds: rest }]) : main
     }
-    spacing: 8
+    spacing: Look.gap
     Component.onCompleted: {
         log?.refresh()
         panel.tokens?.refresh(false)
@@ -196,7 +196,7 @@ ColumnLayout {
                             textFormat: Text.PlainText
                             text: row.modelData.name || desktop.windowApp?.("", row.modelData.app)?.name || row.modelData.app
                             color: day.panel.ink
-                            font { family: day.panel.typeface; pixelSize: Look.type(12); weight: Font.DemiBold }
+                            font { family: day.panel.typeface; pixelSize: Look.bodySize; weight: Font.DemiBold }
                         }
                         Text {
                             visible: row.tokens > 0
@@ -207,7 +207,7 @@ ColumnLayout {
                         Text {
                             text: day.panel.durationText(row.modelData.seconds)
                             color: day.panel.ink
-                            font { family: day.panel.typeface; pixelSize: Look.type(11) }
+                            font { family: day.panel.typeface; pixelSize: Look.captionSize }
                         }
                     }
                     GlowBar {

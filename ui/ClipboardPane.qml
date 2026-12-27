@@ -121,14 +121,14 @@ ColumnLayout {
             onHoveredChanged: if (hovered) list.currentIndex = index
             onClicked: page.use(modelData, true)
             HoverHandler { cursorShape: Qt.PointingHandCursor }
-            background: Rectangle { radius: Look.corner(16); color: Look.card }
+            background: Rectangle { radius: Look.cardRadius; color: Look.card }
             contentItem: Item {
                 Rectangle {
                     id: strip
                     anchors { left: parent.left; right: parent.right; top: parent.top }
                     height: 27
-                    topLeftRadius: Look.corner(16)
-                    topRightRadius: Look.corner(16)
+                    topLeftRadius: Look.cardRadius
+                    topRightRadius: Look.cardRadius
                     color: Qt.rgba(row.tone.r * 0.32 + 0.03, row.tone.g * 0.32 + 0.03, row.tone.b * 0.32 + 0.03, 1)
                     SymbolIcon { x: 10; anchors.verticalCenter: parent.verticalCenter; width: 13; height: 13; name: row.style.symbol; ink: Qt.lighter(row.tone, 1.2) }
                     Text {
@@ -136,7 +136,7 @@ ColumnLayout {
                         anchors.verticalCenter: parent.verticalCenter
                         text: row.style.name
                         color: Qt.lighter(row.tone, 1.2)
-                        font { family: page.panel.typeface; pixelSize: Look.type(11); weight: Font.DemiBold }
+                        font { family: page.panel.typeface; pixelSize: Look.captionSize; weight: Font.DemiBold }
                     }
                     Text {
                         anchors { right: parent.right; rightMargin: 10; verticalCenter: parent.verticalCenter }
@@ -170,7 +170,7 @@ ColumnLayout {
                     wrapMode: Text.Wrap
                     elide: Text.ElideRight
                     color: "#e5e5ea"
-                    font { family: row.modelData.kind === "code" ? "monospace" : page.panel.typeface; pixelSize: Look.type(11) }
+                    font { family: row.modelData.kind === "code" ? "monospace" : page.panel.typeface; pixelSize: Look.captionSize }
                 }
                 Text {
                     id: foot
@@ -179,7 +179,7 @@ ColumnLayout {
                         : row.modelData.lines > 1 ? Language.text("%1 satır").arg(row.modelData.lines) : Language.text("%1 karakter").arg(row.modelData.length ?? row.modelData.text.length)
                     elide: Text.ElideRight
                     color: Look.quiet
-                    font { family: page.panel.typeface; pixelSize: Look.type(11); weight: Font.Medium }
+                    font { family: page.panel.typeface; pixelSize: Look.captionSize; weight: Font.Medium }
                 }
                 PanelButton {
                     anchors { right: parent.right; bottom: parent.bottom; margins: 4 }
@@ -192,7 +192,7 @@ ColumnLayout {
                     focusPolicy: Qt.NoFocus
                     onClicked: page.use(row.modelData, false)
                 }
-                Rectangle { anchors.fill: parent; radius: Look.corner(16); color: "transparent"; border { width: 2; color: "#f0efea" } visible: row.highlighted }
+                Rectangle { anchors.fill: parent; radius: Look.cardRadius; color: "transparent"; border { width: 2; color: "#f0efea" } visible: row.highlighted }
             }
         }
         EmptyState {

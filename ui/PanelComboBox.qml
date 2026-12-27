@@ -7,20 +7,20 @@ ComboBox {
     id: control
     property color ink: (Look.light ? Look.ink : "#f5f3f1")
     property color accent: Window.window?.accent ?? "#f0efea"
-    implicitHeight: 31
-    font { family: Look.family; pixelSize: Look.type(12) }
+    implicitHeight: Look.controlHeight
+    font { family: Look.family; pixelSize: Look.bodySize }
     hoverEnabled: true
     opacity: enabled ? 1 : 0.5
     HoverHandler { cursorShape: Qt.PointingHandCursor }
 
     background: Rectangle {
-        radius: Look.corner(12)
+        radius: Look.controlRadius
         color: control.down || control.popup.visible ? Look.chip : control.hovered ? Look.raised : control.flat ? "transparent" : Look.card
         border.width: control.visualFocus ? 1.5 : 0
         border.color: control.accent
     }
     contentItem: Text {
-        leftPadding: 10
+        leftPadding: Look.inset
         rightPadding: 26
         verticalAlignment: Text.AlignVCenter
         text: control.displayText
@@ -42,21 +42,21 @@ ComboBox {
         required property int index
         readonly property bool chosen: control.currentIndex === index
         width: ListView.view ? ListView.view.width : 0
-        height: 30
+        height: Look.controlHeight
         highlighted: control.highlightedIndex === index
         text: control.textAt(index)
         contentItem: Text {
-            leftPadding: 8
+            leftPadding: Look.gap
             verticalAlignment: Text.AlignVCenter
             text: option.text
             textFormat: Text.PlainText
             color: control.ink
             elide: Text.ElideRight
-            font { family: control.font.family; pixelSize: Look.type(12); weight: option.chosen ? Font.DemiBold : Font.Normal }
+            font { family: control.font.family; pixelSize: Look.bodySize; weight: option.chosen ? Font.DemiBold : Font.Normal }
         }
         background: Rectangle {
-            radius: 6
-            color: option.highlighted ? Qt.alpha(control.accent, 0.24) : option.chosen ? "#16ffffff" : "transparent"
+            radius: Look.smallRadius
+            color: option.highlighted ? Qt.alpha(control.accent, 0.24) : option.chosen ? Look.raised : "transparent"
         }
     }
     popup: Popup {
@@ -65,7 +65,7 @@ ComboBox {
         property bool opensUp: false
         width: control.width
         height: Math.min(200, list.contentHeight + 8)
-        padding: 4
+        padding: Look.unit
         onAboutToShow: {
             let surface = control.parent
             while (surface && surface.objectName !== "popoverSurface")
@@ -75,7 +75,7 @@ ComboBox {
                 && control.mapToItem(surface, 0, 0).y > height
         }
         background: Rectangle {
-            radius: Look.outer(9)
+            radius: Look.controlRadius
             color: Look.ground
             border.color: "#45ffffff"
         }

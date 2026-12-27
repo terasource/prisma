@@ -446,7 +446,7 @@ ColumnLayout {
         ToolTip.delay: 600
         ToolTip.text: text
         background: PanelCard {
-            radius: Look.corner(12)
+            radius: Look.controlRadius
             opacity: pin.hovered || pin.activeFocus ? 1 : 0
             hovered: pin.hovered
             focused: pin.activeFocus
@@ -467,7 +467,7 @@ ColumnLayout {
                 elide: Text.ElideRight
                 text: pin.text
                 color: launcher.panel.ink
-                font { family: launcher.panel.typeface; pixelSize: Look.type(11) }
+                font { family: launcher.panel.typeface; pixelSize: Look.captionSize }
             }
         }
     }
@@ -480,7 +480,7 @@ ColumnLayout {
 
     component ShelfHint: Text {
         color: launcher.panel.muted
-        font { family: launcher.panel.typeface; pixelSize: Look.type(12) }
+        font { family: launcher.panel.typeface; pixelSize: Look.bodySize }
         wrapMode: Text.WordWrap
     }
 
@@ -619,7 +619,7 @@ ColumnLayout {
                     visible: !Look.smoothPanels || modelData.entries.length > 0
                     required property var modelData
                     Layout.fillWidth: true
-                    spacing: 4
+                    spacing: Look.unit
 
                     PanelButton {
                         objectName: section.modelData.page === "sites" ? "launcherSites" : "launcherFiles"
@@ -637,7 +637,7 @@ ColumnLayout {
                         Layout.fillWidth: true
                         columns: home.availableWidth < 350 ? 1 : 2
                         uniformCellWidths: true
-                        columnSpacing: 12
+                        columnSpacing: Look.inset
                         rowSpacing: 3
                         Repeater {
                             model: section.modelData.entries
@@ -650,8 +650,8 @@ ColumnLayout {
                                 Layout.preferredHeight: Look.smoothPanels ? 33 : 41
                                 // The style's own padding is taller than the row.
                                 padding: 0
-                                leftPadding: 8
-                                rightPadding: 8
+                                leftPadding: Look.gap
+                                rightPadding: Look.gap
                                 text: modelData.name
                                 Accessible.name: text
                                 onClicked: launcher.activate(modelData)
@@ -678,7 +678,7 @@ ColumnLayout {
                                     ColumnLayout {
                                         Layout.fillWidth: true
                                         spacing: 1
-                                        ShelfLabel { Layout.fillWidth: true; Layout.minimumWidth: 0; text: shortcut.text; font.pixelSize: Look.type(12) }
+                                        ShelfLabel { Layout.fillWidth: true; Layout.minimumWidth: 0; text: shortcut.text; font.pixelSize: Look.bodySize }
                                         Text {
                                             Layout.fillWidth: true
                                             Layout.minimumWidth: 0
@@ -739,7 +739,7 @@ ColumnLayout {
     RowLayout {
         visible: launcher.page !== "home" && !launcher.searching
         Layout.fillWidth: true
-        spacing: 8
+        spacing: Look.gap
         PanelButton {
             text: launcher.page === "editor" ? Language.text("Sitelere dön") : launcher.page === "remove" || launcher.page === "hidden" ? Language.text("Geri dön") : Language.text("Başlata dön")
             symbol: "back"
@@ -800,7 +800,7 @@ ColumnLayout {
         ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
         ColumnLayout {
             width: editor.availableWidth
-            spacing: 8
+            spacing: Look.gap
             SiteField {
                 id: siteName
                 objectName: "launcherSiteName"
@@ -916,7 +916,7 @@ ColumnLayout {
                         elide: Text.ElideRight
                         text: result.modelData.detail ?? ""
                         color: launcher.panel.muted
-                        font { family: launcher.panel.typeface; pixelSize: Look.type(11) }
+                        font { family: launcher.panel.typeface; pixelSize: Look.captionSize }
                     }
                 }
                 PanelButton {
@@ -993,7 +993,7 @@ ColumnLayout {
         wrapMode: Text.WordWrap
         text: launcher.panel.statusText
         color: "#ffd0bc"
-        font { family: launcher.panel.typeface; pixelSize: Look.type(12) }
+        font { family: launcher.panel.typeface; pixelSize: Look.bodySize }
     }
     Rectangle {
         Layout.fillWidth: true
@@ -1015,7 +1015,7 @@ ColumnLayout {
                 HoverHandler { cursorShape: Qt.PointingHandCursor }
                 onClicked: launcher.panel.toggle("appearance", true)
                 background: Rectangle {
-                    radius: Look.smoothPanels ? width / 2 : Look.corner(12)
+                    radius: Look.smoothPanels ? width / 2 : Look.controlRadius
                     gradient: Gradient { GradientStop { position: 0; color: Look.smoothPanels ? Look.bright : "#ffb36b" } GradientStop { position: 1; color: Look.smoothPanels ? Look.bright : "#e8734a" } }
                     Text { anchors.centerIn: parent; text: (desktop.accountName ?? "").charAt(0).toLocaleUpperCase() || "P"; color: Look.smoothPanels ? Look.onAccent : "#2a1208"; font { family: launcher.panel.typeface; pixelSize: Look.type(16); weight: Look.heavy } }
                 }

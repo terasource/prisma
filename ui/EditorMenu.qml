@@ -44,7 +44,7 @@ TapHandler {
                 objectName: "edit-" + symbol
                 accent: edit.tint
                 contentItem: Row {
-                    spacing: 9
+                    spacing: Look.gap
                     SymbolIcon {
                         width: 16; height: 16
                         anchors.verticalCenter: parent.verticalCenter
@@ -52,24 +52,24 @@ TapHandler {
                         ink: command.enabled ? edit.tint : Look.faint
                     }
                     Text {
-                        width: parent.width - 34 - hint.width
+                        width: parent.width - 16 - 2 * Look.gap - hint.width
                         anchors.verticalCenter: parent.verticalCenter
                         text: command.text
                         color: command.enabled ? (Look.light ? Look.ink : "#f5f5f7") : Look.faint
-                        font { family: Look.family; pixelSize: Look.type(12) }
+                        font { family: Look.family; pixelSize: Look.bodySize }
                     }
                     Text {
                         id: hint
                         anchors.verticalCenter: parent.verticalCenter
                         text: command.key ? (Qt.platform.os === "osx" ? "⌘" : "Ctrl+") + command.key : ""
                         color: command.enabled ? Look.quiet : Look.faint
-                        font { family: Look.family; pixelSize: Look.type(11) }
+                        font { family: Look.family; pixelSize: Look.captionSize }
                     }
                 }
             }
             component Divider: MenuSeparator {
-                padding: 4
-                contentItem: Rectangle { implicitHeight: 1; color: Qt.alpha(Look.soft, 0.25) }
+                padding: Look.unit
+                contentItem: Rectangle { implicitHeight: 1; color: Look.hairline }
                 background: null
             }
             Command { symbol: "undo"; key: "Z"; text: Language.text("Geri al"); enabled: edit.writable && edit.field.canUndo; onTriggered: edit.field.undo() }

@@ -49,7 +49,7 @@ Window {
         x: picker.area.x; y: Math.max(4, picker.area.y - 26)
         text: Math.round(picker.area.width * Screen.devicePixelRatio) + " × " + Math.round(picker.area.height * Screen.devicePixelRatio)
         color: "#f5f5f7"
-        font { family: Look.family; pixelSize: Look.type(12); weight: Font.DemiBold }
+        font { family: Look.family; pixelSize: Look.bodySize; weight: Font.DemiBold }
     }
     MouseArea {
         id: hand

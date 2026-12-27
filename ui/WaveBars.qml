@@ -1,28 +1,39 @@
 import QtQuick
+import "."
 
-// A small moving sign that something is playing. It is decoration, not a measurement of the sound.
-Row {
+// Decorative envelope. The playhead is real, the amplitudes do not sample system audio.
+Item {
     id: wave
     property bool running: false
-    property color tone: "#f5f3f1"
-    spacing: 1.5
+    property color tone: Look.ink
+    property real progress: 1
+    property bool compact: false
+    readonly property int count: compact ? 4 : Math.max(1, Math.min(80, Math.floor(width / Look.unit)))
+    readonly property real pitch: width / count
+    readonly property bool animating: visible && running && width > 0 && height > 0
+        && !Look.motionOff && (Window.window?.visible ?? false)
     property real phase: 0
     Timer {
-        interval: 80
+        interval: 50
         repeat: true
-        running: wave.running && wave.visible
-        onTriggered: wave.phase += 0.55
+        running: wave.animating
+        onTriggered: wave.phase = (wave.phase + 0.16) % (Math.PI * 2)
     }
     Repeater {
-        model: 4
+        model: wave.count
         Rectangle {
-            id: bar
             required property int index
-            width: 2
-            radius: 1
-            height: wave.running ? 7.5 + 4.5 * Math.sin(wave.phase * [1, 1.6, 1.25, 0.8][index] + index * 1.7) : 5
-            color: wave.tone
+            readonly property real at: (index + 0.5) / wave.count
+            readonly property real envelope: 0.48 + 0.25 * Math.sin(index * 0.41) + 0.18 * Math.cos(index * 1.57)
+            readonly property real amplitude: wave.compact ? 0.58 + 0.32 * Math.sin(index * 1.68 + wave.phase * 2)
+                : envelope + 0.16 * Math.sin(wave.phase * 2 - index * 0.59) + 0.1 * Math.cos(wave.phase + index * 0.28)
+            width: Math.max(1, Math.min(wave.pitch * 0.64, 4))
+            height: Math.min(wave.height, Math.max(2, wave.height * amplitude))
+            x: at * wave.width - width / 2
             anchors.verticalCenter: parent.verticalCenter
+            radius: width / 2
+            color: at <= wave.progress ? wave.tone : Qt.alpha(Look.ink, 0.29)
+            Behavior on height { enabled: wave.animating; NumberAnimation { duration: 50 } }
         }
     }
 }

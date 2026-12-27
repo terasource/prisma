@@ -9,11 +9,11 @@ Rectangle {
     property var chosen
     signal picked(var value)
     implicitHeight: 38
-    radius: Look.corner(14)
+    radius: Look.controlRadius
     color: Look.card
     Row {
         anchors.fill: parent
-        anchors.margins: 4
+        anchors.margins: Look.unit
         Repeater {
             model: segments.options
             Button {
@@ -31,18 +31,18 @@ Rectangle {
                 HoverHandler { cursorShape: Qt.PointingHandCursor }
                 onClicked: if (!current) segments.picked(modelData.value)
                 background: Rectangle {
-                    radius: Look.corner(10.5)
+                    radius: Look.smallRadius
                     color: option.current ? (Look.bright || "#f0efea") : option.hovered ? Look.raised : "transparent"
                     border.width: option.visualFocus ? 1.5 : 0
-                    border.color: option.current ? "#6b6b70" : "#f0efea"
+                    border.color: Look.ink
                 }
                 contentItem: Text {
                     text: option.modelData.label
-                    color: option.current ? "#141416" : Look.soft
+                    color: option.current ? Look.onAccent : Look.soft
                     horizontalAlignment: Text.AlignHCenter
                     verticalAlignment: Text.AlignVCenter
                     elide: Text.ElideRight
-                    font { family: Look.family; pixelSize: Look.type(12); weight: Font.DemiBold }
+                    font { family: Look.family; pixelSize: Look.bodySize; weight: Font.DemiBold }
                 }
             }
         }

@@ -60,7 +60,7 @@ ColumnLayout {
     component ToolText: Text {
         color: pane.ink
         font.family: pane.typeface
-        font.pixelSize: Look.type(12)
+        font.pixelSize: Look.bodySize
         textFormat: Text.PlainText
         elide: Text.ElideRight
     }
@@ -111,7 +111,7 @@ ColumnLayout {
             text: row.title
             background: null
             contentItem: RowLayout {
-                spacing: 8
+                spacing: Look.gap
                 Item {
                     Layout.leftMargin: 9
                     Layout.preferredWidth: 24
@@ -260,7 +260,7 @@ ColumnLayout {
 
                 RowLayout {
                     anchors.fill: parent
-                    anchors.margins: 8
+                    anchors.margins: Look.gap
                     anchors.leftMargin: 18
                     spacing: 16
                     SymbolIcon { Layout.preferredWidth: 28; Layout.preferredHeight: 28; name: "download"; ink: shelfDrop.containsDrag ? "#32ade6" : Look.quiet }
@@ -276,7 +276,7 @@ ColumnLayout {
                             Layout.fillWidth: true
                             text: Language.text("Dosya ve klasörleri konumlarıyla sakla.")
                             color: pane.muted
-                            font.pixelSize: Look.type(11)
+                            font.pixelSize: Look.captionSize
                         }
                     }
                 }
@@ -399,7 +399,7 @@ ColumnLayout {
                 Layout.fillWidth: true
                 wrapMode: Text.WordWrap
                 color: pane.muted
-                font.pixelSize: Look.type(11)
+                font.pixelSize: Look.captionSize
                 text: pane.tools && pane.tools.wayland
                     ? Language.text("Geçmiş bu oturumda tutulur. Wayland’da pano erişimi pencere odağına bağlıdır. Gerekirse panoyu elle oku.")
                     : Language.text("Metinler, bağlantılar ve görseller bu oturumda tutulur.")
@@ -597,7 +597,7 @@ ColumnLayout {
         Layout.fillWidth: true
         visible: text !== ""
         color: pane.muted
-        font.pixelSize: Look.type(11)
+        font.pixelSize: Look.captionSize
         text: pane.tools ? pane.tools.status : ""
     }
 }

@@ -79,7 +79,7 @@ Window {
                     width: 24; height: 24; radius: 12
                     color: "transparent"
                     border { width: Qt.colorEqual(editor.ink, modelData) ? 2 : 0; color: "#f0efea" }
-                    Rectangle { anchors.centerIn: parent; width: 16; height: 16; radius: Look.corner(8); color: dot.modelData; border { width: 1; color: "#40ffffff" } }
+                    Rectangle { anchors.centerIn: parent; width: 16; height: 16; radius: Look.smallRadius; color: dot.modelData; border { width: 1; color: "#40ffffff" } }
                     TapHandler { onTapped: editor.ink = dot.modelData }
                     HoverHandler { cursorShape: Qt.PointingHandCursor }
                 }
@@ -162,7 +162,7 @@ Window {
                 padding: 0
                 color: editor.ink
                 font { family: Look.family; pixelSize: Math.max(8, Math.round(editor.stroke * 5) * desk.fit); weight: Font.Bold }
-                background: Rectangle { anchors { fill: parent; margins: -6 } radius: Look.corner(8); color: "#40000000"; border { width: 1; color: "#80ffffff" } }
+                background: Rectangle { anchors { fill: parent; margins: -6 } radius: Look.smallRadius; color: "#40000000"; border { width: 1; color: "#80ffffff" } }
                 Keys.onReturnPressed: event => { if (event.modifiers & Qt.ShiftModifier) event.accepted = false; else finish() }
             }
         }

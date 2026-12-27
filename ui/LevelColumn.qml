@@ -38,7 +38,7 @@ LevelInput {
             anchors { horizontalCenter: parent.horizontalCenter; horizontalCenterOffset: Look.smoothPanels ? parent.width/2-30 : 0; verticalCenter: parent.verticalCenter; verticalCenterOffset: Look.smoothPanels ? 0 : 18-parent.height/2 }
             text: Math.round(level.value) + "%"
             color: level.share > 0.88 ? Look.light ? "#ffffff" : "#1a1a1c" : Look.ink
-            font { family: Look.family; pixelSize: Look.type(11); weight: Font.Medium; features: ({ "tnum": 1 }) }
+            font { family: Look.family; pixelSize: Look.captionSize; weight: Font.Medium; features: ({ "tnum": 1 }) }
         }
         SymbolIcon {
             anchors { horizontalCenter: parent.horizontalCenter; horizontalCenterOffset: Look.smoothPanels ? 20-parent.width/2 : 0; verticalCenter: parent.verticalCenter; verticalCenterOffset: Look.smoothPanels ? 0 : parent.height/2-21 }

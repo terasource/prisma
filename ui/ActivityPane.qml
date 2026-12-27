@@ -137,14 +137,14 @@ Item {
                 textFormat: Text.PlainText
                 elide: Text.ElideRight
                 maximumLineCount: 1
-                color: "#d5d5d9"
+                color: Look.soft
                 font { family: activity.panel.typeface; pixelSize: Look.type(13); weight: Font.Medium }
             }
         }
         Row {
             id: transports
             anchors { right: parent.right; rightMargin: 2; verticalCenter: art.verticalCenter }
-            spacing: 4
+            spacing: Look.unit
             Transport {
                 anchors.verticalCenter: parent.verticalCenter
                 enabled: activity.media.previous === true
@@ -172,20 +172,22 @@ Item {
         PanelSlider {
             id: seek
             objectName: "mediaSeek"
+            waveform: true
+            playing: activity.media.playing === true
             anchors { left: parent.left; right: parent.right; top: art.bottom; topMargin: 17; leftMargin: 2; rightMargin: 2 }
             height: 18
             visible: activity.position >= 0 && activity.duration > 0
             enabled: activity.media.canSeek === true
             showsWhenDisabled: true
-            accent: "#f0efea"
+            accent: Look.light ? Look.bright : "#f0efea"
             from: 0; to: Math.max(1, activity.duration); follows: Math.max(0, activity.position)
             live: false
             Accessible.name: Language.text("Oynatma konumu")
             onChosen: target => activity.panel.session.seekMedia(target)
         }
         component Clock: Text {
-            color: "#d5d5d9"
-            font { family: activity.panel.typeface; pixelSize: Look.type(12); weight: Font.Medium; features: ({ "tnum": 1 }) }
+            color: Look.soft
+            font { family: activity.panel.typeface; pixelSize: Look.bodySize; weight: Font.Medium; features: ({ "tnum": 1 }) }
         }
         Clock {
             objectName: "mediaElapsed"
@@ -209,7 +211,7 @@ Item {
                 objectName: "mediaVolume"
                 width: 108; height: 22
                 slim: true
-                accent: "#f0efea"
+                accent: Look.light ? Look.bright : "#f0efea"
                 from: 0; to: 100; stepSize: 1
                 Accessible.name: Language.text("Ses")
                 Binding on value { when: !parent.pressed; value: activity.panel.session.volume ?? 0; restoreMode: Binding.RestoreNone }

@@ -47,7 +47,7 @@ ColumnLayout {
         textFormat: Text.PlainText
         wrapMode: Text.WordWrap
         color: page.panel.ink
-        font { family: page.panel.typeface; pixelSize: Look.type(12) }
+        font { family: page.panel.typeface; pixelSize: Look.bodySize }
     }
 
     PanelCard {
@@ -55,13 +55,13 @@ ColumnLayout {
         Layout.preferredHeight: 74
         RowLayout {
             anchors { fill: parent; margins: 13 }
-            spacing: 12
+            spacing: Look.inset
             AppIcon { Layout.preferredWidth: 44; Layout.preferredHeight: 44; icon: page.app?.icon ?? ""; name: page.app?.name ?? "" }
             ColumnLayout {
                 Layout.fillWidth: true
                 spacing: 2
                 Words { text: page.app?.name ?? ""; wrapMode: Text.NoWrap; elide: Text.ElideRight; font.pixelSize: Look.type(15); font.weight: Font.DemiBold }
-                Words { visible: text !== ""; text: page.origin; wrapMode: Text.NoWrap; elide: Text.ElideMiddle; color: Look.quiet; font.pixelSize: Look.type(11) }
+                Words { visible: text !== ""; text: page.origin; wrapMode: Text.NoWrap; elide: Text.ElideMiddle; color: Look.quiet; font.pixelSize: Look.captionSize }
             }
             Text {
                 objectName: "removalSize"
@@ -90,14 +90,14 @@ ColumnLayout {
         visible: withExtras.visible
         text: page.names(page.extras.map(extra => extra.name), 14)
         color: Look.quiet
-        font.pixelSize: Look.type(11)
+        font.pixelSize: Look.captionSize
         maximumLineCount: 5
         elide: Text.ElideRight
     }
     Item { Layout.fillHeight: true }
     RowLayout {
         Layout.fillWidth: true
-        spacing: 8
+        spacing: Look.gap
         PanelButton {
             objectName: "removalCancel"
             Layout.fillWidth: true; Layout.preferredWidth: 100; Layout.preferredHeight: 40

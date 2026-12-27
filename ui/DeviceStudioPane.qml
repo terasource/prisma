@@ -297,7 +297,7 @@ ColumnLayout {
             ColumnLayout {
                 visible: page.tab === 4
                 Layout.fillWidth: true
-                spacing: 8
+                spacing: Look.gap
                 SectionHeading { panel: page.panel; title: Language.text("Entegrasyon durumu"); Layout.fillWidth: true }
                 Repeater {
                     model: page.tab === 4 ? page.integrationHealth() : []
@@ -324,6 +324,6 @@ ColumnLayout {
     component LabelText: Text {
         Layout.fillWidth: true
         textFormat: Text.PlainText; wrapMode: Text.WordWrap
-        color: page.panel.ink; font.pixelSize: Look.type(12)
+        color: page.panel.ink; font.pixelSize: Look.bodySize
     }
 }

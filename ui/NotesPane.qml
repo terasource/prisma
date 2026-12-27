@@ -11,7 +11,7 @@ ColumnLayout {
     readonly property var source: panel.notes
     readonly property var entries: Array.from(source?.entries ?? [])
     property string editing: ""
-    spacing: 8
+    spacing: Look.gap
 
     function focusSearch() { draft.forceActiveFocus() }
     function check(worked) { if (!worked) panel.report(Language.text("Not kaydedilemedi.")) }
@@ -132,7 +132,7 @@ ColumnLayout {
                         maximumLineCount: 4
                         elide: Text.ElideRight
                         color: page.panel.ink
-                        font { family: page.panel.typeface; pixelSize: Look.type(12) }
+                        font { family: page.panel.typeface; pixelSize: Look.bodySize }
                     }
                     Row {
                         id: buttons

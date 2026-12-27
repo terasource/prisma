@@ -65,12 +65,15 @@ ColumnLayout {
     Component.onDestruction: { cancelActivity(); if (section === 0) clips?.forget?.() }
     component LabelText: Text {
         color: Look.ink
-        font { family: Look.family; pixelSize: Look.type(12); weight: Font.Medium }
+        font { family: Look.family; pixelSize: Look.bodySize; weight: Font.Medium }
         textFormat: Text.PlainText
         elide: Text.ElideRight
         maximumLineCount: 1
     }
     component Seek: PanelSlider {
+        objectName: "dashboardSeek"
+        waveform: home.media.available === true && home.panel.mediaProgress >= 0
+        playing: home.media.playing === true
         Layout.fillWidth: true
         Layout.minimumWidth: 40
         slim: Look.smoothPanels
@@ -341,7 +344,7 @@ ColumnLayout {
                 leftPadding: Look.smoothPanels ? 12 : 0
                 verticalAlignment: Text.AlignVCenter
                 horizontalAlignment: Look.smoothPanels ? Text.AlignLeft : Text.AlignHCenter
-                font.pixelSize: Look.type(11)
+                font.pixelSize: Look.captionSize
                 Rectangle {
                     visible: Look.smoothPanels
                     anchors.verticalCenter: parent.verticalCenter

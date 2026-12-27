@@ -19,22 +19,22 @@ ToolTip {
     enter: null
     exit: null
     contentItem: Text {
-        leftPadding: 9
-        rightPadding: 9
-        topPadding: 5
-        bottomPadding: 5
+        leftPadding: Look.gap
+        rightPadding: Look.gap
+        topPadding: Look.unit
+        bottomPadding: Look.unit
         width: Math.min(implicitWidth, 280)
         text: tip.text
         textFormat: Text.PlainText
         elide: Text.ElideRight
         color: (Look.light ? Look.ink : "#f2f0ee")
-        font { family: Look.family; pixelSize: Look.type(11) }
+        font { family: Look.family; pixelSize: Look.captionSize }
     }
     background: Rectangle {
         function popupPlace() { return tip.parent.mapToItem(null, (tip.parent.width - tip.implicitWidth) / 2, -tip.implicitHeight - 10) }
-        radius: Look.corner(7)
+        radius: Look.smallRadius
         color: Look.ground
-        border.color: "#40ffffff"
+        border.color: Look.hairline
     }
     implicitWidth: Math.min(280, contentItem.implicitWidth)
 }

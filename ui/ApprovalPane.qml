@@ -41,14 +41,14 @@ ColumnLayout {
                 textFormat: Text.PlainText
                 text: [page.request?.project, page.request?.note].filter(Boolean).join(" · ")
                 color: page.panel.muted
-                font { family: page.panel.typeface; pixelSize: Look.type(11) }
+                font { family: page.panel.typeface; pixelSize: Look.captionSize }
             }
         }
         Text {
             visible: page.panel.approvals.length > 1
             text: "1/" + page.panel.approvals.length
             color: page.panel.muted
-            font { family: page.panel.typeface; pixelSize: Look.type(11) }
+            font { family: page.panel.typeface; pixelSize: Look.captionSize }
         }
     }
 
@@ -75,7 +75,7 @@ ColumnLayout {
                 wrapMode: TextEdit.WrapAnywhere
                 text: page.request?.detail ?? ""
                 color: "#eceaf0"
-                font { family: "monospace"; pixelSize: Look.type(11) }
+                font { family: "monospace"; pixelSize: Look.captionSize }
             }
         }
     }
@@ -85,7 +85,7 @@ ColumnLayout {
         wrapMode: Text.WordWrap
         text: Language.text("Tamamı gösterilemeyecek kadar uzun. İzin vermek için oturumu aç.")
         color: "#f2c583"
-        font { family: page.panel.typeface; pixelSize: Look.type(11) }
+        font { family: page.panel.typeface; pixelSize: Look.captionSize }
     }
     RowLayout {
         Layout.fillWidth: true

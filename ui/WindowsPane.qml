@@ -159,7 +159,7 @@ ColumnLayout {
             Accessible.description: modelData.current ? Language.text("Etkin masaüstü") : ""
             onClicked: pane.api.switchDesktop(modelData.id, pane.panel.outputName)
             HoverHandler { cursorShape: Qt.PointingHandCursor }
-            background: PanelCard { radius: Look.corner(8); lit: selector.modelData.current === true; hovered: selector.hovered; focused: selector.activeFocus }
+            background: PanelCard { radius: Look.smallRadius; lit: selector.modelData.current === true; hovered: selector.hovered; focused: selector.activeFocus }
             contentItem: Text {
                 id: caption
                 text: selector.text
@@ -168,7 +168,7 @@ ColumnLayout {
                 horizontalAlignment: Text.AlignHCenter
                 verticalAlignment: Text.AlignVCenter
                 color: selector.modelData.current ? pane.panel.ink : pane.panel.muted
-                font { family: pane.panel.typeface; pixelSize: Look.type(11); weight: Font.DemiBold }
+                font { family: pane.panel.typeface; pixelSize: Look.captionSize; weight: Font.DemiBold }
             }
         }
     }
@@ -190,7 +190,7 @@ ColumnLayout {
         color: pane.panel.ink
         selectByMouse: true
         enabled: pane.api.available
-        font { family: pane.panel.typeface; pixelSize: Look.type(12) }
+        font { family: pane.panel.typeface; pixelSize: Look.bodySize }
         onTextChanged: Qt.callLater(() => {
             windows.currentIndex = windows.count > 0 ? 0 : -1
         })
@@ -343,7 +343,7 @@ ColumnLayout {
             }
             background: PanelCard { radius: Look.corner(10); hovered: row.hovered; lit: row.highlighted; pressed: row.down }
             contentItem: ColumnLayout {
-                spacing: 8
+                spacing: Look.gap
                 Rectangle {
                     Layout.fillWidth: true
                     Layout.preferredHeight: 60
@@ -402,7 +402,7 @@ ColumnLayout {
                         textFormat: Text.PlainText
                         elide: Text.ElideRight
                         color: pane.panel.ink
-                        font { family: pane.panel.typeface; pixelSize: Look.type(11); weight: Font.DemiBold }
+                        font { family: pane.panel.typeface; pixelSize: Look.captionSize; weight: Font.DemiBold }
                     }
                     Text {
                         Layout.fillWidth: true
@@ -425,7 +425,7 @@ ColumnLayout {
                 : pane.menu.windows === undefined ? Language.text("Açık pencereler okunuyor…")
                 : search.text.trim() ? Language.text("Eşleşen pencere yok.") : Language.text("Açık pencere yok.")
             color: pane.panel.muted
-            font { family: pane.panel.typeface; pixelSize: Look.type(12) }
+            font { family: pane.panel.typeface; pixelSize: Look.bodySize }
         }
     }
 
@@ -435,6 +435,6 @@ ColumnLayout {
         text: pane.api.windowStatus
         wrapMode: Text.WordWrap
         color: pane.panel.muted
-        font { family: pane.panel.typeface; pixelSize: Look.type(11) }
+        font { family: pane.panel.typeface; pixelSize: Look.captionSize }
     }
 }

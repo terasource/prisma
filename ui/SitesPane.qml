@@ -27,7 +27,7 @@ ColumnLayout {
         address.text = library.sites[index]?.url ?? ""
         address.forceActiveFocus()
     }
-    spacing: 8
+    spacing: Look.gap
 
     PanelTextField { id: titleInput; visible: page.editing >= -1; Layout.fillWidth: true; placeholderText: Language.text("Site adı") }
     PanelTextField { id: address; objectName: "siteAddress"; visible: page.editing >= -1; Layout.fillWidth: true; placeholderText: Language.text("Web adresi"); onAccepted: keep.click() }
@@ -73,7 +73,7 @@ ColumnLayout {
                 Rectangle {
                     anchors.fill: parent
                     visible: !tile.adds
-                    radius: Look.corner(16)
+                    radius: Look.cardRadius
                     gradient: Gradient {
                         orientation: Gradient.Horizontal
                         GradientStop { position: 0; color: Qt.rgba(tile.tone.r * 0.36 + 0.04, tile.tone.g * 0.36 + 0.04, tile.tone.b * 0.36 + 0.04, 1) }
@@ -87,9 +87,9 @@ ColumnLayout {
                 Row {
                     visible: tile.adds
                     anchors.centerIn: parent
-                    spacing: 8
+                    spacing: Look.gap
                     SymbolIcon { anchors.verticalCenter: parent.verticalCenter; width: 14; height: 14; name: "plus"; ink: Look.soft }
-                    Text { text: Language.text("Site ekle"); color: Look.soft; font { family: page.panel.typeface; pixelSize: Look.type(12); weight: Font.DemiBold } }
+                    Text { text: Language.text("Site ekle"); color: Look.soft; font { family: page.panel.typeface; pixelSize: Look.bodySize; weight: Font.DemiBold } }
                 }
                 Rectangle {
                     id: mark
@@ -97,7 +97,7 @@ ColumnLayout {
                     x: 9
                     anchors.verticalCenter: parent.verticalCenter
                     width: 36; height: 36
-                    radius: Look.corner(12)
+                    radius: Look.controlRadius
                     color: Qt.rgba(tile.tone.r * 0.16, tile.tone.g * 0.16, tile.tone.b * 0.16, 1)
                     AppBadge { id: logo; anchors.centerIn: parent; width: 24; height: 24; brand: tile.style.brand; app: !tile.style.brand && /spotify/i.test(tile.modelData?.url ?? tile.modelData?.detail ?? "") ? "spotify" : "" }
                     Text {
@@ -112,8 +112,8 @@ ColumnLayout {
                     visible: !tile.adds
                     anchors { left: mark.right; leftMargin: 10; right: parent.right; rightMargin: 8; verticalCenter: parent.verticalCenter }
                     spacing: 1
-                    Text { width: parent.width; elide: Text.ElideRight; textFormat: Text.PlainText; text: tile.modelData?.name ?? ""; color: "#f5f5f7"; font { family: page.panel.typeface; pixelSize: Look.type(12); weight: Font.DemiBold } }
-                    Text { width: parent.width; elide: Text.ElideRight; textFormat: Text.PlainText; text: tile.modelData?.detail ?? ""; color: Look.soft; font { family: page.panel.typeface; pixelSize: Look.type(11) } }
+                    Text { width: parent.width; elide: Text.ElideRight; textFormat: Text.PlainText; text: tile.modelData?.name ?? ""; color: "#f5f5f7"; font { family: page.panel.typeface; pixelSize: Look.bodySize; weight: Font.DemiBold } }
+                    Text { width: parent.width; elide: Text.ElideRight; textFormat: Text.PlainText; text: tile.modelData?.detail ?? ""; color: Look.soft; font { family: page.panel.typeface; pixelSize: Look.captionSize } }
                 }
                 PanelButton {
                     anchors { right: parent.right; top: parent.top; margins: 4 }
@@ -134,6 +134,6 @@ ColumnLayout {
         text: Language.text("Sık açtığın siteleri ekle, buradan tek tıkla aç.")
         elide: Text.ElideRight
         color: Look.quiet
-        font { family: page.panel.typeface; pixelSize: Look.type(11); weight: Font.Medium }
+        font { family: page.panel.typeface; pixelSize: Look.captionSize; weight: Font.Medium }
     }
 }

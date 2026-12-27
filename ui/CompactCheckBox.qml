@@ -17,7 +17,7 @@ CheckBox {
     leftPadding: 2
     rightPadding: 2
     hoverEnabled: true
-    font.pixelSize: Look.type(12)
+    font.pixelSize: Look.bodySize
     HoverHandler { cursorShape: Qt.PointingHandCursor }
 
     indicator: Rectangle {

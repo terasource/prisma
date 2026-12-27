@@ -28,7 +28,7 @@ Item {
     component Label: Text {
         color: "#f5f5f7"
         elide: Text.ElideRight
-        font { family: grid.panel.typeface; pixelSize: Look.type(12); weight: Font.DemiBold }
+        font { family: grid.panel.typeface; pixelSize: Look.bodySize; weight: Font.DemiBold }
     }
 
     Card {
@@ -43,13 +43,13 @@ Item {
             Label { id: dayNumber; x: 14; y: 8; text: dates.today.getDate(); font.pixelSize: Look.type(27); font.weight: Look.heavy }
             Column {
                 anchors { left: dayNumber.right; leftMargin: 8; verticalCenter: dayNumber.verticalCenter }
-                Label { text: Language.locale().toString(dates.today, "ddd").toLocaleUpperCase(); font.pixelSize: Look.type(11); font.weight: Font.Bold; color: Look.stained ? "#ffd9cf" : "#ff6961" }
-                Label { text: Language.locale().toString(dates.today, "MMM").toLocaleUpperCase(); font.pixelSize: Look.type(11); color: Look.quiet }
+                Label { text: Language.locale().toString(dates.today, "ddd").toLocaleUpperCase(); font.pixelSize: Look.captionSize; font.weight: Font.Bold; color: Look.stained ? "#ffd9cf" : "#ff6961" }
+                Label { text: Language.locale().toString(dates.today, "MMM").toLocaleUpperCase(); font.pixelSize: Look.captionSize; color: Look.quiet }
             }
             Label {
                 anchors { right: parent.right; rightMargin: 14; top: parent.top; topMargin: 14 }
                 color: Look.quiet
-                font.pixelSize: Look.type(11)
+                font.pixelSize: Look.captionSize
                 text: {
                     const day = new Date(dates.today)
                     day.setHours(0, 0, 0, 0)
@@ -75,7 +75,7 @@ Item {
                             anchors.centerIn: parent
                             spacing: 2
                             Label { anchors.horizontalCenter: parent.horizontalCenter; text: Language.locale().toString(column.day, "ddd").charAt(0); font.pixelSize: Look.type(10); color: column.now ? "#ffffff" : Look.faint }
-                            Label { anchors.horizontalCenter: parent.horizontalCenter; text: column.day.getDate(); font.pixelSize: Look.type(11); color: column.index > 4 && !column.now ? Look.quiet : "#ffffff" }
+                            Label { anchors.horizontalCenter: parent.horizontalCenter; text: column.day.getDate(); font.pixelSize: Look.captionSize; color: column.index > 4 && !column.now ? Look.quiet : "#ffffff" }
                         }
                     }
                 }
@@ -163,7 +163,7 @@ Item {
                 anchors { right: parent.right; rightMargin: 14; bottom: parent.bottom; bottomMargin: 11 }
                 visible: grid.weather.high !== undefined
                 text: grid.weather.high === undefined ? "" : "↑" + grid.weather.high + "°  ↓" + grid.weather.low + "°"
-                font.pixelSize: Look.type(11)
+                font.pixelSize: Look.captionSize
             }
         }
     }
@@ -194,7 +194,7 @@ Item {
                         readonly property int value: load.m[modelData.key] ?? -1
                         width: parent.width
                         height: 18
-                        Label { anchors.verticalCenter: parent.verticalCenter; text: line.modelData.name; font.pixelSize: Look.type(11); color: Look.soft }
+                        Label { anchors.verticalCenter: parent.verticalCenter; text: line.modelData.name; font.pixelSize: Look.captionSize; color: Look.soft }
                         Shape {
                             x: 36
                             width: parent.width - 36 - 76
@@ -213,8 +213,8 @@ Item {
                                 }
                             }
                         }
-                        Label { anchors { right: heat.left; verticalCenter: parent.verticalCenter } text: line.value >= 0 ? line.value + "%" : "—"; font.pixelSize: Look.type(11); font.features: ({ "tnum": 1 }) }
-                        Label { id: heat; anchors { right: parent.right; verticalCenter: parent.verticalCenter } width: 32; horizontalAlignment: Text.AlignRight; text: line.modelData.heat >= 0 ? Math.round(line.modelData.heat) + "°" : ""; font.pixelSize: Look.type(11); font.features: ({ "tnum": 1 }) }
+                        Label { anchors { right: heat.left; verticalCenter: parent.verticalCenter } text: line.value >= 0 ? line.value + "%" : "—"; font.pixelSize: Look.captionSize; font.features: ({ "tnum": 1 }) }
+                        Label { id: heat; anchors { right: parent.right; verticalCenter: parent.verticalCenter } width: 32; horizontalAlignment: Text.AlignRight; text: line.modelData.heat >= 0 ? Math.round(line.modelData.heat) + "°" : ""; font.pixelSize: Look.captionSize; font.features: ({ "tnum": 1 }) }
                     }
                 }
             }

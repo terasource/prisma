@@ -30,7 +30,7 @@ ColumnLayout {
 
     component Label: Text {
         color: Look.quiet
-        font { family: page.panel.typeface; pixelSize: Look.type(11); weight: Font.Medium }
+        font { family: page.panel.typeface; pixelSize: Look.captionSize; weight: Font.Medium }
     }
     // "packs" dresses all icons of a place at once, "single" changes one.
     property bool single: panel.iconSingle
@@ -105,7 +105,7 @@ ColumnLayout {
                 HoverHandler { cursorShape: Qt.PointingHandCursor }
                 onClicked: page.wear(modelData.id)
                 background: Rectangle {
-                    radius: Look.corner(16)
+                    radius: Look.cardRadius
                     color: pack.worn ? Look.chip : pack.hovered ? Look.raised : Look.card
                     border { width: pack.worn || pack.visualFocus ? 1.8 : 0; color: "#f0efea" }
                 }
@@ -275,7 +275,7 @@ ColumnLayout {
             }
             Row {
                 visible: !page.program
-                spacing: 8
+                spacing: Look.gap
                 Repeater {
                     model: Tones.choices
                     Rectangle {

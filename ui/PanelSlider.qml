@@ -13,6 +13,8 @@ Slider {
     property real follows: -1
     // A hairline whose handle appears only under the pointer.
     property bool slim: false
+    property bool waveform: false
+    property bool playing: false
     signal chosen(real target)
     property real picked: -1
     Binding on value { when: slider.follows >= 0 && !slider.pressed; value: slider.follows; restoreMode: Binding.RestoreNone }
@@ -26,7 +28,21 @@ Slider {
     rightPadding: 2
     hoverEnabled: true
 
+    Loader {
+        active: slider.waveform && slider.visible
+        x: slider.leftPadding
+        width: slider.availableWidth
+        height: Math.max(0, slider.height - 2)
+        anchors.verticalCenter: parent.verticalCenter
+        sourceComponent: WaveBars {
+            objectName: slider.objectName + "Wave"
+            running: slider.playing && !slider.pressed
+            tone: slider.accent
+            progress: slider.visualPosition
+        }
+    }
     background: GlowBar {
+        visible: !slider.waveform
         x: slider.leftPadding
         y: slider.topPadding + (slider.availableHeight - height) / 2
         width: slider.availableWidth
@@ -44,8 +60,8 @@ Slider {
         width: slider.slim ? 4 : 5
         height: slider.slim ? 11 : 16
         radius: width / 2
-        visible: !slider.slim || slider.enabled && (slider.hovered || slider.pressed || slider.activeFocus)
-        color: slider.enabled || slider.showsWhenDisabled ? "#ffffff" : "#626168"
+        visible: (!slider.slim && !slider.waveform) || slider.enabled && (slider.hovered || slider.pressed || slider.activeFocus)
+        color: slider.enabled || slider.showsWhenDisabled ? Look.ink : Look.quiet
         border.width: 0
         scale: slider.pressed ? 1.2 : slider.hovered || slider.visualFocus ? 1.1 : 1
         Behavior on scale { NumberAnimation { duration: Look.time(110) } }

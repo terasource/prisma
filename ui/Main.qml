@@ -553,6 +553,7 @@ Window {
     // What was changed of the values in Look.qml, as JSON; all else keeps its usual value.
     property alias custom: preferences.custom
     readonly property var customized: { try { const read = JSON.parse(custom); return read && typeof read === "object" && !Array.isArray(read) ? read : {} } catch (broken) { return {} } }
+    Binding { target: Look; property: "motionOff"; value: shell.motionDisabled; when: !shell.mirror }
     Binding { target: Look; property: "values"; value: shell.safeMode ? ({}) : shell.customized; when: !shell.mirror }
     Binding { target: Look; property: "roundness"; value: shell.cornerRoundness; when: !shell.mirror }
     Binding { target: Look; property: "clearness"; value: shell.glassPreferences.glassTransparency / 100; when: !shell.mirror }
@@ -2197,14 +2198,14 @@ Window {
                 objectName: "resourcesButton"
                 anchors.fill: parent
                 Accessible.name: Language.text("İşlemci ve bellek")
-                padding: 4
+                padding: Look.unit
                 hoverEnabled: true
                 background: null
                 onClicked: shell.showMetrics("resources")
                 HoverHandler { cursorShape: Qt.PointingHandCursor }
 
                 contentItem: RowLayout {
-                    spacing: 4
+                    spacing: Look.unit
                     Item { Layout.fillWidth: true }
                     MetricReading {
                         objectName: "cpuReading"
@@ -2439,7 +2440,7 @@ Window {
                             text: shell.measuredTokens.length ? shell.shortTokens(shell.tokenCount) : shell.usageBrand.title
                             color: shell.ink
                             anchors.verticalCenter: parent.verticalCenter
-                            font { family: shell.typeface; pixelSize: Look.type(11); weight: Font.DemiBold }
+                            font { family: shell.typeface; pixelSize: Look.captionSize; weight: Font.DemiBold }
                         }
                     }
                 }

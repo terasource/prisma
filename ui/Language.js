@@ -1,6 +1,11 @@
 .pragma library
 
 const english = {
+    "Uygulama, dosya veya web’de ara": "Search apps, files and the web",
+    "Kulaklık mikrofonu kapalı": "Headset microphone muted",
+    "Sunum": "Presentation",
+    "Token": "Tokens",
+    "Pebbles · nane yeşili anahtarlar ve yuvarlak denetimler": "Pebbles · mint switches and rounded controls",
     "GitHub kullanıcı adı": "GitHub username",
     "GitHub etkinliği alınamadı": "Could not load GitHub activity",
     "Orta tıkla uygulama pencerelerini kapat": "Middle-click to close app windows",

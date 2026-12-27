@@ -819,7 +819,7 @@ Window {
         Flickable {
             id: stripViewport
             anchors.fill: parent
-            anchors.margins: 4
+            anchors.margins: Look.unit
             anchors.leftMargin: 6
             anchors.rightMargin: 6 + dock.tailWidth
             clip: !dock.floatingMenus
@@ -1650,7 +1650,7 @@ Window {
                             textFormat: Text.PlainText
                             elide: Text.ElideRight
                             color: (Look.light ? Look.ink : "#d5d5d9")
-                            font { family: Look.family; pixelSize: Look.type(11); weight: Font.Medium }
+                            font { family: Look.family; pixelSize: Look.captionSize; weight: Font.Medium }
                         }
                         Rectangle { x: (parent.width - width) / 2; y: 72; width: member.running.some(dock.isActive) ? 12 : 4; height: 3; radius: 2; visible: member.running.length > 0; color: "#9cffffff" }
                     }
@@ -1773,7 +1773,7 @@ Window {
                 leftPadding: 9
                 rightPadding: 5
                 background: Rectangle {
-                    radius: Look.corner(8)
+                    radius: Look.smallRadius
                     color: overflowEntry.down ? "#38c9d4ff" : overflowEntry.highlighted ? "#24c9d4ff" : "transparent"
                 }
                 contentItem: Row {
@@ -1804,7 +1804,7 @@ Window {
                         color: (Look.light ? Look.ink : "#f2f0ee")
                         elide: Text.ElideRight
                         verticalAlignment: Text.AlignVCenter
-                        font { family: Look.family; pixelSize: Look.type(12) }
+                        font { family: Look.family; pixelSize: Look.bodySize }
                     }
                     PanelButton {
                         id: closeEntry
@@ -1867,7 +1867,7 @@ Window {
         height: 126 + 2 * padding
         x: Math.round(((parent?.width ?? 0) - boxWidth) / 2)
         y: dock.popupY(parent, height, 10)
-        padding: 8
+        padding: Look.gap
         margins: -1
         delay: 0
         timeout: -1
@@ -1948,7 +1948,7 @@ Window {
                                 textFormat: Text.PlainText
                                 text: dock.entryName({ kind: "window", item: card.modelData })
                                 color: (Look.light ? Look.ink : "#f2f0ee")
-                                font { family: Look.family; pixelSize: Look.type(11); weight: Font.Medium }
+                                font { family: Look.family; pixelSize: Look.captionSize; weight: Font.Medium }
                             }
                             PanelButton {
                                 anchors.right: parent.right
@@ -2008,7 +2008,7 @@ Window {
                                 Row {
                                     visible: preview.matches(card.modelData)
                                     anchors { bottom: parent.bottom; horizontalCenter: parent.horizontalCenter; bottomMargin: 3 }
-                                    spacing: 4
+                                    spacing: Look.unit
                                     Repeater {
                                         model: [["Previous", "previous", preview.player.previous, Language.text("Önceki parça")],
                                             ["PlayPause", preview.player.playing ? "pause" : "play", preview.player.playing ? preview.player.pausable : preview.player.playable, preview.player.playing ? Language.text("Duraklat") : Language.text("Oynat")],
@@ -2047,7 +2047,7 @@ Window {
             color: (Look.light ? Look.ink : "#f2f0ee")
             elide: Text.ElideRight
             verticalAlignment: Text.AlignVCenter
-            font { family: Look.family; pixelSize: Look.type(12) }
+            font { family: Look.family; pixelSize: Look.bodySize }
         }
         background: Rectangle {
             radius: Look.corner(7)

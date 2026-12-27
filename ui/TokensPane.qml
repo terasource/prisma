@@ -12,7 +12,7 @@ ColumnLayout {
     readonly property bool projectView: showProjects && !panel.apiTokens
     readonly property string projectQuery: projectSearch.text.trim().toLocaleLowerCase()
     onProjectViewChanged: if (!projectView) projectSearch.clear()
-    spacing: 8
+    spacing: Look.gap
 
     function projectMatches(project) {
         const name = project.attributed ? project.name : Language.text("Projeye bağlanamadı")
@@ -40,8 +40,8 @@ ColumnLayout {
 
         RowLayout {
             anchors.fill: parent
-            anchors.margins: 8
-            spacing: 8
+            anchors.margins: Look.gap
+            spacing: Look.gap
             SymbolIcon {
                 Layout.preferredWidth: 17
                 Layout.preferredHeight: 17
@@ -58,7 +58,7 @@ ColumnLayout {
                     textFormat: Text.PlainText
                     text: [activity.status?.source, activity.status?.project, activity.status?.model].filter(Boolean).join(" · ")
                     color: pane.panel.ink
-                    font { family: pane.panel.typeface; pixelSize: Look.type(12); weight: Font.DemiBold }
+                    font { family: pane.panel.typeface; pixelSize: Look.bodySize; weight: Font.DemiBold }
                 }
                 Text {
                     objectName: "promptStatusLabel"
@@ -91,7 +91,7 @@ ColumnLayout {
             Text {
                 text: activity.status ? pane.panel.promptElapsed(activity.status) : ""
                 color: pane.panel.ink
-                font { family: pane.panel.typeface; pixelSize: Look.type(12); weight: Font.DemiBold }
+                font { family: pane.panel.typeface; pixelSize: Look.bodySize; weight: Font.DemiBold }
             }
         }
     }
@@ -108,7 +108,7 @@ ColumnLayout {
             Text {
                 text: Language.text("Plan limitleri")
                 color: pane.panel.ink
-                font { family: pane.panel.typeface; pixelSize: Look.type(12); weight: Font.DemiBold }
+                font { family: pane.panel.typeface; pixelSize: Look.bodySize; weight: Font.DemiBold }
             }
             Repeater {
                 // One line per assistant: the window that runs out first.
@@ -124,16 +124,16 @@ ColumnLayout {
                     readonly property color tone: remaining <= 5 ? "#ffad9d" : remaining <= 20 ? "#f2c583"
                         : pane.panel.providerBrand(modelData.source).color
                     Layout.fillWidth: true
-                    spacing: 4
+                    spacing: Look.unit
                     RowLayout {
                         Layout.fillWidth: true
-                        spacing: 8
+                        spacing: Look.gap
                         Text {
                             Layout.fillWidth: true
                             elide: Text.ElideRight
                             text: limit.modelData.source + " · " + pane.panel.limitName(limit.modelData.tight)
                             color: pane.panel.ink
-                            font { family: pane.panel.typeface; pixelSize: Look.type(11) }
+                            font { family: pane.panel.typeface; pixelSize: Look.captionSize }
                         }
                         Text {
                             text: pane.panel.resetText(limit.modelData.tight.resetsAt)
@@ -143,7 +143,7 @@ ColumnLayout {
                         Text {
                             text: Language.text("%1% kaldı").arg(limit.remaining)
                             color: limit.remaining <= 20 ? limit.tone : pane.panel.ink
-                            font { family: pane.panel.typeface; pixelSize: Look.type(11); weight: Font.DemiBold }
+                            font { family: pane.panel.typeface; pixelSize: Look.captionSize; weight: Font.DemiBold }
                         }
                     }
                     GlowBar { Layout.fillWidth: true; tone: limit.tone; progress: limit.remaining / 100 }
@@ -255,7 +255,7 @@ ColumnLayout {
             ColumnLayout {
                 id: details
                 anchors.fill: parent
-                anchors.margins: 8
+                anchors.margins: Look.gap
                 spacing: 5
 
                 RowLayout {
@@ -274,7 +274,7 @@ ColumnLayout {
                         textFormat: Text.PlainText
                         elide: Text.ElideRight
                         color: pane.panel.ink
-                        font { family: pane.panel.typeface; pixelSize: Look.type(12); weight: Font.DemiBold }
+                        font { family: pane.panel.typeface; pixelSize: Look.bodySize; weight: Font.DemiBold }
                     }
                     Text {
                         text: provider.countReady ? pane.panel.shortTokens(provider.modelData.input + provider.modelData.output) : "—"
@@ -284,7 +284,7 @@ ColumnLayout {
                 }
                 RowLayout {
                     Layout.fillWidth: true
-                    spacing: 8
+                    spacing: Look.gap
                     Text {
                         Layout.fillWidth: true
                         visible: provider.countReady
@@ -355,7 +355,7 @@ ColumnLayout {
                     : Language.text("Bugün için Codex veya Claude Code token kaydı bulunamadı.")
                 wrapMode: Text.WordWrap
                 color: pane.panel.muted
-                font { family: pane.panel.typeface; pixelSize: Look.type(11) }
+                font { family: pane.panel.typeface; pixelSize: Look.captionSize }
             }
             TextEdit {
                 persistentSelection: true

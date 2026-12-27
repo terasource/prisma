@@ -56,9 +56,9 @@ ColumnLayout {
         color: "#f5f5f7"
         textFormat: Text.PlainText
         elide: Text.ElideRight
-        font { family: pane.panel.typeface; pixelSize: Look.type(12); weight: Font.DemiBold; features: ({ "tnum": 1 }) }
+        font { family: pane.panel.typeface; pixelSize: Look.bodySize; weight: Font.DemiBold; features: ({ "tnum": 1 }) }
     }
-    component Quiet: Words { color: Look.quiet; font.pixelSize: Look.type(11); font.weight: Font.Medium }
+    component Quiet: Words { color: Look.quiet; font.pixelSize: Look.captionSize; font.weight: Font.Medium }
     component Level: Rectangle {
         id: level
         property real share: 0
@@ -74,9 +74,9 @@ ColumnLayout {
         visible: value !== ""
         Layout.fillWidth: true
         Layout.preferredWidth: 100
-        spacing: 8
+        spacing: Look.gap
         Quiet { Layout.fillWidth: true; Layout.minimumWidth: 0; text: fact.name }
-        Words { Layout.maximumWidth: fact.width * 0.72; text: fact.value; font.pixelSize: Look.type(11) }
+        Words { Layout.maximumWidth: fact.width * 0.72; text: fact.value; font.pixelSize: Look.captionSize }
     }
     component Heading: RowLayout {
         id: heading
@@ -172,7 +172,7 @@ ColumnLayout {
                 background: PanelCard { stain: heat.row.limit - heat.row.value <= 5 ? "rust" : heat.row.limit - heat.row.value <= 15 ? "ochre" : "green"; radius: Look.corner(13); hovered: heat.hovered; focused: heat.visualFocus }
                 contentItem: Item {
                     Quiet { x: 10; y: 8; width: parent.width - 20; text: heat.row.name }
-                    Words { x: 10; y: 21; text: Math.round(heat.row.value) + "°"; font.pixelSize: Look.type(18); font.weight: Look.heavy }
+                    Words { x: 10; y: 21; text: Math.round(heat.row.value) + "°"; font.pixelSize: Look.headingSize; font.weight: Look.heavy }
                     Level { anchors { left: parent.left; right: parent.right; bottom: parent.bottom; leftMargin: 10; rightMargin: 10; bottomMargin: 7 } height: 3; tone: Look.stained ? "#ffffff" : Look.lined && heat.tone.toString() === "#30d158" ? Look.spectrum[3 + heat.index % 3] : heat.tone; share: heat.row.value / heat.row.limit }
                 }
                 PanelToolTip { parent: heat; visible: heat.hovered; text: Language.text("Sınır %1°").arg(Math.round(heat.row.limit)) }
@@ -215,7 +215,7 @@ ColumnLayout {
     Component {
         id: cpuPart
         ColumnLayout {
-            spacing: 8
+            spacing: Look.gap
             Box {
                 Heading { objectName: "systemCpuName"; title: pane.cpu.name || Language.text("İşlemci"); side: pane.percent(pane.cpu.load ?? -1) }
                 Level { Layout.fillWidth: true; share: (pane.cpu.load ?? 0) / 100 }
@@ -250,7 +250,7 @@ ColumnLayout {
                             spacing: 7
                             Quiet { Layout.preferredWidth: 15; text: core.index + 1 }
                             Level { Layout.fillWidth: true; share: core.now.load / 100; tone: core.now.load > 90 ? "#ff9f0a" : "#32ade6" }
-                            Words { Layout.preferredWidth: 32; horizontalAlignment: Text.AlignRight; text: pane.percent(core.now.load ?? -1); font.pixelSize: Look.type(11) }
+                            Words { Layout.preferredWidth: 32; horizontalAlignment: Text.AlignRight; text: pane.percent(core.now.load ?? -1); font.pixelSize: Look.captionSize }
                             Quiet { Layout.preferredWidth: 56; horizontalAlignment: Text.AlignRight; text: core.now.mhz > 0 ? pane.clockRate(core.now.mhz) : ""; font.pixelSize: Look.type(10) }
                         }
                     }
@@ -262,7 +262,7 @@ ColumnLayout {
     Component {
         id: gpuPart
         ColumnLayout {
-            spacing: 8
+            spacing: Look.gap
             Words { visible: pane.gpus.length === 0; text: Language.text("Ekran kartı bilgisi alınamıyor."); color: Look.quiet }
             Heaters {}
             Repeater {
@@ -299,7 +299,7 @@ ColumnLayout {
     Component {
         id: ramPart
         ColumnLayout {
-            spacing: 8
+            spacing: Look.gap
             Box {
                 Heading { title: pane.bytes(pane.ram.used) + " / " + pane.bytes(pane.ram.total); side: pane.percent(pane.ram.total > 0 ? 100 * pane.ram.used / pane.ram.total : -1) }
                 Level { Layout.fillWidth: true; tone: "#ff9f0a"; share: pane.ram.used / Math.max(1, pane.ram.total) }
@@ -329,7 +329,7 @@ ColumnLayout {
     Component {
         id: diskPart
         ColumnLayout {
-            spacing: 8
+            spacing: Look.gap
             Repeater {
                 model: pane.disks.length
                 Box {
@@ -345,7 +345,7 @@ ColumnLayout {
                             required property var modelData
                             readonly property real used: modelData.total - modelData.free
                             Layout.fillWidth: true
-                            spacing: 4
+                            spacing: Look.unit
                             Fact { name: volume.modelData.path + " · " + volume.modelData.kind; value: pane.bytes(volume.used) + " / " + pane.bytes(volume.modelData.total) }
                             Level { Layout.fillWidth: true; share: volume.used / volume.modelData.total; tone: share > 0.93 ? "#ff453a" : "#32ade6" }
                         }
@@ -372,7 +372,7 @@ ColumnLayout {
     Component {
         id: morePart
         ColumnLayout {
-            spacing: 8
+            spacing: Look.gap
             Box {
                 visible: pane.fans.length > 0
                 Heading { title: Language.text("Fanlar") }

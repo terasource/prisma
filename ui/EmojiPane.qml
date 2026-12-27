@@ -80,7 +80,7 @@ ColumnLayout {
             height: grid.cellHeight
             Accessible.name: modelData.name
             Accessible.role: Accessible.Button
-            Rectangle { anchors { fill: parent; margins: 2 } radius: Look.corner(12); color: cell.GridView.isCurrentItem ? Look.chip : "transparent" }
+            Rectangle { anchors { fill: parent; margins: 2 } radius: Look.controlRadius; color: cell.GridView.isCurrentItem ? Look.chip : "transparent" }
             Text {
                 anchors.centerIn: parent
                 width: Math.min(implicitWidth, parent.width - 6)
@@ -111,6 +111,6 @@ ColumnLayout {
         textFormat: Text.PlainText
         elide: Text.ElideRight
         color: Look.quiet
-        font { family: page.panel.typeface; pixelSize: Look.type(11); weight: Font.Medium }
+        font { family: page.panel.typeface; pixelSize: Look.captionSize; weight: Font.Medium }
     }
 }

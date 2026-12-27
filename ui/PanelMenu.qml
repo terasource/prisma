@@ -3,12 +3,12 @@ import "."
 import QtQuick.Controls
 
 Menu {
-    padding: 5
+    padding: Look.unit
     background: Rectangle {
         implicitWidth: 230
-        radius: Look.outer(11)
+        radius: Look.controlRadius
         color: Look.ground
-        border.color: "#30ffffff"
+        border.color: Look.hairline
         GlassShadow { cornerRadius: parent.radius; floating: true }
     }
 }

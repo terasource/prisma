@@ -34,7 +34,7 @@ ColumnLayout {
     readonly property var sessions: panel.previewPrompt ? [panel.previewPrompt] : panel.promptActivities
     readonly property bool showingHistory: panel.sessionHistory
     property string routeError: ""
-    spacing: 8
+    spacing: Look.gap
 
     function selectHistory(show) {
         panel.sessionHistory = show
@@ -105,7 +105,7 @@ ColumnLayout {
         text: pane.panel.statusText ?? ""
         color: pane.panel.muted
         wrapMode: Text.WordWrap
-        font.pixelSize: Look.type(12)
+        font.pixelSize: Look.bodySize
     }
     ListView {
         id: rows
@@ -160,11 +160,11 @@ ColumnLayout {
                 focused: row.activeFocus
             }
             contentItem: RowLayout {
-                spacing: 8
+                spacing: Look.gap
                 Rectangle {
                     Layout.preferredWidth: 38
                     Layout.preferredHeight: 38
-                    radius: Look.corner(12)
+                    radius: Look.controlRadius
                     readonly property color hue: row.desktop ? Tones.media("", "", row.modelData.source) : row.brand.color
                     color: appIcon.status === Image.Ready ? Look.raised : Qt.rgba(hue.r * 0.3 + 0.05, hue.g * 0.3 + 0.05, hue.b * 0.3 + 0.05, 1)
                     SymbolIcon {
@@ -249,8 +249,8 @@ ColumnLayout {
     RowLayout {
         visible: pane.showingHistory && rows.count > 0
         Layout.alignment: Qt.AlignHCenter
-        spacing: 12
-        Text { text: pane.history.length + Language.text(" bildirim"); color: Look.quiet; font { family: pane.panel.typeface; pixelSize: Look.type(11); weight: Font.Medium } }
+        spacing: Look.inset
+        Text { text: pane.history.length + Language.text(" bildirim"); color: Look.quiet; font { family: pane.panel.typeface; pixelSize: Look.captionSize; weight: Font.Medium } }
         PanelButton { Layout.preferredHeight: 26; quiet: true; fontSize: 11; text: Language.text("Geçmişi temizle"); onClicked: { pane.panel.clearedHistoryAt = Date.now(); pane.panel.nativeHub?.clear() } }
     }
     Text {
@@ -259,6 +259,6 @@ ColumnLayout {
         text: pane.routeError
         textFormat: Text.PlainText
         color: "#f4beb0"
-        font { family: pane.panel.typeface; pixelSize: Look.type(11) }
+        font { family: pane.panel.typeface; pixelSize: Look.captionSize }
     }
 }

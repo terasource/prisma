@@ -71,7 +71,7 @@ ColumnLayout {
         Layout.fillWidth: true
         Layout.preferredHeight: 30
         orientation: ListView.Horizontal
-        spacing: 4
+        spacing: Look.unit
         clip: true
         boundsBehavior: Flickable.StopAtBounds
         model: gallery.shelves
@@ -157,8 +157,8 @@ ColumnLayout {
         Layout.fillHeight: true
         visible: gallery.moving
         columns: 2
-        columnSpacing: 8
-        rowSpacing: 8
+        columnSpacing: Look.gap
+        rowSpacing: Look.gap
         Repeater {
             model: [["aurora", Language.text("Kutup ışığı")], ["waves", Language.text("Gün batımı")], ["stars", Language.text("Yıldızlar")], ["silk", Language.text("İpek")]]
             Button {
@@ -196,7 +196,7 @@ ColumnLayout {
         text: Language.text("Oyunda, pildeyken ve tam ekran pencerenin arkasında durur. Video seslerini çalmaz.")
         wrapMode: Text.WordWrap
         color: Look.quiet
-        font { family: gallery.panel.typeface; pixelSize: Look.type(11) }
+        font { family: gallery.panel.typeface; pixelSize: Look.captionSize }
     }
     CompactCheckBox {
         objectName: "lockFaceChoice"
@@ -215,7 +215,7 @@ ColumnLayout {
             elide: Text.ElideMiddle
             textFormat: Text.PlainText
             color: Look.quiet
-            font { family: gallery.panel.typeface; pixelSize: Look.type(11) }
+            font { family: gallery.panel.typeface; pixelSize: Look.captionSize }
         }
         PanelButton { objectName: "liveVideo"; Layout.preferredHeight: 34; text: Language.text("Video seç"); symbol: "plus"; iconSize: 14; selected: gallery.live?.scene === "video"; onClicked: filmChooser.open() }
         PanelButton { objectName: "liveOff"; Layout.preferredHeight: 34; enabled: !!gallery.live?.scene; text: Language.text("Eski duvar kâğıdına dön"); onClicked: gallery.live.remove() }

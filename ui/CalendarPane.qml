@@ -111,7 +111,7 @@ ColumnLayout {
                 text: modelData
                 color: calendar.panel.muted
                 horizontalAlignment: Text.AlignHCenter
-                font { family: calendar.panel.typeface; pixelSize: Look.type(11); weight: Font.Medium }
+                font { family: calendar.panel.typeface; pixelSize: Look.captionSize; weight: Font.Medium }
             }
         }
         Repeater {
@@ -154,7 +154,7 @@ ColumnLayout {
                     verticalAlignment: Text.AlignVCenter
                     text: cell.text
                     color: cell.today ? "#171322" : calendar.panel.ink
-                    font { family: calendar.panel.typeface; pixelSize: Look.type(12); weight: cell.today ? Font.Bold : Font.Medium }
+                    font { family: calendar.panel.typeface; pixelSize: Look.bodySize; weight: cell.today ? Font.Bold : Font.Medium }
                 }
                 onClicked: {
                     calendar.selectedDay = day
@@ -237,7 +237,7 @@ ColumnLayout {
                 visible: calendar.page === "day"
                 text: entry.modelData.time ?? ""
                 color: calendar.panel.accent
-                font { family: calendar.panel.typeface; pixelSize: Look.type(12) }
+                font { family: calendar.panel.typeface; pixelSize: Look.bodySize }
             }
             Text {
                 Layout.fillWidth: true

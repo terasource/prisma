@@ -61,7 +61,7 @@ Window {
         Row {
             id: row
             anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom; bottomMargin: 8 }
-            spacing: 4
+            spacing: Look.unit
             PanelButton { objectName: "shotEdit"; height: 30; width: 92; text: Language.text("Düzenle"); selected: true; onClicked: { prizmaShots.edit(card.file); card.hide() } }
             PanelButton { objectName: "shotCopy"; height: 30; width: 38; iconOnly: true; symbol: "clipboard"; iconSize: 15; text: Language.text("Kopyala"); tipEnabled: false; onClicked: { prizmaShots.copy(card.file); card.panel.flash("clipboard", Language.text("Panoya alındı"), -1, "#a5edc5", 1600); card.leave() } }
             PanelButton { objectName: "shotTrash"; height: 30; width: 38; iconOnly: true; symbol: "trash"; iconSize: 15; text: Language.text("Çöpe at"); tipEnabled: false; onClicked: { prizmaShots.discard(card.file); card.leave() } }

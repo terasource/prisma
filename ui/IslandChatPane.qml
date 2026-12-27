@@ -61,7 +61,7 @@ ColumnLayout {
             placeholderText: page.api?.hasKey ? Language.text("API anahtarı hazır") : Language.text("OpenAI API anahtarı")
         }
         Text {
-            Layout.fillWidth: true; color: page.panel.muted; wrapMode: Text.WordWrap; font.pixelSize: Look.type(11)
+            Layout.fillWidth: true; color: page.panel.muted; wrapMode: Text.WordWrap; font.pixelSize: Look.captionSize
             text: provider.currentIndex === 0 ? Language.text("Bu bilgisayardaki Ollama sunucusuna bağlanır.")
                 : Language.text("Gönderdiğin mesajlar OpenAI API’ye iletilir. Girilen anahtar bu oturumda bellekte tutulur.")
         }
@@ -103,7 +103,7 @@ ColumnLayout {
     Text {
         visible: !page.configuring; Layout.fillWidth: true
         text: page.api?.status || (page.api?.busy ? Language.text("Yanıt bekleniyor…") : [page.api?.provider, page.api?.model].filter(Boolean).join(" · "))
-        textFormat: Text.PlainText; wrapMode: Text.WordWrap; color: page.panel.muted; font.pixelSize: Look.type(11)
+        textFormat: Text.PlainText; wrapMode: Text.WordWrap; color: page.panel.muted; font.pixelSize: Look.captionSize
     }
     RowLayout {
         visible: !page.configuring; Layout.fillWidth: true

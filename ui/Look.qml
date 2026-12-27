@@ -124,11 +124,21 @@ QtObject {
     readonly property int heavy: theme.figures === "light" ? Font.Light : Font.Bold
     readonly property string family: get("family") || "Inter Variable"
     readonly property real textShare: get("textSize") / 100
-    // Shared four-pixel rhythm for glass panels.
+    // Shared geometry, typography and motion for every panel.
+    property bool motionOff: false
     readonly property int unit: 4
     readonly property int gap: unit * 2
     readonly property int inset: unit * 3
+    readonly property int controlHeight: unit * 8
+    readonly property int cardRadius: corner(unit * 4)
+    readonly property int controlRadius: corner(inset)
+    readonly property int smallRadius: corner(gap)
+    readonly property int bodySize: type(12)
+    readonly property int captionSize: type(11)
+    readonly property int headingSize: type(18)
+    readonly property color hairline: Qt.alpha(ink, light ? 0.16 : 0.12)
+    readonly property color focusRing: bright || ink
     function type(size) { return textShare === 1 ? size : Math.max(8, Math.round(size * textShare)) }
     readonly property real paceShare: get("pace") / 100
-    function time(duration) { return Math.round(duration / paceShare) }
+    function time(duration) { return motionOff ? 0 : Math.round(duration / paceShare) }
 }
