@@ -32,7 +32,7 @@ if(APPLE)
     set_target_properties(prizma-preview PROPERTIES OBJCXX_STANDARD 20 OUTPUT_NAME Prizma
         MACOSX_BUNDLE_INFO_PLIST "${CMAKE_CURRENT_SOURCE_DIR}/packaging/macos/Info.plist")
     target_sources(prizma-preview PRIVATE src/process_monitor.cpp src/process_monitor.h
-        src/native/mac_process_monitor.cpp src/native/mac_process_monitor.h src/native/mac_process_scope.h)
+        src/native/mac_process_monitor.cpp src/native/mac_process_monitor.h src/native/mac_process_scope.h src/native/mac_cpu_clock.h)
     target_link_libraries(prizma-preview PRIVATE "-framework CoreGraphics" "-framework CoreFoundation" proc)
     option(PRIZMA_MAC_DDC "Bundle the m1ddc display helper on Apple Silicon" ON)
     if(PRIZMA_MAC_DDC AND CMAKE_SYSTEM_PROCESSOR STREQUAL "arm64")
@@ -98,7 +98,7 @@ if(BUILD_TESTING)
         add_test(NAME windows-process-monitor COMMAND windows-process-monitor-test)
     elseif(APPLE)
         add_executable(mac-process-monitor-test tests/mac_process_monitor_test.cpp src/process_monitor.cpp src/process_monitor.h
-            src/native/mac_process_monitor.cpp src/native/mac_process_monitor.h src/native/mac_process_scope.h)
+            src/native/mac_process_monitor.cpp src/native/mac_process_monitor.h src/native/mac_process_scope.h src/native/mac_cpu_clock.h)
         target_include_directories(mac-process-monitor-test PRIVATE src)
         target_compile_features(mac-process-monitor-test PRIVATE cxx_std_20)
         target_compile_definitions(mac-process-monitor-test PRIVATE QT_NO_KEYWORDS)

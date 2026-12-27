@@ -294,7 +294,8 @@ int main(int argc, char **argv)
 #ifdef Q_OS_WIN
     ProcessMonitor processes(!check && !safeMode && !trying && windowsProcessMonitorSupported(), readWindowsProcessFrame);
 #elif defined(Q_OS_MACOS)
-    ProcessMonitor processes(!check && !safeMode && !trying && macProcessMonitorSupported(), readMacProcessFrame, 2000, false);
+    const bool processAvailable = !check && !safeMode && !trying && macProcessMonitorSupported();
+    ProcessMonitor processes(processAvailable, readMacProcessFrame, 2000, processAvailable && macProcessCpuSupported());
 #endif
 #if defined(Q_OS_WIN) || defined(Q_OS_MACOS)
     const auto processPrivacy = [&] { processes.setBlocked(tools.clipboardPrivate() || tools.presentationMode()); };

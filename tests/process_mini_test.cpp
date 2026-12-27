@@ -1,6 +1,7 @@
 #include "process_monitor.h"
 #include "native/windows_process_scope.h"
 #include "native/mac_process_scope.h"
+#include "native/mac_cpu_clock.h"
 
 #include <QDir>
 #include <QFile>
@@ -135,6 +136,65 @@ private Q_SLOTS:
         QVERIFY(!macProcessAllowed(MacProcessScope{501,20,42,false}, same));
         QVERIFY(!macProcessAllowed(MacProcessScope{501,20,0,true}, same));
         QVERIFY(sameMacProcess(own, same, same));
+    }
+
+    void macClockDomainRequiresAuditedNativeReleaseAndExactTimebase()
+    {
+        const QByteArray arm = "Darwin Kernel Version 24.3.0: test; root:xnu-11215.81.4~3/RELEASE_ARM64_T6030";
+        const QByteArray intel = "Darwin Kernel Version 23.6.0: test; root:xnu-10063.141.1~1/RELEASE_X86_64";
+        QCOMPARE(macAuditedCpuInterval(arm, MacCpuArchitecture::Arm, false, 125, 3), quint64(240000));
+        QCOMPARE(macAuditedCpuInterval(intel, MacCpuArchitecture::Intel, false, 1, 1), quint64(10000000));
+        QCOMPARE(macAuditedCpuInterval(arm, MacCpuArchitecture::Arm, true, 125, 3), quint64(0)); // Rosetta/unknown translation
+        QCOMPARE(macAuditedCpuInterval(arm, MacCpuArchitecture::Intel, false, 1, 1), quint64(0));
+        QCOMPARE(macAuditedCpuInterval(arm, MacCpuArchitecture::Arm, false, 0, 3), quint64(0));
+        QCOMPARE(macAuditedCpuInterval(arm, MacCpuArchitecture::Arm, false, 3, 1), quint64(0)); // non-integer native frequency
+        auto unknown = arm; unknown.replace("11215.81.4", "11215.81.40");
+        QCOMPARE(macAuditedCpuInterval(unknown, MacCpuArchitecture::Arm, false, 125, 3), quint64(0));
+        auto recent = arm; recent.replace("11215.81.4", "12377.121.6");
+        QCOMPARE(macAuditedCpuInterval(recent, MacCpuArchitecture::Arm, false, 125, 3), quint64(240000));
+        recent.replace("12377.121.6", "13432.41.4"); // unpublished/unreviewed future kernel
+        QCOMPARE(macAuditedCpuInterval(recent, MacCpuArchitecture::Arm, false, 125, 3), quint64(0));
+        auto debug = arm; debug.replace("RELEASE_ARM64", "DEVELOPMENT_ARM64");
+        QCOMPARE(macAuditedCpuInterval(debug, MacCpuArchitecture::Arm, false, 125, 3), quint64(0));
+        QCOMPARE(macAggregateMachTicks({1, 2, 3, 4, 10, 20, 30, 40}, 240000), quint64(26400000));
+        QCOMPARE(macAggregateMachTicks({1,2,3}, 240000), quint64(0));
+        QCOMPARE(macAggregateMachTicks({1,2,3,4}, 0), quint64(0));
+        QCOMPARE(macAggregateMachTicks({1,2,3,4}, std::numeric_limits<quint64>::max()), quint64(0));
+        QCOMPARE(macAggregateMachTicks({std::numeric_limits<quint32>::max(),0,0,0}, 10000000),
+                 quint64(std::numeric_limits<quint32>::max()) * 10000000);
+        QCOMPARE(macAggregateMachTicks(QList<quint32>(4 * 256, std::numeric_limits<quint32>::max()),
+                                      std::numeric_limits<quint32>::max()), quint64(0));
+    }
+
+    void macAggregateDeltaRejectsMaskedWrapAndDomainChange()
+    {
+        ProcessDelta delta;
+        ProcessFrame frame;
+        frame.available = frame.totalValid = true;
+        frame.aggregateQuantum = 240000;
+        frame.aggregateCounters = {100, 100, 100, 0, 100, 100, 100, 0};
+        frame.total = macAggregateMachTicks(frame.aggregateCounters, frame.aggregateQuantum);
+        frame.processes = {ProcessCounter{101, "synthetic", 1, 24000000, 4096, true}};
+        QCOMPARE(delta.apply(frame).constFirst().toMap().value("cpu").toDouble(), -1.0);
+        frame.aggregateCounters = {120, 120, 160, 0, 120, 120, 160, 0}; // 200 BSD ticks = 48M Mach
+        frame.total = macAggregateMachTicks(frame.aggregateCounters, frame.aggregateQuantum);
+        frame.processes[0].ticks += 12000000;
+        QCOMPARE(delta.apply(frame).constFirst().toMap().value("cpu").toDouble(), 25.0);
+        // One counter rolled back while others increased; sum-only checks
+        // would claim a number. The individual counter vector must reset.
+        frame.aggregateCounters = {119, 200, 260, 0, 200, 200, 260, 0};
+        frame.total = macAggregateMachTicks(frame.aggregateCounters, frame.aggregateQuantum);
+        frame.processes[0].ticks += 12000000;
+        QCOMPARE(delta.apply(frame).constFirst().toMap().value("cpu").toDouble(), -1.0);
+        frame.aggregateQuantum = 10000000;
+        frame.aggregateCounters[0]++;
+        frame.total = macAggregateMachTicks(frame.aggregateCounters, frame.aggregateQuantum);
+        frame.processes[0].ticks += 12000000;
+        QCOMPARE(delta.apply(frame).constFirst().toMap().value("cpu").toDouble(), -1.0);
+        frame.aggregateCounters.append(QList<quint32>{1,2,3,4}); // CPU count changed
+        frame.total = macAggregateMachTicks(frame.aggregateCounters, frame.aggregateQuantum);
+        frame.processes[0].ticks += 12000000;
+        QCOMPARE(delta.apply(frame).constFirst().toMap().value("cpu").toDouble(), -1.0);
     }
 
     void readerCanDeclareCpuUnavailableWithoutFabricatingValues()

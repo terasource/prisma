@@ -42,8 +42,17 @@ private Q_SLOTS:
         QCOMPARE(record.pid,self);
         QVERIFY(record.start > 0);
         QVERIFY(record.ramBytes > 0);
-        QVERIFY(!record.ticksValid);
-        QVERIFY(!first.totalValid);
+        const bool knownClock = macProcessCpuSupported();
+        if (!knownClock) {
+            QVERIFY(!record.ticksValid);
+            QVERIFY(!first.totalValid);
+            qInfo("CPU clock not source-audited or caller not native; verified unavailable.");
+        } else {
+            QVERIFY(first.totalValid);
+            QVERIFY(record.ticksValid);
+            QVERIFY(!first.aggregateCounters.isEmpty());
+            QVERIFY(first.aggregateQuantum > 0);
+        }
         QVERIFY(!record.name.isEmpty());
         QVERIFY(!record.name.contains(u'/') && !record.name.contains(u'\\') && !record.name.contains(u':'));
         QVERIFY(QFileInfo(QCoreApplication::applicationFilePath()).fileName().startsWith(record.name));
@@ -51,11 +60,14 @@ private Q_SLOTS:
         const auto one = delta.apply(first).constFirst().toMap();
         QCOMPARE(one.size(),4);
         QCOMPARE(one.value("cpu").toDouble(),-1.0);
+        QTest::qWait(150);
         const auto second = readMacProcessFrameForPids(pids,&cancelled);
         QVERIFY(second.available);
         QCOMPARE(second.processes.size(),1);
         QCOMPARE(second.processes.constFirst().start, record.start);
-        QCOMPARE(delta.apply(second).constFirst().toMap().value("cpu").toDouble(),-1.0);
+        const auto measured = delta.apply(second).constFirst().toMap().value("cpu").toDouble();
+        if (!knownClock) QCOMPARE(measured,-1.0);
+        else QVERIFY(measured >= 0.0 && measured <= 100.0);
     }
 };
 QTEST_GUILESS_MAIN(MacProcessMonitorTest)

@@ -23,6 +23,11 @@ struct ProcessFrame {
     bool available = false;
     bool totalValid = false;
     bool partial = false;
+    // Optional per-component aggregate counters and unit size. Mac uses the
+    // actual bounded per-CPU BSD counters, so a wrap/shape change cannot be
+    // masked by another CPU's increasing counter. Linux/Windows are scalar.
+    QList<quint32> aggregateCounters;
+    quint64 aggregateQuantum = 0;
 };
 
 // Only the provided proc root and UID are examined. Tests supply a synthetic root.
@@ -38,6 +43,8 @@ private:
     struct Baseline { quint64 start; quint64 ticks; bool ticksValid; };
     QHash<uint, Baseline> m_previous;
     quint64 m_total = 0;
+    QList<quint32> m_aggregateCounters;
+    quint64 m_aggregateQuantum = 0;
     bool m_valid = false;
 };
 

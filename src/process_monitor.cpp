@@ -8,6 +8,8 @@ void ProcessDelta::clear()
 {
     m_previous.clear();
     m_total = 0;
+    m_aggregateCounters.clear();
+    m_aggregateQuantum = 0;
     m_valid = false;
 }
 
@@ -16,7 +18,17 @@ QVariantList ProcessDelta::apply(const ProcessFrame &frame)
     if (!frame.available) { clear(); return {}; }
     QVariantList rows;
     QHash<uint, Baseline> next;
-    const auto totalDelta = m_valid && frame.totalValid && frame.total > m_total ? frame.total - m_total : 0;
+    bool aggregateComparable = frame.aggregateQuantum == m_aggregateQuantum
+        && frame.aggregateCounters.size() == m_aggregateCounters.size();
+    if (aggregateComparable) {
+        for (qsizetype i = 0; i < frame.aggregateCounters.size(); ++i)
+            if (frame.aggregateCounters.at(i) < m_aggregateCounters.at(i)) {
+                aggregateComparable = false;
+                break;
+            }
+    }
+    const auto totalDelta = m_valid && frame.totalValid && aggregateComparable && frame.total > m_total
+        ? frame.total - m_total : 0;
     for (const auto &process : frame.processes) {
         double cpu = -1.0;
         const auto old = m_previous.constFind(process.pid);
@@ -28,6 +40,8 @@ QVariantList ProcessDelta::apply(const ProcessFrame &frame)
     }
     m_previous = std::move(next);
     m_total = frame.total;
+    m_aggregateCounters = frame.aggregateCounters;
+    m_aggregateQuantum = frame.aggregateQuantum;
     m_valid = frame.totalValid;
     return rows;
 }

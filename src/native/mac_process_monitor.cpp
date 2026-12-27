@@ -1,8 +1,14 @@
 #include "mac_process_monitor.h"
 #include "mac_process_scope.h"
+#include "mac_cpu_clock.h"
 
 #include <CoreGraphics/CoreGraphics.h>
 #include <libproc.h>
+#include <mach/mach.h>
+#include <mach/mach_host.h>
+#include <mach/mach_time.h>
+#include <mach/processor_info.h>
+#include <sys/sysctl.h>
 #include <sys/proc.h>
 #include <sys/proc_info.h>
 #include <unistd.h>
@@ -11,8 +17,10 @@
 #include <QSet>
 #include <array>
 #include <algorithm>
+#include <cerrno>
 #include <iterator>
 #include <limits>
+#include <utility>
 
 namespace {
 constexpr int maxRows = 128;
@@ -20,6 +28,67 @@ constexpr int maxCandidates = 2048;
 constexpr int scanBudgetMs = 120;
 
 bool stopped(const std::atomic_bool *cancelled) { return cancelled && cancelled->load(); }
+
+quint64 auditedInterval()
+{
+    // Called once per native process. This reads only OS version/clock
+    // metadata; no process or processor-load scan occurs until watch(true).
+    static const quint64 result = []() -> quint64 {
+        int translated = 0;
+        size_t translatedSize = sizeof(translated);
+        if (sysctlbyname("sysctl.proc_translated", &translated, &translatedSize, nullptr, 0) != 0) {
+            if (errno != ENOENT) return 0; // Apple's documented native Intel absence
+            translated = 0;
+        } else if (translatedSize != sizeof(translated) || translated != 0) {
+            return 0; // Rosetta clock domain is different; fail closed
+        }
+        std::array<char, 1024> version{};
+        size_t size = version.size();
+        if (sysctlbyname("kern.version", version.data(), &size, nullptr, 0) != 0
+            || size < 2 || size > version.size() || version[size - 1] != '\0') return 0;
+        const QByteArray kernel(version.data(), qsizetype(size - 1));
+        if (kernel.contains('\0')) return 0;
+        mach_timebase_info_data_t timebase{};
+        if (mach_timebase_info(&timebase) != KERN_SUCCESS) return 0;
+#if defined(__arm64__) || defined(__aarch64__)
+        return macAuditedCpuInterval(kernel, MacCpuArchitecture::Arm, false, timebase.numer, timebase.denom);
+#elif defined(__x86_64__)
+        return macAuditedCpuInterval(kernel, MacCpuArchitecture::Intel, false, timebase.numer, timebase.denom);
+#else
+        return 0;
+#endif
+    }();
+    return result;
+}
+
+void readAggregate(ProcessFrame &frame)
+{
+    const auto interval = auditedInterval();
+    if (!interval) return;
+    static_assert(CPU_STATE_MAX == macCpuStates);
+    static_assert(PROCESSOR_CPU_LOAD_INFO_COUNT == macCpuStates);
+    const mach_port_t host = mach_host_self();
+    if (!MACH_PORT_VALID(host)) return;
+    natural_t processors = 0;
+    processor_info_array_t data = nullptr;
+    mach_msg_type_number_t count = 0;
+    const auto result = host_processor_info(host, PROCESSOR_CPU_LOAD_INFO, &processors, &data, &count);
+    mach_port_deallocate(mach_task_self(), host);
+    QList<quint32> counters;
+    if (result == KERN_SUCCESS && data && processors > 0 && processors <= macMaximumCpus
+        && count == processors * macCpuStates) {
+        counters.reserve(count);
+        for (mach_msg_type_number_t i = 0; i < count; ++i)
+            counters.append(quint32(data[i])); // SDK cpu_ticks is unsigned 32-bit
+    }
+    if (data) vm_deallocate(mach_task_self(), reinterpret_cast<vm_address_t>(data), vm_size_t(count) * sizeof(integer_t));
+    const auto total = macAggregateMachTicks(counters, interval);
+    if (!total) return;
+    frame.total = total;
+    frame.totalValid = true;
+    frame.aggregateCounters = std::move(counters);
+    frame.aggregateQuantum = interval;
+}
 
 bool onConsole(uid_t uid)
 {
@@ -93,10 +162,10 @@ ProcessFrame readOwned(const MacProcessScope &own, const QList<uint> &pids, QEla
     ProcessFrame frame;
     if (!own.allowed() || stopped(cancelled)) return frame;
     frame.available = true;
-    // This pilot intentionally does not guess a conversion from unspecified
-    // libproc CPU ticks to whole-machine capacity across Intel/ARM releases.
-    // CPU remains unavailable; resident bytes have explicit SDK units.
     frame.partial = partial;
+    // Known native clocks only. The actual system aggregate is sampled in the
+    // same watch cycle and converted to the process counter's Mach units.
+    if (!stopped(cancelled) && budget.elapsed() < scanBudgetMs) readAggregate(frame);
     QSet<uint> seen;
     for (const uint raw : pids) {
         if (stopped(cancelled)) return {};
@@ -133,6 +202,10 @@ ProcessFrame readOwned(const MacProcessScope &own, const QList<uint> &pids, QEla
         record.pid = raw;
         record.name = name;
         record.start = macProcessStart(middle);
+        if (frame.totalValid && sample.ptinfo.pti_total_user <= std::numeric_limits<quint64>::max() - sample.ptinfo.pti_total_system) {
+            record.ticks = sample.ptinfo.pti_total_user + sample.ptinfo.pti_total_system;
+            record.ticksValid = true;
+        }
         if (sample.ptinfo.pti_resident_size <= quint64(std::numeric_limits<qint64>::max()))
             record.ramBytes = qint64(sample.ptinfo.pti_resident_size);
         frame.processes.append(record);
@@ -147,6 +220,11 @@ ProcessFrame readOwned(const MacProcessScope &own, const QList<uint> &pids, QEla
 bool macProcessMonitorSupported()
 {
     return currentScope().allowed();
+}
+
+bool macProcessCpuSupported()
+{
+    return auditedInterval() != 0;
 }
 
 ProcessFrame readMacProcessFrame(const std::atomic_bool *cancelled)
