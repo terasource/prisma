@@ -61,6 +61,19 @@ function remove(raw, id) {
     if (!store.ok || !store.packs.some(pack => pack.id === id)) return null
     return JSON.stringify(store.packs.filter(pack => pack.id !== id))
 }
+// Reorder only the installed manifests; no style or metric changes. A
+// malformed/ambiguous store or a boundary move leaves the raw input intact.
+function move(raw, id, delta) {
+    const store = decodeStore(raw)
+    if (!store.ok || typeof id !== "string" || (delta !== -1 && delta !== 1)) return null
+    const from = store.packs.findIndex(pack => pack.id === id), to = from + delta
+    if (from < 0 || to < 0 || to >= store.packs.length) return null
+    const packs = store.packs.slice()
+    const moved = packs[from]
+    packs[from] = packs[to]
+    packs[to] = moved
+    return JSON.stringify(packs)
+}
 function exportCode(raw, id) {
     const store = decodeStore(raw)
     return store.ok ? encode(store.packs.find(pack => pack.id === id)) : ""

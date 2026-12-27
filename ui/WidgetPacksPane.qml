@@ -13,6 +13,24 @@ ColumnLayout {
     readonly property var installed: blocked ? [] : panel.installedWidgetPacks
     readonly property var candidate: blocked ? null : WidgetPacks.parse(code.text)
     readonly property bool duplicate: !!candidate && installed.some(pack => pack.id === candidate.id)
+    // Preview samples never reorder installed cards; the user explicitly
+    // moves an installed row after clearing or installing a candidate.
+    readonly property bool orderAllowed: !blocked && !candidate && panel.widgetPackState.ok
+        && !panel.pendingAppearanceTrial && panel.mode === "widgetPacks"
+    function moveInstalled(id, delta, expectedStore) {
+        if (!orderAllowed || !panel.moveWidgetPack(id, delta, expectedStore)) return
+        const updatedStore = panel.widgetPackStore
+        Qt.callLater(() => {
+            if (!page.visible || !page.orderAllowed || page.panel.widgetPackStore !== updatedStore) return
+            for (let i = 0; i < installedRows.count; ++i) {
+                const moved = installedRows.itemAt(i)
+                if (moved?.modelData.id === id) {
+                    moved.focusMove(delta)
+                    break
+                }
+            }
+        })
+    }
     spacing: Look.gap
     objectName: "widgetPacksPane"
     onBlockedChanged: if (blocked) { code.clear(); result.text = "" }
@@ -129,11 +147,28 @@ ColumnLayout {
                 color: page.panel.ink
                 font { family: page.panel.typeface; pixelSize: Look.bodySize; weight: Font.DemiBold }
             }
+            Text {
+                Layout.fillWidth: true
+                visible: page.installed.length > 1
+                text: Language.text(page.candidate ? "Örnek önizlemesini temizle veya ekle" : "Genel görünüm sırası · ↑ ↓")
+                color: Look.quiet
+                font.pixelSize: Look.captionSize
+            }
             Repeater {
+                id: installedRows
                 model: page.installed
                 RowLayout {
                     id: row
                     required property var modelData
+                    required property int index
+                    property string storeSnapshot: ""
+                    Component.onCompleted: storeSnapshot = page.panel.widgetPackStore
+                    function focusMove(delta) {
+                        const preferred = delta < 0 ? up : down
+                        const alternate = delta < 0 ? down : up
+                        if (preferred.enabled) preferred.forceActiveFocus(Qt.TabFocusReason)
+                        else if (alternate.enabled) alternate.forceActiveFocus(Qt.TabFocusReason)
+                    }
                     Layout.fillWidth: true
                     spacing: Look.gap
                     SymbolIcon { name: WidgetPacks.symbol(row.modelData.metric); ink: page.panel.accent; Layout.preferredWidth: 16; Layout.preferredHeight: 16 }
@@ -143,6 +178,28 @@ ColumnLayout {
                         textFormat: Text.PlainText; elide: Text.ElideRight
                         color: page.panel.ink
                         font { family: page.panel.typeface; pixelSize: Look.bodySize }
+                    }
+                    PanelButton {
+                        id: up
+                        objectName: "widgetPackUp-" + row.modelData.id
+                        text: Language.text("Yukarı taşı: %1").arg(row.modelData.id.slice("community.widget.".length))
+                        iconOnly: true; symbol: "up"; iconSize: 14
+                        Accessible.name: text
+                        focusPolicy: Qt.StrongFocus
+                        enabled: page.orderAllowed && row.index > 0 && row.storeSnapshot === page.panel.widgetPackStore
+                        Layout.preferredWidth: 28; Layout.preferredHeight: 28
+                        onClicked: page.moveInstalled(row.modelData.id, -1, row.storeSnapshot)
+                    }
+                    PanelButton {
+                        id: down
+                        objectName: "widgetPackDown-" + row.modelData.id
+                        text: Language.text("Aşağı taşı: %1").arg(row.modelData.id.slice("community.widget.".length))
+                        iconOnly: true; symbol: "down"; iconSize: 14
+                        Accessible.name: text
+                        focusPolicy: Qt.StrongFocus
+                        enabled: page.orderAllowed && row.index < page.installed.length - 1 && row.storeSnapshot === page.panel.widgetPackStore
+                        Layout.preferredWidth: 28; Layout.preferredHeight: 28
+                        onClicked: page.moveInstalled(row.modelData.id, 1, row.storeSnapshot)
                     }
                     PanelButton {
                         objectName: "widgetPackCopy-" + row.modelData.id

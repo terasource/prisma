@@ -2,9 +2,9 @@ const {readFileSync}=require('node:fs')
 const {resolve}=require('node:path')
 const {test}=require('node:test')
 const assert=require('node:assert/strict')
-const {parse,encode,valid,decodeStore,install,remove,exportCode,metricValue,widgetReading,sampleReading,examples,example,maxCode,maximum}=new Function(
+const {parse,encode,valid,decodeStore,install,remove,move,exportCode,metricValue,widgetReading,sampleReading,examples,example,maxCode,maximum}=new Function(
     readFileSync(resolve(__dirname,'../ui/WidgetPacks.js'),'utf8').replace('.pragma library','') +
-    '\nreturn {parse,encode,valid,decodeStore,install,remove,exportCode,metricValue,widgetReading,sampleReading,examples,example,maxCode,maximum}')()
+    '\nreturn {parse,encode,valid,decodeStore,install,remove,move,exportCode,metricValue,widgetReading,sampleReading,examples,example,maxCode,maximum}')()
 const cpu={format:'prizma-widget',version:1,id:'community.widget.cpu-bar',metric:'cpu',style:'bar'}
 const json=JSON.stringify(cpu)
 
@@ -102,4 +102,17 @@ test('home volume available percentage is declarative, bounded and never exposes
         assert.equal(widgetReading(disk,bad),null,JSON.stringify(bad))
     assert.equal(metricValue(disk,{homeDiskFree:42}),null,'disk requires validated pair, not an arbitrary scalar')
     assert.ok(examples.some(code=>parse(code).metric==='homeDiskFree'))
+})
+
+test('installed order changes by a single exact adjacent move without changing manifests',()=>{
+    const second={...cpu,id:'community.widget.clock',metric:'clock',style:'number'}
+    const third={...cpu,id:'community.widget.focus',metric:'focus'}
+    const list=[cpu,second,third], raw=JSON.stringify(list)
+    assert.deepEqual(decodeStore(move(raw,second.id,-1)).packs,[second,cpu,third])
+    assert.deepEqual(decodeStore(move(raw,second.id,1)).packs,[cpu,third,second])
+    assert.deepEqual(decodeStore(move(move(raw,second.id,1),second.id,-1)).packs,list)
+    for (const [id,delta] of [[cpu.id,-1],[third.id,1],['missing',1],[second.id,0],[second.id,2],[second.id,'1'],[second.id,NaN],[{id:second.id},1]])
+        assert.equal(move(raw,id,delta),null)
+    for (const malformed of ['{broken',JSON.stringify([cpu,second,second]),JSON.stringify([{...cpu,script:'evil'},second]),' '.repeat(maximum*maxCode*2+1)])
+        assert.equal(move(malformed,second.id,-1),null)
 })

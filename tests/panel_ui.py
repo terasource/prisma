@@ -2638,6 +2638,100 @@ class PanelTest(unittest.TestCase):
         self.assertEqual(json.loads(self.window.property("widgetPackStore")), [clock,focus])
         self.assertEqual(clips.calls, [("copy", "PrizmaWidget/1 " + json.dumps(focus,separators=(",",":")))])
 
+    def test_installed_widget_order_matches_overview_and_retains_keyboard_focus(self):
+        from PySide6.QtGui import QAccessible
+        privacy=ScreenPrivacyBoundary()
+        self.engine.rootContext().setContextProperty("notchTools",privacy)
+        old=self.window.property("widgetPackStore")
+        focus=self.window.property("focusQuietEnabled")
+        clock={"format":"prizma-widget","version":1,"id":"community.widget.clock","metric":"clock","style":"number"}
+        cpu={**clock,"id":"community.widget.cpu","metric":"cpu","style":"bar"}
+        battery={**clock,"id":"community.widget.battery","metric":"battery","style":"number"}
+        manifests=[clock,cpu,battery]
+        def ids(): return [row["id"] for row in json.loads(self.window.property("widgetPackStore"))]
+        def control(direction,pack): return self.find_item("widgetPack"+direction+"-"+pack["id"])
+        def overview_order(wanted):
+            self.assertEqual(self.window.property("mode"),"overview")
+            QTest.qWait(220)
+            coords=[]
+            for pack in wanted:
+                item=self.find_item("widgetPackCard-"+pack["id"])
+                self.assertTrue(item.isVisible())
+                coords.append(item.mapToScene(QPointF(item.width()/2,item.height()/2)).x())
+            self.assertEqual(coords,sorted(coords))
+            self.assertEqual(len(set(coords)),len(wanted))
+        try:
+            self.window.setProperty("focusQuietEnabled",False)
+            self.window.setProperty("widgetPackStore",json.dumps(manifests))
+            self.window.setProperty("mode","overview")
+            overview_order(manifests)
+            self.assertFalse(self.window.moveWidgetPack(cpu["id"],-1,self.window.property("widgetPackStore")))
+            self.click("overviewWidgetPacks")
+            QTest.qWait(220)
+            self.assertFalse(control("Up",clock).isEnabled())
+            self.assertFalse(control("Down",battery).isEnabled())
+            up=control("Up",cpu)
+            self.assertTrue(up.isEnabled())
+            self.assertIn("cpu", QAccessible.queryAccessibleInterface(up).text(QAccessible.Text.Name))
+            self.assertEqual(up.property("focusPolicy"),Qt.StrongFocus)
+            stale=self.window.property("widgetPackStore")
+            up.forceActiveFocus()
+            QTest.keyClick(self.window,Qt.Key_Space)
+            QTest.qWait(180)
+            self.assertEqual(ids(),[cpu["id"],clock["id"],battery["id"]])
+            self.assertTrue(control("Down",cpu).hasActiveFocus(),"focus stays on moved pack at upper boundary")
+            self.assertFalse(self.window.moveWidgetPack(cpu["id"],1,stale),"stale raw store cannot mutate current order")
+            QTest.keyClick(self.window,Qt.Key_Space)
+            QTest.qWait(150)
+            self.assertEqual(ids(),[clock["id"],cpu["id"],battery["id"]])
+            self.assertTrue(control("Down",cpu).hasActiveFocus(),"move can be repeated with keyboard")
+            QTest.keyClick(self.window,Qt.Key_Space)
+            QTest.qWait(150)
+            self.assertEqual(ids(),[clock["id"],battery["id"],cpu["id"]])
+            self.assertTrue(control("Up",cpu).hasActiveFocus(),"focus stays on moved pack at lower boundary")
+            self.assertEqual(json.loads(self.window.property("widgetPackStore")),[clock,battery,cpu])
+            self.capture("widget-pack-order")
+            self.click("widgetPackExample")
+            self.assertFalse(control("Up",cpu).isEnabled(),"sample preview cannot reorder installed packs")
+            self.find_item("widgetPackCode").setProperty("text","")
+            self.assertTrue(control("Up",cpu).isEnabled())
+            self.window.setProperty("pendingAppearanceTrial",{"theme":"fixture"})
+            self.assertFalse(self.window.moveWidgetPack(cpu["id"],-1,self.window.property("widgetPackStore")))
+            self.window.setProperty("pendingAppearanceTrial",None)
+            self.click("widgetPackBack")
+            overview_order([clock,battery,cpu])
+            new=self.window.property("widgetPackStore")
+            self.click("overviewWidgetPacks")
+            privacy.private=True
+            privacy.changed.emit()
+            self.assertFalse(self.window.moveWidgetPack(cpu["id"],-1,new))
+            self.assertEqual(self.window.property("widgetPackStore"),new)
+            privacy.private=False
+            privacy.changed.emit()
+            self.window.setProperty("mode","widgetPacks")
+            privacy.presenting=True
+            privacy.changed.emit()
+            self.assertFalse(self.window.moveWidgetPack(cpu["id"],-1,new))
+            self.assertEqual(self.window.property("widgetPackStore"),new)
+            privacy.presenting=False
+            privacy.changed.emit()
+            self.window.setProperty("mode","widgetPacks")
+            self.window.setProperty("widgetPackStore","{broken")
+            QTest.qWait(120)
+            self.assertIsNone(self.window.findChild(QObject,"widgetPackUp-"+cpu["id"]))
+            self.assertFalse(self.window.moveWidgetPack(cpu["id"],-1,"{broken"))
+            self.assertEqual(self.window.property("widgetPackStore"),"{broken")
+            self.window.setProperty("widgetPackStore",new)
+            self.engine.rootContext().setContextProperty("prizmaSafeMode",True)
+            QTest.qWait(60)
+            self.assertFalse(self.window.moveWidgetPack(cpu["id"],-1,new))
+            self.assertEqual(self.window.property("widgetPackStore"),new)
+        finally:
+            self.engine.rootContext().setContextProperty("prizmaSafeMode",False)
+            self.window.setProperty("pendingAppearanceTrial",None)
+            self.window.setProperty("widgetPackStore",old)
+            self.window.setProperty("focusQuietEnabled",focus)
+
     def test_installed_pack_actions_name_the_specific_target(self):
         from PySide6.QtGui import QAccessible
         class Privacy(QObject):

@@ -110,6 +110,8 @@ const english = {
     "Sürükle veya ↑ ↓ ile sırala.": "Drag or reorder with ↑ ↓.",
     "Kontrol listesi değişti. Görevleri yeniden aç.": "Checklist changed. Reopen Tasks.",
     "Alt görev sırası kaydedilemedi.": "Checklist order could not be saved.",
+    "Örnek önizlemesini temizle veya ekle": "Clear or install the sample preview",
+    "Genel görünüm sırası · ↑ ↓": "Overview order · ↑ ↓",
     "Yukarı taşı: %1": "Move up: %1",
     "Aşağı taşı: %1": "Move down: %1",
     "Saat her zaman görünür.": "Clock is always visible.",

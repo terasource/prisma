@@ -2226,6 +2226,14 @@ Window {
         widgetPackStore = next
         return true
     }
+    function moveWidgetPack(id, delta, expectedStore) {
+        if (widgetPacksBlocked || mode !== "widgetPacks" || pendingAppearanceTrial
+                || typeof expectedStore !== "string" || widgetPackStore !== expectedStore) return false
+        const next = WidgetPacks.move(widgetPackStore, id, delta)
+        if (next === null) return false
+        widgetPackStore = next
+        return true
+    }
     function exportWidgetPack(id) {
         return widgetPacksBlocked || mode !== "widgetPacks" ? "" : WidgetPacks.exportCode(widgetPackStore, id)
     }
