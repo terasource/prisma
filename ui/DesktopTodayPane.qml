@@ -25,6 +25,62 @@ ScrollView {
     readonly property var cardOrder: savedOrder ?? Today.readOrder("")
     signal cardSettingsRequested(string encoded)
     signal orderSettingsRequested(string encoded)
+    property string dragSource: ""
+    property string dragTarget: ""
+    property string dragOrderSnapshot: ""
+    property string dragHiddenSnapshot: ""
+    property point dragStart: Qt.point(0, 0)
+    function canDrag(key) { return canMove(key, -1) || canMove(key, 1) }
+    function cancelDrag() {
+        dragSource = ""
+        dragTarget = ""
+        dragOrderSnapshot = ""
+        dragHiddenSnapshot = ""
+    }
+    function beginDrag(key, point) {
+        cancelDrag()
+        if (!canDrag(key) || !visible) return
+        dragSource = key
+        dragStart = point
+        dragOrderSnapshot = orderSettings
+        dragHiddenSnapshot = cardSettings
+    }
+    function previewDrag(point) {
+        dragTarget = ""
+        if (!dragSource || !canDrag(dragSource) || !visible || orderSettings !== dragOrderSnapshot
+                || cardSettings !== dragHiddenSnapshot) { cancelDrag(); return }
+        if (Math.abs(point.x - dragStart.x) + Math.abs(point.y - dragStart.y) < 6) return
+        const withinRail = options.mapToItem(rail, point.x, point.y)
+        if (withinRail.x < 0 || withinRail.x >= width || withinRail.y < 0 || withinRail.y >= height) return
+        for (let i = 0; i < choiceRows.count; ++i) {
+            const row = choiceRows.itemAt(i)
+            if (!row || point.x < row.x || point.x >= row.x + row.width
+                    || point.y < row.y || point.y >= row.y + row.height) continue
+            if (Today.dropOrder(orderSettings, cardSettings, dragSource, row.modelData.id) !== null)
+                dragTarget = row.modelData.id
+            return
+        }
+    }
+    function finishDrag(point) {
+        previewDrag(point)
+        const next = dragTarget ? Today.dropOrder(orderSettings, cardSettings, dragSource, dragTarget) : null
+        cancelDrag()
+        if (next !== null) orderSettingsRequested(next)
+    }
+    onOrderSettingsChanged: cancelDrag()
+    onCardSettingsChanged: cancelDrag()
+    onEditingCardsChanged: if (!editingCards) cancelDrag()
+    onVisibleChanged: if (!visible) cancelDrag()
+    onWidthChanged: cancelDrag()
+    onHeightChanged: cancelDrag()
+    onConfigurableChanged: if (!configurable) cancelDrag()
+    onOrderConfigurableChanged: if (!orderConfigurable) cancelDrag()
+    Shortcut {
+        sequence: "Escape"
+        enabled: !!rail.dragSource
+        context: Qt.WindowShortcut
+        onActivated: rail.cancelDrag()
+    }
     function canMove(key, delta) {
         return configurable && orderConfigurable && !restricted && editingCards
             && Today.moveOrder(orderSettings, cardSettings, key, delta) !== null
@@ -201,7 +257,7 @@ ScrollView {
                 Caption { text: Language.text("Saat her zaman ilk sırada."); wrapMode: Text.WordWrap; elide: Text.ElideNone; maximumLineCount: 2 }
                 Caption {
                     visible: rail.orderConfigurable
-                    text: Language.text("Etkin kartları ↑ ↓ ile sırala.")
+                    text: Language.text("Sürükle veya ↑ ↓ ile sırala.")
                     wrapMode: Text.WordWrap; elide: Text.ElideNone; maximumLineCount: 2
                 }
                 Caption {
@@ -212,45 +268,89 @@ ScrollView {
                 Repeater {
                     id: choiceRows
                     model: rail.cardChoices
-                    delegate: RowLayout {
+                    delegate: Item {
                         id: choiceRow
                         required property var modelData
                         Layout.fillWidth: true
-                        spacing: Look.unit
+                        implicitHeight: rowControls.implicitHeight
                         function focusMove(delta) {
                             const preferred = delta < 0 ? up : down
                             const alternate = delta < 0 ? down : up
                             const target = preferred.enabled ? preferred : alternate.enabled ? alternate : toggle
                             target.forceActiveFocus(Qt.TabFocusReason)
                         }
-                        CompactCheckBox {
-                            id: toggle
-                            objectName: "todayToggle_" + choiceRow.modelData.id
-                            Layout.fillWidth: true; Layout.minimumWidth: 0
-                            text: choiceRow.modelData.label
-                            enabled: rail.hiddenCards !== null
-                            checked: rail.cardEnabled(choiceRow.modelData.id)
-                            onToggled: rail.toggleCard(choiceRow.modelData.id)
+                        Rectangle {
+                            anchors.fill: parent
+                            radius: Look.smallRadius
+                            visible: rail.dragTarget === choiceRow.modelData.id
+                            color: Qt.alpha(rail.accent, 0.12)
+                            border.color: rail.accent
+                            border.width: 1
                         }
-                        PanelButton {
-                            id: up
-                            objectName: "todayMoveUp_" + choiceRow.modelData.id
-                            visible: rail.orderConfigurable
-                            enabled: rail.canMove(choiceRow.modelData.id, -1)
-                            Layout.preferredWidth: 26; Layout.preferredHeight: 26
-                            iconOnly: true; iconSize: 13; symbol: "up"
-                            text: Language.text("Yukarı taşı: %1").arg(choiceRow.modelData.label)
-                            onClicked: rail.moveCard(choiceRow.modelData.id, -1)
-                        }
-                        PanelButton {
-                            id: down
-                            objectName: "todayMoveDown_" + choiceRow.modelData.id
-                            visible: rail.orderConfigurable
-                            enabled: rail.canMove(choiceRow.modelData.id, 1)
-                            Layout.preferredWidth: 26; Layout.preferredHeight: 26
-                            iconOnly: true; iconSize: 13; symbol: "down"
-                            text: Language.text("Aşağı taşı: %1").arg(choiceRow.modelData.label)
-                            onClicked: rail.moveCard(choiceRow.modelData.id, 1)
+                        RowLayout {
+                            id: rowControls
+                            anchors.fill: parent
+                            spacing: Look.unit
+                            opacity: rail.dragSource === choiceRow.modelData.id ? 0.65 : 1
+                            Item {
+                                id: grip
+                                objectName: "todayDrag_" + choiceRow.modelData.id
+                                visible: rail.orderConfigurable
+                                enabled: rail.canDrag(choiceRow.modelData.id)
+                                Layout.preferredWidth: 18; Layout.preferredHeight: 28
+                                Accessible.ignored: true // adjacent arrow buttons are the keyboard alternative
+                                Grid {
+                                    anchors.centerIn: parent
+                                    columns: 2; spacing: 3
+                                    Repeater {
+                                        model: 6
+                                        Rectangle {
+                                            width: 2; height: 2; radius: 1
+                                            color: Look.quiet
+                                            opacity: grip.enabled ? 1 : 0.35
+                                        }
+                                    }
+                                }
+                                MouseArea {
+                                    anchors.fill: parent
+                                    acceptedButtons: Qt.LeftButton
+                                    preventStealing: true
+                                    cursorShape: pressed ? Qt.ClosedHandCursor : Qt.OpenHandCursor
+                                    onPressed: mouse => rail.beginDrag(choiceRow.modelData.id, mapToItem(options, mouse.x, mouse.y))
+                                    onPositionChanged: mouse => { if (pressed) rail.previewDrag(mapToItem(options, mouse.x, mouse.y)) }
+                                    onReleased: mouse => rail.finishDrag(mapToItem(options, mouse.x, mouse.y))
+                                    onCanceled: rail.cancelDrag()
+                                }
+                            }
+                            CompactCheckBox {
+                                id: toggle
+                                objectName: "todayToggle_" + choiceRow.modelData.id
+                                Layout.fillWidth: true; Layout.minimumWidth: 0
+                                text: choiceRow.modelData.label
+                                enabled: rail.hiddenCards !== null
+                                checked: rail.cardEnabled(choiceRow.modelData.id)
+                                onToggled: rail.toggleCard(choiceRow.modelData.id)
+                            }
+                            PanelButton {
+                                id: up
+                                objectName: "todayMoveUp_" + choiceRow.modelData.id
+                                visible: rail.orderConfigurable
+                                enabled: rail.canMove(choiceRow.modelData.id, -1)
+                                Layout.preferredWidth: 26; Layout.preferredHeight: 26
+                                iconOnly: true; iconSize: 13; symbol: "up"
+                                text: Language.text("Yukarı taşı: %1").arg(choiceRow.modelData.label)
+                                onClicked: rail.moveCard(choiceRow.modelData.id, -1)
+                            }
+                            PanelButton {
+                                id: down
+                                objectName: "todayMoveDown_" + choiceRow.modelData.id
+                                visible: rail.orderConfigurable
+                                enabled: rail.canMove(choiceRow.modelData.id, 1)
+                                Layout.preferredWidth: 26; Layout.preferredHeight: 26
+                                iconOnly: true; iconSize: 13; symbol: "down"
+                                text: Language.text("Aşağı taşı: %1").arg(choiceRow.modelData.label)
+                                onClicked: rail.moveCard(choiceRow.modelData.id, 1)
+                            }
                         }
                     }
                 }
@@ -260,6 +360,7 @@ ScrollView {
                     text: Language.text("Kartları sıfırla")
                     symbol: "back"
                     onClicked: if (rail.configurable && !rail.restricted && rail.editingCards) {
+                        rail.cancelDrag()
                         rail.cardSettingsRequested("[]")
                         if (rail.orderConfigurable) rail.orderSettingsRequested("")
                     }

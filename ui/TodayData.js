@@ -94,6 +94,19 @@ function readOrder(encoded) {
         return ids;
     } catch (_) { return null; }
 }
+// A direct drop inserts at the target's previous enabled rank. Hidden cards
+// retain their original slots; no unavailable or clock ID can be moved.
+function dropOrder(encoded, hiddenEncoded, id, targetId) {
+    const ordered = readOrder(encoded), hidden = readHidden(hiddenEncoded);
+    if (ordered === null || hidden === null || id === targetId) return null;
+    const enabled = ordered.filter(key => !hidden.includes(key));
+    const from = enabled.indexOf(id), target = enabled.indexOf(targetId);
+    if (from < 0 || target < 0) return null;
+    enabled.splice(from, 1);
+    enabled.splice(target, 0, id);
+    let index = 0;
+    return JSON.stringify(ordered.map(key => hidden.includes(key) ? key : enabled[index++]));
+}
 function moveOrder(encoded, hiddenEncoded, id, delta) {
     const ordered = readOrder(encoded), hidden = readHidden(hiddenEncoded);
     if (ordered === null || hidden === null || !optionalCards.includes(id) || hidden.includes(id)
@@ -103,9 +116,7 @@ function moveOrder(encoded, hiddenEncoded, id, delta) {
     // Hidden cards retain their positions; the move swaps neighbouring enabled cards.
     while (target >= 0 && target < ordered.length && hidden.includes(ordered[target])) target += delta;
     if (target < 0 || target >= ordered.length) return null;
-    ordered[from] = ordered[target];
-    ordered[target] = id;
-    return JSON.stringify(ordered);
+    return dropOrder(encoded, hiddenEncoded, id, ordered[target]);
 }
 
 // Classify the existing countdown, not the stopwatch. No timer is created or

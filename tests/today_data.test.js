@@ -92,3 +92,12 @@ test('Today countdown requests identify only explicit start, pause, and resume s
     for (const invalid of [null, {}, {...state,showStopwatch:true}, {...state,showStopwatch:undefined}, {...state,timerRunning:true}, {...state,timerRunning:true,focusSessionStarted:true,remainingSeconds:0}, {...state,focusSessionStarted:true,timerFinished:true}, {...state,focusSessionStarted:true,remainingSeconds:0}, {...state,timerMinutes:0}, {...state,remainingSeconds:NaN}, {...state,remainingSeconds:-1}])
         assert.equal(context.focusAction(invalid),'')
 })
+
+test('Today drag inserts at enabled target rank, leaving hidden slots fixed', () => {
+    const order = '["weather","agenda","tasks","focus","media","system"]'
+    assert.equal(context.dropOrder('', '["agenda","media"]', 'weather', 'system'), '["tasks","agenda","focus","system","media","weather"]')
+    assert.equal(context.dropOrder('', '["agenda","media"]', 'system', 'weather'), '["system","agenda","weather","tasks","media","focus"]')
+    assert.equal(context.dropOrder(order, '[]', 'tasks', 'focus'), context.moveOrder(order, '[]', 'tasks', 1))
+    for (const [raw, hidden, from, target] of [[order,'[]','clock','weather'], [order,'[]','weather','clock'], [order,'[]','weather','weather'], [order,'["agenda"]','agenda','weather'], [order,'["agenda"]','weather','agenda'], ['bad','[]','system','weather'], [order,'bad','system','weather'], [order,'[]','system','missing']])
+        assert.equal(context.dropOrder(raw, hidden, from, target), null)
+})

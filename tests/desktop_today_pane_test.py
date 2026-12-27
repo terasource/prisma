@@ -318,5 +318,104 @@ class TodayPaneTest(unittest.TestCase):
             root.deleteLater()
             QTest.qWait(20)
 
+    def test_pointer_drop_reorders_enabled_cards_and_cancels_without_writes(self):
+        engine = QQmlEngine()
+        problems = []
+        engine.warnings.connect(lambda errors: problems.extend(map(str, errors)))
+        component = QQmlComponent(engine)
+        component.setData(QML, QUrl.fromLocalFile(str(Path(__file__).resolve().parent / "today_fixture.qml")))
+        root = component.create()
+        self.assertIsNotNone(root, component.errorString())
+        try:
+            QTest.qWait(80)
+            fixture = root.property("fixture")
+            rail = root.findChild(QObject,"desktopTodayPane")
+            writes = []
+            rail.orderSettingsRequested.connect(writes.append)
+            fixture.setProperty("cardStore", '["agenda","media"]')
+            def item(name):
+                def walk(node):
+                    if node.objectName() == name:
+                        return node
+                    for child in node.childItems():
+                        hit = walk(child)
+                        if hit is not None:
+                            return hit
+                    return None
+                return walk(root.contentItem())
+            def center(name):
+                target = item(name)
+                self.assertIsNotNone(target, name)
+                return target.mapToScene(QPointF(target.width()/2,target.height()/2)).toPoint()
+            def click(name):
+                QTest.mouseClick(root,Qt.LeftButton,Qt.NoModifier,center(name))
+                QTest.qWait(50)
+            def begin_drag(key, target):
+                start = center("todayDrag_" + key)
+                QTest.mousePress(root, Qt.LeftButton, Qt.NoModifier, start)
+                for step in range(1,5):
+                    QTest.mouseMove(root, start + (target-start)*step/4, delay=20)
+                QTest.qWait(30)
+            def release(point):
+                QTest.mouseRelease(root, Qt.LeftButton, Qt.NoModifier, point)
+                QTest.qWait(80)
+            click("todayCardSettings")
+            self.assertFalse(item("todayDrag_agenda").isEnabled())
+            target = center("todayDrag_system")
+            begin_drag("weather", target)
+            self.assertEqual(fixture.property("orderStore"), "")
+            self.assertEqual(writes, [], "motion must not persist intermediate order")
+            self.assertEqual(rail.property("dragTarget"), "system")
+            if folder := os.environ.get("PRIZMA_UI_CAPTURES"):
+                root.grabWindow().save(str(Path(folder) / "desktop-today-drop-target.png"))
+            release(target)
+            expected = '["tasks","agenda","focus","system","media","weather"]'
+            self.assertEqual(fixture.property("orderStore"), expected)
+            self.assertEqual(writes,[expected])
+            self.assertEqual(fixture.property("cardStore"), '["agenda","media"]')
+            click("todayCardSettings")
+            live = [item("today"+name) for name in ("Clock","Weather","Tasks","Focus","System")]
+            self.assertEqual([node.objectName() for node in sorted(live,key=lambda node:node.mapToScene(QPointF(0,0)).y())],
+                ["todayClock","todayTasks","todayFocus","todaySystem","todayWeather"])
+            click("todayCardSettings")
+            hidden = center("todayDrag_agenda")
+            begin_drag("weather", hidden)
+            release(hidden)
+            self.assertEqual(writes,[expected], "hidden target must cancel")
+            outside = QPoint(1, root.height()-1)
+            begin_drag("weather", outside)
+            release(outside)
+            self.assertEqual(writes,[expected], "outside drop must cancel")
+            target = center("todayDrag_tasks")
+            begin_drag("weather", target)
+            QTest.keyClick(root, Qt.Key_Escape)
+            QTest.qWait(30)
+            release(target)
+            self.assertEqual(writes,[expected], "Escape must cancel without releasing onto the highlighted row")
+            target = center("todayDrag_tasks")
+            begin_drag("weather", target)
+            fixture.setProperty("presentationMode", True)
+            QTest.qWait(40)
+            release(target)
+            self.assertEqual(writes,[expected], "privacy transition cancels pending drag")
+            self.assertFalse(rail.property("editingCards"))
+            fixture.setProperty("presentationMode", False)
+            QTest.qWait(40)
+            click("todayCardSettings")
+            target = center("todayDrag_tasks")
+            begin_drag("weather", target)
+            fixture.setProperty("orderStore", "")
+            QTest.qWait(40)
+            release(target)
+            self.assertEqual(writes,[expected], "stale order cannot be applied")
+            click("todayCardReset")
+            self.assertEqual(fixture.property("orderStore"), "")
+            self.assertEqual(fixture.property("cardStore"), "[]")
+            self.assertEqual(problems, [], problems)
+        finally:
+            root.close()
+            root.deleteLater()
+            QTest.qWait(20)
+
 if __name__ == "__main__":
     unittest.main()
