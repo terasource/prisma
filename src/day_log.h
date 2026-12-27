@@ -14,6 +14,7 @@ class DayLog final : public QObject
 {
     Q_OBJECT
     Q_PROPERTY(bool enabled READ enabled WRITE setEnabled NOTIFY enabledChanged)
+    Q_PROPERTY(bool available READ available CONSTANT)
     Q_PROPERTY(QVariantList entries READ entries NOTIFY changed)
     Q_PROPERTY(int seconds READ seconds NOTIFY changed)
     // Seven rows, oldest first: {date, seconds}.
@@ -26,6 +27,7 @@ public:
     DayLog(const QString &file, bool enabled, QObject *parent = nullptr, Clock clock = {});
     ~DayLog() override;
     bool enabled() const { return m_enabled; }
+    bool available() const { return !m_file.isEmpty(); }
     void setEnabled(bool enabled);
     QVariantList entries() const; // Longest first.
     int seconds() const;

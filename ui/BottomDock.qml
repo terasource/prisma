@@ -148,6 +148,11 @@ Window {
             if (!success) dock.desktopToggleFailed()
         }
     }
+    // No new tracking or polling: display only the local logger's existing minute updates.
+    readonly property var screenTime: showsStatus && !hiddenParts.includes("screenTime") && !inPresentation
+        && !island.nativeShell && prizmaLayouts.available === true && island.dayLog?.available === true
+        && island.dayLog.enabled === true && Number.isFinite(island.dayLog.seconds)
+        && island.dayLog.seconds >= 0 ? island.dayLog.seconds : null
     readonly property var weather: island.overview?.weather ?? ({})
     readonly property var traySource: typeof prizmaTray === "undefined" ? null : prizmaTray
     readonly property var trayItems: Array.from(traySource?.items ?? [])
@@ -177,7 +182,7 @@ Window {
         if (inPresentation) return []
         const metrics = island.metrics ?? ({})
         const next = island.nextEvent
-        const wanted = [["desktop", 42, prizmaLayouts.showDesktopSupported === true], ["updates", 48, (island.updates?.count ?? 0) > 0], ["event", 132, !!next],
+        const wanted = [["desktop", 42, prizmaLayouts.showDesktopSupported === true], ["screenTime", 112, screenTime !== null], ["updates", 48, (island.updates?.count ?? 0) > 0], ["event", 132, !!next],
             ["network", 84, (metrics.rxBytesPerSecond ?? -1) >= 0], ["heat", (metrics.gpuTemp ?? -1) >= 0 && (metrics.cpuTemp ?? -1) >= 0 ? 92 : 58, (metrics.cpuTemp ?? -1) >= 0 || (metrics.gpuTemp ?? -1) >= 0],
             ["load", 62, (metrics.cpu ?? -1) >= 0]]
         const fits = []
@@ -1276,7 +1281,7 @@ Window {
         // even when the compact dock hides the title.
         readonly property var readingEntries: [
             limits, updatesReading, eventReading, networkReading, heatReading, loadReading,
-            memoryReading, weatherReading, music, downloadsReading, notesReading, sound, batteryReading, desktopReading
+            memoryReading, weatherReading, music, downloadsReading, notesReading, sound, batteryReading, desktopReading, screenTimeReading
         ].map(reading => ({
             id: reading === music ? "music" : reading.part,
             x: reading.x,
@@ -1630,6 +1635,23 @@ Window {
             contentItem: Item {
                 implicitWidth: dock.px(20)
                 SymbolIcon { anchors.centerIn: parent; width: dock.px(18); height: width; name: "windows"; ink: Look.ink }
+            }
+        }
+        Reading {
+            id: screenTimeReading
+            objectName: "dockScreenTime"
+            part: "screenTime"
+            visible: dock.showsExtra("screenTime")
+            tip: Language.text("Bugünkü etkin ekran süresi") + (dock.screenTime !== null ? " · " + dock.island.durationText(dock.screenTime) : "")
+            onClicked: if (!dock.inPresentation && dock.screenTime !== null) dock.island.toggle("day", true)
+            contentItem: Row {
+                spacing: dock.px(5)
+                SymbolIcon { anchors.verticalCenter: parent.verticalCenter; width: dock.px(16); height: width; name: "timer"; ink: Look.ink }
+                ReadingText {
+                    objectName: "dockScreenTimeValue"
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: dock.screenTime !== null ? dock.island.durationText(dock.screenTime) : ""
+                }
             }
         }
         Row {

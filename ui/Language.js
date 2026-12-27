@@ -131,6 +131,8 @@ const english = {
     "Tema paketini kaldır": "Remove theme pack",
 
     "Alt barda bilgiler": "Show dock readings",
+    "Ekran süresi": "Screen time",
+    "Bugünkü etkin ekran süresi": "Today’s active screen time",
     "Bildirim alanı": "System tray",
     "Arka plan uygulaması yok": "No background apps",
     "Bildirim alanından sabitle": "Pin to dock",

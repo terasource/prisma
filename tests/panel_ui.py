@@ -3187,6 +3187,70 @@ class PanelTest(unittest.TestCase):
             dock.close()
             dock.deleteLater()
 
+    def test_optional_screen_time_uses_local_day_only_and_respects_privacy(self):
+        class ScreenDay(DayBoundary):
+            availabilityChanged = Signal()
+            ready = True
+            available = Property(bool, lambda self: self.ready, notify=availabilityChanged)
+        class Privacy(QObject):
+            changed = Signal()
+            presenting = False
+            presentationMode = Property(bool, lambda self: self.presenting, notify=changed)
+        day = ScreenDay([{"app": "fixture", "project": "", "name": "", "seconds": 7500}])
+        tools = Privacy()
+        self.engine.rootContext().setContextProperty("prizmaDay", day)
+        self.engine.rootContext().setContextProperty("notchTools", tools)
+        self.window.setProperty("dockStatus", True)
+        self.window.setProperty("reducedMotion", True)
+        component = QQmlComponent(self.engine, QUrl.fromLocalFile(
+            str(Path(__file__).resolve().parents[1] / "ui/BottomDock.qml")))
+        dock = component.createWithInitialProperties({"island": self.window})
+        self.assertIsNotNone(dock, component.errorString())
+        try:
+            dock.show()
+            dock.setProperty("availableWidth", 1560)
+            QTest.qWait(120)
+            button = dock.findChild(QObject, "dockScreenTime")
+            value = dock.findChild(QObject, "dockScreenTimeValue")
+            self.assertFalse(button.isVisible(), "opt-in")
+            self.window.setDockPart("screenTime", True)
+            QTest.qWait(100)
+            self.assertTrue(button.isVisible())
+            self.assertEqual(value.property("text"), "2 sa 5 dk")
+            day.rows[0]["seconds"] = 7560
+            day.changed.emit()
+            QTest.qWait(100)
+            self.assertEqual(value.property("text"), "2 sa 6 dk")
+            QMetaObject.invokeMethod(button, "click")
+            self.assertEqual(self.window.property("mode"), "day")
+            self.window.setProperty("mode", "")
+            dock.setProperty("availableWidth", 500)
+            QTest.qWait(100)
+            self.assertFalse(button.isVisible())
+            dock.setProperty("availableWidth", 1560)
+            QTest.qWait(100)
+            day.enabled = False
+            QTest.qWait(100)
+            self.assertFalse(button.isVisible())
+            self.assertEqual(value.property("text"), "")
+            day.enabled = True
+            tools.presenting = True
+            tools.changed.emit()
+            QTest.qWait(100)
+            self.assertFalse(button.isVisible())
+            self.assertEqual(value.property("text"), "")
+            tools.presenting = False
+            tools.changed.emit()
+            QTest.qWait(100)
+            day.ready = False
+            day.availabilityChanged.emit()
+            QTest.qWait(100)
+            self.assertFalse(button.isVisible())
+        finally:
+            self.window.setDockPart("screenTime", False)
+            dock.close()
+            dock.deleteLater()
+
     def test_optional_tray_pins_overflow_survive_fresh_registration(self):
         class Tray(QObject):
             itemsChanged = Signal()

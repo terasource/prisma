@@ -122,8 +122,10 @@ private Q_SLOTS:
         const auto file = settings.filePath("day/day.json");
         const auto clock = [&now] { return now; };
         const auto later = [&now](DayLog &log, int seconds) { now = now.addSecs(seconds); log.refresh(); };
+        { DayLog unavailable({}, true, nullptr, clock); QVERIFY(!unavailable.available()); }
         {
             DayLog log(file, true, nullptr, clock);
+            QVERIFY(log.available());
             later(log, 60); // Nothing in front.
             QCOMPARE(log.seconds(), 0);
             log.setForeground("org.kde.kate", "/home/x/Prizma");
