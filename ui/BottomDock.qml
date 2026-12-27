@@ -64,6 +64,9 @@ Window {
     readonly property int iconPixels: px(Look.get("dockIcon"))
     // Read by the window's owner, which fastens it to that side.
     readonly property string place: Look.get("dockPlace")
+    readonly property bool atTop: Look.get("dockTop")
+    readonly property int topInset: atTop ? 48 : 0
+    function popupY(anchor, size, margin) { return atTop ? (anchor?.height ?? trayHeight) + margin : -size - margin }
     // While the dividing line is dragged the window keeps one height with room for the largest size. The pointer
     // is reported relative to the window, so a window that grew along would make the size tremble.
     property bool resizing: false
@@ -76,7 +79,8 @@ Window {
     readonly property int trayExtent: trayHeight + bottomGap
     // When asked to, the dock makes way for windows and returns while the pointer rests on the lower edge.
     readonly property bool hides: island.dockAutoHide === true
-    readonly property bool inTheWay: hides && Array.from(prizmaLayouts.dockOutputs ?? []).includes(screen.name + (place === "left" ? ":left" : place === "right" ? ":right" : ""))
+    readonly property bool inTheWay: hides && (atTop ? Array.from(prizmaLayouts.coveredOutputs ?? []).includes(screen.name)
+        : Array.from(prizmaLayouts.dockOutputs ?? []).includes(screen.name + (place === "left" ? ":left" : place === "right" ? ":right" : "")))
     property bool summoned: false
     readonly property bool occupied: resizing || pressing || dragFrom >= 0 || projectMenu.visible || projectChoices.visible
         || overflow.visible || quick.visible || readingMenu.visible || partMenu.visible || preview.visible || folder.visible || folderMenu.visible
@@ -95,8 +99,8 @@ Window {
     property real slide: tucked ? 1 : 0
     Behavior on slide { NumberAnimation { duration: dock.island.motionDisabled ? 0 : Look.time(210); easing.type: Easing.OutCubic } }
     // Tucked away it leaves a thin strip that notices the pointer.
-    readonly property rect inputArea: tucked ? Qt.rect(sideRoom, height - 3, Math.max(1, width - 2 * sideRoom), 3)
-        : Qt.rect(sideRoom, headroom, Math.max(1, width - 2 * sideRoom), trayExtent)
+    readonly property rect inputArea: tucked ? Qt.rect(sideRoom, atTop ? 0 : height - 3, Math.max(1, width - 2 * sideRoom), 3)
+        : Qt.rect(sideRoom, atTop ? topInset : headroom, Math.max(1, width - 2 * sideRoom), trayExtent)
     readonly property bool magnifies: island.dockMagnify !== false && !island.motionDisabled
     readonly property bool showsStatus: island.dockStatus !== false
     readonly property int islandGap: showsStatus && Look.get("dockIslands") ? px(8) : 0
@@ -184,9 +188,9 @@ Window {
     property bool folding: false
     Timer { id: resting; onTriggered: if (dock.dragFrom >= 0 && dock.dragOver >= 0) { dock.folding = true; dock.dragged(dock.dragOffset) } }
     width: Math.min(availableWidth, preferredWidth)
-    height: headroom + trayExtent
+    height: topInset + headroom + trayExtent
     x: screen.virtualX + (place === "left" ? 0 : place === "right" ? screen.width - width : (screen.width - width) / 2)
-    y: screen.virtualY + screen.desktopAvailableHeight - height
+    y: screen.virtualY + (atTop ? 0 : screen.desktopAvailableHeight - height)
 
     function mergePins(globalPins, projectIds, findApp) {
         const pins = Array.from(globalPins)
@@ -310,12 +314,12 @@ Window {
         readingMenu.spot = spot
         readingMenu.anchor = anchor
         tipsBlocked = true
-        readingMenu.popup(anchor, 0, -readingMenu.implicitHeight - 8)
+        readingMenu.popup(anchor, 0, dock.popupY(anchor, readingMenu.implicitHeight, 8))
     }
     function openPartMenu(anchor) {
         if (inPresentation) return
         tipsBlocked = true
-        partMenu.popup(anchor, 0, -partMenu.implicitHeight - 8)
+        partMenu.popup(anchor, 0, dock.popupY(anchor, partMenu.implicitHeight, 8))
     }
     function chosenIcon(app) { return island.iconChoices?.["app:" + plainId(app.id)]?.picture || island.packIcon(island.appIconPack ?? "", [app.icon, plainId(app.id)]) || ownIcon(app.icon) }
     function plainId(id) { return String(id ?? "").toLowerCase().replace(/\.desktop$/, "") }
@@ -469,7 +473,7 @@ Window {
             preview.dismiss()
             folderMenu.place = entry.item
             folderMenu.anchor = anchor
-            Qt.callLater(() => folderMenu.popup(anchor, 0, -folderMenu.implicitHeight - 8))
+            Qt.callLater(() => folderMenu.popup(anchor, 0, dock.popupY(anchor, folderMenu.implicitHeight, 8)))
             if (fromOverflow) overflow.close()
             return true
         }
@@ -490,10 +494,10 @@ Window {
             overflow.close()
             Qt.callLater(() => {
                 if (!dock.fullscreenHidden)
-                    projectMenu.popup(anchor, 0, -projectMenu.implicitHeight - 8)
+                    projectMenu.popup(anchor, 0, dock.popupY(anchor, projectMenu.implicitHeight, 8))
             })
         } else {
-            projectMenu.popup(anchor, 0, -projectMenu.implicitHeight - 8)
+            projectMenu.popup(anchor, 0, dock.popupY(anchor, projectMenu.implicitHeight, 8))
         }
         return true
     }
@@ -626,7 +630,7 @@ Window {
     }
     component ReadingText: Text {
         maximumLineCount: 1
-        color: "#f5f3f1"
+        color: (Look.light ? Look.ink : "#f5f3f1")
         textFormat: Text.PlainText
         elide: Text.ElideRight
         font { family: Look.family; pixelSize: dock.type(11); weight: Font.DemiBold; features: ({ "tnum": 1 }) }
@@ -656,7 +660,7 @@ Window {
             property real lastDistance: 0
             property int growth: 0
             property bool grown: false
-            function distance(mouse) { return dock.height - mapToItem(null, mouse.x, mouse.y).y }
+            function distance(mouse) { const y = mapToItem(null, mouse.x, mouse.y).y; return dock.atTop ? y : dock.height - y }
             onPressed: {
                 startSize = dock.island.dockSize ?? 80
                 startDistance = -1
@@ -745,7 +749,8 @@ Window {
         id: tray
         objectName: "dockTray"
         x: dock.sideRoom
-        y: dock.headroom + Math.round(dock.slide * (dock.trayExtent + 24))
+        y: dock.atTop ? dock.topInset + dock.bottomGap - Math.round(dock.slide * dock.height)
+            : dock.headroom + Math.round(dock.slide * (dock.trayExtent + 24))
         width: dock.width - 2 * dock.sideRoom
         height: dock.trayHeight
         readonly property real radius: dock.px(Look.get("dockRadius"))
@@ -753,11 +758,20 @@ Window {
             objectName: "dockAppsSurface"
             width: dock.islandGap ? Math.max(0, tray.width - dock.tailWidth) : tray.width
         }
+        readonly property real clockSpan: clockGap.visible ? clockButton.width + dock.px(22) + dock.islandGap : 0
+        Loader {
+            objectName: "dockClockSurface"
+            active: tray.clockSpan > 0
+            anchors.right: parent.right
+            width: Math.max(0, tray.clockSpan - dock.islandGap)
+            sourceComponent: DockSurface {}
+        }
         Loader {
             objectName: "dockStatusSurface"
             active: dock.islandGap > 0
             anchors.right: parent.right
-            width: dock.tailWidth - dock.islandGap
+            anchors.rightMargin: tray.clockSpan
+            width: Math.max(0, dock.tailWidth - dock.islandGap - tray.clockSpan)
             sourceComponent: DockSurface {}
         }
         readonly property bool clear: !dock.islandGap && Look.blurred && Look.get("dockOpacity") < 95 && !dock.tucked
@@ -878,7 +892,7 @@ Window {
                     opacity: 1
                     floatingTip: dock.floatingMenus
                     onClicked: dock.projects.length === 1 ? dock.island.openProject(dock.projects[0].id)
-                        : projectChoices.popup(projectButton, 0, -projectChoices.implicitHeight - 8)
+                        : projectChoices.popup(projectButton, 0, dock.popupY(projectButton, projectChoices.implicitHeight, 8))
                     TapHandler {
                         acceptedButtons: Qt.RightButton
                         gesturePolicy: TapHandler.ReleaseWithinBounds
@@ -915,6 +929,17 @@ Window {
                             apps: dockEntry.folded ? dockEntry.item.apps : []
                             transformOrigin: Item.Bottom
                             scale: (dockEntry.magnify > 0 ? dockEntry.magnify : 1) * (dockEntry.down ? 0.92 : 1)
+                        }
+                        TapHandler {
+                            acceptedButtons: Qt.MiddleButton
+                            enabled: !dockEntry.folded
+                            onTapped: {
+                                if (Look.get("middleClose")) dock.closeEntry(dockEntry.entryGroup.map(w => w.id))
+                                else {
+                                    const id = dock.entryApp(dockEntry.modelData).id
+                                    if (id) dock.island.launch(id)
+                                }
+                            }
                         }
                         // Files dropped on an icon open in that program.
                         DropArea {
@@ -1162,14 +1187,14 @@ Window {
                         objectName: "dockPlan"
                         required property var modelData
                         readonly property var brand: dock.island.providerBrand(modelData.source)
-                        readonly property color tone: modelData.left <= 5 ? "#ff8a7a" : modelData.left <= 20 ? "#f2c583" : "#f5f3f1"
+                        readonly property color tone: modelData.left <= 5 ? "#ff8a7a" : modelData.left <= 20 ? "#f2c583" : (Look.light ? Look.ink : "#f5f3f1")
                         anchors.verticalCenter: parent?.verticalCenter
                         spacing: dock.px(6)
                         SymbolIcon { anchors.verticalCenter: parent.verticalCenter; width: dock.px(16); height: width; name: plan.brand.icon; ink: plan.brand.color }
                         Column {
                             anchors.verticalCenter: parent.verticalCenter
                             spacing: dock.px(1)
-                            ReadingText { color: "#a8a5ad"; font { pixelSize: dock.type(10); weight: Font.Normal } text: plan.modelData.source }
+                            ReadingText { color: (Look.light ? Look.quiet : "#a8a5ad"); font { pixelSize: dock.type(10); weight: Font.Normal } text: plan.modelData.source }
                             ReadingText { objectName: "dockPlanLeft"; color: plan.tone; text: Language.text("%1% kaldı").arg(plan.modelData.left) }
                         }
                     }
@@ -1201,7 +1226,7 @@ Window {
                     anchors.verticalCenter: parent.verticalCenter
                     spacing: dock.px(1)
                     ReadingText { width: Math.min(dock.px(88), implicitWidth); text: dock.island.nextEvent?.title ?? "" }
-                    ReadingText { color: "#a8a5ad"; font { pixelSize: dock.type(10); weight: Font.Normal } text: dock.island.nextEvent ? dock.island.momentText(dock.island.eventStart(dock.island.nextEvent)) : "" }
+                    ReadingText { color: (Look.light ? Look.quiet : "#a8a5ad"); font { pixelSize: dock.type(10); weight: Font.Normal } text: dock.island.nextEvent ? dock.island.momentText(dock.island.eventStart(dock.island.nextEvent)) : "" }
                 }
             }
         }
@@ -1219,7 +1244,7 @@ Window {
                     width: parent.width
                     spacing: dock.px(1)
                     ReadingText { width: parent.width; text: "↓ " + dock.rateText(dock.island.metrics?.rxBytesPerSecond ?? 0) }
-                    ReadingText { width: parent.width; color: "#a8a5ad"; font { pixelSize: dock.type(10); weight: Font.Normal } text: "↑ " + dock.rateText(dock.island.metrics?.txBytesPerSecond ?? 0) }
+                    ReadingText { width: parent.width; color: (Look.light ? Look.quiet : "#a8a5ad"); font { pixelSize: dock.type(10); weight: Font.Normal } text: "↑ " + dock.rateText(dock.island.metrics?.txBytesPerSecond ?? 0) }
                 }
             }
         }
@@ -1240,8 +1265,8 @@ Window {
                         required property var modelData
                         anchors.verticalCenter: parent?.verticalCenter
                         spacing: dock.px(1)
-                        ReadingText { color: "#a8a5ad"; font { pixelSize: dock.type(9); weight: Font.Medium } text: degree.modelData[0] }
-                        ReadingText { color: degree.modelData[1] >= 90 ? "#ff8a7a" : degree.modelData[1] >= 80 ? "#f2c583" : "#f5f3f1"; text: degree.modelData[1] + "°" }
+                        ReadingText { color: (Look.light ? Look.quiet : "#a8a5ad"); font { pixelSize: dock.type(9); weight: Font.Medium } text: degree.modelData[0] }
+                        ReadingText { color: degree.modelData[1] >= 90 ? "#ff8a7a" : degree.modelData[1] >= 80 ? "#f2c583" : (Look.light ? Look.ink : "#f5f3f1"); text: degree.modelData[1] + "°" }
                     }
                 }
             }
@@ -1295,7 +1320,7 @@ Window {
                 ReadingText {
                     anchors.verticalCenter: parent.verticalCenter
                     width: Math.min(dock.px(62), implicitWidth)
-                    color: "#a8a5ad"
+                    color: (Look.light ? Look.quiet : "#a8a5ad")
                     font.pixelSize: dock.type(10)
                     text: dock.weather.city ?? ""
                 }
@@ -1355,7 +1380,7 @@ Window {
                 x: dock.px(6)
                 spacing: dock.px(1)
                 ReadingText { width: dock.px(108); text: music.media.title ?? "" }
-                ReadingText { width: dock.px(108); color: "#a8a5ad"; font { pixelSize: dock.type(10); weight: Font.Normal } text: music.media.artist || dock.island.mediaSource }
+                ReadingText { width: dock.px(108); color: (Look.light ? Look.quiet : "#a8a5ad"); font { pixelSize: dock.type(10); weight: Font.Normal } text: music.media.artist || dock.island.mediaSource }
             }
         }
         Reading {
@@ -1417,12 +1442,18 @@ Window {
                         anchors.centerIn: parent
                         spot: "battery"
                         name: dock.island.charging ? "charging" : "battery"
-                        ink: dock.island.charging ? "#a5edc5" : "#e9e7ec"
+                        ink: dock.island.charging ? "#a5edc5" : (Look.light ? Look.ink : "#e9e7ec")
                         alert: !dock.island.charging && dock.island.batteryPercent <= 20 ? "#ff453a" : "transparent"
                     }
                 }
                 ReadingText { anchors.verticalCenter: parent.verticalCenter; text: dock.island.batteryPercent + "%" }
             }
+        }
+        Item {
+            id: clockGap
+            visible: dock.islandGap > 0 && clockButton.visible && (music.visible || sound.visible || limits.visible)
+            width: dock.islandGap + dock.px(16)
+            height: parent.height
         }
         Reading {
             id: clockButton
@@ -1440,7 +1471,7 @@ Window {
                         id: timeText
                         anchors.right: parent.right
                         text: dock.island.timeText()
-                        color: "#f5f3f1"
+                        color: (Look.light ? Look.ink : "#f5f3f1")
                         font { family: Look.family; pixelSize: dock.type(13); weight: Font.DemiBold; features: ({ "tnum": 1 }) }
                     }
                     Text {
@@ -1448,7 +1479,7 @@ Window {
                         visible: Look.get("dockDate")
                         anchors.right: parent.right
                         text: Language.locale().toString(dock.island.clock, "d MMM ddd")
-                        color: "#a8a5ad"
+                        color: (Look.light ? Look.quiet : "#a8a5ad")
                         font { family: Look.family; pixelSize: dock.type(10) }
                     }
                 }
@@ -1464,7 +1495,7 @@ Window {
         // Taller than the card, so the card can rise, grow and shrink without moving its window.
         readonly property int room: Math.min(660, dock.screen.height - dock.trayHeight - 34)
         x: 0
-        y: -height - 14
+        y: dock.popupY(parent, height, 14)
         width: 306
         height: room
         padding: 0
@@ -1475,7 +1506,7 @@ Window {
         onClosed: { handover.stop(); dock.menuClosedAt = Date.now(); quickCard.rest() }
         enter: Transition { NumberAnimation { target: quickCard; property: "reveal"; from: 0; to: 1; duration: dock.island.motionDisabled ? 0 : Look.time(380); easing.type: Easing.OutCubic } }
         exit: Transition { NumberAnimation { target: quickCard; property: "reveal"; to: 0; duration: dock.island.motionDisabled || quick.handing ? 0 : Look.time(150); easing.type: Easing.InCubic } }
-        background: Item { function popupPlace() { return quick.parent.mapToItem(null, 0, -quick.height - 14) } }
+        background: Item { function popupPlace() { return quick.parent.mapToItem(null, 0, dock.popupY(quick.parent, quick.height, 14)) } }
         contentItem: Item {
             focus: true
             // Typing over the card searches. A space counts only inside a word.
@@ -1537,14 +1568,14 @@ Window {
         width: columns * 78 + 2 * padding
         height: 40 + rows * 82 + 2 * padding
         x: Math.round((parent.width - width) / 2)
-        y: -height - 10
+        y: dock.popupY(parent, height, 10)
         padding: 10
         margins: -1
         focus: true
         closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
         enter: Appear {}
         background: Rectangle {
-            function popupPlace() { return folder.parent.mapToItem(null, (folder.parent.width - folder.width) / 2, -folder.height - 10) }
+            function popupPlace() { return folder.parent.mapToItem(null, (folder.parent.width - folder.width) / 2, dock.popupY(folder.parent, folder.height, 10)) }
             radius: Look.outer(20)
             color: Look.ground
             border.color: "#33ffffff"
@@ -1557,7 +1588,7 @@ Window {
                 objectName: "dockFolderName"
                 x: 8; width: parent.width - 16; height: 30
                 verticalAlignment: Text.AlignVCenter
-                color: "#f5f5f7"
+                color: (Look.light ? Look.ink : "#f5f5f7")
                 selectionColor: "#f0efea"
                 selectedTextColor: "#141416"
                 selectByMouse: true
@@ -1595,7 +1626,7 @@ Window {
                             text: member.modelData.name
                             textFormat: Text.PlainText
                             elide: Text.ElideRight
-                            color: "#d5d5d9"
+                            color: (Look.light ? Look.ink : "#d5d5d9")
                             font { family: Look.family; pixelSize: Look.type(11); weight: Font.Medium }
                         }
                         Rectangle { x: (parent.width - width) / 2; y: 72; width: member.running.some(dock.isActive) ? 12 : 4; height: 3; radius: 2; visible: member.running.length > 0; color: "#9cffffff" }
@@ -1653,7 +1684,7 @@ Window {
         property bool returnFocus: true
         property bool keyboardDismissal: false
         x: overflowButton.width - width
-        y: -height - 8
+        y: dock.popupY(parent, height, 8)
         width: Math.min(300, dock.availableWidth)
         height: Math.min(320, entries.contentHeight + topPadding + bottomPadding)
         padding: 6
@@ -1667,7 +1698,7 @@ Window {
         }
         onClosed: { dock.menuClosedAt = Date.now(); if (returnFocus) dock.restoreFocus(overflowButton, keyboardDismissal) }
         background: Rectangle {
-            function popupPlace() { return overflow.parent.mapToItem(null, overflow.parent.width - overflow.width, -overflow.height - 8) }
+            function popupPlace() { return overflow.parent.mapToItem(null, overflow.parent.width - overflow.width, dock.popupY(overflow.parent, overflow.height, 8)) }
            
             color: Look.ground
             radius: Look.outer(13)
@@ -1747,7 +1778,7 @@ Window {
                         height: parent.height
                         text: overflowEntry.text
                         textFormat: Text.PlainText
-                        color: "#f2f0ee"
+                        color: (Look.light ? Look.ink : "#f2f0ee")
                         elide: Text.ElideRight
                         verticalAlignment: Text.AlignVCenter
                         font { family: Look.family; pixelSize: Look.type(12) }
@@ -1797,6 +1828,13 @@ Window {
         property var entry: null
         property Item anchorItem: null
         property int stamp: 0
+        readonly property var player: dock.island.session?.media ?? ({})
+        function matches(win) {
+            if (!player.available || dock.inPresentation || dock.hiddenParts.includes("music")) return false
+            const clean = value => String(value ?? "").toLowerCase().replace(/\.(desktop|exe)$/, "").split(/[!./]/).pop()
+            const id = clean(player.app || player.player)
+            return !!id && [win.app, win.desktopId, dock.windowKey(win)].some(name => clean(name) === id)
+        }
         readonly property var shownWindows: entry ? dock.entryWindows(entry).slice(0, Math.max(1, Math.floor((dock.screen.width - 40) / 170))) : []
         parent: anchorItem ?? stripViewport
         // Known before the pictures exist: a popup window cannot be moved once it is on screen.
@@ -1804,7 +1842,7 @@ Window {
         width: boxWidth
         height: 126 + 2 * padding
         x: Math.round(((parent?.width ?? 0) - boxWidth) / 2)
-        y: -height - 10
+        y: dock.popupY(parent, height, 10)
         padding: 8
         margins: -1
         delay: 0
@@ -1839,7 +1877,7 @@ Window {
         }
         Timer { id: leaving; interval: 260; onTriggered: if (!previewHover.hovered && !frameHover.hovered) preview.visible = false }
         background: Rectangle {
-            function popupPlace() { return preview.parent.mapToItem(null, (preview.parent.width - preview.boxWidth) / 2, -preview.height - 10) }
+            function popupPlace() { return preview.parent.mapToItem(null, (preview.parent.width - preview.boxWidth) / 2, dock.popupY(preview.parent, preview.height, 10)) }
            
             radius: Look.outer(13)
             color: Look.ground
@@ -1885,7 +1923,7 @@ Window {
                                 verticalAlignment: Text.AlignVCenter
                                 textFormat: Text.PlainText
                                 text: dock.entryName({ kind: "window", item: card.modelData })
-                                color: "#f2f0ee"
+                                color: (Look.light ? Look.ink : "#f2f0ee")
                                 font { family: Look.family; pixelSize: Look.type(11); weight: Font.Medium }
                             }
                             PanelButton {
@@ -1921,6 +1959,26 @@ Window {
                                     visible: !picture.visible
                                     source: "image://desktop-icons/app/" + (dock.entryApp({ kind: "window", item: card.modelData }).icon ?? "application-x-executable")
                                 }
+                                Row {
+                                    visible: preview.matches(card.modelData)
+                                    anchors { bottom: parent.bottom; horizontalCenter: parent.horizontalCenter; bottomMargin: 3 }
+                                    spacing: 4
+                                    Repeater {
+                                        model: [["Previous", "previous", preview.player.previous, Language.text("Önceki parça")],
+                                            ["PlayPause", preview.player.playing ? "pause" : "play", preview.player.playing ? preview.player.pausable : preview.player.playable, preview.player.playing ? Language.text("Duraklat") : Language.text("Oynat")],
+                                            ["Next", "next", preview.player.next, Language.text("Sonraki parça")]]
+                                        PanelButton {
+                                            required property var modelData
+                                            width: 32; height: 26
+                                            iconOnly: true; quiet: false; iconSize: 14
+                                            ground: Look.ground
+                                            symbol: modelData[1]
+                                            text: modelData[3]
+                                            enabled: !!modelData[2]
+                                            onClicked: dock.island.session.mediaCommand(modelData[0])
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
@@ -1940,7 +1998,7 @@ Window {
         }
         contentItem: Text {
             text: action.text
-            color: "#f2f0ee"
+            color: (Look.light ? Look.ink : "#f2f0ee")
             elide: Text.ElideRight
             verticalAlignment: Text.AlignVCenter
             font { family: Look.family; pixelSize: Look.type(12) }

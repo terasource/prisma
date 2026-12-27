@@ -27,7 +27,7 @@ ToolTip {
         text: tip.text
         textFormat: Text.PlainText
         elide: Text.ElideRight
-        color: "#f2f0ee"
+        color: (Look.light ? Look.ink : "#f2f0ee")
         font { family: Look.family; pixelSize: Look.type(11) }
     }
     background: Rectangle {

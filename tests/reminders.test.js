@@ -32,3 +32,13 @@ test('ordinary searches are left alone', () => {
         'yarın görüşürüz', '25:00 olmaz', '3 saat film', ''])
         assert.equal(plain(text), null, text)
 })
+
+test('appointments preserve the title and handle noon, midnight and invalid hours', () => {
+    for (const [source, hour] of [['Dentist at 3 pm tomorrow', 15], ['Dentist 12 am tomorrow', 0],
+        ['Dentist 12 pm tomorrow', 12], ['yarın 15:00 Dentist', 15]]) {
+        const result = context.appointment(source, now)
+        assert.equal(result.at, at(2026, 11, 26, hour))
+        assert.equal(result.text, 'Dentist')
+    }
+    assert.equal(context.appointment('Dentist 25 pm tomorrow', now), null)
+})

@@ -228,7 +228,7 @@ int main(int argc, char **argv)
         hub.post("Timer", "Finished", "focus");
         if (hub.history().size() != 1 || !hub.history().first().toMap().value("actionable").toBool())
             fail("Notification history is unavailable");
-        QStringList modes{"battery", "mixer", "overview", "notes", "calendar", "tools", "clipboard", "focus", "activity",
+        QStringList modes{"battery", "mixer", "overview", "dashboard", "notes", "calendar", "tools", "clipboard", "focus", "activity",
                           "sessions", "tokens", "downloads", "chat", "appearance", "controls"};
         if (!island) modes << "windows" << "search";
         QObject::connect(&step, &QTimer::timeout, &app, [&, modes]() mutable {

@@ -13,7 +13,7 @@ MenuItem {
         textFormat: Text.PlainText
         elide: Text.ElideRight
         verticalAlignment: Text.AlignVCenter
-        color: item.enabled ? "#f5f3f1" : "#77747c"
+        color: item.enabled ? (Look.light ? Look.ink : "#f5f3f1") : "#77747c"
         font { family: Look.family; pixelSize: Look.type(12) }
     }
     background: Rectangle {

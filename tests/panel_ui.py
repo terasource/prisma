@@ -1460,6 +1460,37 @@ class PanelTest(unittest.TestCase):
         QTest.keyClick(self.window, Qt.Key_Return, Qt.ControlModifier)
         self.assertIn((3, False), clips.calls)
 
+    def test_alert_code_is_only_copied_on_click(self):
+        class Feed(QObject):
+            historyChanged = Signal()
+            history = Property("QVariantList", lambda self: [{"id": 75, "source": "Mail",
+                "summary": "Verification code", "body": "123456",
+                "at": QDateTime.currentMSecsSinceEpoch()}], notify=historyChanged)
+        feed, clips = Feed(), ClipsBoundary()
+        self.engine.rootContext().setContextProperty("prizmaDesktopFeed", feed)
+        self.engine.rootContext().setContextProperty("prizmaClips", clips)
+        self.window.customize("islandAlerts", True)
+        feed.historyChanged.emit()
+        QTest.qWait(300)
+        self.assertEqual(clips.calls, [])
+        self.assertNotIn("123456", self.find_item("islandFlashText").property("text"))
+        self.click("activityButton")
+        self.assertEqual(clips.calls, [("copy", "123456")])
+
+    def test_dashboard_plans_and_starts_focus(self):
+        planner = PlannerBoundary()
+        self.engine.rootContext().setContextProperty("prizmaPlanner", planner)
+        self.window.setProperty("mode", "dashboard")
+        QTest.qWait(350)
+        entry = self.window.findChild(QObject, "homeEntry")
+        entry.setProperty("text", "Dentist at 3 pm tomorrow")
+        entry.forceActiveFocus()
+        QTest.keyClick(self.window, Qt.Key_Return)
+        self.assertEqual(planner.rows[0]["time"], "15:00")
+        self.assertEqual(planner.rows[0]["title"], "Dentist")
+        QMetaObject.invokeMethod(self.window.findChild(QObject, "homeDashboard"), "focusFor", Q_ARG("QVariant", 15))
+        self.assertTrue(self.window.property("timerRunning"))
+
     def test_search_theme_and_web_commands(self):
         self.window.setProperty("mode", "search")
         QTest.qWait(350)
@@ -2346,7 +2377,15 @@ class PanelTest(unittest.TestCase):
         QTest.qWait(200)
         self.assertTrue(status.property("active"))
         self.assertGreater(status.x(), apps.width())
-        self.assertAlmostEqual(status.x() + status.width(), tray.width())
+        clock = dock.findChild(QObject, "dockClockSurface")
+        self.assertAlmostEqual(status.x() + status.width() + tray.property("clockSpan"), tray.width())
+        if clock.property("active"):
+            self.assertGreater(clock.x(), status.x() + status.width())
+        self.window.customize("dockTop", True)
+        QTest.qWait(150)
+        self.assertLess(tray.y(), dock.height())
+        self.assertTrue(dock.property("atTop"))
+        self.window.customize("dockTop", False)
         self.window.customize("dockIslands", False)
         QTest.qWait(200)
         self.assertFalse(status.property("active"))
@@ -2363,14 +2402,14 @@ class PanelTest(unittest.TestCase):
             QTest.qWait(150)
             before = shape()
             looks = set()
-            for theme in ("buzlu", "vitray", "tayf", "kesme", "neon", "aksam", "sade", "morufuk", "kutup", "koz", "nane", "klasik"):
+            for theme in ("buzlu", "vitray", "tayf", "kesme", "neon", "aksam", "sade", "morufuk", "kutup", "koz", "nane", "inci", "gece", "klasik"):
                 self.click("theme-" + theme)
                 QTest.qWait(60)
                 self.assertEqual(shape(), before, theme)
                 looks.add(self.window.property("switcherLook"))
-            self.assertEqual(len(looks), 12, "Alt+Tab wears each theme differently")
+            self.assertEqual(len(looks), 14, "Alt+Tab wears each theme differently")
         if folder := os.environ.get("PRIZMA_LOOKS"):
-            for theme in ("buzlu", "vitray", "tayf", "kesme", "neon", "aksam", "sade", "morufuk", "kutup", "koz", "nane", "klasik"):
+            for theme in ("buzlu", "vitray", "tayf", "kesme", "neon", "aksam", "sade", "morufuk", "kutup", "koz", "nane", "inci", "gece", "klasik"):
                 self.click("theme-" + theme)
                 Path(folder, theme + ".json").write_text(self.window.property("switcherLook"))
         dock.close()

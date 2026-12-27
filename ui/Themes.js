@@ -116,6 +116,22 @@ const list = [
         icons: { tab: "line" },
         settings: { pace: 135, dockOpacity: 100 },
         glass: { cornerRoundness: 33, glassTransparency: 0, shadowStrength: 45, glowStrength: 0, rimThickness: 25, rimTransparency: 65, rimColor: 0, blurBehind: 0, widgetSpacing: 8 }
+    }, {
+        id: "inci", name: "İnci", about: "Açık leylak cam ve mor vurgular",
+        cards: "glass", tabs: "fill", start: "own", figures: "bold", switcherLight: true, preset: -1,
+        ground: "#f2f1fb", bright: "#6346db", card: "#bcffffff", raised: "#dedcf3", chip: "#d6d4ee", pressed: "#c8c4e6",
+        quiet: "#53526a", soft: "#46445d", faint: "#67657a", edge: "#607f77a8",
+        outer: 19, inner: 10, icons: { tab: "line" },
+        settings: { pace: 115, dockOpacity: 92 },
+        glass: { cornerRoundness: 50, glassTransparency: 12, shadowStrength: 50, glowStrength: 0, rimThickness: 35, rimTransparency: 60, rimColor: 0, blurBehind: 1, widgetSpacing: 7 }
+    }, {
+        id: "gece", name: "Gece", about: "Gece moru cam ve menekşe vurgular",
+        cards: "glass", tabs: "fill", start: "own", figures: "bold", switcherLight: false, preset: -1,
+        ground: "#100f22", bright: "#ab9cff", card: "#20b8b7ff", raised: "#39c6c1ff", chip: "#46c7c2ff", pressed: "#59c6c1ff",
+        quiet: "#c9c6ee", soft: "#e7e3ff", faint: "#beb8db", edge: "#45dedaff",
+        outer: 21, inner: 10, icons: { tab: "line" },
+        settings: { pace: 115, dockOpacity: 83 },
+        glass: { cornerRoundness: 50, glassTransparency: 22, shadowStrength: 60, glowStrength: 15, rimThickness: 30, rimTransparency: 65, rimColor: 0, blurBehind: 1, widgetSpacing: 7 }
     }
 ]
 
@@ -126,4 +142,29 @@ function formerly(design, glass) {
     if (["vitray", "tayf", "kesme"].includes(design)) return design
     const was = (corner, clear, light) => glass?.cornerRoundness === corner && glass?.glassTransparency === clear && glass?.glowStrength === light
     return was(72, 42, 45) ? "buzlu" : was(62, 12, 100) ? "neon" : was(50, 9, 78) ? "aksam" : was(20, 0, 0) ? "sade" : ""
+}
+
+// Only settings that belong to a theme may cross the clipboard boundary.
+function fromCode(source) {
+    if (typeof source !== "string" || source.length > 4096 || !source.startsWith("Prizma/1 ")) return null
+    let data
+    try { data = JSON.parse(source.slice(9)) } catch (_) { return null }
+    if (!data || !list.some(t => t.id === data.base) || ![-1,0,1,2,3].includes(data.preset)) return null
+    const limits = {cornerRoundness:100, glassTransparency:65, shadowStrength:100, glowStrength:100,
+        rimThickness:100, rimTransparency:100, rimColor:5, blurBehind:1, widgetSpacing:20}
+    const values = {}, look = {}
+    for (const key of Object.keys(limits)) {
+        const n = data.values?.[key]
+        if (!Number.isInteger(n) || n < 0 || n > limits[key]) return null
+        values[key] = n
+    }
+    for (const key of owned) {
+        const value = data.look?.[key]
+        if (value === undefined) continue
+        if (key === "pace" ? !Number.isInteger(value) || value < 25 || value > 250
+            : typeof value !== "string" || !/^#[0-9a-f]{6}$/i.test(value)) return null
+        look[key] = value
+    }
+    const tab = data.icons?.tab
+    return {base: data.base, preset: data.preset, values, look, icons: {tab: tab === "color" ? "color" : "line"}}
 }

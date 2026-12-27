@@ -164,3 +164,14 @@ Windows ve macOS G733 (046d:0ab5) alıcısını HIDAPI üzerinden paylaşımlı 
 Alt barın iki adaya ayrılması tema değişiminden bağımsız bir tercihtir. Durum alanı gizliyken boş ada bırakılmaz. İki adanın arasını bulanıklaştırmamak için bu düzende tek parça arka plan bulanıklığı kapatılır.
 
 Başlat aramasında `tema` ve `theme` hazır ve kişisel temaları filtreler. `gh` ve `yt` sorguları sadece kullanıcı sonucu etkinleştirince varsayılan tarayıcıda açılır. Sunum modunda bu komutlar sunulmaz. Pencereler görünümünde Alt+1…9 filtrelenmiş sıraya göre çalışır. Delete yalnız kartlar odaktayken bir kez kapatma isteği gönderir.
+
+| Tema | Zemin | Kartlar | Sekme | Köşe (dış/iç) | Alt barın rengi | Hareket |
+| --- | --- | --- | --- | --- | --- | --- |
+| **İnci** | açık leylak | açık cam | dolgu | 19 / 10 | beyaz cam | akıcı |
+| **Gece** | gece moru | koyu cam | dolgu | 21 / 10 | mor cam | akıcı |
+
+Ana sayfa medya, odak süresi, son kopyalar, görevler, bildirimler ve takvim için ortak bir görünüm sunar. Sunumda erişilemez. Takvim hızlı girişinde çözümlenen tarih ve saat kaydetmeden önce gösterilir.
+
+Üst kenar seçildiğinde dock çentik için 48 birim boşluk bırakır ve menüleri aşağı açar. Ada düzeninde yer olduğunda saat ayrı bir yüzeydedir. Orta tıklama yeni pencere ister veya kullanıcı seçmişse o simgenin grubuna kapatma isteği yollar.
+
+Tema paylaşımı Prizma/1 koduyla yalnızca görünüm değerlerini taşır. Bildirimlerin ada üzerinde gösterilmesi varsayılan olarak kapalıdır. Doğrulama kodu bildirimlerinde kodu kopyalamak için kullanıcının tıklaması gerekir.

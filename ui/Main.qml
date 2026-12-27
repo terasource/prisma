@@ -235,6 +235,7 @@ Window {
                 {mode: "call", name: Language.text("Görüşme"), brief: Language.text("Görüşme"), glyph: "headphones"}
     ]
     .filter(tab => !shell.nativeShell || ["activity", "sessions", "tools", "clipboard", "overview", "notes", "controls"].includes(tab.mode))
+    .concat([{mode: "dashboard", name: Language.text("Ana sayfa"), glyph: "grid"}])
     .concat(shell.nativeShell ? [
         {mode: "calendar", name: Language.text("Takvim"), glyph: "calendar"},
         {mode: "focus", name: Language.text("Odak"), glyph: "timer"},
@@ -324,6 +325,7 @@ Window {
         if (presentationMode && !allowedInPresentation(mode))
             mode = ""
         if (presentationMode) {
+            if (flashed?.target === "alert") flashed = null
             popover.displayMode = allowedInPresentation(mode) ? mode : ""
             captureUntil = 0
             monitorSuggestedProfileId = ""
@@ -335,7 +337,7 @@ Window {
     property alias clearedHistoryAt: preferences.clearedHistoryAt
     function openIdleIsland() {
         if (mode) { mode = ""; return }
-        toggle(presentationMode ? "tools" : (rememberTab && paneSizes[preferences.lastTab] ? preferences.lastTab : openMusic && session.media?.available ? "activity" : "overview"), true)
+        toggle(presentationMode ? "tools" : Look.get("homeDashboard") ? "dashboard" : (rememberTab && paneSizes[preferences.lastTab] ? preferences.lastTab : openMusic && session.media?.available ? "activity" : "overview"), true)
     }
     signal openTasksRequested()
     property int studioTab: 0
@@ -387,6 +389,7 @@ Window {
         rimColor: rimColors[glassPreferences.rimColor ?? 0].tone
     })
     property date clock: new Date()
+    property int dashboardDay: 0
     property int calendarMonth: clock.getMonth()
     property int calendarYear: clock.getFullYear()
     property double watchStarted: 0
@@ -743,6 +746,26 @@ Window {
     }
     // Brief messages take over the island's header: volume, brightness, devices and finished work.
     property var flashed: null
+    readonly property var alertFeed: typeof prizmaDesktopFeed === "undefined" ? null : prizmaDesktopFeed
+    Connections {
+        target: shell.alertFeed
+        ignoreUnknownSignals: true
+        property var lastId: null
+        function onHistoryChanged() {
+            const n = shell.alertFeed?.history?.[0]
+            if (!n?.id || n.id === lastId) return
+            lastId = n.id
+            if (!Look.get("islandAlerts") || shell.presentationMode || shell.focusQuiet || shell.gameMode
+                || shell.mode || shell.flashed?.urgent || Math.abs(Date.now() - Number(n.at || 0)) > 8000) return
+            const words = [n.summary, n.body].join(" ")
+            const code = /(?:verification|login|security|one.time|otp|doğrulama|giriş|güvenlik|onay)(?![a-z])/i.test(words)
+                ? words.match(/(?:^|[^0-9])([0-9]{4,8})(?![0-9])/)?.[1] : ""
+            // Keep codes out of the visible title and never touch the clipboard without a click.
+            shell.flash(code ? "clipboard" : "bell", code ? Language.text("Giriş kodu") :
+                [n.source, n.summary].filter(Boolean).join(" · ").slice(0, 100), -1, "#b6b1ff", 4200,
+                {target: "alert", id: n.id, code: code || "", action: code ? Language.text("Kopyala") : ""})
+        }
+    }
     function flash(symbol, text, value, tone, duration, extra) {
         // In a game only what the player just did, such as turning the volume, is worth the space.
         if (!(value >= 0) && (presentationMode || gameMode && !extra?.urgent)) return
@@ -1380,7 +1403,7 @@ Window {
         : Qt.hsla(accent.hslHue, Math.max(0.78, accent.hslSaturation), 0.68, 1)
     readonly property color leftGlass: usesWallpaper ? wallpaper.left ?? glass : glass
     readonly property color rightGlass: usesWallpaper ? wallpaper.right ?? glass : glass
-    readonly property color ink: "#f5f5f7"
+    readonly property color ink: Look.ink
     readonly property color muted: Look.soft
     readonly property string typeface: Look.family
     readonly property bool narrow: width < 460
@@ -1392,7 +1415,7 @@ Window {
         activity: [436, lyricsShown && song && !!lyrics ? 390 : 188], emoji: [452, 420], code: [400, 440], disk: [450, 520], limits: [400, 420], updates: [420, 400], game: [470, 262 + 30 * Math.min(2, (studio?.audio?.players ?? []).length)], focus: [400, focusQuietEnabled ? 307 : 276], phone: [436, 330], call: [436, 214], approval: [420, 268], clipboard: [470, nativeShell ? 360 : 250], controls: [nativeShell ? 520 : 436, nativeShell ? 348 : (session.devices?.brightnessDisplays?.length ?? 0) > 1 ? 319 : 280],
         calendar: [360, 350], appearance: [568, 452], rules: [385, 274], profiles: [374, 314],
         sessions: [436, 330], widgets: [384, 283],
-        sites: [436, 250], chat: [422, 395], studio: [440, 405], overview: [436, 430], day: [388, 440], mixer: [388, 420], battery: [388, 392], notes: [400, 440], record: [436, 206 + 46 * Math.ceil(deckShown.length / 3)], downloads: [420, 452], tools: [436, 360], wallpapers: [470, 500],
+        sites: [436, 250], chat: [422, 395], studio: [440, 405], dashboard: [366, 476], overview: [436, 430], day: [388, 440], mixer: [388, 420], battery: [388, 392], notes: [400, 440], record: [436, 206 + 46 * Math.ceil(deckShown.length / 3)], downloads: [420, 452], tools: [436, 360], wallpapers: [470, 500],
         metrics: [392, 430], system: [492, 540], project: [436, 440], icons: [450, 510], translate: [436, 330], tour: [436, 330],
         // The list keeps room for at least four rows whatever stands above it.
         tokens: [400, 118 + (promptActivity ? 58 : 0)
@@ -1406,7 +1429,7 @@ Window {
         centerTokenPane = next === "tokens" && centered === true
         statusText = ""
         mode = mode === next ? "" : next
-        if (mode === "calendar") {
+        if (mode === "calendar" && !dashboardDay) {
             calendarMonth = clock.getMonth()
             calendarYear = clock.getFullYear()
         }
@@ -1957,6 +1980,7 @@ Window {
                 case "studio": return studioPane
                 case "sites": return sitesPane
                 case "chat": return chatPane
+                case "dashboard": return dashboardPane
                 case "overview": return overviewPane
                 case "day": return dayPane
                 case "mixer": return mixerPane
@@ -2023,6 +2047,7 @@ Window {
         Component { id: batteryPane; BatteryPane { panel: shell } }
         Component { id: mixerPane; MixerPane { panel: shell } }
         Component { id: dayPane; DayPane { panel: shell } }
+        Component { id: dashboardPane; DashboardPane { panel: shell } }
         Component { id: overviewPane; NotchOverviewPane { panel: shell } }
         Component { id: toolsPane; NotchToolsPane { tools: shell.tools; panel: shell; onHideRequested: shell.mode = "" } }
         Component { id: wallpapersPane; WallpapersPane { panel: shell } }

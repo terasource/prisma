@@ -1,6 +1,7 @@
 import QtQuick
 import "."
 import "Language.js" as Language
+import "Themes.js" as Themes
 import "Tones.js" as Tones
 import QtQuick.Controls
 import QtQuick.Dialogs
@@ -222,7 +223,7 @@ ColumnLayout {
                                     Bit { x: 11; y: 20; width: parent.width - 22; height: 13 }
                                     Bit { tile: 1; x: 11; y: 36; width: (parent.width - 25) / 2; height: 13 }
                                     Bit { tile: 2; x: 14 + (parent.width - 25) / 2; y: 36; width: (parent.width - 25) / 2; height: 13 }
-                                    Text { anchors { left: parent.left; right: parent.right; bottom: parent.bottom; bottomMargin: 6 } horizontalAlignment: Text.AlignHCenter; text: Language.text(small.one.name); elide: Text.ElideRight; color: "#f5f5f7"; font { family: Look.family; pixelSize: Look.type(11); weight: Font.DemiBold } }
+                                    Text { anchors { left: parent.left; right: parent.right; bottom: parent.bottom; bottomMargin: 6 } horizontalAlignment: Text.AlignHCenter; text: Language.text(small.one.name); elide: Text.ElideRight; color: (Look.light ? Look.ink : "#f5f5f7"); font { family: Look.family; pixelSize: Look.type(11); weight: Font.DemiBold } }
                                 }
                             }
                         }
@@ -309,6 +310,32 @@ ColumnLayout {
                                 text: Language.text("Önceki görünüme dön")
                                 accent: appearance.panel.accent
                                 onClicked: appearance.panel.applyTheme(appearance.panel.lookBefore, true)
+                            }
+                        }
+                        RowLayout {
+                            Layout.fillWidth: true
+                            PanelButton {
+                                objectName: "copyThemeCode"
+                                text: Language.text("Tema kodunu kopyala")
+                                fontSize: 11
+                                enabled: !appearance.panel.presentationMode && !!appearance.panel.clips
+                                onClicked: appearance.panel.clips.copy("Prizma/1 " + JSON.stringify(appearance.panel.currentLook("")))
+                            }
+                            PanelTextField {
+                                id: themeCode
+                                objectName: "themeCode"
+                                Layout.minimumWidth: 30
+                                Layout.fillWidth: true
+                                maximumLength: 4096
+                                placeholderText: Language.text("Tema kodunu yapıştır")
+                                readonly property var parsed: Themes.fromCode(text.trim())
+                            }
+                            PanelButton {
+                                objectName: "wearThemeCode"
+                                enabled: !!themeCode.parsed
+                                text: Language.text("Uygula")
+                                fontSize: 11
+                                onClicked: { appearance.panel.applyTheme(themeCode.parsed); themeCode.clear() }
                             }
                         }
                         Flow {
@@ -637,10 +664,10 @@ ColumnLayout {
                                 Layout.preferredWidth: 218
                                 implicitHeight: 32
                                 color: Look.raised
-                                options: [{ value: "today", name: "openToday", label: Language.text("Bugün") }, { value: "music", name: "openMusic", label: Language.text("Müzik") },
+                                options: [{ value: "dashboard", name: "openDashboard", label: Language.text("Ana sayfa") }, { value: "today", name: "openToday", label: Language.text("Bugün") }, { value: "music", name: "openMusic", label: Language.text("Müzik") },
                                     { value: "last", name: "openLast", label: Language.text("Son sekme") }]
-                                chosen: appearance.panel.rememberTab ? "last" : appearance.panel.openMusic ? "music" : "today"
-                                onPicked: value => { appearance.panel.rememberTab = value === "last"; appearance.panel.openMusic = value === "music" }
+                                chosen: Look.get("homeDashboard") ? "dashboard" : appearance.panel.rememberTab ? "last" : appearance.panel.openMusic ? "music" : "today"
+                                onPicked: value => { appearance.panel.customize("homeDashboard", value === "dashboard"); appearance.panel.rememberTab = value === "last"; appearance.panel.openMusic = value === "music" }
                             }
                         }
                     }
@@ -720,6 +747,7 @@ ColumnLayout {
                         Slide { key: "pageSize"; text: Language.text("Sayfa boyutu"); unit: "%" }
                         Slide { key: "peekDelay"; text: Language.text("İnmeden önce bekleme"); unit: " ms"; step: 10 }
                         Slide { key: "leaveDelay"; text: Language.text("Fare çekilince bekleme"); unit: " ms"; step: 20 }
+                        Option { key: "islandAlerts"; text: Language.text("Bildirimleri adada göster"); hint: Language.text("Giriş kodlarını tıklayarak kopyala") }
                         Slide { key: "messages"; text: Language.text("Mesajların kalma süresi"); unit: "%"; step: 10 }
                         Option { key: "lip"; text: Language.text("Gizliyken üstteki ince çizgi") }
                         Slide { key: "lipWidth"; text: Language.text("İnce çizginin genişliği"); unit: " px" }
@@ -742,7 +770,7 @@ ColumnLayout {
                                 Accessible.name: Language.text("Alt bar boyutu")
                                 onMoved: appearance.panel.dockSize = value
                             }
-                            Text { Layout.preferredWidth: 36; horizontalAlignment: Text.AlignRight; text: appearance.panel.dockSize + "%"; color: "#d5d5d9"; font { family: appearance.panel.typeface; pixelSize: Look.type(11) } }
+                            Text { Layout.preferredWidth: 36; horizontalAlignment: Text.AlignRight; text: appearance.panel.dockSize + "%"; color: (Look.light ? Look.ink : "#d5d5d9"); font { family: appearance.panel.typeface; pixelSize: Look.type(11) } }
                         }
                         Toggle { objectName: "dockAlwaysHide"; text: Language.text("Alt barı otomatik gizle"); hint: Language.text("Fareyi alt kenara götürünce döner"); checked: appearance.panel.dockAlwaysHide; onToggled: appearance.panel.dockAlwaysHide = checked }
                         Toggle { objectName: "dockAutoHide"; enabled: !appearance.panel.dockAlwaysHide; text: Language.text("Pencere üstüne gelince alt bar gizlensin"); hint: Language.text("Fareyi alt kenara götürünce döner"); checked: appearance.panel.dockAutoHide; onToggled: appearance.panel.dockAutoHide = checked }
@@ -811,7 +839,7 @@ ColumnLayout {
                         Slide { key: "dockIcon"; text: Language.text("İkon boyutu"); unit: "" }
                         Slide { key: "dockGap"; text: Language.text("İkon aralığı"); unit: " px" }
                         Slide { key: "dockRadius"; text: Language.text("Köşe yuvarlaklığı"); unit: " px" }
-                        Slide { key: "dockBottom"; text: Language.text("Alttan boşluk"); unit: " px" }
+                        Slide { key: "dockBottom"; text: Language.text("Kenardan boşluk"); unit: " px" }
                         Slide { key: "dockOpacity"; text: Language.text("Zemin doluluğu"); unit: "%"; hint: Language.text("0 olunca yalnız ikonlar kalır") }
                         Slide { key: "dockGrow"; text: Language.text("Büyüme miktarı"); unit: "%" }
                         Slide { key: "previewDelay"; text: Language.text("Önizleme beklemesi"); unit: " ms"; step: 20 }
@@ -820,6 +848,8 @@ ColumnLayout {
                         title: Language.text("Parçalar")
                         Option { key: "dockApps"; text: Language.text("Uygulamalar düğmesi") }
                         Option { key: "dockProjects"; text: Language.text("Projeler düğmesi") }
+                        Option { key: "middleClose"; text: Language.text("Orta tıkla uygulama pencerelerini kapat"); hint: Language.text("Kapalıyken yeni pencere ister") }
+                        Option { key: "dockTop"; text: Language.text("Bar üst kenarda"); hint: Language.text("Üst adanın altında açılır") }
                         Option { key: "dockIslands"; text: Language.text("Uygulamalar ve durum ayrı adalarda"); offered: appearance.panel.dockStatus }
                         Option { key: "dockLines"; text: Language.text("Ayırıcı çizgiler") }
                         Option { key: "dockHop"; text: Language.text("Açılan uygulama zıplasın") }
@@ -905,7 +935,7 @@ ColumnLayout {
                             text: backups.message
                             textFormat: Text.PlainText
                             wrapMode: Text.WordWrap
-                            color: "#d5d5d9"
+                            color: (Look.light ? Look.ink : "#d5d5d9")
                             font { family: appearance.panel.typeface; pixelSize: Look.type(11) }
                         }
                         PanelButton {
@@ -1112,7 +1142,7 @@ ColumnLayout {
                             text: !appearance.speech?.available ? Language.text("Konuşma tanıma programı yok. whisper-cpp paketini kurarsan burası açılır.")
                                 : appearance.speech.ready ? Language.text("%1 ile başla, konuş, aynı kısayolla bitir. Söylediğin, yazdığın yere gelir. Ses bilgisayarından çıkmaz.").arg(appearance.keyText("dictate") || "Meta+Shift+" + Language.text("Boşluk"))
                                 : Language.text("İsteğe bağlı. Kullanmak için bir dil modeli indir. İndirmezsen hiçbir yerde görünmez.")
-                            color: "#d5d5d9"
+                            color: (Look.light ? Look.ink : "#d5d5d9")
                             lineHeight: 1.15
                             font { family: appearance.panel.typeface; pixelSize: Look.type(12) }
                         }
@@ -1222,7 +1252,7 @@ ColumnLayout {
                                         Layout.preferredHeight: 20
                                         radius: 6
                                         color: Look.chip
-                                        Text { id: cap; anchors.centerIn: parent; text: parent.modelData; color: "#f5f5f7"; font { family: appearance.panel.typeface; pixelSize: Look.type(10); weight: Font.DemiBold } }
+                                        Text { id: cap; anchors.centerIn: parent; text: parent.modelData; color: (Look.light ? Look.ink : "#f5f5f7"); font { family: appearance.panel.typeface; pixelSize: Look.type(10); weight: Font.DemiBold } }
                                     }
                                 }
                             }
@@ -1337,7 +1367,7 @@ ColumnLayout {
                 Accessible.name: slide.text
                 onMoved: appearance.panel.customize(slide.key, Math.round(value))
             }
-            Text { Layout.preferredWidth: 46; horizontalAlignment: Text.AlignRight; text: Look.get(slide.key) + slide.unit; color: "#d5d5d9"; font { family: appearance.panel.typeface; pixelSize: Look.type(11); features: ({ "tnum": 1 }) } }
+            Text { Layout.preferredWidth: 46; horizontalAlignment: Text.AlignRight; text: Look.get(slide.key) + slide.unit; color: (Look.light ? Look.ink : "#d5d5d9"); font { family: appearance.panel.typeface; pixelSize: Look.type(11); features: ({ "tnum": 1 }) } }
         }
         component Option: Toggle {
             required property string key
@@ -1376,7 +1406,7 @@ ColumnLayout {
                     Accessible.name: colour.text + " " + modelData
                     HoverHandler { cursorShape: Qt.PointingHandCursor }
                     onClicked: appearance.panel.customize(colour.key, modelData)
-                    background: Rectangle { radius: 10; color: dab.modelData; border { width: Look.get(colour.key) === dab.modelData ? 2 : 1; color: Look.get(colour.key) === dab.modelData ? "#f5f5f7" : "#4a4a4e" } }
+                    background: Rectangle { radius: 10; color: dab.modelData; border { width: Look.get(colour.key) === dab.modelData ? 2 : 1; color: Look.get(colour.key) === dab.modelData ? (Look.light ? Look.ink : "#f5f5f7") : "#4a4a4e" } }
                 }
             }
             PanelTextField {

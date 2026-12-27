@@ -1,0 +1,250 @@
+pragma ComponentBehavior: Bound
+import QtQuick
+import "."
+import QtQuick.Controls
+import QtQuick.Layouts
+import "Language.js" as Language
+import "Reminders.js" as Reminders
+
+ColumnLayout {
+    id: home
+    objectName: "homeDashboard"
+    required property var panel
+    readonly property var media: panel.session.media ?? ({})
+    readonly property var clips: panel.nativeShell ? null : panel.clips
+    readonly property var tasks: (panel.planner?.tasks ?? []).filter(t => !t.completed)
+    readonly property var alerts: typeof prizmaDesktopFeed === "undefined" ? [] :
+        Array.from(prizmaDesktopFeed.history ?? []).filter(n => n.at > panel.clearedHistoryAt)
+    readonly property var agenda: panel.plannerEvents.filter(e => panel.eventStart(e) >= panel.minute - 600000)
+    readonly property var draft: Reminders.appointment(entry.text, panel.minute)
+    readonly property var mail: alerts.filter(n => /outlook|thunderbird|gmail|mail|posta|spark|proton|geary|evolution/i.test(n.source ?? ""))
+    property int section: 1
+    spacing: 6
+    function focusFor(minutes) { panel.startFocusTimer(minutes) }
+    onSectionChanged: {
+        if (section === 0) clips?.refresh?.()
+        else clips?.forget?.()
+    }
+    Component.onDestruction: if (section === 0) clips?.forget?.()
+    component LabelText: Text {
+        color: Look.ink
+        font { family: Look.family; pixelSize: Look.type(12); weight: Font.Medium }
+        textFormat: Text.PlainText
+        elide: Text.ElideRight
+        maximumLineCount: 1
+    }
+    component Key: PanelButton {
+        Layout.preferredHeight: 28
+        fontSize: 11
+        iconSize: 15
+    }
+    RowLayout {
+        Layout.fillWidth: true
+        ColumnLayout {
+            Layout.fillWidth: true
+            spacing: 1
+            LabelText {
+                readonly property int hour: home.panel.clock.getHours()
+                text: Language.text(hour < 6 ? "İyi geceler" : hour < 12 ? "Günaydın" : hour < 18 ? "İyi günler" : "İyi akşamlar")
+                font { pixelSize: Look.type(17); weight: Font.Bold }
+            }
+            LabelText { color: Look.quiet; text: Language.locale().toString(home.panel.clock, "dddd, d MMMM") }
+        }
+        LabelText { text: home.panel.timeText(); font { pixelSize: Look.type(21); weight: Font.DemiBold } }
+        Key { iconOnly: true; symbol: "gear"; text: Language.text("Ayarlar"); onClicked: home.panel.openSettings(0) }
+    }
+    PanelCard {
+        Layout.fillWidth: true
+        Layout.preferredHeight: 78
+        RowLayout {
+            anchors.fill: parent
+            anchors.margins: 8
+            spacing: 9
+            Item {
+                Layout.preferredWidth: 60
+                Layout.preferredHeight: 60
+                Image {
+                    id: cover
+                    anchors.fill: parent
+                    source: home.panel.cover?.image?.toString() || home.media.artwork || ""
+                    sourceSize: Qt.size(120,120)
+                    fillMode: Image.PreserveAspectCrop
+                }
+                CoverStandIn { anchors.fill: parent; visible: cover.status !== Image.Ready; media: home.media }
+            }
+            ColumnLayout {
+                Layout.fillWidth: true
+                spacing: 0
+                LabelText { Layout.fillWidth: true; text: home.media.title || Language.text("Medya"); font.weight: Font.Bold }
+                LabelText { Layout.fillWidth: true; text: home.media.artist || home.media.player || ""; color: Look.quiet; font.pixelSize: Look.type(10) }
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 2
+                    Repeater {
+                        model: [["Previous","previous",home.media.previous,Language.text("Önceki parça")],
+                                ["PlayPause",home.media.playing ? "pause" : "play",home.media.playing ? home.media.pausable : home.media.playable, home.media.playing ? Language.text("Duraklat") : Language.text("Oynat")],
+                                ["Next","next",home.media.next,Language.text("Sonraki parça")]]
+                        Key {
+                            required property var modelData
+                            Layout.preferredWidth: 26
+                            iconOnly: true
+                            symbol: modelData[1]
+                            text: modelData[3]
+                            enabled: !!modelData[2]
+                            onClicked: home.panel.session.mediaCommand(modelData[0])
+                        }
+                    }
+                    PanelSlider {
+                        Layout.fillWidth: true
+                        Layout.minimumWidth: 40
+                        enabled: home.media.canSeek === true && home.panel.mediaProgress >= 0
+                        from: 0; to: 1; follows: Math.max(0, home.panel.mediaProgress)
+                        live: false
+                        Accessible.name: Language.text("Oynatma konumu")
+                        onChosen: target => home.panel.session.seekMedia(target * home.media.duration)
+                    }
+                }
+            }
+        }
+    }
+    RowLayout {
+        Layout.fillWidth: true
+        Key {
+            Layout.fillWidth: true
+            text: home.panel.timerRunning ? home.panel.timerText : Language.text("Odak")
+            symbol: "timer"
+            onClicked: home.panel.toggle("focus", true)
+        }
+        Repeater {
+            model: [5, 15, 25]
+            Key {
+                required property int modelData
+                objectName: "homeTimer" + modelData
+                text: modelData + Language.text(" dk")
+                selected: modelData === 25
+                enabled: !home.panel.timerRunning
+                onClicked: home.focusFor(modelData)
+            }
+        }
+    }
+    RowLayout {
+        Layout.fillWidth: true
+        spacing: 3
+        Repeater {
+            model: [Language.text("Pano"), Language.text("Görevler"), Language.text("Bildirimler"), Language.text("Posta")]
+            Key {
+                required property int index
+                required property string modelData
+                objectName: "homeSection" + index
+                Layout.fillWidth: true
+                Layout.preferredWidth: 1
+                text: modelData
+                selected: home.section === index
+                onClicked: home.section = index
+            }
+        }
+    }
+    ListView {
+        id: items
+        Layout.fillWidth: true
+        Layout.fillHeight: true
+        Layout.minimumHeight: 38
+        clip: true
+        spacing: 3
+        model: home.section === 0 ? (home.panel.nativeShell ? home.panel.tools?.clipboardEntries ?? [] : home.clips?.entries ?? []) : home.section === 1 ? home.tasks : home.section === 2 ? home.alerts : home.mail
+        delegate: PanelButton {
+            required property var modelData
+            width: items.width
+            clip: true
+            height: 30
+            symbol: ["clipboard","check","bell","at"][home.section]
+            text: String(modelData.title || modelData.summary || modelData.text || Language.text("Resim")).slice(0, 120)
+            contentItem: LabelText {
+                leftPadding: 10
+                rightPadding: 10
+                verticalAlignment: Text.AlignVCenter
+                text: parent.text
+            }
+            onClicked: {
+                if (home.section === 0 && home.panel.nativeShell) home.panel.tools?.restoreClipboard(modelData.id)
+                else if (home.section === 0) home.clips.choose(modelData.index, false)
+                else if (home.section === 1) home.panel.planner.setCompleted(modelData.id, true)
+                else if (modelData.actionable && typeof prizmaDesktopFeed !== "undefined") prizmaDesktopFeed.open(modelData.id)
+                else { home.panel.sessionHistory = true; home.panel.toggle("sessions", true) }
+            }
+        }
+        LabelText {
+            anchors.centerIn: parent
+            color: Look.quiet
+            visible: items.count === 0
+            text: home.section === 3 ? Language.text("Posta bildirimi yok") : Language.text("Henüz kayıt yok")
+        }
+    }
+    RowLayout {
+        Layout.fillWidth: true
+        LabelText { Layout.fillWidth: true; text: Language.text("Takvim"); font.weight: Font.Bold }
+        Key { iconOnly: true; symbol: "calendar"; text: Language.text("Takvim"); onClicked: home.panel.toggle("calendar", true) }
+    }
+    RowLayout {
+        Layout.fillWidth: true
+        Repeater {
+            model: 7
+            Key {
+                required property int index
+                readonly property date date: new Date(home.panel.clock.getFullYear(), home.panel.clock.getMonth(), home.panel.clock.getDate() + index)
+                Layout.fillWidth: true
+                Layout.preferredWidth: 1
+                text: String(date.getDate())
+                selected: index === 0
+                onClicked: {
+                    home.panel.calendarYear = date.getFullYear()
+                    home.panel.calendarMonth = date.getMonth()
+                    home.panel.dashboardDay = date.getDate()
+                    home.panel.toggle("calendar", true)
+                }
+            }
+        }
+    }
+    Repeater {
+        model: home.agenda.slice(0, 2)
+        Key {
+            required property var modelData
+            Layout.fillWidth: true
+            clip: true
+            text: home.panel.momentText(home.panel.eventStart(modelData)) + " · " + modelData.title
+            onClicked: home.panel.toggle("calendar", true)
+        }
+    }
+    LabelText {
+        Layout.fillWidth: true
+        visible: !!home.draft
+        color: Look.quiet
+        text: home.draft ? home.panel.momentText(home.draft.at) + " · " + home.draft.text : ""
+    }
+    RowLayout {
+        Layout.fillWidth: true
+        PanelTextField {
+            id: entry
+            objectName: "homeEntry"
+            Layout.fillWidth: true
+            Layout.minimumWidth: 10
+            placeholderText: Language.text("Görev veya yarın 15:00 toplantı")
+            onAccepted: if (add.enabled) add.click()
+        }
+        Key {
+            id: add
+            iconOnly: true
+            text: home.draft ? Language.text("Takvim") : Language.text("Yeni görev")
+            symbol: home.draft ? "calendar" : "plus"
+            enabled: !!home.panel.planner && !!entry.text.trim()
+            onClicked: {
+                const parsed = home.draft
+                const when = new Date(parsed?.at ?? 0)
+                const ok = parsed ? home.panel.planner.addEvent(Qt.formatDate(when, "yyyy-MM-dd"), Qt.formatTime(when, "HH:mm"), parsed.text, "")
+                    : home.panel.planner.addTask(entry.text)
+                if (ok) { entry.clear(); home.section = 1 }
+                else home.panel.report(Language.text("Kayıt eklenemedi."))
+            }
+        }
+    }
+}

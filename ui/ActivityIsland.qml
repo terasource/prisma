@@ -132,6 +132,19 @@ PanelWidgetSurface {
     Behavior on signalColor { ColorAnimation { duration: island.panel.motionDisabled ? 0 : Look.time(180) } }
 
     function activate() {
+        if (panel.flashed?.target === "alert") {
+            const alert = panel.flashed
+            panel.flashed = null
+            if (panel.presentationMode) return
+            if (alert.code) {
+                panel.clips?.copy(alert.code)
+                panel.flash("check", Language.text("Panoya alındı"), -1, "#a5edc5", 900)
+            } else if (!panel.alertFeed?.open(alert.id)) {
+                panel.sessionHistory = true
+                panel.toggle("sessions", true)
+            }
+            return
+        }
         if (panel.flashed?.target === "reminder") {
             panel.flashed = null
             return

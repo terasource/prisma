@@ -13,10 +13,10 @@ ColumnLayout {
     palette.window: Look.ground
     palette.base: "#0e0e10"
     palette.button: "#303035"
-    palette.text: "#efedf1"
-    palette.buttonText: "#efedf1"
-    palette.windowText: "#efedf1"
-    palette.placeholderText: "#acaab1"
+    palette.text: (Look.light ? Look.ink : "#efedf1")
+    palette.buttonText: (Look.light ? Look.ink : "#efedf1")
+    palette.windowText: (Look.light ? Look.ink : "#efedf1")
+    palette.placeholderText: (Look.light ? Look.quiet : "#acaab1")
     palette.highlight: "#595664"
     palette.highlightedText: "#ffffff"
 

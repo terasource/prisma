@@ -13,8 +13,8 @@ TextField {
     topPadding: 0
     bottomPadding: 0
     verticalAlignment: TextInput.AlignVCenter
-    color: "#f5f3f1"
-    placeholderTextColor: "#8e8b93"
+    color: (Look.light ? Look.ink : "#f5f3f1")
+    placeholderTextColor: (Look.light ? Look.quiet : "#8e8b93")
     selectionColor: Qt.alpha(accent, 0.45)
     selectedTextColor: "#ffffff"
     selectByMouse: true

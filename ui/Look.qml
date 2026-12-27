@@ -8,10 +8,10 @@ QtObject {
     id: look
     property var values: ({})
     readonly property var usual: ({
-        theme: "klasik", themeIcons: true, accent: "", ground: "", family: "", textSize: 100, pace: 100,
+        theme: "klasik", islandAlerts: false, homeDashboard: false, themeIcons: true, accent: "", ground: "", family: "", textSize: 100, pace: 100,
         clock12: false, clockSeconds: false, idle: "clock", trackRest: 60, pageSize: 100, peekDelay: 110, leaveDelay: 420, messages: 100, lip: true, lipWidth: 124,
         tabOrder: "", tabsHidden: "",
-        dockGap: 2, dockRadius: 16, dockBottom: 5, dockIcon: 30, dockGrow: 30, dockPlace: "centre", dockOpacity: 100, dockLines: true, dockIslands: false,
+        dockGap: 2, dockRadius: 16, dockBottom: 5, dockIcon: 30, dockGrow: 30, dockPlace: "centre", dockOpacity: 100, dockLines: true, middleClose: false, dockTop: false, dockIslands: false,
         dockApps: true, dockProjects: true, dockDate: true, dockHop: true, previewDelay: 380,
         recordFps: 60, recordQuality: "very_high", recordFolder: "", gifSeconds: 20, gifFps: 15, gifWidth: 800,
         snapGap: 0, snapHidden: "", deckHidden: "", appsHidden: ""
@@ -47,14 +47,17 @@ QtObject {
     readonly property string accent: hex(get("accent"))
     // The one bright colour. Klasik has none of its own and takes the chosen preset's.
     readonly property string bright: accent || theme.bright
-    // Light text needs a dark ground, whatever was typed.
+    readonly property bool light: Qt.color(theme.ground).hslLightness > 0.65
+    readonly property color ink: light ? "#19182b" : "#f5f5f7"
+    readonly property color onAccent: Qt.color(bright || "#ffffff").hslLightness < 0.6 ? "#ffffff" : "#141416"
     readonly property bool ownGround: hex(get("ground")) !== ""
     readonly property color ground: {
         const tone = Qt.color(hex(get("ground")) || theme.ground)
+        if (light) return tone.hslLightness < 0.8 ? Qt.hsla(Math.max(0, tone.hslHue), tone.hslSaturation, 0.9, 1) : tone
         return tone.hslLightness > 0.2 ? Qt.hsla(Math.max(0, tone.hslHue), tone.hslSaturation, 0.2, 1) : tone
     }
     // On a ground of the user's own the greys are made to match it. Clear glass needs no matching.
-    function lifted(themeTone, share) { return ownGround && !frosted || !themeTone ? Qt.tint(ground, Qt.rgba(1, 1, 1, share)) : themeTone }
+    function lifted(themeTone, share) { return ownGround && !frosted || !themeTone ? Qt.tint(ground, light ? Qt.rgba(0, 0, 0, share) : Qt.rgba(1, 1, 1, share)) : themeTone }
     readonly property var spectrum: ["#ff4d4d", "#ffb03a", "#f4e04d", "#43d17c", "#4aa8ff", "#9a6bff"]
     readonly property var panes: ({ plum: "#5b2a6e", teal: "#12575f", rust: "#8f3a28", ochre: "#76500f", green: "#2b5e3e", navy: "#274478", rose: "#822b50" })
     readonly property var tubes: ({ plum: "#c04dff", teal: "#19f0d8", rust: "#ff5a4d", ochre: "#ffb020", green: "#3dff8b", navy: "#4d8dff", rose: "#ff3d9a" })

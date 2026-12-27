@@ -67,6 +67,7 @@ private Q_SLOTS:
                 // first click on it. Its menus still receive the keyboard through their own popup grab.
                 surface->setKeyboardInteractivity(LayerShellQt::Window::KeyboardInteractivityNone);
             }
+            connect(dock, SIGNAL(atTopChanged()), this, SLOT(syncSender()));
             connect(dock, SIGNAL(placeChanged()), this, SLOT(syncSender()));
             connect(dock, SIGNAL(fullscreenHiddenChanged()), this, SLOT(syncSender()));
             connect(dock, &QWindow::heightChanged, this, [this, dock] { sync(dock); });
@@ -88,7 +89,7 @@ private:
         const bool hidden = dock->property("fullscreenHidden").toBool();
         if (m_native) {
             const auto place = dock->property("place").toString();
-            LayerShellQt::Window::Anchors edges = LayerShellQt::Window::AnchorBottom;
+            LayerShellQt::Window::Anchors edges = dock->property("atTop").toBool() ? LayerShellQt::Window::AnchorTop : LayerShellQt::Window::AnchorBottom;
             if (place == u"left" || place == u"right")
                 edges |= place == u"left" ? LayerShellQt::Window::AnchorLeft : LayerShellQt::Window::AnchorRight;
             auto *surface = LayerShellQt::Window::get(dock);

@@ -62,3 +62,16 @@ function parse(source, nowMs) {
     else if (at.getTime() <= nowMs && weekday) at.setDate(at.getDate() + 7)
     return found(at.getTime(), index + 1)
 }
+
+// Calendar input also accepts the event title before a trailing time and day.
+function appointment(source, nowMs) {
+    const input = String(source ?? "").trim()
+    const trailing = /^(.+?)\s+(?:at\s+)?(\d{1,2})(?::([0-5]\d))?\s*(am|pm)?\s+(today|tomorrow|bugün|yarın|sunday|monday|tuesday|wednesday|thursday|friday|saturday)$/i.exec(input)
+    if (!trailing) return parse(input, nowMs)
+    let hour = Number(trailing[2])
+    if (trailing[4]) {
+        if (hour < 1 || hour > 12) return null
+        hour = hour % 12 + (trailing[4].toLowerCase() === "pm" ? 12 : 0)
+    } else if (hour > 23 || !trailing[3]) return null
+    return parse(trailing[5] + " " + hour + ":" + (trailing[3] || "00") + " " + trailing[1], nowMs)
+}

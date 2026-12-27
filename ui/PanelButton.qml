@@ -12,7 +12,7 @@ Button {
         "audio-input-microphone": "microphone", "configure": "settings", "camera-photo": "picture", "view-refresh": "refresh",
         "media-record": "record", "edit-paste": "clipboard", "folder": "folder", "edit-undo": "refresh" })
     readonly property string mark: symbol || (appIcon ? "" : drawn[glyph] ?? "")
-    property color iconInk: "#eeeae5"
+    property color iconInk: Look.light ? Look.ink : "#eeeae5"
     property bool appIcon: false
     property bool iconOnly: false
     // Set by the dock, where icons grow under the pointer. Zero leaves the size to the button.
@@ -33,7 +33,7 @@ Button {
     property int fontSize: 12
     // On a filled button the drawing turns dark.
     readonly property bool filled: selected && !plain && !soft
-    readonly property color face: filled ? "#141416" : "#f5f5f7"
+    readonly property color face: filled ? Look.onAccent : Look.ink
     // Buttons with a label rest on a faint plate; icons stay bare until they are pointed at.
     property bool quiet: iconOnly
     property bool hasIndicator: false
@@ -79,7 +79,7 @@ Button {
                     visible: button.mark !== "" && button.initial === "" && graphic.status !== Image.Ready
                     name: button.mark
                     // Coloured drawings get lost on coloured glass; there they are white.
-                    ink: button.filled && button.iconInk.hslLightness > 0.72 ? button.face
+                    ink: button.filled && (Look.light || button.iconInk.hslLightness > 0.72) ? button.face
                         : Look.stained && !button.filled && !button.plain && button.mark !== "dot" ? "#f5f5f7" : button.iconInk
                 }
                 Rectangle {

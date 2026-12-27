@@ -5,7 +5,7 @@ import QtQuick.Controls
 // Drawn explicitly so the list stays readable whatever palette the desktop supplies.
 ComboBox {
     id: control
-    property color ink: "#f5f3f1"
+    property color ink: (Look.light ? Look.ink : "#f5f3f1")
     property color accent: Window.window?.accent ?? "#f0efea"
     implicitHeight: 31
     font { family: Look.family; pixelSize: Look.type(12) }

@@ -55,7 +55,7 @@ TapHandler {
                         width: parent.width - 34 - hint.width
                         anchors.verticalCenter: parent.verticalCenter
                         text: command.text
-                        color: command.enabled ? "#f5f5f7" : Look.faint
+                        color: command.enabled ? (Look.light ? Look.ink : "#f5f5f7") : Look.faint
                         font { family: Look.family; pixelSize: Look.type(12) }
                     }
                     Text {

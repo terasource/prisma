@@ -35,10 +35,12 @@ test('text can be read in every theme', () => {
         if (theme.cards === 'pane') continue // Its panes are in Look.qml and tested below.
         const ground = parse(theme.ground).rgb
         // Glass is judged over a white window, the worst that can lie behind it.
-        const base = theme.cards === 'glass' ? over({ a: 1 - theme.glass.glassTransparency / 100, rgb: ground }, [255, 255, 255]) : ground
+        const pale = light(ground) > 0.5
+        const ink = pale ? [25, 24, 43] : [245, 245, 247]
+        const base = theme.cards === 'glass' ? over({ a: 1 - theme.glass.glassTransparency / 100, rgb: ground }, pale ? [0, 0, 0] : [255, 255, 255]) : ground
         const card = over(parse(theme.card), base)
         const least = theme.cards === 'glass' ? 3 : 4
-        assert.ok(contrast([245, 245, 247], card) >= (theme.cards === 'glass' ? 4 : 7), `${theme.id}: text ${contrast([245, 245, 247], card).toFixed(1)}`)
+        assert.ok(contrast(ink, card) >= (theme.cards === 'glass' ? 4 : 7), `${theme.id}: text ${contrast(ink, card).toFixed(1)}`)
         for (const voice of ['quiet', 'soft']) assert.ok(contrast(parse(theme[voice]).rgb, card) >= least, `${theme.id}: ${voice} ${contrast(parse(theme[voice]).rgb, card).toFixed(1)}`)
         assert.ok(contrast(parse(theme.faint).rgb, card) >= 2.5, `${theme.id}: faint ${contrast(parse(theme.faint).rgb, card).toFixed(1)}`)
     }
@@ -73,4 +75,16 @@ test('old settings lead to the theme they came from', () => {
     assert.equal(formerly('tayf', {}), 'tayf')
     assert.equal(formerly(undefined, { cornerRoundness: 100, glassTransparency: 7, glowStrength: 0 }), '')
     assert.equal(find('gone').id, 'klasik')
+})
+
+test('theme codes carry visual settings only and reject out-of-range data', () => {
+    const read = new Function(source + '\nreturn fromCode')()
+    const data = {base:'inci', preset:-1, values:{...find('inci').glass}, look:{pace:120,dockTop:true}, command:'ignored'}
+    const code = () => 'Prizma/1 ' + JSON.stringify(data)
+    assert.deepEqual(read(code()).look, {pace:120})
+    assert.equal(read(code()).command, undefined)
+    data.values.rimColor = 99
+    assert.equal(read(code()), null)
+    assert.equal(read('Prizma/1 {'), null)
+    assert.equal(read('Prizma/2 {}'), null)
 })

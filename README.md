@@ -119,6 +119,10 @@ Prizma bağımsız bir projedir; bu projelerle bir bağı yoktur ve onlar taraf�
 
 ## Temalar ve hızlı erişim
 
-Ayarlar → Görünüm bölümünde Mor Ufuk, Kutup, Köz ve Nane dahil 12 tema var. Windows ve Linux’ta alt bar ayarlarından **Uygulamalar ve durum ayrı adalarda** seçeneğini açabilirsin. macOS’ta temalar üst adaya uygulanır.
+Ayarlar → Görünüm bölümünde Mor Ufuk, Kutup, Köz ve Nane, İnci ve Gece dahil 14 tema var. Windows ve Linux’ta alt bar ayarlarından **Uygulamalar ve durum ayrı adalarda** seçeneğini açabilirsin. macOS’ta temalar üst adaya uygulanır.
 
 Başlat aramasında `tema kutup` yazıp Enter ile geçiş yap. `gh qt quick` GitHub’da, `yt kde plasma` YouTube’da arama açar. Pencereler görünümünde Alt+1…9 ile görünen sonuçlara geçebilirsin. Kartlar odaktayken Delete seçili pencereye kapatma isteği gönderir.
+
+**Ana sayfa** sekmesi medya, sayaç, pano, görev, bildirim ve takvimi bir araya getirir. Ada açılış tercihlerinden seçilebilir. Örneğin `yarın 15:00 toplantı` yazınca tarih ve saat önizlenir. Tarihsiz metin görev olur. Posta sekmesi sistemin paylaştığı e-posta bildirimlerini listeler.
+
+Görünüm ayarlarındaki **Tema kodunu kopyala** ile renk ve cam ayarlarını paylaşabilirsin. Kodu yapıştırıp uyguladığında önceki görünüme geri dönebilirsin. Barın kenar seçimi, ada düzeni ve orta tıklama davranışı kişisel kalır.

@@ -11,10 +11,10 @@ ColumnLayout {
     palette.window: Look.ground
     palette.base: "#0e0e10"
     palette.button: "#303035"
-    palette.text: "#efedf1"
-    palette.buttonText: "#efedf1"
-    palette.windowText: "#efedf1"
-    palette.placeholderText: "#acaab1"
+    palette.text: (Look.light ? Look.ink : "#efedf1")
+    palette.buttonText: (Look.light ? Look.ink : "#efedf1")
+    palette.windowText: (Look.light ? Look.ink : "#efedf1")
+    palette.placeholderText: (Look.light ? Look.quiet : "#acaab1")
     palette.highlight: "#595664"
     palette.highlightedText: "#ffffff"
 
@@ -22,6 +22,7 @@ ColumnLayout {
     Connections { target: calendar.panel; function onOpenTasksRequested() { calendar.changePage("tasks") } }
     property string page: "month"
     property int selectedDay: 1
+    Component.onCompleted: if (panel.dashboardDay) { selectedDay = panel.dashboardDay; panel.dashboardDay = 0; changePage("day") }
     readonly property string selectedDate: dateKey(selectedDay)
     readonly property int firstDay: (new Date(panel.calendarYear, panel.calendarMonth, 1).getDay() + 6) % 7
     readonly property int days: new Date(panel.calendarYear, panel.calendarMonth + 1, 0).getDate()
