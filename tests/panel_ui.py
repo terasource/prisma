@@ -4296,6 +4296,8 @@ class PanelTest(unittest.TestCase):
         # Run with QT_QPA_PLATFORM=offscreen:configfile=<repo>/tests/fixtures/dock-output-screens.json
         screens = {screen.name(): screen for screen in self.app.screens()}
         if not {"DP-1", "DP-2"}.issubset(screens):
+            if os.environ.get("PRIZMA_REQUIRE_NAMED_SCREENS") == "1":
+                self.fail("named-screen fixture required; Qt reported " + repr(sorted(screens)))
             self.skipTest("requires named isolated Qt offscreen screens fixture")
         self.desktop.set_outputs(["DP-1", "DP-2"])
         self.window.setProperty("dockSize", 80)

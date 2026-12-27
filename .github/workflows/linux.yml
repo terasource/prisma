@@ -4,6 +4,11 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      stash_pdf:
+        description: Verify the optional QtPdf first-page decoder (in addition to the default OFF path)
+        type: boolean
+        default: false
 permissions:
   contents: read
 concurrency:
@@ -24,6 +29,9 @@ jobs:
             qt6-base qt6-declarative qt6-multimedia qt6-multimedia-ffmpeg qt6-websockets qt6-svg \
             layer-shell-qt kwin plasma-workspace karchive kiconthemes kconfig kcoreaddons \
             kglobalaccel kguiaddons kidletime kwindowsystem ktexteditor glib2 lz4 wayland libpulse ttf-dejavu
+      - name: Install optional QtPdf module in CI
+        if: github.event_name == 'workflow_dispatch' && inputs.stash_pdf
+        run: pacman -S --noconfirm --needed qt6-webengine
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
@@ -31,9 +39,14 @@ jobs:
         env:
           CMAKE_BUILD_PARALLEL_LEVEL: '2'
         run: bash scripts/verify-local.sh build-kde
+      - name: Verify the optional QtPdf decoder in isolation
+        if: github.event_name == 'workflow_dispatch' && inputs.stash_pdf
+        env:
+          CMAKE_BUILD_PARALLEL_LEVEL: '2'
+        run: bash scripts/verify-stash-pdf.sh ON
       - name: Exercise shared native Windows/macOS panel layouts on Linux
         run: |
-          cmake -S . -B build-native -G Ninja -DPRIZMA_NATIVE_PREVIEW=ON -DCMAKE_BUILD_TYPE=Release
+          cmake -S . -B build-native -G Ninja -DPRIZMA_NATIVE_PREVIEW=ON -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON -DPRIZMA_STASH_PDF=OFF
           cmake --build build-native --parallel 2
-          ctest --test-dir build-native --output-on-failure
+          ctest --test-dir build-native --no-tests=error --output-on-failure
           python3 tests/native_check_isolation.py build-native/prizma-preview

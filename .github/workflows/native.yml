@@ -30,9 +30,9 @@ jobs:
         with:
           version: '6.9.3'
           modules: 'qtmultimedia'
-      - run: cmake -S . -B build-native -G Ninja -DCMAKE_BUILD_TYPE=Release
+      - run: cmake -S . -B build-native -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON -DPRIZMA_STASH_PDF=OFF
       - run: cmake --build build-native --parallel 3
-      - run: ctest --test-dir build-native --output-on-failure
+      - run: ctest --test-dir build-native --no-tests=error --output-on-failure
       - if: runner.os == 'macOS'
         run: |
           macdeployqt build-native/Prizma.app -qmldir=ui -dmg

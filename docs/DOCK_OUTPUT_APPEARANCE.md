@@ -32,7 +32,7 @@ The focused UI fixture uses two synthetic QScreen outputs in Qt's offscreen
 platform, not physical monitors. Run it independently:
 
 ```sh
-QT_QPA_PLATFORM=offscreen:configfile="$PWD/tests/fixtures/dock-output-screens.json" \
+PRIZMA_REQUIRE_NAMED_SCREENS=1 QT_QPA_PLATFORM=offscreen:configfile="$PWD/tests/fixtures/dock-output-screens.json" \
   dbus-run-session -- python3 tests/panel_ui.py \
   PanelTest.test_dock_output_appearance_isolated_named_screens
 ```
@@ -41,3 +41,5 @@ The test changes the two real offscreen dock windows independently, verifies
 global inheritance and ambiguity/disconnection fallbacks, and drives the
 actual settings and resize grip. Physical monitor/layer-shell behavior is not
 claimed from this synthetic fixture.
+
+The normal Linux verification also runs this targeted fixture in a separate isolated offscreen process. Requiring the named screens prevents a false green from an unsupported or misconfigured Qt offscreen backend.

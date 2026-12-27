@@ -19,19 +19,25 @@ printf 'Isolated test outputs: %s\n' "$state"
 python3 -B "$root/tests/source_integrity_test.py"
 
 # Build with the caller's toolchain. Exercises use an empty profile and fresh buses.
-cmake -S "$root" -B "$build" -G Ninja
+cmake -S "$root" -B "$build" -G Ninja -DBUILD_TESTING=ON -DPRIZMA_STASH_PDF=OFF
 cmake --build "$build" --parallel "${CMAKE_BUILD_PARALLEL_LEVEL:-6}"
 source "$root/scripts/isolated-profile.sh"
 prizma_use_isolated_profile "$state"
 cd "$root"
-dbus-run-session -- ctest --test-dir "$build" --output-on-failure
+PRIZMA_VERIFY_EXPECT_PDF=0 dbus-run-session -- ctest --test-dir "$build" --no-tests=error --output-on-failure
 node --test tests/*.test.js
 python3 tests/release_safety_test.py
 python3 tests/performance_report_test.py
 mkdir -p "$state/panels"
-PRIZMA_UI_CAPTURES="$state/panels" dbus-run-session -- python3 tests/panel_ui.py
+PRIZMA_REQUIRE_NAMED_SCREENS=0 PRIZMA_UI_CAPTURES="$state/panels" dbus-run-session -- python3 tests/panel_ui.py
+# The ordinary fixture uses one default screen and skips the named-screen test.
+# Exercise it separately, requiring both synthetic outputs rather than a skip.
+QT_QPA_PLATFORM="offscreen:configfile=$root/tests/fixtures/dock-output-screens.json" \
+    PRIZMA_REQUIRE_NAMED_SCREENS=1 dbus-run-session -- python3 tests/panel_ui.py \
+    PanelTest.test_dock_output_appearance_isolated_named_screens
 PRIZMA_UI_CAPTURES="$state/panels" dbus-run-session -- python3 tests/desktop_today_pane_test.py
 dbus-run-session -- python3 tests/wallpaper_weather_qml.py
+dbus-run-session -- python3 tests/wallpaper_ambient_qml.py
 dbus-run-session -- python3 tests/appearance_spacing_test.py
 dbus-run-session -- python3 tests/project_shelf_search_test.py
 dbus-run-session -- python3 tests/token_project_search_test.py

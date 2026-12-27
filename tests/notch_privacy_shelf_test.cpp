@@ -284,6 +284,13 @@ private Q_SLOTS:
 
     void stashPdfFirstPageIsOptionalAndPrivate()
     {
+        // The opt-in verification path must not mistake an unavailable QtPdf
+        // installation (quiet CMake fallback) for real decoder coverage.
+        const auto expected = qEnvironmentVariable("PRIZMA_VERIFY_EXPECT_PDF");
+        if (!expected.isEmpty()) {
+            QVERIFY(expected == QStringLiteral("0") || expected == QStringLiteral("1"));
+            QCOMPARE(StashPreview::pdfAvailable(), expected == QStringLiteral("1"));
+        }
         QTemporaryDir fixture;
         QVERIFY(fixture.isValid());
         const auto path = fixture.filePath("test.pdf");
