@@ -23,6 +23,46 @@ ColumnLayout {
     readonly property var planner: typeof prizmaPlanner === "undefined" ? null : prizmaPlanner
     Connections { target: calendar.panel; function onOpenTasksRequested() { calendar.changePage("tasks") } }
     property string page: "month"
+    readonly property bool tasksPrivate: panel.presentationMode === true || panel.safeMode === true
+        || panel.tools?.presentationMode === true || panel.tools?.clipboardPrivate === true
+    readonly property bool checklistCapable: typeof planner?.addChecklistItem === "function"
+        && typeof planner?.setChecklistItemCompleted === "function" && typeof planner?.removeChecklistItem === "function"
+    readonly property var taskRows: page === "tasks" && !tasksPrivate ? Array.from(planner?.tasks ?? []) : []
+    readonly property var taskUndo: page === "tasks" && !tasksPrivate ? (planner?.taskUndo ?? ({})) : ({})
+    property string checklistTaskId: ""
+    readonly property var selectedChecklistTask: !tasksPrivate && checklistTaskId
+        ? taskRows.find(task => task.id === checklistTaskId) ?? null : null
+    readonly property var selectedChecklist: selectedChecklistTask && !selectedChecklistTask.checklistUnavailable
+        ? Array.from(selectedChecklistTask.checklist ?? []) : []
+    readonly property int checklistDone: selectedChecklist.filter(item => item.completed === true).length
+    readonly property int checklistLimit: planner?.checklistLimit ?? 24
+    function openChecklist(taskId) {
+        if (page !== "tasks" || tasksPrivate || !checklistCapable ||
+            !taskRows.some(task => task.id === taskId && !task.checklistUnavailable)) return
+        checklistTaskId = taskId
+        checklistDialog.open()
+    }
+    function undoTaskRemoval() {
+        const token = taskUndo.token
+        if (tasksPrivate || page !== "tasks" || !token || typeof planner?.undoTaskDeletion !== "function") return
+        if (!planner.undoTaskDeletion(token))
+            panel.report(Language.text("Silme geri alınamadı. Kayıt değişmiş olabilir."))
+    }
+    function addChecklistStep() {
+        if (tasksPrivate || page !== "tasks" || !selectedChecklistTask || !checklistCapable
+            || selectedChecklist.length >= checklistLimit || !checklistDraft.text.trim()) return
+        if (planner.addChecklistItem(checklistTaskId, checklistDraft.text)) {
+            checklistDraft.clear()
+            checklistDraft.forceActiveFocus()
+        } else checklistError.text = Language.text("Alt görev eklenemedi.")
+    }
+    onSelectedChecklistTaskChanged: if (!selectedChecklistTask && checklistDialog?.visible) checklistDialog.close()
+    onTasksPrivateChanged: if (tasksPrivate) {
+        checklistDialog?.close()
+        checklistTaskId = ""
+        checklistDraft?.clear()
+        if (page === "tasks") titleInput?.clear()
+    }
     property var importPreview: null
     property string importMessage: ""
     readonly property bool canImport: typeof planner?.previewIcs === "function" && !panel.presentationMode
@@ -85,6 +125,8 @@ ColumnLayout {
         return Qt.formatDate(new Date(panel.calendarYear, panel.calendarMonth, day), "yyyy-MM-dd")
     }
     function changePage(next) {
+        if (next === "tasks" && tasksPrivate) return
+        if (checklistDialog.visible) checklistDialog.close()
         clearImport()
         page = next
         titleInput.clear()
@@ -92,7 +134,7 @@ ColumnLayout {
         timeInput.text = "09:00"
     }
     function submit() {
-        if (!addButton.enabled)
+        if (!addButton.enabled || (page === "tasks" && tasksPrivate))
             return
         const ok = page === "tasks" ? planner.addTask(titleInput.text)
             : planner.addEvent(selectedDate, timeInput.text, titleInput.text, linkInput.text)
@@ -111,6 +153,29 @@ ColumnLayout {
         Layout.preferredHeight: 34
         font.pixelSize: Look.type(13)
     }
+    component TaskCheck: CheckBox {
+        id: checkControl
+        padding: 0
+        implicitHeight: 28
+        hoverEnabled: true
+        background: Item {}
+        HoverHandler { cursorShape: Qt.PointingHandCursor }
+        indicator: Rectangle {
+            implicitWidth: 18; implicitHeight: 18
+            x: 3; anchors.verticalCenter: parent.verticalCenter
+            radius: Look.corner(4)
+            color: checkControl.checked ? calendar.panel.accent : Look.raised
+            border.width: checkControl.visualFocus ? 2 : 1
+            border.color: checkControl.visualFocus ? calendar.panel.accent : Look.hairline
+            SymbolIcon {
+                anchors.centerIn: parent
+                width: 12; height: 12
+                visible: checkControl.checked
+                name: "check"; ink: Look.foregroundFor(calendar.panel.accent)
+            }
+        }
+    }
+
 
     RowLayout {
         Layout.fillWidth: true
@@ -214,7 +279,7 @@ ColumnLayout {
     }
 
     RowLayout {
-        visible: calendar.page !== "month"
+        visible: calendar.page !== "month" && !(calendar.page === "tasks" && calendar.tasksPrivate)
         Layout.fillWidth: true
         Field {
             id: timeInput
@@ -242,7 +307,7 @@ ColumnLayout {
             Layout.preferredWidth: 34; Layout.preferredHeight: 34
             iconOnly: true; glyph: "list-add"; text: Language.text("Ekle")
             enabled: !!calendar.planner && titleInput.text.trim() !== ""
-                && (calendar.page === "tasks" || timeInput.acceptableInput)
+                && (calendar.page === "tasks" ? !calendar.tasksPrivate : timeInput.acceptableInput)
             onClicked: calendar.submit()
         }
     }
@@ -262,25 +327,35 @@ ColumnLayout {
         Layout.fillWidth: true
         clip: true
         spacing: 3
-        model: calendar.page === "tasks" ? (calendar.planner?.tasks ?? []) : calendar.dayEvents
+        model: calendar.page === "tasks" ? calendar.taskRows : calendar.dayEvents
         ScrollBar.vertical: ScrollBar {}
         EmptyState {
             anchors.centerIn: parent
             visible: entries.count === 0
             symbol: calendar.page === "tasks" ? "check" : "calendar"
-            title: calendar.page === "tasks" ? Language.text("Henüz görev yok.") : Language.text("Bu gün için etkinlik yok.")
+            title: calendar.page === "tasks" ? Language.text(calendar.tasksPrivate ? "Görevler özel modda gizli." : "Henüz görev yok.") : Language.text("Bu gün için etkinlik yok.")
         }
         delegate: RowLayout {
             id: entry
             required property var modelData
+            required property int index
+            readonly property var items: calendar.page === "tasks" ? Array.from(modelData.checklist ?? []) : []
+            readonly property int checkedItems: items.filter(item => item.completed === true).length
             width: entries.width - 6
             spacing: 5
-            CheckBox {
-                visible: calendar.page === "tasks"
+            TaskCheck {
+                id: taskCheck
+                objectName: "plannerTaskToggle" + entry.index
+                Layout.preferredWidth: 26
+                visible: calendar.page === "tasks" && !calendar.tasksPrivate
                 checked: entry.modelData.completed ?? false
                 Accessible.name: entry.modelData.title
-                onClicked: if (!calendar.planner.setCompleted(entry.modelData.id, checked))
-                    calendar.panel.report(Language.text("Görev güncellenemedi."))
+                onClicked: {
+                    if (calendar.tasksPrivate || !calendar.planner.setCompleted(entry.modelData.id, checked)) {
+                        checked = Qt.binding(() => entry.modelData.completed ?? false)
+                        calendar.panel.report(Language.text("Görev güncellenemedi."))
+                    }
+                }
             }
             Text {
                 visible: calendar.page === "day"
@@ -295,6 +370,20 @@ ColumnLayout {
                 elide: Text.ElideRight
                 color: entry.modelData.completed ? calendar.panel.muted : calendar.panel.ink
                 font { family: calendar.panel.typeface; pixelSize: Look.type(13); strikeout: entry.modelData.completed ?? false }
+            }
+            PanelButton {
+                objectName: "plannerChecklist" + entry.index
+                visible: calendar.page === "tasks" && !calendar.tasksPrivate && calendar.checklistCapable
+                enabled: !entry.modelData.checklistUnavailable
+                Layout.preferredWidth: entry.items.length ? 52 : 30
+                Layout.preferredHeight: 28
+                iconOnly: !entry.items.length
+                symbol: entry.items.length ? "" : "editor"
+                text: entry.items.length ? entry.checkedItems + "/" + entry.items.length : Language.text("Kontrol listesi")
+                tipText: Language.text(entry.modelData.checklistUnavailable ? "Kontrol listesi kullanılamıyor." : "Kontrol listesi")
+                Accessible.name: Language.text("Kontrol listesi") + (entry.items.length ? " · " + text : "")
+                accent: calendar.panel.accent
+                onClicked: calendar.openChecklist(entry.modelData.id)
             }
             PanelButton {
                 objectName: "plannerJoin"
@@ -312,9 +401,11 @@ ColumnLayout {
                     calendar.panel.report(Language.text("Takvim uygulaması açılamadı."))
             }
             PanelButton {
+                objectName: calendar.page === "tasks" ? "plannerTaskDelete" + entry.index : ""
                 Layout.preferredWidth: 28; Layout.preferredHeight: 30
                 iconOnly: true; glyph: "edit-delete"; text: Language.text("Sil")
                 onClicked: {
+                    if (calendar.page === "tasks" && calendar.tasksPrivate) return
                     const ok = calendar.page === "tasks" ? calendar.planner.removeTask(entry.modelData.id)
                         : calendar.planner.removeEvent(entry.modelData.id)
                     if (!ok) calendar.panel.report(Language.text("Kayıt silinemedi."))
@@ -322,6 +413,169 @@ ColumnLayout {
             }
         }
     }
+    Dialog {
+        id: checklistDialog
+        objectName: "plannerChecklistDialog"
+        // Keep the popup within the panel's actual input region rather than
+        // centering over the entire screen-sized transparent host window.
+        parent: calendar
+        x: Math.max(0, Math.round((calendar.width - width) / 2))
+        y: Math.max(0, Math.round((calendar.height - height) / 2))
+        width: Math.min(344, calendar.width)
+        height: Math.max(1, Math.min(326, calendar.height - 4))
+        modal: true
+        padding: Look.inset
+        title: Language.text("Kontrol listesi")
+        header: Item {
+            implicitHeight: 36
+            Text {
+                anchors { fill: parent; leftMargin: Look.inset; rightMargin: Look.inset }
+                verticalAlignment: Text.AlignVCenter
+                text: checklistDialog.title
+                color: Look.ink
+                font { family: Look.family; pixelSize: Look.headingSize; weight: Font.DemiBold }
+            }
+        }
+        background: PanelCard { radius: Look.outer(12); border.color: Look.hairline; border.width: 1 }
+        onOpened: { checklistError.text = ""; checklistDraft.forceActiveFocus() }
+        onClosed: {
+            calendar.checklistTaskId = ""
+            checklistDraft.clear()
+            checklistError.text = ""
+        }
+        contentItem: ColumnLayout {
+            spacing: Look.gap
+            RowLayout {
+                Layout.fillWidth: true; spacing: Look.gap
+                Text {
+                    objectName: "plannerChecklistTaskTitle"
+                    Layout.fillWidth: true
+                    text: calendar.selectedChecklistTask?.title ?? ""
+                    textFormat: Text.PlainText; elide: Text.ElideRight
+                    color: Look.ink; font { family: Look.family; pixelSize: Look.bodySize; weight: Font.DemiBold }
+                }
+                Text {
+                    objectName: "plannerChecklistProgress"
+                    text: calendar.checklistDone + "/" + calendar.selectedChecklist.length
+                    color: Look.quiet; font { family: Look.family; pixelSize: Look.captionSize }
+                }
+            }
+            Rectangle {
+                Layout.fillWidth: true; Layout.preferredHeight: 4
+                radius: 2; color: Look.raised
+                Rectangle {
+                    height: parent.height; radius: 2; color: calendar.panel.accent
+                    width: calendar.selectedChecklist.length ? parent.width * calendar.checklistDone / calendar.selectedChecklist.length : 0
+                }
+            }
+            ListView {
+                id: steps
+                objectName: "plannerChecklistItems"
+                Layout.fillWidth: true; Layout.fillHeight: true; Layout.minimumHeight: 62
+                clip: true; spacing: Look.unit
+                boundsBehavior: Flickable.StopAtBounds
+                ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+                model: calendar.selectedChecklist
+                EmptyState {
+                    anchors.centerIn: parent; visible: steps.count === 0
+                    symbol: "check"; title: Language.text("Henüz alt görev yok.")
+                }
+                delegate: RowLayout {
+                    id: step
+                    required property var modelData
+                    required property int index
+                    width: Math.max(0,steps.width - 8)
+                    spacing: Look.gap
+                    TaskCheck {
+                        objectName: "plannerChecklistToggle" + step.index
+                        Layout.fillWidth: true
+                        checked: step.modelData.completed === true
+                        text: step.modelData.title
+                        Accessible.name: text
+                        contentItem: Text {
+                            leftPadding: 29; rightPadding: 2
+                            verticalAlignment: Text.AlignVCenter
+                            color: step.modelData.completed ? Look.quiet : Look.ink
+                            text: step.modelData.title; textFormat: Text.PlainText; elide: Text.ElideRight
+                            font { family: Look.family; pixelSize: Look.bodySize; strikeout: step.modelData.completed === true }
+                        }
+                        onClicked: {
+                            if (calendar.tasksPrivate || !calendar.selectedChecklistTask ||
+                                    !calendar.planner.setChecklistItemCompleted(calendar.checklistTaskId, step.modelData.id, checked)) {
+                                checked = Qt.binding(() => step.modelData.completed === true)
+                                checklistError.text = Language.text("Görev güncellenemedi.")
+                            }
+                        }
+                    }
+                    PanelButton {
+                        objectName: "plannerChecklistDelete" + step.index
+                        iconOnly: true; symbol: "trash"; iconSize: 14
+                        text: Language.text("Alt görevi sil")
+                        Layout.preferredWidth: 28; Layout.preferredHeight: 28
+                        onClicked: {
+                            if (!calendar.tasksPrivate && calendar.selectedChecklistTask &&
+                                    !calendar.planner.removeChecklistItem(calendar.checklistTaskId, step.modelData.id))
+                                checklistError.text = Language.text("Kayıt silinemedi.")
+                        }
+                    }
+                }
+            }
+            RowLayout {
+                Layout.fillWidth: true; spacing: Look.gap
+                PanelTextField {
+                    id: checklistDraft
+                    objectName: "plannerChecklistDraft"
+                    Layout.fillWidth: true; Layout.preferredHeight: 32
+                    placeholderText: Language.text("Yeni alt görev")
+                    Accessible.name: placeholderText
+                    enabled: !calendar.tasksPrivate && calendar.selectedChecklist.length < calendar.checklistLimit
+                    maximumLength: 160
+                    onAccepted: calendar.addChecklistStep()
+                }
+                PanelButton {
+                    objectName: "plannerChecklistAdd"
+                    iconOnly: true; symbol: "plus"; text: Language.text("Ekle")
+                    Layout.preferredWidth: 32; Layout.preferredHeight: 32
+                    enabled: checklistDraft.enabled && !!checklistDraft.text.trim()
+                    selected: true; accent: calendar.panel.accent
+                    onClicked: calendar.addChecklistStep()
+                }
+            }
+            Text {
+                id: checklistError
+                Layout.fillWidth: true
+                visible: text !== ""
+                text: ""; wrapMode: Text.WordWrap; textFormat: Text.PlainText
+                color: "#ffad9d"; font.pixelSize: Look.captionSize
+            }
+            Text {
+                Layout.fillWidth: true
+                text: calendar.selectedChecklist.length >= calendar.checklistLimit
+                    ? Language.text("Alt görev sınırına ulaşıldı.")
+                    : Language.text("Ana görev ayrıca tamamlanır.")
+                color: Look.quiet; wrapMode: Text.WordWrap; font.pixelSize: Look.captionSize
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                PanelButton {
+                    objectName: "plannerChecklistUndo"
+                    visible: calendar.taskUndo.kind === "checklist" && calendar.taskUndo.taskId === calendar.checklistTaskId
+                    enabled: visible
+                    symbol: "refresh"; text: Language.text("Silineni geri al")
+                    Layout.preferredHeight: 28
+                    onClicked: calendar.undoTaskRemoval()
+                }
+                Item { Layout.fillWidth: true }
+                PanelButton {
+                    objectName: "plannerChecklistClose"
+                    text: Language.text("Kapat")
+                    Layout.preferredHeight: 28
+                    onClicked: checklistDialog.close()
+                }
+            }
+        }
+    }
+
     PanelCard {
         objectName: "calendarImportPreview"
         visible: calendar.page === "month" && !!calendar.importPreview
@@ -406,8 +660,15 @@ ColumnLayout {
         }
         Item { Layout.fillWidth: true }
         PanelButton {
+            objectName: "plannerTaskUndo"
+            visible: calendar.page === "tasks" && !calendar.tasksPrivate && !!calendar.taskUndo.token
+            symbol: "refresh"; text: Language.text("Silineni geri al")
+            Layout.preferredHeight: 30
+            onClicked: calendar.undoTaskRemoval()
+        }
+        PanelButton {
             objectName: "plannerTasks"
-            visible: calendar.page !== "tasks"
+            visible: calendar.page !== "tasks" && !calendar.tasksPrivate
             Layout.preferredHeight: 30
             glyph: "view-task"; text: Language.text("Yapılacaklar")
             onClicked: calendar.changePage("tasks")

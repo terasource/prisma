@@ -4095,6 +4095,163 @@ class PanelTest(unittest.TestCase):
         QTest.qWait(40)
         self.assertIsNone(self.window.property("flashed"), "an event is announced once")
 
+    def test_planner_checklist_explicit_steps_undo_and_private_mask(self):
+        from copy import deepcopy
+        class ChecklistPlanner(QObject):
+            tasksChanged = Signal()
+            eventsChanged = Signal()
+            def __init__(self):
+                super().__init__()
+                self.rows = []
+                self.records = [
+                    {"id":"task-a","title":"Fixture parent","completed":False,"checklist":[
+                        {"id":"a-1","title":"First step","completed":True},
+                        {"id":"a-2","title":"Second step","completed":False}]},
+                    {"id":"task-b","title":"Project task","completed":False,"projectPath":"/private/project"}]
+                self.deleted = {}
+                self.snapshot = None
+                self.actions = []
+                self.serial = 0
+
+            tasks = Property("QVariantList", lambda self: self.records, notify=tasksChanged)
+            events = Property("QVariantList", lambda self: self.rows, notify=eventsChanged)
+            taskUndo = Property("QVariantMap", lambda self: self.deleted, notify=tasksChanged)
+            checklistLimit = Property(int, lambda self: 24, constant=True)
+
+            def task(self, task_id):
+                return next((row for row in self.records if row["id"]==task_id),None)
+
+            @Slot(str,str,result=bool)
+            def addChecklistItem(self,task_id,title):
+                self.serial+=1
+                self.task(task_id).setdefault("checklist",[]).append({"id":f"item-{self.serial}","title":title,"completed":False})
+                self.actions.append(("add",task_id,title))
+                self.deleted={}
+                self.tasksChanged.emit()
+                return True
+
+            @Slot(str,str,bool,result=bool)
+            def setChecklistItemCompleted(self,task_id,item_id,completed):
+                row=next(row for row in self.task(task_id)["checklist"] if row["id"]==item_id)
+                row["completed"]=completed
+                self.actions.append(("toggle",task_id,item_id,completed))
+                self.deleted={}
+                self.tasksChanged.emit()
+                return True
+
+            def deletion(self,task_id,kind):
+                self.serial+=1
+                self.snapshot=deepcopy(self.records)
+                self.deleted={"token":f"undo-{self.serial}","taskId":task_id,"kind":kind}
+
+            @Slot(str,str,result=bool)
+            def removeChecklistItem(self,task_id,item_id):
+                self.deletion(task_id,"checklist")
+                task=self.task(task_id)
+                task["checklist"]=[row for row in task["checklist"] if row["id"]!=item_id]
+                self.actions.append(("delete-line",task_id,item_id))
+                self.tasksChanged.emit()
+                return True
+
+            @Slot(str,result=bool)
+            def removeTask(self,task_id):
+                self.deletion(task_id,"task")
+                self.records=[row for row in self.records if row["id"]!=task_id]
+                self.actions.append(("delete-task",task_id))
+                self.tasksChanged.emit()
+                return True
+
+            @Slot(str,result=bool)
+            def undoTaskDeletion(self,token):
+                if self.deleted.get("token")!=token: return False
+                self.records=self.snapshot
+                self.snapshot=None
+                self.deleted={}
+                self.actions.append(("undo",token))
+                self.tasksChanged.emit()
+                return True
+
+            @Slot(str,bool,result=bool)
+            def setCompleted(self,task_id,state):
+                self.task(task_id)["completed"]=state
+                self.actions.append(("parent",task_id,state))
+                self.deleted={}
+                self.tasksChanged.emit()
+                return True
+
+        planner = ChecklistPlanner()
+        self.engine.rootContext().setContextProperty("prizmaPlanner", planner)
+        self.window.setProperty("mode", "calendar")
+        QTest.qWait(350)
+        self.click("plannerTasks")
+        self.assertEqual(self.find_item("plannerChecklist0").property("text"),"1/2")
+        self.click("plannerChecklist0")
+        self.assertEqual(self.find_item("plannerChecklistTaskTitle").property("text"),"Fixture parent")
+        self.assertEqual(self.find_item("plannerChecklistProgress").property("text"),"1/2")
+        draft=self.find_item("plannerChecklistDraft")
+        draft.setProperty("text","Third step")
+        self.assertEqual(planner.actions,[])
+        self.click("plannerChecklistAdd")
+        self.assertEqual(planner.actions,[("add","task-a","Third step")])
+        self.assertEqual(self.find_item("plannerChecklistProgress").property("text"),"1/3")
+        self.click("plannerChecklistToggle1")
+        self.assertEqual(planner.actions[-1],("toggle","task-a","a-2",True))
+        self.assertEqual(self.find_item("plannerChecklistProgress").property("text"),"2/3")
+        self.assertFalse(planner.task("task-a")["completed"])
+        self.capture("planner-checklist")
+        self.click("plannerChecklistDelete1")
+        self.assertEqual(planner.actions[-1],("delete-line","task-a","a-2"))
+        self.assertEqual(self.find_item("plannerChecklistItems").property("count"),2)
+        self.click("plannerChecklistUndo")
+        self.assertEqual(self.find_item("plannerChecklistItems").property("count"),3)
+        self.assertEqual(planner.task("task-a")["checklist"][1]["id"],"a-2")
+        self.click("plannerChecklistClose")
+        self.click("plannerTaskToggle0")
+        self.assertTrue(planner.task("task-a")["completed"])
+        self.assertTrue(planner.task("task-a")["checklist"][1]["completed"])
+        self.click("plannerTaskDelete1")
+        self.assertIsNone(planner.task("task-b"))
+        self.click("plannerTaskUndo")
+        self.assertEqual(planner.task("task-b")["projectPath"],"/private/project")
+        self.assertEqual(planner.rows, [], "checklists never create calendar entries")
+        self.click("plannerChecklist0")
+        self.find_item("plannerChecklistDraft").setProperty("text","Private unfinished draft")
+        before=list(planner.actions)
+        class PrivateTools(QObject):
+            changed=Signal()
+            private=False
+            presented=False
+            clipboardPrivate=Property(bool,lambda self:self.private,notify=changed)
+            presentationMode=Property(bool,lambda self:self.presented,notify=changed)
+        self.keep = PrivateTools()
+        self.engine.rootContext().setContextProperty("notchTools",self.keep)
+        self.keep.private=True; self.keep.changed.emit()
+        QTest.qWait(220)
+        pane=self.find_item("calendarPane")
+        self.assertTrue(pane.property("tasksPrivate"))
+        self.assertEqual(pane.property("checklistTaskId"),"")
+        self.assertEqual(planner.actions,before)
+        self.assertEqual(self.find_item("plannerTitle").property("text"),"")
+        self.keep.private=False; self.keep.changed.emit()
+        QTest.qWait(180)
+        self.click("plannerChecklist0")
+        self.assertEqual(self.find_item("plannerChecklistDraft").property("text"),"")
+        self.assertEqual(planner.actions,before)
+        self.find_item("plannerChecklistDraft").setProperty("text","Safe draft")
+        self.engine.rootContext().setContextProperty("prizmaSafeMode",True)
+        QTest.qWait(180)
+        self.assertTrue(pane.property("tasksPrivate"))
+        self.assertEqual(pane.property("checklistTaskId"),"")
+        self.engine.rootContext().setContextProperty("prizmaSafeMode",False)
+        QTest.qWait(150)
+        self.click("plannerChecklist0")
+        self.assertEqual(self.find_item("plannerChecklistDraft").property("text"),"")
+        self.keep.presented=True; self.keep.changed.emit()
+        QTest.qWait(200)
+        self.assertNotEqual(self.window.property("mode"),"calendar")
+        self.assertEqual(planner.actions,before)
+        self.keep.presented=False; self.keep.changed.emit()
+
     def test_calendar_ics_requires_explicit_confirmation_and_ignores_all_day_alerts(self):
         class ImportPlanner(PlannerBoundary):
             def __init__(self):

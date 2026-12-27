@@ -3,6 +3,7 @@
 #include <QObject>
 #include <QSettings>
 #include <QVariantList>
+#include <QVariantMap>
 #include <QUrl>
 
 class Planner final : public QObject
@@ -10,16 +11,27 @@ class Planner final : public QObject
     Q_OBJECT
     Q_PROPERTY(QVariantList tasks READ tasks NOTIFY tasksChanged)
     Q_PROPERTY(QVariantList events READ events NOTIFY eventsChanged)
+    Q_PROPERTY(int checklistLimit READ checklistLimit CONSTANT)
+    Q_PROPERTY(QVariantMap taskUndo READ taskUndo NOTIFY tasksChanged)
 
 public:
     explicit Planner(QObject *parent = nullptr);
     QVariantList tasks() const;
     QVariantList events() const;
+    int checklistLimit() const;
+    QVariantMap taskUndo() const;
 
     Q_INVOKABLE bool addTask(const QString &title);
     Q_INVOKABLE bool addProjectTask(const QString &title, const QString &projectPath);
     Q_INVOKABLE bool setCompleted(const QString &id, bool completed);
     Q_INVOKABLE bool removeTask(const QString &id);
+    // Optional flat checklist, keyed by the existing task UUID and a distinct
+    // local item UUID. Parent task completion remains independent.
+    Q_INVOKABLE bool addChecklistItem(const QString &taskId, const QString &title);
+    Q_INVOKABLE bool setChecklistItemCompleted(const QString &taskId, const QString &itemId, bool completed);
+    Q_INVOKABLE bool removeChecklistItem(const QString &taskId, const QString &itemId);
+    // Only the last deletion, session-local, with an exact reviewed token.
+    Q_INVOKABLE bool undoTaskDeletion(const QString &token);
     Q_INVOKABLE bool addEvent(const QString &date, const QString &time, const QString &title, const QString &link = {});
     // Unlike an event, a reminder has an exact moment and is announced then, not before.
     Q_INVOKABLE bool addReminder(double at, const QString &title);
@@ -41,6 +53,16 @@ Q_SIGNALS:
 
 private:
     bool saveTask(const QString &title, const QString &projectPath);
+    QVariantMap storedTask(const QString &id) const;
+    bool saveTaskChange(const QVariantMap &before, const QVariantMap &after);
+    void invalidateTaskUndo(const QString &id);
+    bool taskUndoMatches() const;
+    struct TaskDeletion {
+        QString token, taskId;
+        QVariantMap before, expected;
+        bool wholeTask = false;
+    };
+    TaskDeletion m_taskDeletion;
     QVariantList records(const QString &group) const;
     bool save(QString group, QVariantMap record);
     bool remove(QString group, const QString &id);

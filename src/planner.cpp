@@ -13,10 +13,13 @@
 #include <QUuid>
 #include <algorithm>
 #include <utility>
+#include <optional>
 
 namespace {
 const QString taskGroup = QStringLiteral("planner/tasks/");
 const QString eventGroup = QStringLiteral("planner/events/");
+constexpr int maxChecklistItems = 24;
+constexpr int maxChecklistTitle = 160;
 
 QString newId()
 {
@@ -26,6 +29,47 @@ QString newId()
 bool validId(const QString &id)
 {
     return !QUuid(id).isNull() && QUuid(id).toString(QUuid::WithoutBraces) == id;
+}
+
+QString checklistTitle(const QString &raw)
+{
+    const auto name = raw.trimmed();
+    if (name.isEmpty() || name.size() > maxChecklistTitle) return {};
+    for (const auto ch : name) {
+        const auto code = ch.unicode();
+        if (ch.category() == QChar::Other_Control || (code >= 0x202a && code <= 0x202e)
+            || (code >= 0x2066 && code <= 0x2069)) return {};
+    }
+    return name;
+}
+
+std::optional<QVariantList> checklistOf(const QVariantMap &record)
+{
+    if (!record.contains("checklist")) return QVariantList{};
+    const auto value = record.value("checklist");
+    if (value.metaType().id() != QMetaType::QVariantList) return std::nullopt;
+    const auto items = value.toList();
+    if (items.size() > maxChecklistItems) return std::nullopt;
+    QSet<QString> ids;
+    for (const auto &entry : items) {
+        if (entry.metaType().id() != QMetaType::QVariantMap) return std::nullopt;
+        const auto item = entry.toMap();
+        const auto identifier = item.value("id");
+        const auto title = item.value("title");
+        if (identifier.metaType().id() != QMetaType::QString || !validId(identifier.toString())
+            || ids.contains(identifier.toString()) || title.metaType().id() != QMetaType::QString
+            || checklistTitle(title.toString()).isEmpty()
+            || checklistTitle(title.toString()) != title.toString()
+            || item.value("completed").metaType().id() != QMetaType::Bool) return std::nullopt;
+        ids.insert(identifier.toString());
+    }
+    return items;
+}
+
+void setChecklist(QVariantMap &record, const QVariantList &items)
+{
+    if (items.isEmpty()) record.remove("checklist");
+    else record.insert("checklist", items);
 }
 
 QByteArray foldedLine(const QByteArray &line);
@@ -76,6 +120,19 @@ QVariantList Planner::records(const QString &group) const
 QVariantList Planner::tasks() const
 {
     auto result = records(taskGroup);
+    // Malformed optional data is never migrated or overwritten. Expose an
+    // unavailable marker rather than rendering or silently repairing it.
+    for (auto &entry : result) {
+        auto task = entry.toMap();
+        if (!checklistOf(task)) {
+            task.remove("checklist");
+            task.insert("checklistUnavailable", true);
+            entry = task;
+        } else if (task.contains("checklistUnavailable")) {
+            task.remove("checklistUnavailable");
+            entry = task;
+        }
+    }
     std::stable_sort(result.begin(), result.end(), [](const QVariant &a, const QVariant &b) {
         return a.toMap().value("created").toLongLong() < b.toMap().value("created").toLongLong();
     });
@@ -147,24 +204,157 @@ bool Planner::saveTask(const QString &title, const QString &projectPath)
     return true;
 }
 
+int Planner::checklistLimit() const
+{
+    return maxChecklistItems;
+}
+
+QVariantMap Planner::storedTask(const QString &id) const
+{
+    if (!validId(id)) return {};
+    const auto record = m_settings.value(taskGroup + id).toMap();
+    return record.value("id").toString() == id ? record : QVariantMap{};
+}
+
+bool Planner::saveTaskChange(const QVariantMap &before, const QVariantMap &after)
+{
+    if (save(taskGroup, after)) return true;
+    // Best effort rollback if a write fails; never advertise success.
+    m_settings.setValue(taskGroup + before.value("id").toString(), before);
+    m_settings.sync();
+    return false;
+}
+
+void Planner::invalidateTaskUndo(const QString &id)
+{
+    if (m_taskDeletion.taskId == id) m_taskDeletion = {};
+}
+
 bool Planner::setCompleted(const QString &id, bool completed)
 {
-    if (!validId(id))
-        return false;
-    auto record = m_settings.value(taskGroup + id).toMap();
-    if (record.isEmpty())
-        return false;
+    const auto before = storedTask(id);
+    if (before.isEmpty()) return false;
+    if (before.value("completed").metaType().id() == QMetaType::Bool
+        && before.value("completed").toBool() == completed) return true;
+    auto record = before;
     record.insert("completed", completed);
-    if (!save(taskGroup, record))
-        return false;
+    if (!saveTaskChange(before, record)) return false;
+    invalidateTaskUndo(id);
     Q_EMIT tasksChanged();
     return true;
 }
 
 bool Planner::removeTask(const QString &id)
 {
-    if (!remove(taskGroup, id))
+    const auto before = storedTask(id);
+    if (before.isEmpty()) return false;
+    m_settings.remove(taskGroup + id);
+    m_settings.sync();
+    if (m_settings.status() != QSettings::NoError) {
+        m_settings.setValue(taskGroup + id, before);
+        m_settings.sync();
         return false;
+    }
+    m_taskDeletion = {newId(), id, before, {}, true};
+    Q_EMIT tasksChanged();
+    return true;
+}
+
+bool Planner::addChecklistItem(const QString &taskId, const QString &title)
+{
+    const auto before = storedTask(taskId);
+    const auto name = checklistTitle(title);
+    if (before.isEmpty() || name.isEmpty()) return false;
+    auto items = checklistOf(before);
+    if (!items || items->size() >= maxChecklistItems) return false;
+    items->append(QVariantMap{{"id", newId()}, {"title", name}, {"completed", false}});
+    auto after = before;
+    setChecklist(after, *items);
+    if (!saveTaskChange(before, after)) return false;
+    invalidateTaskUndo(taskId);
+    Q_EMIT tasksChanged();
+    return true;
+}
+
+bool Planner::setChecklistItemCompleted(const QString &taskId, const QString &itemId, bool completed)
+{
+    if (!validId(itemId)) return false;
+    const auto before = storedTask(taskId);
+    if (before.isEmpty()) return false;
+    auto items = checklistOf(before);
+    if (!items) return false;
+    for (auto &entry : *items) {
+        auto item = entry.toMap();
+        if (item.value("id").toString() != itemId) continue;
+        if (item.value("completed").toBool() == completed) return true;
+        item.insert("completed", completed);
+        entry = item;
+        auto after = before;
+        setChecklist(after, *items);
+        if (!saveTaskChange(before, after)) return false;
+        invalidateTaskUndo(taskId);
+        Q_EMIT tasksChanged();
+        return true;
+    }
+    return false;
+}
+
+bool Planner::removeChecklistItem(const QString &taskId, const QString &itemId)
+{
+    if (!validId(itemId)) return false;
+    const auto before = storedTask(taskId);
+    if (before.isEmpty()) return false;
+    auto items = checklistOf(before);
+    if (!items) return false;
+    for (qsizetype i = 0; i < items->size(); ++i) {
+        if (items->at(i).toMap().value("id").toString() != itemId) continue;
+        items->removeAt(i);
+        auto after = before;
+        setChecklist(after, *items);
+        if (!saveTaskChange(before, after)) return false;
+        m_taskDeletion = {newId(), taskId, before, after, false};
+        Q_EMIT tasksChanged();
+        return true;
+    }
+    return false;
+}
+
+bool Planner::taskUndoMatches() const
+{
+    if (m_taskDeletion.token.isEmpty() || !validId(m_taskDeletion.taskId)
+        || m_settings.status() != QSettings::NoError) return false;
+    const auto key = taskGroup + m_taskDeletion.taskId;
+    return m_taskDeletion.wholeTask ? !m_settings.contains(key)
+        : m_settings.contains(key) && m_settings.value(key).toMap() == m_taskDeletion.expected;
+}
+
+QVariantMap Planner::taskUndo() const
+{
+    if (!taskUndoMatches()) return {};
+    return {{"token", m_taskDeletion.token}, {"taskId", m_taskDeletion.taskId},
+        {"kind", m_taskDeletion.wholeTask ? QStringLiteral("task") : QStringLiteral("checklist")}};
+}
+
+bool Planner::undoTaskDeletion(const QString &token)
+{
+    if (token.isEmpty() || token != m_taskDeletion.token) return false;
+    // Refresh settings before comparing the exact post-deletion state.
+    // Another writer's task, item or edit is never overwritten by undo.
+    m_settings.sync();
+    if (!taskUndoMatches()) {
+        m_taskDeletion = {};
+        Q_EMIT tasksChanged();
+        return false;
+    }
+    const auto snapshot = std::exchange(m_taskDeletion, {});
+    if (!save(taskGroup, snapshot.before)) {
+        const auto key = taskGroup + snapshot.taskId;
+        if (snapshot.wholeTask) m_settings.remove(key);
+        else m_settings.setValue(key, snapshot.expected);
+        m_settings.sync();
+        Q_EMIT tasksChanged();
+        return false;
+    }
     Q_EMIT tasksChanged();
     return true;
 }
