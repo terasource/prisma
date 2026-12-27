@@ -68,7 +68,6 @@ QtObject {
     readonly property bool light: Qt.color(theme.ground).hslLightness > 0.65
     readonly property color ink: light ? "#19182b" : "#f5f5f7"
     function foregroundFor(tone) { return Themes.accentForeground(String(tone)) }
-    readonly property color onAccent: foregroundFor(bright || "#ffffff")
     readonly property bool ownGround: hex(get("ground")) !== ""
     readonly property color ground: {
         const tone = Qt.color(hex(get("ground")) || theme.ground)

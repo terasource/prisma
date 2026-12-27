@@ -5052,6 +5052,33 @@ class PanelTest(unittest.TestCase):
         self.assertAlmostEqual(island.property("rimOpacity"), 0.31)
         self.assertAlmostEqual(island.property("rimWidth"), 0.666)
 
+    def test_selected_control_ink_follows_actual_fill_in_light_and_dark_themes(self):
+        day = DayBoundary([])
+        self.engine.rootContext().setContextProperty("prizmaDay", day)
+        self.window.customize("dockPlace", "centre")
+        for design, expected in (("inci", "#ffffff"), ("gece", "#141416")):
+            self.wear_design(design)
+            self.click("settingsSection2")
+            segment = self.find_item("pick-dockPlace-centre")
+            self.assertTrue(segment.property("current"))
+            label = segment.property("contentItem")
+            self.assertEqual(label.property("color"), QColor(expected), design + " segment")
+            self.window.setProperty("mode", "day")
+            QTest.qWait(400)
+            switch = self.find_item("dayLogSwitch")
+            self.assertTrue(switch.property("checked"))
+            knob = switch.property("indicator").childItems()[0]
+            self.assertEqual(knob.property("color"), QColor(expected), design + " switch")
+            # A supplied control accent may differ from the global theme.
+            switch.setProperty("accent", QColor("#233044"))
+            QTest.qWait(180)
+            self.assertEqual(knob.property("color"), QColor("#ffffff"), design + " custom switch")
+            self.window.setProperty("mode", "search")
+            QTest.qWait(400)
+            account = self.find_item("launcherAccount")
+            initial = next(child for child in account.property("background").childItems() if child.property("text") is not None)
+            self.assertEqual(initial.property("color"), QColor(expected), design + " launcher")
+
     def test_theme_gallery_uses_responsive_four_pixel_grid(self):
         self.window.setProperty("custom", '{"theme":"hale"}')
         self.window.setProperty("mode", "appearance")

@@ -1017,7 +1017,7 @@ ColumnLayout {
                 background: Rectangle {
                     radius: Look.smoothPanels ? width / 2 : Look.controlRadius
                     gradient: Gradient { GradientStop { position: 0; color: Look.smoothPanels ? Look.bright : "#ffb36b" } GradientStop { position: 1; color: Look.smoothPanels ? Look.bright : "#e8734a" } }
-                    Text { anchors.centerIn: parent; text: (desktop.accountName ?? "").charAt(0).toLocaleUpperCase() || "P"; color: Look.smoothPanels ? Look.onAccent : "#2a1208"; font { family: launcher.panel.typeface; pixelSize: Look.type(16); weight: Look.heavy } }
+                    Text { anchors.centerIn: parent; text: (desktop.accountName ?? "").charAt(0).toLocaleUpperCase() || "P"; color: Look.smoothPanels ? Look.foregroundFor(Look.bright || launcher.panel.accent) : "#2a1208"; font { family: launcher.panel.typeface; pixelSize: Look.type(16); weight: Look.heavy } }
                 }
             }
             ShelfLabel {

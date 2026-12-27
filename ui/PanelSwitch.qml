@@ -25,7 +25,7 @@ Switch {
             width: 14
             height: 14
             radius: 7
-            color: control.checked ? Look.onAccent : Look.ink
+            color: control.checked ? Look.foregroundFor(control.accent) : Look.ink
             Behavior on x { NumberAnimation { duration: Look.time(150); easing.type: Easing.OutCubic } }
         }
     }

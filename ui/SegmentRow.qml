@@ -38,7 +38,7 @@ Rectangle {
                 }
                 contentItem: Text {
                     text: option.modelData.label
-                    color: option.current ? Look.onAccent : Look.soft
+                    color: option.current ? Look.foregroundFor(option.background.color) : Look.soft
                     horizontalAlignment: Text.AlignHCenter
                     verticalAlignment: Text.AlignVCenter
                     elide: Text.ElideRight
