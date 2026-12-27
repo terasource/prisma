@@ -1809,6 +1809,22 @@ const english = {
     "Dil": "Language"
 }
 
+// Search indexes only known static translation labels, in both languages.
+// Unknown runtime strings (paths, user-created aliases, values) are not indexed.
+const searchLabels = Object.keys(english).reduce((map, source) => {
+    const translation = english[source]
+    if (!map[translation]) map[translation] = []
+    map[translation].push(source)
+    return map
+}, Object.create(null))
+function settingAliases(label) {
+    if (typeof label !== "string") return []
+    const aliases = []
+    if (Object.prototype.hasOwnProperty.call(english, label)) aliases.push(label, english[label])
+    if (Object.prototype.hasOwnProperty.call(searchLabels, label)) aliases.push(label, ...searchLabels[label])
+    return Array.from(new Set(aliases))
+}
+
 function text(source) {
     return Qt.uiLanguage === "en" ? (english[source] ?? source) : source
 }

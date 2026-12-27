@@ -3,6 +3,7 @@ import "."
 import "Language.js" as Language
 import "Themes.js" as Themes
 import "Tones.js" as Tones
+import "SettingsSearch.js" as SettingsSearch
 import QtQuick.Controls
 import QtQuick.Dialogs
 import QtQuick.Layouts
@@ -17,15 +18,74 @@ ColumnLayout {
     // The many sliders stay folded until they are wanted.
     property bool fine: false
     onSectionChanged: scroller.contentItem.contentY = 0
-    // While something is looked for, the matching lines of every section are listed together.
-    readonly property string query: plain(finder.text)
-    onQueryChanged: scroller.contentItem.contentY = 0
+    // Search is a navigation index, not a second copy of live controls.
+    readonly property bool searchAllowed: !trial && !panel.safeMode && !panel.presentationMode && panel.tools?.clipboardPrivate !== true
+    readonly property string query: searchAllowed ? SettingsSearch.normalize(finder.text) : ""
+    readonly property var sectionNames: ["Görünüm", "Ada", "Alt bar", "Genel", "Pencereler", "Yakalama", "Konuşma", "Bildirimler", "Kısayollar", "Bize destek ol!"].map(Language.text)
+    property int resultIndex: 0
+    property var highlightedRow: null
+    readonly property var settingsResults: query ? SettingsSearch.rank(searchCatalog(), finder.text) : []
+    onQueryChanged: { scroller.contentItem.contentY = 0; resultIndex = 0; highlightedRow = null }
+    onSearchAllowedChanged: if (!searchAllowed && finder) { finder.clear(); highlightedRow = null }
+    Timer { id: highlightTimer; interval: 2200; onTriggered: appearance.highlightedRow = null }
+    function searchEntry(index, label, group, target, supported) {
+        return { sectionIndex: index, section: sectionNames[index], label, group, target, supported,
+            aliases: Language.settingAliases(label), sectionAliases: Language.settingAliases(sectionNames[index]),
+            groupAliases: Language.settingAliases(group) }
+    }
+    function searchCatalog() {
+        if (!searchAllowed) return []
+        // Only statically labelled controls derived from the actual settings tree.
+        // Never read hint/words, text editors, option values or arbitrary child text.
+        const entries = [searchEntry(0, Language.text("Temalar"), Language.text("Tema"), themeGallery, true),
+            searchEntry(0, Language.text("Topluluk temaları"), Language.text("Tema"), themePacks, true),
+            searchEntry(0, Language.text("Köşe, cam, gölge ve kenar ayarları"), Language.text("Cam"), fineButton, true)]
+        for (const part of Array.from(body.children)) {
+            if (part.searchGroups === undefined || !part.open || !available(part.index)) continue
+            for (const group of Array.from(part.searchGroups)) {
+                if (group.searchRows === undefined) continue
+                for (const row of Array.from(group.searchRows)) {
+                    if (row.searchLabel === undefined || !row.offered || !row.enabled || row.searchable === false) continue
+                    entries.push(searchEntry(part.index, row.searchLabel, group.title, row, true))
+                }
+            }
+        }
+        return entries
+    }
+    function clearSearch() {
+        if (!finder.text) return false
+        finder.clear()
+        finder.forceActiveFocus()
+        return true
+    }
+    function moveResult(step) {
+        if (!settingsResults.length) return
+        resultIndex = Math.max(0, Math.min(settingsResults.length-1, resultIndex + step))
+        resultList.positionViewAtIndex(resultIndex, ListView.Contain)
+    }
+    function chooseResult(index) {
+        if (!searchAllowed || index < 0 || index >= settingsResults.length) return
+        const match = settingsResults[index]
+        if (!available(match.sectionIndex) || !match.target || !match.target.enabled || match.target.offered === false) return
+        const row = match.target
+        finder.clear()
+        section = match.sectionIndex
+        highlightedRow = row
+        highlightTimer.restart()
+        // Layout settles after switching from results back to the real section.
+        // A jump does not focus/activate any toggle, button or slider.
+        Qt.callLater(function() { Qt.callLater(function() {
+            if (appearance.highlightedRow !== row || !row.visible) return
+            const y = row.mapToItem(body, 0, 0).y
+            scroller.contentItem.contentY = Math.max(0, Math.min(y - Look.gap, Math.max(0, body.implicitHeight - scroller.availableHeight)))
+        }) })
+    }
     function plain(text) { return String(text ?? "").trim().toLowerCase().replace(/ı/g, "i").normalize("NFD").replace(/[\u0300-\u036f]/g, "") }
     function fits(text) { const words = plain(text); return query === "" || query.split(/\s+/).every(word => words.includes(word)) }
     function available(index) {
         return !(panel.islandOnly && index === 2) && !(panel.nativeShell && [4, 5, 6, 8].includes(index))
     }
-    function shows(index) { return available(index) && (query !== "" || section === index) }
+    function shows(index) { return available(index) && query === "" && section === index }
     readonly property var speech: panel.dictation
     readonly property var keys: Array.from(desktop.shortcuts?.() ?? [])
     function keyText(id) {
@@ -79,10 +139,19 @@ ColumnLayout {
             objectName: "settingsFinder"
             Layout.preferredWidth: appearance.width < 420 ? 110 : 170
             Layout.preferredHeight: 28
-            enabled: !appearance.trial
+            enabled: appearance.searchAllowed
+            maximumLength: SettingsSearch.maxQuery
             placeholderText: Language.text("Ayarlarda ara")
             Accessible.name: placeholderText
             Keys.onEscapePressed: event => { if (text) clear(); else event.accepted = false }
+            Keys.onPressed: event => {
+                if (!appearance.query) return
+                if (event.key === Qt.Key_Down || event.key === Qt.Key_Up) {
+                    appearance.moveResult(event.key === Qt.Key_Down ? 1 : -1); event.accepted = true
+                } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
+                    appearance.chooseResult(appearance.resultIndex); event.accepted = true
+                }
+            }
         }
         PanelButton {
             objectName: "contextRulesShortcut"
@@ -163,8 +232,75 @@ ColumnLayout {
             }
             Item { Layout.fillHeight: true }
         }
+        ListView {
+            id: resultList
+            objectName: "settingsSearchResults"
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            visible: appearance.query !== ""
+            clip: true
+            spacing: 5
+            model: appearance.settingsResults
+            currentIndex: appearance.resultIndex
+            ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+            delegate: Button {
+                id: result
+                required property var modelData
+                required property int index
+                objectName: "settingsResult" + index
+                width: ListView.view.width - 5
+                height: 48
+                padding: 8
+                hoverEnabled: true
+                Accessible.name: modelData.label + " · " + modelData.section + " · " + modelData.group
+                onClicked: appearance.chooseResult(index)
+                Keys.onReturnPressed: { appearance.chooseResult(index) }
+                Keys.onEnterPressed: { appearance.chooseResult(index) }
+                background: PanelCard {
+                    hovered: result.hovered
+                    focused: result.index === appearance.resultIndex || result.visualFocus
+                    pressed: result.down
+                }
+                contentItem: RowLayout {
+                    spacing: Look.gap
+                    ColumnLayout {
+                        spacing: 1
+                        Layout.fillWidth: true
+                        Text {
+                            Layout.fillWidth: true
+                            text: result.modelData.label
+                            textFormat: Text.PlainText
+                            elide: Text.ElideRight
+                            color: appearance.panel.ink
+                            font { family: appearance.panel.typeface; pixelSize: Look.bodySize; weight: Font.DemiBold }
+                        }
+                        Text {
+                            Layout.fillWidth: true
+                            text: [result.modelData.section, result.modelData.group].filter(Boolean).join(" · ")
+                            textFormat: Text.PlainText
+                            elide: Text.ElideRight
+                            color: appearance.panel.muted
+                            font { family: appearance.panel.typeface; pixelSize: Look.captionSize }
+                        }
+                    }
+                    SymbolIcon { name: "forward"; ink: appearance.panel.muted; Layout.preferredWidth: 13; Layout.preferredHeight: 13 }
+                }
+            }
+            Text {
+                objectName: "settingsNothing"
+                anchors.centerIn: parent
+                visible: resultList.count === 0 && appearance.query !== ""
+                width: Math.max(0, parent.width - 12)
+                wrapMode: Text.WordWrap
+                horizontalAlignment: Text.AlignHCenter
+                text: Language.text("Böyle bir ayar yok.")
+                color: Look.quiet
+                font { family: appearance.panel.typeface; pixelSize: Look.bodySize }
+            }
+        }
         ScrollView {
             id: scroller
+            visible: appearance.query === ""
             Layout.fillWidth: true
             Layout.fillHeight: true
             clip: true
@@ -182,6 +318,7 @@ ColumnLayout {
                     Layout.fillWidth: true
                     spacing: Look.gap
                     GridLayout {
+                        id: themeGallery
                         visible: !appearance.trial
                         enabled: !appearance.panel.safeMode
                         Layout.fillWidth: true
@@ -412,6 +549,7 @@ ColumnLayout {
                         }
                     }
                     ThemePacksPane {
+                        id: themePacks
                         panel: appearance.panel
                         visible: !appearance.trial
                         enabled: !appearance.panel.safeMode
@@ -515,6 +653,7 @@ ColumnLayout {
                         fallback: 8
                     }
                     PanelButton {
+                        id: fineButton
                         objectName: "appearanceFine"
                         visible: !appearance.trial
                         Layout.fillWidth: true
@@ -986,6 +1125,7 @@ ColumnLayout {
                             }
                         }
                         Line {
+                            searchable: false
                             text: ({ ready: Language.text("Yerel bağlantı açık"), blocked: Language.text("Özel modda kapalı"),
                                 unavailable: Language.text("Yerel bağlantı başlatılamadı"), unsupported: Language.text("Bu ortamda desteklenmiyor") })[appearance.panel.agentControl?.status]
                                 ?? Language.text(appearance.panel.agentControl ? "Yerel bağlantı kapalı" : "Bu ortamda desteklenmiyor")
@@ -1385,16 +1525,7 @@ ColumnLayout {
                         Link { offered: typeof desktop.openShortcutSettings === "function"; text: Language.text("Kısayolları değiştir"); hint: Language.text("KDE ayarlarında Prizma’yı seç"); symbol: "gear"; onClicked: if (desktop.openShortcutSettings()) appearance.panel.mode = "" }
                     }
                 }
-                Text {
-                    objectName: "settingsNothing"
-                    visible: appearance.query !== "" && body.implicitHeight < 60
-                    Layout.fillWidth: true
-                    Layout.topMargin: 26
-                    horizontalAlignment: Text.AlignHCenter
-                    text: Language.text("Böyle bir ayar yok.")
-                    color: Look.quiet
-                    font { family: appearance.panel.typeface; pixelSize: Look.bodySize }
-                }
+
             }
         }
         FileDialog {
@@ -1409,6 +1540,7 @@ ColumnLayout {
             id: part
             required property int index
             property bool open: true
+            readonly property var searchGroups: part.children
             readonly property bool wanted: open && appearance.shows(index) && Array.from(children).some(group => group.wanted === true)
             visible: wanted
             Layout.fillWidth: true
@@ -1419,6 +1551,7 @@ ColumnLayout {
             id: group
             property string title
             default property alias lines: stack.data
+            readonly property var searchRows: stack.children
             readonly property bool wanted: Array.from(stack.children).some(line => line.wanted === true)
             visible: wanted
             Layout.fillWidth: true
@@ -1442,13 +1575,19 @@ ColumnLayout {
             }
         }
         component Toggle: CompactCheckBox {
+            id: toggleRow
+            property bool searchable: true
+            readonly property string searchLabel: text
             property bool offered: true
             property string words: ""
             readonly property bool wanted: offered && appearance.fits(text + " " + hint + " " + words)
             visible: wanted
+            Rectangle { anchors.fill: parent; radius: Look.corner(8); color: "transparent"; border.color: appearance.panel.accent; border.width: 1; visible: appearance.highlightedRow === toggleRow }
         }
         component Line: Item {
             id: line
+            property bool searchable: true
+            readonly property string searchLabel: text
             property string text
             property string hint: ""
             property string words: ""
@@ -1465,6 +1604,7 @@ ColumnLayout {
                 Text { width: parent.width; visible: text !== ""; text: line.hint; textFormat: Text.PlainText; elide: Text.ElideRight; color: Look.quiet; font { family: appearance.panel.typeface; pixelSize: Look.type(10) } }
             }
             RowLayout { id: holder; anchors { right: parent.right; verticalCenter: parent.verticalCenter } spacing: 5 }
+            Rectangle { anchors.fill: parent; radius: Look.corner(8); color: "transparent"; border.color: appearance.panel.accent; border.width: 1; visible: appearance.highlightedRow === line }
         }
         // Puts one value back; there only once it was changed.
         component Undo: PanelButton {
@@ -1550,6 +1690,8 @@ ColumnLayout {
         // Leads to a page of its own.
         component Link: Button {
             id: link
+            property bool searchable: true
+            readonly property string searchLabel: text
             property string symbol
             property string hint: ""
             property string words: ""

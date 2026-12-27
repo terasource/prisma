@@ -844,7 +844,10 @@ Window {
     property bool hadFocus: false
     onStrayedChanged: if (strayed) guardTimer.restart(); else { guardTimer.stop(); desktop.guardEscape?.(false) }
     Timer { id: guardTimer; interval: 180; onTriggered: if (shell.strayed) desktop.guardEscape?.(true) }
-    function escapePressed() { openedByPush = false; peeking = false; mode = "" }
+    function escapePressed() {
+        if (mode === "appearance" && pane.item?.clearSearch?.()) return
+        openedByPush = false; peeking = false; mode = ""
+    }
     Timer {
         // A page that waits for its first focus gets longer; a busy KWin hands it over late.
         interval: shell.keyboardWanted && !shell.hadFocus ? 1600 : Math.max(300, Look.get("leaveDelay"))
@@ -2274,7 +2277,7 @@ Window {
         }
     }
 
-    Shortcut { sequence: "Escape"; onActivated: shell.mode = "" }
+    Shortcut { sequence: "Escape"; onActivated: if (shell.mode !== "appearance" || !pane.item?.clearSearch?.()) shell.mode = "" }
     Shortcut { enabled: !shell.islandOnly; sequence: "Ctrl+Space"; onActivated: shell.toggle("search") }
     Shortcut { sequence: "Ctrl+Q"; onActivated: shell.requestQuit() }
     Timer { running: true; repeat: true; interval: 500; onTriggered: shell.tick() }
