@@ -4,6 +4,16 @@ Use **Calendar → ICS import** to choose a local `.ics` file. Prizma reads only
 
 This is a one-time import into Prizma's ordinary local calendar, not an ongoing sync subscription. Re-importing the same event UID (or the same recurring occurrence) does not create duplicates or overwrite previously imported events; existing manually-created events remain untouched. Deleting an imported event is done through the normal calendar UI. The original file is never changed.
 
+## Optional local calendar labels
+
+Before choosing the `.ics` file, enter an optional **Label** (for example `School` or `Work`) beside **ICS import**. The import review explicitly shows the label; only the new events confirmed from that snapshot receive it. Blank labels and previously imported unlabeled events remain ordinary ICS records. These labels group records in Prizma; they do not represent connected accounts, sync calendars, provider identities, or source files.
+
+Choose **ICS** in the calendar source selector, then select **All ICS calendars**, a specific label, or **Unlabelled ICS** when present. Both the month dots and day list/overlap indicators reflect that selection. **All** and **Local** retain their previous behavior; changing a filter never edits a record. Day rows show their local labels. Private/presentation/safe mode clears import drafts and returns to the unfiltered empty private calendar.
+
+Labels must be manually entered (no filename, path, account or provider inference), contain up to 40 characters of letters, numbers, combining marks, spaces, hyphens or underscores, and contain a letter or number when nonempty. They are trimmed and NFC-normalized. Labels are case-sensitive, and up to 32 distinct active labels may be stored. A new label is rejected at capacity, but an already used label or no label can still be selected. Malformed stored labels are hidden rather than rewritten. The label is local grouping metadata and is not exported as a calendar account identifier.
+
+Global UID/occurrence deduplication is unchanged. Importing the same event under a different label does not duplicate it, relabel it or overwrite it, and only genuinely new occurrences receive the new label. There is no folder/account scan, independent UID namespace per label, relabeling migration, or automatic sync.
+
 ## Supported
 
 - iCalendar 2.0 `VEVENT` with UID, SUMMARY and DTSTART, including folded UTF-8 lines and escaped summary text.
@@ -16,7 +26,7 @@ This is a one-time import into Prizma's ordinary local calendar, not an ongoing 
 
 Only regular local `.ics` files are accepted, no remote URLs or UNC paths, symlinks, credential access, network sync or background downloads. Imports are bounded to 1 MiB, 20,000 lines, 8 KiB per unfolded content line, 500 events and a bounded nesting depth. A malformed calendar is rejected in full; unsupported/invalid entries are skipped with a count. Only the finite recurring subset below is interpreted. Calendar-wide scheduling requests with `METHOD:CANCEL`, ambiguous/unknown zones, and the `DURATION` shortcut are not interpreted. Detached instance cancellations in a finite snapshot are supported as described below. Custom `VTIMEZONE` rules are not executed; standard IANA IDs must exist in the local timezone database.
 
-Prizma stores event title, date/start, optional end, optional selected meeting link, and a hash of the UID for duplicate detection. Attendees, organizer addresses, descriptions, alarms, attachments, and other private metadata are ignored. No invitation messages are sent, no alarm instructions execute, and no URL is opened by importing an event. Once confirmed, ordinary timed events use Prizma's already-existing reminders; presentation mode hides these alerts.
+Prizma stores event title, date/start, optional end, optional selected meeting link, optional explicitly entered local calendar label, and a hash of the UID for duplicate detection. Attendees, organizer addresses, descriptions, alarms, attachments, and other private metadata are ignored. No invitation messages are sent, no alarm instructions execute, and no URL is opened by importing an event. Once confirmed, ordinary timed events use Prizma's already-existing reminders; presentation mode hides these alerts.
 
 ## Supported recurring events
 

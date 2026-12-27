@@ -5731,6 +5731,129 @@ class PanelTest(unittest.TestCase):
         self.assertEqual(self.find_item("calendarEntries").property("count"), 1)
         self.assertEqual(planner.rows, original)
 
+    def test_calendar_labeled_import_review_filter_and_privacy(self):
+        class LabeledPlanner(PlannerBoundary):
+            def __init__(self):
+                super().__init__()
+                self.previewed = []
+                self.applied = []
+                self.cancelled = []
+                self.label = ""
+                self.day = ""
+            @Slot(QUrl, result="QVariantMap")
+            def previewIcs(self, url):
+                return self.previewLabeledIcs(url, "")
+            @Slot(QUrl, str, result="QVariantMap")
+            def previewLabeledIcs(self, url, label):
+                self.label = label.strip()
+                self.previewed.append(self.label)
+                if "/" in self.label:
+                    return {"error":"label"}
+                return {"token":"label-review", "count":1,"duplicates":1,"skipped":0,
+                        "titles":["New event"],"calendarLabel":self.label}
+            @Slot(str, result=int)
+            def confirmIcs(self, token):
+                self.applied.append(token)
+                self.rows = self.rows + [{"id":"new","sourceKind":"ics","calendarLabel":self.label,
+                    "title":"New event","date":self.day,"time":"11:00"}]
+                self.eventsChanged.emit()
+                return 1
+            @Slot(str)
+            def cancelIcs(self, token):
+                self.cancelled.append(token)
+        planner = LabeledPlanner()
+        self.engine.rootContext().setContextProperty("prizmaPlanner",planner)
+        self.window.setWidth(360)
+        self.window.setProperty("mode","calendar")
+        QTest.qWait(300)
+        pane = self.find_item("calendarPane")
+        # Explicit typed label is included in the reviewed token, never inferred
+        # from the selected filename, and no event is added until confirmation.
+        label = self.find_item("calendarImportLabel")
+        self.assertTrue(label.isVisible())
+        self.assertGreater(label.width(), 60)
+        label.setProperty("text","Private draft")
+        pane.beginImport(QUrl.fromLocalFile("/tmp/not-a-label.ics"))
+        QTest.qWait(100)
+        self.assertEqual(planner.previewed,["Private draft"])
+        self.assertIn("Private draft",self.find_item("calendarImportLabelPreview").property("text"))
+        self.assertEqual(planner.applied,[])
+        self.engine.rootContext().setContextProperty("prizmaSafeMode",True)
+        QTest.qWait(150)
+        self.assertEqual(planner.cancelled,["label-review"])
+        self.assertFalse(self.find_item("calendarImportLabelPreview").isVisible())
+        self.assertEqual(label.property("text"),"")
+        self.engine.rootContext().setContextProperty("prizmaSafeMode",False)
+        QTest.qWait(100)
+        label.setProperty("text","/private/path")
+        pane.beginImport(QUrl.fromLocalFile("/tmp/not-a-label.ics"))
+        QTest.qWait(100)
+        self.assertTrue(self.find_item("calendarImportStatus").isVisible())
+        self.assertFalse(self.find_item("calendarImportPreview").isVisible())
+        label.setProperty("text","School")
+        pane.beginImport(QUrl.fromLocalFile("/tmp/not-a-label.ics"))
+        QTest.qWait(100)
+        self.assertIn("School",self.find_item("calendarImportLabelPreview").property("text"))
+        self.assertFalse(self.find_item("calendarDay-1").isVisible())
+        self.capture("calendar-labeled-import-review")
+        day = QDateTime.currentDateTime().date()
+        planner.day = day.toString("yyyy-MM-dd")
+        planner.rows = [
+            {"id":"local","sourceKind":"local","title":"Local record","date":planner.day,"time":"08:00"},
+            {"id":"legacy","sourceKind":"ics","title":"Legacy ICS","date":planner.day,"time":"09:00"},
+            {"id":"work","sourceKind":"ics","calendarLabel":"Work","title":"Work event","date":planner.day,"time":"10:00"}]
+        planner.eventsChanged.emit()
+        self.click("calendarConfirmImport")
+        self.assertEqual(planner.applied,["label-review"])
+        self.assertEqual(planner.rows[-1]["calendarLabel"],"School")
+        original = [dict(row) for row in planner.rows]
+        self.click("calendarDay-" + str(day.day()))
+        self.assertEqual(self.find_item("calendarEntries").property("count"),4)
+        self.assertEqual(self.find_item("calendarEventLabel2").property("text"),"Work")
+        self.click("calendarSourceIcs")
+        self.assertEqual(self.find_item("calendarEntries").property("count"),3)
+        combo = self.find_item("calendarLabelFilter")
+        self.assertTrue(combo.isVisible())
+        combo.forceActiveFocus()
+        QTest.keyClick(self.window, Qt.Key_Down) # Unlabelled option
+        QTest.qWait(100)
+        self.assertEqual(pane.property("labelFilter"),"unlabelled")
+        self.assertEqual(self.find_item("calendarEntries").property("count"),1)
+        QTest.keyClick(self.window, Qt.Key_Down) # School
+        QTest.qWait(100)
+        self.assertEqual(pane.property("labelFilter"),"label:School")
+        self.assertEqual(self.find_item("calendarEntries").property("count"),1)
+        self.assertEqual(self.find_item("calendarEventLabel0").property("text"),"School")
+        self.capture("calendar-labeled-filter")
+        # The selected label also scopes the month indicators, including dates
+        # occupied only by records under another source label.
+        other = {"id":"only-work","sourceKind":"ics","calendarLabel":"Work","title":"Work only",
+            "date":day.addDays(1 if day.day()<day.daysInMonth() else -1).toString("yyyy-MM-dd"),"time":"08:00"}
+        planner.rows = planner.rows + [other]
+        planner.eventsChanged.emit()
+        QTest.qWait(80)
+        self.click("plannerMonth")
+        self.assertEqual(pane.property("labelFilter"),"label:School")
+        other_day = int(other["date"][-2:])
+        self.assertFalse(self.find_item("calendarDot-"+str(other_day)).isVisible())
+        self.assertTrue(self.find_item("calendarDot-"+str(day.day())).isVisible())
+        self.click("calendarDay-"+str(day.day()))
+        planner.rows = [dict(row) for row in original]
+        planner.eventsChanged.emit()
+        self.click("calendarSourceLocal")
+        self.assertFalse(combo.isVisible())
+        self.assertEqual(pane.property("labelFilter"),"all")
+        self.assertEqual(self.find_item("calendarEntries").property("count"),1)
+        self.click("calendarSourceIcs")
+        self.assertEqual(self.find_item("calendarEntries").property("count"),3)
+        self.engine.rootContext().setContextProperty("prizmaSafeMode",True)
+        QTest.qWait(150)
+        self.assertFalse(combo.isVisible())
+        self.assertEqual(pane.property("labelFilter"),"all")
+        self.assertEqual(self.find_item("calendarEntries").property("count"),0)
+        self.assertEqual(planner.rows,original)
+        self.engine.rootContext().setContextProperty("prizmaSafeMode",False)
+
     def test_calendar_ics_requires_explicit_confirmation_and_ignores_all_day_alerts(self):
         class ImportPlanner(PlannerBoundary):
             def __init__(self):

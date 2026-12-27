@@ -239,6 +239,7 @@ ColumnLayout {
     property var importPreview: null
     property string importMessage: ""
     readonly property bool canImport: typeof planner?.previewIcs === "function" && !tasksPrivate
+    readonly property bool canLabelImport: canImport && typeof planner?.previewLabeledIcs === "function"
 
     FileDialog {
         id: calendarFile
@@ -246,14 +247,18 @@ ColumnLayout {
         fileMode: FileDialog.OpenFile
         nameFilters: ["iCalendar (*.ics)"]
         onAccepted: calendar.beginImport(selectedFile)
+        onRejected: calendarImportLabel.clear()
     }
     function beginImport(file) {
         if (!canImport) return
+        const label = canLabelImport ? calendarImportLabel.text : ""
         clearImport()
-        const preview = planner.previewIcs(file)
+        const preview = label !== "" ? planner.previewLabeledIcs(file, label) : planner.previewIcs(file)
         if (preview.error) {
             importMessage = preview.error === "size" ? Language.text("Takvim dosyası sınırı aşıyor")
                 : preview.error === "format" ? Language.text("Takvim biçimi desteklenmiyor")
+                : preview.error === "label" ? Language.text("Takvim etiketi geçersiz. En çok 40 harf, rakam, boşluk, tire veya alt çizgi kullan.")
+                : preview.error === "labels" ? Language.text("En çok 32 farklı takvim etiketi kullanılabilir.")
                 : Language.text("Takvim dosyası okunamadı")
         } else importPreview = preview
     }
@@ -261,6 +266,7 @@ ColumnLayout {
         if (importPreview?.token) planner?.cancelIcs(importPreview.token)
         importPreview = null
         importMessage = ""
+        calendarImportLabel.clear()
     }
     function applyImport() {
         if (!canImport || !importPreview?.token) return
@@ -278,9 +284,42 @@ ColumnLayout {
     readonly property bool currentMonth: panel.calendarMonth === panel.clock.getMonth()
         && panel.calendarYear === panel.clock.getFullYear()
     property string sourceFilter: "all"
+    property string labelFilter: "all"
+    onSourceFilterChanged: labelFilter = "all"
     readonly property var allEvents: tasksPrivate ? [] : (planner?.events ?? [])
-    readonly property var filteredEvents: sourceFilter === "all" ? allEvents : allEvents.filter(event =>
-        (event.sourceKind === "ics" ? "ics" : "local") === sourceFilter)
+    function eventCalendarLabel(event) {
+        return event.sourceKind === "ics" && typeof event.calendarLabel === "string"
+            && event.calendarLabel.length <= 40 ? event.calendarLabel : ""
+    }
+    readonly property var labelOptions: {
+        const options = [{id:"all", label:Language.text("Tüm ICS takvimleri")}]
+        const labels = new Set()
+        let unlabelled = false
+        for (const event of allEvents) {
+            if (event.sourceKind !== "ics") continue
+            const label = eventCalendarLabel(event)
+            if (!label) unlabelled = true
+            else if (labels.size < 32) labels.add(label)
+        }
+        // Legacy entries stay accessible even though no filename/account is
+        // retained. Distinct labels are explicit local grouping values only.
+        if (labels.size && unlabelled) options.push({id:"unlabelled", label:Language.text("Etiketsiz ICS")})
+        for (const label of Array.from(labels).sort((a,b) => a.localeCompare(b)))
+            options.push({id:"label:" + label, label:label})
+        return options
+    }
+    onLabelOptionsChanged: if (!labelOptions.some(option => option.id === labelFilter)) labelFilter = "all"
+    function setLabelFilter(mode) {
+        if (tasksPrivate || sourceFilter !== "ics" || page === "tasks" || !labelOptions.some(option => option.id === mode)) return
+        labelFilter = mode
+        entries.positionViewAtBeginning()
+    }
+    readonly property var filteredEvents: sourceFilter === "all" ? allEvents : allEvents.filter(event => {
+        if ((event.sourceKind === "ics" ? "ics" : "local") !== sourceFilter) return false
+        if (sourceFilter !== "ics" || labelFilter === "all") return true
+        const label = eventCalendarLabel(event)
+        return labelFilter === (label ? "label:" + label : "unlabelled")
+    })
     // Check only the visible month: a long all-day event requires no expansion
     // into thousands of persistent or in-memory event records.
     readonly property var eventDates: {
@@ -379,7 +418,7 @@ ColumnLayout {
         }
     }
     RowLayout {
-        visible: calendar.page !== "tasks" && !calendar.tasksPrivate
+        visible: calendar.page !== "tasks" && !calendar.tasksPrivate && !calendar.importPreview
         Layout.fillWidth: true
         spacing: Look.unit
         Repeater {
@@ -401,8 +440,22 @@ ColumnLayout {
             }
         }
     }
+    PanelComboBox {
+        objectName: "calendarLabelFilter"
+        visible: calendar.page !== "tasks" && !calendar.tasksPrivate && !calendar.importPreview
+            && calendar.sourceFilter === "ics" && calendar.labelOptions.length > 1
+        Layout.fillWidth: true
+        Layout.minimumWidth: 0
+        Layout.preferredHeight: 27
+        model: calendar.labelOptions
+        textRole: "label"; valueRole: "id"
+        currentIndex: Math.max(0, model.findIndex(option => option.id === calendar.labelFilter))
+        Accessible.name: Language.text("İçe aktarılan takvimi filtrele")
+        accent: calendar.panel.accent
+        onActivated: index => calendar.setLabelFilter(model[index].id)
+    }
     RowLayout {
-        visible: calendar.page === "month"
+        visible: calendar.page === "month" && !calendar.importPreview
         Layout.fillWidth: true
         Text {
             Layout.fillWidth: true
@@ -423,7 +476,7 @@ ColumnLayout {
         }
     }
     GridLayout {
-        visible: calendar.page === "month"
+        visible: calendar.page === "month" && !calendar.importPreview
         Layout.fillWidth: true
         Layout.fillHeight: true
         columns: 7
@@ -706,6 +759,16 @@ ColumnLayout {
                     elide: Text.ElideRight
                     color: entry.modelData.completed ? calendar.panel.muted : calendar.panel.ink
                     font { family: calendar.panel.typeface; pixelSize: Look.type(13); strikeout: entry.modelData.completed ?? false }
+                }
+                Text {
+                    objectName: "calendarEventLabel" + entry.index
+                    visible: calendar.page === "day" && !calendar.tasksPrivate && text !== ""
+                    Layout.fillWidth: true
+                    text: !calendar.tasksPrivate ? calendar.eventCalendarLabel(entry.modelData) : ""
+                    textFormat: Text.PlainText; elide: Text.ElideRight
+                    color: calendar.panel.muted
+                    font { family: calendar.panel.typeface; pixelSize: Look.captionSize }
+                    Accessible.name: Language.text("Takvim etiketi: %1").arg(text)
                 }
                 Text {
                     objectName: "plannerTaskDueText" + entry.index
@@ -1145,7 +1208,7 @@ ColumnLayout {
 
     PanelCard {
         objectName: "calendarImportPreview"
-        visible: calendar.page === "month" && !!calendar.importPreview
+        visible: calendar.page === "month" && !calendar.tasksPrivate && !!calendar.importPreview
         Layout.fillWidth: true
         Layout.preferredHeight: importContents.implicitHeight + Look.gap * 2
         ColumnLayout {
@@ -1170,6 +1233,16 @@ ColumnLayout {
                 textFormat: Text.PlainText
                 text: Array.from(calendar.importPreview?.titles ?? []).join(" · ")
                 color: calendar.panel.muted
+                font { family: calendar.panel.typeface; pixelSize: Look.captionSize }
+            }
+            Text {
+                objectName: "calendarImportLabelPreview"
+                Layout.fillWidth: true
+                visible: !calendar.tasksPrivate && !!calendar.importPreview?.calendarLabel
+                text: !calendar.tasksPrivate && calendar.importPreview?.calendarLabel
+                    ? Language.text("Takvim etiketi: %1").arg(calendar.importPreview.calendarLabel) : ""
+                textFormat: Text.PlainText; elide: Text.ElideRight
+                color: calendar.panel.ink
                 font { family: calendar.panel.typeface; pixelSize: Look.captionSize }
             }
             Text {
@@ -1200,6 +1273,12 @@ ColumnLayout {
             }
         }
     }
+    // A review replaces the month grid rather than squeezing 42 calendar
+    // cells into the small space above the confirmation card.
+    Item {
+        visible: calendar.page === "month" && !!calendar.importPreview
+        Layout.fillHeight: true
+    }
     Text {
         objectName: "calendarImportStatus"
         visible: calendar.page === "month" && calendar.importMessage !== ""
@@ -1218,6 +1297,19 @@ ColumnLayout {
             glyph: "go-previous"; text: Language.text("Takvim")
             onClicked: calendar.changePage("month")
         }
+        Field {
+            id: calendarImportLabel
+            objectName: "calendarImportLabel"
+            visible: calendar.page === "month" && calendar.canLabelImport && !calendar.importPreview
+            Layout.fillWidth: true
+            Layout.minimumWidth: 70
+            Layout.preferredHeight: 30
+            maximumLength: 40
+            placeholderText: Language.text("Etiket (ops.)")
+            Accessible.name: Language.text("Takvim etiketi (isteğe bağlı)")
+            Accessible.description: Language.text("Yalnız yeni ICS etkinliklerini yerel takvim etiketiyle gruplar.")
+            onAccepted: calendarFile.open()
+        }
         PanelButton {
             objectName: "calendarImport"
             visible: calendar.page === "month" && calendar.canImport && !calendar.importPreview
@@ -1225,7 +1317,7 @@ ColumnLayout {
             symbol: "folder"; text: Language.text("ICS içe aktar")
             onClicked: calendarFile.open()
         }
-        Item { Layout.fillWidth: true }
+        Item { Layout.fillWidth: true; visible: !calendarImportLabel.visible }
         PanelButton {
             objectName: "plannerTaskUndo"
             visible: calendar.page === "tasks" && !calendar.tasksPrivate && !!calendar.taskUndo.token

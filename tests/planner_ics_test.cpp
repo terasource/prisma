@@ -17,6 +17,8 @@ private Q_SLOTS:
     void invalidFiles();
     void explicitImport();
     void sourceClassificationDoesNotModifyRecords();
+    void labeledImportSnapshotAndGlobalDedupe();
+    void labeledImportValidationAndCapacity();
     void optionalManualTimedEvent();
     void manualTimeRejectsAmbiguousAndMissingWallTimes();
     void finiteRecurrence();
@@ -170,6 +172,142 @@ void PlannerIcsTest::sourceClassificationDoesNotModifyRecords()
     auto again = reopened.previewIcs(QUrl::fromLocalFile(file));
     QCOMPARE(again.value("duplicates").toInt(), 2);
     QCOMPARE(again.value("count").toInt(), 0);
+}
+
+void PlannerIcsTest::labeledImportSnapshotAndGlobalDedupe()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    QSettings::setDefaultFormat(QSettings::IniFormat);
+    QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, dir.path());
+    QCoreApplication::setOrganizationName("PrizmaIcsTest");
+    QCoreApplication::setApplicationName("CalendarLabels");
+    Planner planner;
+    QVERIFY(planner.addEvent("2027-01-05", "08:00", "Local record"));
+    const auto file = dir.filePath("private-calendar-name.ics");
+    QVERIFY(put(file, fixture));
+    auto preview = planner.previewLabeledIcs(QUrl::fromLocalFile(file), QStringLiteral("  Okul Çalışma  "));
+    QCOMPARE(preview.value("error").toString(), QString());
+    QCOMPARE(preview.value("calendarLabel").toString(), QStringLiteral("Okul Çalışma"));
+    QCOMPARE(preview.value("count").toInt(), 2);
+    QCOMPARE(planner.events().size(), 1);
+    QVERIFY(put(file, "changed file"));
+    QCOMPARE(planner.confirmIcs(preview.value("token").toString()), 2);
+    const auto original = planner.events();
+    int labeled = 0;
+    for (const auto &row : original) {
+        const auto record = row.toMap();
+        if (record.value("sourceKind") == QVariant("ics")) {
+            QCOMPARE(record.value("calendarLabel").toString(), QStringLiteral("Okul Çalışma"));
+            ++labeled;
+        } else QVERIFY(!record.contains("calendarLabel"));
+        QVERIFY(!record.values().contains(QVariant(file)));
+    }
+    QCOMPARE(labeled, 2);
+    // Same UID stays a duplicate regardless of label, and never retags the
+    // existing occurrence. A new UID in the same import gets the new label.
+    auto mixed = fixture;
+    mixed.replace("END:VCALENDAR\r\n", "BEGIN:VEVENT\r\nUID:new-label-event\r\nSUMMARY:Other\r\nDTSTART;VALUE=DATE:20270107\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n");
+    QVERIFY(put(file, mixed));
+    preview = planner.previewLabeledIcs(QUrl::fromLocalFile(file), "Work");
+    QCOMPARE(preview.value("duplicates").toInt(), 2);
+    QCOMPARE(preview.value("count").toInt(), 1);
+    QCOMPARE(planner.confirmIcs(preview.value("token").toString()), 1);
+    for (const auto &row : original) QVERIFY(planner.events().contains(row));
+    QCOMPARE(planner.events().size(), 4);
+    for (const auto &row : planner.events()) {
+        const auto event = row.toMap();
+        if (event.value("title") == QVariant("Other")) QCOMPARE(event.value("calendarLabel"), QVariant("Work"));
+    }
+    auto legacy = fixture;
+    legacy.replace("timed@example.test", "different-timed");
+    legacy.replace("all-day@example.test", "different-all-day");
+    QVERIFY(put(file, legacy));
+    preview = planner.previewIcs(QUrl::fromLocalFile(file));
+    QCOMPARE(planner.confirmIcs(preview.value("token").toString()), 2);
+    int unlabelled = 0;
+    for (const auto &row : planner.events()) {
+        const auto event = row.toMap();
+        if (event.value("sourceKind") == QVariant("ics") && !event.contains("calendarLabel")) ++unlabelled;
+    }
+    QCOMPARE(unlabelled, 2);
+    Planner reopened;
+    QCOMPARE(reopened.events(), planner.events());
+    // Stored malformed optional data is masked on read, never repaired or
+    // interpreted as a provider/path; labels are meaningful only on ICS rows.
+    QSettings settings;
+    for (const auto &key : settings.allKeys()) {
+        auto event = settings.value(key).toMap();
+        if (event.value("title") == QVariant("Local record") || event.value("title") == QVariant("Other")) {
+            event.insert("calendarLabel", "file:///private/calendar.ics");
+            settings.setValue(key, event);
+        }
+    }
+    settings.sync();
+    Planner malformed;
+    for (const auto &row : malformed.events()) {
+        const auto event = row.toMap();
+        if (event.value("title") == QVariant("Local record") || event.value("title") == QVariant("Other"))
+            QVERIFY(!event.contains("calendarLabel"));
+    }
+    for (const auto &key : settings.allKeys()) {
+        auto event = settings.value(key).toMap();
+        if (event.value("title") == QVariant("Local record") || event.value("title") == QVariant("Other"))
+            QCOMPARE(event.value("calendarLabel"), QVariant("file:///private/calendar.ics"));
+    }
+}
+
+void PlannerIcsTest::labeledImportValidationAndCapacity()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    QSettings::setDefaultFormat(QSettings::IniFormat);
+    QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, dir.path());
+    QCoreApplication::setOrganizationName("PrizmaIcsTest");
+    QCoreApplication::setApplicationName("CalendarLabelBounds");
+    Planner planner;
+    const auto file = dir.filePath("selected.ics");
+    QVERIFY(put(file, fixture));
+    const auto pending = planner.previewLabeledIcs(QUrl::fromLocalFile(file), "Pending");
+    QVERIFY(!pending.value("token").toString().isEmpty());
+    for (const auto &invalid : {QString("/secret/name"), QString("https://provider.test"), QString("archive.ics"),
+            QString("Label\nNext"), QString("Label\tNext"), QString(41, u'a'), QStringLiteral("Etiket\u202E"), QString("---")}) {
+        const auto rejected = planner.previewLabeledIcs(QUrl::fromLocalFile(file), invalid);
+        QCOMPARE(rejected.value("error"), QVariant("label"));
+        QVERIFY(rejected.value("token").toString().isEmpty());
+    }
+    QCOMPARE(planner.confirmIcs(pending.value("token").toString()), -1);
+    QCOMPARE(planner.events().size(), 0);
+    // Only distinct explicit labels count: at most 32 selectable groups.
+    for (int i = 0; i < 32; ++i) {
+        const QByteArray body = "BEGIN:VEVENT\r\nUID:label-" + QByteArray::number(i)
+            + "\r\nSUMMARY:Bound\r\nDTSTART;VALUE=DATE:20270101\r\nEND:VEVENT\r\n";
+        QVERIFY(put(file, calendar(body)));
+        if (i == 31) {
+            const auto competingFile = dir.filePath("competing.ics");
+            QVERIFY(put(competingFile, calendar("BEGIN:VEVENT\r\nUID:competing-label\r\nSUMMARY:Competing\r\nDTSTART;VALUE=DATE:20270101\r\nEND:VEVENT\r\n")));
+            const auto reviewed = planner.previewLabeledIcs(QUrl::fromLocalFile(competingFile), "Pending label");
+            QCOMPARE(reviewed.value("count").toInt(), 1);
+            Planner other;
+            const auto last = other.previewLabeledIcs(QUrl::fromLocalFile(file), QString("Label %1").arg(i));
+            QCOMPARE(other.confirmIcs(last.value("token").toString()), 1);
+            // The capacity changed after review; no partial records are saved.
+            QCOMPARE(planner.confirmIcs(reviewed.value("token").toString()), -1);
+        } else {
+            const auto preview = planner.previewLabeledIcs(QUrl::fromLocalFile(file), QString("Label %1").arg(i));
+            QCOMPARE(preview.value("count").toInt(), 1);
+            QCOMPARE(planner.confirmIcs(preview.value("token").toString()), 1);
+        }
+    }
+    QCOMPARE(planner.events().size(), 32);
+    const auto more = "BEGIN:VEVENT\r\nUID:extra-label\r\nSUMMARY:More\r\nDTSTART;VALUE=DATE:20270102\r\nEND:VEVENT\r\n";
+    QVERIFY(put(file, calendar(more)));
+    const auto overflow = planner.previewLabeledIcs(QUrl::fromLocalFile(file), "Too many");
+    QCOMPARE(overflow.value("error"), QVariant("labels"));
+    QCOMPARE(planner.events().size(), 32);
+    const auto existing = planner.previewLabeledIcs(QUrl::fromLocalFile(file), "Label 1");
+    QCOMPARE(planner.confirmIcs(existing.value("token").toString()), 1);
+    QCOMPARE(planner.events().size(), 33);
 }
 
 void PlannerIcsTest::optionalManualTimedEvent()

@@ -48,6 +48,7 @@ public:
     // Preview a selected local file. A one-use token binds the confirmed import
     // to these sanitized in-memory records, not a file that might later change.
     Q_INVOKABLE QVariantMap previewIcs(const QUrl &url);
+    Q_INVOKABLE QVariantMap previewLabeledIcs(const QUrl &url, const QString &calendarLabel);
     Q_INVOKABLE int confirmIcs(const QString &token);
     Q_INVOKABLE void cancelIcs(const QString &token);
     // Opens the meeting address stored with the event.

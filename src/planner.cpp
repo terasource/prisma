@@ -21,6 +21,43 @@ const QString taskGroup = QStringLiteral("planner/tasks/");
 const QString eventGroup = QStringLiteral("planner/events/");
 constexpr int maxChecklistItems = 24;
 constexpr int maxChecklistTitle = 160;
+constexpr int maxCalendarLabel = 40;
+constexpr int maxCalendarLabels = 32;
+
+std::optional<QString> normalizedCalendarLabel(const QString &raw)
+{
+    if (raw.size() > maxCalendarLabel) return std::nullopt;
+    // This is an explicitly typed local grouping word, not a path, URI,
+    // provider id, freeform description, or inferred source metadata.
+    for (const auto ch : raw)
+        if (!(ch.isLetterOrNumber() || ch.isMark() || ch == u' ' || ch == u'-' || ch == u'_'))
+            return std::nullopt;
+    const auto label = raw.trimmed().normalized(QString::NormalizationForm_C);
+    if (label.size() > maxCalendarLabel) return std::nullopt;
+    if (!label.isEmpty() && std::none_of(label.begin(), label.end(), [](QChar ch) { return ch.isLetterOrNumber(); }))
+        return std::nullopt;
+    return label;
+}
+
+QString calendarLabelOf(const QVariantMap &event)
+{
+    if (event.value("icsKey").toString().isEmpty()) return {};
+    const auto value = event.value("calendarLabel");
+    if (value.metaType().id() != QMetaType::QString) return {};
+    const auto normalized = normalizedCalendarLabel(value.toString());
+    return normalized && *normalized == value.toString() ? *normalized : QString{};
+}
+
+QSet<QString> calendarLabels(const QVariantList &records)
+{
+    QSet<QString> result;
+    for (const auto &entry : records) {
+        const auto label = calendarLabelOf(entry.toMap());
+        if (!label.isEmpty()) result.insert(label);
+    }
+    return result;
+}
+
 
 QString newId()
 {
@@ -172,6 +209,7 @@ QVariantList Planner::events() const
         // Derived, fixed source facet only. Never persist a source path or
         // infer a label from the imported filename or UID.
         event.insert("sourceKind", imported ? QStringLiteral("ics") : QStringLiteral("local"));
+        if (calendarLabelOf(event).isEmpty()) event.remove("calendarLabel");
         if ((imported || event.contains("endsAt")) && !event.value("allDay").toBool() && event.contains("at")) {
             const auto local = QDateTime::fromMSecsSinceEpoch(event.value("at").toLongLong());
             event.insert("date", local.date().toString(Qt::ISODate));
@@ -506,29 +544,47 @@ bool Planner::removeEvent(const QString &id)
 
 QVariantMap Planner::previewIcs(const QUrl &url)
 {
+    return previewLabeledIcs(url, {});
+}
+
+QVariantMap Planner::previewLabeledIcs(const QUrl &url, const QString &calendarLabel)
+{
     m_importToken.clear();
     m_importPreview.clear();
+    const auto label = normalizedCalendarLabel(calendarLabel);
+    if (!label) return {{"error", "label"}};
     const auto parsed = PlannerIcs::readLocal(url);
     if (!parsed.error.isEmpty())
         return {{"error", parsed.error}};
     QSet<QString> existing;
-    for (const auto &entry : records(eventGroup)) {
+    const auto current = records(eventGroup);
+    for (const auto &entry : current) {
         const auto key = entry.toMap().value("icsKey").toString();
         if (!key.isEmpty()) existing.insert(key);
     }
     int duplicate = 0;
     QStringList titles;
     for (const auto &entry : parsed.events) {
-        const auto record = entry.toMap();
+        auto record = entry.toMap();
         if (existing.contains(record.value("icsKey").toString())) ++duplicate;
         else {
-            m_importPreview.append(entry);
+            if (!label->isEmpty()) record.insert("calendarLabel", *label);
+            m_importPreview.append(record);
             if (titles.size() < 3) titles.append(record.value("title").toString());
         }
     }
-    if (!m_importPreview.isEmpty()) m_importToken = newId();
-    return {{"token", m_importToken}, {"count", m_importPreview.size()},
-            {"skipped", parsed.skipped}, {"duplicates", duplicate}, {"titles", titles}};
+    if (!m_importPreview.isEmpty()) {
+        const auto labels = calendarLabels(current);
+        if (!label->isEmpty() && !labels.contains(*label) && labels.size() >= maxCalendarLabels) {
+            m_importPreview.clear();
+            return {{"error", "labels"}};
+        }
+        m_importToken = newId();
+    }
+    QVariantMap result{{"token", m_importToken}, {"count", m_importPreview.size()},
+                       {"skipped", parsed.skipped}, {"duplicates", duplicate}, {"titles", titles}};
+    if (!label->isEmpty()) result.insert("calendarLabel", *label);
+    return result;
 }
 
 int Planner::confirmIcs(const QString &token)
@@ -538,8 +594,21 @@ int Planner::confirmIcs(const QString &token)
     m_importToken.clear();
     // Recheck against current settings in case an event was added since preview.
     QSet<QString> existing;
-    for (const auto &entry : records(eventGroup))
+    const auto current = records(eventGroup);
+    for (const auto &entry : current)
         existing.insert(entry.toMap().value("icsKey").toString());
+    // The reviewed in-memory label is part of the same one-use import token.
+    // Recheck group capacity as well as UID identity against current records.
+    auto labels = calendarLabels(current);
+    for (const auto &entry : preview) {
+        const auto record = entry.toMap();
+        if (existing.contains(record.value("icsKey").toString())) continue;
+        const auto label = calendarLabelOf(record);
+        if (!label.isEmpty() && !labels.contains(label)) {
+            if (labels.size() >= maxCalendarLabels) return -1;
+            labels.insert(label);
+        }
+    }
     QStringList saved;
     for (const auto &entry : preview) {
         auto record = entry.toMap();
