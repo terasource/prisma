@@ -4890,6 +4890,58 @@ class PanelTest(unittest.TestCase):
         self.assertEqual(planner.actions,before)
         self.keep.presented=False; self.keep.changed.emit()
 
+    def test_calendar_reports_only_real_overlaps_and_carries_timed_events_across_midnight(self):
+        planner = PlannerBoundary()
+        today = QDateTime.currentDateTime().date()
+        date = today.addDays(8 - today.day())
+        date_key, following = date.toString("yyyy-MM-dd"), date.addDays(1).toString("yyyy-MM-dd")
+        second_following = date.addDays(2).toString("yyyy-MM-dd")
+        def epoch(key,time):
+            return QDateTime.fromString(key + "T" + time + ":00", Qt.ISODate).toMSecsSinceEpoch()
+        def timed(identifier,key,start,end_key,end,source="ics"):
+            return {"id":identifier,"title":identifier,"sourceKind":source,"date":key,"time":start,
+                    "at":epoch(key,start),"endsAt":epoch(end_key,end)}
+        planner.rows = [
+            timed("overnight",date_key,"23:00",following,"02:00"),
+            timed("local-timed-fixture",following,"01:00",following,"01:20","local"),
+            timed("recurrence-instance",following,"01:15",following,"01:45"),
+            timed("adjacent",following,"02:00",following,"03:00"),
+            {"id":"point","title":"Point","sourceKind":"local","date":following,"time":"01:10"},
+            {"id":"holiday","title":"All-day","sourceKind":"ics","date":following,"endDate":second_following,"allDay":True},
+        ]
+        original = [dict(row) for row in planner.rows]
+        self.engine.rootContext().setContextProperty("prizmaPlanner",planner)
+        self.window.setWidth(360)
+        self.window.setProperty("mode","calendar")
+        QTest.qWait(350)
+        self.assertTrue(self.find_item("calendarDot-8").isVisible())
+        self.assertTrue(self.find_item("calendarDot-9").isVisible())
+        self.click("calendarDay-9")
+        self.assertEqual(self.find_item("calendarEntries").property("count"),6)
+        self.assertIn("3",self.find_item("calendarConflictSummary").property("text"))
+        self.assertTrue(self.find_item("calendarConflictSummary").isVisible())
+        self.assertEqual(self.find_item("calendarEventTime0").property("text"),"Devam")
+        self.assertEqual(self.find_item("calendarEventEnd0").property("text"),"→ 02:00")
+        for index in range(3):
+            self.assertTrue(self.find_item("calendarEventConflict"+str(index)).isVisible())
+        self.assertFalse(self.find_item("calendarEventConflict3").isVisible())
+        self.capture("calendar-conflict-timeline")
+        self.click("calendarSourceIcs")
+        self.assertEqual(self.find_item("calendarEntries").property("count"),4)
+        self.assertIn("2",self.find_item("calendarConflictSummary").property("text"))
+        self.click("calendarSourceLocal")
+        self.assertEqual(self.find_item("calendarEntries").property("count"),2)
+        self.assertFalse(self.find_item("calendarConflictSummary").isVisible())
+        self.assertEqual(planner.rows,original)
+        self.click("calendarSourceAll")
+        self.engine.rootContext().setContextProperty("prizmaSafeMode",True)
+        QTest.qWait(150)
+        self.assertFalse(self.find_item("calendarConflictSummary").isVisible())
+        self.assertEqual(self.find_item("calendarEntries").property("count"),0)
+        self.engine.rootContext().setContextProperty("prizmaSafeMode",False)
+        QTest.qWait(150)
+        self.assertEqual(planner.rows,original)
+
     def test_calendar_source_facets_filter_month_and_day_without_mutation(self):
         planner = PlannerBoundary()
         today = QDateTime.currentDateTime().date()

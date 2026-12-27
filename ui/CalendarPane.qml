@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import "."
 import "Language.js" as Language
+import "CalendarIntervals.js" as Intervals
 import QtQuick.Controls
 import QtQuick.Dialogs
 import QtQuick.Layouts
@@ -118,16 +119,16 @@ ColumnLayout {
         const dates = new Set()
         for (let day = 1; day <= days; ++day) {
             const date = dateKey(day)
-            if (filteredEvents.some(event => onDate(event, date))) dates.add(date)
+            const bounds = Intervals.dayBounds(date)
+            if (filteredEvents.some(event => Intervals.occursOn(event, date, bounds))) dates.add(date)
         }
         return dates
     }
-    readonly property var dayEvents: filteredEvents.filter(event => onDate(event, selectedDate))
+    readonly property var selectedDayBounds: Intervals.dayBounds(selectedDate)
+    readonly property var dayEvents: filteredEvents.filter(event => Intervals.occursOn(event, selectedDate, selectedDayBounds))
+    readonly property var conflictIds: page === "day" && !tasksPrivate ? Intervals.conflicts(dayEvents, selectedDayBounds) : new Set()
     spacing: 6
 
-    function onDate(event, date) {
-        return event.date === date || (event.allDay && event.endDate && event.date < date && date < event.endDate)
-    }
     function dateKey(day) {
         return Qt.formatDate(new Date(panel.calendarYear, panel.calendarMonth, day), "yyyy-MM-dd")
     }
@@ -351,6 +352,17 @@ ColumnLayout {
         Accessible.name: placeholderText
         onAccepted: calendar.submit()
     }
+    Text {
+        objectName: "calendarConflictSummary"
+        visible: calendar.page === "day" && !calendar.tasksPrivate && calendar.conflictIds.size > 0
+        Layout.fillWidth: true
+        text: Language.text("%1 etkinliğin saati çakışıyor · seçili kaynak").arg(calendar.conflictIds.size)
+        color: Look.light ? "#963c25" : "#ffad9d"
+        elide: Text.ElideRight
+        textFormat: Text.PlainText
+        font { family: calendar.panel.typeface; pixelSize: Look.captionSize; weight: Font.DemiBold }
+        Accessible.name: text
+    }
     ListView {
         id: entries
         objectName: "calendarEntries"
@@ -373,6 +385,8 @@ ColumnLayout {
             required property int index
             readonly property var items: calendar.page === "tasks" ? Array.from(modelData.checklist ?? []) : []
             readonly property int checkedItems: items.filter(item => item.completed === true).length
+            readonly property var timing: calendar.page === "day" ? Intervals.timeLabel(modelData,calendar.selectedDayBounds) : ({})
+            readonly property bool overlaps: calendar.page === "day" && !calendar.tasksPrivate && calendar.conflictIds.has(modelData.id)
             width: entries.width - 6
             spacing: 5
             TaskCheck {
@@ -389,19 +403,46 @@ ColumnLayout {
                     }
                 }
             }
-            Text {
+            ColumnLayout {
                 visible: calendar.page === "day"
-                text: entry.modelData.allDay ? Language.text("Tüm gün") : entry.modelData.time ?? ""
-                color: calendar.panel.accent
-                font { family: calendar.panel.typeface; pixelSize: Look.bodySize }
+                spacing: 0
+                Text {
+                    objectName: "calendarEventTime" + entry.index
+                    text: entry.modelData.allDay ? Language.text("Tüm gün")
+                        : entry.timing.continues ? Language.text("Devam") : entry.timing.start ?? ""
+                    color: calendar.panel.accent
+                    font { family: calendar.panel.typeface; pixelSize: Look.bodySize }
+                }
+                Text {
+                    objectName: "calendarEventEnd" + entry.index
+                    visible: !!entry.timing.end || entry.timing.continuesAfter === true
+                    text: entry.timing.continuesAfter ? "→ …" : "→ " + (entry.timing.end ?? "")
+                    color: calendar.panel.muted
+                    font { family: calendar.panel.typeface; pixelSize: Look.captionSize }
+                    Accessible.name: entry.timing.continuesAfter ? Language.text("Sonraki güne devam eder")
+                        : Language.text("Bitiş saati: %1").arg(entry.timing.end ?? "")
+                }
             }
-            Text {
+            ColumnLayout {
                 Layout.fillWidth: true
-                text: entry.modelData.title
-                textFormat: Text.PlainText
-                elide: Text.ElideRight
-                color: entry.modelData.completed ? calendar.panel.muted : calendar.panel.ink
-                font { family: calendar.panel.typeface; pixelSize: Look.type(13); strikeout: entry.modelData.completed ?? false }
+                Layout.minimumWidth: 0
+                spacing: 0
+                Text {
+                    Layout.fillWidth: true
+                    text: entry.modelData.title
+                    textFormat: Text.PlainText
+                    elide: Text.ElideRight
+                    color: entry.modelData.completed ? calendar.panel.muted : calendar.panel.ink
+                    font { family: calendar.panel.typeface; pixelSize: Look.type(13); strikeout: entry.modelData.completed ?? false }
+                }
+                Text {
+                    objectName: "calendarEventConflict" + entry.index
+                    visible: entry.overlaps
+                    text: Language.text("Saat çakışması")
+                    color: Look.light ? "#963c25" : "#ffad9d"
+                    font { family: calendar.panel.typeface; pixelSize: Look.captionSize; weight: Font.DemiBold }
+                    Accessible.name: text
+                }
             }
             Text {
                 objectName: "calendarEventSource" + entry.index
