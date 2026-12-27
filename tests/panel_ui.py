@@ -2658,9 +2658,11 @@ class PanelTest(unittest.TestCase):
     def test_alert_code_is_only_copied_on_click(self):
         class Feed(QObject):
             historyChanged = Signal()
-            history = Property("QVariantList", lambda self: [{"id": 75, "source": "Mail",
-                "summary": "Verification code", "body": "123456",
-                "at": QDateTime.currentMSecsSinceEpoch()}], notify=historyChanged)
+            def __init__(self):
+                super().__init__()
+                self.rows = [{"id": 75, "source": "Mail", "summary": "Verification code",
+                    "body": "123456", "at": QDateTime.currentMSecsSinceEpoch()}]
+            history = Property("QVariantList", lambda self: self.rows, notify=historyChanged)
         feed, clips = Feed(), ClipsBoundary()
         self.engine.rootContext().setContextProperty("prizmaDesktopFeed", feed)
         self.engine.rootContext().setContextProperty("prizmaClips", clips)
@@ -2757,6 +2759,126 @@ class PanelTest(unittest.TestCase):
         self.assertEqual(len(files.writes), 1)
         self.assertEqual(files.writes[0][0], "file:///fixture/reviewed-export.prizmatheme")
         self.assertEqual(json.loads(files.writes[0][1]), theme)
+
+    def test_replaced_mail_receipt_never_copies_old_otp(self):
+        class Feed(QObject):
+            historyChanged = Signal()
+            def __init__(self):
+                super().__init__()
+                self.rows = [{"id": 76, "receipt": "1", "source": "Mail", "summary": "Verification code",
+                    "body": "123456", "at": QDateTime.currentMSecsSinceEpoch(), "current": True}]
+            history = Property("QVariantList", lambda self: self.rows, notify=historyChanged)
+        feed, clips = Feed(), ClipsBoundary()
+        self.engine.rootContext().setContextProperty("prizmaDesktopFeed", feed)
+        self.engine.rootContext().setContextProperty("prizmaClips", clips)
+        self.window.customize("islandAlerts", True)
+        feed.historyChanged.emit()
+        QTest.qWait(250)
+        old = self.window.property("flashed")
+        old = old.toVariant() if hasattr(old, "toVariant") else old
+        self.assertEqual(old["code"], "123456")
+        feed.rows = [dict(feed.rows[0], receipt="2", summary="New message", body="Replacement")]
+        feed.historyChanged.emit()
+        QTest.qWait(120)
+        self.click("activityButton")
+        self.assertEqual(clips.calls, [], "replaced receipt must not copy stale OTP")
+        # Even an already retained callback must revalidate, not merely rely
+        # on the flash replacement hiding the original card.
+        self.window.setProperty("mode", "")
+        self.window.setProperty("flashed", old)
+        self.assertTrue(QMetaObject.invokeMethod(self.window.findChild(QObject, "activityIsland"), "activate"))
+        self.assertEqual(clips.calls, [], "stale callback must not copy")
+        feed.rows = [dict(feed.rows[0], receipt="3", summary="Verification code", body="654321")]
+        feed.historyChanged.emit()
+        QTest.qWait(120)
+        held = self.window.property("flashed").toVariant()
+        feed.rows = []
+        feed.historyChanged.emit()
+        QTest.qWait(100)
+        self.window.setProperty("flashed", held)
+        self.assertTrue(QMetaObject.invokeMethod(self.window.findChild(QObject, "activityIsland"), "activate"))
+        self.assertEqual(clips.calls, [], "removed receipt must not copy")
+
+    def test_mail_privacy_roundtrip_requires_fresh_receipt_view(self):
+        class Feed(QObject):
+            historyChanged = Signal()
+            def __init__(self):
+                super().__init__()
+                self.opened = []
+                self.rows = [{"id": 181, "receipt": "1", "source": "Mail", "summary": "Verification code",
+                    "body": "123456", "at": QDateTime.currentMSecsSinceEpoch(), "actionable": True, "current": True}]
+            history = Property("QVariantList", lambda self: self.rows, notify=historyChanged)
+            @Slot(int, result=bool)
+            def open(self, identifier):
+                self.opened.append(identifier)
+                return True
+        feed, clips, privacy = Feed(), ClipsBoundary(), ScreenPrivacyBoundary()
+        self.engine.rootContext().setContextProperty("prizmaDesktopFeed", feed)
+        self.engine.rootContext().setContextProperty("prizmaClips", clips)
+        self.engine.rootContext().setContextProperty("notchTools", privacy)
+        self.window.customize("islandAlerts", True)
+        feed.historyChanged.emit()
+        QTest.qWait(250)
+        old_flash = self.window.property("flashed").toVariant()
+        old_general = self.window.property("visibleDesktopNotices").toVariant()[0]
+        self.window.setProperty("mode", "mail")
+        QTest.qWait(350)
+        pane = self.window.findChild(QObject, "mailPane")
+        old_key = pane.property("filtered").toVariant()[0]["key"]
+        privacy.private = True
+        privacy.changed.emit()
+        QTest.qWait(100)
+        self.assertEqual(pane.property("mailCount"), 0)
+        privacy.private = False
+        privacy.changed.emit()
+        QTest.qWait(100)
+        self.assertEqual(pane.property("mailCount"), 1)
+        self.assertTrue(QMetaObject.invokeMethod(pane, "openNotice", Q_ARG("QVariant", old_key)))
+        self.assertEqual(feed.opened, [], "prior private roundtrip view cannot route")
+        fresh_key = pane.property("filtered").toVariant()[0]["key"]
+        self.assertNotEqual(old_key, fresh_key)
+        self.window.setProperty("mode", "")
+        self.window.setProperty("flashed", old_flash)
+        self.assertTrue(QMetaObject.invokeMethod(self.window.findChild(QObject, "activityIsland"), "activate"))
+        self.assertEqual(clips.calls, [], "prior private roundtrip flash cannot copy code")
+        self.assertFalse(self.window.openDesktopNotice(old_general), "prior general alert row cannot route after privacy roundtrip")
+        self.assertEqual(feed.opened, [])
+        fresh_general = self.window.property("visibleDesktopNotices").toVariant()[0]
+        self.assertTrue(self.window.openDesktopNotice(fresh_general))
+        self.assertEqual(feed.opened, [181])
+
+    def test_reused_mail_id_and_timestamp_cannot_open_replacement(self):
+        class Feed(QObject):
+            historyChanged = Signal()
+            def __init__(self):
+                super().__init__()
+                self.opened = []
+                self.rows = [{"id": 180, "receipt": "1", "source": "Outlook (new)", "summary": "Original",
+                    "at": 500, "actionable": True, "current": True}]
+            history = Property("QVariantList", lambda self: self.rows, notify=historyChanged)
+            @Slot(int, result=bool)
+            def open(self, identifier):
+                self.opened.append(identifier)
+                return True
+        feed = Feed()
+        self.engine.rootContext().setContextProperty("prizmaDesktopFeed", feed)
+        self.window.setProperty("mode", "mail")
+        QTest.qWait(350)
+        pane = self.window.findChild(QObject, "mailPane")
+        old = pane.property("filtered").toVariant()[0]["key"]
+        feed.rows = [dict(feed.rows[0], receipt="2", source="Microsoft Outlook", summary="Replacement")]
+        feed.historyChanged.emit()
+        self.assertTrue(QMetaObject.invokeMethod(pane, "openNotice", Q_ARG("QVariant", old)))
+        self.assertEqual(feed.opened, [], "same group and timestamp must not alias the old source receipt")
+        new = pane.property("filtered").toVariant()[0]["key"]
+        self.assertNotEqual(new, old)
+        feed.rows = [dict(feed.rows[0], receipt="3", summary="Again")]
+        feed.historyChanged.emit()
+        self.assertTrue(QMetaObject.invokeMethod(pane, "openNotice", Q_ARG("QVariant", new)))
+        self.assertEqual(feed.opened, [], "exact source with same ID/time still has a different receipt")
+        latest = pane.property("filtered").toVariant()[0]["key"]
+        self.assertTrue(QMetaObject.invokeMethod(pane, "openNotice", Q_ARG("QVariant", latest)))
+        self.assertEqual(feed.opened, [180])
 
     def test_pack_security_preflight_and_theme_privacy_gate(self):
         privacy = ScreenPrivacyBoundary()

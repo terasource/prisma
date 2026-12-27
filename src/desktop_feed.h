@@ -14,6 +14,7 @@ public:
     explicit DesktopFeed(bool enabled, QObject *parent = nullptr);
     QVariantList history() const { return m_history; }
     Q_INVOKABLE bool open(uint id);
+    Q_INVOKABLE bool openReceipt(uint id, const QString &receipt);
 
 Q_SIGNALS:
     void historyChanged();
@@ -32,5 +33,6 @@ private:
     int currentIndex(uint id) const;
 
     QString m_owner;
+    quint64 m_receipt = 0;
     QVariantList m_history;
 };

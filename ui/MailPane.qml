@@ -32,10 +32,11 @@ ColumnLayout {
     onBlockedChanged: if (blocked) { search.clear(); actionError = "" }
     spacing: Look.gap
     function openNotice(key) {
+        if (blocked || panel.mode !== "mail") return
         if (activity.open(key)) panel.mode = ""
         else actionError = Language.text("Bildirim açılamadı.")
     }
-    function dismissNotice(key) { activity.dismiss(key) }
+    function dismissNotice(key) { if (!blocked && panel.mode === "mail") activity.dismiss(key) }
 
     component Label: Text {
         textFormat: Text.PlainText

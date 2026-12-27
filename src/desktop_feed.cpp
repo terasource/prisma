@@ -79,7 +79,7 @@ void DesktopFeed::Notify(uint id, const QString &app, uint replaces, const QStri
             actionable |= actions.at(i) == QStringLiteral("default");
         const QString source = app.isEmpty() ? hints.value("desktop-entry").toString() : app;
         m_history.prepend(QVariantMap{
-            {"desktop", true}, {"id", id}, {"current", true}, {"actionable", actionable},
+            {"desktop", true}, {"id", id}, {"receipt", QString::number(++m_receipt)}, {"current", true}, {"actionable", actionable},
             {"transient", hints.value("transient").toBool()}, {"at", QDateTime::currentMSecsSinceEpoch()},
             {"source", source.isEmpty() ? tr("Uygulama") : source.left(200)}, {"summary", summary.left(512)},
             {"icon", icon.contains(u'/') ? QString() : icon.left(128)},
@@ -122,8 +122,16 @@ void DesktopFeed::finish(uint id)
 bool DesktopFeed::open(uint id)
 {
     const auto index = currentIndex(id);
-    if (index < 0 || !m_history.at(index).toMap().value("actionable").toBool())
-        return false;
+    if (index < 0) return false;
+    return openReceipt(id, m_history.at(index).toMap().value("receipt").toString());
+}
+
+bool DesktopFeed::openReceipt(uint id, const QString &receipt)
+{
+    const auto index = currentIndex(id);
+    if (index < 0 || receipt.isEmpty()) return false;
+    const auto row = m_history.at(index).toMap();
+    if (!row.value("actionable").toBool() || row.value("receipt").toString() != receipt) return false;
     auto action = QDBusMessage::createMethodCall(m_owner, path, manager, QStringLiteral("InvokeAction"));
     action << id << QStringLiteral("default");
     return QDBusConnection::sessionBus().send(action);

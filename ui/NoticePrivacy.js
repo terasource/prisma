@@ -16,3 +16,33 @@ function sourceGroup(source) {
 
 function allowed(row, privateMail, presentation) { return !presentation && !!row && (!privateMail || !sourceGroup(row.source)) }
 function visibleRows(rows, clearedAt, privateMail, presentation) { return Array.from(rows ?? []).filter(row => row.at > clearedAt && allowed(row,privateMail,presentation)) }
+
+
+// A daemon ID may be reused or replaced in the same millisecond. KDE adds
+// a session receipt for each observed notification; native actions without a
+// receipt use their exact source/ID/time only (external toasts aren't actionable).
+// No message body or title is stored in local identity keys.
+function receiptKey(row) {
+    if (!row || !["number", "string"].includes(typeof row.id)) return ""
+    const at = Number(row.at)
+    if (!Number.isFinite(at) || !String(row.source ?? "") || (typeof row.id === "string" && !row.id)) return ""
+    if (typeof row.id === "number" && !Number.isInteger(row.id)) return ""
+    return JSON.stringify([row.id, at, String(row.source), String(row.receipt ?? "")])
+}
+function currentReceipt(rows, snapshot) {
+    const key = receiptKey(snapshot)
+    if (!key) return null
+    const matches = Array.from(rows ?? []).filter(row => row.current !== false && receiptKey(row) === key)
+    return matches.length === 1 ? matches[0] : null
+}
+function codeFor(row) {
+    const words = [row?.summary, row?.body].join(" ")
+    return /(?:verification|login|security|one.time|otp|doğrulama|giriş|güvenlik|onay)(?![a-z])/i.test(words)
+        ? words.match(/(?:^|[^0-9])([0-9]{4,8})(?![0-9])/)?.[1] ?? "" : ""
+}
+function openReceipt(feed, row) {
+    if (!row || row.current === false || row.actionable !== true || !feed) return false
+    if (typeof feed.openReceipt === "function")
+        return !!row.receipt && feed.openReceipt(row.id, row.receipt) === true
+    return typeof feed.open === "function" && feed.open(row.id) === true
+}

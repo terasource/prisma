@@ -153,10 +153,10 @@ PanelWidgetSurface {
         if (panel.flashed?.target === "alert") {
             const alert = panel.flashed
             panel.flashed = null
-            if (!panel.allowDesktopNotice(alert)) return
+            if (!panel.currentDesktopNotice(alert)) return
             if (alert.code) {
-                panel.clips?.copy(alert.code)
-                panel.flash("check", Language.text("Panoya alındı"), -1, "#a5edc5", 900)
+                if (panel.copyDesktopNoticeCode(alert))
+                    panel.flash("check", Language.text("Panoya alındı"), -1, "#a5edc5", 900)
             } else if (!panel.openDesktopNotice(alert)) {
                 panel.sessionHistory = true
                 panel.toggle("sessions", true)

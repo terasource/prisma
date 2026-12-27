@@ -1178,8 +1178,10 @@ Window {
     property var flashed: null
     readonly property var alertFeed: typeof prizmaDesktopFeed === "undefined" ? null : prizmaDesktopFeed
     readonly property alias mailActivity: mailActivityModel
+    property int mailViewGeneration: 0
     readonly property bool mailPrivacyBlocked: mailActivityModel.blocked
     readonly property var visibleDesktopNotices: NoticePrivacy.visibleRows(alertFeed?.history, clearedHistoryAt, mailPrivacyBlocked, presentationMode)
+        .map(row => NoticePrivacy.sourceGroup(row.source) ? Object.assign({}, row, {mailGeneration: mailViewGeneration}) : row)
     // Prizma history only, not OS notifications or live prompt activity. The
     // primary rail owns an in-memory set of exact completion IDs + expiry times.
     property var historySnoozes: []
@@ -1234,12 +1236,27 @@ Window {
     }
 
     function allowDesktopNotice(notice) { return NoticePrivacy.allowed(notice, mailPrivacyBlocked, presentationMode) }
+    function currentDesktopNotice(notice) {
+        if (NoticePrivacy.sourceGroup(notice?.source) && notice?.mailGeneration !== mailViewGeneration) return null
+        return allowDesktopNotice(notice) ? NoticePrivacy.currentReceipt(visibleDesktopNotices, notice) : null
+    }
     function openDesktopNotice(notice) {
-        if (!allowDesktopNotice(notice)) return false
-        const current = visibleDesktopNotices.find(n => n.id === notice.id && n.source === notice.source && n.at === notice.at)
-        return !!current && current.actionable === true && alertFeed?.open(current.id) === true
+        return NoticePrivacy.openReceipt(alertFeed, currentDesktopNotice(notice))
+    }
+    function copyDesktopNoticeCode(notice) {
+        const current = currentDesktopNotice(notice)
+        if (!current || !notice.code || NoticePrivacy.codeFor(current) !== notice.code || typeof clips?.copy !== "function") return false
+        clips.copy(notice.code)
+        return true
+    }
+    onVisibleDesktopNoticesChanged: {
+        if (flashed?.target === "alert" && !currentDesktopNotice(flashed)) {
+            flashed = null
+            flashTimer.stop()
+        }
     }
     onMailPrivacyBlockedChanged: {
+        ++mailViewGeneration
         if (mailPrivacyBlocked && flashed?.target === "alert" && NoticePrivacy.sourceGroup(flashed.source)) {
             flashed = null
             flashTimer.stop()
@@ -1254,20 +1271,20 @@ Window {
     Connections {
         target: shell.alertFeed
         ignoreUnknownSignals: true
-        property var lastId: null
+        property string lastReceipt: ""
         function onHistoryChanged() {
             const n = shell.alertFeed?.history?.[0]
-            if (!n?.id || n.id === lastId) return
-            lastId = n.id
-            if (!Look.get("islandAlerts") || !shell.allowDesktopNotice(n) || shell.focusQuiet || shell.gameMode
+            const receipt = NoticePrivacy.receiptKey(n)
+            if (!receipt || receipt === lastReceipt) return
+            lastReceipt = receipt
+            if (n.current === false || !Look.get("islandAlerts") || !shell.allowDesktopNotice(n) || shell.focusQuiet || shell.gameMode
                 || shell.mode || shell.flashed?.urgent || Math.abs(Date.now() - Number(n.at || 0)) > 8000) return
-            const words = [n.summary, n.body].join(" ")
-            const code = /(?:verification|login|security|one.time|otp|doğrulama|giriş|güvenlik|onay)(?![a-z])/i.test(words)
-                ? words.match(/(?:^|[^0-9])([0-9]{4,8})(?![0-9])/)?.[1] : ""
+            const code = NoticePrivacy.codeFor(n)
             // Keep codes out of the visible title and never touch the clipboard without a click.
             shell.flash(code ? "clipboard" : "bell", code ? Language.text("Giriş kodu") :
                 [n.source, n.summary].filter(Boolean).join(" · ").slice(0, 100), -1, "#b6b1ff", 4200,
-                {target: "alert", id: n.id, source: n.source, at: n.at, code: code || "", action: code ? Language.text("Kopyala") : ""})
+                {target: "alert", id: n.id, receipt: n.receipt ?? "", source: n.source, at: n.at,
+                    mailGeneration: shell.mailViewGeneration, code: code || "", action: code ? Language.text("Kopyala") : ""})
         }
     }
     function flash(symbol, text, value, tone, duration, extra) {
