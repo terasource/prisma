@@ -5,7 +5,7 @@ const path = require("node:path")
 const read = name => fs.readFileSync(path.resolve(__dirname, "../ui/" + name), "utf8")
     .replace(".pragma library", "").replace(/^\.import.*$/gm, "")
 const Organizer = Function(read("DesktopOrganizer.js") + "\nreturn {localReference};")()
-const { normalized, visible, folderLabel } = Function("Organizer", read("MiniExplorer.js") + "\nreturn {normalized,visible,folderLabel};")(Organizer)
+const { normalized, visible, folderLabel, directChild, validRoute } = Function("Organizer", read("MiniExplorer.js") + "\nreturn {normalized,visible,folderLabel,directChild,validRoute};")(Organizer)
 const input = [
     {kind:"file", ref:"file:///fixture/%C4%B0%C5%9F%20notu.pdf", name:"İş notu.pdf", size:1024},
     {kind:"folder", ref:"file:///fixture/Project", name:"Project", size:-1},
@@ -36,4 +36,34 @@ test("name search folds Turkish accents and folders stay grouped for size/name s
 test("open affordance is fail closed and only follows explicit backend file eligibility", () => {
     const rows = normalized(input.slice(0,3).map((row,i) => ({...row, openable: i < 2})))
     assert.deepEqual(rows.map(row => row.openable), [true,false,false])
+})
+
+
+test("history scope permits only canonical direct children, not siblings, escaped separators or a different volume", () => {
+    const root = "file:///fixture/My%20Folder"
+    assert.equal(directChild(root, root + "/Child"), true)
+    assert.equal(directChild(root, root + "/doc.pdf", "file"), true)
+    assert.equal(directChild("file:///", "file:///home"), true)
+    assert.equal(directChild("file:///C:/", "file:///C:/Users"), true)
+    for (const candidate of [root, root + "/../other", root + "/Child/Grand", root + "/%2Fetc", root + "/Child/", "file:///fixture/My%20Folder2/x", "file://server/share", "file:///D:/Users", root + "/evil.app"]) {
+        assert.equal(directChild(root, candidate), false, candidate)
+    }
+    assert.equal(directChild("file:///fixture/My Folder", root + "/Child"), false)
+})
+
+test("one bounded ancestry route covers Back, current and Forward without another root", () => {
+    const root = "file:///root", child = root + "/Child", leaf = child + "/Leaf"
+    assert.equal(validRoute(root, [], root, [child, leaf]), true)
+    assert.equal(validRoute(root, [root], child, [leaf]), true)
+    assert.equal(validRoute(root, [root, child], leaf, []), true)
+    assert.equal(validRoute(root, [], child, []), false)
+    assert.equal(validRoute(root, [root], child, [root + "/Sibling"]), false)
+    assert.equal(validRoute(root, [root], root + "/Elsewhere/Child", []), false)
+    assert.equal(validRoute(root, [child], leaf, []), false)
+    assert.equal(validRoute(root, null, root, []), false)
+    const path = [root]
+    for (let i = 0; i < 13; ++i) path.push(path[path.length - 1] + "/" + i)
+    assert.equal(validRoute(root, path.slice(0, 12), path[12], []), true)
+    assert.equal(validRoute(root, [], root, path.slice(1)), false)
+    assert.equal(validRoute(root, path.slice(0, 12), path[12], [path[13]]), false)
 })

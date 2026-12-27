@@ -16,10 +16,16 @@ polling, OS explorer integration, or file mutation.
 Search and name/size ordering are local to the shown review. Folders stay
 grouped above files; zero byte files are distinct from unknown size. An explicit
 child-folder button revalidates the selected row before a new one-shot scan.
-Back is restricted to folders explicitly visited in this pane, capped at
-12 levels. A failed child scan does not retain stale results but permits
-explicitly returning to its visited parent. Manual Refresh performs a new
-bounded scan. The explicit copy button revalidates the current reference and
+Back and Forward share the same explicitly selected-root ancestry, capped
+at 12 levels. Back remembers only successful child visits. Forward performs
+one new bounded scan after the exact destination is still present as an
+immediate child in the current review and passes backend revalidation; a
+historical reference alone never authorizes a read. Choosing a new child
+branch discards the prior forward path. Manual Refresh preserves the route,
+but no rows are cached, and a missing or changed child cannot be reopened
+from Forward. A failed child scan does not retain stale results but permits
+explicitly returning to its visited parent. The breadcrumb shows only the
+selected-root ancestry, not arbitrary parent paths above it. The explicit copy button revalidates the current reference and
 copies its local URL string through the existing clipboard route; it never
 copies file contents or launches an application. A separate explicit Open file
 button is shown for reviewed PDF, TXT, PNG, JPEG, WebP, GIF, BMP and TIFF regular

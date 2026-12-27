@@ -14,6 +14,30 @@ function folderLabel(ref) {
     try { return decodeURIComponent(local.ref.slice(7).split("/").filter(Boolean).slice(-1)[0] ?? "/") } catch (_) { return "" }
 }
 
+// This is only a lexical scope check for references returned by the backend.
+// The listing service must still verify a reviewed child and reject unsafe
+// volumes, symlinks or replaced folders before the explicit read.
+function directChild(parent, ref, kind = "folder") {
+    const localParent = Organizer.localReference("folder", parent)
+    const local = Organizer.localReference(kind, ref)
+    if (!localParent || localParent.ref !== parent || !local || local.ref !== ref)
+        return false
+    const prefix = parent.endsWith("/") ? parent : parent + "/"
+    return ref.startsWith(prefix) && ref.length > prefix.length
+        && !ref.slice(prefix.length).includes("/")
+}
+
+// Back and Forward are the two sides of a single selected-root ancestry.
+// Validate the entire chain rather than accepting a stale or injected route.
+function validRoute(root, history, folder, forward) {
+    if (!Array.isArray(history) || !Array.isArray(forward)
+        || history.length + forward.length > maxDepth) return false
+    const local = Organizer.localReference("folder", root)
+    if (!local || local.ref !== root) return false
+    const route = history.concat([folder], forward)
+    return route[0] === root && route.every((ref, index) => !index || directChild(route[index - 1], ref))
+}
+
 function normalized(input) {
     if (!input || !Number.isInteger(input.length) || input.length < 0 || input.length > maxRows)
         return []

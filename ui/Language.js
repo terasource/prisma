@@ -72,6 +72,7 @@ const english = {
     "Yalnızca seçili klasör · salt okunur": "Selected folder only · read-only",
     "Klasörü yeniden oku": "Refresh folder",
     "Önceki klasör": "Previous folder",
+    "Sonraki klasör": "Next folder",
     "Öğeleri ara": "Search entries",
     "Ad A–Z": "Name A–Z",
     "Ad Z–A": "Name Z–A",

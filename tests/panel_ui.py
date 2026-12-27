@@ -8212,6 +8212,131 @@ class PanelTest(unittest.TestCase):
         self.assertEqual(self.find_item("miniExplorerRows").property("count"), 0, "no automatic restoration of prior folder")
         self.assertEqual(listing.sequence, 6)
 
+    def test_mini_explorer_forward_uses_current_review_with_bounded_history(self):
+        class Privacy(QObject):
+            changed = Signal()
+            private = False
+            clipboardPrivate = Property(bool, lambda self: self.private, notify=changed)
+            presentationMode = Property(bool, lambda self: False, constant=True)
+
+        class Listing(QObject):
+            completed = Signal(str, "QVariantMap")
+            calls = []
+            sequence = 0
+            accepted = True
+            blocked = Property(bool, lambda self: False, constant=True)
+
+            @Slot(QUrl, result=str)
+            def request(self, url):
+                self.calls.append(("request", url.toString(QUrl.FullyEncoded)))
+                self.sequence += 1
+                return f"token-{self.sequence}"
+
+            @Slot(str, "QVariantList", result=bool)
+            def verify(self, token, rows):
+                self.calls.append(("verify", token, rows))
+                return self.accepted
+
+            @Slot()
+            def cancel(self):
+                self.calls.append(("cancel",))
+
+            def finish(self, *rows, sequence=None, status="ok"):
+                self.completed.emit(f"token-{self.sequence if sequence is None else sequence}",
+                    {"status": status, "items": list(rows), "skipped": 0, "truncated": False})
+                QTest.qWait(80)
+
+        privacy, listing, clips = Privacy(), Listing(), ClipsBoundary()
+        self.engine.rootContext().setContextProperty("notchTools", privacy)
+        self.engine.rootContext().setContextProperty("prizmaOrganizerFolderListing", listing)
+        self.engine.rootContext().setContextProperty("prizmaClips", clips)
+        self.window.setWidth(312)
+        self.window.setProperty("custom", json.dumps({"textSize": 120}))
+        self.window.setProperty("mode", "miniExplorer")
+        QTest.qWait(200)
+        pane = self.find_item("miniExplorerPane")
+        forward = self.find_item("miniExplorerForward")
+        self.assertFalse(forward.isEnabled())
+        self.assertEqual(listing.calls, [])
+        root = "file:///fixture/root"
+        child = {"kind":"folder", "name":"Child", "ref":root + "/Child"}
+        leaf = {"kind":"folder", "name":"Leaf", "ref":child["ref"] + "/Leaf"}
+        sibling = {"kind":"folder", "name":"Sibling", "ref":root + "/Sibling"}
+        outside = {"kind":"folder", "name":"outside", "ref":"file:///fixture/root2/outside"}
+        self.assertTrue(pane.scanFolder(QUrl(root + "/")))
+        self.assertEqual(listing.calls[-1], ("request", root))
+        listing.finish(child, sibling, leaf, outside)
+        self.assertEqual(self.find_item("miniExplorerRows").property("count"), 2)
+        self.assertFalse(pane.enterFolder(outside["ref"]))
+        self.assertFalse(pane.enterFolder(leaf["ref"]))
+        self.assertEqual(listing.sequence, 1)
+        self.assertTrue(pane.enterFolder(child["ref"]))
+        listing.finish(leaf)
+        self.assertTrue(pane.enterFolder(leaf["ref"]))
+        listing.finish()
+        self.assertTrue(pane.backFolder())
+        listing.finish(leaf)
+        self.assertTrue(forward.isEnabled())
+        self.assertTrue(pane.backFolder())
+        listing.finish(child, sibling)
+        self.assertEqual(pane.property("currentFolder"), root)
+        listing.accepted = False
+        self.assertFalse(pane.forwardFolder())
+        self.assertEqual(listing.calls[-1], ("verify", "token-5", [{"kind":"folder", "ref":child["ref"]}]))
+        self.assertEqual(listing.sequence, 5, "stale child never starts a read")
+        listing.accepted = True
+        forward.forceActiveFocus(Qt.TabFocusReason)
+        QTest.keyClick(self.window, Qt.Key_Space)
+        self.assertEqual(listing.calls[-1], ("request", child["ref"]))
+        self.assertFalse(forward.isEnabled())
+        listing.finish(child, sibling, sequence=5)
+        self.assertEqual(self.find_item("miniExplorerRows").property("count"), 0)
+        listing.finish(leaf)
+        self.assertEqual(pane.property("currentFolder"), child["ref"])
+        self.assertTrue(forward.isEnabled())
+        self.assertTrue(pane.forwardFolder())
+        listing.finish()
+        self.assertEqual(pane.property("currentFolder"), leaf["ref"])
+        self.assertFalse(forward.isEnabled())
+        self.assertTrue(pane.backFolder())
+        listing.finish(leaf)
+        self.assertTrue(pane.refreshFolder())
+        listing.finish()  # The previously visited child is no longer in the refreshed review.
+        count = listing.sequence
+        self.assertFalse(pane.forwardFolder())
+        self.assertEqual(listing.sequence, count)
+        self.assertTrue(pane.backFolder())
+        listing.finish(child, sibling)
+        self.assertTrue(pane.enterFolder(sibling["ref"]))
+        listing.finish()
+        self.assertFalse(forward.isEnabled(), "a new branch clears the old forward chain")
+        self.assertTrue(pane.backFolder())
+        listing.finish(child, sibling)
+        self.assertTrue(forward.isEnabled())
+        self.capture("mini-explorer-forward-narrow")
+        for key in ("miniExplorerBack", "miniExplorerForward", "miniExplorerRefresh", "miniExplorerChooseFolder"):
+            item = self.find_item(key)
+            x = item.mapToScene(QPointF(0,0)).x()
+            self.assertGreaterEqual(x, 0, key)
+            self.assertLessEqual(x + item.width(), self.window.width(), key)
+        self.assertTrue(pane.scanFolder(QUrl("file:///fixture/other")))
+        self.assertFalse(forward.isEnabled())
+        listing.finish(child, sibling, sequence=listing.sequence - 1)
+        self.assertEqual(self.find_item("miniExplorerRows").property("count"), 0)
+        privacy.private = True
+        privacy.changed.emit()
+        QTest.qWait(100)
+        listing.finish()
+        self.assertNotEqual(self.window.property("mode"), "miniExplorer")
+        count = listing.sequence
+        privacy.private = False
+        privacy.changed.emit()
+        self.window.setProperty("mode", "miniExplorer")
+        QTest.qWait(200)
+        self.assertFalse(self.find_item("miniExplorerForward").isEnabled())
+        self.assertEqual(self.find_item("miniExplorerRows").property("count"), 0)
+        self.assertEqual(listing.sequence, count, "privacy release never replays a saved route")
+
     def test_organizer_selected_folder_listing_reviews_revalidates_and_clears(self):
         class Privacy(QObject):
             changed = Signal()

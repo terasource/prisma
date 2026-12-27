@@ -162,6 +162,51 @@ private Q_SLOTS:
 #endif
     }
 
+    void previouslyVisitedChildIsRevalidatedBeforeForwardRead()
+    {
+#ifndef Q_OS_WIN
+        QTemporaryDir dir, outside;
+        QVERIFY(dir.isValid() && outside.isValid());
+        QDir root(folder(dir).toLocalFile());
+        QVERIFY(root.mkdir("Child"));
+        const auto child = root.filePath("Child");
+        const auto outsideFile = put(outside, "outside.pdf");
+        QVERIFY(!outsideFile.isEmpty());
+        OrganizerFolderListing listing;
+        QSignalSpy completed(&listing, &OrganizerFolderListing::completed);
+        const auto first = listing.request(folder(dir));
+        QVERIFY(!first.isEmpty());
+        QTRY_COMPARE_WITH_TIMEOUT(completed.size(), 1, 4000);
+        const auto rows = result(completed).value("items").toList();
+        QCOMPARE(rows.size(), 1);
+        QVERIFY(listing.verify(first, rows));
+        const auto visit = listing.request(QUrl::fromLocalFile(child));
+        QVERIFY(!visit.isEmpty());
+        QTRY_COMPARE_WITH_TIMEOUT(completed.size(), 2, 4000);
+        QCOMPARE(result(completed).value("status").toString(), "ok");
+        QVERIFY(result(completed).value("items").toList().isEmpty());
+        const auto back = listing.request(folder(dir));
+        QVERIFY(!back.isEmpty());
+        QTRY_COMPARE_WITH_TIMEOUT(completed.size(), 3, 4000);
+        const auto reviewed = result(completed).value("items").toList();
+        QCOMPARE(reviewed.size(), 1);
+        QVERIFY(listing.verify(back, reviewed));
+        QVERIFY(!listing.verify(first, rows)); // Previous review token is revoked.
+        QVERIFY(root.rename("Child", "Archived"));
+        QVERIFY(QFile::link(folder(outside).toLocalFile(), child));
+        QVERIFY(QFileInfo(child).isSymLink());
+        QVERIFY(!listing.verify(back, reviewed)); // Forward must fail before requesting.
+        const auto rejected = listing.request(QUrl::fromLocalFile(child));
+        QVERIFY(!rejected.isEmpty());
+        QTRY_COMPARE_WITH_TIMEOUT(completed.size(), 4, 4000);
+        QCOMPARE(result(completed).value("status").toString(), "invalid-folder");
+        QVERIFY(result(completed).value("items").toList().isEmpty());
+        QVERIFY(QFileInfo::exists(outsideFile));
+#else
+        QSKIP("POSIX directory symlink fixture; QFile::link uses shortcuts on Windows");
+#endif
+    }
+
     void boundedListingAndInvalidUrls()
     {
         OrganizerFolderListing listing;

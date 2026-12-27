@@ -16,10 +16,14 @@ ColumnLayout {
     readonly property bool available: panel.miniExplorerAvailable
     property string requestToken: ""
     property string reviewToken: ""
+    property string navigationRoot: ""
     property string currentFolder: ""
+    property string pendingRoot: ""
     property string pendingFolder: ""
     property var history: []
+    property var forwardHistory: []
     property var pendingHistory: []
+    property var pendingForward: []
     property var rows: []
     readonly property var visibleRows: available ? Explorer.visible(rows, query.text, sortMode) : []
     property string sortMode: "nameAsc"
@@ -29,35 +33,45 @@ ColumnLayout {
     spacing: Look.gap
 
     function reset() {
-        if (requestToken || reviewToken) listing?.cancel()
+        const shouldCancel = !!requestToken || !!reviewToken
         requestToken = ""; reviewToken = ""
+        navigationRoot = ""; pendingRoot = ""
         currentFolder = ""; pendingFolder = ""
-        history = []; pendingHistory = []; rows = []
+        history = []; forwardHistory = []; pendingHistory = []; pendingForward = []; rows = []
         skipped = 0; truncated = false; feedback = ""
         query?.clear()
+        if (shouldCancel) listing?.cancel()
     }
     Component.onDestruction: if (requestToken || reviewToken) listing?.cancel()
     onAvailableChanged: if (!available) { folderPicker.close(); reset() }
 
-    function begin(url, nextHistory) {
-        if (!available || requestToken || !listing || !Organizer.localReference("folder", String(url))) return false
+    function begin(url, nextHistory, nextForward, root) {
+        if (!available || requestToken || !listing || !Explorer.validRoute(root, nextHistory, url, nextForward)) return false
         const token = listing.request(url)
         if (!token) {
             feedback = Language.text("Klasör okunamadı veya önceki istek sürüyor.")
             return false
         }
+        if (!available) { listing.cancel(); return false }
         requestToken = token
         reviewToken = ""
-        pendingFolder = String(url)
-        pendingHistory = nextHistory.slice(0, Explorer.maxDepth)
-        currentFolder = ""
-        history = []
+        pendingRoot = root
+        pendingFolder = url
+        pendingHistory = nextHistory.slice()
+        pendingForward = nextForward.slice()
+        navigationRoot = ""; currentFolder = ""
+        history = []; forwardHistory = []
         rows = []; skipped = 0; truncated = false
         feedback = ""; query.clear()
         return true
     }
-    function scanFolder(url) { return begin(url, []) }
-    function refreshFolder() { return currentFolder ? begin(currentFolder, history) : false }
+    function scanFolder(url) {
+        const selected = Organizer.localReference("folder", String(url))
+        return selected ? begin(selected.ref, [], [], selected.ref) : false
+    }
+    function refreshFolder() {
+        return currentFolder ? begin(currentFolder, history, forwardHistory, navigationRoot) : false
+    }
     function setSort(value) {
         if (!["nameAsc", "nameDesc", "sizeAsc", "sizeDesc"].includes(value)) return false
         sortMode = value
@@ -66,7 +80,8 @@ ColumnLayout {
     function verified(ref, kind = "") {
         if (!available || requestToken || !reviewToken) return null
         const row = rows.find(item => item.ref === ref && (!kind || item.kind === kind))
-        if (!row || !listing.verify(reviewToken, [{kind: row.kind, ref: row.ref}])) {
+        if (!row || !Explorer.directChild(currentFolder, row.ref, row.kind)
+            || !listing.verify(reviewToken, [{kind: row.kind, ref: row.ref}])) {
             feedback = Language.text("Öğe değişti; klasörü yeniden oku.")
             return null
         }
@@ -78,18 +93,28 @@ ColumnLayout {
             return false
         }
         const row = verified(ref, "folder")
-        return row && currentFolder ? begin(row.ref, history.concat([currentFolder])) : false
+        return row && currentFolder ? begin(row.ref, history.concat([currentFolder]), [], navigationRoot) : false
     }
     function backFolder() {
-        if (!available || !history.length) return false
-        return begin(history[history.length - 1], history.slice(0, -1))
+        if (!available || requestToken || !history.length) return false
+        // Only a successful visit is a valid Forward destination. If a read
+        // failed, Back still returns to the visited parent without saving it.
+        const nextForward = currentFolder ? [currentFolder].concat(forwardHistory) : []
+        return begin(history[history.length - 1], history.slice(0, -1), nextForward, navigationRoot)
+    }
+    function forwardFolder() {
+        if (!available || requestToken || !reviewToken || !currentFolder || !forwardHistory.length) return false
+        // A historical URL is not an authorization: the exact child must
+        // appear in the current review and still pass backend revalidation.
+        const row = verified(forwardHistory[0], "folder")
+        return row ? begin(row.ref, history.concat([currentFolder]), forwardHistory.slice(1), navigationRoot) : false
     }
     readonly property bool canOpen: available && typeof listing?.verifyOpen === "function"
         && typeof panel.tools?.openLocalFile === "function"
     function openFile(ref) {
         if (!canOpen || requestToken || !reviewToken) return false
         const row = rows.find(item => item.ref === ref && item.kind === "file" && item.openable)
-        if (!row) return false
+        if (!row || !Explorer.directChild(currentFolder, row.ref, row.kind)) return false
         // The backend revalidates the exact reviewed regular file, immediately before dispatch.
         if (!listing.verifyOpen(reviewToken, row.ref)) {
             feedback = Language.text("Öğe değişti; klasörü yeniden oku.")
@@ -116,24 +141,29 @@ ColumnLayout {
         target: pane.listing
         ignoreUnknownSignals: true
         function onCompleted(token, result) {
-            if (!pane.available || token !== pane.requestToken) return
+            if (!pane.available || !pane.requestToken || token !== pane.requestToken) return
             pane.requestToken = ""
-            const folder = pane.pendingFolder, visited = pane.pendingHistory
-            pane.pendingFolder = ""; pane.pendingHistory = []
+            const root = pane.pendingRoot, folder = pane.pendingFolder
+            const visited = pane.pendingHistory, forward = pane.pendingForward
+            pane.pendingRoot = ""; pane.pendingFolder = ""
+            pane.pendingHistory = []; pane.pendingForward = []
             if (result.status !== "ok") {
                 pane.listing.cancel()
                 // A failed child read never exposes stale rows, but the
                 // explicitly visited parent remains available for Back.
+                pane.navigationRoot = visited.length ? root : ""
                 pane.history = visited
                 pane.feedback = Language.text(result.status === "folder-limit"
                     ? "Klasörde 512 öğeden fazla var; daha küçük bir klasör seç."
                     : "Klasör okunamadı veya artık erişilemiyor.")
                 return
             }
+            pane.navigationRoot = root
             pane.currentFolder = folder
             pane.history = visited
+            pane.forwardHistory = forward
             pane.reviewToken = token
-            pane.rows = Explorer.normalized(result.items)
+            pane.rows = Explorer.normalized(result.items).filter(row => Explorer.directChild(folder, row.ref, row.kind))
             pane.skipped = result.skipped ?? 0
             pane.truncated = result.truncated === true
         }
@@ -173,6 +203,12 @@ ColumnLayout {
             symbol: "back"; text: Language.text("Önceki klasör")
             enabled: pane.available && !pane.requestToken && pane.history.length > 0
             onClicked: pane.backFolder()
+        }
+        Action {
+            objectName: "miniExplorerForward"
+            symbol: "forward"; text: Language.text("Sonraki klasör")
+            enabled: pane.available && !pane.requestToken && !!pane.reviewToken && pane.forwardHistory.length > 0
+            onClicked: pane.forwardFolder()
         }
         Action {
             objectName: "miniExplorerRefresh"
