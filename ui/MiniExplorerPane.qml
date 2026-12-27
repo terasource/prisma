@@ -84,6 +84,25 @@ ColumnLayout {
         if (!available || !history.length) return false
         return begin(history[history.length - 1], history.slice(0, -1))
     }
+    readonly property bool canOpen: available && typeof listing?.verifyOpen === "function"
+        && typeof panel.tools?.openLocalFile === "function"
+    function openFile(ref) {
+        if (!canOpen || requestToken || !reviewToken) return false
+        const row = rows.find(item => item.ref === ref && item.kind === "file" && item.openable)
+        if (!row) return false
+        // The backend revalidates the exact reviewed regular file, immediately before dispatch.
+        if (!listing.verifyOpen(reviewToken, row.ref)) {
+            feedback = Language.text("Öğe değişti; klasörü yeniden oku.")
+            return false
+        }
+        if (!canOpen) return false
+        if (!panel.tools.openLocalFile(row.ref)) {
+            feedback = Language.text("Dosya açılamadı.")
+            return false
+        }
+        feedback = ""
+        return true
+    }
     function copyReference(ref) {
         if (typeof panel.clips?.copy !== "function" || panel.clips.available === false) return false
         const row = verified(ref)
@@ -240,6 +259,12 @@ ColumnLayout {
                     visible: row.modelData.kind === "folder"
                     symbol: "forward"; text: Language.text("Klasöre gir")
                     onClicked: pane.enterFolder(row.modelData.ref)
+                }
+                Action {
+                    objectName: "miniExplorerOpen-" + row.index
+                    visible: pane.canOpen && row.modelData.openable
+                    symbol: "forward"; text: Language.text("Dosyayı aç")
+                    onClicked: pane.openFile(row.modelData.ref)
                 }
                 Action {
                     objectName: "miniExplorerCopy-" + row.index

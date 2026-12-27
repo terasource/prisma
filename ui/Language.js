@@ -15,6 +15,7 @@ const english = {
     "Boyut büyükten küçüğe": "Size largest first",
     "Boyut küçükten büyüğe": "Size smallest first",
     "Klasöre gir": "Enter folder",
+    "Dosyayı aç": "Open file",
     "Başvuruyu kopyala": "Copy reference",
     "Başvuru panoya gönderildi.": "Reference sent to clipboard.",
     "Öğe değişti; klasörü yeniden oku.": "The entry changed; refresh the folder.",

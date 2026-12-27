@@ -6910,6 +6910,11 @@ class PanelTest(unittest.TestCase):
             changed = Signal()
             private = False
             presenting = False
+            open_calls = []
+            @Slot(QUrl, result=bool)
+            def openLocalFile(self, url):
+                self.open_calls.append(url.toString(QUrl.FullyEncoded))
+                return True
             clipboardPrivate = Property(bool, lambda self: self.private, notify=changed)
             presentationMode = Property(bool, lambda self: self.presenting, notify=changed)
 
@@ -6942,6 +6947,11 @@ class PanelTest(unittest.TestCase):
                 self.calls.append(("verify", token, rows))
                 return self.accepted
 
+            @Slot(str, str, result=bool)
+            def verifyOpen(self, token, ref):
+                self.calls.append(("verifyOpen", token, ref))
+                return self.accepted
+
         privacy, listing, clips = Privacy(), Listing(), ClipsBoundary()
         self.engine.rootContext().setContextProperty("notchTools", privacy)
         self.engine.rootContext().setContextProperty("prizmaOrganizerFolderListing", listing)
@@ -6958,8 +6968,8 @@ class PanelTest(unittest.TestCase):
         self.assertTrue(self.find_item("miniExplorerScanning").isVisible())
         rows = [
             {"kind": "folder", "name": "Child", "ref": "file:///fixture/root/Child", "size": -1},
-            {"kind": "file", "name": "İş.pdf", "ref": "file:///fixture/root/%C4%B0%C5%9F.pdf", "size": 0},
-            {"kind": "file", "name": "large.png", "ref": "file:///fixture/root/large.png", "size": 4096},
+            {"kind": "file", "name": "İş.pdf", "ref": "file:///fixture/root/%C4%B0%C5%9F.pdf", "size": 0, "openable": True},
+            {"kind": "file", "name": "large.png", "ref": "file:///fixture/root/large.png", "size": 4096, "openable": True},
         ]
         result = {"status": "ok", "items": rows, "skipped": 2, "truncated": False}
         listing.completed.emit("token-1", result)
@@ -6971,6 +6981,15 @@ class PanelTest(unittest.TestCase):
         QTest.qWait(100)
         self.assertEqual(self.find_item("miniExplorerRows").property("count"), 1)
         self.assertIn("0", self.find_item("miniExplorerSize-0").property("text"))
+        self.assertEqual(privacy.open_calls, [])
+        self.click("miniExplorerOpen-0")
+        self.assertEqual(privacy.open_calls, [rows[1]["ref"]])
+        self.assertEqual(listing.calls[-1], ("verifyOpen", "token-1", rows[1]["ref"]))
+        listing.accepted = False
+        self.assertFalse(pane.openFile(rows[1]["ref"]))
+        self.assertEqual(len(privacy.open_calls), 1)
+        listing.accepted = True
+        self.assertFalse(pane.openFile(rows[0]["ref"]))
         self.click("miniExplorerCopy-0")
         self.assertEqual(clips.calls[-1], ("copy", rows[1]["ref"]))
         query.setProperty("text", "")

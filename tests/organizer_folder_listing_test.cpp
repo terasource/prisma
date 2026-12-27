@@ -74,6 +74,44 @@ private Q_SLOTS:
         QVERIFY(!listing.verify(token, {project}));
     }
 
+    void explicitOpenRejectsUnknownTypesAndStaleEntries()
+    {
+        QTemporaryDir dir;
+        QVERIFY(!put(dir, "document.PDF").isEmpty());
+        QVERIFY(!put(dir, "shortcut.website").isEmpty());
+        QVERIFY(!put(dir, "run.desktop").isEmpty());
+        QVERIFY(QDir(dir.path()).mkdir("folder.pdf"));
+        OrganizerFolderListing listing;
+        QSignalSpy completed(&listing, &OrganizerFolderListing::completed);
+        const auto token = listing.request(folder(dir));
+        QVERIFY(!token.isEmpty());
+        QTRY_COMPARE_WITH_TIMEOUT(completed.size(), 1, 4000);
+        const auto rows = result(completed).value("items").toList();
+        QCOMPARE(rows.size(), 3);
+        for (const auto &value : rows) {
+            const auto item = value.toMap();
+            QCOMPARE(item.value("openable").toBool(), item.value("name").toString() == u"document.PDF");
+        }
+        const auto ref = [&](const char *name) {
+            return QUrl::fromLocalFile(QDir(dir.path()).filePath(QString::fromLatin1(name))).toString(QUrl::FullyEncoded);
+        };
+        QVERIFY(listing.verifyOpen(token, ref("document.PDF")));
+        QVERIFY(!listing.verifyOpen(token, ref("shortcut.website")));
+        QVERIFY(!listing.verifyOpen(token, ref("run.desktop")));
+        QVERIFY(!listing.verifyOpen(token, ref("folder.pdf")));
+        QVERIFY(!listing.verifyOpen("stale", ref("document.PDF")));
+        QVERIFY(!listing.verifyOpen(token, "file://server/document.PDF"));
+#ifndef Q_OS_WIN
+        QVERIFY(QFile::setPermissions(QDir(dir.path()).filePath("document.PDF"), QFileDevice::ReadOwner | QFileDevice::ExeOwner));
+        QVERIFY(!listing.verifyOpen(token, ref("document.PDF")));
+        QVERIFY(QFile::setPermissions(QDir(dir.path()).filePath("document.PDF"), QFileDevice::ReadOwner | QFileDevice::WriteOwner));
+#endif
+        QVERIFY(!put(dir, "document.PDF", "changed data").isEmpty());
+        QVERIFY(!listing.verifyOpen(token, ref("document.PDF")));
+        listing.setBlocked(true);
+        QVERIFY(!listing.verifyOpen(token, ref("document.PDF")));
+    }
+
     void boundedListingAndInvalidUrls()
     {
         OrganizerFolderListing listing;

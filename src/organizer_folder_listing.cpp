@@ -26,6 +26,17 @@ bool forbidden(const QString &name)
     return executables.match(cleaned).hasMatch();
 }
 
+// Only familiar passive document/image types may be sent to the OS handler.
+// Unfamiliar extensions (including shortcuts and script formats) remain copy-only.
+bool openableName(const QString &name)
+{
+    static const QSet<QString> allowed{QStringLiteral("pdf"), QStringLiteral("txt"),
+        QStringLiteral("png"), QStringLiteral("jpg"), QStringLiteral("jpeg"),
+        QStringLiteral("webp"), QStringLiteral("gif"), QStringLiteral("bmp"),
+        QStringLiteral("tif"), QStringLiteral("tiff")};
+    return allowed.contains(QFileInfo(name).suffix().toLower());
+}
+
 QVariantMap failed(const QString &status)
 {
     return {{"status", status}, {"items", QVariantList{}}, {"skipped", 0}, {"truncated", false}};
@@ -108,7 +119,8 @@ OrganizerFolderListing::Review OrganizerFolderListing::scan(const QString &folde
         // The shared explorer may display this metadata; directory sizes are
         // intentionally unknown (never recurse into their contents).
         items.append(QVariantMap{{"kind", metadata.kind}, {"ref", ref}, {"name", name},
-                                 {"size", metadata.kind == u"file" ? metadata.size : -1}});
+                                 {"size", metadata.kind == u"file" ? metadata.size : -1},
+                                 {"openable", metadata.kind == u"file" && openableName(name)}});
     }
     review.result = {{"status", "ok"}, {"items", items}, {"skipped", skipped}, {"truncated", truncated}};
     return review;
@@ -189,4 +201,18 @@ bool OrganizerFolderListing::verify(const QString &token, const QVariantList &se
         seen.insert(name);
     }
     return true;
+}
+
+
+bool OrganizerFolderListing::verifyOpen(const QString &token, const QString &ref) const
+{
+    const auto path = LocalFolderGuard::pathFromUrl(QUrl::fromEncoded(ref.toUtf8(), QUrl::StrictMode));
+    if (m_blocked || token.isEmpty() || token != m_reviewId || path.isEmpty()
+            || !openableName(QFileInfo(path).fileName())
+            || !verify(token, {QVariantMap{{"kind", QStringLiteral("file")}, {"ref", ref}}})
+            || !LocalFolderGuard::localVolume(path))
+        return false;
+    const QFileInfo file(path);
+    return file.isReadable() && file.isFile() && !file.isSymLink() && !file.isJunction()
+        && !file.isExecutable();
 }

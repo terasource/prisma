@@ -27,7 +27,7 @@ function normalized(input) {
         if (!name || row.name !== undefined && row.name !== name) continue
         seen.add(local.ref)
         const size = local.kind === "file" && Number.isFinite(row.size) && Number.isInteger(row.size) && row.size >= 0 ? row.size : -1
-        rows.push({kind: local.kind, ref: local.ref, name, size})
+        rows.push({kind: local.kind, ref: local.ref, name, size, openable: local.kind === "file" && row.openable === true})
     }
     return rows
 }

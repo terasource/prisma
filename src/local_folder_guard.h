@@ -43,6 +43,17 @@ inline QString pathFromUrl(const QUrl &url)
     return QDir::cleanPath(raw);
 }
 
+inline bool localVolume(const QString &path)
+{
+    const QStorageInfo volume(path);
+    static const QSet<QByteArray> localTypes{
+        "ext2", "ext3", "ext4", "btrfs", "xfs", "zfs", "f2fs", "jfs", "reiserfs",
+        "tmpfs", "ramfs", "overlay", "apfs", "hfs", "hfsplus", "ntfs", "ntfs3",
+        "refs", "fat", "fat32", "vfat", "msdos", "exfat", "ufs"
+    };
+    return volume.isValid() && volume.isReady() && localTypes.contains(volume.fileSystemType().toLower());
+}
+
 inline bool localFolder(const QString &path)
 {
     if (path.isEmpty() || !QDir::isAbsolutePath(path) || path.startsWith(u"//"))
@@ -73,13 +84,7 @@ inline bool localFolder(const QString &path)
         if (info.isSymLink() || info.isJunction())
             return false;
     }
-    const QStorageInfo volume(path);
-    static const QSet<QByteArray> localTypes{
-        "ext2", "ext3", "ext4", "btrfs", "xfs", "zfs", "f2fs", "jfs", "reiserfs",
-        "tmpfs", "ramfs", "overlay", "apfs", "hfs", "hfsplus", "ntfs", "ntfs3",
-        "refs", "fat", "fat32", "vfat", "msdos", "exfat", "ufs"
-    };
-    if (!volume.isValid() || !volume.isReady() || !localTypes.contains(volume.fileSystemType().toLower()))
+    if (!localVolume(path))
         return false;
     const QFileInfo folder(path);
     if (!folder.exists() || !folder.isDir() || !folder.isReadable())

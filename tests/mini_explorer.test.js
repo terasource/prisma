@@ -32,3 +32,8 @@ test("name search folds Turkish accents and folders stay grouped for size/name s
     assert.deepEqual(visible(rows,"","nameAsc").map(r=>r.name),["Project","big.png","empty.txt","İş notu.pdf"])
     assert.deepEqual(visible(rows,"pdf","nameAsc").map(r=>r.name),["İş notu.pdf"])
 })
+
+test("open affordance is fail closed and only follows explicit backend file eligibility", () => {
+    const rows = normalized(input.slice(0,3).map((row,i) => ({...row, openable: i < 2})))
+    assert.deepEqual(rows.map(row => row.openable), [true,false,false])
+})

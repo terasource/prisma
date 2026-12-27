@@ -21,7 +21,15 @@ Back is restricted to folders explicitly visited in this pane, capped at
 explicitly returning to its visited parent. Manual Refresh performs a new
 bounded scan. The explicit copy button revalidates the current reference and
 copies its local URL string through the existing clipboard route; it never
-copies file contents or launches an application. Normal OS clipboard history
+copies file contents or launches an application. A separate explicit Open file
+button is shown for reviewed PDF, TXT, PNG, JPEG, WebP, GIF, BMP and TIFF regular
+files only. The backend checks the original review token, matching file stamp,
+local parent, readability and eligibility again immediately before dispatch
+through the existing guarded OS file-opening route. Unknown types, scripts,
+shortcuts and folders cannot use this action. This is a normal OS open, not a
+sandboxed viewer: the chosen external application may read or edit the file;
+Prizma does not modify it. Metadata revalidation narrows but cannot eliminate
+the OS-level race between path verification and dispatch. Normal OS clipboard history
 may retain a copied reference after that explicit action.
 
 The shared listing review token, rows, query, and navigation history are

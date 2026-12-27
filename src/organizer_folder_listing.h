@@ -27,6 +27,7 @@ public:
     void setBlocked(bool blocked);
     Q_INVOKABLE QString request(const QUrl &folder);
     Q_INVOKABLE void cancel();
+    Q_INVOKABLE bool verifyOpen(const QString &token, const QString &ref) const;
     Q_INVOKABLE bool verify(const QString &token, const QVariantList &selected) const;
 
 Q_SIGNALS:
