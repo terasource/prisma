@@ -2,6 +2,27 @@
 
 27 Aralık 2026 · Başlangıç revizyonu `c37a943`.
 
+## Güncel kontrol noktası (13:50)
+
+Aşağıdaki eski tablolar tarihsel izlenebilirlik içindir; tek sıralı güncel iş
+listesi [TODO.md](../TODO.md). Referanslardan davranış alınır, kaynak/marka/
+varlık kopyalanmaz. Gerçek Windows/macOS platform eşitliği iddia edilmez.
+
+| Referans | Uygulanan güvenli ürün dilimi | Ayrı kalan |
+|---|---|---|
+| Maxinspo / tasarım sistemleri | Ortak görünüm tokenları, cam/halka/çizgi, tema karşılaştırması, kompakt navigasyon, 18 yerleşik tema, hareket temposu ve suppression, actual Qt kontrast/taşma testleri | Fiziksel native ekran ve gerçek GPU performans bütçesi |
+| Smooth | Dock durum/pin/taşma, pencere seçici kesin kimlik, ekran başı boyut/ikon boşluğu, mevcut KDE hotplug/tam ekran | Tam native tray/Win32/macOS desteği ve per-output kenar/sıra |
+| Refract | Yerel oturum ve derleme inceleme, medya exact MPRIS seçimi, not araması/etiket, görev checklist, ICS kaynak/istisna, birim dönüştürücü, pano/raf, ekran editörü ve bildirim geçmişi | Gerçek AI oturumları, posta inbox OAuth ve telefon izinleri; gerçek native donanım |
+| Neaty Desk | Ayrı sürüklenebilir masa grubu penceresi, seçili klasör tarama/grup önerisi, oturumluk yeni dosya watcher, Today sol/sağ/kartlar, local AI tema/Today review, otomatik süreli hava/yağmur/kar, dosya önizleme ve çoklu URI kopya, bağlam önerileri | Gerçek OS desktop katmanı, daha geniş MCP review tipleri, gerçek share entegrasyonu, şifreli kasa (yalnız tehdit modeli) |
+| Ekosistem | Yerel statik tema kataloğu, 5 veri tabanlı widget türü, mini gezgin/süreç listesi, kaynak/manifest testleri, geçici Linux paket, İngilizce README ve örnek ekranlar | İzinli yayın, lisans/provenance kararı, hosted CI ve Windows/macOS fiziksel testleri |
+
+Son tamamlanan birleşik kontrol: 210/212 Qt arayüz (iki özel fixture),
+150/150 JS, 34/34 KDE, 12/12 native, 15 dosyalı geçici Linux paket.
+Sonraki birleşim: 156/156 JS, 35/35 KDE, 13/13 native ve hedefli Qt
+testleri geçti; kanonik tüm test/özel KWin devam ediyor. Geçmişte oyun
+sırasında ağır işler ertelenmişti; Alp 12:27'de doğrulama için izin verdi.
+Performans/Rust çalışması ürün hedefinden sonra kalır.
+
 ## Tasarım kaynakları ve kararlar
 
 - [Apple HIG](https://developer.apple.com/design/human-interface-guidelines/) — işletim sistemine doğal uyum, güvenli alan, klavye ve erişilebilirlik; masaüstünde dokunma hedefi ile fare hedefini ayır. Yazıda mevcut `Look.family` ve `Look.type()` kullanılır; küçük metinlerde aşırı ince ağırlık yok.
