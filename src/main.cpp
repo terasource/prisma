@@ -1344,6 +1344,7 @@ int main(int argc, char *argv[])
     NotchTools tools;
     WallpaperPalette wallpaper;
     PanelSession session(!rendering);
+    QObject::connect(&studio, &DeviceStudio::inputLevelChanged, &session, &PanelSession::microphoneEvent);
     QTimer volumeEvents;
     volumeEvents.setSingleShot(true);
     volumeEvents.setInterval(24);

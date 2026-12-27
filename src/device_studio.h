@@ -80,6 +80,7 @@ public:
 
 Q_SIGNALS:
     void outputLevelChanged();
+    void inputLevelChanged(bool deviceChanged);
     void audioChanged();
     void phonesChanged();
     void statusChanged();

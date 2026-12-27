@@ -133,6 +133,7 @@ class DesktopBoundary(QObject):
 
 
 class SessionBoundary(QObject):
+    microphoneFeedback = Signal(bool)
     volumeFeedback = Signal(int, bool)
     metricsChanged = Signal()
 
@@ -1261,6 +1262,17 @@ class PanelTest(unittest.TestCase):
         QTest.mouseClick(dock, Qt.LeftButton, Qt.NoModifier, point)
         QTest.qWait(80)
         self.assertEqual(self.layouts.restored, ["saved-work"])
+
+    def test_headset_mic_events_replace_each_other(self):
+        self.assertIsNone(self.window.property("flashed"))
+        self.session.microphoneFeedback.emit(True)
+        QTest.qWait(120)
+        text = self.find_item("islandFlashText")
+        self.assertEqual(text.property("text"), "Mikrofon kapandı")
+        self.session.microphoneFeedback.emit(False)
+        self.assertEqual(text.property("text"), "Mikrofon açıldı")
+        QTest.qWait(800)
+        self.assertIsNone(self.window.property("flashed"))
 
     def test_output_level_events_update_the_island(self):
         self.assertIsNone(self.window.property("flashed"))

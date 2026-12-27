@@ -96,6 +96,18 @@ PanelSession::PanelSession(bool live)
 
     refreshMetrics();
     if (m_live) {
+        m_micDelay.setSingleShot(true);
+        m_micDelay.setInterval(35);
+        connect(&m_micDelay, &QTimer::timeout, this, &PanelSession::refreshMicrophone);
+        connect(&m_micMonitor, &QProcess::readyReadStandardOutput, this, [this] {
+            while (m_micMonitor.canReadLine())
+                if (m_micMonitor.readLine().contains("Capture Switch")) microphoneEvent();
+        });
+        const auto monitor = QStandardPaths::findExecutable("alsactl");
+        const auto buffer = QStandardPaths::findExecutable("stdbuf");
+        if (!monitor.isEmpty() && !buffer.isEmpty())
+            m_micMonitor.start(buffer, {"-oL", monitor, "monitor"});
+        microphoneEvent(true);
         for (const auto &signal : {"DisplayAdded", "DisplayRemoved", "BrightnessRangeChanged"})
             QDBusConnection::sessionBus().connect(brightnessService, brightnessRoot, brightnessService,
                 QString::fromLatin1(signal), this, SLOT(refreshBrightness()));
@@ -125,6 +137,51 @@ void PanelSession::refreshMetrics()
         m_metrics = metrics;
         Q_EMIT metricsChanged();
     }
+}
+
+void PanelSession::microphoneEvent(bool deviceChanged)
+{
+    if (!m_live) return;
+    if (deviceChanged) {
+        const int generation = ++m_micGeneration;
+        runDeviceCommand(m_wpctl, {"inspect", source}, [this, generation](bool, const QString &info) {
+            if (generation != m_micGeneration) return;
+            static const QRegularExpression card(R"rx(\balsa\.card\s*=\s*"(\d+)")rx");
+            const auto next = card.match(info).captured(1);
+            if (next != m_micCard) m_micKnown = false;
+            m_micCard = next;
+            microphoneEvent();
+        });
+    } else if (!m_micDelay.isActive()) {
+        m_micDelay.start();
+    }
+}
+
+void PanelSession::refreshMicrophone()
+{
+    if (m_micReading) { m_micAgain = true; return; }
+    m_micReading = true;
+    const int generation = m_micGeneration;
+    runDeviceCommand(m_wpctl, {"get-volume", source}, [this, generation](bool success, const QString &output) {
+        const auto match = volumePattern.match(output);
+        const bool ready = success && match.hasMatch();
+        const bool muted = ready && !match.captured(2).isEmpty();
+        auto finish = [this, generation, ready, muted](bool ok, const QString &control) {
+            m_micReading = false;
+            if (generation == m_micGeneration) {
+                const bool silent = muted || (ok && control.contains("values=off") && !control.contains(",on"));
+                const bool notify = ready && m_micKnown && silent != m_micMuted;
+                m_micKnown = ready;
+                m_micMuted = silent;
+                updateDevices({{"micReady", ready}, {"micMuted", muted}});
+                if (notify) Q_EMIT microphoneFeedback(silent);
+            }
+            if (m_micAgain) { m_micAgain = false; microphoneEvent(); }
+        };
+        if (!ready || muted || m_micCard.isEmpty()) finish(false, {});
+        else runDeviceCommand(QStandardPaths::findExecutable("amixer"),
+            {"-c", m_micCard, "cget", "name=Mic Capture Switch"}, finish);
+    });
 }
 
 void PanelSession::refreshVolume()
@@ -259,12 +316,7 @@ void PanelSession::refreshDevices()
         updateDevices({{QStringLiteral("bluetoothReady"), success && match.hasMatch()},
                        {QStringLiteral("bluetoothOn"), success && match.captured(1) == u"yes"}});
     });
-    probeDevice(QStringLiteral("microphone"), m_wpctl, {QStringLiteral("get-volume"), source},
-                [this](bool success, const QString &output) {
-        const auto match = volumePattern.match(output);
-        updateDevices({{QStringLiteral("micReady"), success && match.hasMatch()},
-                       {QStringLiteral("micMuted"), success && !match.captured(2).isEmpty()}});
-    });
+    microphoneEvent();
     probeDevice(QStringLiteral("power"), m_powerprofilesctl, {QStringLiteral("list")},
                 [this](bool success, const QString &output) {
         static const auto pattern = QRegularExpression(

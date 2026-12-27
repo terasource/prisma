@@ -329,6 +329,8 @@ void DeviceStudio::followAudio()
         while (m_audioEvents.canReadLine()) events += m_audioEvents.readLine();
         if (events.contains(" on sink ") || events.contains(" on server "))
             Q_EMIT outputLevelChanged();
+        if (events.contains(" on source ") || events.contains(" on server "))
+            Q_EMIT inputLevelChanged(events.contains(" on server "));
         if (events.contains("source-output") || (m_mixing && events.contains("sink-input")) || events.contains("server") || events.contains("card"))
             m_audioSettle.start();
     });

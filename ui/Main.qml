@@ -1847,6 +1847,11 @@ Window {
     Connections {
         target: typeof prizmaSession === "undefined" ? null : prizmaSession
         ignoreUnknownSignals: true
+        function onMicrophoneFeedback(muted) {
+            shell.flash(muted ? "mic-muted" : "microphone",
+                muted ? Language.text("Mikrofon kapandı") : Language.text("Mikrofon açıldı"),
+                -1, muted ? "#ffad9d" : "#a5edc5", 650, {urgent: true, target: "systemMic"})
+        }
         function onVolumeFeedback(level, silent) {
             if (shell.osd?.replacesDesktop === false) return
             shell.showVolume(level, silent)

@@ -4,6 +4,7 @@
 
 #include <QObject>
 #include <QProcess>
+#include <QTimer>
 #include <QQueue>
 #include <QSet>
 #include <QStringList>
@@ -28,6 +29,7 @@ public:
     QVariantList memoryApps() const { return m_memoryApps; }
     Q_INVOKABLE void refreshMemoryApps();
     void refreshVolume();
+    void microphoneEvent(bool deviceChanged = false);
     int volume() const { return m_volume; }
     bool muted() const { return m_muted; }
     bool audioReady() const { return m_audioReady; }
@@ -49,6 +51,7 @@ public:
 
 Q_SIGNALS:
     void memoryAppsChanged();
+    void microphoneFeedback(bool muted);
     void volumeFeedback(int level, bool muted);
     void audioChanged();
     void mediaChanged();
@@ -75,6 +78,12 @@ private:
 
     QVariantList m_memoryApps;
     bool m_memoryScanning = false;
+    void refreshMicrophone();
+    QTimer m_micDelay;
+    QProcess m_micMonitor;
+    QString m_micCard;
+    bool m_micReading = false, m_micAgain = false, m_micKnown = false, m_micMuted = false;
+    int m_micGeneration = 0;
     bool m_volumeAgain = false;
     QProcess m_audio;
     QQueue<QStringList> m_pendingAudio;
