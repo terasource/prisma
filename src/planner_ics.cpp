@@ -255,12 +255,14 @@ std::optional<QVariantList> expand(const QMap<QString, Property> &fields, const 
         const auto eq = part.indexOf('=');
         const auto key = part.left(eq);
         if (eq <= 0 || eq == part.size()-1 || parts.contains(key)
-            || !QSet<QString>{"FREQ", "INTERVAL", "COUNT", "UNTIL", "BYDAY", "WKST"}.contains(key)) return std::nullopt;
+            || !QSet<QString>{"FREQ", "INTERVAL", "COUNT", "UNTIL", "BYDAY", "BYMONTHDAY", "WKST"}.contains(key)) return std::nullopt;
         parts.insert(key, part.mid(eq+1));
     }
     const bool weekly = parts.value("FREQ") == "WEEKLY";
-    if (!weekly && parts.value("FREQ") != "DAILY") return std::nullopt;
+    const bool monthly = parts.value("FREQ") == "MONTHLY";
+    if (!weekly && !monthly && parts.value("FREQ") != "DAILY") return std::nullopt;
     if (parts.contains("COUNT") == parts.contains("UNTIL") || (!weekly && parts.contains("BYDAY"))
+        || (!monthly && parts.contains("BYMONTHDAY"))
         || parts.value("WKST", "MO") != "MO") return std::nullopt;
     const auto integer = [](const QString &text, int max) {
         for (const auto c : text) if (c < '0' || c > '9') return 0;
@@ -271,6 +273,11 @@ std::optional<QVariantList> expand(const QMap<QString, Property> &fields, const 
     const int interval = integer(parts.value("INTERVAL", "1"), 366);
     const int count = parts.contains("COUNT") ? integer(parts.value("COUNT"), maxEvents) : 0;
     if (!interval || (parts.contains("COUNT") && !count)) return std::nullopt;
+    const int monthDay = start->date.day();
+    // Support only a single positive BYMONTHDAY consistent with DTSTART.
+    // An unsynchronized DTSTART has undefined recurrence semantics (RFC 5545).
+    if (monthly && parts.contains("BYMONTHDAY") && integer(parts.value("BYMONTHDAY"), 31) != monthDay)
+        return std::nullopt;
     std::optional<Start> until;
     if (parts.contains("UNTIL")) {
         auto boundary = fields.value("DTSTART");
@@ -320,7 +327,14 @@ std::optional<QVariantList> expand(const QMap<QString, Property> &fields, const 
         const auto date = start->date.addDays(delta);
         if (!date.isValid()) return std::nullopt;
         if (until && date > until->date.addDays(start->allDay ? 0 : 1)) return finish();
-        if (weekly ? (((delta + offset) / 7) % interval != 0 || !days.contains(date.dayOfWeek())) : delta % interval != 0) continue;
+        if (monthly) {
+            const int elapsedMonths = (date.year() - start->date.year()) * 12 + date.month() - start->date.month();
+            // Walking actual calendar dates (not QDate::addMonths, which can
+            // clamp invalid days) skips absent month-days before COUNT.
+            if (elapsedMonths % interval != 0 || date.day() != monthDay) continue;
+        } else if (weekly) {
+            if (((delta + offset) / 7) % interval != 0 || !days.contains(date.dayOfWeek())) continue;
+        } else if (delta % interval != 0) continue;
         auto occurrenceField = startField;
         occurrenceField.value = date.toString("yyyyMMdd") + startField.value.mid(8);
         const auto occurrence = startOf(occurrenceField);

@@ -4,6 +4,7 @@
 #include <QDateTime>
 #include <QFile>
 #include <QSettings>
+#include <QSet>
 #include <QTemporaryDir>
 #include <QTest>
 #include <QTimeZone>
@@ -19,6 +20,9 @@ private Q_SLOTS:
     void optionalManualTimedEvent();
     void manualTimeRejectsAmbiguousAndMissingWallTimes();
     void finiteRecurrence();
+    void monthlyFiniteRecurrence();
+    void monthlyDetachedAndExclusions();
+    void monthlySafety();
     void recurrenceSafety();
     void recurrenceDeduplication();
     void detachedTimedExceptions();
@@ -259,7 +263,7 @@ void PlannerIcsTest::recurrenceSafety()
 {
     QByteArray body;
     body += meeting("infinite", "RRULE:FREQ=DAILY\r\n");
-    body += meeting("unsupported", "RRULE:FREQ=MONTHLY;COUNT=2\r\n");
+    body += meeting("unsupported", "RRULE:FREQ=YEARLY;COUNT=2\r\n");
     body += meeting("too-many", "RRULE:FREQ=DAILY;COUNT=501\r\n");
     body += meeting("too-far", "RRULE:FREQ=WEEKLY;INTERVAL=366;COUNT=2\r\n");
     body += meeting("overridden", "RRULE:FREQ=DAILY;COUNT=3\r\n");
@@ -301,6 +305,143 @@ qint64 instant(const QDate &date, const QTime &time)
 {
     return QDateTime(date, time, QTimeZone::UTC).toMSecsSinceEpoch();
 }
+}
+
+void PlannerIcsTest::monthlyFiniteRecurrence()
+{
+    // Invalid dates are absent occurrences, not dates clamped to month end.
+    // COUNT counts actual generated dates even when February has no such day.
+    const auto endOfMonth = "BEGIN:VEVENT\r\nUID:month-end\r\nSUMMARY:Monthly\r\n"
+        "DTSTART;VALUE=DATE:20271231\r\nDTEND;VALUE=DATE:20280102\r\n"
+        "RRULE:FREQ=MONTHLY;COUNT=4\r\nEND:VEVENT\r\n";
+    const auto parsed = PlannerIcs::parse(calendar(endOfMonth));
+    QCOMPARE(parsed.error, QString());
+    QCOMPARE(parsed.skipped, 0);
+    QCOMPARE(parsed.events.size(), 4);
+    const QStringList dates{"2027-12-31", "2028-01-31", "2028-03-31", "2028-05-31"};
+    QSet<QString> keys;
+    for (int i = 0; i < dates.size(); ++i) {
+        const auto row = parsed.events.at(i).toMap();
+        QCOMPARE(row.value("date").toString(), dates.at(i));
+        QCOMPARE(row.value("endDate").toString(), QDate::fromString(dates.at(i), Qt::ISODate).addDays(2).toString(Qt::ISODate));
+        QVERIFY(row.value("allDay").toBool());
+        QVERIFY(!row.contains("at"));
+        keys.insert(row.value("icsKey").toString());
+    }
+    QCOMPARE(keys.size(), 4);
+
+    const auto leap = PlannerIcs::parse(calendar(meeting("leap", "RRULE:FREQ=MONTHLY;BYMONTHDAY=29;COUNT=3\r\n",
+        "DTSTART;VALUE=DATE:20280129")));
+    QCOMPARE(leap.events.size(), 3);
+    QCOMPARE(leap.events.at(1).toMap().value("date"), QVariant("2028-02-29"));
+    const auto nonLeap = PlannerIcs::parse(calendar(meeting("non-leap", "RRULE:FREQ=MONTHLY;COUNT=3\r\n",
+        "DTSTART;VALUE=DATE:20270129")));
+    QCOMPARE(nonLeap.events.size(), 3);
+    QCOMPARE(nonLeap.events.at(1).toMap().value("date"), QVariant("2027-03-29"));
+
+    // INTERVAL advances calendar months, including skipped invalid months.
+    const auto interval = PlannerIcs::parse(calendar(meeting("every-other", "RRULE:FREQ=MONTHLY;INTERVAL=2;BYMONTHDAY=31;COUNT=3\r\n",
+        "DTSTART;VALUE=DATE:20261231")));
+    QCOMPARE(interval.events.size(), 3);
+    QCOMPARE(interval.events.at(1).toMap().value("date"), QVariant("2027-08-31"));
+    QCOMPARE(interval.events.at(2).toMap().value("date"), QVariant("2027-10-31"));
+    const auto until = PlannerIcs::parse(calendar(meeting("until-month", "RRULE:FREQ=MONTHLY;UNTIL=20270515\r\n",
+        "DTSTART;VALUE=DATE:20270131")));
+    QCOMPARE(until.skipped, 0);
+    QCOMPARE(until.events.size(), 2);
+    QCOMPARE(until.events.last().toMap().value("date"), QVariant("2027-03-31"));
+    const auto inclusive = PlannerIcs::parse(calendar(meeting("inclusive-month", "RRULE:FREQ=MONTHLY;UNTIL=20270531\r\n",
+        "DTSTART;VALUE=DATE:20270131")));
+    QCOMPARE(inclusive.events.size(), 3);
+    QCOMPARE(inclusive.events.last().toMap().value("date"), QVariant("2027-05-31"));
+
+    // Explicit IANA wall clock remains 09:00 across DST; UNTIL is an exact
+    // inclusive UTC instant and DTEND keeps the original elapsed length.
+    const QByteArray timed = "BEGIN:VEVENT\r\nUID:monthly-zone\r\nSUMMARY:Monthly seminar\r\n"
+        "DTSTART;TZID=Europe/Warsaw:20270128T090000\r\nDTEND;TZID=Europe/Warsaw:20270128T100000\r\n"
+        "RRULE:FREQ=MONTHLY;UNTIL=20270328T070000Z\r\nEND:VEVENT\r\n";
+    const auto zoned = PlannerIcs::parse(calendar(timed));
+    QCOMPARE(zoned.events.size(), 3);
+    for (int i = 0; i < 3; ++i) {
+        const auto row = zoned.events.at(i).toMap();
+        QCOMPARE(row.value("at").toLongLong(), instant(QDate(2027,i+1,28), QTime(i==2 ? 7 : 8,0)));
+        QCOMPARE(row.value("endsAt").toLongLong()-row.value("at").toLongLong(), qint64(3600000));
+    }
+    auto before = timed;
+    before.replace("20270328T070000Z", "20270328T065959Z");
+    QCOMPARE(PlannerIcs::parse(calendar(before)).events.size(), 2);
+    const auto floating = PlannerIcs::parse(calendar(meeting("floating-month", "RRULE:FREQ=MONTHLY;COUNT=2\r\n",
+        "DTSTART:20270131T123456")));
+    QCOMPARE(floating.events.size(), 2);
+    const auto local = QDateTime::fromMSecsSinceEpoch(floating.events.last().toMap().value("at").toLongLong());
+    QCOMPARE(local.date(), QDate(2027,3,31));
+    QCOMPARE(local.time(), QTime(12,34,56));
+}
+
+void PlannerIcsTest::monthlyDetachedAndExclusions()
+{
+    const auto master = meeting("monthly-series", "RRULE:FREQ=MONTHLY;COUNT=5\r\n",
+        "DTSTART;VALUE=DATE:20270131");
+    const auto generated = PlannerIcs::parse(calendar(master));
+    QCOMPARE(generated.events.size(), 5); // Jan, Mar, May, Jul, Aug 31
+    auto withExclusion = master;
+    withExclusion.replace("END:VEVENT\r\n", "EXDATE;VALUE=DATE:20270531\r\nEND:VEVENT\r\n");
+    const auto move = detached("monthly-series", "RECURRENCE-ID;VALUE=DATE:20270331",
+        "SUMMARY:Moved monthly\r\nDTSTART;VALUE=DATE:20270402\r\n");
+    const auto cancel = detached("monthly-series", "RECURRENCE-ID;VALUE=DATE:20270731", "STATUS:CANCELLED\r\n");
+    const auto snapshot = calendar(move + withExclusion + cancel);
+    const auto parsed = PlannerIcs::parse(snapshot);
+    QCOMPARE(parsed.skipped, 0);
+    QCOMPARE(parsed.events.size(), 3);
+    QCOMPARE(parsed.events.at(0), generated.events.at(0));
+    const auto moved = parsed.events.at(1).toMap();
+    QCOMPARE(moved.value("date"), QVariant("2027-04-02"));
+    QCOMPARE(moved.value("icsKey"), generated.events.at(1).toMap().value("icsKey"));
+    QCOMPARE(parsed.events.at(2), generated.events.at(4));
+
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, dir.path());
+    Planner planner;
+    const auto file = dir.filePath("monthly.ics");
+    QVERIFY(put(file, snapshot));
+    auto preview = planner.previewIcs(QUrl::fromLocalFile(file));
+    QCOMPARE(preview.value("count").toInt(), 3);
+    QCOMPARE(planner.confirmIcs(preview.value("token").toString()), 3);
+    preview = planner.previewIcs(QUrl::fromLocalFile(file));
+    QCOMPARE(preview.value("duplicates").toInt(), 3);
+    QCOMPARE(preview.value("count").toInt(), 0);
+}
+
+void PlannerIcsTest::monthlySafety()
+{
+    const QByteArray date = "DTSTART;VALUE=DATE:20270131";
+    const auto rejects = [](const QByteArray &body, int skipped = 1) {
+        const auto parsed = PlannerIcs::parse(calendar(body + meeting("unrelated", "")));
+        QCOMPARE(parsed.error, QString());
+        QCOMPARE(parsed.skipped, skipped);
+        QCOMPARE(parsed.events.size(), 1);
+    };
+    for (const QByteArray &rule : {
+        QByteArray("FREQ=MONTHLY"), QByteArray("FREQ=MONTHLY;COUNT=2;UNTIL=20270331"),
+        QByteArray("FREQ=MONTHLY;COUNT=2;BYMONTHDAY=30"), // DTSTART doesn't match
+        QByteArray("FREQ=MONTHLY;COUNT=2;BYMONTHDAY=31,15"), QByteArray("FREQ=MONTHLY;COUNT=2;BYMONTHDAY=-1"),
+        QByteArray("FREQ=MONTHLY;COUNT=2;BYMONTHDAY=0"), QByteArray("FREQ=MONTHLY;COUNT=2;BYMONTHDAY=32"),
+        QByteArray("FREQ=MONTHLY;COUNT=2;BYMONTHDAY=+31"), QByteArray("FREQ=MONTHLY;COUNT=2;BYDAY=MO"),
+        QByteArray("FREQ=MONTHLY;COUNT=2;BYSETPOS=-1"), QByteArray("FREQ=MONTHLY;COUNT=2;BYMONTH=1"),
+        QByteArray("FREQ=MONTHLY;COUNT=2;WKST=SU"), QByteArray("FREQ=MONTHLY;COUNT=500"),
+        QByteArray("FREQ=MONTHLY;COUNT=2;INTERVAL=61"), QByteArray("FREQ=MONTHLY;UNTIL=20350131;INTERVAL=60"),
+        QByteArray("FREQ=DAILY;COUNT=2;BYMONTHDAY=31"), QByteArray("FREQ=WEEKLY;COUNT=2;BYMONTHDAY=31")})
+        rejects(meeting("bad-month", "RRULE:" + rule + "\r\n", date));
+    // Calendar dates without a valid day are skipped. DST gaps/folds for real
+    // occurrences retain the existing strict policy: reject the whole series.
+    rejects(meeting("month-gap", "RRULE:FREQ=MONTHLY;COUNT=3\r\n", "DTSTART;TZID=Europe/Warsaw:20270128T023000"));
+    rejects(meeting("month-fold", "RRULE:FREQ=MONTHLY;COUNT=2\r\n", "DTSTART;TZID=Europe/Warsaw:20270831T023000"));
+    const auto master = meeting("miss-month", "RRULE:FREQ=MONTHLY;COUNT=2\r\n", date);
+    rejects(master + detached("miss-month", "RECURRENCE-ID;VALUE=DATE:20270228", "STATUS:CANCELLED\r\n"), 2);
+    rejects(master + detached("miss-month", "RECURRENCE-ID;VALUE=DATE:20270531", "STATUS:CANCELLED\r\n"), 2);
+    QCOMPARE(PlannerIcs::parse(calendar(meeting("month-cap", "RRULE:FREQ=MONTHLY;COUNT=60\r\n")
+        + meeting("day-cap", "RRULE:FREQ=DAILY;COUNT=441\r\n"))).error, QString("size"));
 }
 
 void PlannerIcsTest::detachedTimedExceptions()
