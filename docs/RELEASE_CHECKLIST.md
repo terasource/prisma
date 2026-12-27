@@ -70,3 +70,24 @@ A successfully parsed result has a session-only, monotonic freshness lifetime of
 The card displays the configured endpoint host and, while a newer version is fresh, the separately configured release-page host. Open/copy are explicit and only use the configured HTTPS page; no manifest-provided links are accepted. Copy shares only the configured URL and rechecks freshness at click time. The card explicitly does not verify an artifact signature; no updater, download, install or rollback is introduced.
 
 Offline `release-updates` test exercises default-off, no automatic/duplicate fetch, numeric ordering, malformed/oversized metadata, redirect rejection, fixed failure categories, short injected expiry/deadline, stale action rejection and ignores untrusted URLs. A captured URL handler and fake network replies never contact an actual host. `native-panel` / `native-island` exercise the card disabled in test mode; the focused offscreen release UI fixture uses fake service/clipboard/browser actions.
+
+### CI runtime maintenance (2026-12-27)
+
+The previous hosted jobs ran Node 20 actions under the runner's forced Node 24
+compatibility mode. The first-party checkout, setup-python and upload-artifact
+actions are now pinned to the following official verified release commits.
+The existing parameters, artifact ZIP behavior, package tests and permissions
+are unchanged. Hosted runner logs reported 2.338.2.
+
+- [checkout v7.0.1](https://github.com/actions/checkout/releases/tag/v7.0.1):
+  `3d3c42e5aac5ba805825da76410c181273ba90b1`
+- [setup-python v7.1.0](https://github.com/actions/setup-python/releases/tag/v7.1.0):
+  `6d4fd22b20465ccc0f7354476588e8df7c9ca0e0`
+- [upload-artifact v7.0.2](https://github.com/actions/upload-artifact/releases/tag/v7.0.2):
+  `cf430e030ddbb5b0abf93d22962f4752f3646cd9`; archive remains enabled by default.
+
+All three pinned action manifests declare Node 24. Pinning a verified GitHub
+release commit is not a complete supply-chain audit. The Windows MSVC environment
+action still declares Node 20 and has no newer published release at this check;
+the real hosted runner supplies forced Node 24. Do not replace compiler
+environment setup without equivalent hosted verification.

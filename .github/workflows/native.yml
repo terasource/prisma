@@ -18,10 +18,10 @@ jobs:
     timeout-minutes: 25
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 (Node 24)
         with:
           persist-credentials: false
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0 (Node 24)
         with:
           python-version: '3.12'
       - uses: ilammy/msvc-dev-cmd@v1
@@ -102,7 +102,7 @@ jobs:
         run: python scripts/release_manifest.py windows output --manifest output/release-manifest.json
       # Pull requests only verify builds. Packages are opt-in CI artifacts,
       # not signed releases and not automatically published.
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2 (Node 24)
         if: github.event_name == 'workflow_dispatch'
         with:
           name: Prizma-${{ runner.os }}
