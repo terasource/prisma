@@ -146,12 +146,16 @@ QVariantList Planner::events() const
         // Timed imports retain the absolute instant, not a guessed wall clock
         // time. Recompute their local presentation when the calendar is read.
         auto event = entry.toMap();
-        if (event.contains("icsKey") && !event.value("allDay").toBool() && event.contains("at")) {
+        const bool imported = !event.value("icsKey").toString().isEmpty();
+        // Derived, fixed source facet only. Never persist a source path or
+        // infer a label from the imported filename or UID.
+        event.insert("sourceKind", imported ? QStringLiteral("ics") : QStringLiteral("local"));
+        if (imported && !event.value("allDay").toBool() && event.contains("at")) {
             const auto local = QDateTime::fromMSecsSinceEpoch(event.value("at").toLongLong());
             event.insert("date", local.date().toString(Qt::ISODate));
             event.insert("time", local.time().toString("HH:mm"));
-            entry = event;
         }
+        entry = event;
     }
     std::stable_sort(result.begin(), result.end(), [](const QVariant &a, const QVariant &b) {
         const auto left = a.toMap(), right = b.toMap();

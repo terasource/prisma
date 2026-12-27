@@ -1,0 +1,7 @@
+# Calendar source facets
+
+Calendar month and day views share one compact session-local filter: **All**, **Local**, and **ICS**. Month event dots and selected-day rows use the same filtered data; imported multi-day all-day events continue to use the existing exclusive end-date semantics. Imported rows carry a small `ICS` marker with an accessible description. The filter persists when navigating month/day within the pane; private/safe/presentation mode clears it and masks rows, form drafts and any pending ICS import review.
+
+The planner derives `sourceKind` on read from its existing nonempty internal ICS deduplication key. Older imports are included without migration. It is a fixed `local`/`ics` facet, not a file or account identity: filenames, paths, calendar names and UIDs are not displayed by the source selector. The selection does not change reminders/notification scheduling, other agenda consumers, original imported files, event records or deduplication semantics. An ICS import remains an explicit, add-only reviewed snapshot; there is no external calendar sync, per-file account grouping, or automatic update/overwrite.
+
+Focused verification: `planner-ics-test` checks both source classes, unchanged underlying QSettings records, repeat-import dedupe and reopened source labels, and runs under UTC, Europe/Istanbul and America/New_York. The synthetic Qt UI test checks month dots, day rows, multi-day span, navigation, source label, no record mutation and safe-mode reset; adjacent import, task, and month navigation tests are retained.

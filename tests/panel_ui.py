@@ -4712,6 +4712,50 @@ class PanelTest(unittest.TestCase):
         self.assertEqual(planner.actions,before)
         self.keep.presented=False; self.keep.changed.emit()
 
+    def test_calendar_source_facets_filter_month_and_day_without_mutation(self):
+        planner = PlannerBoundary()
+        today = QDateTime.currentDateTime().date()
+        day = 8
+        # Choose dates in the current view, including a multi-day ICS span.
+        date = today.addDays(day - today.day())
+        date_key = date.toString("yyyy-MM-dd")
+        planner.rows = [
+            {"id":"local", "sourceKind":"local", "title":"Local tasks", "date":date_key, "time":"09:00"},
+            {"id":"ics", "sourceKind":"ics", "title":"Imported event", "date":date_key, "time":"10:00"},
+            {"id":"span", "sourceKind":"ics", "title":"Imported holiday", "date":date_key, "endDate":date.addDays(2).toString("yyyy-MM-dd"), "allDay":True},
+        ]
+        original = [dict(row) for row in planner.rows]
+        self.engine.rootContext().setContextProperty("prizmaPlanner", planner)
+        self.window.setProperty("mode", "calendar")
+        QTest.qWait(350)
+        pane = self.find_item("calendarPane")
+        self.click("calendarSourceLocal")
+        self.assertEqual(pane.property("sourceFilter"), "local")
+        self.assertTrue(self.find_item("calendarDot-" + str(day)).isVisible())
+        self.assertFalse(self.find_item("calendarDot-" + str(day+1)).isVisible())
+        self.click("calendarDay-" + str(day))
+        self.assertEqual(self.find_item("calendarEntries").property("count"), 1)
+        self.click("calendarSourceIcs")
+        self.assertEqual(self.find_item("calendarEntries").property("count"), 2)
+        self.assertTrue(self.find_item("calendarEventSource0").isVisible())
+        self.click("plannerMonth")
+        self.assertTrue(self.find_item("calendarDot-" + str(day+1)).isVisible())
+        self.capture("calendar-source-filter")
+        self.click("calendarDay-" + str(day + 1))
+        self.assertEqual(self.find_item("calendarEntries").property("count"), 1)
+        self.click("calendarSourceLocal")
+        self.assertEqual(self.find_item("calendarEntries").property("count"), 0)
+        self.assertEqual(planner.rows, original)
+        self.engine.rootContext().setContextProperty("prizmaSafeMode", True)
+        QTest.qWait(150)
+        self.assertEqual(pane.property("sourceFilter"), "all")
+        self.assertEqual(self.find_item("calendarEntries").property("count"), 0)
+        self.assertFalse(self.find_item("calendarSourceIcs").isVisible())
+        self.engine.rootContext().setContextProperty("prizmaSafeMode", False)
+        QTest.qWait(150)
+        self.assertEqual(self.find_item("calendarEntries").property("count"), 1)
+        self.assertEqual(planner.rows, original)
+
     def test_calendar_ics_requires_explicit_confirmation_and_ignores_all_day_alerts(self):
         class ImportPlanner(PlannerBoundary):
             def __init__(self):

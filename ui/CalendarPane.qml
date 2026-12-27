@@ -61,11 +61,15 @@ ColumnLayout {
         checklistDialog?.close()
         checklistTaskId = ""
         checklistDraft?.clear()
-        if (page === "tasks") titleInput?.clear()
+        titleInput?.clear()
+        linkInput?.clear()
+        sourceFilter = "all"
+        clearImport()
+        calendarFile.close()
     }
     property var importPreview: null
     property string importMessage: ""
-    readonly property bool canImport: typeof planner?.previewIcs === "function" && !panel.presentationMode
+    readonly property bool canImport: typeof planner?.previewIcs === "function" && !tasksPrivate
 
     FileDialog {
         id: calendarFile
@@ -104,18 +108,21 @@ ColumnLayout {
     readonly property int days: new Date(panel.calendarYear, panel.calendarMonth + 1, 0).getDate()
     readonly property bool currentMonth: panel.calendarMonth === panel.clock.getMonth()
         && panel.calendarYear === panel.clock.getFullYear()
-    readonly property var allEvents: planner?.events ?? []
+    property string sourceFilter: "all"
+    readonly property var allEvents: tasksPrivate ? [] : (planner?.events ?? [])
+    readonly property var filteredEvents: sourceFilter === "all" ? allEvents : allEvents.filter(event =>
+        (event.sourceKind === "ics" ? "ics" : "local") === sourceFilter)
     // Check only the visible month: a long all-day event requires no expansion
     // into thousands of persistent or in-memory event records.
     readonly property var eventDates: {
         const dates = new Set()
         for (let day = 1; day <= days; ++day) {
             const date = dateKey(day)
-            if (allEvents.some(event => onDate(event, date))) dates.add(date)
+            if (filteredEvents.some(event => onDate(event, date))) dates.add(date)
         }
         return dates
     }
-    readonly property var dayEvents: allEvents.filter(event => onDate(event, selectedDate))
+    readonly property var dayEvents: filteredEvents.filter(event => onDate(event, selectedDate))
     spacing: 6
 
     function onDate(event, date) {
@@ -134,7 +141,7 @@ ColumnLayout {
         timeInput.text = "09:00"
     }
     function submit() {
-        if (!addButton.enabled || (page === "tasks" && tasksPrivate))
+        if (!addButton.enabled || tasksPrivate)
             return
         const ok = page === "tasks" ? planner.addTask(titleInput.text)
             : planner.addEvent(selectedDate, timeInput.text, titleInput.text, linkInput.text)
@@ -185,6 +192,29 @@ ColumnLayout {
             title: calendar.page === "tasks" ? Language.text("Yapılacaklar") : calendar.page === "day"
                 ? Language.locale().toString(new Date(calendar.panel.calendarYear,
                     calendar.panel.calendarMonth, calendar.selectedDay), "d MMMM yyyy") : Language.text("Takvim")
+        }
+    }
+    RowLayout {
+        visible: calendar.page !== "tasks" && !calendar.tasksPrivate
+        Layout.fillWidth: true
+        spacing: Look.unit
+        Repeater {
+            model: [{id:"all",label:Language.text("Tümü"),name:"calendarSourceAll"},
+                    {id:"local",label:Language.text("Yerel"),name:"calendarSourceLocal"},
+                    {id:"ics",label:Language.text("ICS"),name:"calendarSourceIcs"}]
+            delegate: PanelButton {
+                required property var modelData
+                objectName: modelData.name
+                Layout.fillWidth: true
+                Layout.minimumWidth: 30
+                Layout.preferredHeight: 25
+                text: modelData.label
+                selected: calendar.sourceFilter === modelData.id
+                accent: calendar.panel.accent
+                Accessible.description: modelData.id === "ics" ? Language.text("İçe aktarılmış takvim kayıtları")
+                    : modelData.id === "local" ? Language.text("Prizma yerel kayıtları") : Language.text("Tüm takvim kayıtları")
+                onClicked: if (!calendar.tasksPrivate) calendar.sourceFilter = modelData.id
+            }
         }
     }
     RowLayout {
@@ -257,6 +287,7 @@ ColumnLayout {
                         spread: 7
                     }
                     Rectangle {
+                        objectName: cell.activeDay ? "calendarDot-" + cell.day : ""
                         anchors { bottom: parent.bottom; bottomMargin: 1; horizontalCenter: parent.horizontalCenter }
                         visible: cell.activeDay && calendar.eventDates.has(calendar.dateKey(cell.day))
                         width: 4; height: 3; radius: 2
@@ -279,7 +310,7 @@ ColumnLayout {
     }
 
     RowLayout {
-        visible: calendar.page !== "month" && !(calendar.page === "tasks" && calendar.tasksPrivate)
+        visible: calendar.page !== "month" && !calendar.tasksPrivate
         Layout.fillWidth: true
         Field {
             id: timeInput
@@ -306,7 +337,7 @@ ColumnLayout {
             objectName: "plannerAdd"
             Layout.preferredWidth: 34; Layout.preferredHeight: 34
             iconOnly: true; glyph: "list-add"; text: Language.text("Ekle")
-            enabled: !!calendar.planner && titleInput.text.trim() !== ""
+            enabled: !!calendar.planner && !calendar.tasksPrivate && titleInput.text.trim() !== ""
                 && (calendar.page === "tasks" ? !calendar.tasksPrivate : timeInput.acceptableInput)
             onClicked: calendar.submit()
         }
@@ -314,7 +345,7 @@ ColumnLayout {
     Field {
         id: linkInput
         objectName: "plannerLink"
-        visible: calendar.page === "day"
+        visible: calendar.page === "day" && !calendar.tasksPrivate
         Layout.fillWidth: true
         placeholderText: Language.text("Toplantı bağlantısı (isteğe bağlı)")
         Accessible.name: placeholderText
@@ -322,6 +353,7 @@ ColumnLayout {
     }
     ListView {
         id: entries
+        objectName: "calendarEntries"
         visible: calendar.page !== "month"
         Layout.fillHeight: true
         Layout.fillWidth: true
@@ -333,7 +365,7 @@ ColumnLayout {
             anchors.centerIn: parent
             visible: entries.count === 0
             symbol: calendar.page === "tasks" ? "check" : "calendar"
-            title: calendar.page === "tasks" ? Language.text(calendar.tasksPrivate ? "Görevler özel modda gizli." : "Henüz görev yok.") : Language.text("Bu gün için etkinlik yok.")
+            title: calendar.page === "tasks" ? Language.text(calendar.tasksPrivate ? "Görevler özel modda gizli." : "Henüz görev yok.") : Language.text(calendar.tasksPrivate ? "Etkinlikler özel modda gizli." : calendar.sourceFilter === "all" ? "Bu gün için etkinlik yok." : "Bu kaynakta etkinlik yok.")
         }
         delegate: RowLayout {
             id: entry
@@ -371,6 +403,14 @@ ColumnLayout {
                 color: entry.modelData.completed ? calendar.panel.muted : calendar.panel.ink
                 font { family: calendar.panel.typeface; pixelSize: Look.type(13); strikeout: entry.modelData.completed ?? false }
             }
+            Text {
+                objectName: "calendarEventSource" + entry.index
+                visible: calendar.page === "day" && entry.modelData.sourceKind === "ics"
+                text: "ICS"
+                color: calendar.panel.muted
+                font { family: calendar.panel.typeface; pixelSize: Look.captionSize }
+                Accessible.name: Language.text("İçe aktarılmış takvim kaydı")
+            }
             PanelButton {
                 objectName: "plannerChecklist" + entry.index
                 visible: calendar.page === "tasks" && !calendar.tasksPrivate && calendar.checklistCapable
@@ -405,7 +445,7 @@ ColumnLayout {
                 Layout.preferredWidth: 28; Layout.preferredHeight: 30
                 iconOnly: true; glyph: "edit-delete"; text: Language.text("Sil")
                 onClicked: {
-                    if (calendar.page === "tasks" && calendar.tasksPrivate) return
+                    if (calendar.tasksPrivate) return
                     const ok = calendar.page === "tasks" ? calendar.planner.removeTask(entry.modelData.id)
                         : calendar.planner.removeEvent(entry.modelData.id)
                     if (!ok) calendar.panel.report(Language.text("Kayıt silinemedi."))

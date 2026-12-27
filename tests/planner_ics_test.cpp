@@ -14,6 +14,7 @@ private Q_SLOTS:
     void skippedEvents();
     void invalidFiles();
     void explicitImport();
+    void sourceClassificationDoesNotModifyRecords();
     void finiteRecurrence();
     void recurrenceSafety();
     void recurrenceDeduplication();
@@ -124,6 +125,45 @@ void PlannerIcsTest::explicitImport()
     Planner reopened;
     QCOMPARE(reopened.events().size(), 3);
 }
+void PlannerIcsTest::sourceClassificationDoesNotModifyRecords()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    QSettings::setDefaultFormat(QSettings::IniFormat);
+    QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, dir.path());
+    QCoreApplication::setOrganizationName("PrizmaIcsTest");
+    QCoreApplication::setApplicationName("Sources");
+    Planner planner;
+    QVERIFY(planner.addEvent("2027-01-05", "10:00", "Personal"));
+    const auto file = dir.filePath("private-calendar-name.ics");
+    QVERIFY(put(file, fixture));
+    const auto preview = planner.previewIcs(QUrl::fromLocalFile(file));
+    QCOMPARE(planner.confirmIcs(preview.value("token").toString()), 2);
+    QSettings settings;
+    settings.sync();
+    const auto keys = settings.allKeys();
+    QMap<QString, QVariant> before;
+    for (const auto &key : keys) before.insert(key, settings.value(key));
+    auto classified = planner.events();
+    int imported = 0, local = 0;
+    for (const auto &row : classified) {
+        const auto event = row.toMap();
+        if (event.value("sourceKind").toString() == u"ics") ++imported;
+        if (event.value("sourceKind").toString() == u"local") ++local;
+        QVERIFY(!event.value("sourceKind").toString().contains("private-calendar-name"));
+    }
+    QCOMPARE(imported, 2);
+    QCOMPARE(local, 1);
+    settings.sync();
+    QCOMPARE(settings.allKeys(), keys);
+    for (const auto &key : keys) QCOMPARE(settings.value(key), before.value(key));
+    Planner reopened;
+    QCOMPARE(reopened.events(), classified);
+    auto again = reopened.previewIcs(QUrl::fromLocalFile(file));
+    QCOMPARE(again.value("duplicates").toInt(), 2);
+    QCOMPARE(again.value("count").toInt(), 0);
+}
+
 namespace {
 const QByteArray recurring = calendar(
     "BEGIN:VEVENT\r\nUID:weekly@example.test\r\nSUMMARY:Weekly study\r\n"
