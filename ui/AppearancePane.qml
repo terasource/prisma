@@ -811,7 +811,7 @@ ColumnLayout {
                     }
                     Group {
                         title: Language.text("Sağ taraftaki bilgiler")
-                        Toggle { text: Language.text("Alt barın sağında bilgiler"); hint: Language.text("Yer kaldıkça görünürler"); checked: appearance.panel.dockStatus; onToggled: appearance.panel.dockStatus = checked }
+                        Toggle { text: Language.text("Alt barın sağında bilgiler"); hint: Language.text("Yer kaldıkça görünürler; Shift ile sürükleyerek sırala"); checked: appearance.panel.dockStatus; onToggled: appearance.panel.dockStatus = checked }
                         Flow {
                             readonly property bool wanted: appearance.panel.dockStatus && (appearance.query === "" || appearance.panel.dockCatalog.some(entry => appearance.fits(entry[1])))
                             Layout.fillWidth: true

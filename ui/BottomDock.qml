@@ -3,6 +3,7 @@ import QtQuick
 import "."
 import QtQuick.Shapes
 import "Language.js" as Language
+import "DockReadings.js" as DockReadings
 import QtQuick.Controls
 import QtQuick.Window
 
@@ -82,7 +83,7 @@ Window {
     readonly property bool inTheWay: hides && (atTop ? Array.from(prizmaLayouts.coveredOutputs ?? []).includes(screen.name)
         : Array.from(prizmaLayouts.dockOutputs ?? []).includes(screen.name + (place === "left" ? ":left" : place === "right" ? ":right" : "")))
     property bool summoned: false
-    readonly property bool occupied: resizing || pressing || dragFrom >= 0 || projectMenu.visible || projectChoices.visible
+    readonly property bool occupied: resizing || pressing || dragFrom >= 0 || readingDrag !== "" || projectMenu.visible || projectChoices.visible
         || overflow.visible || quick.visible || readingMenu.visible || partMenu.visible || preview.visible || folder.visible || folderMenu.visible
     readonly property bool tucked: (island.dockAlwaysHide === true || inTheWay) && !summoned && !occupied
     readonly property bool pointed: edge.hovered || trayHover.hovered || fileOver.containsDrag
@@ -158,6 +159,43 @@ Window {
     // Popup.Window was added in Qt 6.8. Older Qt keeps the dock usable by scrolling.
     readonly property bool floatingMenus: typeof overflow.popupType !== "undefined"
     readonly property bool overflowing: floatingMenus && pins.length + windows.length > entrySlots
+    readonly property var readingOrder: DockReadings.normalized(Look.get("dockReadingOrder"))
+    readonly property var visibleReadings: DockReadings.visibleOrder(readingOrder, statusRow.readingEntries)
+    property string readingDrag: ""
+    property string readingDragTarget: ""
+    readonly property var presentedReadingOrder: readingDrag
+        ? DockReadings.moved(readingOrder, visibleReadings, readingDrag, readingDragTarget) : readingOrder
+    function readingNeighbour(part, step) {
+        const index = visibleReadings.indexOf(part)
+        return index < 0 ? "" : visibleReadings[index + step] ?? ""
+    }
+    function moveReading(part, target) {
+        if (inPresentation || !target || part === target || !visibleReadings.includes(part) || !visibleReadings.includes(target)) return
+        island.customize("dockReadingOrder", DockReadings.moved(readingOrder, visibleReadings, part, target).join(","))
+    }
+    function readingKey(part, anchor, event) {
+        if (inPresentation || !DockReadings.defaultOrder.includes(part)) return
+        if (event.key === Qt.Key_Escape && readingDrag) {
+            finishReadingDrag(false)
+            event.accepted = true
+            return
+        }
+        if (event.modifiers === Qt.ShiftModifier && (event.key === Qt.Key_Left || event.key === Qt.Key_Right)) {
+            moveReading(part, readingNeighbour(part, event.key === Qt.Key_Left ? -1 : 1))
+            event.accepted = true
+        } else if (event.key === Qt.Key_Menu || (event.key === Qt.Key_F10 && event.modifiers === Qt.ShiftModifier)) {
+            openReadingMenu(anchor, part, anchor.spot ?? "")
+            event.accepted = true
+        }
+    }
+    function finishReadingDrag(commit) {
+        const part = readingDrag
+        const target = readingDragTarget
+        readingDrag = ""
+        readingDragTarget = ""
+        if (commit) moveReading(part, target)
+    }
+
     readonly property var livePacked: packEntries(floatingMenus ? Math.max(0, entrySlots - (overflowing ? 1 : 0)) : pins.length + windows.length)
     // Hold the row still while an item is being dragged or its menu is open.
     property var packed: ({shown: [], hidden: []})
@@ -594,12 +632,42 @@ Window {
             }
         }
     }
+    // Reordering is explicit (Shift-drag), so clicking a live reading still
+    // performs its original action. A canceled pointer grab never persists it.
+    component ReadingReorder: DragHandler {
+        required property string part
+        target: null
+        acceptedButtons: Qt.LeftButton
+        acceptedModifiers: Qt.ShiftModifier
+        enabled: !dock.inPresentation && DockReadings.defaultOrder.includes(part)
+        yAxis.enabled: false
+        cursorShape: active ? Qt.ClosedHandCursor : Qt.PointingHandCursor
+        grabPermissions: PointerHandler.CanTakeOverFromAnything
+        onGrabChanged: (transition, point) => {
+            if (transition === PointerDevice.GrabExclusive) {
+                dock.readingDrag = part
+                dock.readingDragTarget = part
+            } else if (dock.readingDrag === part && (transition === PointerDevice.UngrabExclusive || transition === PointerDevice.CancelGrabExclusive)) {
+                dock.finishReadingDrag(transition === PointerDevice.UngrabExclusive)
+            }
+        }
+        onActiveTranslationChanged: if (active && dock.readingDrag === part)
+            dock.readingDragTarget = DockReadings.targetAt(dock.readingOrder, statusRow.readingEntries, statusRow.spacing, part, activeTranslation.x)
+    }
     component Reading: Button {
         id: reading
         property string tip: ""
         // The place whose icon a right click changes.
         property string spot: ""
         property string part: spot
+        readonly property bool canReorder: DockReadings.defaultOrder.includes(part)
+        transform: Translate {
+            x: statusRow.readingOffsets[reading.part] ?? 0
+            Behavior on x { enabled: dock.readingDrag !== "" && !dock.island.motionDisabled; NumberAnimation { duration: Look.time(120); easing.type: Easing.OutCubic } }
+        }
+        Accessible.description: canReorder ? Language.text("Shift ile sürükle veya Shift ve ok tuşlarıyla sırala") : ""
+        Keys.onPressed: event => dock.readingKey(reading.part, reading, event)
+        ReadingReorder { part: reading.part }
         // On press, like the program icons, so the menu is there before the hand moves on.
         MouseArea {
             anchors.fill: parent
@@ -617,7 +685,7 @@ Window {
         Accessible.name: tip
         HoverHandler { cursorShape: Qt.PointingHandCursor }
         background: Plate {
-            button: reading; stain: Look.panes.plum
+            button: reading; stain: Look.panes.plum; lit: dock.readingDrag === reading.part && reading.part !== ""
             radius: dock.separateReadings ? height / 2 : dock.px(10)
             Loader {
                 active: dock.separateReadings && reading.visible
@@ -631,7 +699,7 @@ Window {
             parent: reading
             floating: dock.floatingMenus
             text: reading.tip
-            visible: reading.hovered && !reading.down && !dock.tipsBlocked && text !== ""
+            visible: reading.hovered && !reading.down && !dock.tipsBlocked && dock.readingDrag === "" && text !== ""
         }
     }
     component ReadingIcon: Glyph {
@@ -807,7 +875,7 @@ Window {
             onPressed: { dock.tipsBlocked = true; Qt.callLater(dock.openPartMenu, clockButton.visible ? clockButton : launcherButton) }
         }
         // Where the pointer is along the row, for icons to grow around it.
-        readonly property bool waving: dock.magnifies && trayHover.hovered && dock.dragFrom < 0
+        readonly property bool waving: dock.magnifies && trayHover.hovered && dock.dragFrom < 0 && dock.readingDrag === ""
             && !projectMenu.visible && !overflow.visible && !projectChoices.visible && !quick.visible && !folder.visible
         function growth(item) {
             if (!dock.magnifies) return 1
@@ -1159,6 +1227,18 @@ Window {
         y: tray.y
         height: tray.height
         spacing: dock.px(dock.separateReadings ? 7 : 3)
+        // Group the song title with its album button; they share a single slot
+        // even when the compact dock hides the title.
+        readonly property var readingEntries: [
+            limits, updatesReading, eventReading, networkReading, heatReading, loadReading,
+            memoryReading, weatherReading, music, downloadsReading, notesReading, sound, batteryReading
+        ].map(reading => ({
+            id: reading === music ? "music" : reading.part,
+            x: reading.x,
+            width: reading.width + (reading === music && songSlot.visible ? spacing + songSlot.width : 0),
+            visible: reading.visible
+        }))
+        readonly property var readingOffsets: DockReadings.offsets(dock.presentedReadingOrder, readingEntries, spacing)
         Item { visible: !dock.separateReadings; width: dock.px(5); height: parent.height; Divider { visible: !dock.islandGap; anchors.verticalCenter: parent.verticalCenter } }
         Reading {
             objectName: "dockRecording"
@@ -1216,6 +1296,7 @@ Window {
             }
         }
         Reading {
+            id: updatesReading
             objectName: "dockUpdates"
             part: "updates"
             visible: dock.showsExtra("updates")
@@ -1228,6 +1309,7 @@ Window {
             }
         }
         Reading {
+            id: eventReading
             objectName: "dockEvent"
             part: "event"
             visible: dock.showsExtra("event")
@@ -1245,6 +1327,7 @@ Window {
             }
         }
         Reading {
+            id: networkReading
             objectName: "dockNetwork"
             part: "network"
             visible: dock.showsExtra("network")
@@ -1263,6 +1346,7 @@ Window {
             }
         }
         Reading {
+            id: heatReading
             objectName: "dockHeat"
             part: "heat"
             visible: dock.showsExtra("heat")
@@ -1286,6 +1370,7 @@ Window {
             }
         }
         Reading {
+            id: loadReading
             objectName: "dockLoad"
             part: "load"
             visible: dock.showsExtra("load")
@@ -1298,6 +1383,7 @@ Window {
             }
         }
         Reading {
+            id: memoryReading
             objectName: "dockMemory"
             spot: "memory"
             visible: dock.showsMemory
@@ -1316,6 +1402,7 @@ Window {
             }
         }
         Reading {
+            id: weatherReading
             objectName: "dockWeather"
             spot: "weather"
             visible: dock.showsWeather
@@ -1343,6 +1430,13 @@ Window {
         Button {
             id: music
             objectName: "dockMusic"
+            transform: Translate {
+                x: statusRow.readingOffsets.music ?? 0
+                Behavior on x { enabled: dock.readingDrag !== "" && !dock.island.motionDisabled; NumberAnimation { duration: Look.time(120); easing.type: Easing.OutCubic } }
+            }
+            Keys.onPressed: event => dock.readingKey("music", music, event)
+            Accessible.description: Language.text("Shift ile sürükle veya Shift ve ok tuşlarıyla sırala")
+            ReadingReorder { part: "music" }
             readonly property var media: dock.island.session?.media ?? ({})
             visible: !dock.inPresentation && !dock.hiddenParts.includes("music") && media.available === true && !!media.title
             enabled: media.playing ? media.pausable === true : media.playable === true
@@ -1387,11 +1481,15 @@ Window {
                 parent: music
                 floating: dock.floatingMenus
                 text: [music.media.title, music.media.artist].filter(Boolean).join(" · ")
-                visible: music.hovered && !music.down && !dock.tipsBlocked
+                visible: music.hovered && !music.down && !dock.tipsBlocked && dock.readingDrag === ""
             }
         }
         Item {
             id: songSlot
+            transform: Translate {
+                x: statusRow.readingOffsets.music ?? 0
+                Behavior on x { enabled: dock.readingDrag !== "" && !dock.island.motionDisabled; NumberAnimation { duration: Look.time(120); easing.type: Easing.OutCubic } }
+            }
             // Not taken from the text inside: that one is never visible while this is hidden.
             visible: dock.showsSong && music.visible
             anchors.verticalCenter: parent.verticalCenter
@@ -1407,6 +1505,7 @@ Window {
             }
         }
         Reading {
+            id: downloadsReading
             objectName: "dockDownloads"
             spot: "downloads"
             visible: !dock.hiddenParts.includes("downloads") && !dock.inPresentation && !!dock.island.downloads
@@ -1418,6 +1517,7 @@ Window {
             }
         }
         Reading {
+            id: notesReading
             objectName: "dockNotes"
             spot: "notes"
             visible: !dock.hiddenParts.includes("notes") && !dock.inPresentation && !!dock.island.notes
@@ -1451,6 +1551,7 @@ Window {
             }
         }
         Reading {
+            id: batteryReading
             objectName: "dockBattery"
             spot: "battery"
             visible: dock.showsSystem && !dock.hiddenParts.includes("battery") && dock.island.batteryPercent >= 0
@@ -2079,6 +2180,26 @@ Window {
             }
         }
         EntryAction { visible: readingMenu.spot !== ""; text: Language.text("İkonu değiştir"); onTriggered: dock.island.openIcons(readingMenu.spot) }
+        EntryAction {
+            objectName: "dockReadingLeft"
+            visible: DockReadings.defaultOrder.includes(readingMenu.part)
+            enabled: dock.readingNeighbour(readingMenu.part, -1) !== ""
+            text: Language.text("Bir sola taşı") + " · Shift+←"
+            onTriggered: { dock.moveReading(readingMenu.part, dock.readingNeighbour(readingMenu.part, -1)); readingMenu.anchor?.forceActiveFocus() }
+        }
+        EntryAction {
+            objectName: "dockReadingRight"
+            visible: DockReadings.defaultOrder.includes(readingMenu.part)
+            enabled: dock.readingNeighbour(readingMenu.part, 1) !== ""
+            text: Language.text("Bir sağa taşı") + " · Shift+→"
+            onTriggered: { dock.moveReading(readingMenu.part, dock.readingNeighbour(readingMenu.part, 1)); readingMenu.anchor?.forceActiveFocus() }
+        }
+        EntryAction {
+            objectName: "dockResetReadingOrder"
+            visible: Look.get("dockReadingOrder") !== ""
+            text: Language.text("Widget sırasını sıfırla")
+            onTriggered: dock.island.customize("dockReadingOrder", "")
+        }
         EntryAction { objectName: "dockAddReading"; text: Language.text("Widget ekle"); onTriggered: Qt.callLater(dock.openPartMenu, readingMenu.anchor) }
         EntryAction { text: Language.text("Widget’ları düzenle"); onTriggered: dock.island.openSettings(2) }
     }

@@ -44,6 +44,12 @@ const english = {
     "Tema paketini kopyala": "Copy theme pack",
     "Tema paketini kaldır": "Remove theme pack",
 
+    "Yer kaldıkça görünürler; Shift ile sürükleyerek sırala": "Shown when there is room; Shift-drag to reorder",
+    "Bir sola taşı": "Move left",
+    "Bir sağa taşı": "Move right",
+    "Widget sırasını sıfırla": "Reset widget order",
+    "Shift ile sürükle veya Shift ve ok tuşlarıyla sırala": "Shift-drag or Shift+arrow keys to reorder",
+
     "Hale": "Halo",
     "Antrasit yüzeyler, kehribar halkalar ve ölçülü ışık": "Graphite surfaces, amber rings and a restrained glow",
     "Uygulama, dosya veya web’de ara": "Search apps, files and the web",

@@ -2766,6 +2766,84 @@ class PanelTest(unittest.TestCase):
             dock.close()
             dock.deleteLater()
 
+    def test_dock_status_readings_reorder_persist_and_keep_media_together(self):
+        from PySide6.QtCore import QCoreApplication, QEvent
+        from PySide6.QtGui import QMouseEvent
+        self.window.setProperty("reducedMotion", True)
+        self.window.setProperty("dockStatus", True)
+        self.window.setProperty("dockSize", 100)
+        self.window.customize("dockReadingOrder", "")
+        component = QQmlComponent(self.engine, QUrl.fromLocalFile(
+            str(Path(__file__).resolve().parents[1] / "ui/BottomDock.qml")))
+        dock = component.createWithInitialProperties({"island": self.window})
+        self.assertIsNotNone(dock, component.errorString())
+
+        def item(name):
+            return dock.findChild(QObject, name)
+
+        def center(name):
+            reading = item(name)
+            return reading.mapToScene(QPointF(reading.width()/2, reading.height()/2)).toPoint()
+
+        def order():
+            names = ["dockMusic", "dockSound", "dockBattery"]
+            return sorted(names, key=lambda name: center(name).x())
+
+        try:
+            dock.show()
+            dock.setProperty("availableWidth", 1560)
+            QTest.qWait(200)
+            for name in ("dockMusic", "dockSound", "dockBattery", "dockSong", "dockClock"):
+                self.assertTrue(item(name).isVisible(), name)
+            self.assertEqual(order(), ["dockMusic", "dockSound", "dockBattery"])
+            before_width = dock.width()
+            item("dockMusic").forceActiveFocus()
+            QTest.keyClick(dock, Qt.Key_Right, Qt.ShiftModifier)
+            QTest.qWait(150)
+            self.assertEqual(order(), ["dockSound", "dockMusic", "dockBattery"])
+            self.assertEqual(dock.width(), before_width)
+            saved = json.loads(self.window.property("custom"))["dockReadingOrder"]
+            self.assertLess(saved.index("sound"), saved.index("music"))
+            # The playback button and full title move as one unit.
+            self.assertGreater(center("dockSong").x(), center("dockMusic").x())
+            self.assertLess(center("dockSong").x(), center("dockBattery").x())
+
+            # Explicit drag into an earlier visible slot; a normal click still opens the pane.
+            start, finish = center("dockBattery"), center("dockSound")
+            QTest.keyPress(dock, Qt.Key_Shift)
+            QTest.mousePress(dock, Qt.LeftButton, Qt.ShiftModifier, start)
+            for step in range(1, 9):
+                point = start + QPoint(round((finish.x() - start.x()) * step / 8), 0)
+                # QTest.mouseMove drops keyboard modifiers. Real drag events carry Shift.
+                event = QMouseEvent(QEvent.MouseMove, QPointF(point), QPointF(dock.mapToGlobal(point)),
+                                    Qt.NoButton, Qt.LeftButton, Qt.ShiftModifier)
+                QCoreApplication.sendEvent(dock, event)
+                QTest.qWait(15)
+            QTest.mouseRelease(dock, Qt.LeftButton, Qt.ShiftModifier, finish)
+            QTest.keyRelease(dock, Qt.Key_Shift)
+            QTest.qWait(150)
+            self.assertEqual(order(), ["dockBattery", "dockSound", "dockMusic"])
+            self.assertEqual(dock.width(), before_width)
+            QTest.mouseClick(dock, Qt.LeftButton, Qt.NoModifier, center("dockSound"))
+            self.assertEqual(self.window.property("mode"), "mixer")
+
+            # Overflow and visibility don't overwrite the stored order.
+            saved = json.loads(self.window.property("custom"))["dockReadingOrder"]
+            self.window.setProperty("dockHiddenParts", "battery")
+            dock.setProperty("availableWidth", 420)
+            QTest.qWait(100)
+            self.assertFalse(item("dockBattery").isVisible())
+            self.assertEqual(json.loads(self.window.property("custom"))["dockReadingOrder"], saved)
+            self.window.setProperty("dockHiddenParts", "")
+            dock.setProperty("availableWidth", 1560)
+            QTest.qWait(150)
+            self.assertEqual(order(), ["dockBattery", "dockSound", "dockMusic"])
+        finally:
+            self.window.customize("dockReadingOrder", "")
+            self.window.setProperty("dockHiddenParts", "")
+            dock.close()
+            dock.deleteLater()
+
     def test_dock_items_can_be_dragged_unpinned_and_closed(self):
         self.window.setProperty("reducedMotion", True)
         component = QQmlComponent(self.engine, QUrl.fromLocalFile(
