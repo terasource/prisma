@@ -141,8 +141,17 @@ ScrollView {
     readonly property string clockReading: !clockKnown ? "—" : typeof panel.timeText === "function"
         ? panel.timeText(now) : Qt.formatTime(now, "HH:mm")
     readonly property bool plannerReady: !restricted && !!panel.planner
-    readonly property var agenda: !plannerReady || !cardEnabled("agenda") ? ({total:0, rows:[]})
+    readonly property bool agendaAvailable: plannerReady && visible && !editingCards && cardEnabled("agenda")
+    property bool agendaWeek: false
+    onAgendaAvailableChanged: if (!agendaAvailable) agendaWeek = false
+    function selectAgenda(week) {
+        if (agendaAvailable) agendaWeek = week
+    }
+    readonly property var agenda: !agendaAvailable || agendaWeek ? ({total:0, rows:[]})
         : Today.agenda(panel.plannerEvents ?? panel.planner.events ?? [], now)
+    readonly property string agendaDayKey: Today.dateKey(now)
+    readonly property var weekAgenda: !agendaAvailable || !agendaWeek ? []
+        : Today.weekAgenda(panel.plannerEvents ?? panel.planner.events ?? [], agendaDayKey)
     readonly property var tasks: !plannerReady || !cardEnabled("tasks") ? ({total:0, rows:[]}) : Today.tasks(panel.planner.tasks ?? [])
     readonly property var agendaRows: agenda.rows.slice(0, compactMode ? 1 : 3)
     readonly property var taskRows: tasks.rows.slice(0, compactMode ? 1 : 2)
@@ -493,10 +502,62 @@ ScrollView {
             objectName: "todayAgenda"
             Layout.row: 3 + rail.cardOrder.indexOf("agenda"); Layout.column: 0
             visible: !rail.editingCards && rail.plannerReady && rail.cardEnabled("agenda")
-            heading: Language.text("Bugünkü program")
+            heading: Language.text(rail.agendaWeek ? "Önümüzdeki 7 gün" : "Bugünkü program")
             glyph: "calendar"; destination: "calendar"; stain: "rust"
+            RowLayout {
+                Layout.fillWidth: true
+                visible: rail.agendaAvailable
+                spacing: Look.gap
+                PanelButton {
+                    objectName: "todayAgendaDay"
+                    Layout.fillWidth: true; Layout.preferredHeight: 24
+                    text: Language.text("Gün")
+                    selected: !rail.agendaWeek
+                    plain: !selected
+                    accent: rail.accent
+                    onClicked: rail.selectAgenda(false)
+                }
+                PanelButton {
+                    objectName: "todayAgendaWeek"
+                    Layout.fillWidth: true; Layout.preferredHeight: 24
+                    text: Language.text("Hafta")
+                    selected: rail.agendaWeek
+                    plain: !selected
+                    accent: rail.accent
+                    onClicked: rail.selectAgenda(true)
+                }
+            }
+            Repeater {
+                model: rail.weekAgenda
+                delegate: RowLayout {
+                    id: weekRow
+                    required property var modelData
+                    required property int index
+                    objectName: "todayWeekRow" + index
+                    Layout.fillWidth: true
+                    spacing: Look.gap
+                    Caption {
+                        Layout.fillWidth: false
+                        Layout.preferredWidth: 38
+                        text: weekRow.modelData.date.slice(8) + "." + weekRow.modelData.date.slice(5,7)
+                        font.weight: weekRow.index === 0 ? Font.Bold : Font.Normal
+                    }
+                    Line {
+                        objectName: "todayWeekTitle" + weekRow.index
+                        text: !weekRow.modelData.first ? "—" :
+                            (weekRow.modelData.first.allDay ? Language.text("Tüm gün")
+                                : weekRow.modelData.first.continues ? Language.text("Devam")
+                                : weekRow.modelData.first.time) + " · " + weekRow.modelData.first.title
+                    }
+                    Caption {
+                        visible: weekRow.modelData.total > 1
+                        Layout.fillWidth: false
+                        text: visible ? "+" + (weekRow.modelData.total - 1) : ""
+                    }
+                }
+            }
             Caption {
-                visible: rail.agenda.total === 0
+                visible: !rail.agendaWeek && rail.agenda.total === 0
                 text: visible ? Language.text("Kalan etkinlik yok") : ""
             }
             Repeater {
@@ -515,7 +576,7 @@ ScrollView {
             }
             Caption {
                 objectName: "todayAgendaRemaining"
-                visible: rail.agenda.total > rail.agendaRows.length
+                visible: !rail.agendaWeek && rail.agenda.total > rail.agendaRows.length
                 text: visible ? Language.text("+%1 etkinlik").arg(rail.agenda.total - rail.agendaRows.length) : ""
             }
         }

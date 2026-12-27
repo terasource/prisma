@@ -96,6 +96,78 @@ class TodayPaneTest(unittest.TestCase):
         cls.app = QGuiApplication.instance() or QGuiApplication([])
         cls.app.setQuitOnLastWindowClosed(False)
 
+    def test_week_agenda_is_bounded_explicit_reactive_and_private(self):
+        engine = QQmlEngine()
+        problems = []
+        engine.warnings.connect(lambda errors: problems.extend(map(str, errors)))
+        component = QQmlComponent(engine)
+        component.setData(QML, QUrl.fromLocalFile(str(Path(__file__).resolve().parent / "today_fixture.qml")))
+        root = component.create()
+        self.assertIsNotNone(root, component.errorString())
+        try:
+            QTest.qWait(120)
+            rail = root.findChild(QObject,"desktopTodayPane")
+            fixture = root.property("fixture")
+            fixture.setProperty("cardStore", '["weather","focus","tasks","media","system"]')
+            fixture.setProperty("plannerEvents", [
+                {"title":"Current","date":"2026-12-27","time":"14:15"},
+                {"title":"Tomorrow first","date":"2026-12-28","time":"07:00"},
+                {"title":"Tomorrow second","date":"2026-12-28","time":"08:00"},
+                {"title":"Holiday","date":"2027-01-01","allDay":True},
+                {"title":"Outside","date":"2027-01-03","time":"08:00"},
+            ])
+            def value(name):
+                result = rail.property(name)
+                return result.toVariant() if isinstance(result,QJSValue) else result
+            def activate(name):
+                button = root.findChild(QObject,name)
+                self.assertTrue(button.isVisible() and button.isEnabled(),name)
+                button.forceActiveFocus()
+                QTest.keyClick(root,Qt.Key_Space)
+                QTest.qWait(80)
+            QTest.qWait(80)
+            self.assertFalse(rail.property("agendaWeek"))
+            self.assertEqual(value("weekAgenda"),[])
+            self.assertEqual(value("agenda")["total"],1)
+            activate("todayAgendaWeek")
+            self.assertTrue(rail.property("agendaWeek"))
+            self.assertEqual(value("agenda")["rows"],[])
+            self.assertEqual(len(value("weekAgenda")),7)
+            self.assertEqual(value("weekAgenda")[1]["total"],2)
+            self.assertEqual(value("weekAgenda")[1]["first"]["title"],"Tomorrow first")
+            self.assertEqual(value("weekAgenda")[6]["date"],"2027-01-02")
+            if folder := os.environ.get("PRIZMA_UI_CAPTURES"):
+                root.grabWindow().save(str(Path(folder) / "desktop-today-week.png"))
+            fixture.setProperty("clock",QDateTime(QDate(2026,12,28),QTime(0,1)))
+            QTest.qWait(80)
+            self.assertEqual(value("weekAgenda")[0]["date"],"2026-12-28")
+            self.assertEqual(value("weekAgenda")[-1]["first"]["title"],"Outside")
+            activate("todayAgendaDay")
+            self.assertEqual(value("weekAgenda"),[])
+            self.assertEqual(value("agenda")["total"],2)
+            activate("todayAgendaWeek")
+            for property_name, target in (("presentationMode",fixture),("safeMode",fixture),("privacyMode",rail)):
+                target.setProperty(property_name,True)
+                QTest.qWait(80)
+                self.assertEqual(value("weekAgenda"),[])
+                self.assertEqual(value("agenda")["rows"],[])
+                self.assertFalse(rail.property("agendaWeek"))
+                rail.selectAgenda(True)
+                self.assertFalse(rail.property("agendaWeek"))
+                target.setProperty(property_name,False)
+                QTest.qWait(80)
+                activate("todayAgendaWeek")
+            fixture.setProperty("cardStore",'["weather","focus","tasks","media","system","agenda"]')
+            QTest.qWait(80)
+            self.assertEqual(value("weekAgenda"),[])
+            self.assertFalse(rail.property("agendaWeek"))
+            self.assertFalse(root.findChild(QObject,"todayAgendaWeek").isVisible())
+            self.assertEqual(problems,[])
+        finally:
+            root.close()
+            root.deleteLater()
+            QTest.qWait(20)
+
     def test_reactive_private_projection_and_explicit_navigation(self):
         engine = QQmlEngine()
         problems = []

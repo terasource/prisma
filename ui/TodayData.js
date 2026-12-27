@@ -1,4 +1,5 @@
 .pragma library
+.import "CalendarIntervals.js" as Calendar
 
 // Display-only projections. Never return links, paths, task IDs or provider data.
 function text(value, limit = 100) {
@@ -42,6 +43,61 @@ function agenda(events, now) {
     }
     items.sort((a,b) => a.order - b.order)
     return { total: items.length, rows: items.slice(0,3).map(({title,time,allDay}) => ({title,time,allDay})) }
+}
+// Local calendar week, including elapsed appointments on today's date. Every
+// row is one day's count and earliest appointment preview; no raw event data
+// or synthetic times/durations cross the display boundary.
+function weekAgenda(events, key) {
+    const bounds = Calendar.dayBounds(key)
+    if (!bounds) return []
+    const days = []
+    let date = key
+    for (let index = 0; index < 7; ++index) {
+        const day = Calendar.dayBounds(date)
+        if (!day) break
+        let total = 0, first = null, earliest = Infinity
+        for (const row of events || []) {
+            if (!row || row.kind === "reminder") continue
+            const title = text(row.title)
+            if (!title) continue
+            const allDay = row.allDay === true
+            let time = "", continues = false, order = -Infinity
+            if (allDay) {
+                if (!Calendar.dayBounds(row.date)) continue
+                if (row.endDate && (!Calendar.dayBounds(row.endDate) || row.endDate <= row.date)) continue
+                if (!Calendar.occursOn(row,date,day)) continue
+            } else {
+                const span = Calendar.interval(row)
+                if (span) {
+                    if (!Calendar.occursOn(row,date,day)) continue
+                    const label = Calendar.timeLabel(row,day)
+                    time = label.start
+                    continues = label.continues
+                    order = span.start
+                } else {
+                    // Epoch is authoritative if supplied; a legacy point
+                    // without it must have an exact valid local date/time.
+                    const legacyTime = typeof row.time === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(row.time) ? row.time : ""
+                    const at = typeof row.at === "number" && Number.isSafeInteger(row.at) && row.at > 0
+                        ? row.at : row.at == null && row.date === date && legacyTime
+                            ? new Date(date + "T" + legacyTime + ":00").getTime() : NaN
+                    const start = new Date(at)
+                    if (!Number.isFinite(at) || at < day.start || at >= day.end || dateKey(start) !== date) continue
+                    time = clockLabel(start)
+                    if (row.at == null && time !== legacyTime) continue
+                    order = at
+                }
+            }
+            total++
+            if (!first || order < earliest) {
+                earliest = order
+                first = {title,time,allDay,continues}
+            }
+        }
+        days.push({date,total,first})
+        date = dateKey(new Date(day.end))
+    }
+    return days
 }
 function tasks(rows) {
     const items = (rows || []).filter(row => row && row.completed === false && text(row.title))

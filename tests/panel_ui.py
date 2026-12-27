@@ -10476,6 +10476,62 @@ class PanelTest(unittest.TestCase):
         finally:
             self.window.setProperty("organizerStore",previous)
 
+    def test_desktop_today_week_agenda_opens_existing_calendar(self):
+        class BoardTools(QObject):
+            clipboardPrivate = Property(bool, lambda self: False, constant=True)
+            presentationMode = Property(bool, lambda self: False, constant=True)
+        tools = BoardTools()
+        self.engine.rootContext().setContextProperty("notchTools",tools)
+        planner = PlannerBoundary()
+        today = QDateTime.currentDateTime().date()
+        planner.rows = [
+            {"id":"day", "title":"Today fixture", "date":today.toString("yyyy-MM-dd"), "allDay":True},
+            {"id":"future", "title":"Future appointment", "date":today.addDays(2).toString("yyyy-MM-dd"),
+             "time":"12:00","link":"https://private.invalid"}
+        ]
+        self.engine.rootContext().setContextProperty("prizmaPlanner",planner)
+        keys = ("organizerStore","organizerTodaySide","organizerTodayOrder","organizerTodayCards")
+        previous = {key:self.window.property(key) for key in keys}
+        board = None
+        try:
+            self.window.setProperty("organizerStore",'{"version":1,"nextId":1,"groups":[]}')
+            self.window.setProperty("organizerTodaySide","right")
+            self.window.setProperty("organizerTodayCards",'["weather","focus","tasks","media","system"]')
+            self.window.setProperty("mode","organizer")
+            self.assertTrue(self.window.openOrganizerBoard())
+            QTest.qWait(120)
+            board = self.window.findChild(QObject,"desktopOrganizerBoard")
+            board.setWidth(704)
+            board.setHeight(640)
+            QTest.qWait(120)
+            rail = board.findChild(QObject,"desktopTodayPane")
+            self.assertFalse(rail.property("agendaWeek"))
+            def click(name):
+                target = board.findChild(QObject,name)
+                self.assertTrue(target.isVisible() and target.isEnabled(),name)
+                QTest.mouseClick(board,Qt.LeftButton,Qt.NoModifier,
+                    target.mapToScene(QPointF(target.width()/2,target.height()/2)).toPoint())
+                QTest.qWait(100)
+            before_mode=self.window.property("mode")
+            click("todayAgendaWeek")
+            self.assertTrue(rail.property("agendaWeek"))
+            rows=rail.property("weekAgenda")
+            rows=rows.toVariant() if isinstance(rows,QJSValue) else rows
+            self.assertEqual(len(rows),7)
+            self.assertEqual(rows[2]["first"]["title"],"Future appointment")
+            self.assertNotIn("link",rows[2]["first"])
+            self.assertEqual(self.window.property("mode"),before_mode)
+            self.grab(board,"desktop-today-week-board")
+            click("todayShortcut_todayAgenda")
+            self.assertEqual(self.window.property("mode"),"calendar")
+            self.assertEqual(len(planner.rows),2)
+            self.assertEqual(planner.joined,[])
+        finally:
+            if board is not None:
+                board.close()
+            for key,value in previous.items():
+                self.window.setProperty(key,value)
+
     def test_desktop_today_focus_actions_route_to_exact_existing_countdown(self):
         class BoardTools(QObject):
             privacyChanged = Signal()

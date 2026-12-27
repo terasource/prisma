@@ -3,8 +3,10 @@ const {resolve} = require('node:path')
 const assert = require('node:assert/strict')
 const {test} = require('node:test')
 const vm = require('node:vm')
-const context = vm.createContext({})
-vm.runInContext(readFileSync(resolve(__dirname, '../ui/TodayData.js'), 'utf8').replace('.pragma library',''),context)
+const intervals = vm.createContext({})
+vm.runInContext(readFileSync(resolve(__dirname, '../ui/CalendarIntervals.js'), 'utf8').replace('.pragma library',''),intervals)
+const context = vm.createContext({Calendar:intervals})
+vm.runInContext(readFileSync(resolve(__dirname, '../ui/TodayData.js'), 'utf8').replace('.pragma library','').replace(/\.import[^\n]*/g,''),context)
 const plain = value => JSON.parse(JSON.stringify(value))
 
 test('today agenda handles all-day and recent events, sorts and caps, never projects links or IDs', () => {
@@ -153,4 +155,42 @@ test('network rates require a recent valid sample and retain only measured byte 
     }
     assert.equal(context.networkRates(valid,null),null)
     assert.equal(context.networkRates({},now),null)
+})
+
+test('week agenda covers seven local days with bounded labels and cross-midnight intervals', () => {
+    const now = new Date(2026,11,29,12,0)
+    const at = (day,hour) => new Date(2026,11,day,hour).getTime()
+    const rows = [
+      {title:'Continuing',at:at(28,23),endsAt:at(29,3),date:'2026-12-28',time:'23:00',id:'secret'},
+      {title:'Past today',date:'2026-12-29',time:'06:00'},
+      {title:'Two days',date:'2026-12-30',endDate:'2027-01-01',allDay:true},
+      {title:'New year',date:'2027-01-01',time:'09:00',link:'https://private.invalid'},
+      {title:'Last day',date:'2027-01-04',time:'02:00'},
+      {title:'Beyond',date:'2027-01-05',time:'02:00'},
+      {title:'Remind',kind:'reminder',date:'2027-01-02',time:'10:00'},
+      {title:'Malformed',date:'2026-12-32',endDate:'2027-01-05',allDay:true},
+      {title:'Invalid clock',date:'2027-01-02',time:'24:00'}
+    ]
+    const found = plain(context.weekAgenda(rows,context.dateKey(now)))
+    assert.deepEqual(found.map(day=>[day.date,day.total]),[
+      ['2026-12-29',2],['2026-12-30',1],['2026-12-31',1],['2027-01-01',1],
+      ['2027-01-02',0],['2027-01-03',0],['2027-01-04',1]])
+    assert.deepEqual(found[0].first,{title:'Continuing',time:'',allDay:false,continues:true})
+    assert.deepEqual(found[2].first,{title:'Two days',time:'',allDay:true,continues:false})
+    assert.deepEqual(found[3].first,{title:'New year',time:'09:00',allDay:false,continues:false})
+    assert.equal(found[4].first,null)
+    assert.equal(JSON.stringify(found).includes('secret'),false)
+    assert.equal(JSON.stringify(found).includes('private.invalid'),false)
+    assert.deepEqual(plain(context.weekAgenda([],null)),[])
+})
+
+test('week projection follows actual local day boundaries across DST and ignores stale epoch labels',()=>{
+    const now = new Date(2026,2,27,12,0)
+    const crossing={title:'Night',date:'1900-01-01',time:'01:00',at:new Date(2026,2,28,23,30).getTime(),endsAt:new Date(2026,2,30,0,0).getTime()}
+    const found=plain(context.weekAgenda([crossing],context.dateKey(now)))
+    assert.equal(found.length,7)
+    assert.equal(found[1].first.time,'23:30')
+    assert.equal(found[2].first.continues,true)
+    assert.equal(found[3].total,0,'exact next midnight is exclusive')
+    assert.equal(found[3].date,'2026-03-30')
 })
