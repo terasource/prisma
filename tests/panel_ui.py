@@ -4658,6 +4658,11 @@ class PanelTest(unittest.TestCase):
             for child in item.childItems():
                 if not child.isVisible() or child.opacity() == 0:
                     continue
+                # A gallery specimen deliberately shows the advertised theme's
+                # corners, not the worn theme. Its own structural test asserts
+                # this; all actual controls/surfaces below remain checked.
+                if child.objectName().startswith(("themePreview-", "themeImportCurrent-", "themeImportCandidate-", "intentCurrent-", "intentCandidate-")):
+                    continue
                 radius = child.property("radius")
                 small = min(child.width(), child.height())
                 if isinstance(radius, (int, float)) and small >= 24 and child.inherits("QQuickRectangle"):
