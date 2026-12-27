@@ -530,6 +530,7 @@ void DeviceStudio::resetObs(const QString &connection, const QString &state)
     for (auto &output : m_outputs)
         output = {};
     m_obsConnection = connection;
+    m_obsConnectionAt = QDateTime::currentMSecsSinceEpoch();
     m_obsState = state;
     Q_EMIT obsChanged();
 }
@@ -644,6 +645,7 @@ void DeviceStudio::obsMessage(const QString &message)
         }
         m_password.clear();
         m_obsConnection = QStringLiteral("identifying");
+        m_obsConnectionAt = QDateTime::currentMSecsSinceEpoch();
         m_obsState = tr("OBS kimliği doğrulanıyor…");
         m_socket.sendTextMessage(QString::fromUtf8(QJsonDocument(QJsonObject{{"op", 1}, {"d", identify}}).toJson(QJsonDocument::Compact)));
     } else if (operation == 2 && m_obsConnection == u"identifying") {
@@ -654,6 +656,7 @@ void DeviceStudio::obsMessage(const QString &message)
         m_obsHandshake.stop();
         m_obsReady = true;
         m_obsConnection = QStringLiteral("connected");
+        m_obsConnectionAt = QDateTime::currentMSecsSinceEpoch();
         m_obsState = tr("OBS bağlı");
         queryObsOutput(0);
         queryObsOutput(1);

@@ -23,6 +23,7 @@ class DeviceStudio final : public QObject
     Q_PROPERTY(qreal level READ level NOTIFY meterChanged)
     Q_PROPERTY(QString obsState READ obsState NOTIFY obsChanged)
     Q_PROPERTY(QString obsConnection READ obsConnection NOTIFY obsChanged)
+    Q_PROPERTY(qint64 obsConnectionAt READ obsConnectionAt NOTIFY obsChanged)
     Q_PROPERTY(bool obsConnecting READ obsConnecting NOTIFY obsChanged)
     Q_PROPERTY(bool recordPending READ recordPending NOTIFY obsChanged)
     Q_PROPERTY(bool streamPending READ streamPending NOTIFY obsChanged)
@@ -43,6 +44,7 @@ public:
     qreal level() const { return m_level; }
     QString obsState() const { return m_obsState; }
     QString obsConnection() const { return m_obsConnection; }
+    qint64 obsConnectionAt() const { return m_obsConnectionAt; }
     bool obsConnecting() const { return m_obsConnection == u"connecting" || m_obsConnection == u"identifying"; }
     bool recordPending() const { return !m_outputs[0].commandId.isEmpty(); }
     bool streamPending() const { return !m_outputs[1].commandId.isEmpty(); }
@@ -120,5 +122,6 @@ private:
     OutputState m_outputs[2];
     bool m_obsReady = false, m_recording = false, m_streaming = false;
     qint64 m_liveSince = 0;
+    qint64 m_obsConnectionAt = 0;
     int m_request = 0;
 };

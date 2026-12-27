@@ -299,6 +299,10 @@ ColumnLayout {
                 Layout.fillWidth: true
                 spacing: Look.gap
                 SectionHeading { panel: page.panel; title: Language.text("Entegrasyon durumu"); Layout.fillWidth: true }
+                IntegrationSummaryPane {
+                    panel: page.panel
+                    active: page.live && page.tab === 4
+                }
                 Repeater {
                     model: page.tab === 4 ? page.integrationHealth() : []
                     delegate: ColumnLayout {

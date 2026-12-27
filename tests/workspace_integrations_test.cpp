@@ -61,7 +61,9 @@ void WorkspaceIntegrationsTest::statusTracksBrowserListenerAndKateInterface()
     NotchOverview overview;
     overview.refreshIntegrationChecks();
     QCOMPARE(overview.integrationChecks().value("chromiumHost").toString(), QStringLiteral("listening"));
+    QVERIFY(overview.integrationObservations().value("staticAt").toLongLong() > 0);
     QTRY_COMPARE(overview.integrationChecks().value("kateConnection").toString(), QStringLiteral("connected"));
+    QTRY_VERIFY(overview.integrationObservations().value("kateAt").toLongLong() > 0);
     QVERIFY(!host.hasPendingConnections());
 
     host.close();
@@ -170,6 +172,17 @@ void WorkspaceIntegrationsTest::tabCheckReturnsOnlyExactPublicMatchesWithoutSens
     QCOMPARE(summary.value("state").toString(), QStringLiteral("ready"));
     QCOMPARE(summary.value("count").toInt(), 1);
     QCOMPARE(summary.value("hosts").toStringList(), QStringList{QStringLiteral("project.example")});
+    const auto observations = overview.integrationObservations();
+    QVERIFY(observations.value("browserReplyAt").toLongLong() > 0);
+    const auto replies = observations.value("browserReplies").toMap();
+    QCOMPARE(replies.value("chrome").toString(), QStringLiteral("replied"));
+    QCOMPARE(replies.value("chromium").toString(), QStringLiteral("no-endpoint"));
+    QCOMPARE(replies.value("firefox").toString(), QStringLiteral("no-endpoint"));
+    QCOMPARE(replies.size(), 3);
+    const auto projected = QJsonDocument::fromVariant(observations).toJson();
+    QVERIFY(!projected.contains("project.example") && !projected.contains("private.example")
+        && !projected.contains("unrelated.example") && !projected.contains("hosts") && !projected.contains("count")
+        && !projected.contains(request.toUtf8()));
 }
 #endif
 

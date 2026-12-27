@@ -505,6 +505,8 @@ class LayoutBoundary(QObject):
 class OverviewBoundary(QObject):
     projectTabsChecked = Signal(str, "QVariantMap")
     buildResultsChanged = Signal()
+    integrationChecksChanged = Signal()
+    integrationObservationsChanged = Signal()
 
     def __init__(self):
         super().__init__()
@@ -516,6 +518,16 @@ class OverviewBoundary(QObject):
         self.running_build = []
         self.build_history = []
         self.build_cleared = 0
+        self.integration_checks = {}
+        self.integration_observations = {}
+        self.integration_refreshes = 0
+
+    integrationChecks = Property("QVariantMap", lambda self: self.integration_checks, notify=integrationChecksChanged)
+    integrationObservations = Property("QVariantMap", lambda self: self.integration_observations, notify=integrationObservationsChanged)
+
+    @Slot()
+    def refreshIntegrationChecks(self):
+        self.integration_refreshes += 1
 
     buildRunning = Property("QVariantList", lambda self: self.running_build, notify=buildResultsChanged)
     buildHistory = Property("QVariantList", lambda self: self.build_history, notify=buildResultsChanged)
@@ -6084,6 +6096,125 @@ class PanelTest(unittest.TestCase):
         self.assertEqual(self.find_item("capability-capture").property("stateCode"), "unsupported")
         self.assertEqual(self.find_item("capability-agents").property("stateCode"), "unsupported")
         self.assertEqual(self.desktop.settings_opened, [], "status view must not open system settings")
+
+    def test_integration_summary_explicit_sanitized_copy_no_probe_and_private_clear(self):
+        now=QDateTime.currentMSecsSinceEpoch()
+        raw="SECRET https://private.example/path /home/alp/credential password=private"
+        self.overview.integration_checks={
+            "chromium":"present","chromiumHost":"listening","firefox":"missing","firefoxHost":"stopped",
+            "kate":True,"kateConnection":"no-response","path":raw,"url":raw,"title":raw}
+        self.overview.integration_observations={
+            "staticAt":now-1000,"kateAt":now-1000,"browserReplyAt":now-1000,
+            "browserReplies":{"chrome":"replied","chromium":"no-endpoint","firefox":"no-reply"},
+            "hosts":[raw],"count":999,"secret":raw}
+        self.overview.integrationChecksChanged.emit()
+        self.overview.integrationObservationsChanged.emit()
+
+        class DiagnosticStudio(QObject):
+            obsChanged=Signal()
+            connection="auth-failed"
+            obsConnection=Property(str,lambda self:self.connection,notify=obsChanged)
+            obsReady=Property(bool,lambda self:False,notify=obsChanged)
+            obsConnectionAt=Property("qlonglong",lambda self:now-1000,notify=obsChanged)
+            obsState=Property(str,lambda self:raw,constant=True)
+            status=Property(str,lambda self:raw,constant=True)
+            @Slot()
+            def stopMeter(self): pass
+            @Slot()
+            def refreshAudio(self): pass
+        class Release(QObject):
+            currentVersion=Property(str,lambda self:"0.2.5",constant=True)
+        class Privacy(QObject):
+            changed=Signal()
+            private=False
+            presented=False
+            clipboardPrivate=Property(bool,lambda self:self.private,notify=changed)
+            presentationMode=Property(bool,lambda self:self.presented,notify=changed)
+        studio=DiagnosticStudio()
+        release=Release()
+        private=Privacy()
+        clips=ClipsBoundary()
+        self.engine.rootContext().setContextProperty("prizmaDeviceStudio",studio)
+        self.engine.rootContext().setContextProperty("prizmaReleaseUpdates",release)
+        self.engine.rootContext().setContextProperty("prizmaClips",clips)
+        self.engine.rootContext().setContextProperty("notchTools",private)
+        self.keep=(studio,release,private,clips)
+
+        def copied(): return [entry[1] for entry in clips.calls if isinstance(entry,tuple) and entry[0]=="copy"]
+        self.window.setProperty("mode","appearance")
+        QTest.qWait(350)
+        self.click("settingsSection3")
+        self.click("capabilitiesToggle")
+        self.assertEqual(self.overview.integration_refreshes,0)
+        self.assertEqual(self.overview.requested,[])
+        self.assertEqual(copied(),[])
+        self.click("integrationSummaryPreview")
+        text=self.find_item("integrationSummaryText").property("text")
+        self.assertIn("Prizma version: 0.2.5",text)
+        self.assertIn("Chrome/Chromium manifest: present",text)
+        self.assertIn("Chrome reply: replied",text)
+        self.assertIn("Kate connection: no-response",text)
+        self.assertIn("OBS connection: auth-failed",text)
+        self.assertIn("Captured UTC:",text)
+        self.assertNotIn(raw,text)
+        self.assertNotIn("private.example",text)
+        self.assertNotIn("/home/alp",text)
+        self.assertEqual(copied(),[])
+        self.assertEqual(self.overview.integration_refreshes,0,"preview cannot initiate a check")
+        self.capture("integration-summary")
+        # Changes to an adapter cannot silently replace the reviewed snapshot.
+        self.overview.integration_checks["chromium"]="invalid"
+        self.overview.integrationChecksChanged.emit()
+        QTest.qWait(60)
+        self.assertEqual(self.find_item("integrationSummaryText").property("text"),text)
+        self.click("integrationSummaryCopy")
+        self.assertEqual(copied(),[text])
+        self.assertEqual(self.overview.integration_refreshes,0)
+        self.click("integrationSummaryPreview")
+        newer=self.find_item("integrationSummaryText").property("text")
+        self.assertIn("Chrome/Chromium manifest: invalid",newer)
+        private.private=True; private.changed.emit()
+        QTest.qWait(90)
+        self.assertEqual(self.find_item("integrationSummaryText").property("text"),"")
+        self.assertFalse(self.find_item("integrationSummaryPreview").isEnabled())
+        self.assertEqual(copied(),[text])
+        private.private=False; private.changed.emit()
+        QTest.qWait(90)
+        self.assertEqual(self.find_item("integrationSummaryText").property("text"),"")
+        self.assertFalse(self.find_item("integrationSummaryCopy").isVisible())
+        self.click("integrationSummaryPreview")
+        self.engine.rootContext().setContextProperty("prizmaSafeMode", True)
+        QTest.qWait(120)
+        self.assertEqual(self.find_item("integrationSummaryText").property("text"),"")
+        self.assertFalse(self.find_item("integrationSummaryPreview").isEnabled())
+        self.assertEqual(copied(),[text])
+        self.engine.rootContext().setContextProperty("prizmaSafeMode", False)
+        QTest.qWait(100)
+
+        # The same summary is available on Studio diagnostics without adding
+        # an integration probe; existing tab cadence is left unchanged.
+        self.window.setProperty("mode","studio")
+        self.window.setProperty("studioTab",4)
+        QTest.qWait(400)
+        # studioTab can be reset when the pane is created; explicitly open the tab.
+        if not self.find_item("integrationSummaryPreview").isVisible():
+            self.window.setProperty("mode","")
+            self.window.setProperty("studioTab",4)
+            self.window.setProperty("mode","studio")
+            QTest.qWait(300)
+        before=self.overview.integration_refreshes
+        self.click("integrationSummaryPreview")
+        studio_text=self.find_item("integrationSummaryText").property("text")
+        self.assertIn("OBS connection: auth-failed",studio_text)
+        self.click("integrationSummaryCopy")
+        self.assertEqual(copied(),[text,studio_text])
+        self.assertEqual(self.overview.integration_refreshes,before)
+        self.assertEqual(self.overview.requested,[])
+        private.presented=True; private.changed.emit()
+        QTest.qWait(120)
+        self.assertEqual(copied(),[text,studio_text])
+        self.assertNotEqual(self.window.property("mode"),"studio")
+        private.presented=False; private.changed.emit()
 
     def test_settings_open_on_the_section_asked_for(self):
         QMetaObject.invokeMethod(self.window, "openSettings", Q_ARG("QVariant", 2))

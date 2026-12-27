@@ -308,6 +308,8 @@ private Q_SLOTS:
         QVERIFY(!proof.isEmpty() && !proof.contains("fixture-password"));
         first->close(static_cast<QWebSocketProtocol::CloseCode>(4009), QStringLiteral("server-controlled diagnostic"));
         QTRY_COMPARE(studio.obsConnection(), QStringLiteral("auth-failed"));
+        const auto failedAt = studio.obsConnectionAt();
+        QVERIFY(failedAt > 0);
         QVERIFY(!studio.obsState().contains("server-controlled") && !studio.obsReady());
 
         studio.connectObs(server.serverPort(), {});
@@ -319,6 +321,7 @@ private Q_SLOTS:
         again->sendTextMessage(R"({"op":2,"d":{"negotiatedRpcVersion":1}})");
         QTRY_VERIFY(studio.obsReady());
         QCOMPARE(studio.obsConnection(), QStringLiteral("connected"));
+        QVERIFY(studio.obsConnectionAt() >= failedAt);
         studio.disconnectObs();
         QTRY_COMPARE(again->state(), QAbstractSocket::UnconnectedState);
     }

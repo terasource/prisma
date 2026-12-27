@@ -11,6 +11,7 @@ class NotchOverview final : public QObject
 {
     Q_OBJECT
     Q_PROPERTY(QVariantMap integrationChecks READ integrationChecks NOTIFY integrationChecksChanged)
+    Q_PROPERTY(QVariantMap integrationObservations READ integrationObservations NOTIFY integrationObservationsChanged)
     Q_PROPERTY(QVariantList buildResults READ buildResults NOTIFY buildResultsChanged)
     Q_PROPERTY(QVariantList buildRunning READ buildRunning NOTIFY buildResultsChanged)
     Q_PROPERTY(QVariantList buildHistory READ buildHistory NOTIFY buildResultsChanged)
@@ -24,6 +25,8 @@ class NotchOverview final : public QObject
 public:
     explicit NotchOverview(QObject *parent = nullptr);
     QVariantMap integrationChecks() const { return m_integrationChecks; }
+    // Fixed code/timestamp metadata only, never project or tab content.
+    QVariantMap integrationObservations() const { return m_integrationObservations; }
     Q_INVOKABLE void refreshIntegrationChecks();
     Q_INVOKABLE QString checkProjectTabs(const QVariantList &checkpointUrls);
     QVariantList buildResults() const { return m_build.latest; }
@@ -50,6 +53,7 @@ public:
 
 Q_SIGNALS:
     void integrationChecksChanged();
+    void integrationObservationsChanged();
     void projectTabsChecked(const QString &id, const QVariantMap &result);
     void buildResultsChanged();
     void weatherChanged();
@@ -58,7 +62,10 @@ Q_SIGNALS:
 private:
     void refreshKateConnection();
     void setIntegrationCheck(const QString &key, const QVariant &result);
+    void markIntegrationObserved(const QString &key);
+    void rememberBrowserReplyCodes(const QVariantMap &summary);
     QVariantMap m_integrationChecks;
+    QVariantMap m_integrationObservations;
     bool m_kateProbePending = false;
     BuildStatus::Snapshot m_build;
     bool m_projectTabsInFlight = false;

@@ -67,6 +67,11 @@ ColumnLayout {
         text: Language.text("Bu liste mevcut aracıları gösterir; gerçek donanım testi yerine geçmez.")
         font {family:Look.family;pixelSize:Look.captionSize}
     }
+    IntegrationSummaryPane {
+        panel: capabilities.panel
+        active: capabilities.expanded && capabilities.wanted && capabilities.visible
+        visible: capabilities.expanded
+    }
     Repeater {
         model: capabilities.expanded ? capabilities.rows : []
         delegate: PanelCard {

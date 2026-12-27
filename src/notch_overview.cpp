@@ -178,7 +178,35 @@ void NotchOverview::refreshIntegrationChecks()
         m_integrationChecks = checked;
         Q_EMIT integrationChecksChanged();
     }
+    markIntegrationObserved(QStringLiteral("staticAt"));
     refreshKateConnection();
+}
+
+void NotchOverview::markIntegrationObserved(const QString &key)
+{
+    m_integrationObservations.insert(key, QDateTime::currentMSecsSinceEpoch());
+    Q_EMIT integrationObservationsChanged();
+}
+
+void NotchOverview::rememberBrowserReplyCodes(const QVariantMap &summary)
+{
+    // The project-tab result also contains URLs/host labels/counts. Retain
+    // only the fixed adapter reply codes from this already-requested check.
+    const auto browsers = summary.value("browsers").toMap();
+    const QStringList allowed{"replied", "partial", "no-reply", "not-checked", "no-endpoint"};
+    QVariantMap codes;
+    for (const auto &kind : {QStringLiteral("chrome"), QStringLiteral("chromium"), QStringLiteral("firefox")}) {
+        const auto value = browsers.value(kind).toString();
+        if (allowed.contains(value)) codes.insert(kind,value);
+    }
+    if (codes.isEmpty()) {
+        m_integrationObservations.remove("browserReplies");
+        m_integrationObservations.remove("browserReplyAt");
+        Q_EMIT integrationObservationsChanged();
+        return;
+    }
+    m_integrationObservations.insert("browserReplies",codes);
+    markIntegrationObserved(QStringLiteral("browserReplyAt"));
 }
 
 void NotchOverview::setIntegrationCheck(const QString &key, const QVariant &state)
@@ -192,8 +220,13 @@ void NotchOverview::setIntegrationCheck(const QString &key, const QVariant &stat
 void NotchOverview::refreshKateConnection()
 {
     const auto bus = QDBusConnection::sessionBus();
-    if (m_kateProbePending || !bus.isConnected())
+    if (m_kateProbePending)
         return;
+    if (!bus.isConnected()) {
+        setIntegrationCheck(QStringLiteral("kateConnection"), QStringLiteral("unknown"));
+        markIntegrationObserved(QStringLiteral("kateAt"));
+        return;
+    }
     m_kateProbePending = true;
     auto names = QDBusMessage::createMethodCall(QStringLiteral("org.freedesktop.DBus"),
         QStringLiteral("/org/freedesktop/DBus"), QStringLiteral("org.freedesktop.DBus"), QStringLiteral("ListNames"));
@@ -205,6 +238,7 @@ void NotchOverview::refreshKateConnection()
         const auto finish = [this](const QString &value) {
             m_kateProbePending = false;
             setIntegrationCheck(QStringLiteral("kateConnection"), value);
+            markIntegrationObserved(QStringLiteral("kateAt"));
         };
         if (reply.isError()) {
             finish(QStringLiteral("unknown"));
@@ -259,6 +293,7 @@ QString NotchOverview::checkProjectTabs(const QVariantList &checkpointUrls)
         const auto summary = watcher->result();
         m_projectTabsInFlight = false;
         watcher->deleteLater();
+        rememberBrowserReplyCodes(summary);
         Q_EMIT projectTabsChecked(id, summary);
     });
     watcher->setFuture(QtConcurrent::run([urls] { return liveProjectTabSummary(urls); }));

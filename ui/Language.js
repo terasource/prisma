@@ -45,6 +45,12 @@ const english = {
     "Sınırlı örnek · tüm süreçler görünmeyebilir": "Capped sample · not all processes may appear",
     "%1 süreç · 2 saniyede bir": "%1 processes · every 2 seconds",
     "CPU: tüm çekirdeklerin payı · RAM: yerleşik bellek": "CPU: share of all cores · RAM: resident memory",
+    "Tanı özeti": "Diagnostic summary",
+    "Yeni özet": "New summary",
+    "Özel veya sunum modunda özet hazırlanmaz.": "Summaries are disabled in private or presentation mode.",
+    "Yalnız durum kodları ve zamanlar. Yeni kontrol başlatmaz; otomatik gönderim yok.": "Status codes and timestamps only. No new checks or automatic sending.",
+    "Kopyalama istendi": "Copy requested",
+    "Metni seçerek kopyalayabilirsin.": "Select the text to copy manually.",
 
     "Widget paketleri": "Widget packs",
     "Widget paketlerini yönet": "Manage widget packs",
