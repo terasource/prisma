@@ -29,13 +29,19 @@ QtObject {
         return Number.isFinite(value) ? Math.max(bounds[key][0], Math.min(bounds[key][1], Math.round(value))) : plain
     }
     // What a setting is while the user has not touched it.
-    function standard(key) { return key in theme.settings ? theme.settings[key] : usual[key] }
-    function get(key) { return key !== "theme" && !(key in values) && key in theme.settings ? theme.settings[key] : sound(key, values[key]) }
+    function standard(key) {
+        if (key === "dockIslands" && (smoothPanels || pebbles || theme.id === "morufuk")) return true
+        if (key === "homeDashboard" && smoothPanels) return true
+        return key in theme.settings ? theme.settings[key] : usual[key]
+    }
+    function get(key) { return key !== "theme" && !(key in values) ? standard(key) : sound(key, values[key]) }
     function list(key) { return String(get(key)).split(",").filter(Boolean) }
 
     function hex(text) { return /^#[0-9a-f]{6}$/i.test(text) ? text : "" }
     // The theme that is worn, in full. What the user changed on top of it wins: values, then theme, then the usual.
     readonly property var theme: Themes.find(get("theme"))
+    readonly property bool smoothPanels: theme.id === "inci" || theme.id === "gece"
+    readonly property bool pebbles: theme.id === "nane"
     readonly property bool stained: theme.cards === "pane"
     readonly property bool lined: theme.cards === "line"
     readonly property bool cut: theme.cards === "cut"

@@ -66,6 +66,15 @@ ColumnLayout {
         elide: Text.ElideRight
         maximumLineCount: 1
     }
+    component Seek: PanelSlider {
+        Layout.fillWidth: true
+        Layout.minimumWidth: 40
+        enabled: home.media.canSeek === true && home.panel.mediaProgress >= 0
+        from: 0; to: 1; follows: Math.max(0, home.panel.mediaProgress)
+        live: false
+        Accessible.name: Language.text("Oynatma konumu")
+        onChosen: target => home.panel.session.seekMedia(target * home.media.duration)
+    }
     component Key: PanelButton {
         Layout.preferredHeight: 28
         fontSize: 11
@@ -89,14 +98,21 @@ ColumnLayout {
     }
     PanelCard {
         Layout.fillWidth: true
-        Layout.preferredHeight: 78
+        Layout.preferredHeight: Look.smoothPanels ? 96 : 78
+        gradient: Look.smoothPanels ? albumTint : null
+        Gradient {
+            id: albumTint
+            orientation: Gradient.Horizontal
+            GradientStop { position: 0; color: Look.light ? "#f6dfd5" : "#493633" }
+            GradientStop { position: 1; color: Look.light ? "#faf6ff" : "#292031" }
+        }
         RowLayout {
             anchors.fill: parent
             anchors.margins: 8
             spacing: 9
             Item {
-                Layout.preferredWidth: 60
-                Layout.preferredHeight: 60
+                Layout.preferredWidth: Look.smoothPanels ? 76 : 60
+                Layout.preferredHeight: Look.smoothPanels ? 76 : 60
                 Image {
                     id: cover
                     anchors.fill: parent
@@ -111,8 +127,10 @@ ColumnLayout {
                 spacing: 0
                 LabelText { Layout.fillWidth: true; text: home.media.title || Language.text("Medya"); font.weight: Font.Bold }
                 LabelText { Layout.fillWidth: true; text: home.media.artist || home.media.player || ""; color: Look.quiet; font.pixelSize: Look.type(10) }
+                Seek { visible: Look.smoothPanels; Layout.preferredHeight: 14 }
                 RowLayout {
                     Layout.fillWidth: true
+                    Item { visible: Look.smoothPanels; Layout.fillWidth: true }
                     spacing: 2
                     Repeater {
                         model: [["Previous","previous",home.media.previous,Language.text("Önceki parça")],
@@ -120,7 +138,9 @@ ColumnLayout {
                                 ["Next","next",home.media.next,Language.text("Sonraki parça")]]
                         Key {
                             required property var modelData
-                            Layout.preferredWidth: 26
+                            Layout.preferredWidth: 28
+                            selected: Look.smoothPanels && modelData[0] === "PlayPause"
+                            accent: Look.light ? "#342a44" : "#ffffff"
                             iconOnly: true
                             symbol: modelData[1]
                             text: modelData[3]
@@ -128,15 +148,8 @@ ColumnLayout {
                             onClicked: home.panel.session.mediaCommand(modelData[0])
                         }
                     }
-                    PanelSlider {
-                        Layout.fillWidth: true
-                        Layout.minimumWidth: 40
-                        enabled: home.media.canSeek === true && home.panel.mediaProgress >= 0
-                        from: 0; to: 1; follows: Math.max(0, home.panel.mediaProgress)
-                        live: false
-                        Accessible.name: Language.text("Oynatma konumu")
-                        onChosen: target => home.panel.session.seekMedia(target * home.media.duration)
-                    }
+                    Item { visible: Look.smoothPanels; Layout.fillWidth: true }
+                    Seek { visible: !Look.smoothPanels }
                 }
             }
         }
@@ -161,21 +174,29 @@ ColumnLayout {
             }
         }
     }
-    RowLayout {
+    Rectangle {
         Layout.fillWidth: true
-        spacing: 3
-        Repeater {
-            model: [Language.text("Pano"), Language.text("Görevler"), Language.text("Bildirimler"), Language.text("Posta"), "GitHub"]
-            Key {
-                required property int index
-                required property string modelData
-                objectName: "homeSection" + index
-                Layout.fillWidth: true
-                Layout.preferredWidth: 1
-                text: modelData
-                fontSize: 10
-                selected: home.section === index
-                onClicked: home.section = index
+        Layout.preferredHeight: 28
+        radius: 9
+        color: Look.smoothPanels ? Look.card : "transparent"
+        RowLayout {
+            anchors.fill: parent
+            spacing: 3
+            Repeater {
+                model: [Language.text("Pano"), Language.text("Görevler"), Language.text("Bildirimler"), Language.text("Posta"), "GitHub"]
+                Key {
+                    required property int index
+                    required property string modelData
+                    objectName: "homeSection" + index
+                    Layout.fillWidth: true
+                    Layout.preferredWidth: 1
+                    text: modelData
+                    fontSize: 10
+                    selected: home.section === index
+                    soft: Look.smoothPanels
+                    ground: Look.smoothPanels ? "transparent" : Look.card
+                    onClicked: home.section = index
+                }
             }
         }
     }
@@ -236,8 +257,24 @@ ColumnLayout {
     }
     RowLayout {
         Layout.fillWidth: true
-        LabelText { Layout.fillWidth: true; text: Language.text("Takvim"); font.weight: Font.Bold }
+        LabelText { Layout.fillWidth: true; text: Look.smoothPanels ? Language.locale().toString(home.panel.clock, "MMMM yyyy") : Language.text("Takvim"); font.weight: Font.Bold }
         Key { iconOnly: true; symbol: "calendar"; text: Language.text("Takvim"); onClicked: home.panel.toggle("calendar", true) }
+    }
+    RowLayout {
+        visible: Look.smoothPanels
+        Layout.fillWidth: true
+        Repeater {
+            model: 7
+            LabelText {
+                required property int index
+                Layout.fillWidth: true
+                Layout.preferredWidth: 1
+                horizontalAlignment: Text.AlignHCenter
+                font.pixelSize: Look.type(10)
+                color: Look.quiet
+                text: Language.locale().toString(new Date(home.panel.clock.getTime() + index*86400000), "ddd")
+            }
+        }
     }
     RowLayout {
         Layout.fillWidth: true
@@ -249,6 +286,7 @@ ColumnLayout {
                 Layout.fillWidth: true
                 Layout.preferredWidth: 1
                 text: String(date.getDate())
+                ground: Look.smoothPanels ? "transparent" : Look.card
                 selected: index === 0
                 onClicked: {
                     home.panel.calendarYear = date.getFullYear()

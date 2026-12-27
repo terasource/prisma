@@ -108,11 +108,11 @@ const list = [
         settings: { pace: 100, dockOpacity: 97 },
         glass: { cornerRoundness: 48, glassTransparency: 3, shadowStrength: 45, glowStrength: 20, rimThickness: 25, rimTransparency: 65, rimColor: 0, blurBehind: 0, widgetSpacing: 8 }
     }, {
-        id: "nane", name: "Nane", about: "Petrol yeşili yüzeyler ve ince yazılı sekmeler",
+        id: "nane", name: "Nane", about: "Pebbles · nane yeşili anahtarlar ve yuvarlak denetimler",
         cards: "solid", tabs: "words", start: "own", figures: "light", switcherLight: false, preset: -1,
-        ground: "#081e20", bright: "#91f6ce", card: "#143033", raised: "#204144", chip: "#284d4e", pressed: "#325c5b",
+        ground: "#0b0b0e", bright: "#52fab0", card: "#232327", raised: "#313136", chip: "#393940", pressed: "#325c5b",
         quiet: "#c7cbd8", soft: "#e1e5ef", faint: "#aeb7c8", edge: "#3691f6ce",
-        outer: 11, inner: 7,
+        outer: 26, inner: 21,
         icons: { tab: "line" },
         settings: { pace: 135, dockOpacity: 100 },
         glass: { cornerRoundness: 33, glassTransparency: 0, shadowStrength: 45, glowStrength: 0, rimThickness: 25, rimTransparency: 65, rimColor: 0, blurBehind: 0, widgetSpacing: 8 }
@@ -127,7 +127,7 @@ const list = [
     }, {
         id: "gece", name: "Gece", about: "Gece moru cam ve menekşe vurgular",
         cards: "glass", tabs: "fill", start: "own", figures: "bold", switcherLight: false, preset: -1,
-        ground: "#100f22", bright: "#ab9cff", card: "#20b8b7ff", raised: "#39c6c1ff", chip: "#46c7c2ff", pressed: "#59c6c1ff",
+        ground: "#100f22", bright: "#9181ff", card: "#18c6c5ff", raised: "#39c6c1ff", chip: "#46c7c2ff", pressed: "#59c6c1ff",
         quiet: "#c9c6ee", soft: "#e7e3ff", faint: "#beb8db", edge: "#45dedaff",
         outer: 21, inner: 10, icons: { tab: "line" },
         settings: { pace: 115, dockOpacity: 83 },

@@ -37,8 +37,8 @@ ColumnLayout {
         Accessible.name: text + ", " + detail
         HoverHandler { cursorShape: Qt.PointingHandCursor }
         background: Rectangle {
-            radius: Look.corner(18)
-            color: tile.active ? Qt.rgba(tile.hue.r * 0.3 + 0.03, tile.hue.g * 0.3 + 0.03, tile.hue.b * 0.3 + 0.03, 1)
+            radius: Look.pebbles ? 24 : Look.smoothPanels ? 13 : Look.corner(18)
+            color: tile.active && Look.pebbles ? Look.bright : tile.active && Look.smoothPanels ? Qt.alpha(Look.bright, 0.34) : tile.active ? Qt.rgba(tile.hue.r * 0.3 + 0.03, tile.hue.g * 0.3 + 0.03, tile.hue.b * 0.3 + 0.03, 1)
                 : tile.down ? Look.chip : tile.hovered ? Look.raised : Look.card
             border.width: tile.visualFocus ? 1.5 : 0
             border.color: "#f2f1ec"
@@ -47,26 +47,26 @@ ColumnLayout {
         contentItem: Item {
             Rectangle {
                 id: disc
-                x: 9; y: 8
+                x: 9; y: Look.smoothPanels ? (parent.height-height)/2 : 8
                 width: 26; height: 26
                 radius: Look.round(13)
-                color: tile.active ? tile.hue : Look.chip
-                SymbolIcon { anchors.centerIn: parent; width: 15; height: 15; name: tile.glyph; ink: tile.active ? "#ffffff" : Look.ink }
+                color: Look.pebbles ? "transparent" : Look.smoothPanels && tile.active ? Look.bright : tile.active ? tile.hue : Look.chip
+                SymbolIcon { anchors.centerIn: parent; width: 15; height: 15; name: tile.glyph; ink: Look.pebbles && tile.active ? "#101013" : tile.active ? "#ffffff" : Look.ink }
             }
             Column {
-                anchors { left: parent.left; right: parent.right; bottom: parent.bottom; leftMargin: 10; rightMargin: 6; bottomMargin: 7 }
+                anchors { left: parent.left; right: parent.right; bottom: parent.bottom; leftMargin: Look.smoothPanels ? 43 : 10; rightMargin: 6; bottomMargin: Look.smoothPanels ? (parent.height-height)/2 : 7 }
                 Text {
                     width: parent.width
                     text: tile.text
                     elide: Text.ElideRight
-                    color: tile.active ? "#f5f5f7" : Look.ink
+                    color: Look.pebbles && tile.active ? "#101013" : Look.smoothPanels ? Look.ink : tile.active ? "#f5f5f7" : Look.ink
                     font { family: controls.panel.typeface; pixelSize: Look.type(12); weight: Font.DemiBold }
                 }
                 Text {
                     width: parent.width
                     text: tile.detail
                     elide: Text.ElideRight
-                    color: tile.active ? "#c5c5ca" : Look.quiet
+                    color: Look.pebbles && tile.active ? "#173b30" : Look.smoothPanels ? Look.quiet : tile.active ? "#c5c5ca" : Look.quiet
                     font { family: controls.panel.typeface; pixelSize: Look.type(11); weight: Font.Medium }
                 }
             }
@@ -81,16 +81,21 @@ ColumnLayout {
         session: controls.panel.session
         dimmer: controls.panel.nativeShell ? controls.actions : null
     }
-    RowLayout {
+    GridLayout {
+        columns: Look.smoothPanels ? 1 : 3
         Layout.fillWidth: true
-        Layout.preferredHeight: 166
+        Layout.preferredHeight: Look.smoothPanels ? (controls.panel.nativeShell ? 322 : 260) : 166
         Layout.fillHeight: false
-        spacing: 9
+        columnSpacing: 9; rowSpacing: 7
         LevelColumn {
             objectName: "brightnessSlider"
+            Layout.row: Look.smoothPanels ? 1 : 0
+            Layout.column: Look.smoothPanels ? 0 : 0
             commitOnRelease: !controls.panel.nativeShell
             visible: !controls.panel.nativeShell || display.reading >= 0
             Layout.preferredWidth: 64
+            Layout.fillWidth: Look.smoothPanels
+            Layout.preferredHeight: Look.smoothPanels ? 34 : 166
             Layout.fillHeight: true
             symbol: "sun"
             enabled: display.reading >= 0
@@ -103,7 +108,11 @@ ColumnLayout {
         }
         LevelColumn {
             objectName: "volumeSlider"
+            Layout.row: Look.smoothPanels ? 2 : 0
+            Layout.column: Look.smoothPanels ? 0 : 1
             Layout.preferredWidth: 64
+            Layout.fillWidth: Look.smoothPanels
+            Layout.preferredHeight: Look.smoothPanels ? 34 : 166
             Layout.fillHeight: true
             symbol: controls.panel.session.muted ? "muted" : "volume"
             enabled: controls.panel.session.audioReady === true
@@ -112,9 +121,12 @@ ColumnLayout {
             onAdjusted: percent => controls.panel.session.setVolume(percent)
         }
         GridLayout {
+            Layout.row: 0
+            Layout.column: Look.smoothPanels ? 0 : 2
+            Layout.preferredHeight: Look.smoothPanels ? (controls.panel.nativeShell ? 236 : 174) : 166
             Layout.fillWidth: true
             Layout.fillHeight: true
-            columns: controls.panel.nativeShell ? 4 : 3
+            columns: Look.smoothPanels ? 2 : controls.panel.nativeShell ? 4 : 3
             columnSpacing: 9
             rowSpacing: 9
             uniformCellWidths: true
@@ -233,9 +245,10 @@ ColumnLayout {
     }
 
     // Less common things, small.
-    RowLayout {
+    GridLayout {
+        columns: Look.smoothPanels ? 4 : 12
         Layout.fillWidth: true
-        spacing: 6
+        columnSpacing: 6; rowSpacing: 5
         component Small: PanelButton {
             Layout.fillWidth: true
             Layout.preferredWidth: 40
@@ -243,7 +256,13 @@ ColumnLayout {
             iconOnly: true
             quiet: false
             iconSize: 16
-            iconInk: Tones.of(symbol)
+            iconInk: Look.smoothPanels ? Look.ink : Tones.of(symbol)
+            background: Rectangle {
+                radius: Look.smoothPanels ? 9 : height/2
+                color: parent.selected ? Look.bright : parent.hovered ? Look.raised : Look.card
+                border.width: parent.visualFocus ? 1 : 0
+                border.color: Look.bright
+            }
         }
         Small { objectName: "openMixer"; text: Language.text("Ses karıştırıcısı"); symbol: "sliders"; onClicked: controls.panel.toggle("mixer", true) }
         Small {
