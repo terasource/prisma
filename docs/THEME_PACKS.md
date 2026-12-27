@@ -12,6 +12,8 @@ Prizma supports declarative community **theme packs**, not arbitrary executable 
 
 ## Make a pack
 
+To create a pack without editing JSON, select a supported theme, adjust its colors and appearance, then choose **Create a pack from current look**. Enter your own author, ID, description and license; preview the data before adding. Invalid contrast or unsupported appearance values stop the draft.
+
 Start from [Boreal](../examples/themes/boreal.prizmatheme). It is an illustrative sample, not a declaration of the project's own license. Set your author and the actual SPDX license identifier for your contribution. Choose a unique `community.<slug>` ID and don't change that ID when adjusting the colors. Update all tokens instead of injecting CSS/QML. The format is `{"format":"prizma-theme","version":1,"author":"…","license":"…","theme":{…}}`.
 
 | Token | Valid values |

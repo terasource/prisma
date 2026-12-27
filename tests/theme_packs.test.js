@@ -5,7 +5,7 @@ const { resolve } = require('node:path')
 const load = (name, symbols) => new Function(readFileSync(resolve(__dirname, '../ui', name), 'utf8').replace('.pragma library', '') + '\nreturn {' + symbols + '}')()
 const Themes = load('Themes.js', 'find')
 const source = resolve(__dirname, '../ui/ThemePacks.js')
-const Packs = () => new Function(readFileSync(source, 'utf8').replace('.pragma library', '') + '\nreturn {parse, installed, encode}')()
+const Packs = () => new Function(readFileSync(source, 'utf8').replace('.pragma library', '') + '\nreturn {parse, installed, encode, draft}')()
 const fixture = () => ({format:'prizma-theme',version:1,author:'Community',license:'MIT',theme:{...structuredClone(Themes.find('hale')),id:'community.sunset',name:'Sunset',about:'Warm amber on graphite'}})
 const code = pack => 'Prizma/2 ' + JSON.stringify(pack)
 
@@ -40,4 +40,18 @@ test('installed packs are bounded, deduplicated, revalidated and corrupt entries
 
 test('the contributed example is valid', () => {
     assert.equal(Packs().parse(readFileSync(resolve(__dirname, '../examples/themes/boreal.prizmatheme'), 'utf8')).theme.id, 'community.boreal')
+})
+
+test('current appearance can become a standalone data-only pack without copying unrelated preferences', () => {
+    const {draft, parse, encode} = Packs(); const base = Themes.find('hale')
+    const metadata = {slug:'goldnight',name:'Gold Night',about:'Gold and graphite',author:'Contributor',license:'MIT'}
+    const visual = {ground:'#101215', bright:'#ffcf70', card:base.card, raised:base.raised, chip:base.chip, pressed:base.pressed, quiet:base.quiet, soft:base.soft, faint:base.faint, edge:base.edge, settings:{pace:110,dockOpacity:90}, glass:{...base.glass}, icons:{tab:'color'}, dockTop:true, path:'/private'}
+    const pack = draft(base, metadata, visual)
+    assert.equal(pack.theme.id,'community.goldnight')
+    assert.equal(pack.theme.settings.pace,110)
+    assert.equal(pack.theme.icons.tab,'color')
+    assert.equal(pack.theme.dockTop,undefined)
+    assert.deepEqual(parse(encode(pack)),pack)
+    assert.equal(draft(base,{...metadata,license:''},visual),null)
+    assert.equal(draft(base,metadata,{...visual,settings:{pace:110,dockOpacity:10}}),null)
 })

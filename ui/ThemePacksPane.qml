@@ -109,6 +109,11 @@ PanelCard {
             font { family: Look.family; pixelSize: Look.captionSize }
         }
         Text { id: result; visible: text !== ""; Layout.fillWidth: true; wrapMode: Text.WordWrap; color: Look.quiet; font { family: Look.family; pixelSize: Look.captionSize } }
+        ThemePackDraftPane {
+            panel: packs.panel
+            Layout.fillWidth: true
+            onProduced: value => { code.text = value; code.forceActiveFocus() }
+        }
         Repeater {
             model: packs.panel.communityPacks
             RowLayout {

@@ -77,3 +77,21 @@ function installed(saved) {
         return output
     } catch (_) { return [] }
 }
+
+// Capture the current appearance, never the surrounding workspace or any
+// preferences that aren't visual tokens. Invalid contrast is not auto-repaired.
+function draft(base, metadata, visual) {
+    if (!base || !metadata || !visual) return null
+    const theme = {}
+    for (const key of fields) theme[key] = base[key]
+    theme.id = "community." + String(metadata.slug ?? "")
+    theme.name = metadata.name; theme.about = metadata.about
+    for (const key of ["ground", "bright", "card", "raised", "chip", "pressed", "quiet", "soft", "faint", "edge"])
+        theme[key] = visual[key]
+    theme.settings = {pace:visual.settings?.pace,dockOpacity:visual.settings?.dockOpacity}
+    theme.icons = {tab:visual.icons?.tab}
+    theme.glass = {}
+    for (const key of Object.keys(glassBounds)) theme.glass[key] = visual.glass?.[key]
+    const pack = {format:"prizma-theme",version:1,author:metadata.author,license:metadata.license,theme}
+    return valid(pack) ? pack : null
+}

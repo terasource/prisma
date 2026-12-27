@@ -1,6 +1,17 @@
 .pragma library
 
 const english = {
+    "Paket düzenleyicisini kapat": "Close pack builder",
+    "Mevcut görünümden paket oluştur": "Create a pack from current look",
+    "Tema adı": "Theme name",
+    "Kimlik (örn. kutup-gecesi)": "ID (e.g. polar-night)",
+    "Yazar": "Author",
+    "Lisans (SPDX kodu)": "License (SPDX identifier)",
+    "Kısa açıklama": "Short description",
+    "Yayınlamadan önce kendi lisansını seç. Paket yalnızca renkleri, görsel biçimi ve tema ayarlarını taşır.": "Choose your own license before publishing. A pack only contains colors, visual style and theme settings.",
+    "Görünüm veya paket alanları geçersiz. Kontrastı, kimliği ve cam ayarlarını kontrol et.": "Invalid appearance or metadata. Check contrast, ID and glass settings.",
+    "Paketi önizle": "Preview pack",
+
     "Tema dosyasını seç": "Choose theme file",
     "Tema dosyasını kaydet": "Save theme file",
     "Tema dosyası okunamadı": "Could not read theme file",

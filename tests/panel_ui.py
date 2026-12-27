@@ -1482,6 +1482,22 @@ class PanelTest(unittest.TestCase):
         self.click("activityButton")
         self.assertEqual(clips.calls, [("copy", "123456")])
 
+    def test_community_pack_builder_creates_preview_before_install(self):
+        self.window.setProperty("themePackStore", "[]")
+        self.window.setProperty("mode", "appearance")
+        QTest.qWait(350)
+        self.click("theme-hale")
+        self.click("communityThemeCreate")
+        for field, value in (("Name", "Golden Night"), ("Slug", "golden-night"), ("Author", "Example"), ("License", "MIT"), ("About", "Amber graphite")):
+            self.find_item("communityDraft" + field).setProperty("text", value)
+        QTest.qWait(100)
+        self.assertTrue(self.find_item("communityDraftPreview").isEnabled())
+        self.click("communityDraftPreview")
+        self.assertEqual(json.loads(self.window.property("themePackStore")), [])
+        self.assertTrue(self.find_item("communityThemeInstall").isEnabled())
+        self.click("communityThemeInstall")
+        self.assertEqual(json.loads(self.window.property("themePackStore"))[0]["theme"]["id"], "community.golden-night")
+
     def test_community_pack_install_is_explicit_and_reversible(self):
         self.window.setProperty("themePackStore", "[]")
         self.window.setProperty("mode", "appearance")
