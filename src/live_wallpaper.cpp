@@ -44,6 +44,7 @@ LiveWallpaper::LiveWallpaper(bool live, QObject *parent) : QObject(parent), m_li
     if (!scenes.contains(m_scene))
         m_scene.clear();
     m_video = settings.value("live/video").toUrl();
+    m_ambientTint = settings.value("live/ambientTint", false).toBool();
     m_lockFace = lockConfig()->group(QStringLiteral("Greeter")).readEntry("WallpaperPlugin") == id;
     // A new version brings its own drawings.
     if (!m_scene.isEmpty() || m_lockFace)
@@ -91,7 +92,7 @@ void LiveWallpaper::run(const QString &script, std::function<void(bool, const QS
     });
 }
 
-QString LiveWallpaper::applyScript(const QString &scene, const QString &file)
+QString LiveWallpaper::applyScript(const QString &scene, const QString &file, bool ambientTint)
 {
     // Answers with what each desktop wore before.
     return QStringLiteral(R"JS(
@@ -103,9 +104,22 @@ QString LiveWallpaper::applyScript(const QString &scene, const QString &file)
             d.writeConfig("Scene", %1);
             d.writeConfig("Video", %2);
             d.writeConfig("Playing", true);
+            d.writeConfig("AmbientTint", %3);
         }
         print(JSON.stringify(before));
-    )JS").arg(quoted(scene), quoted(file));
+    )JS").arg(quoted(scene), quoted(file), ambientTint ? QStringLiteral("true") : QStringLiteral("false"));
+}
+
+QString LiveWallpaper::ambientScript(bool wanted)
+{
+    // Preference-only: never change wallpaperPlugin or activate the wallpaper.
+    return QStringLiteral(R"JS(
+        for (const d of desktops()) {
+            if (d.wallpaperPlugin !== "app.prizma.live") continue;
+            d.currentConfigGroup = ["Wallpaper", "app.prizma.live", "General"];
+            d.writeConfig("AmbientTint", %1);
+        }
+    )JS").arg(wanted ? QStringLiteral("true") : QStringLiteral("false"));
 }
 
 QString LiveWallpaper::removeScript(const QVariantMap &before)
@@ -140,7 +154,8 @@ void LiveWallpaper::apply(const QString &scene, const QUrl &video)
         Q_EMIT failed();
         return;
     }
-    run(applyScript(scene, video.toString()), [this, scene, video](bool worked, const QString &answer) {
+    const auto appliedTint = m_ambientTint;
+    run(applyScript(scene, video.toString(), appliedTint), [this, scene, video, appliedTint](bool worked, const QString &answer) {
         if (!worked) {
             Q_EMIT failed();
             return;
@@ -156,6 +171,7 @@ void LiveWallpaper::apply(const QString &scene, const QUrl &video)
         m_video = video;
         writeLock();
         Q_EMIT changed();
+        if (appliedTint != m_ambientTint) run(ambientScript(m_ambientTint));
         run(pauseScript(m_pausedCorners, m_paused));
     });
 }
@@ -192,6 +208,25 @@ void LiveWallpaper::pause(const QStringList &corners, bool everywhere)
     m_pausedCorners = wanted;
     if (m_live && !m_scene.isEmpty())
         run(pauseScript(wanted, everywhere));
+}
+
+void LiveWallpaper::setAmbientTint(bool wanted)
+{
+    if (!m_live || wanted == m_ambientTint) return;
+    m_ambientTint = wanted;
+    QSettings().setValue("live/ambientTint", wanted);
+    if (!m_scene.isEmpty()) {
+        run(ambientScript(wanted), [this, wanted](bool worked, const QString &) {
+            if (!worked && wanted == m_ambientTint) Q_EMIT failed();
+        });
+    }
+    if (m_lockFace) {
+        const auto config = lockConfig();
+        auto group = config->group(QStringLiteral("Greeter")).group(QStringLiteral("Wallpaper")).group(id).group(QStringLiteral("General"));
+        group.writeEntry("AmbientTint", wanted);
+        config->syncNow();
+    }
+    Q_EMIT changed();
 }
 
 void LiveWallpaper::setLockFace(bool wanted)
@@ -234,6 +269,7 @@ void LiveWallpaper::writeLock()
     group.writeEntry("Scene", m_scene.isEmpty() ? QStringLiteral("waves") : m_scene);
     group.writeEntry("Video", m_video.toString());
     group.writeEntry("LockFace", true);
+    group.writeEntry("AmbientTint", m_ambientTint);
     group.writeEntry("Weather", m_weather);
     group.writeEntry("English", m_english);
     config->syncNow();

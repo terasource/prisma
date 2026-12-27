@@ -17,6 +17,8 @@ const english = {
     "Duraklatıldı": "Paused",
     "Çalıyor": "Playing",
 
+    "Yerel saate göre hafif renk tonu": "Subtle tint by local time",
+    "Saat kullanır; ağ, konum ve hava durumu kullanmaz.": "Uses the clock, not network, location or weather.",
     "İş": "Work",
     "Geçersiz gruplama önerisi": "Invalid grouping proposal",
     "Düzen değişti; yeniden önizle.": "Layout changed; preview again.",

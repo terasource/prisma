@@ -14,12 +14,15 @@ class LiveWallpaper final : public QObject
     // "aurora", "waves", "stars", "silk", "video" or nothing.
     Q_PROPERTY(QString scene READ scene NOTIFY changed)
     Q_PROPERTY(QUrl video READ video NOTIFY changed)
+    Q_PROPERTY(bool ambientTint READ ambientTint WRITE setAmbientTint NOTIFY changed)
     Q_PROPERTY(bool lockFace READ lockFace WRITE setLockFace NOTIFY changed)
 
 public:
     explicit LiveWallpaper(bool live, QObject *parent = nullptr);
     QString scene() const { return m_scene; }
     QUrl video() const { return m_video; }
+    bool ambientTint() const { return m_ambientTint; }
+    void setAmbientTint(bool wanted);
     bool lockFace() const { return m_lockFace; }
     Q_INVOKABLE void apply(const QString &scene, const QUrl &video = {});
     // Brings back what was there before.
@@ -32,7 +35,8 @@ public:
     void pause(const QStringList &corners, bool everywhere);
     static bool install(const QString &folder);
     static QString pauseScript(const QStringList &corners, bool everywhere);
-    static QString applyScript(const QString &scene, const QString &file);
+    static QString applyScript(const QString &scene, const QString &file, bool ambientTint = false);
+    static QString ambientScript(bool wanted);
     static QString removeScript(const QVariantMap &before);
 
 Q_SIGNALS:
@@ -47,5 +51,5 @@ private:
     QString m_scene, m_weather;
     QUrl m_video;
     QStringList m_pausedCorners;
-    bool m_english = false;
+    bool m_english = false, m_ambientTint = false;
 };

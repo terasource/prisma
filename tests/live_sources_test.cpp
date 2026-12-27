@@ -617,6 +617,12 @@ int main(int argc, char *argv[])
         check(LiveWallpaper::install(place) && QFile::exists(place + "/contents/shaders/waves.frag.qsb") && QFile::exists(place + "/metadata.json"), "the moving wallpaper is unpacked");
         const auto script = LiveWallpaper::applyScript("video", "file:///a\"); evil(); (\"");
         check(script.contains(R"("file:///a\"); evil(); (\"")"), "a file's name stays a name");
+        check(QFile::exists(place + "/contents/ui/AmbientTint.qml") && QFile::exists(place + "/contents/ui/AmbientTime.js"),
+              "ambient tint is installed alongside existing scenes");
+        check(script.contains("writeConfig(\"AmbientTint\", false)"), "ambient tint defaults off");
+        const auto ambient = LiveWallpaper::ambientScript(true);
+        check(ambient.contains("wallpaperPlugin !== \"app.prizma.live\"") && ambient.contains("writeConfig(\"AmbientTint\", true)")
+              && !ambient.contains("wallpaperPlugin ="), "ambient setting only updates the active Prizma wallpaper");
         check(LiveWallpaper::pauseScript({"0,0"}, false).contains(R"(["0,0"], everywhere = false)"), "displays are paused one by one");
     }
     {

@@ -5408,6 +5408,7 @@ class PanelTest(unittest.TestCase):
             calls = []
             worn = ""
             face = False
+            ambient = False
             scene = Property(str, lambda self: self.worn, notify=changed)
             video = Property(QUrl, lambda self: QUrl(), notify=changed)
 
@@ -5415,6 +5416,11 @@ class PanelTest(unittest.TestCase):
                 self.face = value
                 self.changed.emit()
             lockFace = Property(bool, lambda self: self.face, set_face, notify=changed)
+
+            def set_ambient(self, value):
+                self.ambient = value
+                self.changed.emit()
+            ambientTint = Property(bool, lambda self: self.ambient, set_ambient, notify=changed)
 
             @Slot(str)
             def apply(self, scene):
@@ -5435,6 +5441,10 @@ class PanelTest(unittest.TestCase):
         QTest.qWait(600)
         self.click("wallpaperLive")
         QTest.qWait(300)
+        self.assertFalse(live.ambient)
+        self.click("ambientTintChoice")
+        self.assertTrue(live.ambient)
+        self.assertEqual(live.worn, "", "preference alone must not apply a wallpaper")
         self.click("liveScene-waves")
         self.assertEqual(live.worn, "waves")
         self.click("lockFaceChoice")
@@ -5442,6 +5452,9 @@ class PanelTest(unittest.TestCase):
         QTest.qWait(150)
         self.capture("live")
         self.click("liveOff")
+        self.assertEqual(live.worn, "")
+        self.click("ambientTintChoice")
+        self.assertFalse(live.ambient)
         self.assertEqual(live.worn, "")
 
     def test_quick_card_above_the_dock(self):

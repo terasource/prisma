@@ -17,6 +17,12 @@ WallpaperItem {
             else item.scene = Qt.binding(() => root.configuration.Scene || "aurora")
         }
     }
+    AmbientTint {
+        anchors.fill: parent
+        tintEnabled: root.configuration.AmbientTint === true
+        playing: root.playing
+        surfaceVisible: root.visible
+    }
     // Its own loader, so that a missing part of the clock can never take the picture with it.
     Loader {
         anchors.fill: parent

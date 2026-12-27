@@ -199,6 +199,15 @@ ColumnLayout {
         font { family: gallery.panel.typeface; pixelSize: Look.captionSize }
     }
     CompactCheckBox {
+        objectName: "ambientTintChoice"
+        visible: gallery.moving && !!gallery.live
+        enabled: !!gallery.live && !gallery.panel.safeMode
+        text: Language.text("Yerel saate göre hafif renk tonu")
+        hint: Language.text("Saat kullanır; ağ, konum ve hava durumu kullanmaz.")
+        checked: gallery.live?.ambientTint ?? false
+        onToggled: gallery.live.ambientTint = checked
+    }
+    CompactCheckBox {
         objectName: "lockFaceChoice"
         visible: gallery.moving
         text: Language.text("Kilit ekranında da göster, büyük saat ve şarkıyla")
