@@ -11,7 +11,7 @@ os.environ.setdefault("QT_QUICK_BACKEND", "software")
 from PySide6.QtCore import QDateTime, QMetaObject, QObject, Q_ARG, QPoint, QPointF, Property, Qt, QTimer, QUrl, Signal, Slot
 from PySide6.QtGui import QAccessible, QColor, QGuiApplication, QPixmap
 from PySide6.QtQml import QJSEngine, QJSValue, QQmlApplicationEngine, QQmlComponent
-from PySide6.QtQuick import QQuickImageProvider
+from PySide6.QtQuick import QQuickImageProvider, QQuickItem
 from PySide6.QtTest import QTest
 
 
@@ -931,6 +931,9 @@ class PanelTest(unittest.TestCase):
     def find_item(self, name, old_text=None):
         def descendants(item):
             for child in item.childItems():
+                # Qt returns QQuickItem children. Never skip an unexpected
+                # wrapper: doing so could hide the requested target.
+                self.assertIsInstance(child, QQuickItem, "unexpected visual-child wrapper")
                 yield child
                 yield from descendants(child)
 
@@ -942,6 +945,17 @@ class PanelTest(unittest.TestCase):
                          and child.property("down") is not None), None)
         self.assertIsNotNone(item, name)
         return item
+
+    def accessible_text(self, item, role=QAccessible.Text.Name):
+        # QAccessible owns this interface, not PySide. Qt can delete it when
+        # a delegate is recreated even when a Python wrapper still appears
+        # valid. Read the value immediately; never retain the borrowed wrapper
+        # across a model/group change or QTest event processing.
+        interface = QAccessible.queryAccessibleInterface(item)
+        self.assertIsNotNone(interface, item.objectName())
+        text = interface.text(role)
+        del interface
+        return text
 
     def capture(self, name):
         if folder := os.environ.get("PRIZMA_UI_CAPTURES"):
@@ -980,8 +994,8 @@ class PanelTest(unittest.TestCase):
         QTest.qWait(350)
         first = self.find_item("overviewAttention0")
         second = self.find_item("overviewAttention1")
-        self.assertIn("Approval", QAccessible.queryAccessibleInterface(first).text(QAccessible.Text.Name))
-        self.assertIn("Failed", QAccessible.queryAccessibleInterface(second).text(QAccessible.Text.Name))
+        self.assertIn("Approval", self.accessible_text(first))
+        self.assertIn("Failed", self.accessible_text(second))
 
     def test_agent_observation_filters_and_reported_elapsed_are_read_only(self):
         now = QDateTime.currentMSecsSinceEpoch()
@@ -1047,7 +1061,7 @@ class PanelTest(unittest.TestCase):
         self.window.setProperty("mode", "overview")
         QTest.qWait(350)
         button = self.find_item("overviewAttention0")
-        self.assertNotIn("vatehash", QAccessible.queryAccessibleInterface(button).text(QAccessible.Text.Name))
+        self.assertNotIn("vatehash", self.accessible_text(button))
         button.forceActiveFocus()
         QTest.keyClick(self.window, Qt.Key_Return)
         QTest.qWait(300)
@@ -1078,8 +1092,7 @@ class PanelTest(unittest.TestCase):
         first = self.find_item("overviewAttention0")
         second = self.find_item("overviewAttention1")
         for button, suffix in [(first, "00000001"), (second, "00000002")]:
-            accessible = QAccessible.queryAccessibleInterface(button)
-            label = accessible.text(QAccessible.Text.Name)
+            label = self.accessible_text(button)
             self.assertIn("Demo", label)
             self.assertIn(suffix, label)
             self.assertNotIn("/old/", label)
@@ -1117,9 +1130,8 @@ class PanelTest(unittest.TestCase):
         QTest.qWait(120)
         diagnostics = self.find_item("projectTabDiagnostics", "Tarayıcı tanısı")
         self.assertTrue(check.hasActiveFocus())
-        check_accessible = QAccessible.queryAccessibleInterface(check)
-        self.assertEqual(check_accessible.text(QAccessible.Text.Name), "Proje sekmelerini kontrol et")
-        self.assertIn("Kısmi sonuç", check_accessible.text(QAccessible.Text.Description))
+        self.assertEqual(self.accessible_text(check), "Proje sekmelerini kontrol et")
+        self.assertIn("Kısmi sonuç", self.accessible_text(check, QAccessible.Text.Description))
         self.assertGreaterEqual(diagnostics.y(), check.y() + check.height(),
                                 "actions stack rather than overflow at this width")
         for button in [check, diagnostics]:
@@ -1182,8 +1194,8 @@ class PanelTest(unittest.TestCase):
         QTest.qWait(350)
         current = self.find_item("overviewRunningBuild0")
         self.assertFalse(current.isEnabled(), "running metadata is not a log action")
-        self.assertIn("Çalışıyor", QAccessible.queryAccessibleInterface(current).text(QAccessible.Text.Name))
-        self.assertIn("Son sonuç", QAccessible.queryAccessibleInterface(self.find_item("overviewTestResult")).text(QAccessible.Text.Name))
+        self.assertIn("Çalışıyor", self.accessible_text(current))
+        self.assertIn("Son sonuç", self.accessible_text(self.find_item("overviewTestResult")))
         self.assertEqual(self.overview.logs_opened, 0)
         self.click("overviewBuildHistoryToggle")
         QTest.qWait(150)
@@ -1211,9 +1223,8 @@ class PanelTest(unittest.TestCase):
         self.window.setProperty("mode", "overview")
         QTest.qWait(350)
         build = self.find_item("overviewTestResult")
-        accessible = QAccessible.queryAccessibleInterface(build)
-        self.assertIn("Test · Başarısız", accessible.text(QAccessible.Text.Name))
-        self.assertIn("Çıkış kodu: 1", accessible.text(QAccessible.Text.Description))
+        self.assertIn("Test · Başarısız", self.accessible_text(build))
+        self.assertIn("Çıkış kodu: 1", self.accessible_text(build, QAccessible.Text.Description))
         build.forceActiveFocus()
         QTest.keyClick(self.window, Qt.Key_Return)
         QTest.qWait(100)
@@ -1242,12 +1253,11 @@ class PanelTest(unittest.TestCase):
         self.layouts.urls = ["https://new.example/checkpoint"]
         self.layouts.projectChanged.emit()
         self.overview.projectTabsChecked.emit("test-request-1", {"state": "ready", "count": 1, "hosts": ["old.example"]})
-        accessible = QAccessible.queryAccessibleInterface(check)
-        self.assertNotIn("old.example", accessible.text(QAccessible.Text.Description))
+        self.assertNotIn("old.example", self.accessible_text(check, QAccessible.Text.Description))
         QTest.keyClick(self.window, Qt.Key_Return)
         self.assertEqual(self.overview.requested[-1], ["https://new.example/checkpoint"])
         self.overview.projectTabsChecked.emit("test-request-2", {"state": "ready", "count": 1, "hosts": ["new.example"]})
-        self.assertIn("new.example", accessible.text(QAccessible.Text.Description))
+        self.assertIn("new.example", self.accessible_text(check, QAccessible.Text.Description))
 
     def test_island_panel_finishes_closing_and_can_reverse_mid_transition(self):
         surface = self.find_item("popoverSurface")
@@ -2739,7 +2749,6 @@ class PanelTest(unittest.TestCase):
             for key,val in saved.items(): self.window.setProperty(key,val)
 
     def test_installed_widget_order_matches_overview_and_retains_keyboard_focus(self):
-        from PySide6.QtGui import QAccessible
         privacy=ScreenPrivacyBoundary()
         self.engine.rootContext().setContextProperty("notchTools",privacy)
         old=self.window.property("widgetPackStore")
@@ -2772,7 +2781,7 @@ class PanelTest(unittest.TestCase):
             self.assertFalse(control("Down",battery).isEnabled())
             up=control("Up",cpu)
             self.assertTrue(up.isEnabled())
-            self.assertIn("cpu", QAccessible.queryAccessibleInterface(up).text(QAccessible.Text.Name))
+            self.assertIn("cpu", self.accessible_text(up))
             self.assertEqual(up.property("focusPolicy"),Qt.StrongFocus)
             stale=self.window.property("widgetPackStore")
             up.forceActiveFocus()
@@ -2833,7 +2842,6 @@ class PanelTest(unittest.TestCase):
             self.window.setProperty("focusQuietEnabled",focus)
 
     def test_installed_pack_actions_name_the_specific_target(self):
-        from PySide6.QtGui import QAccessible
         class Privacy(QObject):
             clipboardPrivate = Property(bool, lambda self: False, constant=True)
             presentationMode = Property(bool, lambda self: False, constant=True)
@@ -2841,10 +2849,7 @@ class PanelTest(unittest.TestCase):
         self.engine.rootContext().setContextProperty("notchTools", privacy)
         self.engine.rootContext().setContextProperty("prizmaClips", clips)
         def accessible_name(name):
-            item = self.find_item(name)
-            interface = QAccessible.queryAccessibleInterface(item)
-            self.assertIsNotNone(interface, name)
-            return interface.text(QAccessible.Text.Name)
+            return self.accessible_text(self.find_item(name))
         examples = Path(__file__).resolve().parents[1] / "examples/themes"
         themes = [json.loads((examples / name).read_text()) for name in ("boreal.prizmatheme", "copper-dusk.prizmatheme")]
         self.window.setProperty("themePackStore", json.dumps(themes))
@@ -2888,8 +2893,7 @@ class PanelTest(unittest.TestCase):
         summary = self.find_item("communityCatalogSelection")
         self.assertTrue(summary.isVisible())
         self.assertTrue(summary.property("activeFocus"), "selecting destroys the tile; retain keyboard focus in the comparison")
-        from PySide6.QtGui import QAccessible
-        summary_name = QAccessible.queryAccessibleInterface(summary).text(QAccessible.Text.Name)
+        summary_name = self.accessible_text(summary)
         for expected in ("Copper Dusk", "Example author", "MIT"):
             self.assertIn(expected, summary_name)
         self.assertEqual(json.loads(self.window.property("themePackStore")), [])
@@ -6222,7 +6226,7 @@ class PanelTest(unittest.TestCase):
             self.assertEqual(planner.records[0],after)
             self.click("plannerChecklist0")
             step_button=self.find_item("plannerChecklistRename1")
-            self.assertEqual(QAccessible.queryAccessibleInterface(step_button).text(QAccessible.Text.Name),"Rename step: Beta fixture")
+            self.assertEqual(self.accessible_text(step_button),"Rename step: Beta fixture")
             self.click("plannerChecklistRename1")
             self.assertEqual(editor.property("text"),"Beta fixture")
             self.assertEqual(editor.property("maximumLength"),160)
@@ -6313,7 +6317,7 @@ class PanelTest(unittest.TestCase):
             self.assertFalse(self.find_item("plannerChecklistMoveDown2").isEnabled())
             up=self.find_item("plannerChecklistMoveUp1")
             self.assertTrue(up.isEnabled())
-            self.assertEqual(QAccessible.queryAccessibleInterface(up).text(QAccessible.Text.Name),"Move up: Beta fixture")
+            self.assertEqual(self.accessible_text(up),"Move up: Beta fixture")
             self.capture("planner-checklist-reorder")
             self.click("plannerChecklistMoveUp1")
             self.assertEqual(planner.ids(),["b","a","c"])
@@ -10089,9 +10093,9 @@ class PanelTest(unittest.TestCase):
         self.assertEqual(privacy.open_calls, [])
         self.assertFalse(pane.activateVisible("copy", rows[2]["ref"], "token-1"), "filtered out row cannot activate")
         action = self.find_item("miniExplorerOpen-0")
-        accessible = QAccessible.queryAccessibleInterface(action)
-        self.assertIn(rows[1]["name"], accessible.text(QAccessible.Text.Name))
-        self.assertNotIn("file:///", accessible.text(QAccessible.Text.Name))
+        label = self.accessible_text(action)
+        self.assertIn(rows[1]["name"], label)
+        self.assertNotIn("file:///", label)
         self.click("miniExplorerOpen-0")
         self.assertEqual(privacy.open_calls, [rows[1]["ref"]])
         self.assertEqual(listing.calls[-1], ("verifyOpen", "token-1", rows[1]["ref"]))
@@ -10250,11 +10254,10 @@ class PanelTest(unittest.TestCase):
         self.assertGreater(viewport.property("contentX"), 0, "current location stays in view")
         self.assertEqual(self.find_item("miniExplorerCurrentCrumb").property("text"), deep["name"])
         self.assertEqual(root_crumb.property("text"), "root")
-        from PySide6.QtGui import QAccessible
-        accessible = QAccessible.queryAccessibleInterface(root_crumb)
-        self.assertIn("root", accessible.text(QAccessible.Text.Name))
-        self.assertIn("1", accessible.text(QAccessible.Text.Name))
-        self.assertNotIn("file:///", accessible.text(QAccessible.Text.Name))
+        label = self.accessible_text(root_crumb)
+        self.assertIn("root", label)
+        self.assertIn("1", label)
+        self.assertNotIn("file:///", label)
         self.assertFalse(pane.jumpAncestor(0, outside["ref"], pane.property("reviewToken")))
         self.assertFalse(pane.jumpAncestor(0, root, "stale-token"))
         count = listing.sequence
