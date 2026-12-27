@@ -299,27 +299,6 @@ PanelWidgetSurface {
                     && String(island.panel.recentCapture).startsWith("file:")
                 target: null
             }
-            DropArea {
-                id: fileShelf
-                anchors.fill: parent
-                enabled: !!island.panel.tools && !island.panel.presentationMode && !captureDrag.active
-                onEntered: drag => { drag.accepted = drag.hasUrls }
-                onDropped: drop => {
-                    if (!drop.hasUrls || island.panel.presentationMode) return
-                    const count = island.panel.tools.addShelfFiles(drop.urls)
-                    if (!count) return
-                    drop.accept(Qt.CopyAction)
-                    island.panel.flash("folder", Language.text("Dosya rafı") + " · +" + count, -1,
-                        "#a5edc5", 1800, { target: "shelf" })
-                }
-                Rectangle {
-                    anchors.fill: parent
-                    visible: fileShelf.containsDrag
-                    radius: height / 2
-                    color: Qt.alpha(island.panel.accent, 0.2)
-                    border.color: island.panel.accent
-                }
-            }
             Popup {
                 id: capturePeek
                 visible: primary.hovered && island.showsCapture && !captureDrag.active && !island.flashed && !island.expanded
@@ -1021,17 +1000,27 @@ PanelWidgetSurface {
 
     }
 
+    // An island drop is temporary by design; persistent files still belong in the explicit file shelf.
     DropArea {
+        id: temporaryDrop
         anchors.fill: parent
-        enabled: !!island.panel.tools && !island.panel.presentationMode
-        onEntered: drag => { drag.accepted = drag.hasUrls }
+        enabled: !island.expanded && !captureDrag.active && !island.panel.safeMode
+            && island.panel.tools?.stashAvailable === true
+        onEntered: drag => { drag.accepted = drag.hasUrls && (drag.supportedActions & Qt.CopyAction) !== 0 && Array.from(drag.urls).some(url => String(url).startsWith("file:///")) }
         onDropped: drop => {
-            if (!drop.hasUrls)
-                return
-            if (island.panel.tools.addShelfFiles(drop.urls)) {
-                drop.acceptProposedAction()
-                island.panel.mode = "tools"
-            }
+            if (!drop.hasUrls || !(drop.supportedActions & Qt.CopyAction) || !island.panel.tools?.stashAvailable) return
+            const count = island.panel.tools.addStashFiles(drop.urls)
+            if (count <= 0) return
+            drop.accept(Qt.CopyAction)
+            island.panel.flashed = null
+            island.panel.mode = "stash"
+        }
+        Rectangle {
+            anchors.fill: parent
+            visible: temporaryDrop.containsDrag
+            radius: height / 2
+            color: Qt.alpha(island.panel.accent, 0.2)
+            border.color: island.panel.accent
         }
     }
 }

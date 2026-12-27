@@ -1639,6 +1639,69 @@ class PanelTest(unittest.TestCase):
 
         self.window.setProperty("custom", previous)
 
+    def test_temporary_stash_dashboard_controls_respect_privacy(self):
+        class Stash(QObject):
+            stashChanged = Signal()
+            clipboardPrivacyChanged = Signal()
+            rows = [{"id": "one", "name": "fixture.txt", "kept": False, "available": True}]
+            calls = []
+            private = False
+            stashAvailable = Property(bool, lambda self: not self.private, notify=clipboardPrivacyChanged)
+            stashEntries = Property("QVariantList", lambda self: [] if self.private else self.rows, notify=stashChanged)
+            presentationMode = Property(bool, lambda self: False, constant=True)
+
+            @Slot(str, bool, result=bool)
+            def keepStashEntry(self, id, keep):
+                self.calls.append(("keep", id, keep))
+                self.rows = [dict(row, kept=keep) if row["id"] == id else row for row in self.rows]
+                self.stashChanged.emit()
+                return True
+
+            @Slot(str, result=bool)
+            def copyStashEntry(self, id):
+                self.calls.append(("copy", id))
+                return True
+
+            @Slot(str)
+            def removeStashEntry(self, id):
+                self.rows = [row for row in self.rows if row["id"] != id]
+                self.stashChanged.emit()
+
+            @Slot()
+            def clearStash(self):
+                self.rows = []
+                self.stashChanged.emit()
+
+        stash = Stash()
+        self.engine.rootContext().setContextProperty("notchTools", stash)
+        self.window.setProperty("mode", "dashboard")
+        QTest.qWait(400)
+        def press(name):
+            item = self.window.findChild(QObject, name)
+            if item is None:
+                list_item = self.window.findChild(QObject, "stashList").property("currentItem")
+                item = list_item.findChild(QObject, name)
+            self.assertIsNotNone(item, name)
+            self.assertTrue(item.isVisible() and item.isEnabled(), name)
+            pos = item.mapToScene(QPointF(item.width() / 2, item.height() / 2))
+            QTest.mouseClick(self.window, Qt.LeftButton, Qt.NoModifier, QPoint(round(pos.x()), round(pos.y())))
+            QTest.qWait(120)
+
+        press("dashboardStash")
+        self.assertEqual(self.window.property("mode"), "stash")
+        QTest.qWait(400)
+        self.assertEqual(self.window.findChild(QObject, "stashList").property("count"), 1)
+        self.capture("temporary-stash")
+        press("stashKeep0")
+        self.assertEqual(stash.calls[-1], ("keep", "one", True))
+        press("stashCopy0")
+        self.assertEqual(stash.calls[-1], ("copy", "one"))
+        stash.private = True
+        stash.clipboardPrivacyChanged.emit()
+        QTest.qWait(100)
+        self.assertEqual(self.window.findChild(QObject, "stashList").property("count"), 0)
+        self.assertFalse(self.window.findChild(QObject, "stashClear").isEnabled())
+
     def test_dashboard_plans_and_starts_focus(self):
         planner = PlannerBoundary()
         self.engine.rootContext().setContextProperty("prizmaPlanner", planner)

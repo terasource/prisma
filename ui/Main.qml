@@ -1424,6 +1424,7 @@ Window {
     readonly property string activityTitle: timerFinished ? Language.text("Süre doldu") : timerRunning ? timerText : watchStarted && !songPlaying ? watchText
         : !presentationMode && songPlaying && session.media.title ? session.media.title : quietText
     readonly property var paneSizes: ({
+        stash: [360, Math.min(350, Math.max(216, 156 + (shell.tools?.stashEntries?.length ?? 0) * 52))],
         search: Look.smoothPanels ? [514, 474] : [508, 535], windows: [650, Math.min(430, 200 + Math.ceil(Math.max(1, openWindowCount) / 3) * 123)],
         activity: [436, lyricsShown && song && !!lyrics ? 390 : 188], emoji: [452, 420], code: [400, 440], disk: [450, 520], limits: [400, 420], updates: [420, 400], game: [470, 262 + 30 * Math.min(2, (studio?.audio?.players ?? []).length)], focus: [400, focusQuietEnabled ? 307 : 276], phone: [436, 330], call: [436, 214], approval: [420, 268], clipboard: [470, nativeShell ? 360 : 250], controls: Look.dialLevels ? [nativeShell ? 520 : 436, (nativeShell ? 424 : (session.devices?.brightnessDisplays?.length ?? 0) > 1 ? 399 : 360)] : Look.smoothPanels ? [338, (nativeShell ? 532 : 458) + ((session.devices?.powerProfiles?.length ?? 0) ? 40 : 0) + ((session.devices?.brightnessDisplays?.length ?? 0) > 1 ? 39 : 0)] : [nativeShell ? 520 : 436, nativeShell ? 348 : (session.devices?.brightnessDisplays?.length ?? 0) > 1 ? 319 : 280],
         calendar: [360, 350], appearance: [568, 452], rules: [385, 274], profiles: [374, 314],
@@ -2033,6 +2034,7 @@ Window {
                 case "tour": return tourPane
                 case "record": return recordPane
                 case "downloads": return downloadsPane
+                case "stash": return stashPane
                 case "tools": return toolsPane
                 case "wallpapers": return wallpapersPane
                 case "widgets": return widgetsPane
@@ -2053,6 +2055,7 @@ Window {
         Component { id: activityPane; ActivityPane { panel: shell } }
         Component { id: snippetsPane; NotchToolsPane { tools: shell.tools; panel: shell; currentTab: 1; onHideRequested: shell.mode = "" } }
         Component { id: clipboardPane; ClipboardPane { panel: shell } }
+        Component { id: stashPane; StashPane { panel: shell; tools: shell.tools } }
         Component { id: approvalPane; ApprovalPane { panel: shell } }
         Component { id: controlsPane; ControlsPane { panel: shell } }
         Component { id: calendarPane; CalendarPane { panel: shell } }

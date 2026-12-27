@@ -105,6 +105,13 @@ ColumnLayout {
         }
         LabelText { text: home.panel.timeText(); font { pixelSize: Look.type(21); weight: Font.DemiBold } }
         Key { visible: Look.smoothPanels; iconOnly: true; symbol: "grid"; text: Language.text("Sekmeler"); onClicked: home.panel.showPanelTabs = !home.panel.showPanelTabs }
+        Key {
+            objectName: "dashboardStash"
+            visible: home.panel.tools?.stashAvailable === true && !home.panel.safeMode
+            iconOnly: true; symbol: "folder"; text: Language.text("Geçici raf")
+            hasIndicator: (home.panel.tools?.stashEntries?.length ?? 0) > 0
+            onClicked: home.panel.toggle("stash", true)
+        }
         Key { iconOnly: true; symbol: "gear"; text: Language.text("Ayarlar"); onClicked: home.panel.openSettings(0) }
     }
     PanelCard {

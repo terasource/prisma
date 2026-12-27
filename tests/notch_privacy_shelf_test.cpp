@@ -3,6 +3,8 @@
 #include <QClipboard>
 #include <QCryptographicHash>
 #include <QGuiApplication>
+#include <QFile>
+#include <QMimeData>
 #include <QSettings>
 #include <QTemporaryDir>
 #include <QTest>
@@ -81,6 +83,64 @@ private Q_SLOTS:
         QVERIFY(tools.projectShelf(second).isEmpty());
         tools.removeProjectShelfItem(first, id);
         QVERIFY(tools.projectShelf(first).isEmpty());
+    }
+
+    void temporaryStashIsBoundedPrivateAndExpires()
+    {
+        QTemporaryDir files;
+        QVERIFY(files.isValid());
+        const auto create = [&](const QString &name) {
+            QFile file(files.filePath(name));
+            if (!file.open(QIODevice::WriteOnly)) return QUrl();
+            file.write("test fixture"); file.close();
+            return QUrl::fromLocalFile(file.fileName());
+        };
+        const QUrl one = create("one with spaces.txt"), two = create("two.txt");
+        qint64 now = 0;
+        NotchTools tools(nullptr, [&] { return now; });
+        QVERIFY(tools.stashEntries().isEmpty());
+        QCOMPARE(tools.addStashFiles({one, one, two, QUrl("https://example.com/private.txt"), QUrl::fromLocalFile(files.path())}), 2);
+        QCOMPARE(tools.stashEntries().size(), 2);
+        const auto rows = tools.stashEntries();
+        const auto first = rows.at(0).toMap().value("id").toString();
+        const auto second = rows.at(1).toMap().value("id").toString();
+        QVERIFY(tools.keepStashEntry(first, true));
+        now = 599999;
+        QCOMPARE(tools.stashEntries().size(), 2);
+        now = 600000;
+        QCOMPARE(tools.stashEntries().size(), 1);
+        QVERIFY(tools.stashDragUrl(second).isEmpty());
+        QCOMPARE(tools.stashDragUrl(first), one);
+        QVERIFY(tools.stashDragUri(first).contains("%20"));
+        QVERIFY(tools.copyStashEntry(first));
+        QCOMPARE(QGuiApplication::clipboard()->mimeData()->urls(), QList<QUrl>{one});
+        QVERIFY(tools.keepStashEntry(first, false));
+        now += 600000;
+        QVERIFY(tools.stashEntries().isEmpty());
+        QCOMPARE(tools.addStashFiles({one}), 1);
+        tools.setClipboardPrivate(true);
+        QVERIFY(tools.stashEntries().isEmpty());
+        QCOMPARE(tools.addStashFiles({two}), 0);
+        tools.setClipboardPrivate(false);
+        QVERIFY(tools.stashEntries().isEmpty());
+        QCOMPARE(tools.addStashFiles({two}), 1);
+        const auto id = tools.stashEntries().first().toMap().value("id").toString();
+        tools.setPresentationMode(true);
+        QVERIFY(tools.stashDragUrl(id).isEmpty());
+        QVERIFY(!tools.copyStashEntry(id));
+        QCOMPARE(tools.addStashFiles({one}), 0);
+        tools.setPresentationMode(false);
+        QVERIFY(tools.stashEntries().isEmpty());
+        QList<QUrl> many;
+        for (int i = 0; i < 30; ++i) many.append(create(QString::number(i)));
+        QCOMPARE(tools.addStashFiles(many), 24);
+        QCOMPARE(tools.stashEntries().size(), 24);
+        NotchTools nextRun;
+        QVERIFY(nextRun.stashEntries().isEmpty());
+        QVERIFY(QFile::exists(one.toLocalFile()));
+        tools.clearStash();
+        QVERIFY(tools.stashEntries().isEmpty());
+        QVERIFY(QFile::exists(two.toLocalFile()));
     }
 
     void malformedStoredShelfRowsAreSkipped()

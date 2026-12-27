@@ -12,6 +12,8 @@
 class NotchTools final : public QObject
 {
     Q_OBJECT
+    Q_PROPERTY(QVariantList stashEntries READ stashEntries NOTIFY stashChanged)
+    Q_PROPERTY(bool stashAvailable READ stashAvailable NOTIFY clipboardPrivacyChanged)
     Q_PROPERTY(QVariantList shelfEntries READ shelfEntries NOTIFY shelfChanged)
     Q_PROPERTY(QVariantList clipboardEntries READ clipboardEntries NOTIFY clipboardChanged)
     Q_PROPERTY(QVariantList snippets READ snippets NOTIFY snippetsChanged)
@@ -29,6 +31,16 @@ class NotchTools final : public QObject
 public:
     explicit NotchTools(QObject *parent = nullptr, std::function<qint64()> clipboardClock = {});
 
+    // Transient paths only: no file copy, disk persistence, or directory scan.
+    QVariantList stashEntries() const;
+    bool stashAvailable() const { return !m_clipboardPrivate && !m_presentationMode; }
+    Q_INVOKABLE int addStashFiles(const QList<QUrl> &urls);
+    Q_INVOKABLE bool keepStashEntry(const QString &id, bool keep);
+    Q_INVOKABLE void removeStashEntry(const QString &id);
+    Q_INVOKABLE void clearStash();
+    Q_INVOKABLE QUrl stashDragUrl(const QString &id) const;
+    Q_INVOKABLE QString stashDragUri(const QString &id) const { return QString::fromLatin1(stashDragUrl(id).toEncoded()); }
+    Q_INVOKABLE bool copyStashEntry(const QString &id);
     QVariantList shelfEntries() const;
     QVariantList clipboardEntries() const;
     QVariantList snippets() const { return m_presentationMode ? QVariantList{} : m_snippets; }
@@ -70,6 +82,7 @@ public:
     bool shareAvailable() const { return !m_shareHandler.isEmpty(); }
 
 Q_SIGNALS:
+    void stashChanged();
     void shelfChanged();
     void snippetsChanged();
     void clipboardChanged();
@@ -91,6 +104,14 @@ private:
         qint64 capturedAt = 0;
     };
 
+    struct StashEntry {
+        QString id;
+        QString path;
+        qint64 expiresAt = 0;
+        bool kept = false;
+    };
+    void expireStash();
+    void scheduleStashExpiry();
     qint64 clipboardTime() const;
     void expireClipboard();
     void scheduleClipboardExpiry();
@@ -99,6 +120,8 @@ private:
     void setStatus(const QString &status);
     void finishScreenshot(const QString &fileName, bool completed);
 
+    QList<StashEntry> m_stash;
+    QTimer m_stashExpiry;
     QStringList m_shelfPaths;
     QVariantList m_snippets;
     QList<ClipboardEntry> m_history;

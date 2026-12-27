@@ -185,6 +185,14 @@ ColumnLayout {
             font { family: pane.typeface; pixelSize: Look.type(15); weight: Font.DemiBold }
         }
         PanelButton {
+            objectName: "shelfTemporary"
+            visible: !!pane.panel && pane.tools?.stashAvailable === true && !pane.panel.safeMode
+            iconOnly: true; symbol: "timer"; text: Language.text("Geçici raf")
+            hasIndicator: (pane.tools?.stashEntries?.length ?? 0) > 0
+            Layout.preferredWidth: 30; Layout.preferredHeight: 28
+            onClicked: pane.panel.toggle("stash", true)
+        }
+        PanelButton {
             objectName: "shelfSnippets"
             Layout.preferredHeight: 28
             fontSize: 11

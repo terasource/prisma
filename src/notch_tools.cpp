@@ -24,6 +24,15 @@ using namespace Qt::StringLiterals;
 
 namespace {
 constexpr qsizetype maxShelfEntries = 80;
+constexpr qsizetype maxStashEntries = 24;
+constexpr qint64 stashRetention = 10 * 60 * 1000LL;
+
+bool usableStashFile(const QString &path)
+{
+    const QFileInfo file(path);
+    return file.isAbsolute() && !path.startsWith(u"//") && QDir::cleanPath(path) == path && file.isFile()
+        && !file.isSymLink() && file.isReadable();
+}
 constexpr qsizetype maxClipboardEntries = 30;
 constexpr qsizetype maxTextLength = 64 * 1024;
 constexpr qsizetype maxDecodedImageBytes = 48 * 1024 * 1024;
@@ -68,9 +77,124 @@ NotchTools::NotchTools(QObject *parent, std::function<qint64()> clipboardClock)
     m_clipboardClock = std::move(clipboardClock);
     m_elapsed.start();
     m_retentionMinutes = qBound(1, QSettings().value(u"notchTools/clipboardRetentionMinutes"_s, 15).toInt(), 1440);
+    m_stashExpiry.setSingleShot(true);
+    connect(&m_stashExpiry, &QTimer::timeout, this, &NotchTools::expireStash);
     m_expiry.setSingleShot(true);
     connect(&m_expiry, &QTimer::timeout, this, &NotchTools::expireClipboard);
     connect(QGuiApplication::clipboard(), &QClipboard::dataChanged, this, &NotchTools::captureClipboard);
+}
+
+QVariantList NotchTools::stashEntries() const
+{
+    QVariantList rows;
+    if (!stashAvailable()) return rows;
+    const auto now = clipboardTime();
+    for (const auto &entry : m_stash) {
+        if (!entry.kept && entry.expiresAt <= now) continue;
+        rows.append(QVariantMap{{"id", entry.id}, {"name", QFileInfo(entry.path).fileName()},
+            {"available", usableStashFile(entry.path)}, {"kept", entry.kept}});
+    }
+    return rows;
+}
+
+int NotchTools::addStashFiles(const QList<QUrl> &urls)
+{
+    if (!stashAvailable()) return 0;
+    expireStash();
+    const auto now = clipboardTime();
+    QStringList accepted;
+    // Also bound invalid/duplicate URL processing, not just stored entries.
+    for (const auto &url : urls.mid(0, 256)) {
+        if (!url.isLocalFile() || !url.host().isEmpty() || !url.isValid() || url.toLocalFile().size() > 4096)
+            continue;
+        const auto path = QDir::cleanPath(QDir::fromNativeSeparators(url.toLocalFile()));
+        if (accepted.contains(path) || !usableStashFile(path)) continue;
+        auto old = std::find_if(m_stash.begin(), m_stash.end(), [&](const StashEntry &entry) { return entry.path == path; });
+        if (old != m_stash.end()) {
+            if (!old->kept) old->expiresAt = now + stashRetention;
+        } else {
+            if (m_stash.size() >= maxStashEntries) continue;
+            m_stash.append({QUuid::createUuid().toString(QUuid::WithoutBraces), path, now + stashRetention, false});
+        }
+        accepted.append(path);
+    }
+    if (!accepted.isEmpty()) Q_EMIT stashChanged();
+    scheduleStashExpiry();
+    return int(accepted.size());
+}
+
+bool NotchTools::keepStashEntry(const QString &id, bool keep)
+{
+    if (!stashAvailable()) return false;
+    expireStash();
+    for (auto &entry : m_stash) {
+        if (entry.id != id) continue;
+        if (entry.kept != keep) {
+            entry.kept = keep;
+            entry.expiresAt = clipboardTime() + stashRetention;
+            Q_EMIT stashChanged();
+            scheduleStashExpiry();
+        }
+        return true;
+    }
+    return false;
+}
+
+void NotchTools::removeStashEntry(const QString &id)
+{
+    if (!stashAvailable()) return;
+    if (m_stash.removeIf([&id](const StashEntry &entry) { return entry.id == id; }))
+        Q_EMIT stashChanged();
+    scheduleStashExpiry();
+}
+
+void NotchTools::clearStash()
+{
+    m_stashExpiry.stop();
+    if (m_stash.isEmpty()) return;
+    m_stash.clear();
+    Q_EMIT stashChanged();
+}
+
+QUrl NotchTools::stashDragUrl(const QString &id) const
+{
+    if (!stashAvailable()) return {};
+    const auto now = clipboardTime();
+    for (const auto &entry : m_stash) {
+        if (entry.id == id && (entry.kept || entry.expiresAt > now) && usableStashFile(entry.path))
+            return QUrl::fromLocalFile(entry.path);
+    }
+    return {};
+}
+
+bool NotchTools::copyStashEntry(const QString &id)
+{
+    const auto url = stashDragUrl(id);
+    if (url.isEmpty()) return false;
+    auto *mime = new QMimeData;
+    mime->setUrls({url});
+    m_restoringClipboard = true;
+    QGuiApplication::clipboard()->setMimeData(mime);
+    m_restoringClipboard = false;
+    return true;
+}
+
+void NotchTools::scheduleStashExpiry()
+{
+    m_stashExpiry.stop();
+    const auto now = clipboardTime();
+    qint64 delay = stashRetention + 1;
+    for (const auto &entry : m_stash)
+        if (!entry.kept) delay = qMin(delay, entry.expiresAt - now);
+    if (delay <= stashRetention) m_stashExpiry.start(int(qMax(1LL, delay)));
+}
+
+void NotchTools::expireStash()
+{
+    const auto now = clipboardTime();
+    if (m_stash.removeIf([now](const StashEntry &entry) { return !entry.kept && entry.expiresAt <= now; }))
+        Q_EMIT stashChanged();
+    scheduleStashExpiry();
 }
 
 QVariantList NotchTools::shelfEntries() const
@@ -344,7 +468,7 @@ void NotchTools::setClipboardPrivate(bool enabled)
 {
     if (m_clipboardPrivate == enabled) return;
     m_clipboardPrivate = enabled;
-    if (enabled) clearClipboard();
+    if (enabled) { clearClipboard(); clearStash(); }
     Q_EMIT clipboardPrivacyChanged();
 }
 
@@ -352,7 +476,7 @@ void NotchTools::setPresentationMode(bool enabled)
 {
     if (m_presentationMode == enabled) return;
     m_presentationMode = enabled;
-    if (enabled) clearClipboard();
+    if (enabled) { clearClipboard(); clearStash(); }
     Q_EMIT clipboardPrivacyChanged();
     Q_EMIT shelfChanged();
     Q_EMIT snippetsChanged();
