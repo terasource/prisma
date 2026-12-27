@@ -19,7 +19,7 @@ ColumnLayout {
     readonly property bool editable: !panel.safeMode && !!panel.dockOutputProfileState && !!selected
     readonly property bool privateMode: panel.presentationMode || panel.tools?.clipboardPrivate === true
     readonly property var visual: selected ? panel.dockVisualForOutput(selected.name)
-        : ({ size: panel.dockSize, gap: Look.get("dockGap"), localSize: false, localGap: false, groupOrder: Look.get("dockGroupOrder"), localGroupOrder: false, alignment: Look.get("dockPlace"), localAlignment: false })
+        : ({ size: panel.dockSize, gap: Look.get("dockGap"), localSize: false, localGap: false, groupOrder: Look.get("dockGroupOrder"), localGroupOrder: false, alignment: Look.get("dockPlace"), localAlignment: false, edge: Look.get("dockTop") ? "top" : "bottom", localEdge: false })
     spacing: Look.unit
 
     RowLayout {
@@ -133,7 +133,16 @@ ColumnLayout {
         settingValue: options.visual.gap
         customValue: options.visual.localGap
     }
-    RowLayout {
+    component ChoicePreference: RowLayout {
+        id: preference
+        required property string field
+        required property string objectPrefix
+        required property string label
+        required property var values
+        required property var labels
+        required property string settingValue
+        required property bool customValue
+        readonly property int choiceIndex: values.indexOf(settingValue)
         Layout.fillWidth: true
         visible: !!options.selected
         enabled: options.editable && !options.privateMode
@@ -144,46 +153,57 @@ ColumnLayout {
             spacing: 1
             Text {
                 Layout.fillWidth: true
-                text: Language.text("Ekrana özel hizalama")
+                text: preference.label
                 color: Look.ink
                 font { family: Look.family; pixelSize: Look.bodySize }
                 elide: Text.ElideRight
             }
             Text {
                 Layout.fillWidth: true
-                text: Language.text(options.visual.localAlignment ? "Ekrana özel" : "Genel ayar") + " · "
-                    + Language.text(options.visual.alignment === "left" ? "Sol" : options.visual.alignment === "right" ? "Sağ" : "Orta")
+                text: Language.text(preference.customValue ? "Ekrana özel" : "Genel ayar") + " · "
+                    + (preference.labels[preference.choiceIndex] ?? "")
                 color: Look.quiet
                 font { family: Look.family; pixelSize: Look.captionSize }
                 elide: Text.ElideRight
             }
         }
         PanelButton {
-            objectName: "dockOutputAlignmentReset"
+            objectName: preference.objectPrefix + "Reset"
             Layout.preferredWidth: 24
             Layout.preferredHeight: 24
             iconOnly: true; symbol: "undo"; iconSize: 13
             text: Language.text("Genel ayara dön")
-            enabled: options.visual.localAlignment && options.editable && !options.privateMode
-            onClicked: options.panel.setDockOutputPreference(options.selected, "alignment", null)
+            enabled: preference.customValue && options.editable && !options.privateMode
+            onClicked: options.panel.setDockOutputPreference(options.selected, preference.field, null)
         }
         PanelComboBox {
-            id: alignmentChoice
-            objectName: "dockOutputAlignment"
+            id: choices
+            objectName: preference.objectPrefix
             Layout.preferredWidth: 105
             Layout.minimumWidth: 70
-            model: [Language.text("Sol"), Language.text("Orta"), Language.text("Sağ")]
-            readonly property var values: ["left", "centre", "right"]
-            Accessible.name: Language.text("Ekrana özel hizalama")
-            function syncIndex() { currentIndex = values.indexOf(options.visual.alignment) }
+            model: preference.labels
+            Accessible.name: preference.label
+            function syncIndex() { currentIndex = preference.choiceIndex }
             Component.onCompleted: syncIndex()
             onEnabledChanged: if (!enabled) popup.close()
-            Connections { target: options; function onVisualChanged() { alignmentChoice.syncIndex() } }
+            Connections { target: preference; function onChoiceIndexChanged() { choices.syncIndex() } }
             onActivated: index => {
-                if (!options.panel.setDockOutputPreference(options.selected, "alignment", values[index]))
+                if (!options.panel.setDockOutputPreference(options.selected, preference.field, preference.values[index]))
                     syncIndex()
             }
         }
+    }
+    ChoicePreference {
+        field: "alignment"; objectPrefix: "dockOutputAlignment"; label: Language.text("Ekrana özel hizalama")
+        values: ["left", "centre", "right"]; labels: [Language.text("Sol"), Language.text("Orta"), Language.text("Sağ")]
+        settingValue: options.visual.alignment
+        customValue: options.visual.localAlignment
+    }
+    ChoicePreference {
+        field: "edge"; objectPrefix: "dockOutputEdge"; label: Language.text("Ekrana özel kenar")
+        values: ["bottom", "top"]; labels: [Language.text("Alt kenar"), Language.text("Üst kenar")]
+        settingValue: options.visual.edge
+        customValue: options.visual.localEdge
     }
     DockGroupOrderEditor {
         visible: !!options.selected && options.panel.dockStatus

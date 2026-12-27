@@ -60,7 +60,7 @@ Window {
     // visual override. A preview/synthetic host without this helper uses globals.
     readonly property var visualProfile: typeof island.dockVisualForOutput === "function"
         ? island.dockVisualForOutput(screen?.name ?? "")
-        : ({ size: island.dockSize ?? 80, gap: Look.get("dockGap"), localSize: false, localGap: false, groupOrder: Look.get("dockGroupOrder"), localGroupOrder: false, alignment: Look.get("dockPlace"), localAlignment: false, target: null })
+        : ({ size: island.dockSize ?? 80, gap: Look.get("dockGap"), localSize: false, localGap: false, groupOrder: Look.get("dockGroupOrder"), localGroupOrder: false, alignment: Look.get("dockPlace"), localAlignment: false, edge: Look.get("dockTop") ? "top" : "bottom", localEdge: false, target: null })
     readonly property real unit: Math.max(smallestSize, Math.min(largestSize, visualProfile.size)) / 100
     function px(size) { return Math.max(1, Math.round(size * unit)) }
     function type(size) { return Math.max(8, Math.round(size * unit)) }
@@ -74,7 +74,7 @@ Window {
     readonly property int iconPixels: px(Look.get("dockIcon"))
     // Read by the window's owner, which fastens it to that side.
     readonly property string place: visualProfile.alignment ?? Look.get("dockPlace")
-    readonly property bool atTop: Look.get("dockTop")
+    readonly property bool atTop: (visualProfile.edge ?? (Look.get("dockTop") ? "top" : "bottom")) === "top"
     readonly property int topInset: atTop ? 48 : 0
     function popupY(anchor, size, margin) { return atTop ? (anchor?.height ?? trayHeight) + margin : -size - margin }
     // While the dividing line is dragged the window keeps one height with room for the largest size. The pointer
@@ -311,7 +311,9 @@ Window {
     width: Math.min(availableWidth, preferredWidth)
     height: topInset + headroom + trayExtent
     x: screen.virtualX + (place === "left" ? 0 : place === "right" ? screen.width - width : (screen.width - width) / 2)
-    y: screen.virtualY + (atTop ? 0 : screen.desktopAvailableHeight - height)
+    // Qt's desktopAvailableHeight spans the virtual desktop. Bound that
+    // legacy work-area hint by this screen's height on staggered/mixed outputs.
+    y: screen.virtualY + (atTop ? 0 : Math.max(0, Math.min(screen.height, screen.desktopAvailableHeight) - height))
 
     function mergePins(globalPins, projectIds, findApp) {
         const pins = Array.from(globalPins)
@@ -2152,7 +2154,7 @@ Window {
         Component.onCompleted: if (dock.floatingMenus) folderMenu.popupType = Popup.Window
         onClosed: { dock.menuClosedAt = Date.now(); dock.tipsBlocked = false }
         background: Rectangle {
-            function popupPlace() { return folderMenu.parent.mapToItem(null, 0, -folderMenu.implicitHeight - 8) }
+            function popupPlace() { return folderMenu.parent.mapToItem(null, 0, dock.popupY(folderMenu.parent, folderMenu.implicitHeight, 8)) }
             implicitWidth: 206; color: Look.ground; radius: Look.outer(11); border.color: "#40ffffff"
         }
         EntryAction { text: Language.text("Adını değiştir"); onTriggered: Qt.callLater(dock.openFolder, folderMenu.place, folderMenu.anchor, true) }
@@ -2298,7 +2300,7 @@ Window {
         enter: Appear {}
         Component.onCompleted: if (dock.floatingMenus) projectChoices.popupType = Popup.Window
         background: Rectangle {
-            function popupPlace() { return projectChoices.parent.mapToItem(null, 0, -projectChoices.implicitHeight - 8) }
+            function popupPlace() { return projectChoices.parent.mapToItem(null, 0, dock.popupY(projectChoices.parent, projectChoices.implicitHeight, 8)) }
             implicitWidth: 206; color: Look.ground; radius: Look.outer(11); border.color: "#40ffffff" }
         onClosed: dock.menuClosedAt = Date.now()
         Instantiator {
@@ -2545,7 +2547,7 @@ Window {
         Component.onCompleted: if (dock.floatingMenus) readingMenu.popupType = Popup.Window
         onClosed: { dock.menuClosedAt = Date.now(); dock.tipsBlocked = false }
         background: Rectangle {
-            function popupPlace() { return readingMenu.parent.mapToItem(null, 0, -readingMenu.implicitHeight - 8) }
+            function popupPlace() { return readingMenu.parent.mapToItem(null, 0, dock.popupY(readingMenu.parent, readingMenu.implicitHeight, 8)) }
             implicitWidth: 206; color: Look.ground; radius: Look.outer(11); border.color: "#40ffffff"
         }
         EntryAction {
@@ -2602,7 +2604,7 @@ Window {
         Component.onCompleted: if (dock.floatingMenus) partMenu.popupType = Popup.Window
         onClosed: { dock.menuClosedAt = Date.now(); dock.tipsBlocked = false }
         background: Rectangle {
-            function popupPlace() { return partMenu.parent.mapToItem(null, 0, -partMenu.implicitHeight - 8) }
+            function popupPlace() { return partMenu.parent.mapToItem(null, 0, dock.popupY(partMenu.parent, partMenu.implicitHeight, 8)) }
             implicitWidth: 206; color: Look.ground; radius: Look.outer(11); border.color: "#40ffffff"
         }
         EntryAction {
@@ -2646,7 +2648,7 @@ Window {
         readonly property bool pinned: Array.from(desktop.launcherPins ?? []).some(app => app.id === appId)
         padding: 5
         background: Rectangle {
-            function popupPlace() { return projectMenu.parent.mapToItem(null, 0, -projectMenu.implicitHeight - 8) }
+            function popupPlace() { return projectMenu.parent.mapToItem(null, 0, dock.popupY(projectMenu.parent, projectMenu.implicitHeight, 8)) }
            
             implicitWidth: 206
             color: Look.ground
@@ -2740,6 +2742,20 @@ Window {
         }
     }
     onInPresentationChanged: if (inPresentation) { projectMenu.close(); quick.close(); folder.close() }
+    // Native popup windows cannot follow the dock to the opposite edge.
+    // Close only this dock's surfaces; the next opening gets the new anchor.
+    onAtTopChanged: {
+        trayPopup?.close()
+        readingMenu?.close()
+        partMenu?.close()
+        overflow?.close()
+        quick?.close()
+        folder?.close()
+        folderMenu?.close()
+        projectChoices?.close()
+        projectMenu?.close()
+        preview?.dismiss()
+    }
     onOverflowingChanged: if (!overflowing) overflow.close()
     onFullscreenHiddenChanged: if (fullscreenHidden) {
         overflow.close()

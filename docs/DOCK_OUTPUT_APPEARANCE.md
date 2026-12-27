@@ -2,14 +2,15 @@
 
 Settings → Dock → Per-output appearance lets the user explicitly choose one
 currently connected output and set its visual scale (60–130%), icon spacing
-(0–16 px), horizontal alignment (left/centre/right), and independent
-four-group order (apps/readings/tray/clock). Each value independently inherits
+(0–16 px), horizontal alignment (left/centre/right), dock edge (top/bottom),
+and independent four-group order (apps/readings/tray/clock). Each value independently inherits
 the global dock setting until explicitly overridden. The small undo button
 restores inheritance for that value; Reset clears only the output overrides.
-Horizontal alignment overrides apply only to the selected connector's dock
-window; the global alignment in Measurements remains the default. The existing
-top/bottom edge, fullscreen rules, global pins, window management and OS work
-areas are not modified.
+Alignment and edge overrides apply only to the selected connector's dock
+window; global alignment in Measurements and the global top-edge switch remain
+the defaults. Changing an effective edge closes only that dock's old popup
+windows so the next opening is anchored correctly. Existing fullscreen rules,
+global pins, window management and OS work areas are not modified.
 
 The resize grip acts on an output's local scale only if that scale was
 explicitly overridden; otherwise it keeps the existing global behavior. A
@@ -29,16 +30,17 @@ At most 16 versioned records are stored in the machine-local
 `runtime/dockAppearance` Qt settings category, outside Prizma backup and
 theme/profile exports. No serial number is queried or stored. Existing version-1 size/gap records remain valid without rewriting; the new
 optional groupOrder field accepts only a complete four-group permutation, and
-the optional alignment field accepts only left, centre or right. Resetting
-only one field preserves every other override and resumes the current global
-setting. Alignment changes and full local reset are blocked in private and
+the optional alignment field accepts only left, centre or right, and the
+optional edge field only top or bottom. Resetting one field preserves every
+other override and resumes the current global setting. Alignment and edge
+changes and full local reset are blocked in private and
 presentation modes as well as safe mode. An older application binary may not
 understand the optional fields. Malformed data
 fails closed to global defaults and is not silently rewritten; the explicit
 Reset action can clear the local records. Safe mode ignores local overrides.
 
-The focused UI fixture uses two synthetic QScreen outputs in Qt's offscreen
-platform, not physical monitors. Run it independently:
+The focused UI fixture uses two synthetic QScreen outputs of different heights
+and vertical offsets in Qt's offscreen platform, not physical monitors. Run it independently:
 
 ```sh
 PRIZMA_REQUIRE_NAMED_SCREENS=1 QT_QPA_PLATFORM=offscreen:configfile="$PWD/tests/fixtures/dock-output-screens.json" \
@@ -48,9 +50,13 @@ PRIZMA_REQUIRE_NAMED_SCREENS=1 QT_QPA_PLATFORM=offscreen:configfile="$PWD/tests/
 
 The test changes the two real offscreen dock windows independently, verifies
 global inheritance, separate local group positions and actual per-screen
-horizontal dock x positions, narrow fit fallback, ambiguity/disconnection,
-private and safe-mode rejection, and independent field reset. It drives the
-actual settings/keyboard and resize grip. Physical monitor/layer-shell behavior is not
+horizontal dock x and vertical y positions, top/bottom coverage and hover
+reveal, correct popup anchor coordinates, narrow fit fallback,
+ambiguity/disconnection, private and safe-mode rejection, and independent field
+reset. It drives the actual settings/keyboard and resize grip. The existing
+LayerShellQt manager updates the edge anchor on a per-dock atTopChanged signal.
+Qt's virtual-desktop height hint is bounded by the dock screen's own height to
+avoid placing a shorter screen's dock below that screen. Physical monitor/layer-shell behavior is not
 claimed from this synthetic fixture.
 
 The normal Linux verification also runs this targeted fixture in a separate isolated offscreen process. Requiring the named screens prevents a false green from an unsupported or misconfigured Qt offscreen backend.

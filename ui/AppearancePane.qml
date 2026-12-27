@@ -1007,6 +1007,7 @@ ColumnLayout {
                             wanted: appearance.fits(Language.text("Ekrana özel görünüm ekran çıkışı monitör boyut ikon aralığı alt bar"))
                                 || appearance.fits(Language.text("Ekrana özel grup sırası"))
                                 || appearance.fits(Language.text("Ekrana özel hizalama"))
+                                || appearance.fits(Language.text("Ekrana özel kenar"))
                             Layout.fillWidth: true
                         }
                     }
@@ -1083,7 +1084,7 @@ ColumnLayout {
                         Option { key: "dockApps"; text: Language.text("Uygulamalar düğmesi") }
                         Option { key: "dockProjects"; text: Language.text("Projeler düğmesi") }
                         Option { key: "middleClose"; text: Language.text("Orta tıkla uygulama pencerelerini kapat"); hint: Language.text("Kapalıyken yeni pencere ister") }
-                        Option { key: "dockTop"; text: Language.text("Bar üst kenarda"); hint: Language.text("Üst adanın altında açılır") }
+                        Option { key: "dockTop"; text: Language.text("Genel: bar üst kenarda"); hint: Language.text("Üst adanın altında açılır") }
                         Option { key: "dockIslands"; text: Language.text("Uygulamalar ve durum ayrı adalarda"); offered: appearance.panel.dockStatus }
                         Pick { key: "dockReadingSide"; text: Language.text("Bilgi adalarının konumu"); room: 152; offered: appearance.panel.dockStatus && !DockReadings.validGroupOrder(Look.get("dockGroupOrder"))
                             options: [{ value: "left", name: "pick-dockReadingSide-left", label: Language.text("Sol") }, { value: "right", name: "pick-dockReadingSide-right", label: Language.text("Sağ") }] }

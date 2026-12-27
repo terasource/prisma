@@ -2,7 +2,7 @@
 .import "DockReadings.js" as Readings
 
 // Local visual overrides for a connector slot, never a physical-display serial
-// identity. Only visual horizontal alignment; no geometry, output assignment, launcher or window actions.
+// identity. Only visual alignment and edge; no arbitrary geometry, output assignment, launcher or window actions.
 const version = 1
 const maximum = 16
 const maxStore = 8192
@@ -50,6 +50,7 @@ function targets(screens, reported) {
 function validSize(value) { return Number.isInteger(value) && value >= 60 && value <= 130 }
 function validGap(value) { return Number.isInteger(value) && value >= 0 && value <= 16 }
 function validAlignment(value) { return ["left", "centre", "right"].includes(value) }
+function validEdge(value) { return ["top", "bottom"].includes(value) }
 function validEntry(entry) {
     const fields = ["name", "manufacturer", "model", "size", "gap"]
     if (!entry || typeof entry !== "object") return false
@@ -61,6 +62,10 @@ function validEntry(entry) {
     if (Object.prototype.hasOwnProperty.call(entry, "alignment")) {
         if (!validAlignment(entry.alignment)) return false
         fields.push("alignment")
+    }
+    if (Object.prototype.hasOwnProperty.call(entry, "edge")) {
+        if (!validEdge(entry.edge)) return false
+        fields.push("edge")
     }
     return exact(entry, fields) && validTarget(identity(entry))
         && (entry.size === null || validSize(entry.size)) && (entry.gap === null || validGap(entry.gap))
@@ -100,25 +105,27 @@ function effective(state, target, globals) {
         groupOrder: current?.groupOrder ?? (Readings.validGroupOrder(globals?.groupOrder) ? globals.groupOrder : ""),
         localGroupOrder: current?.groupOrder !== undefined,
         alignment: current?.alignment ?? (validAlignment(globals?.alignment) ? globals.alignment : "centre"),
-        localAlignment: current?.alignment !== undefined }
+        localAlignment: current?.alignment !== undefined,
+        edge: current?.edge ?? (validEdge(globals?.edge) ? globals.edge : "bottom"),
+        localEdge: current?.edge !== undefined }
 }
 function clearTarget(state, target) {
     if (!find(state, target)) return null
     return { version, entries: state.entries.filter(entry => !sameTarget(identity(entry), target)) }
 }
 function setPreference(state, target, field, value) {
-    if (!valid(state) || !validTarget(target) || !["size", "gap", "groupOrder", "alignment"].includes(field)
+    if (!valid(state) || !validTarget(target) || !["size", "gap", "groupOrder", "alignment", "edge"].includes(field)
         || (value !== null && !(field === "size" ? validSize(value) : field === "gap" ? validGap(value)
-            : field === "groupOrder" ? Readings.validGroupOrder(value) : validAlignment(value)))) return null
+            : field === "groupOrder" ? Readings.validGroupOrder(value) : field === "alignment" ? validAlignment(value) : validEdge(value)))) return null
     const current = find(state, target)
     if (!current && value === null) return null
     const next = Object.assign({}, current ?? target, { size: current?.size ?? null, gap: current?.gap ?? null })
-    if ((field === "groupOrder" || field === "alignment") && value === null) delete next[field]
+    if (["groupOrder", "alignment", "edge"].includes(field) && value === null) delete next[field]
     else next[field] = value
     const entries = state.entries.filter(entry => entry.name !== target.name)
     // An explicitly changed connector descriptor replaces its old slot entry;
     // a missing/replaced display never receives an old setting automatically.
-    if (next.size !== null || next.gap !== null || next.groupOrder !== undefined || next.alignment !== undefined) entries.push(next)
+    if (next.size !== null || next.gap !== null || next.groupOrder !== undefined || next.alignment !== undefined || next.edge !== undefined) entries.push(next)
     const result = { version, entries }
     return encode(result) !== null ? result : null
 }
