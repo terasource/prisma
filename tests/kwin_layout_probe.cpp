@@ -219,10 +219,12 @@ int main(int argc, char **argv)
         || !layouts.restoreReport().isEmpty()) {
         return fail("standard preview accepted a stale output layout", layouts);
     }
-    if (!layouts.applyMappedGeometry(profile)
-        || !waitFor([&] { return !layouts.busy(); }, 15000) || !layouts.status().contains(u"yeniden önizle")
+    // The unrelated standard preview consumed the previous mapping review.
+    // It must now fail synchronously, before starting a new KWin action.
+    if (layouts.applyMappedGeometry(profile) || layouts.busy()
+        || !layouts.status().contains(u"yeniden önizle", Qt::CaseInsensitive)
         || !layouts.restoreReport().isEmpty()) {
-        return fail("changed output should invalidate the previous mapping preview", layouts);
+        return fail("changed output and intervening review must invalidate previous mapping preview", layouts);
     }
     layouts.refreshWindows({});
     if (!waitFor([&] { return !layouts.busy(); }) || fixtureWindow(layouts).value("output").toString() != originalOutput) {
