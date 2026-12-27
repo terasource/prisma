@@ -21,7 +21,7 @@ const workspace = (windows, screens) => ({
 
 function script() {
     return runInNewContext(readFileSync(path.join(__dirname, "../src/kwin/window_layout.js"), "utf8")
-        + "\n({ captureLayout, mappedGeometry, retrySameWindows, adaptSingleScreen, previewProfile, restoreLayout, restoreProfile: typeof restoreProfile === 'function' ? restoreProfile : undefined, windowMenu: typeof windowMenu === 'function' ? windowMenu : undefined, navigateWorkspace: typeof navigateWorkspace === 'function' ? navigateWorkspace : undefined })",
+        + "\n({ captureLayout, mappedGeometry, resumeGeometry, retrySameWindows, adaptSingleScreen, previewProfile, restoreLayout, restoreProfile: typeof restoreProfile === 'function' ? restoreProfile : undefined, windowMenu: typeof windowMenu === 'function' ? windowMenu : undefined, navigateWorkspace: typeof navigateWorkspace === 'function' ? navigateWorkspace : undefined })",
         { KWin: { MaximizeArea: 2 } });
 }
 
@@ -545,3 +545,57 @@ test("preview drag clamps to a target screen with a negative origin", () => {
     assert.equal(win.output, left)
     assert.deepEqual({...win.frameGeometry}, rect(-1600,700,400,200))
 })
+
+// Resume deliberately differs from ordinary restore: it must never guess
+// an application-only match or reopen content after a login.
+test("resume offers only exact live identities and preserves every other window and desktop", () => {
+    const api = script();
+    const desk = { id: "work" };
+    const old = browser("old", "Editor — notes", left, rect(-1500, 20, 800, 600));
+    const ambiguous = browser("old-two", "Same title", left, rect(-650, 20, 600, 500));
+    const absent = browser("old-three", "Different document", right, rect(20, 20, 800, 600));
+    const saved = api.captureLayout(workspace([old, ambiguous, absent], [left, right]));
+    const matched = { ...browser("new", old.caption, right, rect(100, 100, 300, 200)), desktops: [desk] };
+    const a = browser("a", ambiguous.caption, right, rect(200, 200, 200, 200));
+    const b = browser("b", ambiguous.caption, right, rect(300, 300, 200, 200));
+    const unrelated = browser("unrelated", "Unrelated", right, rect(400, 400, 200, 200));
+    const full = { ...browser("full", absent.caption, right, rect(0, 0, 1920, 1080)), fullScreen: true };
+    const foreign = { ...browser("foreign", absent.caption, right, rect(20, 20, 200, 200)), activities: ["other"] };
+    const space = { ...workspace([matched, a, b, unrelated, full, foreign], [left, right]), desktops: [desk], currentActivity: "current" };
+    const snapshots = [matched, a, b, unrelated, full, foreign].map(w => JSON.stringify(w.frameGeometry));
+    const run = (preview, plan) => { let result; api.resumeGeometry(space, saved, preview, (_, fn) => fn(), value => { result = value; }, plan); return result; };
+    const preview = run(true);
+    assert.equal(preview.move, 1); assert.equal(preview.unmatched, 2);
+    assert.deepEqual([matched, a, b, unrelated, full, foreign].map(w => JSON.stringify(w.frameGeometry)), snapshots);
+    const applied = run(false, preview.plan);
+    assert.equal(applied.restored, 1);
+    assert.equal(applied.before.length, 1, "undo must not include unrelated windows");
+    assert.equal(applied.before[0].id, "new");
+    assert.equal(matched.output, left);
+    assert.equal(JSON.stringify(matched.frameGeometry), JSON.stringify(old.frameGeometry));
+    assert.equal(matched.desktops[0], desk);
+    assert.deepEqual([a, b, unrelated, full, foreign].map(w => JSON.stringify(w.frameGeometry)), snapshots.slice(1));
+    assert.equal(full.fullScreen, true);
+});
+
+test("resume invalidates stale preview on changed frame, identity or monitor work area; no geometry changes", () => {
+    const api = script();
+    const original = browser("original", "Editor", left, rect(-1500, 20, 800, 600));
+    const saved = api.captureLayout(workspace([original], [left, right]));
+    const live = browser("new", "Editor", right, rect(100, 100, 300, 200));
+    const windows = [live];
+    let areaShift = 0;
+    const space = { ...workspace(windows,[left,right]), clientArea: (_area, output) => ({...output.geometry, y: output.geometry.y + areaShift, height: output.geometry.height - areaShift}) };
+    const run = (preview, plan) => { let result; api.resumeGeometry(space, saved, preview, (_, fn) => fn(), value => { result = value; }, plan); return result; };
+    let preview = run(true);
+    live.frameGeometry = rect(350, 100, 300, 200);
+    assert.equal(run(false, preview.plan).stalePreview, true);
+    assert.equal(live.output, right); assert.equal(live.frameGeometry.x, 350);
+    preview = run(true);
+    windows[0] = browser("replacement", "Editor", right, rect(100, 100, 300, 200));
+    assert.equal(run(false, preview.plan).stalePreview, true);
+    assert.equal(windows[0].output, right);
+    preview = run(true); areaShift = 30;
+    assert.equal(run(false, preview.plan).stalePreview, true);
+    assert.equal(windows[0].output, right);
+});

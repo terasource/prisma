@@ -21,6 +21,7 @@
 #include <QRegularExpression>
 #include <QSaveFile>
 #include <QSet>
+#include <QSettings>
 #include <QStandardPaths>
 #include <QUrl>
 #include <QUuid>
@@ -36,6 +37,9 @@ const auto scriptPath = QStringLiteral("/Scripting");
 const auto scriptInterface = QStringLiteral("org.kde.kwin.Scripting");
 const auto callbackPath = QStringLiteral("/Prizma/Layouts");
 constexpr auto promptFreshness = 120000;
+constexpr auto resumeEnabledKey = "workspaceResume/enabled";
+constexpr auto resumeProfileKey = "workspaceResume/profile";
+constexpr int resumePreviewLifetime = 60000;
 
 // Keep foreground observation separate from the short-lived restore and navigation scripts.
 constexpr auto projectObserver = R"JS(
@@ -564,6 +568,10 @@ LayoutProfiles::LayoutProfiles(bool connectToKwin)
         m_promptProject.clear();
         updateProject();
     });
+    const QSettings settings;
+    m_resumeEnabled = settings.value(resumeEnabledKey, false).toBool();
+    if (m_resumeEnabled)
+        m_resumeCandidate = settings.value(resumeProfileKey).toString();
     loadProfiles();
     if (!connectToKwin) {
         return;
@@ -583,6 +591,7 @@ LayoutProfiles::LayoutProfiles(bool connectToKwin)
         stopProjectObserver();
         m_kwinOwner = owner;
         m_preparedPreview = {};
+        m_preparedResume = {};
         m_preparedMappingProfile.clear();
         m_preparedMappingWindows = {};
         m_preparedMappingPlan = {};
@@ -668,6 +677,7 @@ void LayoutProfiles::replaceProfiles(const QJsonArray &profiles)
         m_profiles = profiles;
         updateProject();
         Q_EMIT profilesChanged();
+        Q_EMIT resumeChanged();
     }
 }
 
@@ -726,6 +736,115 @@ bool LayoutProfiles::apply(const QString &id)
 bool LayoutProfiles::preview(const QString &id)
 {
     return applyProfile(id, QStringLiteral("preview"));
+}
+
+// The continuation preference contains only a profile ID. Do not probe content,
+// launch applications or capture a new private snapshot when the panel starts.
+void LayoutProfiles::setResumeEnabled(bool enabled)
+{
+    if (m_resumeEnabled == enabled) return;
+    m_resumeEnabled = enabled;
+    QSettings settings;
+    settings.setValue(resumeEnabledKey, enabled);
+    if (!enabled) {
+        settings.remove(resumeProfileKey);
+        m_resumeCandidate.clear();
+        m_preparedResume = {};
+    } else if (!m_activeProfileId.isEmpty() && !resumeWindows(m_activeProfileId).isEmpty()) {
+        settings.setValue(resumeProfileKey, m_activeProfileId);
+    } else {
+        settings.remove(resumeProfileKey);
+    }
+    Q_EMIT resumeChanged();
+}
+
+QJsonArray LayoutProfiles::resumeWindows(const QString &id) const
+{
+    const int index = profileIndex(m_profiles, id);
+    if (id.isEmpty() || index < 0) return {};
+    const auto windows = m_profiles.at(index).toObject().value("windows").toArray();
+    if (windows.isEmpty() || windows.size() > 128 || !validSnapshot(windows)) return {};
+    QJsonArray geometry;
+    for (const auto &value : windows) {
+        const auto window = value.toObject();
+        QJsonObject entry;
+        // Only the existing window identity and rectangle are sent to KWin.
+        for (const auto *key : {"id", "app", "title", "tag"}) entry.insert(key, window.value(key).toString());
+        const auto frame = window.value("geometry").toObject();
+        const auto size = window.value("workSize").toObject();
+        const auto output = window.value("output").toObject();
+        entry.insert("geometry", QJsonObject{{"x", frame.value("x")}, {"y", frame.value("y")},
+            {"width", frame.value("width")}, {"height", frame.value("height")}});
+        entry.insert("workSize", QJsonObject{{"width", size.value("width")}, {"height", size.value("height")}});
+        entry.insert("output", QJsonObject{{"name", output.value("name").toString()},
+            {"serial", output.value("serial").toString()}, {"model", output.value("model").toString()}});
+        entry.insert("maximize", qBound(0, window.value("maximize").toInt(), 3));
+        entry.insert("fullscreen", window.value("fullscreen").toBool());
+        geometry.append(entry);
+    }
+    return geometry;
+}
+
+QVariantMap LayoutProfiles::resumeSuggestion() const
+{
+    if (!m_resumeEnabled || m_resumeCandidate.isEmpty()) return {};
+    const auto windows = resumeWindows(m_resumeCandidate);
+    if (windows.isEmpty()) return {};
+    const auto profile = m_profiles.at(profileIndex(m_profiles, m_resumeCandidate)).toObject();
+    return {{"id", m_resumeCandidate}, {"name", profile.value("name").toString()}, {"windows", windows.size()}};
+}
+
+void LayoutProfiles::dismissResumeSuggestion()
+{
+    if (m_resumeCandidate.isEmpty()) return;
+    m_resumeCandidate.clear();
+    m_preparedResume = {};
+    Q_EMIT resumeChanged();
+}
+
+void LayoutProfiles::cancelResumePreview()
+{
+    m_resumePreviewCanceled = true;
+    m_preparedResume = {};
+}
+
+void LayoutProfiles::rememberResumeProfile()
+{
+    if (!m_resumeEnabled) return;
+    QSettings settings;
+    if (m_activeProfileId.isEmpty() || resumeWindows(m_activeProfileId).isEmpty()) settings.remove(resumeProfileKey);
+    else settings.setValue(resumeProfileKey, m_activeProfileId);
+    dismissResumeSuggestion();
+}
+
+bool LayoutProfiles::previewResume(const QString &id)
+{
+    if (busy() || !available() || !m_resumeEnabled || id.isEmpty() || id != m_resumeCandidate || !loadProfiles()) return false;
+    const auto windows = resumeWindows(id);
+    if (windows.isEmpty()) {
+        setStatus(tr("Oturuma devam etmek için geçerli bir profil bulunamadı."));
+        return false;
+    }
+    m_preparedResume = {};
+    m_resumePreviewCanceled = false;
+    const auto profile = m_profiles.at(profileIndex(m_profiles, id)).toObject();
+    return start(QStringLiteral("preview-resume"), id, profile.value("name").toString(), windows);
+}
+
+bool LayoutProfiles::applyPreviewedResume(const QString &id)
+{
+    if (busy() || !available() || !m_resumeEnabled || id.isEmpty() || id != m_resumeCandidate || !loadProfiles()) return false;
+    if (id != m_preparedResume.id || m_preparedResume.deadline.hasExpired() || m_preparedResume.plan.isEmpty()
+        || resumeWindows(id) != m_preparedResume.windows) {
+        m_preparedResume = {};
+        setStatus(tr("Devam önizlemesi artık geçerli değil. Yeniden önizle."));
+        return false;
+    }
+    const auto profile = m_profiles.at(profileIndex(m_profiles, id)).toObject();
+    const bool started = start(QStringLiteral("apply-resume"), id, profile.value("name").toString(), m_preparedResume.windows,
+                               {{"resumePlan", m_preparedResume.plan}});
+    if (started) m_preparedResume = {};
+    return started;
 }
 
 QVariantMap LayoutProfiles::previewImport(const QUrl &source)
@@ -1629,6 +1748,7 @@ bool LayoutProfiles::focusKonsole(uint pid, const QString &title)
 bool LayoutProfiles::start(const QString &action, const QString &profileId, const QString &name,
                            const QJsonArray &windows, const QJsonObject &options)
 {
+    if (!windowOperation(action) && action != u"apply-resume") m_preparedResume = {};
     QFile source(QStringLiteral(":/kwin/window_layout.js"));
     const auto runtime = QStandardPaths::writableLocation(QStandardPaths::RuntimeLocation);
     const auto pattern = QDir(runtime.isEmpty() ? QDir::tempPath() : runtime).filePath(QStringLiteral("prizma-layout-XXXXXX.js"));
@@ -1808,6 +1928,7 @@ QString LayoutProfiles::inspectContent(const QString &token, const QString &json
 void LayoutProfiles::replaceReport(const QJsonArray &rows, int replaceAt)
 {
     if (replaceAt < 0) {
+        m_resumeReport = m_action == u"preview-resume" || m_action == u"apply-resume";
         m_restoreReport.clear();
         m_reportRetry = {};
     } else if (rows.size() != 1 || replaceAt >= m_restoreReport.size()) {
@@ -1870,6 +1991,13 @@ void LayoutProfiles::complete(const QString &token, const QString &json)
             replaceReport({});
         }
         finish(tr("Monitör düzeni değişti veya eşleştirme geçersiz. Pencereler değiştirilmedi; yeniden önizle."));
+    } else if (m_action == u"preview-resume") {
+        if (result.value("move").toInt() > 0 && !m_resumePreviewCanceled && m_resumeEnabled && m_resumeCandidate == m_profileId)
+            m_preparedResume = {m_profileId, m_restoreWindows, result.value("plan").toObject(), QDeadlineTimer(resumePreviewLifetime)};
+        m_reportSource = {};
+        replaceReport(result.value("report").toArray());
+        finish(tr("Devam planı hazır; hiçbir uygulama ya da dosya açılmayacak."));
+        Q_EMIT resumePreviewReady();
     } else if (m_action == u"preview-mapping") {
         m_preparedMappingProfile = m_profileId;
         m_preparedMappingWindows = m_restoreWindows;
@@ -1901,7 +2029,7 @@ void LayoutProfiles::complete(const QString &token, const QString &json)
         });
         watcher->setFuture(QtConcurrent::run(captureWorkspaceAtSave, result.value("windows").toArray()));
     } else {
-        if (m_action == u"restore" || m_action == u"geometry-only" || m_action == u"undo" || m_action == u"apply-mapping") {
+        if (m_action == u"restore" || m_action == u"geometry-only" || m_action == u"undo" || m_action == u"apply-mapping" || m_action == u"apply-resume") {
             const auto oldActiveId = m_activeProfileId;
             const auto oldActiveMode = m_activeProfileMode;
             if (result.value("restored").toInt() > 0) {
@@ -1923,6 +2051,7 @@ void LayoutProfiles::complete(const QString &token, const QString &json)
             if (oldActiveId != m_activeProfileId || oldActiveMode != m_activeProfileMode) {
                 Q_EMIT activeProfileChanged();
             }
+            if (result.value("restored").toInt() > 0) rememberResumeProfile();
             const auto before = result.value("before").toArray();
             const auto nextUndo = m_action != u"undo" && !before.isEmpty() && validSnapshot(before)
                 ? before : QJsonArray{};
@@ -1931,7 +2060,7 @@ void LayoutProfiles::complete(const QString &token, const QString &json)
             if (couldUndo != canUndo()) {
                 Q_EMIT canUndoChanged();
             }
-            m_reportSource = m_action == u"apply-mapping" ? QJsonArray{} : m_restoreWindows;
+            m_reportSource = m_action == u"apply-mapping" || m_action == u"apply-resume" ? QJsonArray{} : m_restoreWindows;
             replaceReport(result.value("report").toArray());
         }
         if (m_action == u"browser-only") {

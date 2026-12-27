@@ -634,6 +634,62 @@ function workAreaStamp(space, window, output) {
     return JSON.stringify([x, y, width, height]);
 }
 
+// A login continuation is geometry-only. Unlike the regular profile restore,
+// it must not reopen applications/tabs or guess a match from an app name alone.
+function resumeGeometry(space, saved, preview, later, complete, observedPlan) {
+    const entries = saved.map(entry => Object.assign({}, entry, {
+        desktopIds: [], forceClamp: true, maximize: Number(entry.maximize) || 0
+    }));
+    const live = navigableWindows(space).filter(candidate => !candidate.window.fullScreen);
+    const matches = matchWindows(entries.filter(entry => !entry.fullscreen), live, (entry, candidate) =>
+        Boolean(entry.app) && entry.app === candidate.app && Boolean(candidate.id)
+        && ((entry.id && candidate.id === entry.id) || (entry.title && candidate.title === entry.title)));
+    const result = { report: [], move: 0, unmatched: 0, missingOutput: 0, ignored: 0, constrained: 0 };
+    const plan = { outputs: space.screens.map(screenStamp).sort(), decisions: [] };
+    const targets = new Map();
+    for (const entry of entries) {
+        const output = matchOutput(entry.output, space.screens);
+        const window = matches.get(entry);
+        const move = !entry.fullscreen && output && window && window.moveable
+            && (window.output.name === output.name || window.moveableAcrossScreens);
+        const status = entry.fullscreen ? "ignored" : !output ? "missingOutput" : !window ? "unmatched" : !move ? "constrained" : "move";
+        const identity = move ? windowIdentity(window) : null;
+        const frame = move ? window.frameGeometry : null;
+        recordWindow(result, identity ? Object.assign({}, entry, { title: identity.title || entry.title }) : entry, status);
+        // Include the exact current frame/desktop and target work area. A window
+        // replaced or moved after preview must never be silently repositioned.
+        plan.decisions.push([status, identity?.id || "", identity?.app || "", identity?.title || "",
+            move ? String(window.output.name) : "", move ? workAreaStamp(space, window, output) : "",
+            move ? [frame.x, frame.y, frame.width, frame.height] : [],
+            move ? (window.desktops || []).map(desktopKey).sort() : [],
+            move ? Number(window.maximizeMode) || 0 : 0]);
+        if (move) targets.set(entry, window);
+    }
+    const selected = new Set(targets.values());
+    for (const candidate of live) {
+        if (!selected.has(candidate.window))
+            recordWindow(result, Object.assign({}, candidate, { output: outputIdentity(candidate.window.output) }), "ignored");
+    }
+    if (preview) {
+        complete(Object.assign(result, { plan }));
+        return;
+    }
+    if (!observedPlan || JSON.stringify(plan.outputs) !== JSON.stringify(observedPlan.outputs)
+        || JSON.stringify(plan.decisions) !== JSON.stringify(observedPlan.decisions)) {
+        complete({ stalePreview: true });
+        return;
+    }
+    const ids = new Set(Array.from(selected, window => windowIdentity(window).id));
+    const before = captureLayout(space).filter(entry => ids.has(entry.id));
+    restoreLayout(space, Array.from(targets.keys()), later, outcome => {
+        for (const row of result.report.filter(row => row.status !== "move")) {
+            outcome[row.status] = (outcome[row.status] || 0) + 1;
+            outcome.report.push(row);
+        }
+        complete(Object.assign(outcome, { before }));
+    }, targets);
+}
+
 function mappedGeometry(space, saved, mapping, preview, later, complete, observedPlan) {
     const sources = new Set(saved.map(entry => entry.output && entry.output.name));
     if (!mapping || typeof mapping !== "object" || Array.isArray(mapping)
@@ -752,6 +808,8 @@ function runLayout(request) {
             complete({ windows: captureLayout(workspace) });
         else if (request.action === "undo" || request.action === "retry") {
             retrySameWindows(workspace, request.windows, later, complete);
+        } else if (request.action === "preview-resume" || request.action === "apply-resume") {
+            resumeGeometry(workspace, request.windows, request.action === "preview-resume", later, complete, request.resumePlan);
         } else if (request.action === "preview-mapping" || request.action === "apply-mapping") {
             mappedGeometry(workspace, request.windows, request.mapping, request.action === "preview-mapping", later, complete, request.mappedPlan);
         } else if (request.action === "preview") {

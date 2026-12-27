@@ -40,6 +40,9 @@ class LayoutProfiles final : public QObject, protected QDBusContext
     Q_PROPERTY(QString activeWindowId READ activeWindowId NOTIFY foregroundChanged)
     Q_PROPERTY(QVariantMap projectContext READ projectContext NOTIFY projectChanged)
     Q_PROPERTY(QVariantMap projectSuggestion READ projectSuggestion NOTIFY projectChanged)
+    Q_PROPERTY(bool resumeEnabled READ resumeEnabled WRITE setResumeEnabled NOTIFY resumeChanged)
+    Q_PROPERTY(QVariantMap resumeSuggestion READ resumeSuggestion NOTIFY resumeChanged)
+    Q_PROPERTY(bool lastReportResume READ lastReportResume NOTIFY restoreReportChanged)
 
 public:
     explicit LayoutProfiles(bool connectToKwin);
@@ -73,6 +76,10 @@ public:
     QString foregroundProject() const;
     QVariantMap projectContext() const { return m_projectContext; }
     QVariantMap projectSuggestion() const { return m_projectSuggestion; }
+    bool resumeEnabled() const { return m_resumeEnabled; }
+    void setResumeEnabled(bool enabled);
+    QVariantMap resumeSuggestion() const;
+    bool lastReportResume() const { return m_resumeReport; }
     bool focusKonsole(uint pid, const QString &title);
     bool canFocusApplication(const QStringList &names) const;
     void focusApplication(const QStringList &names);
@@ -85,6 +92,10 @@ public:
     Q_INVOKABLE QVariantList compareVersion(const QString &id, const QString &version) const;
     Q_INVOKABLE bool previewVersion(const QString &id, const QString &version);
     Q_INVOKABLE bool preview(const QString &id);
+    Q_INVOKABLE bool previewResume(const QString &id);
+    Q_INVOKABLE bool applyPreviewedResume(const QString &id);
+    Q_INVOKABLE void dismissResumeSuggestion();
+    Q_INVOKABLE void cancelResumePreview();
     Q_INVOKABLE bool applyPreviewedProfile(const QString &id, const QString &version);
     Q_INVOKABLE QVariantMap previewImport(const QUrl &source);
     Q_INVOKABLE bool confirmImport(const QString &token);
@@ -132,6 +143,8 @@ Q_SIGNALS:
     void canUndoChanged();
     void restoreReportChanged();
     void previewReady();
+    void resumePreviewReady();
+    void resumeChanged();
     void previewInvalidated();
     void mappedPreviewReady();
     void browserPreviewApplied(const QString &token, bool success);
@@ -175,6 +188,8 @@ private:
     std::function<void()> m_queued;
     void unloadScript();
     void replaceReport(const QJsonArray &rows, int replaceAt = -1);
+    QJsonArray resumeWindows(const QString &id) const;
+    void rememberResumeProfile();
     void setStatus(const QString &status);
     void setWindowStatus(const QString &status);
 
@@ -199,6 +214,17 @@ private:
     QString m_captureMode;
     QString m_activeProfileId;
     QString m_activeProfileMode;
+    bool m_resumeEnabled = false;
+    bool m_resumeReport = false;
+    bool m_resumePreviewCanceled = false;
+    QString m_resumeCandidate;
+    struct ResumePreview {
+        QString id;
+        QJsonArray windows;
+        QJsonObject plan;
+        QDeadlineTimer deadline;
+    };
+    ResumePreview m_preparedResume;
     QString m_undoProfileId;
     QString m_undoProfileMode;
     QString m_name;

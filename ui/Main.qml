@@ -2313,7 +2313,7 @@ Window {
                     iconSize: 13
                     accent: shell.accent
                     selected: shell.mode === "profiles"
-                    hasIndicator: !!shell.monitorRuleHint || !!shell.layouts.projectSuggestion?.id
+                    hasIndicator: !!shell.monitorRuleHint || !!shell.layouts.projectSuggestion?.id || (!shell.presentationMode && !shell.safeMode && !!shell.layouts.resumeSuggestion?.id)
                     Layout.preferredWidth: systemGlass.buttonSize
                     Layout.preferredHeight: 24
                     onClicked: shell.toggle("profiles")

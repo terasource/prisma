@@ -7,6 +7,7 @@
 #include <QFile>
 #include <QJsonDocument>
 #include <QStandardPaths>
+#include <QSettings>
 #include <QTemporaryDir>
 
 #include <cstdlib>
@@ -67,6 +68,32 @@ int main(int argc, char **argv)
     const auto nested = paths.filePath(QStringLiteral("app/src"));
     LayoutProfiles profiles(false);
     require(profiles.profiles().size() == 3, "read legacy profiles without project metadata");
+    require(!profiles.resumeEnabled() && profiles.resumeSuggestion().isEmpty(), "resume is disabled until opted in");
+    QSettings settings;
+    settings.setValue("workspaceResume/enabled", true);
+    settings.setValue("workspaceResume/profile", QStringLiteral("debug"));
+    {
+        LayoutProfiles nextLogin(false);
+        require(nextLogin.resumeEnabled(), "explicit opt-in persists across sessions");
+        const auto suggestion = nextLogin.resumeSuggestion();
+        require(suggestion.value("id") == QStringLiteral("debug") && suggestion.value("windows") == 1
+            && !suggestion.contains("content"), "only a saved profile identity and count are offered");
+        require(!nextLogin.previewResume(QStringLiteral("debug")), "no KWin connection cannot preview or move windows");
+        nextLogin.dismissResumeSuggestion();
+        require(nextLogin.resumeSuggestion().isEmpty() && settings.value("workspaceResume/profile") == QStringLiteral("debug"),
+            "dismiss is for this run only");
+        nextLogin.setResumeEnabled(false);
+        settings.sync();
+        require(!settings.value("workspaceResume/enabled").toBool() && !settings.contains("workspaceResume/profile"),
+            "opting out is persistent and forgets the last profile");
+    }
+    settings.setValue("workspaceResume/enabled", true);
+    settings.setValue("workspaceResume/profile", QStringLiteral("missing-profile"));
+    {
+        LayoutProfiles missing(false);
+        require(missing.resumeSuggestion().isEmpty(), "never fall back to a different profile");
+        missing.setResumeEnabled(false);
+    }
     require(profiles.profiles().at(0).toMap().value("versions").toList().isEmpty(), "legacy profile has no history entries");
     require(profiles.profiles().at(1).toMap().value("versions").toList()
         == QVariantList{QStringLiteral("2026-12-01T12:00:00Z")}, "surface timestamps but not historical payloads");

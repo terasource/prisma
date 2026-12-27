@@ -11,6 +11,9 @@ ColumnLayout {
     readonly property var api: panel.layouts
     readonly property var suggestion: api.projectSuggestion ?? ({})
     readonly property var project: api.projectContext ?? ({})
+    readonly property bool resumeSupported: typeof api.previewResume === "function"
+    readonly property var resumeSuggestion: resumeSupported ? (api.resumeSuggestion ?? ({})) : ({})
+    property bool showingResumePreview: false
     property string bindingProfile: ""
     property string previewProfileId: ""
     property var previewVersionInfo: null
@@ -32,10 +35,20 @@ ColumnLayout {
         const started = version ? api.previewVersion(id, version.key) : api.preview(id)
         if (started) {
             showingMappedPreview = false
+            showingResumePreview = false
             previewProfileId = id
             previewVersionInfo = version
         }
         return started
+    }
+
+    function previewResume(id) {
+        if (!resumeSupported || panel.safeMode || panel.presentationMode || !id || !api.previewResume(id)) return false
+        previewProfileId = id
+        previewVersionInfo = null
+        showingMappedPreview = false
+        showingResumePreview = true
+        return true
     }
 
     function previewBrowser(id) {
@@ -140,7 +153,15 @@ ColumnLayout {
     Connections {
         target: layouts.panel
         function onPresentationModeChanged() {
-            if (layouts.panel.presentationMode) browserRestore.close()
+            if (layouts.panel.presentationMode) {
+                browserRestore.close()
+                if (layouts.showingResumePreview) {
+                    layouts.api.cancelResumePreview?.()
+                    layouts.showingResumePreview = false
+                    layouts.showingPreview = false
+                    restoreDetails.close()
+                }
+            }
         }
     }
 
@@ -212,8 +233,18 @@ ColumnLayout {
             browserRestore.checking = false
         }
         function onPreviewReady() {
+            layouts.showingResumePreview = false
             layouts.versionChanges = layouts.previewVersionInfo
                 ? layouts.api.compareVersion(layouts.previewProfileId, layouts.previewVersionInfo.key) : []
+            layouts.stalePreview = false
+            layouts.showingPreview = true
+            layouts.showingMappedPreview = false
+            restoreDetails.open()
+        }
+        function onResumePreviewReady() {
+            if (layouts.panel.presentationMode || !layouts.showingResumePreview
+                || layouts.resumeSuggestion.id !== layouts.previewProfileId) return
+            layouts.versionChanges = []
             layouts.stalePreview = false
             layouts.showingPreview = true
             layouts.showingMappedPreview = false
@@ -225,6 +256,7 @@ ColumnLayout {
             restoreDetails.open()
         }
         function onMappedPreviewReady() {
+            layouts.showingResumePreview = false
             layouts.stalePreview = false
             layouts.showingPreview = true
             layouts.showingMappedPreview = true
@@ -356,6 +388,79 @@ ColumnLayout {
         Layout.fillWidth: true
         panel: layouts.panel
         title: Language.text("Masaüstü profilleri")
+        PanelButton {
+            objectName: "resumePreference"
+            visible: layouts.resumeSupported && !layouts.panel.safeMode && !layouts.panel.presentationMode
+            enabled: layouts.api.available && !layouts.api.busy
+            text: Language.text("Son profili hatırla")
+            symbol: "history"
+            iconOnly: layouts.width < 345
+            iconSize: 14
+            fontSize: 11
+            selected: layouts.api.resumeEnabled === true
+            Accessible.checkable: true
+            Accessible.checked: selected
+            Accessible.description: Language.text("Son uygulanan profili sonraki açılışta öner; kendiliğinden yerleştirme yapma.")
+            tipEnabled: true
+            tipText: Accessible.description
+            Layout.preferredHeight: Look.controlHeight
+            onClicked: layouts.api.resumeEnabled = !layouts.api.resumeEnabled
+        }
+    }
+
+    PanelCard {
+        objectName: "resumeSuggestionRow"
+        visible: layouts.resumeSupported && !!layouts.resumeSuggestion.id && !layouts.panel.safeMode && !layouts.panel.presentationMode
+        Layout.fillWidth: true
+        Layout.preferredHeight: 44
+        RowLayout {
+            anchors { fill: parent; margins: Look.gap }
+            spacing: Look.gap
+            SymbolIcon {
+                Layout.preferredWidth: 16; Layout.preferredHeight: 16
+                name: "history"; ink: Look.bright || Look.ink
+            }
+            ColumnLayout {
+                Layout.fillWidth: true
+                Layout.minimumWidth: 0
+                spacing: 0
+                Text {
+                    Layout.fillWidth: true
+                    text: Language.text("Kaldığın yerden devam et")
+                    textFormat: Text.PlainText; elide: Text.ElideRight
+                    color: Look.ink
+                    font { family: Look.family; pixelSize: Look.captionSize; weight: Font.DemiBold }
+                }
+                Text {
+                    Layout.fillWidth: true
+                    text: layouts.resumeSuggestion.name ?? ""
+                    textFormat: Text.PlainText; elide: Text.ElideRight
+                    color: Look.quiet
+                    font { family: Look.family; pixelSize: Look.type(10) }
+                }
+            }
+            PanelButton {
+                objectName: "resumePreview"
+                Layout.preferredHeight: 28
+                enabled: layouts.api.available && !layouts.api.busy
+                selected: true
+                fontSize: 11
+                text: Language.text("Önizle")
+                Accessible.description: (layouts.resumeSuggestion.name ?? "") + " · " + Language.text("Açık pencereleri önizle; yeni uygulama veya dosya açılmaz.")
+                onClicked: layouts.previewResume(layouts.resumeSuggestion.id)
+            }
+            PanelButton {
+                objectName: "resumeDismiss"
+                Layout.preferredWidth: 28
+                Layout.preferredHeight: 28
+                enabled: !layouts.api.busy
+                iconOnly: true
+                symbol: "close"
+                iconSize: 14
+                text: Language.text("Bu açılışta önerme")
+                onClicked: layouts.api.dismissResumeSuggestion()
+            }
+        }
     }
 
     PanelButton {
@@ -520,25 +625,36 @@ ColumnLayout {
             color: Look.ground
             border.color: Qt.alpha(layouts.panel.accent, 0.32)
         }
-        title: layouts.showingMappedPreview && layouts.showingPreview ? Language.text("Monitör eşleştirme planı")
+        title: layouts.showingResumePreview && layouts.showingPreview ? Language.text("Oturuma devam önizlemesi")
+               : layouts.showingMappedPreview && layouts.showingPreview ? Language.text("Monitör eşleştirme planı")
                : layouts.showingPreview ? Language.text("Tahmini pencere planı") : Language.text("Pencere raporu")
         standardButtons: layouts.showingPreview && !layouts.stalePreview
-            && (layouts.previewProfileId || layouts.showingMappedPreview) ? Dialog.Apply | Dialog.Close : Dialog.Close
+            && (layouts.previewProfileId || layouts.showingMappedPreview)
+            && (!layouts.showingResumePreview || layouts.reportRows.some(row => row.entry.status === "move"))
+            ? Dialog.Apply | Dialog.Close : Dialog.Close
         onStandardButtonsChanged: {
             const applyButton = standardButton(Dialog.Apply)
             if (applyButton)
                 applyButton.objectName = "restorePreviewApply"
         }
         onApplied: {
-            if (layouts.api.busy)
+            if (layouts.api.busy || (layouts.showingResumePreview && layouts.panel.presentationMode))
                 return
-            const started = layouts.showingMappedPreview ? layouts.api.applyMappedGeometry(layouts.mappingProfileId)
+            const started = layouts.showingResumePreview ? layouts.api.applyPreviewedResume(layouts.previewProfileId)
+                : layouts.showingMappedPreview ? layouts.api.applyMappedGeometry(layouts.mappingProfileId)
                 : layouts.api.applyPreviewedProfile(layouts.previewProfileId, layouts.previewVersionInfo?.key ?? "")
             if (started) {
                 layouts.showingPreview = false
                 close()
             } else if (!layouts.showingMappedPreview) {
                 layouts.stalePreview = true
+            }
+        }
+        onClosed: {
+            if (layouts.showingResumePreview) {
+                if (layouts.showingPreview) layouts.api.cancelResumePreview?.()
+                layouts.showingResumePreview = false
+                layouts.showingPreview = false
             }
         }
         property bool issuesOnly: false
@@ -550,6 +666,15 @@ ColumnLayout {
         contentItem: ColumnLayout {
             spacing: 6
 
+            Label {
+                objectName: "resumePreviewHint"
+                Layout.fillWidth: true
+                visible: layouts.showingPreview && layouts.showingResumePreview
+                wrapMode: Text.WordWrap
+                textFormat: Text.PlainText
+                color: layouts.panel.ink
+                text: Language.text("Yalnız kesin eşleşen açık pencereler yerleştirilir. Uygulama, dosya veya sekme açılmaz; sanal masaüstleri değişmez.")
+            }
             Label {
                 objectName: "restoreVersionComparison"
                 Layout.fillWidth: true
@@ -575,7 +700,8 @@ ColumnLayout {
                 enabled: !layouts.api.busy
                 text: Language.text("Yeniden önizle")
                 accent: layouts.panel.accent
-                onClicked: layouts.previewProfile(layouts.previewProfileId, layouts.previewVersionInfo)
+                onClicked: layouts.showingResumePreview ? layouts.previewResume(layouts.previewProfileId)
+                    : layouts.previewProfile(layouts.previewProfileId, layouts.previewVersionInfo)
             }
             RowLayout {
                 visible: !layouts.showingPreview
@@ -697,7 +823,7 @@ ColumnLayout {
                                   ignored: "Dokunulmayacak", ready: "Tarayıcı penceresi hazır" })[reportRow.entry.status] || reportRow.entry.status)
                     }
                     PanelButton {
-                        visible: !layouts.showingPreview && !layouts.showingMappedPreview
+                        visible: !layouts.showingPreview && !layouts.showingMappedPreview && layouts.api.lastReportResume !== true
                             && ["unmatched", "missingOutput"].includes(reportRow.entry.status)
                         enabled: layouts.api.available && !layouts.api.busy
                         text: Language.text("Yeniden önizle")

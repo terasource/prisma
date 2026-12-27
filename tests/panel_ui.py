@@ -227,6 +227,8 @@ class LayoutBoundary(QObject):
     projectChanged = Signal()
     restoreReportChanged = Signal()
     previewReady = Signal()
+    resumePreviewReady = Signal()
+    resumeChanged = Signal()
     browserPreviewReady = Signal(str, "QVariantList")
     browserPreviewApplied = Signal(str, bool)
 
@@ -247,6 +249,40 @@ class LayoutBoundary(QObject):
         self.version_details = []
         self.history_actions = []
         self.browser_actions = []
+        self.resume_opt_in = False
+        self.resume_candidate = {}
+        self.resume_actions = []
+        self.resume_match = True
+
+    def set_resume_enabled(self, enabled):
+        self.resume_opt_in = enabled
+        if not enabled: self.resume_candidate = {}
+        self.resumeChanged.emit()
+
+    resumeEnabled = Property(bool, lambda self: self.resume_opt_in, set_resume_enabled, notify=resumeChanged)
+    resumeSuggestion = Property("QVariantMap", lambda self: self.resume_candidate, notify=resumeChanged)
+
+    @Slot(str, result=bool)
+    def previewResume(self, profile):
+        self.resume_actions.append(("preview", profile))
+        self.report_rows = [{"title": "Editor", "output": "DP-1", "status": "move" if self.resume_match else "unmatched"}]
+        self.restoreReportChanged.emit()
+        QTimer.singleShot(0, self.resumePreviewReady.emit)
+        return True
+
+    @Slot(str, result=bool)
+    def applyPreviewedResume(self, profile):
+        self.resume_actions.append(("apply", profile))
+        return True
+
+    @Slot()
+    def cancelResumePreview(self):
+        self.resume_actions.append(("cancel",))
+
+    @Slot()
+    def dismissResumeSuggestion(self):
+        self.resume_candidate = {}
+        self.resumeChanged.emit()
 
     @Slot(str, result=str)
     def previewBrowser(self, profile):
@@ -1098,6 +1134,46 @@ class PanelTest(unittest.TestCase):
         self.click("browserRestoreApply")
         self.assertEqual(self.layouts.browser_actions[-1], ("apply", "browser-token", [1]))
         self.assertEqual(self.layouts.restored, [], "opening selected tabs must not apply the layout")
+
+    def test_login_resume_is_opt_in_and_requires_a_geometry_only_preview(self):
+        self.window.setWidth(360)
+        self.window.setProperty("mode", "profiles")
+        QTest.qWait(350)
+        self.assertFalse(self.layouts.resume_opt_in)
+        self.assertFalse(self.find_item("resumeSuggestionRow").isVisible())
+        self.click("resumePreference")
+        self.assertTrue(self.layouts.resume_opt_in)
+        self.layouts.resume_candidate = {"id": "saved-work", "name": "Yazılım", "windows": 3}
+        self.layouts.resumeChanged.emit()
+        QTest.qWait(100)
+        self.assertTrue(self.find_item("resumeSuggestionRow").isVisible())
+        self.capture("resume-suggestion")
+        self.assertEqual(self.layouts.resume_actions, [])
+        self.click("resumePreview")
+        self.assertEqual(self.layouts.resume_actions, [("preview", "saved-work")])
+        self.assertTrue(self.find_item("resumePreviewHint").isVisible())
+        self.capture("resume-preview")
+        self.assertEqual(self.layouts.restored, [])
+        self.click("restorePreviewApply")
+        self.assertEqual(self.layouts.resume_actions[-1], ("apply", "saved-work"))
+        self.assertEqual(self.layouts.restored, [], "ordinary application launch path must not be used")
+        self.click("resumeDismiss")
+        self.assertFalse(self.find_item("resumeSuggestionRow").isVisible())
+
+    def test_login_resume_without_matches_cannot_apply(self):
+        self.layouts.resume_opt_in = True
+        self.layouts.resume_candidate = {"id": "saved-work", "name": "A very long workspace profile name without space", "windows": 3}
+        self.layouts.resume_match = False
+        self.layouts.resumeChanged.emit()
+        self.window.setWidth(312)
+        self.window.setProperty("mode", "profiles")
+        QTest.qWait(350)
+        self.click("resumePreview")
+        self.assertTrue(self.find_item("resumePreviewHint").isVisible())
+        buttons = self.window.findChildren(QObject, "restorePreviewApply")
+        self.assertFalse(any(button.property("visible") for button in buttons))
+        self.assertEqual(self.layouts.resume_actions, [("preview", "saved-work")])
+        self.assertEqual(self.layouts.restored, [])
 
     def test_profile_history_compares_before_applying_the_selected_version(self):
         self.layouts.version_details = [
