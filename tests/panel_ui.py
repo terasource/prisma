@@ -6374,6 +6374,94 @@ class PanelTest(unittest.TestCase):
         self.assertEqual(listing.property("count"),3)
         self.assertEqual(self.window.property("clearedHistoryAt"),0)
 
+    def test_notification_history_completion_snooze_expires_without_dismissing_protected_rows(self):
+        now = QDateTime.currentMSecsSinceEpoch()
+        class Privacy(QObject):
+            changed = Signal()
+            private = False
+            presenting = False
+            clipboardPrivate = Property(bool, lambda self: self.private, notify=changed)
+            presentationMode = Property(bool, lambda self: self.presenting, notify=changed)
+        class Feed(QObject):
+            history = Property("QVariantList", lambda self: [
+                {"desktop":True, "id":1, "at":now-3000, "source":"System", "summary":"Critical notice", "urgency":2, "actionable":False}
+            ], constant=True)
+        privacy, feed = Privacy(), Feed()
+        notices = NotificationsBoundary([], [
+            {"id":"reply", "at":now-1000, "source":"Codex", "project":"Synthetic work", "approval":False},
+            {"id":"approve", "at":now-2000, "source":"Codex", "project":"Needs review", "approval":True},
+        ])
+        self.engine.rootContext().setContextProperty("notchTools", privacy)
+        self.engine.rootContext().setContextProperty("prizmaDesktopFeed", feed)
+        self.engine.rootContext().setContextProperty("prizmaPromptNotifications", notices)
+        self.window.setProperty("clearedHistoryAt", 0)
+        self.window.setProperty("sessionHistory", True)
+        self.window.setProperty("mode", "sessions")
+        QTest.qWait(400)
+        listing = self.find_item("notificationHistoryList")
+        self.assertEqual(listing.property("count"), 3)
+        self.assertFalse(self.window.property("snoozeBlocked"))
+        self.click("noticeSnooze")
+        self.assertEqual(listing.property("count"), 2, "approval and critical desktop remain visible")
+        self.assertEqual(notices.opened, [], "snooze does not route or dismiss any notice")
+        self.assertEqual(len(notices.past), 2)
+        self.assertEqual(self.window.property("clearedHistoryAt"), 0)
+        self.window.setProperty("mode", "")
+        QTest.qWait(150)
+        self.window.setProperty("mode", "sessions")
+        QTest.qWait(300)
+        listing = self.find_item("notificationHistoryList")
+        self.assertEqual(listing.property("count"), 2, "temporary state outlives pane unload")
+        self.click("notificationSnoozedTab")
+        self.assertEqual(listing.property("count"), 1)
+        self.click("noticeSnooze")
+        self.assertEqual(listing.property("count"), 0, "show now removes exact snooze")
+        self.click("notificationSnoozedTab")
+        self.assertEqual(listing.property("count"), 3)
+        self.click("noticeSnooze")
+        self.assertEqual(listing.property("count"), 2)
+        QMetaObject.invokeMethod(self.window, "pruneHistorySnoozes", Q_ARG("QVariant", QDateTime.currentMSecsSinceEpoch()+600001))
+        QTest.qWait(100)
+        self.assertEqual(listing.property("count"), 3, "expired snooze returns to Prizma history without a new notification")
+        self.click("noticeSnooze")
+        privacy.private = True
+        privacy.changed.emit()
+        QTest.qWait(120)
+        self.assertTrue(self.window.property("snoozeBlocked"))
+        self.assertEqual(listing.property("count"), 3)
+        self.assertFalse(self.find_item("notificationSnoozedTab").isVisible())
+        privacy.private = False
+        privacy.changed.emit()
+        QTest.qWait(120)
+        self.assertEqual(listing.property("count"), 3, "privacy exit never restores snoozes")
+        self.click("noticeSnooze")
+        privacy.presenting = True
+        privacy.changed.emit()
+        QTest.qWait(120)
+        self.assertTrue(self.window.property("snoozeBlocked"))
+        state = self.window.property("historySnoozes")
+        self.assertEqual(state.toVariant() if isinstance(state, QJSValue) else state, [], "presentation clears ephemeral snooze identities")
+        privacy.presenting = False
+        privacy.changed.emit()
+        self.window.setProperty("sessionHistory", True)
+        self.window.setProperty("mode", "sessions")
+        QTest.qWait(300)
+        self.assertEqual(self.find_item("notificationHistoryList").property("count"), 3)
+        self.assertEqual(notices.opened, [])
+        # With only a completion left, the empty state still points to the recoverable snooze.
+        only = NotificationsBoundary([], [notices.past[0]])
+        class EmptyFeed(QObject):
+            history = Property("QVariantList", lambda self: [], constant=True)
+        empty = EmptyFeed()
+        self.engine.rootContext().setContextProperty("prizmaDesktopFeed", empty)
+        self.engine.rootContext().setContextProperty("prizmaPromptNotifications", only)
+        QTest.qWait(100)
+        self.click("noticeSnooze")
+        self.assertEqual(self.find_item("notificationHistoryList").property("count"), 0)
+        empty_state = self.find_item("notificationHistoryEmpty")
+        self.assertIn(empty_state.property("title"), ("Şimdilik görünür bildirim yok.", "No visible notifications for now."))
+        self.assertTrue(self.find_item("notificationSnoozedTab").isVisible())
+
     def test_notices_of_one_program_share_a_row(self):
         now = QDateTime.currentMSecsSinceEpoch()
 

@@ -2,6 +2,7 @@ import QtQuick
 import "."
 import "Language.js" as Language
 import "NoticePrivacy.js" as NoticePrivacy
+import "NotificationFilters.js" as NotificationFilters
 import "PerformancePolicy.js" as PerformancePolicy
 import "PreferenceData.js" as PreferenceData
 import "WorkspaceRules.js" as WorkspaceRules
@@ -944,6 +945,33 @@ Window {
     readonly property alias mailActivity: mailActivityModel
     readonly property bool mailPrivacyBlocked: mailActivityModel.blocked
     readonly property var visibleDesktopNotices: NoticePrivacy.visibleRows(alertFeed?.history, clearedHistoryAt, mailPrivacyBlocked, presentationMode)
+    // Prizma history only, not OS notifications or live prompt activity. The
+    // primary rail owns an in-memory set of exact completion IDs + expiry times.
+    property var historySnoozes: []
+    readonly property bool snoozeBlocked: safeMode || presentationMode || tools?.clipboardPrivate !== false || tools?.presentationMode !== false
+    readonly property var snoozableHistory: snoozeBlocked ? [] : Array.from(promptNotifications?.history ?? [])
+        .filter(row => row.at > clearedHistoryAt && NotificationFilters.completionEligible(row))
+    readonly property var activeHistorySnoozes: snoozeBlocked ? [] : mirror ? primary.activeHistorySnoozes : historySnoozes
+    onSnoozableHistoryChanged: pruneHistorySnoozes(Date.now())
+    onSnoozeBlockedChanged: if (snoozeBlocked && !mirror) historySnoozes = []
+    onClearedHistoryAtChanged: if (!mirror) historySnoozes = []
+    function changeHistorySnooze(row, restore) {
+        if (snoozeBlocked) return false
+        if (mirror) return primary.changeHistorySnooze(row, restore)
+        const now = Date.now()
+        clock = new Date(now)
+        const result = restore ? NotificationFilters.restoreCompletion(historySnoozes, snoozableHistory, row, now)
+            : NotificationFilters.snoozeCompletion(historySnoozes, snoozableHistory, row, now)
+        if (!result) return false
+        historySnoozes = result
+        return true
+    }
+    function pruneHistorySnoozes(now) {
+        if (mirror || !historySnoozes?.length) return
+        const next = snoozeBlocked ? [] : NotificationFilters.activeSnoozes(historySnoozes, snoozableHistory, now)
+        if (next.length !== historySnoozes.length) historySnoozes = next
+    }
+
     function allowDesktopNotice(notice) { return NoticePrivacy.allowed(notice, mailPrivacyBlocked, presentationMode) }
     function openDesktopNotice(notice) {
         if (!allowDesktopNotice(notice)) return false
@@ -2116,6 +2144,7 @@ Window {
     function tick() {
         clock = new Date()
         const now = clock.getTime()
+        pruneHistorySnoozes(now)
         if (mirror) {
             // The first rail runs the clock.
         } else if (timerRunning && remainingSeconds === 0) {

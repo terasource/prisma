@@ -19,13 +19,17 @@ ColumnLayout {
     // Notices of one program share a row; the newest speaks for them until the group is opened.
     property var unfolded: []
     property string category: "all"
-    readonly property var filteredHistory: NotificationFilters.matching(history, search.text, category, seenBefore)
+    readonly property var snoozes: panel.activeHistorySnoozes ?? []
+    readonly property int snoozedCount: snoozes.length
+    readonly property var filteredHistory: NotificationFilters.matching(NotificationFilters.historySlice(history, snoozes, category === "snoozed"),
+        search.text, category, seenBefore)
     readonly property bool filtering: category !== "all" || search.text.trim() !== ""
     function resetFilter() { search.clear(); category = "all"; unfolded = [] }
     Connections {
         target: pane.panel
         function onPresentationModeChanged() { if (pane.panel.presentationMode) pane.resetFilter() }
         function onMailPrivacyBlockedChanged() { if (pane.panel.mailPrivacyBlocked) pane.resetFilter() }
+        function onSnoozeBlockedChanged() { if (pane.panel.snoozeBlocked && pane.category === "snoozed") pane.resetFilter() }
     }
     property double seenBefore: -1
     readonly property var grouped: {
@@ -219,6 +223,10 @@ ColumnLayout {
             readonly property string status: desktop ? (modelData.body || "") : pane.showingHistory
                 ? (approval ? Language.text("Onay istendi") : Language.text("Yanıt tamamlandı"))
                 : pane.panel.promptStatus(modelData)
+            readonly property var deferred: pane.showingHistory ? NotificationFilters.snoozedEntry(modelData, pane.snoozes) : null
+            readonly property string deferredLabel: deferred ? Language.text("%1 dk sonra görünür").arg(Math.max(1,
+                Math.ceil((deferred.expiresAt - pane.panel.clock.getTime()) / 60000))) : ""
+            readonly property bool completion: pane.showingHistory && pane.panel.snoozeBlocked === false && NotificationFilters.completionEligible(modelData)
             readonly property string progress: !pane.showingHistory && modelData.planTotal > 0
                 ? modelData.planDone + "/" + modelData.planTotal + Language.text(" plan adımı") : ""
             readonly property date eventTime: new Date(modelData.at ?? 0)
@@ -292,7 +300,7 @@ ColumnLayout {
                     }
                     Text {
                         Layout.fillWidth: true
-                        text: [row.status, row.progress, row.identity, row.modelData.agentFeed ? Language.text("Yalnızca durum") : ""].filter(Boolean).join(" · ")
+                        text: [row.status, row.deferredLabel || row.progress, row.identity, row.modelData.agentFeed ? Language.text("Yalnızca durum") : ""].filter(Boolean).join(" · ")
                         textFormat: Text.PlainText
                         elide: Text.ElideRight
                         color: row.approval ? "#f2c583" : pane.panel.muted
@@ -308,6 +316,20 @@ ColumnLayout {
                             : pane.panel.promptElapsed(row.modelData)
                         color: pane.panel.muted
                         font { family: pane.panel.typeface; pixelSize: Look.type(10) }
+                    }
+                    PanelButton {
+                        objectName: row.completion ? "noticeSnooze" : ""
+                        visible: row.completion
+                        enabled: !!row.deferred || pane.snoozedCount < NotificationFilters.maxSnoozes
+                        Layout.alignment: Qt.AlignRight
+                        Layout.preferredWidth: 28
+                        Layout.preferredHeight: 23
+                        iconOnly: true
+                        symbol: row.deferred ? "back" : "timer"
+                        text: Language.text(row.deferred ? "Şimdi göster" : "10 dk ertele")
+                        Accessible.name: text
+                        tipText: Language.text(row.deferred ? "Şimdi göster" : "Yalnız Prizma geçmişinden 10 dk ertele")
+                        onClicked: pane.panel.changeHistorySnooze(row.modelData, !!row.deferred)
                     }
                     PanelButton {
                         objectName: "noticeGroup"
@@ -327,19 +349,31 @@ ColumnLayout {
         }
 
         EmptyState {
+            objectName: pane.showingHistory ? "notificationHistoryEmpty" : ""
             anchors.centerIn: parent
             visible: rows.count === 0
             symbol: pane.showingHistory ? "history" : "terminal"
-            title: pane.showingHistory ? pane.filtering ? Language.text("Eşleşen bildirim yok.") : Language.text("Henüz bildirim yok.") : Language.text("Etkin veya yeni biten oturum yok.")
-            hint: pane.showingHistory ? "" : Language.text("Claude, Codex veya Gemini çalışmaya başlayınca burada görünür.")
+            readonly property bool deferredOnly: pane.showingHistory && !pane.filtering && pane.snoozedCount > 0
+            title: pane.showingHistory ? pane.category === "snoozed" && !pane.snoozedCount ? Language.text("Ertelenen yanıt yok.")
+                : pane.filtering ? Language.text("Eşleşen bildirim yok.") : deferredOnly ? Language.text("Şimdilik görünür bildirim yok.")
+                : Language.text("Henüz bildirim yok.") : Language.text("Etkin veya yeni biten oturum yok.")
+            hint: deferredOnly ? Language.text("Ertelenen yanıtları aşağıdan açabilirsin.")
+                : pane.showingHistory ? "" : Language.text("Claude, Codex veya Gemini çalışmaya başlayınca burada görünür.")
         }
     }
 
     RowLayout {
-        visible: pane.showingHistory && pane.history.length > 0
+        visible: pane.showingHistory && (pane.history.length > 0 || pane.category === "snoozed")
         Layout.alignment: Qt.AlignHCenter
         spacing: Look.inset
-        Text { text: (pane.filtering ? pane.filteredHistory.length + "/" : "") + pane.history.length + Language.text(" bildirim"); color: Look.quiet; font { family: pane.panel.typeface; pixelSize: Look.captionSize; weight: Font.Medium } }
+        Text { text: (pane.filtering || pane.snoozedCount ? pane.filteredHistory.length + "/" : "") + pane.history.length + Language.text(" bildirim"); color: Look.quiet; font { family: pane.panel.typeface; pixelSize: Look.captionSize; weight: Font.Medium } }
+        PanelButton {
+            objectName: "notificationSnoozedTab"
+            visible: pane.panel.snoozeBlocked === false && (pane.snoozedCount > 0 || pane.category === "snoozed")
+            Layout.preferredHeight: 26; selected: pane.category === "snoozed"; fontSize: 11
+            text: Language.text("Ertelenen %1").arg(pane.snoozedCount)
+            onClicked: { pane.category = pane.category === "snoozed" ? "all" : "snoozed"; pane.unfolded = []; rows.positionViewAtBeginning() }
+        }
         PanelButton { Layout.preferredHeight: 26; quiet: true; fontSize: 11; text: Language.text("Tüm geçmişi temizle"); onClicked: { pane.panel.clearedHistoryAt = Date.now(); pane.panel.nativeHub?.clear() } }
     }
     Text {
