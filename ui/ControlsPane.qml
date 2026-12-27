@@ -10,8 +10,8 @@ ColumnLayout {
     id: controls
     required property var panel
     readonly property var deviceState: panel.session.devices ?? ({})
-    readonly property bool ringLayout: panel.controlsRingLevels
-    readonly property bool compactLayout: panel.controlsSmoothLayout
+    readonly property bool ringLayout: panel.controlsRingLevels ?? Look.dialLevels
+    readonly property bool compactLayout: panel.controlsSmoothLayout ?? (Look.smoothPanels && !ringLayout)
     spacing: Look.gap
 
     function refreshDevices() {
