@@ -1722,7 +1722,7 @@ Window {
         clipboardSettings: [470, 360],
         stash: [360, Math.min(350, Math.max(shell.tools?.stashPreview?.state === "ready" ? 330 : 216, 156 + (shell.tools?.stashEntries?.length ?? 0) * 52))],
         organizer: [460, 374], fileSuggestions: [460, 390],
-        search: Look.smoothPanels ? [514, 474] : [508, 535], windows: [650, Math.min(430, 200 + Math.ceil(Math.max(1, openWindowCount) / 3) * 123)],
+        search: shell.compactUnitConverter ? [420, 162] : Look.smoothPanels ? [514, 474] : [508, 535], windows: [650, Math.min(430, 200 + Math.ceil(Math.max(1, openWindowCount) / 3) * 123)],
         activity: [436, lyricsShown && song && !!lyrics ? 390 : 188], emoji: [452, 420], code: [400, 440], disk: [450, 520], limits: [400, 420], updates: [420, 400], game: [470, 262 + 30 * Math.min(2, (studio?.audio?.players ?? []).length)], focus: [400, focusQuietEnabled ? 307 : 276], phone: [436, 330], call: [436, 214], approval: [420, 268], clipboard: [470, 280], controls: controlsRingLevels
             ? [nativeShell ? 520 : 436, (nativeShell ? 424 : 360) + (nativeShell ? 0 : controlsDisplayRoom)
                 + controlsPowerRoom + (Look.smoothPanels ? 40 : 0)]
@@ -1759,6 +1759,7 @@ Window {
     }
 
     // Letters typed over the start card, until the search field takes them.
+    property bool compactUnitConverter: false
     property string typedAhead: ""
     function searchFor(letters) {
         if (mode !== "search") toggle("search")
@@ -2257,6 +2258,7 @@ Window {
     }
 
     onModeChanged: {
+        if (mode !== "search") compactUnitConverter = false
         if (mode !== "appearanceIntent") appearanceIntentPlan = null
         showPanelTabs = false
         if (mode !== "search") typedAhead = ""

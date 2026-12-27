@@ -31,3 +31,37 @@ test("converts units and currencies", () => {
     assert.equal(api.convert("5 usd tl", {}), null);
     assert.ok(api.needsRates("5 usd tl") && !api.needsRates("5 km mil") && !api.needsRates("firefox"));
 });
+
+test("explicit local conversion reuses the calculator without rate or app actions", () => {
+    assert.equal(api.answer("birim 5 km -> m", rates, "tr").text, "5.000 m");
+    assert.equal(api.answer("dönüştür: 100 °F → °C", rates, "en").text, "37.7778 °C");
+    assert.equal(api.answer("convert 5 cm to in", rates, "en").text, "1.9685 in");
+    assert.equal(api.answer("unit .5 kg g", rates, "en").text, "500 g");
+    assert.equal(api.answer("unit 2 h h", rates, "en").text, "2 h");
+    assert.equal(api.answer("unit 5 km -> kg", rates, "en").error, "incompatible");
+    assert.equal(api.answer("unit 5 USD -> TRY", rates, "en").error, "unknown");
+    assert.equal(api.needsRates("unit 5 USD -> TRY"), false);
+    assert.equal(api.answer("birim", rates, "tr").error, "syntax");
+    assert.equal(api.answer("unit 1.2.3 m cm", rates, "en").error, "syntax");
+});
+
+test("data unit casing is explicit and never conflates bits with bytes", () => {
+    assert.equal(api.answer("unit 8 bit -> B", rates, "en").text, "1 B");
+    assert.equal(api.answer("unit 8 b -> byte", rates, "en").text, "1 B");
+    assert.equal(api.answer("unit 1 MB -> Mbit", rates, "en").text, "8 Mbit");
+    assert.equal(api.answer("unit 1 MiB -> MB", rates, "en").text, "1.0486 MB");
+    assert.equal(api.answer("unit 1 mb -> MB", rates, "en").error, "ambiguous-data");
+    assert.equal(api.answer("unit 1 GB -> GiB", rates, "en").text, "0.93132257 GiB");
+});
+
+test("invalid absolute temperatures, malformed grouping and non-finite values do not become copyable results", () => {
+    assert.equal(api.answer("unit -274 C -> K", rates, "en").error, "temperature");
+    assert.equal(api.answer("unit -1 K -> C", rates, "en").error, "temperature");
+    assert.equal(api.answer("unit -459.67 F -> K", rates, "en").text, "0 K");
+    assert.equal(api.answer("unit 1.2,3 km m", rates, "en").error, "syntax");
+    assert.equal(api.answer("unit " + "9".repeat(309) + " m mm", rates, "en").error, "range");
+    assert.equal(api.answer("unit " + "9".repeat(400) + " m mm", rates, "en").error, "syntax");
+    assert.equal(api.convert("5 USD TRY", {USD: 0.0001, TRY: Infinity}), null);
+    assert.ok(!api.answer("10^300", rates, "en").text.includes("Infinity"));
+    assert.match(api.answer("10^300", rates, "tr").text, /^1,000000e\+300$/);
+});

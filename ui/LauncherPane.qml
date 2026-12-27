@@ -32,15 +32,18 @@ ColumnLayout {
     readonly property var files: typeof prizmaFiles === "undefined" ? null : prizmaFiles
     readonly property var steam: typeof prizmaSteam === "undefined" ? null : prizmaSteam
     readonly property var rates: typeof prizmaRates === "undefined" ? null : prizmaRates
+    // An explicitly requested unit tool never performs file/app/network search.
+    readonly property bool localUnitMode: !presentation && Answers.isUnitCommand(query.text)
+    onLocalUnitModeChanged: if (panel && panel.mode === "search") panel.compactUnitConverter = localUnitMode
     // "dosya rapor" looks only at files.
-    readonly property string fileQuery: presentation ? "" : query.text.replace(/^\s*(?:dosya|file)\s+/i, "")
-    readonly property bool onlyFiles: fileQuery !== query.text && !presentation
+    readonly property string fileQuery: presentation || localUnitMode ? "" : query.text.replace(/^\s*(?:dosya|file)\s+/i, "")
+    readonly property bool onlyFiles: fileQuery !== query.text && !presentation && !localUnitMode
     onFileQueryChanged: {
         files?.search(fileQuery)
         if (fileQuery.trim().length >= 2 && !onlyFiles) steam?.refresh()
     }
     readonly property var answer: presentation ? null : Answers.answer(query.text, rates?.rates, panel.language)
-    readonly property var results: withExtras(buildResults(query.text), answer, files?.results ?? [])
+    readonly property var results: localUnitMode ? withExtras([], answer, []) : withExtras(buildResults(query.text), answer, files?.results ?? [])
     readonly property bool searching: query.text.trim() !== ""
     // Read by the lists below, so that they follow an installed or removed program.
     readonly property int appsRevision: desktop.appsRevision ?? 0
@@ -97,7 +100,7 @@ ColumnLayout {
     property int editingSite: -1
     spacing: 9
 
-    Component.onCompleted: { library?.refreshRecentFiles(); takeTyped() }
+    Component.onCompleted: { library?.refreshRecentFiles(); takeTyped(); panel.compactUnitConverter = localUnitMode }
     readonly property string typedAhead: panel?.typedAhead ?? ""
     onTypedAheadChanged: Qt.callLater(takeTyped)
     function takeTyped() {
@@ -109,7 +112,7 @@ ColumnLayout {
         query.forceActiveFocus()
     }
 
-    Component.onDestruction: { library?.cancelVoiceSearch?.(); files?.search("") }
+    Component.onDestruction: { library?.cancelVoiceSearch?.(); files?.search(""); if (panel) panel.compactUnitConverter = false }
     Connections {
         target: launcher.library
         ignoreUnknownSignals: true
@@ -162,10 +165,30 @@ ColumnLayout {
 
     function withExtras(base, answer, found) {
         if (presentation) return base
-        const first = answer ? [{ action: "copy", value: answer.copy, name: answer.text,
-            icon: ({ currency: "currency", unit: "ruler" })[answer.kind] ?? "calculator",
-            detail: (answer.kind === "currency" && rates?.day ? Language.text("Avrupa Merkez Bankası, %1").arg(rates.day) + " · " : "")
-                + Language.text("Enter sonucu kopyalar") }] : []
+        const errors = {
+            syntax: ["Birim dönüştürücü", "Örnek: birim 5 km -> m"],
+            incompatible: ["Birimler birbiriyle uyumlu değil", "Aynı türden iki birim seç"],
+            unknown: ["Birim tanınmadı", "Örnek: birim 5 km -> m"],
+            "ambiguous-data": ["Bit ve bayt ayrımı belirsiz", "MB bayt, Mbit bit, MiB ikili bayt"],
+            temperature: ["Mutlak sıfırın altında sıcaklık", "En düşük sıcaklık 0 K"],
+            range: ["Sayı güvenli aralıkta değil", "Daha küçük bir sayı gir"]
+        }
+        const families = { length: "Uzunluk", mass: "Kütle", volume: "Hacim", area: "Alan", speed: "Hız",
+            data: "Veri boyutu", time: "Zaman", temperature: "Sıcaklık" }
+        let first = []
+        if (answer?.kind === "unit-info") {
+            const info = errors[answer.error] ?? errors.syntax
+            first = [{action: "unit-info", name: Language.text(info[0]), detail: Language.text(info[1]), icon: "ruler"}]
+        } else if (answer) {
+            const context = answer.kind === "currency" && rates?.day
+                ? Language.text("Avrupa Merkez Bankası, %1").arg(rates.day) + " · "
+                : answer.kind === "unit" && families[answer.family]
+                ? Language.text(families[answer.family]) + " · " : ""
+            first = [{ action: "copy", value: answer.copy, name: answer.text,
+                icon: ({ currency: "currency", unit: "ruler" })[answer.kind] ?? "calculator",
+                detail: context + Language.text("Enter sonucu kopyalar") }]
+        }
+        if (localUnitMode) return first
         const known = new Set(base.map(entry => entry.path).filter(Boolean))
         const listed = Array.from(found).filter(file => !known.has(file.path)).map(file => ({
             action: "found", path: file.path, name: file.name, detail: file.detail, fileIcon: file.icon, folder: file.folder }))
@@ -369,6 +392,9 @@ ColumnLayout {
             panel.applyTheme(selection.theme)
             panel.mode = ""
             break
+        case "unit-info":
+            query.forceActiveFocus()
+            break
         case "copy":
             panel.clips?.copy(selection.value)
             panel.mode = ""
@@ -533,6 +559,7 @@ ColumnLayout {
         rightPadding: 82
         placeholderText: Look.smoothPanels ? Language.text("Uygulama, dosya veya web’de ara") : Language.text("Uygulama, dosya, 12*8, 100 dolar kaç tl…")
         Accessible.name: Language.text("Uygulama veya komut ara")
+        Accessible.description: Language.text("Örnek: birim 5 km -> m")
         placeholderTextColor: launcher.panel.muted
         color: launcher.panel.ink
         selectByMouse: true
@@ -584,7 +611,7 @@ ColumnLayout {
         onAccepted: launcher.activate((launcher.page === "home" ? launcher.results : launcher.displayedResults)[0])
         onTextChanged: {
             appList.currentIndex = 0
-            if (!launcher.presentation && Answers.needsRates(text)) launcher.rates?.need()
+            if (!launcher.presentation && !launcher.localUnitMode && Answers.needsRates(text)) launcher.rates?.need()
         }
     }
 
@@ -592,6 +619,12 @@ ColumnLayout {
         Layout.fillWidth: true
         visible: text.length > 0
         text: Language.text(launcher.library?.voiceStatus ?? "")
+    }
+
+    ShelfHint {
+        Layout.fillWidth: true
+        visible: !launcher.presentation && !launcher.searching && launcher.page === "home"
+        text: Language.text("Yerel dönüşüm · birim 5 km -> m")
     }
 
     ScrollView {
@@ -999,7 +1032,7 @@ ColumnLayout {
                     onClicked: launcher.editSite(result.modelData.siteIndex)
                 }
                 Text {
-                    visible: result.highlighted
+                    visible: result.highlighted && result.modelData.action !== "unit-info"
                     Layout.rightMargin: 7
                     text: "↵"
                     color: launcher.panel.accent

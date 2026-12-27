@@ -2937,6 +2937,76 @@ class PanelTest(unittest.TestCase):
         QTest.keyClick(self.window, Qt.Key_Return)
         self.assertEqual(files.opened, [("/home/x/rapor.pdf", False)])
 
+    def test_launcher_unit_converter_copies_only_explicit_valid_local_result(self):
+        class RateBoundary(QObject):
+            changed = Signal()
+            rates = Property("QVariantMap", lambda self: {"EUR": 1, "USD": 1.2, "TRY": 50}, notify=changed)
+            day = Property(str, lambda self: "fixture date", constant=True)
+            requests = 0
+            @Slot()
+            def need(self):
+                self.requests += 1
+
+        clips, files, rates = ClipsBoundary(), FilesBoundary(), RateBoundary()
+        self.engine.rootContext().setContextProperty("prizmaClips", clips)
+        self.engine.rootContext().setContextProperty("prizmaFiles", files)
+        self.engine.rootContext().setContextProperty("prizmaRates", rates)
+        files.rows = [{"path": "/fixture/never-open.txt", "name": "Fixture", "folder": False}]
+        language = self.window.property("language")
+        self.window.setProperty("language", "en")
+        try:
+            self.window.setProperty("mode", "search")
+            QTest.qWait(350)
+            query = self.window.findChild(QObject, "commandQuery")
+            query.forceActiveFocus()
+            query.setProperty("text", "unit 1 MB -> Mbit")
+            QTest.qWait(380)
+            launcher = query.parentItem()
+            while launcher and launcher.property("results") is None:
+                launcher = launcher.parentItem()
+            self.assertIsNotNone(launcher)
+            self.assertTrue(launcher.property("localUnitMode"))
+            self.assertTrue(self.window.property("compactUnitConverter"))
+            self.assertLess(self.window.findChild(QObject, "popoverSurface").height(), 230)
+            results = launcher.property("results").toVariant()
+            self.assertEqual(len(results), 1)
+            self.assertEqual(results[0]["name"], "8 Mbit")
+            self.assertIn("Data size", results[0]["detail"])
+            self.assertEqual(rates.requests, 0)
+            self.assertTrue(all(not asked for asked in files.asked))
+            QTest.keyClick(self.window, Qt.Key_Return)
+            self.assertEqual(clips.calls, [("copy", "8")])
+            self.assertEqual(self.window.property("mode"), "")
+            self.assertFalse(self.window.property("compactUnitConverter"))
+            self.window.setProperty("mode", "search")
+            QTest.qWait(350)
+            query = self.window.findChild(QObject, "commandQuery")
+            query.forceActiveFocus()
+            query.setProperty("text", "unit 5 USD -> TRY")
+            QTest.qWait(100)
+            launcher = query.parentItem()
+            while launcher and launcher.property("results") is None:
+                launcher = launcher.parentItem()
+            results = launcher.property("results").toVariant()
+            self.assertEqual(len(results), 1)
+            self.assertEqual(results[0]["action"], "unit-info")
+            self.assertEqual(results[0]["name"], "Unknown unit")
+            QTest.keyClick(self.window, Qt.Key_Return)
+            self.assertEqual(self.window.property("mode"), "search")
+            self.assertEqual(clips.calls, [("copy", "8")])
+            self.assertEqual(rates.requests, 0)
+            self.assertEqual(files.opened, [])
+            query.setProperty("text", "unit 1 mb -> MB")
+            QTest.qWait(100)
+            self.assertEqual(launcher.property("results").toVariant()[0]["name"], "Ambiguous bit or byte unit")
+            self.capture("unit-conversion-ambiguity")
+            query.setProperty("text", "unit 5 cm -> in")
+            QTest.qWait(100)
+            self.assertEqual(launcher.property("results").toVariant()[0]["name"], "1.9685 in")
+            self.capture("unit-conversion-result")
+        finally:
+            self.window.setProperty("language", language)
+
     def test_game_mode_keeps_quiet_and_sums_up_afterwards(self):
         game, osd, approvals = GameBoundary(), OsdBoundary(), ApprovalsBoundary()
         for name, value in (("prizmaGame", game), ("prizmaOsd", osd), ("prizmaApprovals", approvals)):
