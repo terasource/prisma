@@ -131,6 +131,11 @@ const english = {
     "Tema paketini kaldır": "Remove theme pack",
 
     "Alt barda bilgiler": "Show dock readings",
+    "Bildirim alanı": "System tray",
+    "Arka plan uygulaması yok": "No background apps",
+    "Bildirim alanından sabitle": "Pin to dock",
+    "Bildirim alanı sabitini kaldır": "Unpin from dock",
+    "Bildirim alanı sabitlerini temizle": "Clear tray pins",
     "Masaüstünü göster": "Show desktop",
     "Masaüstünü göster / geri getir": "Show desktop / restore windows",
     "Masaüstü değiştirilemedi": "Could not toggle desktop",

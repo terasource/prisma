@@ -3187,6 +3187,74 @@ class PanelTest(unittest.TestCase):
             dock.close()
             dock.deleteLater()
 
+    def test_optional_tray_pins_overflow_survive_fresh_registration(self):
+        class Tray(QObject):
+            itemsChanged = Signal()
+            rows = [{"id": f":1.{i}/status", "pinKey": f"app{i}", "name": f"App {i}", "icon": "firefox"}
+                    for i in range(4)]
+            calls = []
+            dockSupported = Property(bool, lambda self: True, constant=True)
+            items = Property("QVariantList", lambda self: self.rows, notify=itemsChanged)
+
+            @Slot()
+            def refresh(self):
+                pass
+
+            @Slot(str)
+            def activate(self, identifier):
+                self.calls.append(identifier)
+        tray = Tray()
+        self.engine.rootContext().setContextProperty("prizmaTray", tray)
+        self.window.setProperty("dockStatus", True)
+        self.window.setProperty("reducedMotion", True)
+        component = QQmlComponent(self.engine, QUrl.fromLocalFile(
+            str(Path(__file__).resolve().parents[1] / "ui/BottomDock.qml")))
+        dock = component.createWithInitialProperties({"island": self.window})
+        self.assertIsNotNone(dock, component.errorString())
+        try:
+            dock.show()
+            dock.setProperty("availableWidth", 1560)
+            QTest.qWait(150)
+            overflow = dock.findChild(QObject, "dockTrayOverflow")
+            self.assertFalse(overflow.isVisible())
+            self.window.setDockPart("tray", True)
+            QTest.qWait(100)
+            self.assertTrue(overflow.isVisible())
+            QMetaObject.invokeMethod(overflow, "click")
+            QTest.qWait(200)
+            popup = dock.findChild(QObject, "dockTrayPopup")
+            self.assertTrue(popup.property("visible"))
+            search = self.engine.evaluate("""(function findClick(item, name) {
+                if (item.objectName === name) { item.click(); return true; }
+                for (const child of item.children) if (findClick(child, name)) return true
+                return false
+            })""")
+            clicked = search.call([self.engine.newQObject(popup.property("contentItem")), QJSValue("dockTrayPinToggle-0")])
+            self.assertTrue(clicked.toBool(), clicked.toString())
+            QTest.qWait(100)
+            self.assertEqual(json.loads(self.window.property("custom"))["dockTrayPins"], "app0")
+            self.assertEqual(tray.calls, [], "pinning does not activate anything")
+            self.assertEqual(len(dock.property("trayShown").toVariant()), 1)
+            tray.rows[0] = dict(tray.rows[0], id=":1.100/status")
+            tray.itemsChanged.emit()
+            QTest.qWait(100)
+            self.assertEqual(dock.property("trayShown").toVariant()[0]["id"], ":1.100/status")
+            popup.close()
+            dock.setProperty("availableWidth", 500)
+            QTest.qWait(100)
+            self.assertEqual(len(dock.property("trayShown").toVariant()), 0)
+            self.assertTrue(overflow.isVisible(), "overflow remains accessible")
+            QMetaObject.invokeMethod(overflow, "click")
+            QTest.qWait(140)
+            clicked = search.call([self.engine.newQObject(popup.property("contentItem")), QJSValue("dockTrayActivate-0")])
+            self.assertTrue(clicked.toBool(), clicked.toString())
+            self.assertEqual(tray.calls, [":1.100/status"])
+        finally:
+            self.window.setDockPart("tray", False)
+            self.window.customize("dockTrayPins", "")
+            dock.close()
+            dock.deleteLater()
+
     def test_optional_show_desktop_button_uses_one_supported_backend_toggle(self):
         self.window.setProperty("dockStatus", True)
         self.window.setProperty("reducedMotion", True)

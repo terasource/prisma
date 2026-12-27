@@ -4,6 +4,7 @@ import "."
 import QtQuick.Shapes
 import "Language.js" as Language
 import "DockReadings.js" as DockReadings
+import "DockTray.js" as DockTray
 import QtQuick.Controls
 import QtQuick.Window
 
@@ -86,7 +87,7 @@ Window {
         : Array.from(prizmaLayouts.dockOutputs ?? []).includes(screen.name + (place === "left" ? ":left" : place === "right" ? ":right" : "")))
     property bool summoned: false
     readonly property bool occupied: resizing || pressing || dragFrom >= 0 || readingDrag !== "" || projectMenu.visible || projectChoices.visible
-        || overflow.visible || quick.visible || readingMenu.visible || partMenu.visible || preview.visible || folder.visible || folderMenu.visible
+        || trayPopup.visible || overflow.visible || quick.visible || readingMenu.visible || partMenu.visible || preview.visible || folder.visible || folderMenu.visible
     readonly property bool tucked: (island.dockAlwaysHide === true || inTheWay) && !summoned && !occupied
     readonly property bool pointed: edge.hovered || trayHover.hovered || fileOver.containsDrag
     readonly property bool keepOpen: pointed || occupied
@@ -148,9 +149,29 @@ Window {
         }
     }
     readonly property var weather: island.overview?.weather ?? ({})
+    readonly property var traySource: typeof prizmaTray === "undefined" ? null : prizmaTray
+    readonly property var trayItems: Array.from(traySource?.items ?? [])
+    readonly property var trayPins: DockTray.normalized(Look.get("dockTrayPins"))
+    readonly property bool wantsTray: showsStatus && !inPresentation && traySource?.dockSupported === true && !hiddenParts.includes("tray")
+    // A single overflow button is reserved first. Pinned icons only fit where apps leave room.
+    readonly property int trayUnit: 42
+    readonly property int trayCapacity: wantsTray ? Math.max(0, Math.min(3, Math.floor((spare - systemRoom - limitRoom) / trayUnit) - 1)) : 0
+    readonly property var trayShown: DockTray.shown(trayItems, trayPins, trayCapacity)
+    readonly property int trayRoom: wantsTray ? (trayShown.length + 1) * trayUnit : 0
+    onWantsTrayChanged: {
+        if (wantsTray) traySource.refresh()
+        else trayPopup?.close()
+    }
+    function setTrayPin(item) {
+        if (!wantsTray || !DockTray.pinnable(trayItems, item)) return
+        island.customize("dockTrayPins", DockTray.toggled(trayPins, item.pinKey).join(","))
+    }
+    function activateTray(id) {
+        if (wantsTray && trayItems.some(item => item.id === id)) traySource.activate(id)
+    }
     readonly property int systemRoom: (hiddenParts.includes("sound") ? 0 : 37) + (hiddenParts.includes("battery") ? 0 : 88)
-    readonly property bool showsSystem: systemRoom > 0 && spare >= systemRoom
-    readonly property bool showsLimits: limitRoom > 0 && spare >= systemRoom + limitRoom
+    readonly property bool showsSystem: systemRoom > 0 && spare >= systemRoom + trayRoom
+    readonly property bool showsLimits: limitRoom > 0 && spare >= systemRoom + limitRoom + trayRoom
     // What was asked for by name comes before what is merely nice to have.
     readonly property var extras: {
         if (inPresentation) return []
@@ -160,7 +181,7 @@ Window {
             ["network", 84, (metrics.rxBytesPerSecond ?? -1) >= 0], ["heat", (metrics.gpuTemp ?? -1) >= 0 && (metrics.cpuTemp ?? -1) >= 0 ? 92 : 58, (metrics.cpuTemp ?? -1) >= 0 || (metrics.gpuTemp ?? -1) >= 0],
             ["load", 62, (metrics.cpu ?? -1) >= 0]]
         const fits = []
-        let room = systemRoom + limitRoom
+        let room = systemRoom + limitRoom + trayRoom
         for (const [part, size, there] of wanted) {
             if (!there || hiddenParts.includes(part) || spare < room + size) continue
             room += size
@@ -175,10 +196,10 @@ Window {
         return amount >= 1048576 ? Language.locale().toString(amount / 1048576, "f", amount >= 10485760 ? 0 : 1) + " MB" : Math.round(amount / 1024) + " KB"
     }
     readonly property bool showsWeather: !hiddenParts.includes("weather") && weather.temperature !== undefined
-        && spare >= systemRoom + limitRoom + extraRoom + 125
+        && spare >= systemRoom + limitRoom + trayRoom + extraRoom + 125
     readonly property bool showsMemory: !hiddenParts.includes("memory") && !inPresentation && (island.memoryPercent ?? -1) >= 0
-        && spare >= systemRoom + limitRoom + extraRoom + (showsWeather ? 125 : 0) + 100
-    readonly property bool showsSong: !hiddenParts.includes("music") && spare >= systemRoom + limitRoom + extraRoom + (showsWeather ? 125 : 0) + (showsMemory ? 100 : 0) + 140
+        && spare >= systemRoom + limitRoom + trayRoom + extraRoom + (showsWeather ? 125 : 0) + 100
+    readonly property bool showsSong: !hiddenParts.includes("music") && spare >= systemRoom + limitRoom + trayRoom + extraRoom + (showsWeather ? 125 : 0) + (showsMemory ? 100 : 0) + 140
     readonly property int entrySlots: Math.max(0, Math.floor((width - 14 - 2 * sideRoom - tailWidth - buttonWidth - leadWidth - groupGap) / buttonStride))
     // Popup.Window was added in Qt 6.8. Older Qt keeps the dock usable by scrolling.
     readonly property bool floatingMenus: typeof overflow.popupType !== "undefined"
@@ -242,7 +263,7 @@ Window {
     property double menuClosedAt: 0
     // The press that closes a menu must not also activate the icon beneath it.
     function dismissingMenu() {
-        return projectMenu.visible || overflow.visible || quick.visible || readingMenu.visible || partMenu.visible || folder.visible || folderMenu.visible || Date.now() - menuClosedAt < 100
+        return trayPopup.visible || projectMenu.visible || overflow.visible || quick.visible || readingMenu.visible || partMenu.visible || folder.visible || folderMenu.visible || Date.now() - menuClosedAt < 100
     }
     property int dragFrom: -1
     property int dragTo: -1
@@ -1611,6 +1632,43 @@ Window {
                 SymbolIcon { anchors.centerIn: parent; width: dock.px(18); height: width; name: "windows"; ink: Look.ink }
             }
         }
+        Row {
+            id: trayStrip
+            objectName: "dockTrayStrip"
+            visible: dock.wantsTray
+            height: parent.height
+            spacing: parent.spacing
+            Repeater {
+                model: dock.trayShown
+                Reading {
+                    required property var modelData
+                    required property int index
+                    objectName: "dockTrayPin-" + index
+                    tip: modelData.name
+                    onClicked: dock.activateTray(modelData.id)
+                    contentItem: Item {
+                        implicitWidth: dock.px(20)
+                        Image {
+                            anchors.centerIn: parent
+                            width: dock.px(20); height: width
+                            source: DockTray.icon(modelData)
+                            fillMode: Image.PreserveAspectFit
+                        }
+                    }
+                }
+            }
+            Reading {
+                id: trayOverflowButton
+                objectName: "dockTrayOverflow"
+                tip: Language.text("Bildirim alanı") + " (" + (dock.trayItems.length - dock.trayShown.length) + ")"
+                onClicked: trayPopup.visible ? trayPopup.close() : trayPopup.open()
+                contentItem: Row {
+                    spacing: dock.px(3)
+                    SymbolIcon { anchors.verticalCenter: parent.verticalCenter; width: dock.px(16); height: width; name: "apps"; ink: Look.ink }
+                    ReadingText { anchors.verticalCenter: parent.verticalCenter; text: Math.max(0, dock.trayItems.length - dock.trayShown.length) }
+                }
+            }
+        }
         Item {
             id: clockGap
             visible: !dock.separateReadings && dock.islandGap > 0 && clockButton.visible && (music.visible || sound.visible || limits.visible)
@@ -1645,6 +1703,86 @@ Window {
                         font { family: Look.family; pixelSize: dock.type(10) }
                     }
                 }
+            }
+        }
+    }
+
+    Popup {
+        id: trayPopup
+        objectName: "dockTrayPopup"
+        parent: trayOverflowButton
+        Component.onCompleted: if (dock.floatingMenus) trayPopup.popupType = Popup.Window
+        x: parent.width - width
+        y: dock.popupY(parent, height, 8)
+        width: 252
+        height: Math.min(360, 58 + Math.max(1, dock.trayItems.length) * 38 + (dock.trayPins.length ? 36 : 0))
+        padding: 8
+        focus: true
+        closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
+        onAboutToShow: dock.traySource?.refresh()
+        onOpened: trayList.forceActiveFocus()
+        onClosed: dock.menuClosedAt = Date.now()
+        background: Rectangle { color: Look.ground; radius: Look.outer(11); border.color: "#40ffffff" }
+        contentItem: Column {
+            spacing: 4
+            Text { width: parent.width; text: Language.text("Bildirim alanı"); color: Look.ink; font.pixelSize: Look.bodySize; font.bold: true }
+            Text { visible: dock.trayItems.length === 0; text: Language.text("Arka plan uygulaması yok"); color: Look.quiet; font.pixelSize: Look.captionSize }
+            ListView {
+                id: trayList
+                objectName: "dockTrayList"
+                width: parent.width
+                height: Math.max(0, trayPopup.availableHeight - 30 - (dock.trayPins.length ? 36 : 0))
+                clip: true
+                model: dock.trayItems
+                spacing: 2
+                ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+                delegate: Row {
+                    id: trayLine
+                    required property var modelData
+                    required property int index
+                    width: trayList.width - 8; height: 36
+                    spacing: 3
+                    PanelButton {
+                        objectName: "dockTrayActivate-" + trayLine.index
+                        width: parent.width - 39; height: parent.height
+                        text: trayLine.modelData.name
+                        contentItem: Row {
+                            spacing: 7
+                            Image {
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: 19; height: width
+                                source: DockTray.icon(trayLine.modelData)
+                                fillMode: Image.PreserveAspectFit
+                            }
+                            Text {
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: parent.width - 30
+                                text: trayLine.modelData.name
+                                textFormat: Text.PlainText
+                                elide: Text.ElideRight
+                                color: Look.ink
+                                font { family: Look.family; pixelSize: Look.bodySize }
+                            }
+                        }
+                        onClicked: { trayPopup.close(); dock.activateTray(trayLine.modelData.id) }
+                    }
+                    PanelButton {
+                        objectName: "dockTrayPinToggle-" + trayLine.index
+                        width: 36; height: parent.height
+                        iconOnly: true; iconSize: 16; symbol: "pin"
+                        selected: dock.trayPins.includes(trayLine.modelData.pinKey)
+                        enabled: DockTray.pinnable(dock.trayItems, trayLine.modelData)
+                        text: Language.text(selected ? "Bildirim alanı sabitini kaldır" : "Bildirim alanından sabitle")
+                        onClicked: dock.setTrayPin(trayLine.modelData)
+                    }
+                }
+            }
+            PanelButton {
+                objectName: "dockTrayResetPins"
+                visible: dock.trayPins.length > 0
+                width: parent.width; height: 30
+                text: Language.text("Bildirim alanı sabitlerini temizle")
+                onClicked: dock.island.customize("dockTrayPins", "")
             }
         }
     }

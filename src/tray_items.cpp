@@ -92,7 +92,10 @@ QVariantMap TrayItems::describe(const QString &id, const QVariantMap &properties
         if (!image.isNull() && buffer.open(QIODevice::WriteOnly) && image.save(&buffer, "PNG"))
             picture = QStringLiteral("data:image/png;base64,") + QString::fromLatin1(png.toBase64());
     }
-    return {{"id", id}, {"name", programName(text("Id"), text("Title"))}, {"icon", icon}, {"picture", picture}};
+    // Bus registrations commonly change on restart. Only a stable protocol Id may be pinned.
+    const auto key = text("Id");
+    static const QRegularExpression safeId(QStringLiteral("^[A-Za-z0-9][A-Za-z0-9_.-]{0,95}$"));
+    return {{"id", id}, {"pinKey", safeId.match(key).hasMatch() ? key : QString{}}, {"name", programName(text("Id"), text("Title"))}, {"icon", icon}, {"picture", picture}};
 }
 
 void TrayItems::refresh()
@@ -109,8 +112,12 @@ void TrayItems::refresh()
     connect(list, &QDBusPendingCallWatcher::finished, this, [this, bus, round](QDBusPendingCallWatcher *call) {
         call->deleteLater();
         const QDBusPendingReply<QDBusVariant> reply = *call;
-        if (round != m_round || reply.isError())
+        if (round != m_round)
             return;
+        if (reply.isError()) {
+            if (!m_items.isEmpty()) { m_items.clear(); Q_EMIT itemsChanged(); }
+            return;
+        }
         const auto ids = reply.value().variant().toStringList().mid(0, 40);
         struct Round { QVariantMap found; qsizetype left; };
         const auto batch = std::make_shared<Round>(Round{{}, ids.size()});
@@ -149,10 +156,11 @@ void TrayItems::refresh()
 void TrayItems::activate(const QString &id)
 {
     const bool known = std::any_of(m_items.cbegin(), m_items.cend(), [&id](const QVariant &item) { return item.toMap().value("id") == id; });
-    if (!known)
+    if (!m_live || !known)
         return;
     const auto [service, path] = address(id);
     auto message = QDBusMessage::createMethodCall(service, path, itemInterface, QStringLiteral("Activate"));
     message << 0 << 0;
+    message.setAutoStartService(false);
     QDBusConnection::sessionBus().asyncCall(message, 3000);
 }

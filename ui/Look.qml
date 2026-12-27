@@ -16,6 +16,7 @@ QtObject {
         dockReadingOrder: "",
         dockReadingSide: "right",
         dockAllWindows: false,
+        dockTrayPins: "",
         dockApps: true, dockProjects: true, dockDate: true, dockHop: true, previewDelay: 380,
         recordFps: 60, recordQuality: "very_high", recordFolder: "", gifSeconds: 20, gifFps: 15, gifWidth: 800,
         snapGap: 0, snapHidden: "", deckHidden: "", appsHidden: ""
