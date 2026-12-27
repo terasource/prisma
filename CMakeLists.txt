@@ -407,6 +407,12 @@ if(BUILD_TESTING)
         add_test(NAME kwin-desktop-toggle COMMAND ${PRIZMA_DBUS_RUN_SESSION} -- $<TARGET_FILE:kwin-desktop-toggle-test>)
     endif()
 
+    # Experiment only: explicitly build this target, never normal packages.
+    add_executable(desktop-layer-probe EXCLUDE_FROM_ALL tests/desktop_layer_probe.cpp)
+    target_compile_definitions(desktop-layer-probe PRIVATE
+        PRIZMA_TEST_TRIAL_QML="${CMAKE_CURRENT_SOURCE_DIR}/ui/NativeTry.qml")
+    target_link_libraries(desktop-layer-probe PRIVATE Qt6::Widgets Qt6::Quick Qt6::QuickControls2 LayerShellQt::Interface)
+
     add_executable(kwin-layout-probe tests/kwin_layout_probe.cpp src/layout_profiles.cpp
         src/workspace_content.cpp src/browser_sessions.cpp src/app_launcher.cpp)
     target_include_directories(kwin-layout-probe PRIVATE src)
