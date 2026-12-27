@@ -62,6 +62,8 @@ const english = {
     "Tema paketini kaldır": "Remove theme pack",
 
     "Alt barda bilgiler": "Show dock readings",
+    "Her alt barda tüm açık pencereler": "All open windows on every dock",
+    "Kapalıyken yalnız o ekrandakiler görünür; sabitlenen uygulamalar her zaman ortak": "Otherwise only that display's windows are shown; pinned apps are always shared",
     "Bilgi adalarının konumu": "Reading island position",
     "Bilgileri sağa taşı": "Move readings right",
     "Bilgileri sola taşı": "Move readings left",

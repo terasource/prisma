@@ -2905,6 +2905,63 @@ class PanelTest(unittest.TestCase):
             dock.close()
             dock.deleteLater()
 
+    def test_dock_window_scope_changes_independently_of_global_pins_and_overflow(self):
+        self.window.setProperty("dockOnAllOutputs", True)
+        self.window.setProperty("dockGrouping", False)
+        self.window.setProperty("reducedMotion", True)
+        self.window.customize("dockAllWindows", False)
+        output = self.window.property("outputName")
+        self.layouts.extra_windows = [
+            {"id": "here", "app": "here", "title": "This display", "output": output},
+            {"id": "elsewhere", "app": "elsewhere", "title": "Other display", "output": "DP-OTHER"},
+        ] + [{"id": f"remote-{i}", "app": f"remote-{i}", "title": f"Other {i}", "output": "DP-OTHER"}
+             for i in range(12)]
+        self.layouts.windowMenuChanged.emit()
+        component = QQmlComponent(self.engine, QUrl.fromLocalFile(
+            str(Path(__file__).resolve().parents[1] / "ui/BottomDock.qml")))
+        dock = component.createWithInitialProperties({"island": self.window})
+        self.assertIsNotNone(dock, component.errorString())
+
+        def value(property_name):
+            raw = dock.property(property_name)
+            return raw.toVariant() if isinstance(raw, QJSValue) else raw
+
+        def ids(property_name):
+            return [row["id"] for row in value(property_name)]
+
+        try:
+            dock.show()
+            QTest.qWait(160)
+            pins = ids("pinnedApps")
+            self.assertIn("here", ids("localWindows"))
+            self.assertNotIn("elsewhere", ids("localWindows"))
+            self.window.openSettings(2)
+            QTest.qWait(350)
+            self.click("custom-dockAllWindows")
+            QTest.qWait(120)
+            self.assertIn("here", ids("localWindows"))
+            self.assertIn("elsewhere", ids("localWindows"))
+            self.assertEqual(ids("pinnedApps"), pins)
+            self.assertTrue(json.loads(self.window.property("custom"))["dockAllWindows"])
+            dock.setProperty("availableWidth", 420)
+            QTest.qWait(150)
+            packed = value("packed")
+            self.assertGreater(len(packed["hidden"]), 0)
+            self.assertEqual(len(packed["shown"]) + len(packed["hidden"]), len(value("pins")) + len(ids("windows")))
+            self.assertEqual(ids("pinnedApps"), pins)
+            self.window.customize("dockAllWindows", False)
+            QTest.qWait(100)
+            self.assertNotIn("elsewhere", ids("localWindows"))
+            self.window.setProperty("dockOnAllOutputs", False)
+            QTest.qWait(100)
+            self.assertIn("elsewhere", ids("localWindows"), "a single dock continues to show all windows")
+        finally:
+            self.window.setProperty("dockOnAllOutputs", False)
+            self.window.setProperty("dockGrouping", True)
+            self.window.customize("dockAllWindows", False)
+            dock.close()
+            dock.deleteLater()
+
     def test_app_and_status_islands_can_swap_sides_without_changing_capacity(self):
         self.window.setProperty("reducedMotion", True)
         self.window.setProperty("dockStatus", True)

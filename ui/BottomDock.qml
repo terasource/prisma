@@ -18,7 +18,9 @@ Window {
     readonly property color glowTone: island.glowTone
     readonly property real glow: island.glow
     readonly property var allWindows: prizmaLayouts.windowMenu.windows ?? []
-    readonly property var localWindows: island.dockOnAllOutputs
+    // Pinned applications stay global. Only running windows are scoped; a
+    // single-screen dock still lists every window even if the local option is stored.
+    readonly property var localWindows: island.dockOnAllOutputs && !Look.get("dockAllWindows")
         ? allWindows.filter(window => window.output === screen.name) : allWindows
     // Windows keep their place when focus changes; dragging edits this list.
     property var windowOrder: []
