@@ -97,6 +97,10 @@ Window {
     }
     function openItem(groupId, kind, ref) {
         if (!allowed || !visible) return
+        if (panel.organizerPreviewOnly === true) {
+            feedback = Language.text("Bu denemede gerçek dosyalar veya uygulamalar açılmaz.")
+            return
+        }
         if (panel.openOrganizerReference(groupId, kind, ref)) feedback = ""
         else feedback = Language.text("Başvuru artık erişilemiyor")
     }

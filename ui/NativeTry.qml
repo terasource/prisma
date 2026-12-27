@@ -13,6 +13,25 @@ ApplicationWindow {
     objectName: "prizmaTryWindow"
     required property bool islandOnly
     readonly property bool nativeShell: true
+    readonly property bool safeMode: false
+    readonly property bool organizerAvailable: true
+    readonly property bool organizerPreviewOnly: true
+    readonly property string organizerStore: JSON.stringify({version:1,nextId:4,groups:[
+        {id:"g1",name:view.label("İş","Work"),items:[{kind:"file",ref:"file:///prizma-demo/Report.pdf",label:"Report.pdf"},{kind:"file",ref:"file:///prizma-demo/Ideas.md",label:"Ideas.md"}]},
+        {id:"g2",name:view.label("Uygulamalar","Apps"),items:[{kind:"app",ref:"demo.editor",label:view.label("Örnek editör","Sample editor")},{kind:"app",ref:"demo.browser",label:view.label("Örnek tarayıcı","Sample browser")}]},
+        {id:"g3",name:view.label("Projeler","Projects"),items:[{kind:"folder",ref:"file:///prizma-demo/Studio",label:"Studio"}]}
+    ]})
+    property string organizerLayout: ""
+    property string organizerTodaySide: "right"
+    readonly property bool timerRunning: false
+    readonly property var planner: ({ tasks:[{title:view.label("Örnek görev","Sample task"),completed:false}], events:[] })
+    readonly property var plannerEvents: [{title:view.label("Örnek plan","Sample plan"),date:Qt.formatDate(new Date(),"yyyy-MM-dd"),allDay:true}]
+    readonly property var overview: ({weather:{temperature:18,condition:view.label("Örnek hava","Sample weather"),city:view.label("Örnek konum","Sample city"),high:21,low:12}})
+    DesktopOrganizerBoard { id: sampleBoard; panel: view }
+    function openSampleBoard() { sampleBoard.show(); sampleBoard.raise(); sampleBoard.requestActivate() }
+    function closeSampleBoard() { sampleBoard.close() }
+    function openOrganizerReference(groupId, kind, ref) { explanation(); return false }
+    onClosing: sampleBoard.close()
     readonly property bool turkish: Qt.locale().name.startsWith("tr")
     title: "Prizma · " + label("Güvenli önizleme", "Safe preview")
     visible: true
@@ -53,7 +72,7 @@ ApplicationWindow {
     readonly property bool hasMetrics: false
     readonly property int batteryPercent: 76
     readonly property bool charging: false
-    readonly property var metrics: ({ full: false })
+    readonly property var metrics: ({ full: false, cpu:24, memory:51, battery:76 })
     readonly property alias session: fixture
     property int demoVolume: 62
     property int demoBrightness: 78
@@ -78,6 +97,7 @@ ApplicationWindow {
         demoVolume = 62; demoBrightness = 78; demoWifi = true; demoBluetooth = false
         demoMicMuted = false; demoMuted = false; demoPlaying = true; demoPosition = 44000
         statusText = ""; mode = "controls"
+        organizerLayout = ""; organizerTodaySide = "right"
     }
 
     Binding { target: Qt; property: "uiLanguage"; value: view.turkish ? "tr" : "en" }
@@ -165,6 +185,7 @@ ApplicationWindow {
                 spacing: Look.gap
                 PanelButton { Layout.fillWidth: true; text: view.label("Hızlı ayarlar", "Quick settings"); symbol: "sliders"; selected: view.mode !== "activity"; onClicked: view.toggle("controls") }
                 PanelButton { Layout.fillWidth: true; text: view.label("Medya", "Media"); symbol: "music"; selected: view.mode === "activity"; onClicked: view.toggle("activity") }
+                PanelButton { objectName:"tryBoard"; Layout.fillWidth:true; text:view.label("Masa grupları", "Desktop groups"); symbol:"grid"; onClicked:view.openSampleBoard() }
             }
 
             Rectangle {

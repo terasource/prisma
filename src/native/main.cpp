@@ -137,15 +137,21 @@ int runTry(QApplication &app, bool island, bool checkPreview)
             if (!media || !QMetaObject::invokeMethod(media, "clicked")) { app.exit(3); return; }
             window->setProperty("mode", "controls");
         });
-        QTimer::singleShot(700, &app, [&, window] {
+        QTimer::singleShot(550, &app, [&, window] {
+            if (!QMetaObject::invokeMethod(window, "openSampleBoard")) { app.exit(3); return; }
+        });
+        QTimer::singleShot(950, &app, [&, window] {
+            auto *board = window->findChild<QObject *>("desktopOrganizerBoard");
             auto *volume = window->findChild<QObject *>("volumeSlider");
             auto *theme = window->findChild<QObject *>("tryThemePicker");
-            const bool ready = volume && volume->property("dialStyle").toBool()
+            const bool ready = board && board->property("visible").toBool() && window->property("organizerPreviewOnly").toBool()
+                && volume && volume->property("dialStyle").toBool()
                 && volume->property("reading").toInt() == 73 && !window->property("demoPlaying").toBool()
                 && theme && theme->property("currentIndex").toInt() > 0 && window->property("islandOnly").toBool() == island
                 && !engine.rootContext()->contextProperty("desktop").isValid()
                 && !engine.rootContext()->contextProperty("prizmaSession").isValid()
                 && !engine.rootContext()->contextProperty("prizmaQuick").isValid();
+            QMetaObject::invokeMethod(window, "closeSampleBoard");
             app.exit(!failed && ready ? 0 : 3);
         });
     }

@@ -1,6 +1,7 @@
 .pragma library
 
 const english = {
+    "Bu denemede gerçek dosyalar veya uygulamalar açılmaz.": "This trial does not open real files or applications.",
     "Bugün paneli: kapalı, sağ veya sol": "Today rail: off, right or left",
     "Bugün paneli için pencereyi genişlet.": "Widen the window to show Today.",
     "Özel görünüm": "Private view",
