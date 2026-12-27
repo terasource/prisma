@@ -251,6 +251,14 @@ ColumnLayout {
             onClicked: pane.panel.toggle("organizer", true)
         }
         PanelButton {
+            objectName: "openFileSuggestions"
+            visible: !!pane.panel && !pane.panel.fileSuggestionsBlocked
+            iconOnly: true; symbol: "folder"; text: Language.text("Yeni dosya önerileri")
+            hasIndicator: (pane.panel.fileSuggestionRows?.length ?? 0) > 0
+            Layout.preferredWidth: 30; Layout.preferredHeight: 28
+            onClicked: pane.panel.toggle("fileSuggestions", true)
+        }
+        PanelButton {
             objectName: "shelfSnippets"
             Layout.preferredHeight: 28
             fontSize: 11

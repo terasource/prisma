@@ -7,9 +7,18 @@ nothing; the UI must explain what will be watched before activation.
 
 ## QML/host integration contract
 
-Instantiate one `FileSuggestions` in the desktop host with the application's lifetime, and
-expose it as (for example) `prizmaFileSuggestions`. The shared C++ class and fixture target
-are built on both KDE and native Qt hosts; no UI or host instance is added in this core patch.
+The regular KDE and Windows/macOS native Qt desktop hosts instantiate one
+`FileSuggestions` for the application's lifetime and expose it as `prizmaFileSuggestions`.
+Safe mode, demos/checks, live probes, snapshots and Linux Qt-only preview do not instantiate
+the service. The primary rail alone has the Tools entry “New-file suggestions”.
+The view chooses a folder, existing organizer group and simple extensions before Start.
+It displays names/labels only; adding explicitly validates a reference through
+`Organizer.addLocal`, updates the organizer store, then dismisses the suggestion on success.
+The selected folder and rule are never persisted as settings. The chosen destination group
+ID stays in session memory; deleting that group stops the watcher. Native hosts connect
+clipboard privacy and presentation directly to the backend stop guard; the QML view also
+guards commands and removes private data from the UI. Native Windows/macOS live watcher
+behavior remains unverified and is labeled as such in the pane.
 
 - `start(folderUrl, rules)` requires an explicit, local, existing readable directory
   chosen through a folder picker. Never call on an inferred Downloads, Documents, home, or

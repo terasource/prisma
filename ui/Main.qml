@@ -10,6 +10,7 @@ import "Themes.js" as Themes
 import "AppearanceIntent.js" as AppearanceIntent
 import "DesktopOrganizer.js" as Organizer
 import "ThemePacks.js" as ThemePacks
+import "DesktopOrganizer.js" as Organizer
 import QtCore
 import QtQuick.Controls
 import QtQuick.Dialogs
@@ -176,6 +177,82 @@ Window {
         organizerBoard.requestActivate()
         if (mode === "organizer") mode = ""
         return true
+    }
+    // One session-only watcher, owned by the primary rail. Its folder is held
+    // in the backend, never stored in settings or copied to mirrored rails.
+    readonly property var fileSuggestions: !mirror && typeof prizmaFileSuggestions !== "undefined" ? prizmaFileSuggestions : null
+    readonly property bool fileSuggestionsBlocked: !fileSuggestions || safeMode || presentationMode
+        || tools?.clipboardPrivate !== false || tools?.presentationMode !== false
+    property string fileSuggestionGroupId: ""
+    readonly property var fileSuggestionGroups: fileSuggestionsBlocked ? []
+        : (Organizer.parse(organizerStore)?.groups ?? []).map(group => ({id: group.id, name: group.name}))
+    readonly property var fileSuggestionGroup: fileSuggestionGroups.find(group => group.id === fileSuggestionGroupId) ?? null
+    readonly property var fileSuggestionRows: !fileSuggestionsBlocked && fileSuggestions?.active === true && fileSuggestionGroup
+        ? Array.from(fileSuggestions.suggestions ?? []).filter(row => row.ruleId === fileSuggestionGroupId) : []
+    // Native C++ also subscribes to privacy changes so the watcher is stopped
+    // even when no pane is loaded. The binding covers QML/test boundary guards.
+    Binding {
+        target: shell.fileSuggestions
+        property: "presentationMode"
+        when: !!shell.fileSuggestions && !shell.mirror
+        value: shell.fileSuggestionsBlocked
+        restoreMode: Binding.RestoreNone
+    }
+    onFileSuggestionsBlockedChanged: if (fileSuggestionsBlocked) {
+        fileSuggestionGroupId = ""
+        if (mode === "fileSuggestions") mode = ""
+    }
+    onFileSuggestionGroupsChanged: {
+        if (fileSuggestionGroupId && !fileSuggestionGroups.some(group => group.id === fileSuggestionGroupId))
+            stopFileSuggestions()
+    }
+    Connections {
+        target: shell.fileSuggestions
+        ignoreUnknownSignals: true
+        function onChanged() {
+            if (shell.fileSuggestions?.active !== true)
+                shell.fileSuggestionGroupId = ""
+        }
+    }
+    function fileSuggestionExtensions(text) {
+        const parts = String(text ?? "").trim().split(/[\s,]+/).filter(Boolean).map(value => value.replace(/^\./, "").toLowerCase())
+        if (!parts.length || parts.length > 16 || parts.some(value => !/^[a-z0-9]{1,12}$/.test(value)
+            || !Organizer.localReference("file", "file:///fixture/item." + value))) return []
+        return Array.from(new Set(parts))
+    }
+    function startFileSuggestions(folder, id, extensions) {
+        if (fileSuggestionsBlocked || mode !== "fileSuggestions" || fileSuggestions.active === true
+            || !Organizer.localReference("folder", String(folder))) return false
+        const group = fileSuggestionGroups.find(entry => entry.id === id)
+        const valid = fileSuggestionExtensions(extensions)
+        if (!group || !valid.length) return false
+        if (!fileSuggestions.start(folder, [{id, label: group.name, extensions: valid}])) return false
+        fileSuggestionGroupId = id
+        return true
+    }
+    function stopFileSuggestions() {
+        fileSuggestionGroupId = ""
+        fileSuggestions?.stop()
+    }
+    function addFileSuggestion(id) {
+        if (fileSuggestionsBlocked || mode !== "fileSuggestions" || fileSuggestions.active !== true
+            || !fileSuggestionRows.some(row => row.id === id)) return false
+        const target = fileSuggestionGroupId
+        const ref = String(fileSuggestions.reference(id))
+        // Re-read the current organizer state after validation. Never resolve
+        // an old destination by label or create a group by implication.
+        const state = Organizer.parse(organizerStore)
+        if (fileSuggestionsBlocked || !fileSuggestions.active || target !== fileSuggestionGroupId
+            || !state?.groups.some(group => group.id === target)) return false
+        const encoded = Organizer.encode(Organizer.addLocal(state, target, "file", ref))
+        if (encoded === null) return false
+        organizerStore = encoded
+        fileSuggestions.dismiss(id)
+        return true
+    }
+    function dismissFileSuggestion(id) {
+        if (!fileSuggestionsBlocked && mode === "fileSuggestions" && fileSuggestionRows.some(row => row.id === id))
+            fileSuggestions.dismiss(id)
     }
     property alias dockProjectPins: dockPreferences.projectPins
     property alias language: preferences.language
@@ -1536,7 +1613,7 @@ Window {
         mail: [400, Math.min(420, Math.max(244, 170 + shell.mailActivity.rows.length * 70))],
         clipboardSettings: [470, 360],
         stash: [360, Math.min(350, Math.max(216, 156 + (shell.tools?.stashEntries?.length ?? 0) * 52))],
-        organizer: [460, 374],
+        organizer: [460, 374], fileSuggestions: [460, 390],
         search: Look.smoothPanels ? [514, 474] : [508, 535], windows: [650, Math.min(430, 200 + Math.ceil(Math.max(1, openWindowCount) / 3) * 123)],
         activity: [436, lyricsShown && song && !!lyrics ? 390 : 188], emoji: [452, 420], code: [400, 440], disk: [450, 520], limits: [400, 420], updates: [420, 400], game: [470, 262 + 30 * Math.min(2, (studio?.audio?.players ?? []).length)], focus: [400, focusQuietEnabled ? 307 : 276], phone: [436, 330], call: [436, 214], approval: [420, 268], clipboard: [470, 280], controls: controlsRingLevels
             ? [nativeShell ? 520 : 436, (nativeShell ? 424 : 360) + (nativeShell ? 0 : controlsDisplayRoom)
@@ -1558,7 +1635,7 @@ Window {
     })
 
     function toggle(next, centered) {
-        if (presentationMode && !allowedInPresentation(next)) return
+        if (presentationMode && !allowedInPresentation(next) || next === "fileSuggestions" && fileSuggestionsBlocked) return
         notchTabSelected = centered === true && next !== "tokens"
         centerTokenPane = next === "tokens" && centered === true
         statusText = ""
@@ -2200,6 +2277,7 @@ Window {
                 case "downloads": return downloadsPane
                 case "stash": return stashPane
                 case "organizer": return organizerPane
+                case "fileSuggestions": return shell.fileSuggestionsBlocked ? null : fileSuggestionsPane
                 case "tools": return toolsPane
                 case "wallpapers": return wallpapersPane
                 case "widgets": return widgetsPane
@@ -2256,6 +2334,7 @@ Window {
         Component { id: overviewPane; NotchOverviewPane { panel: shell } }
         Component { id: toolsPane; NotchToolsPane { tools: shell.tools; panel: shell; onHideRequested: shell.mode = "" } }
         Component { id: organizerPane; DesktopOrganizerPane { panel: shell } }
+        Component { id: fileSuggestionsPane; FileSuggestionsPane { panel: shell } }
         Component { id: wallpapersPane; WallpapersPane { panel: shell } }
         Component { id: widgetsPane; WidgetArrangementPane { panel: shell; bridge: desktop } }
     }

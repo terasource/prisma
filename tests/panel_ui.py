@@ -5048,6 +5048,153 @@ class PanelTest(unittest.TestCase):
         QTest.qWait(200)
         self.assertTrue(self.find_item("launcherResults").isVisible(), "back in the list")
 
+    def test_file_suggestion_review_is_explicit_session_only_and_private(self):
+        class Privacy(QObject):
+            changed = Signal()
+            private = False
+            presenting = False
+            clipboardPrivate = Property(bool, lambda self: self.private, notify=changed)
+            presentationMode = Property(bool, lambda self: self.presenting, notify=changed)
+
+        class Watcher(QObject):
+            changed = Signal()
+            running = False
+            blocked = False
+            rows = []
+            calls = []
+            references = {}
+            state = "idle"
+            active = Property(bool, lambda self: self.running, notify=changed)
+            status = Property(str, lambda self: self.state, notify=changed)
+            suggestions = Property("QVariantList", lambda self: self.rows, notify=changed)
+
+            def set_blocked(self, value):
+                self.blocked = value
+                if value:
+                    self.stop()
+                self.changed.emit()
+            presentationMode = Property(bool, lambda self: self.blocked, set_blocked, notify=changed)
+
+            @Slot(QUrl, "QVariantList", result=bool)
+            def start(self, folder, rules):
+                self.calls.append(("start", folder.toString(), rules))
+                if self.blocked:
+                    return False
+                self.running, self.state = True, "watching"
+                self.changed.emit()
+                return True
+
+            @Slot()
+            def stop(self):
+                self.running, self.state, self.rows = False, "idle", []
+                self.calls.append(("stop",))
+                self.changed.emit()
+
+            @Slot(str, result=QUrl)
+            def reference(self, identifier):
+                self.calls.append(("reference", identifier))
+                return QUrl(self.references.get(identifier, ""))
+
+            @Slot(str)
+            def dismiss(self, identifier):
+                self.calls.append(("dismiss", identifier))
+                self.rows = [row for row in self.rows if row["id"] != identifier]
+                self.changed.emit()
+
+        privacy, watcher = Privacy(), Watcher()
+        self.engine.rootContext().setContextProperty("notchTools", privacy)
+        self.engine.rootContext().setContextProperty("prizmaFileSuggestions", watcher)
+        previous = self.window.property("organizerStore")
+        store = {"version": 1, "nextId": 2, "groups": [{"id": "g1", "name": "Work", "items": []}]}
+        try:
+            self.window.setProperty("organizerStore", json.dumps(store))
+            self.window.setProperty("mode", "tools")
+            QTest.qWait(400)
+            self.assertFalse(watcher.running)
+            self.click("openFileSuggestions")
+            QTest.qWait(350)
+            pane = self.find_item("fileSuggestionsPane")
+            start = self.find_item("fileSuggestionStart")
+            self.assertFalse(start.isEnabled())
+            self.assertTrue(pane.acceptFolder(QUrl("file:///fixture/watch")))
+            self.assertTrue(pane.chooseGroup("g1"))
+            self.find_item("fileSuggestionExtensions").setProperty("text", "pdf, PNG")
+            QTest.qWait(100)
+            self.assertTrue(start.isEnabled())
+            self.assertFalse(watcher.running, "selecting folder/rule alone never starts")
+            self.click("fileSuggestionStart")
+            self.assertTrue(watcher.running)
+            self.assertEqual(watcher.calls[-1], ("start", "file:///fixture/watch", [{"id": "g1", "label": "Work", "extensions": ["pdf", "png"]}]))
+            self.assertNotIn("fixture/watch", self.window.property("organizerStore"))
+            watcher.rows = [
+                {"id": "a", "name": "fresh.pdf", "ruleId": "g1", "label": "Work"},
+                {"id": "b", "name": "stale.png", "ruleId": "g1", "label": "Work"},
+                {"id": "c", "name": "duplicate.pdf", "ruleId": "g1", "label": "Work"},
+            ]
+            watcher.references = {"a": "file:///fixture/watch/fresh.pdf", "b": "", "c": "file:///fixture/watch/fresh.pdf"}
+            watcher.changed.emit()
+            QTest.qWait(120)
+            self.assertEqual(json.loads(self.window.property("organizerStore"))["groups"][0]["items"], [])
+            self.click("fileSuggestionAdd-0")
+            items = json.loads(self.window.property("organizerStore"))["groups"][0]["items"]
+            self.assertEqual(len(items), 1)
+            self.assertEqual(items[0]["ref"], "file:///fixture/watch/fresh.pdf")
+            self.assertEqual(watcher.calls[-2:], [("reference", "a"), ("dismiss", "a")])
+            self.assertFalse(self.window.addFileSuggestion("b"))
+            self.assertFalse(self.window.addFileSuggestion("c"))
+            self.assertNotIn(("dismiss", "c"), watcher.calls, "keep duplicate until explicit dismissal")
+            self.click("fileSuggestionDismiss-0")
+            self.assertEqual(watcher.calls[-1], ("dismiss", "b"))
+            self.window.setProperty("mode", "tools")
+            QTest.qWait(300)
+            self.click("openFileSuggestions")
+            QTest.qWait(300)
+            self.assertTrue(watcher.running, "session persists across pane unload, never settings")
+            privacy.private = True
+            privacy.changed.emit()
+            QTest.qWait(150)
+            self.assertFalse(watcher.running)
+            self.assertEqual(watcher.rows, [])
+            self.assertFalse(self.window.addFileSuggestion("c"))
+            privacy.private = False
+            privacy.changed.emit()
+            QTest.qWait(100)
+            self.assertFalse(watcher.running, "privacy exit never restarts")
+            self.window.setProperty("mode", "fileSuggestions")
+            QTest.qWait(300)
+            self.assertFalse(self.find_item("fileSuggestionStart").isEnabled(), "new folder required")
+            pane = self.find_item("fileSuggestionsPane")
+            self.assertTrue(pane.acceptFolder(QUrl("file:///fixture/other")))
+            self.assertTrue(pane.chooseGroup("g1"))
+            self.find_item("fileSuggestionExtensions").setProperty("text", "exe")
+            self.assertFalse(self.find_item("fileSuggestionStart").isEnabled(), "executable rules are rejected")
+            self.find_item("fileSuggestionExtensions").setProperty("text", "pdf")
+            self.click("fileSuggestionStart")
+            self.assertTrue(watcher.running)
+            privacy.presenting = True
+            privacy.changed.emit()
+            QTest.qWait(100)
+            self.assertFalse(watcher.running)
+            self.assertNotEqual(self.window.property("mode"), "fileSuggestions")
+            privacy.presenting = False
+            privacy.changed.emit()
+            self.window.setProperty("mode", "fileSuggestions")
+            QTest.qWait(300)
+            pane = self.find_item("fileSuggestionsPane")
+            self.assertTrue(pane.acceptFolder(QUrl("file:///fixture/final")))
+            self.assertTrue(pane.chooseGroup("g1"))
+            self.find_item("fileSuggestionExtensions").setProperty("text", "pdf")
+            self.click("fileSuggestionStart")
+            watcher.rows = [{"id": "d", "name": "new.pdf", "ruleId": "g1", "label": "Work"}]
+            watcher.changed.emit()
+            self.window.setProperty("organizerStore", json.dumps({"version": 1, "nextId": 2, "groups": []}))
+            QTest.qWait(120)
+            self.assertFalse(watcher.running, "deleted destination stops the session")
+            self.assertFalse(self.window.addFileSuggestion("d"))
+        finally:
+            watcher.stop()
+            self.window.setProperty("organizerStore", previous)
+
     def test_desktop_organizer_reference_ui_privacy_and_explicit_open(self):
         class OrganizerTools(QObject):
             privacyChanged = Signal()

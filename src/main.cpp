@@ -13,6 +13,7 @@
 #include "layout_profiles.h"
 #include "notch_overview.h"
 #include "notch_tools.h"
+#include "file_suggestions.h"
 #include "session.h"
 #include "token_usage.h"
 #include "prompt_notifications.h"
@@ -1377,6 +1378,16 @@ int main(int argc, char *argv[])
     LiveWallpaper live(desktopSession && !liveProbe && !safeMode);
     NotchOverview overview;
     NotchTools tools;
+    std::unique_ptr<FileSuggestions> fileSuggestions;
+    if (desktopSession && !liveProbe && !safeMode)
+        fileSuggestions = std::make_unique<FileSuggestions>();
+    if (fileSuggestions) {
+        const auto guard = [&tools, watcher = fileSuggestions.get()] {
+            watcher->setPresentationMode(tools.clipboardPrivate() || tools.presentationMode());
+        };
+        QObject::connect(&tools, &NotchTools::clipboardPrivacyChanged, fileSuggestions.get(), guard);
+        guard();
+    }
     WallpaperPalette wallpaper;
     PanelSession session(!rendering);
     QObject::connect(&studio, &DeviceStudio::inputLevelChanged, &session, &PanelSession::microphoneEvent);
@@ -1491,6 +1502,7 @@ int main(int argc, char *argv[])
     engine.rootContext()->setContextProperty(QStringLiteral("prizmaWorkspaceLibrary"), &library);
     engine.rootContext()->setContextProperty(QStringLiteral("prizmaOverview"), &overview);
     engine.rootContext()->setContextProperty(QStringLiteral("notchTools"), &tools);
+    engine.rootContext()->setContextProperty("prizmaFileSuggestions", fileSuggestions.get());
     engine.rootContext()->setContextProperty(QStringLiteral("prizmaWallpaper"), &wallpaper);
     engine.rootContext()->setContextProperty(QStringLiteral("prizmaSession"), &session);
     engine.rootContext()->setContextProperty(QStringLiteral("prizmaTokens"), &tokens);

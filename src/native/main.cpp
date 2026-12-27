@@ -7,6 +7,7 @@
 #include "steam_library.h"
 #include "island_chat.h"
 #include "notch_tools.h"
+#include "file_suggestions.h"
 #include "shot_editor.h"
 #include "notes.h"
 #include "planner.h"
@@ -270,6 +271,19 @@ int main(int argc, char **argv)
     Comfort comfort(check);
     NativeHub hub(check);
     NotchTools tools;
+    std::unique_ptr<FileSuggestions> fileSuggestions;
+#if defined(Q_OS_WIN) || defined(Q_OS_MACOS)
+    // Linux Qt-only previews are not regular native desktop hosts.
+    if (!check && !safeMode && !trying)
+        fileSuggestions = std::make_unique<FileSuggestions>();
+#endif
+    if (fileSuggestions) {
+        const auto guard = [&tools, watcher = fileSuggestions.get()] {
+            watcher->setPresentationMode(tools.clipboardPrivate() || tools.presentationMode());
+        };
+        QObject::connect(&tools, &NotchTools::clipboardPrivacyChanged, fileSuggestions.get(), guard);
+        guard();
+    }
     Planner planner;
     IslandChat chat;
     Notes notes(check ? QString() : QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + "/notes.json");
@@ -309,6 +323,7 @@ int main(int argc, char **argv)
     ctx->setContextProperty("prizmaClips", &session);
     ctx->setContextProperty("prizmaShots", nullptr);
     ctx->setContextProperty("notchTools", &tools);
+    ctx->setContextProperty("prizmaFileSuggestions", fileSuggestions.get());
     ctx->setContextProperty("prizmaPlanner", &planner);
     ctx->setContextProperty("prizmaChat", &chat);
     ctx->setContextProperty("prizmaNotes", &notes);
