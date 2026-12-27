@@ -203,6 +203,17 @@ if(BUILD_TESTING)
 
     find_program(DBUS_RUN_SESSION dbus-run-session)
     if(DBUS_RUN_SESSION)
+        # Reuse the existing protocol generation rather than register a second
+        # custom command for the same scanner outputs.
+        add_executable(clipboard-privacy-test tests/clipboard_privacy_test.cpp src/clipboard_history.cpp src/clipboard_history.h src/clip_images.cpp
+            ${CMAKE_CURRENT_BINARY_DIR}/qwayland-fake-input.cpp
+            ${CMAKE_CURRENT_BINARY_DIR}/qwayland-fake-input.h
+            ${CMAKE_CURRENT_BINARY_DIR}/wayland-fake-input-protocol.c
+            ${CMAKE_CURRENT_BINARY_DIR}/wayland-fake-input-client-protocol.h)
+        target_include_directories(clipboard-privacy-test PRIVATE src ${CMAKE_CURRENT_BINARY_DIR})
+        target_compile_definitions(clipboard-privacy-test PRIVATE QT_NO_KEYWORDS)
+        target_link_libraries(clipboard-privacy-test PRIVATE Qt6::Test Qt6::Gui Qt6::DBus Qt6::Sql Qt6::WaylandClient KF6::GuiAddons PkgConfig::WAYLAND_CLIENT)
+        add_test(NAME clipboard-privacy COMMAND ${DBUS_RUN_SESSION} -- $<TARGET_FILE:clipboard-privacy-test>)
         add_executable(display-controls-test tests/display_controls_test.cpp src/session.cpp src/media_source.cpp
             src/system_readings.cpp src/quick_actions.cpp)
         target_include_directories(display-controls-test PRIVATE src)

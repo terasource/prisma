@@ -1,4 +1,5 @@
 #include "notch_tools.h"
+#include "clipboard_kinds.h"
 
 #include <QBuffer>
 #include <QClipboard>
@@ -395,12 +396,18 @@ QVariantList NotchTools::clipboardEntries() const
     entries.reserve(m_history.size());
     const auto cutoff = clipboardTime() - m_retentionMinutes * 60000LL;
     for (const auto &entry : m_history) {
-        if (entry.capturedAt <= cutoff) continue;
+        if (!entry.kept && entry.capturedAt <= cutoff) continue;
         entries.append(QVariantMap{
             {u"id"_s, entry.id},
             {u"kind"_s, entry.kind},
             {u"title"_s, entry.title},
             {u"thumbnail"_s, entry.thumbnail},
+            {u"text"_s, entry.text.left(4096)},
+            {u"length"_s, entry.text.size()},
+            {u"lines"_s, entry.text.count(u'\n') + 1},
+            {u"color"_s, entry.kind == u"color" ? entry.text.trimmed() : QString()},
+            {u"fileCount"_s, entry.urls.size()},
+            {u"kept"_s, entry.kept},
         });
     }
     return entries;
@@ -500,16 +507,17 @@ qint64 NotchTools::clipboardTime() const
 void NotchTools::scheduleClipboardExpiry()
 {
     m_expiry.stop();
-    if (!m_history.isEmpty()) {
-        const auto remaining = m_history.constLast().capturedAt + m_retentionMinutes * 60000LL - clipboardTime();
-        m_expiry.start(int(qMax(1LL, remaining)));
-    }
+    const auto now = clipboardTime();
+    qint64 delay = m_retentionMinutes * 60000LL + 1;
+    for (const auto &entry : m_history)
+        if (!entry.kept) delay = qMin(delay, entry.capturedAt + m_retentionMinutes * 60000LL - now);
+    if (delay <= m_retentionMinutes * 60000LL) m_expiry.start(int(qMax(1LL, delay)));
 }
 
 void NotchTools::expireClipboard()
 {
     const auto cutoff = clipboardTime() - m_retentionMinutes * 60000LL;
-    if (m_history.removeIf([cutoff](const ClipboardEntry &entry) { return entry.capturedAt <= cutoff; }) > 0)
+    if (m_history.removeIf([cutoff](const ClipboardEntry &entry) { return !entry.kept && entry.capturedAt <= cutoff; }) > 0)
         Q_EMIT clipboardChanged();
     scheduleClipboardExpiry();
 }
@@ -536,7 +544,9 @@ void NotchTools::captureClipboard()
     }
 
     ClipboardEntry entry;
-    const auto imageData = mime->imageData();
+    const auto fileUrls = mime->hasUrls() ? mime->urls() : QList<QUrl>{};
+    const bool files = ClipboardKinds::localFileMime(fileUrls);
+    const auto imageData = !files && mime->hasImage() ? mime->imageData() : QVariant();
     auto image = qvariant_cast<QImage>(imageData);
     if (image.isNull() && imageData.canConvert<QPixmap>()) {
         image = qvariant_cast<QPixmap>(imageData).toImage();
@@ -551,6 +561,14 @@ void NotchTools::captureClipboard()
         }
         entry.kind = u"image"_s;
         entry.title = tr("Görsel · %1 × %2").arg(image.width()).arg(image.height());
+    } else if (files) {
+        entry.urls = fileUrls;
+        entry.kind = u"path"_s;
+        entry.title = QFileInfo(entry.urls.constFirst().toLocalFile()).fileName().left(160);
+        if (entry.urls.size() > 1) entry.title += u" · +"_s + QString::number(entry.urls.size() - 1);
+        QStringList names;
+        for (const auto &url : entry.urls) names << QFileInfo(url.toLocalFile()).fileName();
+        entry.text = names.join(u'\n').left(maxTextLength);
     } else if (mime->hasText() || mime->hasUrls()) {
         entry.text = mime->text();
         if (entry.text.isEmpty() && mime->hasUrls()) {
@@ -563,7 +581,7 @@ void NotchTools::captureClipboard()
         if (trimmed.isEmpty() || entry.text.size() > maxTextLength) {
             return;
         }
-        entry.kind = isWebLink(trimmed) ? u"link"_s : u"text"_s;
+        entry.kind = ClipboardKinds::describe(trimmed);
         entry.title = trimmed.left(160).simplified();
     } else {
         return;
@@ -571,7 +589,7 @@ void NotchTools::captureClipboard()
 
     expireClipboard();
     auto match = std::find_if(m_history.begin(), m_history.end(), [&entry](const ClipboardEntry &previous) {
-        return previous.text == entry.text && previous.png == entry.png;
+        return previous.text == entry.text && previous.png == entry.png && previous.urls == entry.urls;
     });
     if (match != m_history.end()) {
         entry = *match;
@@ -588,15 +606,17 @@ void NotchTools::captureClipboard()
     m_history.prepend(std::move(entry));
 
     qsizetype imageBytes = 0;
-    qsizetype kept = 0;
-    while (kept < m_history.size() && kept < maxClipboardEntries) {
-        imageBytes += m_history.at(kept).png.size();
-        if (imageBytes > maxClipboardImageBytes) {
-            break;
-        }
-        ++kept;
+    for (const auto &item : m_history) imageBytes += item.png.size();
+    // Pinned entries never bypass memory or count limits. Evict oldest unpinned
+    // records first; if all older records are pinned, drop the new one instead.
+    while (m_history.size() > maxClipboardEntries || imageBytes > maxClipboardImageBytes) {
+        auto oldest = std::find_if(m_history.rbegin(), m_history.rend(), [](const ClipboardEntry &item) {
+            return !item.kept;
+        });
+        if (oldest == m_history.rend()) break; // invariant: only a new unpinned record can exceed a bound
+        imageBytes -= oldest->png.size();
+        m_history.erase(std::next(oldest).base());
     }
-    m_history.resize(kept);
     scheduleClipboardExpiry();
     Q_EMIT clipboardChanged();
 }
@@ -612,6 +632,10 @@ bool NotchTools::restoreClipboard(const QString &id)
         m_restoringClipboard = true;
         if (entry.kind == u"image") {
             QGuiApplication::clipboard()->setImage(QImage::fromData(entry.png, "PNG"));
+        } else if (!entry.urls.isEmpty()) {
+            auto *mime = new QMimeData;
+            mime->setUrls(entry.urls);
+            QGuiApplication::clipboard()->setMimeData(mime);
         } else {
             QGuiApplication::clipboard()->setText(entry.text);
         }
@@ -622,10 +646,28 @@ bool NotchTools::restoreClipboard(const QString &id)
     return false;
 }
 
+bool NotchTools::keepClipboardEntry(const QString &id, bool keep)
+{
+    if (m_clipboardPrivate || m_presentationMode || !m_clipboardEnabled) return false;
+    expireClipboard();
+    for (auto &entry : m_history) {
+        if (entry.id != id) continue;
+        if (entry.kept != keep) {
+            entry.kept = keep;
+            entry.capturedAt = clipboardTime();
+            scheduleClipboardExpiry();
+            Q_EMIT clipboardChanged();
+        }
+        return true;
+    }
+    return false;
+}
+
 void NotchTools::removeClipboardEntry(const QString &id)
 {
     const auto removed = m_history.removeIf([&id](const ClipboardEntry &entry) { return entry.id == id; });
     if (removed) {
+        scheduleClipboardExpiry();
         Q_EMIT clipboardChanged();
     }
 }

@@ -8,12 +8,19 @@ import QtQuick.Layouts
 ColumnLayout {
     id: page
     required property var panel
-    readonly property var source: panel.clips
+    objectName: "clipboardPane"
+    readonly property bool portable: panel.nativeShell === true || panel.tools?.clipboardEnabled === true
+    readonly property var source: portable ? panel.tools : panel.clips
+    readonly property bool blocked: panel.presentationMode || panel.tools?.clipboardPrivate === true || (!portable && source?.blocked === true)
     property string kind: ""
-    readonly property var entries: Array.from(source?.entries ?? []).filter(entry => {
+    readonly property var categories: [["", Language.text("Tümü"), "grid"], ["link", Language.text("Bağlantı"), "link"],
+        ["image", Language.text("Görsel"), "picture"], ["text", Language.text("Metin"), "text"], ["path", Language.text("Dosya"), "folder"],
+        ["color", Language.text("Renk"), "dropper"]].concat(portable ? [["kept", Language.text("Sabit"), "pin"]] : [])
+    readonly property var entries: blocked ? [] : Array.from(portable ? (source?.clipboardEntries ?? []) : (source?.entries ?? [])).filter(entry => {
         const wanted = filter.text.trim().toLocaleLowerCase()
-        const fits = !kind || (kind === "text" ? !["image", "link"].includes(entry.kind) : entry.kind === kind)
-        return fits && (!wanted || entry.text.toLocaleLowerCase().includes(wanted)
+        const fits = !kind || (kind === "text" ? ["text", "code"].includes(entry.kind) : kind === "kept" ? entry.kept === true : entry.kind === kind)
+        return fits && (!wanted || String(entry.text ?? entry.title ?? "").toLocaleLowerCase().includes(wanted)
+            || String(entry.title ?? "").toLocaleLowerCase().includes(wanted)
             || entry.kind === "image" && Language.text("Resim").toLocaleLowerCase().startsWith(wanted))
     })
     readonly property var kinds: ({
@@ -21,48 +28,71 @@ ColumnLayout {
         code: { name: Language.text("Kod"), symbol: "terminal", tone: "#ff9f0a" }, path: { name: Language.text("Dosya"), symbol: "folder", tone: "#64d2ff" },
         color: { name: Language.text("Renk"), symbol: "dropper", tone: "#bf5af2" }, text: { name: Language.text("Metin"), symbol: "text", tone: Look.quiet }
     })
-    spacing: 9
-    Component.onCompleted: source?.refresh()
-    Component.onDestruction: source?.forget()
+    spacing: Look.gap
+    property bool ready: false
+    Component.onCompleted: { ready = true; if (!blocked && !portable) source?.refresh?.() }
+    Component.onDestruction: if (!portable) source?.forget?.()
+    onPortableChanged: {
+        // The common Qt history is opted into explicitly. Returning to Klipper
+        // requests its list only when privacy permits; discard any old UI cache.
+        if (!ready) return
+        panel.clips?.forget?.()
+        if (!blocked && !portable) panel.clips?.refresh?.()
+        if (filter) filter.clear()
+        kind = ""
+    }
+    onBlockedChanged: {
+        if (blocked) {
+            if (filter) filter.clear()
+            kind = ""
+            if (!portable) source?.forget?.()
+        }
+    }
+
+    function selectCategory(value) {
+        kind = value
+        list.currentIndex = entries.length ? 0 : -1
+        filter.forceActiveFocus()
+    }
+    function nextCategory(amount) {
+        const at = Math.max(0, categories.findIndex(item => item[0] === kind))
+        selectCategory(categories[(at + amount + categories.length) % categories.length][0])
+    }
+    function keep(entry) {
+        if (blocked || !portable || !entry) return
+        source?.keepClipboardEntry?.(entry.id, !entry.kept)
+    }
 
     function focusSearch() { filter.forceActiveFocus() }
     function use(entry, paste) {
-        if (!entry) return
-        // Read before closing: the page and its list go away with it.
-        const index = entry.index
-        source.choose(index, paste)
+        if (!entry || blocked || !source) return
+        // Native Qt fallback only copies on request; never fake an auto-paste
+        // success when accessibility/automation permissions are unavailable.
+        if (portable) {
+            if (!source.restoreClipboard(entry.id)) return
+            paste = false
+        } else {
+            source.choose(entry.index, paste)
+        }
         panel.mode = ""
         if (!paste) panel.flash("clipboard", Language.text("Panoya alındı"), -1, "#a5edc5", 1600)
     }
 
     RowLayout {
         Layout.fillWidth: true
-        spacing: 5
-        Repeater {
-            model: [["", Language.text("Tümü")], ["link", Language.text("Bağlantılar")], ["image", Language.text("Görseller")], ["text", Language.text("Metinler")]]
-            PanelButton {
-                required property var modelData
-                objectName: "clipboardKind-" + modelData[0]
-                Layout.preferredHeight: 29
-                fontSize: 11
-                text: modelData[1]
-                quiet: true
-                selected: page.kind === modelData[0]
-                focusPolicy: Qt.NoFocus
-                onClicked: { page.kind = modelData[0]; list.currentIndex = 0; filter.forceActiveFocus() }
-            }
-        }
+        spacing: Look.unit
         PanelTextField {
             id: filter
             objectName: "clipboardFilter"
             Layout.fillWidth: true
-            Layout.minimumWidth: 60
-            Layout.preferredHeight: 29
+            Layout.minimumWidth: 44
+            Layout.preferredHeight: Look.controlHeight
             placeholderText: Language.text("Ara")
             Accessible.name: Language.text("Kopyaladıklarında ara")
-            onTextChanged: list.currentIndex = 0
+            enabled: !page.blocked
+            onTextChanged: list.currentIndex = page.entries.length ? 0 : -1
             onAccepted: page.use(page.entries[list.currentIndex], true)
-            function step(amount) { list.currentIndex = Math.max(0, Math.min(list.count - 1, list.currentIndex + amount)) }
+            function step(amount) { list.currentIndex = list.count ? Math.max(0, Math.min(list.count - 1, list.currentIndex + amount)) : -1 }
             Keys.onDownPressed: step(1)
             Keys.onUpPressed: step(-1)
             Keys.onPressed: event => {
@@ -79,7 +109,76 @@ ColumnLayout {
                 } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
                     event.accepted = true
                     page.use(page.entries[list.currentIndex], false)
+                } else if (event.key === Qt.Key_Tab || event.key === Qt.Key_Backtab) {
+                    event.accepted = true
+                    page.nextCategory((event.modifiers & Qt.ShiftModifier) || event.key === Qt.Key_Backtab ? -1 : 1)
+                } else if (event.key === Qt.Key_P && page.portable) {
+                    event.accepted = true
+                    page.keep(page.entries[list.currentIndex])
                 }
+            }
+        }
+        PanelButton {
+            objectName: "clipboardEnable"
+            visible: !!page.panel.tools
+            enabled: !page.blocked
+            iconOnly: true; symbol: "history"
+            text: Language.text(page.panel.tools?.clipboardEnabled ? "Prizma oturum geçmişini kapat" : "Prizma oturum geçmişini aç")
+            selected: page.panel.tools?.clipboardEnabled === true
+            Layout.preferredWidth: Look.controlHeight
+            Layout.preferredHeight: Look.controlHeight
+            onClicked: page.panel.tools.setClipboardEnabled(!page.panel.tools.clipboardEnabled)
+        }
+        PanelButton {
+            objectName: "clipboardReload"
+            enabled: !page.blocked && (!page.portable || page.source?.clipboardEnabled === true)
+            iconOnly: true; symbol: "refresh"; text: Language.text("Panoyu oku")
+            Layout.preferredWidth: Look.controlHeight
+            Layout.preferredHeight: Look.controlHeight
+            onClicked: page.portable ? page.source?.collectClipboard?.() : page.source?.refresh?.()
+        }
+        PanelButton {
+            objectName: "clipboardPrivateToggle"
+            visible: !!page.panel.tools
+            enabled: !page.panel.presentationMode
+            iconOnly: true; symbol: "lock"; text: Language.text("Özel pano")
+            selected: page.panel.tools?.clipboardPrivate === true
+            Layout.preferredWidth: Look.controlHeight
+            Layout.preferredHeight: Look.controlHeight
+            onClicked: page.panel.tools.setClipboardPrivate(!page.panel.tools.clipboardPrivate)
+        }
+        PanelButton {
+            visible: !!page.panel.tools
+            iconOnly: true; symbol: "gear"; text: Language.text("Pano ayarları")
+            Layout.preferredWidth: Look.controlHeight
+            Layout.preferredHeight: Look.controlHeight
+            onClicked: page.panel.toggle("clipboardSettings", true)
+        }
+    }
+    RowLayout {
+        Layout.fillWidth: true
+        spacing: Look.unit
+        Repeater {
+            model: page.categories
+            PanelButton {
+                required property var modelData
+                objectName: "clipboardKind-" + modelData[0]
+                Layout.fillWidth: true
+                Layout.preferredWidth: 1
+                Layout.minimumWidth: 0
+                Layout.preferredHeight: Look.controlHeight
+                fontSize: 11
+                text: modelData[1]
+                iconOnly: page.width < 340
+                symbol: iconOnly ? modelData[2] : ""
+                iconSize: 15
+                quiet: true
+                enabled: !page.blocked
+                selected: page.kind === modelData[0]
+                focusPolicy: Qt.NoFocus
+                Accessible.checkable: true
+                Accessible.checked: selected
+                onClicked: page.selectCategory(modelData[0])
             }
         }
     }
@@ -94,7 +193,7 @@ ColumnLayout {
         spacing: 9
         model: page.entries
         boundsBehavior: Flickable.StopAtBounds
-        highlightMoveDuration: 140
+        highlightMoveDuration: page.panel.motionDisabled ? 0 : 140
         preferredHighlightBegin: 0
         preferredHighlightEnd: width - 60
         // A wheel scrolls sideways here.
@@ -154,7 +253,7 @@ ColumnLayout {
                     cache: false
                     fillMode: Image.PreserveAspectFit
                     sourceSize: Qt.size(384, 270)
-                    source: row.picture ? "file://" + row.modelData.path : ""
+                    source: row.picture ? (page.portable ? row.modelData.thumbnail ?? "" : "file://" + row.modelData.path) : ""
                 }
                 Rectangle {
                     anchors { left: parent.left; right: parent.right; top: strip.bottom; bottom: foot.top; margins: 9 }
@@ -169,14 +268,15 @@ ColumnLayout {
                     textFormat: Text.PlainText
                     wrapMode: Text.Wrap
                     elide: Text.ElideRight
-                    color: "#e5e5ea"
+                    color: Look.ink
                     font { family: row.modelData.kind === "code" ? "monospace" : page.panel.typeface; pixelSize: Look.captionSize }
                 }
                 Text {
                     id: foot
-                    anchors { left: parent.left; right: parent.right; bottom: parent.bottom; leftMargin: 11; rightMargin: 9; bottomMargin: 8 }
-                    text: row.picture ? row.modelData.width + " × " + row.modelData.height : row.modelData.kind === "color" ? row.modelData.title
-                        : row.modelData.lines > 1 ? Language.text("%1 satır").arg(row.modelData.lines) : Language.text("%1 karakter").arg(row.modelData.length ?? row.modelData.text.length)
+                    anchors { left: parent.left; right: parent.right; bottom: parent.bottom; leftMargin: 11; rightMargin: (row.highlighted ? (page.portable ? 60 : 31) : row.modelData.kept ? 60 : 9); bottomMargin: 8 }
+                    text: row.picture ? (page.portable ? row.modelData.title : row.modelData.width + " × " + row.modelData.height)
+                        : row.modelData.fileCount > 0 ? Language.text("%1 dosya").arg(row.modelData.fileCount) : row.modelData.kind === "color" ? row.modelData.title
+                        : row.modelData.lines > 1 ? Language.text("%1 satır").arg(row.modelData.lines) : Language.text("%1 karakter").arg(row.modelData.length ?? String(row.modelData.text ?? "").length)
                     elide: Text.ElideRight
                     color: Look.quiet
                     font { family: page.panel.typeface; pixelSize: Look.captionSize; weight: Font.Medium }
@@ -192,21 +292,35 @@ ColumnLayout {
                     focusPolicy: Qt.NoFocus
                     onClicked: page.use(row.modelData, false)
                 }
-                Rectangle { anchors.fill: parent; radius: Look.cardRadius; color: "transparent"; border { width: 2; color: "#f0efea" } visible: row.highlighted }
+                PanelButton {
+                    objectName: "clipboardPin" + row.index
+                    anchors { right: parent.right; rightMargin: 31; bottom: parent.bottom; bottomMargin: 4 }
+                    width: 25; height: 25
+                    visible: page.portable && (row.highlighted || row.modelData.kept === true)
+                    iconOnly: true; iconSize: 13; symbol: "pin"
+                    selected: row.modelData.kept === true
+                    text: Language.text(selected ? "Sabitlemeyi kaldır" : "Oturum sonuna kadar tut")
+                    Accessible.checkable: true
+                    Accessible.checked: selected
+                    focusPolicy: Qt.NoFocus
+                    onClicked: page.keep(row.modelData)
+                }
+                Rectangle { anchors.fill: parent; radius: Look.cardRadius; color: "transparent"; border { width: 2; color: Look.focusRing } visible: row.highlighted }
             }
         }
         EmptyState {
             anchors.centerIn: parent
             visible: list.count === 0
             symbol: "clipboard"
-            title: filter.text || page.kind ? Language.text("Eşleşen sonuç yok.") : page.source?.available
+            title: page.blocked ? Language.text("Pano geçmişi özel modda kapalı") : page.portable && !page.source?.clipboardEnabled ? Language.text("Geçmiş kapalı.")
+                : filter.text || page.kind ? Language.text("Eşleşen sonuç yok.") : page.portable || page.source?.available
                 ? Language.text("Pano geçmişi boş.") : Language.text("KDE pano geçmişine ulaşılamıyor.")
         }
     }
     Text {
         Layout.fillWidth: true
         horizontalAlignment: Text.AlignHCenter
-        text: Language.text("Enter yapıştırır · Ctrl+Enter yalnızca kopyalar")
+        text: page.blocked ? "" : page.portable ? Language.text("Enter kopyalar · Ctrl+P sabitler · Ctrl+Tab tür") : Language.text("Enter yapıştırır · Ctrl+Enter kopyalar · Ctrl+Tab tür")
         color: Look.quiet
         font { family: page.panel.typeface; pixelSize: Look.type(10); weight: Font.Medium }
     }

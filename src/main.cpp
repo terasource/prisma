@@ -1363,6 +1363,9 @@ int main(int argc, char *argv[])
     LayoutProfiles profiles(!rendering || (wayland && mode == u"windows"));
     PromptNotifications promptNotifications(tokens, profiles, !rendering);
     ClipboardHistory clips(desktopSession && !liveProbe, [&profiles] { return profiles.foregroundApp(); });
+    QObject::connect(&tools, &NotchTools::clipboardPrivacyChanged, &clips, [&tools, &clips] {
+        clips.setBlocked(tools.clipboardPrivate() || tools.presentationMode());
+    });
     FileSearch files(rendering ? QString() : QDir::homePath());
     ExchangeRates rates(desktopSession && !liveProbe);
     GameMode game(desktopSession && !liveProbe);

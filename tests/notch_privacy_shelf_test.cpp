@@ -143,6 +143,56 @@ private Q_SLOTS:
         QVERIFY(QFile::exists(two.toLocalFile()));
     }
 
+    void portableClipboardKeepsTypedFileMimeAndSessionPins()
+    {
+        qint64 now = 0;
+        NotchTools tools(nullptr, [&] { return now; });
+        tools.setClipboardRetentionMinutes(1);
+        tools.setClipboardEnabled(true);
+        auto *clipboard = QGuiApplication::clipboard();
+        clipboard->setText("#00aabb");
+        QCOMPARE(tools.clipboardEntries().first().toMap().value("kind").toString(), QString("color"));
+        clipboard->setText("https://example.com/");
+        QCOMPARE(tools.clipboardEntries().first().toMap().value("kind").toString(), QString("link"));
+        const QList<QUrl> urls{QUrl::fromLocalFile("/synthetic/first example.txt"), QUrl::fromLocalFile("/synthetic/second.txt")};
+        auto *files = new QMimeData; files->setUrls(urls);
+        clipboard->setMimeData(files);
+        auto row = tools.clipboardEntries().first().toMap();
+        QCOMPARE(row.value("kind").toString(), QString("path"));
+        QCOMPARE(row.value("fileCount").toInt(), 2);
+        const auto fileId = row.value("id").toString();
+        QVERIFY(tools.keepClipboardEntry(fileId, true));
+        QVERIFY(tools.clipboardEntries().first().toMap().value("kept").toBool());
+        now = 60000;
+        QCOMPARE(tools.clipboardEntries().size(), 1);
+        QVERIFY(tools.restoreClipboard(fileId));
+        QCOMPARE(clipboard->mimeData()->urls(), urls);
+        QVERIFY(tools.keepClipboardEntry(fileId, false));
+        now = 120000;
+        QVERIFY(tools.clipboardEntries().isEmpty());
+        clipboard->setText("#ff00ff");
+        const auto colorId = tools.clipboardEntries().first().toMap().value("id").toString();
+        QVERIFY(tools.keepClipboardEntry(colorId, true));
+        tools.setClipboardPrivate(true);
+        QVERIFY(tools.clipboardEntries().isEmpty());
+        QVERIFY(!tools.keepClipboardEntry(colorId, true));
+        QVERIFY(!tools.restoreClipboard(colorId));
+        tools.setClipboardPrivate(false);
+        QVERIFY(tools.clipboardEntries().isEmpty());
+        auto *secret = new QMimeData;
+        secret->setText("fixture credential");
+        secret->setData("x-kde-passwordManagerHint", "secret");
+        clipboard->setMimeData(secret);
+        QVERIFY(tools.clipboardEntries().isEmpty());
+        for (int i = 0; i < 30; ++i) {
+            clipboard->setText("pinned fixture " + QString::number(i));
+            QVERIFY(tools.keepClipboardEntry(tools.clipboardEntries().first().toMap().value("id").toString(), true));
+        }
+        clipboard->setText("overflow fixture");
+        QCOMPARE(tools.clipboardEntries().size(), 30);
+        for (const auto &item : tools.clipboardEntries()) QVERIFY(item.toMap().value("kept").toBool());
+    }
+
     void malformedStoredShelfRowsAreSkipped()
     {
         const QString project = "/malformed/prizma";

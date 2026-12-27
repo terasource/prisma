@@ -185,6 +185,12 @@ ColumnLayout {
             font { family: pane.typeface; pixelSize: Look.type(15); weight: Font.DemiBold }
         }
         PanelButton {
+            visible: pane.panel?.mode === "clipboardSettings"
+            iconOnly: true; symbol: "back"; text: Language.text("Pano geçmişi")
+            Layout.preferredWidth: 30; Layout.preferredHeight: 28
+            onClicked: pane.panel.toggle("clipboard", true)
+        }
+        PanelButton {
             objectName: "shelfTemporary"
             visible: !!pane.panel && pane.tools?.stashAvailable === true && !pane.panel.safeMode
             iconOnly: true; symbol: "timer"; text: Language.text("Geçici raf")
@@ -452,7 +458,8 @@ ColumnLayout {
             PanelComboBox {
                 Layout.fillWidth: true
                 visible: !pane.tools?.presentationMode
-                model: [Language.text("Tümü"), Language.text("Bağlantılar"), Language.text("Görseller"), Language.text("Metinler"), Language.text("Kaydedilen parçalar")]
+                model: [Language.text("Tümü"), Language.text("Bağlantılar"), Language.text("Görseller"), Language.text("Metinler"),
+                    Language.text("Kaydedilen parçalar"), Language.text("Dosya"), Language.text("Renk"), Language.text("Sabit")]
                 onActivated: pane.filterIndex = currentIndex
             }
             RowLayout {
@@ -469,14 +476,15 @@ ColumnLayout {
                     anchors.fill: parent
                     clip: true
                     spacing: 5
-                    model: pane.tools?.presentationMode ? [] : pane.filterIndex === 4 ? (pane.tools?.snippets ?? []) : (pane.tools?.clipboardEntries ?? []).filter(e => !pane.filterIndex || e.kind === ["", "link", "image", "text"][pane.filterIndex])
+                    model: pane.tools?.presentationMode ? [] : pane.filterIndex === 4 ? (pane.tools?.snippets ?? []) : (pane.tools?.clipboardEntries ?? []).filter(e => !pane.filterIndex || (pane.filterIndex === 3 ? ["text","code"].includes(e.kind)
+                        : pane.filterIndex === 7 ? e.kept === true : e.kind === ["", "link", "image", "text", "", "path", "color"][pane.filterIndex]))
                     ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
                     delegate: ToolRow {
                         required property var modelData
 
                         width: clipboardList.width - (clipboardList.contentHeight > clipboardList.height ? 10 : 0)
                         title: modelData.title
-                        subtitle: modelData.kind === "image" ? Language.text("Görsel") : modelData.kind === "link" ? Language.text("Bağlantı") : Language.text("Metin")
+                        subtitle: Language.text(({image: "Görsel", link: "Bağlantı", path: "Dosya", color: "Renk", code: "Kod"})[modelData.kind] ?? "Metin")
                         preview: modelData.thumbnail ?? ""
                         glyph: modelData.kind === "link" ? "insert-link" : "edit-paste"
                         removeText: Language.text("Geçmişten kaldır")

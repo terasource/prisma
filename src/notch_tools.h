@@ -72,6 +72,7 @@ public:
     Q_INVOKABLE void setClipboardEnabled(bool enabled);
     Q_INVOKABLE void collectClipboard();
     Q_INVOKABLE bool restoreClipboard(const QString &id);
+    Q_INVOKABLE bool keepClipboardEntry(const QString &id, bool keep);
     Q_INVOKABLE void removeClipboardEntry(const QString &id);
     Q_INVOKABLE void clearClipboard();
     Q_INVOKABLE void captureScreenshot(bool region);
@@ -101,7 +102,9 @@ private:
         QString text;
         QByteArray png;
         QString thumbnail;
+        QList<QUrl> urls;
         qint64 capturedAt = 0;
+        bool kept = false;
     };
 
     struct StashEntry {

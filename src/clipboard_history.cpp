@@ -1,4 +1,5 @@
 #include "clipboard_history.h"
+#include "clipboard_kinds.h"
 #include "clip_images.h"
 
 #include "qwayland-fake-input.h"
@@ -62,14 +63,8 @@ ClipboardHistory::~ClipboardHistory() = default;
 QVariantMap ClipboardHistory::describe(const QString &text)
 {
     const auto trimmed = text.trimmed();
-    static const QRegularExpression color(QStringLiteral("^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$"));
-    static const QRegularExpression link(QStringLiteral("^https?://\\S+$"));
-    static const QRegularExpression path(QStringLiteral("^(?:/|~/|file://)\\S[^\\n]*$"));
-    static const QRegularExpression code(QStringLiteral("[{};]\\s*(?:\\n|$)|^\\s*(?:def|class|func|import|#include|const|let|var|if|for)\\b"),
-                                         QRegularExpression::MultilineOption);
-    const auto kind = color.match(trimmed).hasMatch() ? "color" : link.match(trimmed).hasMatch() ? "link"
-        : path.match(trimmed).hasMatch() ? "path" : code.match(trimmed.left(4000)).hasMatch() ? "code" : "text";
-    return {{"title", trimmed.left(400).simplified().left(200)}, {"kind", QString::fromLatin1(kind)},
+    const auto kind = ClipboardKinds::describe(trimmed);
+    return {{"title", trimmed.left(400).simplified().left(200)}, {"kind", kind},
             {"lines", int(trimmed.count(u'\n')) + 1}, {"length", int(text.size())},
             {"color", kind == QLatin1String("color") ? QVariant(trimmed) : QVariant()}};
 }
@@ -83,13 +78,15 @@ bool ClipboardHistory::pastesWithShift(const QString &app)
 
 void ClipboardHistory::refresh()
 {
-    if (!m_live)
+    if (!m_live || m_blocked)
         return;
+    const auto generation = ++m_refreshGeneration;
     auto *watcher = new QDBusPendingCallWatcher(
         QDBusConnection::sessionBus().asyncCall(klipper(QStringLiteral("getClipboardHistoryMenu")), 1500), this);
-    connect(watcher, &QDBusPendingCallWatcher::finished, this, [this](QDBusPendingCallWatcher *call) {
+    connect(watcher, &QDBusPendingCallWatcher::finished, this, [this, generation](QDBusPendingCallWatcher *call) {
         const QDBusPendingReply<QStringList> reply = *call;
         call->deleteLater();
+        if (m_blocked || generation != m_refreshGeneration) return;
         m_entries.clear();
         m_available = !reply.isError();
         const auto items = reply.isError() ? QStringList() : reply.value();
@@ -125,8 +122,18 @@ void ClipboardHistory::refresh()
     });
 }
 
+void ClipboardHistory::setBlocked(bool blocked)
+{
+    if (m_blocked == blocked) return;
+    m_blocked = blocked;
+    ++m_privacyGeneration;
+    forget();
+    Q_EMIT blockedChanged();
+}
+
 void ClipboardHistory::forget()
 {
+    ++m_refreshGeneration;
     if (!m_entries.isEmpty()) {
         m_entries.clear();
         Q_EMIT entriesChanged();
@@ -144,6 +151,7 @@ void ClipboardHistory::copy(const QString &text)
 
 void ClipboardHistory::choose(int index, bool paste)
 {
+    if (m_blocked) return;
     for (const auto &value : std::as_const(m_entries)) {
         const auto entry = value.toMap();
         if (entry.value("index").toInt() != index)
@@ -159,7 +167,7 @@ void ClipboardHistory::choose(int index, bool paste)
             copy(entry.value("text").toString());
         }
         if (paste && m_live) {
-            pasteSoon();
+            pasteSoon(true);
         }
         return;
     }
@@ -172,12 +180,14 @@ void ClipboardHistory::insert(const QString &text)
         pasteSoon();
 }
 
-void ClipboardHistory::pasteSoon()
+void ClipboardHistory::pasteSoon(bool history)
 {
     if (!m_keys)
         m_keys = std::make_unique<PasteKeys>();
     // The panel closes and the previous window gets the keyboard back first.
-    QTimer::singleShot(420, this, [this] {
+    const auto generation = m_privacyGeneration;
+    QTimer::singleShot(420, this, [this, history, generation] {
+        if (history && (m_blocked || generation != m_privacyGeneration)) return;
         if (!m_keys->press(pastesWithShift(m_activeApp())))
             qWarning("Prizma: KWin did not allow pasting; the entry is on the clipboard.");
     });

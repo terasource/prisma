@@ -11,7 +11,8 @@ ColumnLayout {
     objectName: "homeDashboard"
     required property var panel
     readonly property var media: panel.session.media ?? ({})
-    readonly property var clips: panel.nativeShell ? null : panel.clips
+    readonly property bool localClipboard: panel.nativeShell || panel.tools?.clipboardEnabled === true
+    readonly property var clips: localClipboard || panel.tools?.clipboardPrivate === true || panel.presentationMode ? null : panel.clips
     readonly property var tasks: (panel.planner?.tasks ?? []).filter(t => !t.completed)
     readonly property var alerts: typeof prizmaDesktopFeed === "undefined" ? [] :
         Array.from(prizmaDesktopFeed.history ?? []).filter(n => n.at > panel.clearedHistoryAt)
@@ -267,7 +268,7 @@ ColumnLayout {
         Layout.minimumHeight: 38
         clip: true
         spacing: 3
-        model: home.section === 0 ? (home.panel.nativeShell ? home.panel.tools?.clipboardEntries ?? [] : home.clips?.entries ?? []) : home.section === 1 ? home.tasks : home.section === 2 ? home.alerts : home.section === 3 ? home.mail : home.githubEvents
+        model: home.section === 0 ? (home.panel.tools?.clipboardPrivate === true || home.panel.presentationMode ? [] : home.localClipboard ? home.panel.tools?.clipboardEntries ?? [] : home.clips?.entries ?? []) : home.section === 1 ? home.tasks : home.section === 2 ? home.alerts : home.section === 3 ? home.mail : home.githubEvents
         delegate: PanelButton {
             required property var modelData
             width: items.width
@@ -283,8 +284,8 @@ ColumnLayout {
             }
             onClicked: {
                 if (home.section === 4) Qt.openUrlExternally("https://github.com/" + modelData.repo)
-                else if (home.section === 0 && home.panel.nativeShell) home.panel.tools?.restoreClipboard(modelData.id)
-                else if (home.section === 0) home.clips.choose(modelData.index, false)
+                else if (home.section === 0 && home.localClipboard) home.panel.tools?.restoreClipboard(modelData.id)
+                else if (home.section === 0) home.clips?.choose?.(modelData.index, false)
                 else if (home.section === 1) home.panel.planner.setCompleted(modelData.id, true)
                 else if (modelData.actionable && typeof prizmaDesktopFeed !== "undefined") prizmaDesktopFeed.open(modelData.id)
                 else { home.panel.sessionHistory = true; home.panel.toggle("sessions", true) }
