@@ -3,6 +3,7 @@ import QtQuick
 import "."
 import "Language.js" as Language
 import "Tones.js" as Tones
+import "NotificationFilters.js" as NotificationFilters
 import QtQuick.Controls
 import QtQuick.Layouts
 
@@ -17,10 +18,18 @@ ColumnLayout {
         .sort((a, b) => b.at - a.at)
     // Notices of one program share a row; the newest speaks for them until the group is opened.
     property var unfolded: []
+    property string category: "all"
+    readonly property var filteredHistory: NotificationFilters.matching(history, search.text, category, seenBefore)
+    readonly property bool filtering: category !== "all" || search.text.trim() !== ""
+    function resetFilter() { search.clear(); category = "all"; unfolded = [] }
+    Connections {
+        target: pane.panel
+        function onPresentationModeChanged() { if (pane.panel.presentationMode) pane.resetFilter() }
+    }
     property double seenBefore: -1
     readonly property var grouped: {
         const rows = [], first = {}
-        for (const row of history) {
+        for (const row of filteredHistory) {
             const key = row.desktop ? "d:" + row.source : ""
             if (!key || unfolded.includes(key)) { rows.push(key ? Object.assign({}, row, { group: key, head: !first[key] }) : row); if (key) first[key] = row; continue }
             if (first[key]) { first[key].more++; continue }
@@ -30,7 +39,10 @@ ColumnLayout {
         return rows
     }
     Component.onCompleted: { seenBefore = panel.noticesSeenAt; if (showingHistory) panel.noticesSeenAt = Date.now() }
-    onShowingHistoryChanged: if (showingHistory && seenBefore >= 0) panel.noticesSeenAt = Date.now()
+    onShowingHistoryChanged: {
+        if (showingHistory && seenBefore >= 0) panel.noticesSeenAt = Date.now()
+        if (!showingHistory) resetFilter()
+    }
     readonly property var sessions: panel.previewPrompt ? [panel.previewPrompt] : panel.promptActivities
     readonly property bool showingHistory: panel.sessionHistory
     property string routeError: ""
@@ -86,6 +98,41 @@ ColumnLayout {
             Layout.preferredHeight: 30
             onClicked: pane.panel.toggle("tokens", true)
         }
+    }
+
+    RowLayout {
+        visible: pane.showingHistory && !pane.panel.presentationMode
+        Layout.fillWidth: true
+        spacing: Look.gap
+        PanelTextField {
+            id: search
+            objectName: "notificationSearch"
+            Layout.fillWidth: true
+            Layout.preferredHeight: Look.controlHeight
+            maximumLength: 96
+            placeholderText: Language.text("Bildirimlerde ara")
+            Accessible.name: placeholderText
+            onTextChanged: { pane.unfolded = []; rows.positionViewAtBeginning() }
+            Keys.onEscapePressed: event => { if (text !== "") { clear(); event.accepted = true } else event.accepted = false }
+        }
+        PanelButton {
+            visible: pane.filtering
+            Layout.preferredWidth: Look.controlHeight; Layout.preferredHeight: Look.controlHeight
+            text: Language.text("Filtreyi temizle"); iconOnly: true; symbol: "close"
+            onClicked: { pane.resetFilter(); search.forceActiveFocus() }
+        }
+    }
+    SegmentRow {
+        visible: pane.showingHistory && !pane.panel.presentationMode
+        Layout.fillWidth: true
+        Layout.preferredHeight: Look.controlHeight
+        options: [{value:"all",name:"noticeFilter-all",label:Language.text("Tümü")},
+            {value:"desktop",name:"noticeFilter-desktop",label:Language.text("Uygulamalar")},
+            {value:"ai",name:"noticeFilter-ai",label:"AI"},
+            {value:"approval",name:"noticeFilter-approval",label:Language.text("Onay")},
+            {value:"unread",name:"noticeFilter-unread",label:Language.text("Yeni")}]
+        chosen: pane.category
+        onPicked: value => { pane.category = value; pane.unfolded = []; rows.positionViewAtBeginning() }
     }
 
     PanelButton {
@@ -241,17 +288,17 @@ ColumnLayout {
             anchors.centerIn: parent
             visible: rows.count === 0
             symbol: pane.showingHistory ? "history" : "terminal"
-            title: pane.showingHistory ? Language.text("Henüz bildirim yok.") : Language.text("Etkin veya yeni biten oturum yok.")
+            title: pane.showingHistory ? pane.filtering ? Language.text("Eşleşen bildirim yok.") : Language.text("Henüz bildirim yok.") : Language.text("Etkin veya yeni biten oturum yok.")
             hint: pane.showingHistory ? "" : Language.text("Claude, Codex veya Gemini çalışmaya başlayınca burada görünür.")
         }
     }
 
     RowLayout {
-        visible: pane.showingHistory && rows.count > 0
+        visible: pane.showingHistory && pane.history.length > 0
         Layout.alignment: Qt.AlignHCenter
         spacing: Look.inset
-        Text { text: pane.history.length + Language.text(" bildirim"); color: Look.quiet; font { family: pane.panel.typeface; pixelSize: Look.captionSize; weight: Font.Medium } }
-        PanelButton { Layout.preferredHeight: 26; quiet: true; fontSize: 11; text: Language.text("Geçmişi temizle"); onClicked: { pane.panel.clearedHistoryAt = Date.now(); pane.panel.nativeHub?.clear() } }
+        Text { text: (pane.filtering ? pane.filteredHistory.length + "/" : "") + pane.history.length + Language.text(" bildirim"); color: Look.quiet; font { family: pane.panel.typeface; pixelSize: Look.captionSize; weight: Font.Medium } }
+        PanelButton { Layout.preferredHeight: 26; quiet: true; fontSize: 11; text: Language.text("Tüm geçmişi temizle"); onClicked: { pane.panel.clearedHistoryAt = Date.now(); pane.panel.nativeHub?.clear() } }
     }
     Text {
         visible: text !== ""

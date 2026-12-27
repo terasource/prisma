@@ -35,7 +35,7 @@ K = kaynakta mevcut; P = kısmi/eksik; A = açık. K gerçek platform testinin t
 | Refract Glow / dairesel ses ve parlaklık | K: Hale (ortak QML), yatay sürgü, yüzde ve kullanılamıyor; fiziksel Windows/macOS doğrulaması bekleniyor |
 | Medya kapak temaları, gerçek dalga, seek ve hover player | P: kaynakta var; eşleşen medya oturumu, farklı sağlayıcılarda doğrulama |
 | Dinamik ada: müzik, zamanlayıcı, etkinlik, bildirim, ses, mikrofon/kamera, kod | P: mevcut olay türleri var; kamera kullanım algılama ve öncelik/izinler tüm platformlarda doğrulanacak |
-| Home: medya, odak, stash, görev, bildirim, takvim ve doğal tarih | K/P: dashboard, doğal giriş, 10 dakikalık özel mod duyarlı dosya rafı; ICS ve gerçek native sürükle-bırak doğrulaması |
+| Home: medya, odak, stash, görev, bildirim, takvim ve doğal tarih | K/P: dashboard, doğal giriş, 10 dakikalık özel mod duyarlı dosya rafı; bildirim merkezinde Türkçe arama ve kaynak/onay/yeni filtreleri; ICS ve native sürükle-bırak doğrulaması |
 | Pano araması, tür filtreleri, pin, Win+V ve kısayollar | P: geçmiş/özel mod var; tüm türler, klavye ve OS devirleri, güvenli gizli pano davranışı |
 | Ekran görüntüsü animasyonu, drag-out, küçük önizleme, editör | P: mevcut ekran görüntüsü/editör ve sürükleme; native editör ve screenshot yakalama gizlilik izinleri |
 | Start/arama: uygulama, Steam, ayar, dosya, hesap, timer, yt/gh/web | P: birçok mevcut; sistem ayarı indeksleme, kısayolu OS'ye döndürme, sağ menü izinleri ve kaldırma doğrulaması |

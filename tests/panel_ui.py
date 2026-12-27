@@ -4090,6 +4090,38 @@ class PanelTest(unittest.TestCase):
         self.assertEqual(planner.rows[0]["title"], "çay")
         self.assertTrue(self.find_item("overviewMedia").isVisible())
 
+    def test_notification_search_filters_before_grouping_and_never_clears_history(self):
+        now = QDateTime.currentMSecsSinceEpoch()
+        class Feed(QObject):
+            historyChanged = Signal()
+            history = Property("QVariantList", lambda self: [
+                {"desktop": True, "id": 1, "at": now-1000, "source": "Mail", "summary": "İstanbul toplantısı", "body": "Test agenda", "actionable": False},
+                {"desktop": True, "id": 2, "at": now-2000, "source": "Mail", "summary": "Different notice", "body": "No match", "actionable": False},
+            ], notify=historyChanged)
+        feed=Feed()
+        notifications=NotificationsBoundary([], [
+            {"desktop": False,"id":"a", "at":now-3000,"source":"Codex","project":"Prizma","approval":True},
+            {"desktop": False,"id":"b", "at":now-4000,"source":"Claude Code","project":"Other","approval":False},
+        ])
+        self.engine.rootContext().setContextProperty("prizmaDesktopFeed",feed)
+        self.engine.rootContext().setContextProperty("prizmaPromptNotifications",notifications)
+        self.window.setProperty("clearedHistoryAt",0)
+        self.window.setProperty("sessionHistory",True)
+        self.window.setProperty("mode","sessions")
+        QTest.qWait(400)
+        listing=self.find_item("notificationHistoryList")
+        self.assertEqual(listing.property("count"),3) # grouped two Mail rows
+        search=self.find_item("notificationSearch")
+        search.setProperty("text","istanbul agenda")
+        QTest.qWait(100)
+        self.assertEqual(listing.property("count"),1)
+        search.setProperty("text","")
+        self.click("noticeFilter-approval")
+        self.assertEqual(listing.property("count"),1)
+        self.click("noticeFilter-all")
+        self.assertEqual(listing.property("count"),3)
+        self.assertEqual(self.window.property("clearedHistoryAt"),0)
+
     def test_notices_of_one_program_share_a_row(self):
         now = QDateTime.currentMSecsSinceEpoch()
 

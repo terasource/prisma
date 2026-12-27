@@ -1,6 +1,11 @@
 .pragma library
 
 const english = {
+    "Bildirimlerde ara": "Search notifications",
+    "Filtreyi temizle": "Clear filter",
+    "Eşleşen bildirim yok.": "No matching notifications.",
+    "Tüm geçmişi temizle": "Clear all history",
+
     "Paket düzenleyicisini kapat": "Close pack builder",
     "Mevcut görünümden paket oluştur": "Create a pack from current look",
     "Tema adı": "Theme name",
