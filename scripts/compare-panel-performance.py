@@ -9,6 +9,8 @@ from pathlib import Path
 import subprocess
 import tempfile
 
+from isolated_profile import isolated_environment
+
 
 VIRTUAL_WAYLAND = r"""
 set -eu
@@ -34,16 +36,7 @@ exit 1
 def run_scenario(binary, light, backend):
     with tempfile.TemporaryDirectory(prefix="prizma-panel-perf-", ignore_cleanup_errors=True) as temp:
         root = Path(temp)
-        env = dict(os.environ)
-        for name in ("DISPLAY", "WAYLAND_DISPLAY", "WAYLAND_SOCKET", "DBUS_SESSION_BUS_ADDRESS",
-                     "DBUS_SESSION_BUS_PID", "SESSION_MANAGER", "XAUTHORITY", "QT_SCALE_FACTOR",
-                     "QT_SCREEN_SCALE_FACTORS", "QT_PLUGIN_PATH", "QML_IMPORT_PATH", "QML2_IMPORT_PATH"):
-            env.pop(name, None)
-        for key, name in (("HOME", "home"), ("XDG_CONFIG_HOME", "config"), ("XDG_DATA_HOME", "data"),
-                          ("XDG_CACHE_HOME", "cache"), ("XDG_STATE_HOME", "state"), ("XDG_RUNTIME_DIR", "runtime")):
-            directory = root / name
-            directory.mkdir(mode=0o700)
-            env[key] = str(directory)
+        env = isolated_environment(root)
         config = root / "config" / "Prizma"
         config.mkdir()
         (config / "Prizma.conf").write_text(f"[notch]\nlowEffects={str(light).lower()}\n")

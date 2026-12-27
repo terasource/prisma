@@ -28,6 +28,7 @@
 #include <QQuickStyle>
 #include <QScreen>
 #include <QStandardPaths>
+#include <QTemporaryDir>
 
 class Icons final : public QQuickImageProvider
 {
@@ -110,7 +111,21 @@ int main(int argc, char **argv)
     QQuickStyle::setStyle("Basic");
     QQuickWindow::setDefaultAlphaBuffer(true);
     std::unique_ptr<QLockFile> instance;
-    if (!check) {
+    // Native checks should never pick up stale PrizmaTest data from an earlier
+    // run or write the user's registry/preferences. Use a fresh INI profile.
+    std::unique_ptr<QTemporaryDir> checkProfile;
+    if (check) {
+        checkProfile = std::make_unique<QTemporaryDir>();
+        if (!checkProfile->isValid()) return 5;
+        QSettings::setDefaultFormat(QSettings::IniFormat);
+        QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, checkProfile->filePath("user"));
+        QSettings::setPath(QSettings::IniFormat, QSettings::SystemScope, checkProfile->filePath("system"));
+        QStandardPaths::setTestModeEnabled(true);
+        // Even test-mode cache locations are in the caller's home on Qt.
+        // A check does not need to persist compiled QML between runs.
+        qunsetenv("QML_FORCE_DISK_CACHE");
+        qputenv("QML_DISABLE_DISK_CACHE", "1");
+    } else {
         const auto folder = QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation);
         if (folder.isEmpty() || !QDir().mkpath(folder)) return 5;
         instance = std::make_unique<QLockFile>(folder + "/panel.lock");
@@ -127,7 +142,6 @@ int main(int argc, char **argv)
 #else
     const bool island = app.arguments().contains("--island-only");
 #endif
-    if (check) QStandardPaths::setTestModeEnabled(true);
     if (check && app.arguments().contains("--check-devices")) {
         // Read-only probes on the packaged app. Headless machines may have no endpoints.
         const auto metrics = Platform::readings();
@@ -178,7 +192,7 @@ int main(int argc, char **argv)
         if (diagnostics.isOpen()) diagnostics.write(message.toUtf8() + '\n');
         else fprintf(stderr, "%s\n", qPrintable(message));
     };
-    SteamLibrary steam;
+    SteamLibrary steam(!check);
     OutputMeter outputMeter(!check);
     QQmlApplicationEngine engine;
     engine.rootContext()->setContextProperty("prizmaOutputMeter", &outputMeter);

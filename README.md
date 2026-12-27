@@ -42,7 +42,7 @@ Apple Silicon derlemesinde CMake, MIT lisanslı m1ddc kaynağının sabitlenmiş
 
 Windows’ta `windeployqt --qmldir ui build-native/prizma-preview.exe`, macOS’ta `macdeployqt build-native/Prizma.app -qmldir=ui -dmg` ile bağımlılıkları paketle. Linux’ta aynı arayüzlerin donanım servisleri olmadan test edilmesi için yapılandırmaya `-DPRIZMA_NATIVE_PREVIEW=ON` ekle. Bu test gerçek işletim sistemi entegrasyonlarını sınamaz.
 
-GitHub Actions’ta **Native desktop previews** iş akışını elle çalıştırarak Windows ve macOS paketlerini ayrı ayrı derleyip test edebilirsin. İş akışı ayrıca paketlenen uygulamayı `--check-panels --check-devices` ile çalıştırır. Bu denetim ses ve parlaklık değerlerini okur, değiştirmez. Donanımsız test makinelerinde boş aygıt listesi geçerlidir. Paketler iş akışının çıktılarında kalır.
+GitHub Actions’ta **Native desktop previews** iş akışı pull request ve `main` güncellemelerinde Windows/macOS derlemelerini doğrular; elle çalıştırıldığında ayrıca paket çıktısını alabilirsin. **Linux verification** gerçek KDE derlemesini, yalıtılmış testleri ve kurulum dosyalarını doğrular. İş akışı ayrıca paketlenen uygulamayı `--check-panels --check-devices` ile çalıştırır. Bu denetim ses ve parlaklık değerlerini okur, değiştirmez. Donanımsız test makinelerinde boş aygıt listesi geçerlidir. Paketler (yalnızca elle başlatılan işte) SHA-256 dosya envanteriyle birlikte iş akışının çıktılarında kalır; imzalanmaz veya otomatik yayımlanmaz. [Yayın kontrol listesi](docs/RELEASE_CHECKLIST.md) ve [katkı kılavuzu](CONTRIBUTING.md).
 
 ## Linux’ta kurmadan önizle
 

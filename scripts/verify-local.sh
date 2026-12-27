@@ -21,6 +21,7 @@ prizma_use_isolated_profile "$state"
 cd "$root"
 dbus-run-session -- ctest --test-dir "$build" --output-on-failure
 node --test tests/*.test.js
+python3 tests/release_safety_test.py
 mkdir -p "$state/panels"
 PRIZMA_UI_CAPTURES="$state/panels" dbus-run-session -- python3 tests/panel_ui.py
 dbus-run-session -- python3 tests/appearance_spacing_test.py
@@ -44,12 +45,7 @@ grep -F 'Prizma perf |' "$state/safe.log"
 
 
 cmake --install "$build" --prefix "$state/stage"
-for executable in prizma-preview prizma-build-status prizma-browser-host prizma-prompt-hook prizma-kate; do
-    test -x "$state/stage/bin/$executable"
-done
-test -f "$state/stage/share/prizma/browser/chrome/manifest.json"
-test -f "$state/stage/share/prizma/browser/firefox/manifest.json"
-test -f "$state/stage/share/plasma/plasmoids/app.prizma.panelbridge/metadata.json"
+python3 scripts/release_manifest.py linux "$state/stage" --manifest "$state/release-manifest.json"
 
 if [[ ${PRIZMA_VERIFY_KWIN:-0} == 1 ]]; then
     export PRIZMA_SMOKE_REQUIRE_DEPS=1

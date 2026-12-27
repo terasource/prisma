@@ -1,5 +1,12 @@
 name: Native desktop previews
-on: workflow_dispatch
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+concurrency:
+  group: native-previews-${{ github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:
@@ -12,6 +19,11 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
       - uses: ilammy/msvc-dev-cmd@v1
         if: runner.os == 'Windows'
       - uses: jurplel/install-qt-action@v4
@@ -32,9 +44,12 @@ jobs:
           hdiutil attach -readonly -nobrowse -mountpoint "$mount" output/Prizma.dmg
           trap 'hdiutil detach "$mount"' EXIT
           unset QT_PLUGIN_PATH QML2_IMPORT_PATH QML_IMPORT_PATH DYLD_LIBRARY_PATH DYLD_FRAMEWORK_PATH
-          test -s "$mount/Prizma.app/Contents/Resources/m1ddc-LICENSE.txt"
-          "$mount/Prizma.app/Contents/MacOS/m1ddc" > "$RUNNER_TEMP/ddc-usage.txt"
-          grep -q luminance "$RUNNER_TEMP/ddc-usage.txt"
+          if [[ "$RUNNER_ARCH" == ARM64 ]]; then
+            test -s "$mount/Prizma.app/Contents/Resources/m1ddc-LICENSE.txt"
+            "$mount/Prizma.app/Contents/MacOS/m1ddc" > "$RUNNER_TEMP/ddc-usage.txt"
+            grep -q luminance "$RUNNER_TEMP/ddc-usage.txt"
+          fi
+          python scripts/release_manifest.py mac-app "$mount/Prizma.app"
           QT_QUICK_BACKEND=software "$mount/Prizma.app/Contents/MacOS/Prizma" --check-panels --check-devices
       - if: runner.os == 'Windows'
         run: |
@@ -46,12 +61,22 @@ jobs:
           Remove-Item Env:QT_PLUGIN_PATH, Env:QML2_IMPORT_PATH, Env:QML_IMPORT_PATH -ErrorAction SilentlyContinue
           $env:QT_QUICK_BACKEND = 'software'
           $process = Start-Process -FilePath output/Prizma.exe -ArgumentList '--check-panels','--check-devices','--check-log' -PassThru
-          if (!$process.WaitForExit(90000)) { throw "Packaged app timed out" }
+          if (!$process.WaitForExit(90000)) {
+            Stop-Process -Id $process.Id -Force -ErrorAction SilentlyContinue
+            throw "Packaged app timed out"
+          }
           if ($process.ExitCode) {
             Get-Content prizma-check.log -ErrorAction SilentlyContinue
             throw "Packaged app failed with exit code $($process.ExitCode)"
           }
+      - if: runner.os == 'macOS'
+        run: python scripts/release_manifest.py mac-dmg output --manifest output/release-manifest.json
+      - if: runner.os == 'Windows'
+        run: python scripts/release_manifest.py windows output --manifest output/release-manifest.json
+      # Pull requests only verify builds. Packages are opt-in CI artifacts,
+      # not signed releases and not automatically published.
       - uses: actions/upload-artifact@v4
+        if: github.event_name == 'workflow_dispatch'
         with:
           name: Prizma-${{ runner.os }}
           path: output/

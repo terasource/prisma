@@ -1,0 +1,39 @@
+name: Linux verification
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: linux-verification-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  kde:
+    runs-on: ubuntu-24.04
+    container: archlinux:base-devel
+    timeout-minutes: 40
+    steps:
+      # Native KDE dependencies as used by the Arch/CachyOS package.
+      # Install build and test tools before checkout (inside ephemeral CI only).
+      - name: Install Qt and KDE dependencies
+        run: |
+          pacman -Syu --noconfirm --needed git cmake ninja pkgconf python pyside6 nodejs-lts-jod dbus \
+            qt6-base qt6-declarative qt6-multimedia qt6-multimedia-ffmpeg qt6-websockets qt6-svg \
+            layer-shell-qt kwin plasma-workspace karchive kiconthemes kconfig kcoreaddons \
+            kglobalaccel kguiaddons kidletime kwindowsystem ktexteditor glib2 lz4 wayland libpulse ttf-dejavu
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Test KDE build and staged install
+        env:
+          CMAKE_BUILD_PARALLEL_LEVEL: '2'
+        run: bash scripts/verify-local.sh build-kde
+      - name: Exercise shared native Windows/macOS panel layouts on Linux
+        run: |
+          cmake -S . -B build-native -G Ninja -DPRIZMA_NATIVE_PREVIEW=ON -DCMAKE_BUILD_TYPE=Release
+          cmake --build build-native --parallel 2
+          ctest --test-dir build-native --output-on-failure
+          python3 tests/native_check_isolation.py build-native/prizma-preview

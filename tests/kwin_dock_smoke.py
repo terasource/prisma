@@ -14,6 +14,9 @@ import sys
 import tempfile
 import time
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+from isolated_profile import isolated_environment as profile_environment
+
 
 LAYER = re.compile(r'get_layer_surface\(new id zwlr_layer_surface_v1#(\d+), '
                    r'wl_surface#\d+, (wl_output#\d+), 2, "prizma-bottom-dock"\)')
@@ -251,18 +254,10 @@ def isolated_environment():
     """Yield (sandbox_path, env) for use with dbus-run-session; never use a live desktop bus."""
     with tempfile.TemporaryDirectory(prefix="prizma-dock-smoke-") as temp:
         root = Path(temp)
-        for name in ("home", "config", "cache", "data", "runtime"):
-            (root / name).mkdir(mode=0o700)
+        env = profile_environment(root)
         (root / "config" / "Prizma").mkdir()
         (root / "config" / "Prizma" / "Prizma.conf").write_text("[notch]\ndockOnAllOutputs=true\n")
-        env = dict(os.environ)
-        for key in ("DISPLAY", "WAYLAND_DISPLAY", "WAYLAND_SOCKET", "XAUTHORITY", "DBUS_SESSION_BUS_ADDRESS",
-                    "DBUS_SESSION_BUS_PID", "SESSION_MANAGER", "KDE_FULL_SESSION", "DESKTOP_SESSION",
-                    "QT_QPA_PLATFORM", "QT_PLUGIN_PATH", "QML2_IMPORT_PATH", "XDG_CURRENT_DESKTOP"):
-            env.pop(key, None)
-        env.update(HOME=str(root / "home"), XDG_RUNTIME_DIR=str(root / "runtime"),
-                   XDG_CONFIG_HOME=str(root / "config"), XDG_CACHE_HOME=str(root / "cache"),
-                   XDG_DATA_HOME=str(root / "data"), LIBGL_ALWAYS_SOFTWARE="1")
+        env["LIBGL_ALWAYS_SOFTWARE"] = "1"
         yield root, env
 
 

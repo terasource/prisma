@@ -185,8 +185,9 @@ def main():
     root = args.isolated.resolve()
     if Path(os.environ.get("HOME", "/")).resolve() != root / "home" or not root.name.startswith("prizma-dock-smoke-"):
         parser.exit(2, "Not running in the disposable home.\n")
-    (root / "state").mkdir()
-    os.environ["XDG_STATE_HOME"] = str(root / "state")
+    state = root / "state"
+    if Path(os.environ.get("XDG_STATE_HOME", "/")).resolve() != state or not state.is_dir() or state.is_symlink():
+        parser.exit(2, "Not running with the disposable state directory.\n")
     try:
         if args.provider == "kate":
             kate(root, stage)

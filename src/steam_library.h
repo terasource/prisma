@@ -20,7 +20,7 @@ public:
     QVariantList games() const { return m_games; }
     Q_INVOKABLE void refresh()
     {
-        if (m_worker.isRunning() || (m_age.isValid() && m_age.elapsed() < 60000)) return;
+        if (!m_enabled || m_worker.isRunning() || (m_age.isValid() && m_age.elapsed() < 60000)) return;
         m_age.start();
         m_worker.setFuture(QtConcurrent::run([] {
 #ifdef Q_OS_WIN
@@ -32,7 +32,7 @@ public:
             return scan(roots);
         }));
     }
-    SteamLibrary()
+    explicit SteamLibrary(bool enabled = true) : m_enabled(enabled)
     {
         connect(&m_worker, &QFutureWatcherBase::finished, this, [this] {
             m_games = m_worker.result();
@@ -78,6 +78,7 @@ public:
 Q_SIGNALS:
     void changed();
 private:
+    bool m_enabled = true;
     QElapsedTimer m_age;
     QFutureWatcher<QVariantList> m_worker;
     QVariantList m_games;
