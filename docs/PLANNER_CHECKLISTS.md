@@ -1,11 +1,15 @@
 # Local task checklists
 
-Open **Calendar → Tasks** (Yapılacaklar). Each task now has a compact checklist button; tasks with items show their completed/total count. Open it to add a step, mark individual steps done or remove them. The parent task's ordinary completion checkbox remains independent, even when every checklist item is checked. No calendar event, reminder, notification, or project is automatically created or synchronized.
+Open **Calendar → Tasks** (Yapılacaklar). Each task now has a compact checklist button; tasks with items show their completed/total count. Open it to add a step, mark individual steps done, move them up/down or remove them. The parent task's ordinary completion checkbox remains independent, even when every checklist item is checked. No calendar event, reminder, notification, or project is automatically created or synchronized.
 
 - One optional flat checklist per existing task; at most 24 items, each with its own local UUID, title (1–160 characters) and checked state.
 - Existing task IDs, titles, completion, creation times, project associations and unknown legacy fields are preserved. No storage migration or new file/database is needed. Checklists live in the existing local QSettings task record, and use the existing whole-settings backup path if the user explicitly backs up. Removing the last checklist item removes the optional field again.
 - Invalid/malformed optional checklist data is not silently repaired or overwritten. It is masked as unavailable; task deletion remains an explicit operation.
 - Separate parent and item UUIDs must match exactly. No task or step is selected by title, and no arbitrary URL, project path, or command is interpreted.
+
+## Reorder steps
+
+Use the up/down arrows on a checklist row to move that exact step one position; the unavailable direction is disabled at each end. The controls are keyboard accessible and focus follows the moved item (or its other available arrow at the boundary). Each move compares the entire reviewed ID order against the current local task after refreshing settings; a stale order, missing target, malformed list, or invalid direction is rejected. Valid moves swap the existing records as-is, preserving checked states, titles, unknown fields and the parent task's metadata (including its due date). No automatic sorting takes place. Reordering does not create an additional undo snapshot; reverse it with the arrows. A successful move invalidates an older deletion undo for the same task, while unrelated-task undo is retained. Privacy or closing the checklist clears the UI action path and prevents pending focus restoration. The same order is reflected in task export.
 
 ## Undo
 

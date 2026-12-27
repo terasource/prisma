@@ -351,6 +351,37 @@ bool Planner::setChecklistItemCompleted(const QString &taskId, const QString &it
     return false;
 }
 
+bool Planner::moveChecklistItem(const QString &taskId, const QString &itemId, int delta,
+                                const QVariantList &expectedOrder)
+{
+    if (!validId(taskId) || !validId(itemId) || (delta != -1 && delta != 1)
+        || expectedOrder.size() < 2 || expectedOrder.size() > maxChecklistItems) return false;
+    // Re-read the task before the exact-order compare. Preserve any newer
+    // title/completion or parent metadata while refusing a stale index/order.
+    m_settings.sync();
+    if (m_settings.status() != QSettings::NoError) return false;
+    const auto before = storedTask(taskId);
+    if (before.isEmpty()) return false;
+    auto items = checklistOf(before);
+    if (!items || items->size() != expectedOrder.size()) return false;
+    qsizetype from = -1;
+    for (qsizetype i = 0; i < items->size(); ++i) {
+        const auto currentId = items->at(i).toMap().value("id").toString();
+        if (expectedOrder.at(i).metaType().id() != QMetaType::QString
+            || expectedOrder.at(i).toString() != currentId) return false;
+        if (currentId == itemId) from = i;
+    }
+    const auto to = from + delta;
+    if (from < 0 || to < 0 || to >= items->size()) return false;
+    items->swapItemsAt(from, to);
+    auto after = before;
+    setChecklist(after, *items);
+    if (!saveTaskChange(before, after)) return false;
+    invalidateTaskUndo(taskId);
+    Q_EMIT tasksChanged();
+    return true;
+}
+
 bool Planner::removeChecklistItem(const QString &taskId, const QString &itemId)
 {
     if (!validId(itemId)) return false;

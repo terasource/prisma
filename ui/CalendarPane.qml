@@ -5,6 +5,7 @@ import "Language.js" as Language
 import "CalendarIntervals.js" as Intervals
 import "TaskExport.js" as TaskExport
 import "TaskDates.js" as TaskDates
+import "ChecklistOrder.js" as ChecklistOrder
 import QtQuick.Controls
 import QtQuick.Dialogs
 import QtQuick.Layouts
@@ -103,6 +104,46 @@ ColumnLayout {
         ? Array.from(selectedChecklistTask.checklist ?? []) : []
     readonly property int checklistDone: selectedChecklist.filter(item => item.completed === true).length
     readonly property int checklistLimit: planner?.checklistLimit ?? 24
+    readonly property bool checklistMoveCapable: checklistCapable && typeof planner?.moveChecklistItem === "function"
+    property int checklistFocusGeneration: 0
+    function canMoveChecklistStep(itemId, direction) {
+        return !tasksPrivate && page === "tasks" && checklistMoveCapable && !exportingTask &&
+            ChecklistOrder.plan(selectedChecklist, itemId, direction, checklistLimit) !== null
+    }
+    function focusMovedChecklist(taskId, proposal, generation) {
+        if (tasksPrivate || page !== "tasks" || exportingTask || !checklistDialog.visible ||
+                checklistTaskId !== taskId || checklistFocusGeneration !== generation ||
+                !ChecklistOrder.matches(selectedChecklist, proposal.after, checklistLimit)) return
+        steps.positionViewAtIndex(proposal.index, ListView.Contain)
+        steps.forceLayout()
+        const row = steps.itemAtIndex(proposal.index)
+        if (row && row.modelData?.id === proposal.id) row.focusMove(proposal.direction)
+    }
+    function moveChecklistStep(itemId, direction) {
+        if (tasksPrivate || page !== "tasks" || !checklistDialog.visible || exportingTask ||
+                !selectedChecklistTask || !checklistMoveCapable) return
+        const proposal = ChecklistOrder.plan(selectedChecklist, itemId, direction, checklistLimit)
+        if (!proposal) return
+        const taskId = checklistTaskId
+        // Guard the actual task even if a producer changed without notification.
+        // The backend repeats the same exact-order check after settings sync.
+        const liveTask = Array.from(planner.tasks ?? []).find(task => task.id === taskId)
+        const raw = liveTask?.checklist
+        if (!liveTask || liveTask.checklistUnavailable || !raw || typeof raw !== "object" ||
+                !Number.isInteger(raw.length) || raw.length < 0 || raw.length > checklistLimit ||
+                !ChecklistOrder.matches(Array.from(raw), proposal.before, checklistLimit)) {
+            checklistError.text = Language.text("Kontrol listesi değişti. Görevleri yeniden aç.")
+            return
+        }
+        checklistError.text = ""
+        if (!planner.moveChecklistItem(taskId, proposal.id, proposal.direction, proposal.before)) {
+            checklistError.text = Language.text("Alt görev sırası kaydedilemedi.")
+            return
+        }
+        const generation = ++checklistFocusGeneration
+        Qt.callLater(() => calendar.focusMovedChecklist(taskId, proposal, generation))
+    }
+
     property bool exportingTask: false
     property var taskExportReview: null
     property bool taskCopyRequested: false
@@ -158,6 +199,7 @@ ColumnLayout {
     function openChecklist(taskId) {
         if (page !== "tasks" || tasksPrivate || !checklistCapable ||
             !taskRows.some(task => task.id === taskId && !task.checklistUnavailable)) return
+        ++checklistFocusGeneration
         checklistTaskId = taskId
         checklistDialog.open()
     }
@@ -177,6 +219,7 @@ ColumnLayout {
     }
     onSelectedChecklistTaskChanged: if (!selectedChecklistTask && checklistDialog?.visible) checklistDialog.close()
     onTasksPrivateChanged: if (tasksPrivate) {
+        ++checklistFocusGeneration
         clearTaskExport()
         checklistDialog?.close()
         closeDueEditor()
@@ -854,6 +897,7 @@ ColumnLayout {
         background: PanelCard { radius: Look.outer(12); border.color: Look.hairline; border.width: 1 }
         onOpened: { checklistError.text = ""; checklistDraft.forceActiveFocus() }
         onClosed: {
+            ++calendar.checklistFocusGeneration
             calendar.clearTaskExport()
             calendar.checklistTaskId = ""
             checklistDraft.clear()
@@ -907,6 +951,12 @@ ColumnLayout {
                         required property int index
                         width: Math.max(0,steps.width - 8)
                         spacing: Look.gap
+                        function focusMove(direction) {
+                            const preferred = direction < 0 ? moveUp : moveDown
+                            const alternative = direction < 0 ? moveDown : moveUp
+                            if (preferred.enabled) preferred.forceActiveFocus(Qt.TabFocusReason)
+                            else if (alternative.enabled) alternative.forceActiveFocus(Qt.TabFocusReason)
+                        }
                         TaskCheck {
                             objectName: "plannerChecklistToggle" + step.index
                             Layout.fillWidth: true
@@ -927,6 +977,26 @@ ColumnLayout {
                                     checklistError.text = Language.text("Görev güncellenemedi.")
                                 }
                             }
+                        }
+                        PanelButton {
+                            id: moveUp
+                            objectName: "plannerChecklistMoveUp" + step.index
+                            visible: calendar.checklistMoveCapable
+                            enabled: calendar.canMoveChecklistStep(step.modelData.id, -1)
+                            iconOnly: true; symbol: "up"; iconSize: 14
+                            text: Language.text("Yukarı taşı: %1").arg(step.modelData.title)
+                            Layout.preferredWidth: 28; Layout.preferredHeight: 28
+                            onClicked: calendar.moveChecklistStep(step.modelData.id, -1)
+                        }
+                        PanelButton {
+                            id: moveDown
+                            objectName: "plannerChecklistMoveDown" + step.index
+                            visible: calendar.checklistMoveCapable
+                            enabled: calendar.canMoveChecklistStep(step.modelData.id, 1)
+                            iconOnly: true; symbol: "down"; iconSize: 14
+                            text: Language.text("Aşağı taşı: %1").arg(step.modelData.title)
+                            Layout.preferredWidth: 28; Layout.preferredHeight: 28
+                            onClicked: calendar.moveChecklistStep(step.modelData.id, 1)
                         }
                         PanelButton {
                             objectName: "plannerChecklistDelete" + step.index
@@ -964,6 +1034,7 @@ ColumnLayout {
                 }
                 Text {
                     id: checklistError
+                    objectName: "plannerChecklistError"
                     Layout.fillWidth: true
                     visible: text !== ""
                     text: ""; wrapMode: Text.WordWrap; textFormat: Text.PlainText

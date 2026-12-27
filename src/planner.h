@@ -32,6 +32,9 @@ public:
     // local item UUID. Parent task completion remains independent.
     Q_INVOKABLE bool addChecklistItem(const QString &taskId, const QString &title);
     Q_INVOKABLE bool setChecklistItemCompleted(const QString &taskId, const QString &itemId, bool completed);
+    // Move one exact item by a single step, only if the reviewed ID order is current.
+    Q_INVOKABLE bool moveChecklistItem(const QString &taskId, const QString &itemId, int delta,
+                                       const QVariantList &expectedOrder);
     Q_INVOKABLE bool removeChecklistItem(const QString &taskId, const QString &itemId);
     // Only the last deletion, session-local, with an exact reviewed token.
     Q_INVOKABLE bool undoTaskDeletion(const QString &token);

@@ -15,6 +15,8 @@ private Q_SLOTS:
     void staleUndoDoesNotOverwrite();
     void dueDatesPreserveLegacyChecklistAndUndo();
     void invalidAndMalformedDueDatesAreNotOverwritten();
+    void reorderPreservesExactItemsAndInvalidatesOnlySameTaskUndo();
+    void reorderRejectsStaleOrderBoundariesAndMalformedValues();
 };
 namespace {
 const QString group = "planner/tasks/";
@@ -285,6 +287,113 @@ void PlannerTasksTest::invalidAndMalformedDueDatesAreNotOverwritten()
     QVERIFY(!setDue(planner,taskId,QString()));
     QCOMPARE(store.value(group+taskId).toMap(),corrupt);
     QCOMPARE(changed.size(),0);
+}
+namespace {
+QVariantList orderOf(const QVariantList &items)
+{
+    QVariantList order;
+    for (const auto &item : items) order.append(itemId(item));
+    return order;
+}
+bool moveExpected(Planner &planner, const QString &taskId, const QString &item,
+                  int delta, const QVariantList &expected)
+{
+    bool result = false;
+    QMetaObject::invokeMethod(&planner,"moveChecklistItem",Q_RETURN_ARG(bool,result),
+        Q_ARG(QString,taskId),Q_ARG(QString,item),Q_ARG(int,delta),Q_ARG(QVariantList,expected));
+    return result;
+}
+}
+void PlannerTasksTest::reorderPreservesExactItemsAndInvalidatesOnlySameTaskUndo()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid()); settingsAt(dir);
+    const auto first=id(), a=id(), b=id(), c=id();
+    const QVariantMap stepA{{"id",a},{"title","First"},{"completed",true},{"extra","keep"}};
+    const QVariantMap stepB{{"id",b},{"title","Second"},{"completed",false}};
+    const QVariantMap stepC{{"id",c},{"title","Third"},{"completed",true}};
+    const QVariantMap task{{"id",first},{"title","Parent"},{"completed",true},{"created",qint64(1)},
+        {"dueDate","2028-02-29"},{"projectPath",dir.filePath("project")},{"customLegacy","preserve"},
+        {"checklist",QVariantList{stepA,stepB,stepC}}};
+    { QSettings settings; settings.setValue(group+first,task); settings.sync(); }
+    Planner planner;
+    QVERIFY(planner.addTask("Other"));
+    const auto other = planner.tasks().last().toMap().value("id").toString();
+    QVERIFY(planner.removeTask(other));
+    const auto otherUndo = token(planner);
+    QSignalSpy changed(&planner,&Planner::tasksChanged);
+    const QVariantList previous{a,b,c};
+    QVERIFY(moveExpected(planner,first,b,-1,previous));
+    auto after=task;
+    after.insert("checklist",QVariantList{stepB,stepA,stepC});
+    QCOMPARE(taskById(planner,first),after);
+    QCOMPARE(token(planner),otherUndo); // unrelated undo survives.
+    QCOMPARE(changed.size(),1);
+    QVERIFY(!moveExpected(planner,first,b,1,previous));
+    QCOMPARE(changed.size(),1);
+    QVERIFY(planner.undoTaskDeletion(otherUndo));
+    QVERIFY(planner.removeChecklistItem(first,c));
+    const auto deletion = token(planner);
+    QVERIFY(!deletion.isEmpty());
+    QCOMPARE(checklist(planner,first),QVariantList({stepB,stepA}));
+    QVERIFY(!moveExpected(planner,first,b,-1,{b,a})); // invalid does not erase undo.
+    QCOMPARE(token(planner),deletion);
+    QVERIFY(moveExpected(planner,first,a,-1,{b,a}));
+    QVERIFY(planner.taskUndo().isEmpty());
+    QVERIFY(!planner.undoTaskDeletion(deletion));
+    after.insert("checklist",QVariantList{stepA,stepB});
+    QCOMPARE(taskById(planner,first),after);
+    QVERIFY(planner.removeTask(first));
+    QVERIFY(planner.undoTaskDeletion(token(planner)));
+    QCOMPARE(taskById(planner,first),after);
+    Planner reopened;
+    QCOMPARE(taskById(reopened,first),after);
+    QVERIFY(reopened.events().isEmpty());
+}
+void PlannerTasksTest::reorderRejectsStaleOrderBoundariesAndMalformedValues()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid()); settingsAt(dir);
+    Planner planner;
+    QVERIFY(planner.addTask("Fixture"));
+    const auto taskId = planner.tasks().first().toMap().value("id").toString();
+    QVERIFY(planner.addChecklistItem(taskId,"A"));
+    QVERIFY(planner.addChecklistItem(taskId,"B"));
+    QVERIFY(planner.addChecklistItem(taskId,"C"));
+    const auto original=taskById(planner,taskId);
+    const auto items=original.value("checklist").toList();
+    const auto order=orderOf(items);
+    const auto a=itemId(items[0]), b=itemId(items[1]), c=itemId(items[2]);
+    QSignalSpy changed(&planner,&Planner::tasksChanged);
+    QVERIFY(!moveExpected(planner,taskId,a,-1,order));
+    QVERIFY(!moveExpected(planner,taskId,c,1,order));
+    QVERIFY(!moveExpected(planner,taskId,b,0,order));
+    QVERIFY(!moveExpected(planner,taskId,b,2,order));
+    QVERIFY(!moveExpected(planner,id(),b,1,order));
+    QVERIFY(!moveExpected(planner,taskId,id(),1,order));
+    QVERIFY(!moveExpected(planner,taskId,b,1,{a,b}));
+    QVERIFY(!moveExpected(planner,taskId,b,1,{a,b,b}));
+    QVERIFY(!moveExpected(planner,taskId,b,1,{a,b,42}));
+    QCOMPARE(taskById(planner,taskId),original);
+    QCOMPARE(changed.size(),0);
+    Planner second;
+    QVERIFY(second.setChecklistItemCompleted(taskId,c,true));
+    QVERIFY(moveExpected(second,taskId,c,-1,order));
+    const auto external=taskById(second,taskId);
+    QVERIFY(!moveExpected(planner,taskId,b,-1,order)); // stale after sync.
+    QCOMPARE(taskById(planner,taskId),external);
+    QCOMPARE(changed.size(),0);
+    QVERIFY(moveExpected(planner,taskId,a,1,{a,c,b})); // latest order; completion retained.
+    QVERIFY(checklist(planner,taskId)[0].toMap().value("completed").toBool());
+    QCOMPARE(itemId(checklist(planner,taskId)[0]),c);
+    auto corrupt=taskById(planner,taskId);
+    auto badItems=corrupt.value("checklist").toList();
+    badItems.append(badItems.first());
+    corrupt.insert("checklist",badItems);
+    QSettings store; store.setValue(group+taskId,corrupt); store.sync();
+    QVERIFY(taskById(planner,taskId).value("checklistUnavailable").toBool());
+    QVERIFY(!moveExpected(planner,taskId,a,-1,{c,a,b}));
+    QCOMPARE(store.value(group+taskId).toMap(),corrupt);
 }
 QTEST_GUILESS_MAIN(PlannerTasksTest)
 #include "planner_tasks_test.moc"

@@ -5334,6 +5334,115 @@ class PanelTest(unittest.TestCase):
             self.engine.rootContext().setContextProperty("prizmaSafeMode",False)
             self.window.setProperty("language",previous_language)
 
+    def test_planner_checklist_adjacent_moves_follow_identity_keyboard_and_privacy(self):
+        from copy import deepcopy
+        class ChecklistPlanner(QObject):
+            tasksChanged = Signal()
+            eventsChanged = Signal()
+            def __init__(self):
+                super().__init__()
+                self.records = [{"id":"task-a","title":"Fixture checklist","completed":False,"dueDate":"2028-02-29","checklist":[
+                    {"id":"a","title":"Alpha fixture","completed":True,"extra":"keep"},
+                    {"id":"b","title":"Beta fixture","completed":False},
+                    {"id":"c","title":"Gamma fixture","completed":True}]}]
+                self.actions = []
+            tasks = Property("QVariantList",lambda self:self.records,notify=tasksChanged)
+            events = Property("QVariantList",lambda self:[],notify=eventsChanged)
+            checklistLimit = Property(int,lambda self:24,constant=True)
+            taskUndo = Property("QVariantMap",lambda self:{},notify=tasksChanged)
+            @Slot(str,str,result=bool)
+            def addChecklistItem(self,task_id,title):
+                self.actions.append(("add",task_id,title)); return False
+            @Slot(str,str,bool,result=bool)
+            def setChecklistItemCompleted(self,task_id,item_id,completed):
+                self.actions.append(("toggle",task_id,item_id,completed)); return False
+            @Slot(str,str,result=bool)
+            def removeChecklistItem(self,task_id,item_id):
+                self.actions.append(("delete",task_id,item_id)); return False
+            @Slot(str,str,int,"QVariantList",result=bool)
+            def moveChecklistItem(self,task_id,item_id,delta,expected):
+                self.actions.append(("move",task_id,item_id,delta,list(expected)))
+                if task_id != self.records[0]["id"] or self.ids() != list(expected) or delta not in (-1,1): return False
+                index=self.ids().index(item_id)
+                target=index+delta
+                if target<0 or target>=len(self.steps()): return False
+                self.steps()[index],self.steps()[target] = self.steps()[target],self.steps()[index]
+                self.tasksChanged.emit()
+                return True
+            def steps(self): return self.records[0]["checklist"]
+            def ids(self): return [step["id"] for step in self.steps()]
+        planner=ChecklistPlanner()
+        original=deepcopy(planner.records[0])
+        self.engine.rootContext().setContextProperty("prizmaPlanner",planner)
+        previous_language=self.window.property("language")
+        self.window.setProperty("language","en")
+        try:
+            self.window.setProperty("mode","calendar")
+            QTest.qWait(350)
+            self.click("plannerTasks")
+            self.click("plannerChecklist0")
+            pane=self.find_item("calendarPane")
+            self.assertFalse(self.find_item("plannerChecklistMoveUp0").isEnabled())
+            self.assertFalse(self.find_item("plannerChecklistMoveDown2").isEnabled())
+            up=self.find_item("plannerChecklistMoveUp1")
+            self.assertTrue(up.isEnabled())
+            self.assertEqual(QAccessible.queryAccessibleInterface(up).text(QAccessible.Text.Name),"Move up: Beta fixture")
+            self.capture("planner-checklist-reorder")
+            self.click("plannerChecklistMoveUp1")
+            self.assertEqual(planner.ids(),["b","a","c"])
+            self.assertEqual(planner.actions[-1],("move","task-a","b",-1,["a","b","c"]))
+            self.assertTrue(self.find_item("plannerChecklistMoveDown0").hasActiveFocus(),"focus follows moved item to available direction")
+            QTest.keyClick(self.window,Qt.Key_Space)
+            QTest.qWait(100)
+            self.assertEqual(planner.ids(),["a","b","c"])
+            self.assertTrue(self.find_item("plannerChecklistMoveDown1").hasActiveFocus())
+            QTest.keyClick(self.window,Qt.Key_Space)
+            QTest.qWait(100)
+            self.assertEqual(planner.ids(),["a","c","b"])
+            self.assertTrue(self.find_item("plannerChecklistMoveUp2").hasActiveFocus())
+            self.assertEqual(planner.actions[-1],("move","task-a","b",1,["a","b","c"]))
+            self.assertEqual({x["id"]:x for x in planner.steps()},{x["id"]:x for x in original["checklist"]})
+            self.assertEqual(planner.records[0]["dueDate"],original["dueDate"])
+            self.click("plannerTaskExport")
+            self.assertEqual(self.find_item("plannerTaskExportText").property("text"),
+                "- [ ] Fixture checklist\n  - [x] Alpha fixture\n  - [x] Gamma fixture\n  - [ ] Beta fixture")
+            self.click("plannerTaskExportBack")
+            # Without a change signal the stale delegate must not send its
+            # outdated expected order or move an unrelated step.
+            before=list(planner.actions)
+            # Change the displayed order between pointer press and release.
+            # A held control may disappear, but cannot move a different ID.
+            pressed=self.find_item("plannerChecklistMoveUp2")
+            pos=pressed.mapToScene(QPointF(pressed.width()/2,pressed.height()/2))
+            point=QPoint(round(pos.x()),round(pos.y()))
+            QTest.mousePress(self.window,Qt.LeftButton,Qt.NoModifier,point)
+            planner.steps()[0],planner.steps()[1]=planner.steps()[1],planner.steps()[0]
+            planner.tasksChanged.emit()
+            QTest.qWait(40)
+            QTest.mouseRelease(self.window,Qt.LeftButton,Qt.NoModifier,point)
+            QTest.qWait(60)
+            self.assertEqual(planner.actions,before)
+            planner.steps()[0],planner.steps()[1]=planner.steps()[1],planner.steps()[0]
+            planner.tasksChanged.emit()
+            QTest.qWait(70)
+            # Now change the live record without notification to exercise the
+            # current source check independently of the model update above.
+            planner.steps()[0],planner.steps()[1]=planner.steps()[1],planner.steps()[0]
+            self.click("plannerChecklistMoveUp2")
+            self.assertEqual(planner.actions,before)
+            self.assertEqual(planner.ids(),["c","a","b"])
+            self.assertIn("changed",self.find_item("plannerChecklistError").property("text"))
+            planner.tasksChanged.emit()
+            QTest.qWait(70)
+            self.engine.rootContext().setContextProperty("prizmaSafeMode",True)
+            QTest.qWait(180)
+            self.assertTrue(pane.property("tasksPrivate"))
+            self.assertEqual(pane.property("checklistTaskId"),"")
+            self.assertEqual(planner.actions,before)
+        finally:
+            self.engine.rootContext().setContextProperty("prizmaSafeMode",False)
+            self.window.setProperty("language",previous_language)
+
     def test_planner_checklist_explicit_steps_undo_and_private_mask(self):
         from copy import deepcopy
         class ChecklistPlanner(QObject):
