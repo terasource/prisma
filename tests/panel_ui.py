@@ -5380,6 +5380,117 @@ class PanelTest(unittest.TestCase):
             self.engine.rootContext().setContextProperty("prizmaSafeMode",False)
             self.window.setProperty("language",previous_language)
 
+    def test_planner_task_and_step_title_edit_explicit_stale_and_privacy(self):
+        from copy import deepcopy
+        class RenamePlanner(QObject):
+            tasksChanged = Signal()
+            eventsChanged = Signal()
+            def __init__(self):
+                super().__init__()
+                self.records = [{"id":"task-a","title":"Parent fixture","completed":False,"dueDate":"2028-02-29",
+                    "projectPath":"/fixture/project","checklist":[
+                        {"id":"a","title":"Alpha fixture","completed":True,"extra":"keep"},
+                        {"id":"b","title":"Beta fixture","completed":False}]},
+                    {"id":"legacy","title":"x"*2049,"completed":False}]
+                self.actions = []
+            tasks = Property("QVariantList",lambda self:self.records,notify=tasksChanged)
+            events = Property("QVariantList",lambda self:[],notify=eventsChanged)
+            checklistLimit = Property(int,lambda self:24,constant=True)
+            taskUndo = Property("QVariantMap",lambda self:{},notify=tasksChanged)
+            @Slot(str,str,result=bool)
+            def addChecklistItem(self,task_id,title): return False
+            @Slot(str,str,bool,result=bool)
+            def setChecklistItemCompleted(self,task_id,item_id,completed): return False
+            @Slot(str,str,result=bool)
+            def removeChecklistItem(self,task_id,item_id): return False
+            @Slot(str,str,str,result=bool)
+            def renameTask(self,task_id,title,expected):
+                self.actions.append(("task",task_id,title,expected))
+                if task_id != self.records[0]["id"] or self.records[0]["title"]!=expected: return False
+                self.records[0]["title"]=title.strip()
+                self.tasksChanged.emit(); return True
+            @Slot(str,str,str,str,result=bool)
+            def renameChecklistItem(self,task_id,item_id,title,expected):
+                self.actions.append(("step",task_id,item_id,title,expected))
+                step=next((row for row in self.records[0]["checklist"] if row["id"]==item_id),None)
+                if task_id!=self.records[0]["id"] or step is None or step["title"]!=expected: return False
+                step["title"]=title.strip()
+                self.tasksChanged.emit(); return True
+        planner=RenamePlanner()
+        original=deepcopy(planner.records[0])
+        self.engine.rootContext().setContextProperty("prizmaPlanner",planner)
+        previous_language=self.window.property("language")
+        self.window.setProperty("language","en")
+        try:
+            self.window.setProperty("mode","calendar")
+            QTest.qWait(350)
+            self.click("plannerTasks")
+            pane=self.find_item("calendarPane")
+            self.assertFalse(self.find_item("plannerTaskRename1").isEnabled(),"oversized old title cannot be truncated by rename")
+            self.click("plannerTaskRename0")
+            editor=self.find_item("plannerRenameTitle")
+            self.assertEqual(editor.property("text"),"Parent fixture")
+            self.assertEqual(editor.property("maximumLength"),2048)
+            self.assertEqual(editor.property("placeholderText"),"Title")
+            self.window.setProperty("language","tr")
+            QTest.qWait(60)
+            self.assertEqual(editor.property("placeholderText"),"Başlık")
+            self.window.setProperty("language","en")
+            editor.setProperty("text","   ")
+            QTest.qWait(50)
+            self.assertFalse(self.find_item("plannerRenameSave").isEnabled())
+            editor.setProperty("text","Canceled draft")
+            self.click("plannerRenameCancel")
+            self.assertEqual(planner.actions,[])
+            self.assertEqual(editor.property("text"),"")
+            self.click("plannerTaskRename0")
+            editor.setProperty("text","New parent")
+            QTest.keyClick(self.window,Qt.Key_Return)
+            QTest.qWait(100)
+            self.assertEqual(planner.actions,[("task","task-a","New parent","Parent fixture")])
+            after=deepcopy(original); after["title"]="New parent"
+            self.assertEqual(planner.records[0],after)
+            self.click("plannerChecklist0")
+            step_button=self.find_item("plannerChecklistRename1")
+            self.assertEqual(QAccessible.queryAccessibleInterface(step_button).text(QAccessible.Text.Name),"Rename step: Beta fixture")
+            self.click("plannerChecklistRename1")
+            self.assertEqual(editor.property("text"),"Beta fixture")
+            self.assertEqual(editor.property("maximumLength"),160)
+            editor.setProperty("text","Edited beta")
+            self.capture("planner-checklist-rename")
+            self.click("plannerRenameSave")
+            self.assertEqual(planner.actions[-1],("step","task-a","b","Edited beta","Beta fixture"))
+            after["checklist"][1]["title"]="Edited beta"
+            self.assertEqual(planner.records[0],after)
+            self.assertTrue(self.find_item("plannerChecklistTaskTitle").isVisible())
+            self.click("plannerTaskExport")
+            self.assertEqual(self.find_item("plannerTaskExportText").property("text"),
+                "- [ ] New parent\n  - [x] Alpha fixture\n  - [ ] Edited beta")
+            self.click("plannerTaskExportBack")
+            self.click("plannerChecklistRename1")
+            editor.setProperty("text","Stale draft")
+            before=list(planner.actions)
+            planner.records[0]["checklist"][1]["title"]="External title"
+            self.click("plannerRenameSave")
+            self.assertEqual(planner.actions,before)
+            self.assertEqual(editor.property("text"),"")
+            planner.tasksChanged.emit()
+            QTest.qWait(75)
+            self.click("plannerChecklistRename1")
+            self.assertEqual(editor.property("text"),"External title")
+            editor.setProperty("text","Private draft")
+            self.engine.rootContext().setContextProperty("prizmaSafeMode",True)
+            QTest.qWait(180)
+            self.assertTrue(pane.property("tasksPrivate"))
+            self.assertEqual(pane.property("renameTaskId"),"")
+            self.assertEqual(pane.property("renameStepId"),"")
+            self.assertEqual(pane.property("checklistTaskId"),"")
+            self.assertEqual(editor.property("text"),"")
+            self.assertEqual(planner.actions,before)
+        finally:
+            self.engine.rootContext().setContextProperty("prizmaSafeMode",False)
+            self.window.setProperty("language",previous_language)
+
     def test_planner_checklist_adjacent_moves_follow_identity_keyboard_and_privacy(self):
         from copy import deepcopy
         class ChecklistPlanner(QObject):

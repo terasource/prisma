@@ -21,6 +21,7 @@ const QString taskGroup = QStringLiteral("planner/tasks/");
 const QString eventGroup = QStringLiteral("planner/events/");
 constexpr int maxChecklistItems = 24;
 constexpr int maxChecklistTitle = 160;
+constexpr int maxTaskTitle = 2048;
 constexpr int maxCalendarLabel = 40;
 constexpr int maxCalendarLabels = 32;
 
@@ -79,6 +80,26 @@ QString checklistTitle(const QString &raw)
             || (code >= 0x2066 && code <= 0x2069)) return {};
     }
     return name;
+}
+
+// Rename has the same bounded single-line representation as task export.
+// Leave legacy creation/checklist projection unchanged; never truncate or
+// silently repair an existing oversized or malformed title during an edit.
+QString renameTitle(const QString &raw, int limit)
+{
+    if (raw.size() > limit) return {};
+    for (const auto ch : raw) {
+        const auto code = ch.unicode();
+        if (ch.category() == QChar::Other_Control || (code >= 0x2028 && code <= 0x202e)
+            || (code >= 0x2066 && code <= 0x2069)) return {};
+    }
+    return raw.trimmed();
+}
+
+bool titleMatches(const QVariantMap &record, const QString &expected)
+{
+    const auto title = record.value("title");
+    return title.metaType().id() == QMetaType::QString && title.toString() == expected;
 }
 
 std::optional<QVariantList> checklistOf(const QVariantMap &record)
@@ -334,6 +355,23 @@ bool Planner::setTaskDueDate(const QString &id, const QString &date, const QStri
     return true;
 }
 
+bool Planner::renameTask(const QString &id, const QString &title, const QString &expected)
+{
+    const auto name = renameTitle(title, maxTaskTitle);
+    if (!validId(id) || name.isEmpty() || renameTitle(expected, maxTaskTitle).isEmpty()) return false;
+    m_settings.sync();
+    if (m_settings.status() != QSettings::NoError) return false;
+    const auto before = storedTask(id);
+    if (before.isEmpty() || !titleMatches(before, expected)) return false;
+    if (name == expected) return true;
+    auto after = before;
+    after.insert("title", name);
+    if (!saveTaskChange(before, after)) return false;
+    invalidateTaskUndo(id);
+    Q_EMIT tasksChanged();
+    return true;
+}
+
 bool Planner::removeTask(const QString &id)
 {
     const auto before = storedTask(id);
@@ -378,6 +416,35 @@ bool Planner::setChecklistItemCompleted(const QString &taskId, const QString &it
         if (item.value("id").toString() != itemId) continue;
         if (item.value("completed").toBool() == completed) return true;
         item.insert("completed", completed);
+        entry = item;
+        auto after = before;
+        setChecklist(after, *items);
+        if (!saveTaskChange(before, after)) return false;
+        invalidateTaskUndo(taskId);
+        Q_EMIT tasksChanged();
+        return true;
+    }
+    return false;
+}
+
+bool Planner::renameChecklistItem(const QString &taskId, const QString &itemId,
+                                  const QString &title, const QString &expected)
+{
+    const auto name = renameTitle(title, maxChecklistTitle);
+    if (!validId(taskId) || !validId(itemId) || name.isEmpty()
+        || renameTitle(expected, maxChecklistTitle).isEmpty()) return false;
+    m_settings.sync();
+    if (m_settings.status() != QSettings::NoError) return false;
+    const auto before = storedTask(taskId);
+    if (before.isEmpty()) return false;
+    auto items = checklistOf(before);
+    if (!items) return false;
+    for (auto &entry : *items) {
+        auto item = entry.toMap();
+        if (item.value("id").toString() != itemId) continue;
+        if (!titleMatches(item, expected)) return false;
+        if (name == expected) return true;
+        item.insert("title", name);
         entry = item;
         auto after = before;
         setChecklist(after, *items);

@@ -6,6 +6,7 @@ import "CalendarIntervals.js" as Intervals
 import "TaskExport.js" as TaskExport
 import "TaskDates.js" as TaskDates
 import "ChecklistOrder.js" as ChecklistOrder
+import "TaskTitles.js" as TaskTitles
 import QtQuick.Controls
 import QtQuick.Dialogs
 import QtQuick.Layouts
@@ -96,6 +97,60 @@ ColumnLayout {
     }
     onSelectedDueTaskChanged: if (dueDialog?.visible && dueTaskId &&
         TaskDates.current(selectedDueTask) !== dueTaskBefore) closeDueEditor()
+
+    readonly property bool taskRenameCapable: typeof planner?.renameTask === "function"
+    readonly property bool stepRenameCapable: checklistCapable && typeof planner?.renameChecklistItem === "function"
+    property string renameTaskId: ""
+    property string renameStepId: ""
+    property var renameExpected: null
+    readonly property var selectedRenameRecord: !tasksPrivate && renameTaskId
+        ? TaskTitles.target(taskRows, renameTaskId, renameStepId) : null
+    function openTitleEditor(taskId, itemId) {
+        if (tasksPrivate || page !== "tasks" || titleDialog.visible) return
+        if (itemId === "" ? !taskRenameCapable : !stepRenameCapable ||
+                !checklistDialog.visible || exportingTask || checklistTaskId !== taskId) return
+        const record = TaskTitles.target(taskRows, taskId, itemId)
+        const previous = TaskTitles.expectedTitle(record, itemId)
+        if (previous === null) return
+        renameTaskId = taskId
+        renameStepId = itemId
+        renameExpected = previous
+        titleDraft.text = previous
+        titleError.text = ""
+        titleDialog.open()
+    }
+    function clearTitleDraft() {
+        renameTaskId = ""
+        renameStepId = ""
+        renameExpected = null
+        titleDraft?.clear()
+        if (titleError) titleError.text = ""
+    }
+    function closeTitleEditor() {
+        titleDialog?.close()
+        clearTitleDraft()
+    }
+    function saveTitle() {
+        if (tasksPrivate || page !== "tasks" || !titleDialog.visible || !renameTaskId ||
+                renameExpected === null || TaskTitles.normalize(titleDraft.text, renameStepId) === null) return
+        const taskId = renameTaskId, itemId = renameStepId, previous = renameExpected
+        if (itemId === "" ? !taskRenameCapable : !stepRenameCapable ||
+                !checklistDialog.visible || exportingTask || checklistTaskId !== taskId) return
+        // Compare the currently provided exact record even without a signal.
+        // The backend refreshes its store and performs the same title CAS.
+        const record = TaskTitles.target(Array.from(planner.tasks ?? []), taskId, itemId)
+        if (TaskTitles.expectedTitle(record, itemId) !== previous) {
+            closeTitleEditor()
+            panel.report(Language.text("Başlık değişti. Yeniden düzenle."))
+            return
+        }
+        const ok = itemId === "" ? planner.renameTask(taskId, titleDraft.text, previous)
+            : planner.renameChecklistItem(taskId, itemId, titleDraft.text, previous)
+        if (ok) closeTitleEditor()
+        else titleError.text = Language.text("Başlık kaydedilemedi.")
+    }
+    onSelectedRenameRecordChanged: if (titleDialog?.visible && renameTaskId &&
+        TaskTitles.expectedTitle(selectedRenameRecord, renameStepId) !== renameExpected) closeTitleEditor()
 
     property string checklistTaskId: ""
     readonly property var selectedChecklistTask: !tasksPrivate && checklistTaskId
@@ -219,6 +274,7 @@ ColumnLayout {
     }
     onSelectedChecklistTaskChanged: if (!selectedChecklistTask && checklistDialog?.visible) checklistDialog.close()
     onTasksPrivateChanged: if (tasksPrivate) {
+        closeTitleEditor()
         ++checklistFocusGeneration
         clearTaskExport()
         checklistDialog?.close()
@@ -346,6 +402,7 @@ ColumnLayout {
     }
     function changePage(next) {
         if (next === "tasks" && tasksPrivate) return
+        closeTitleEditor()
         if (checklistDialog.visible) checklistDialog.close()
         closeDueEditor()
         newDueDate.clear()
@@ -803,6 +860,16 @@ ColumnLayout {
                 Accessible.name: Language.text("İçe aktarılmış takvim kaydı")
             }
             PanelButton {
+                objectName: "plannerTaskRename" + entry.index
+                visible: calendar.page === "tasks" && !calendar.tasksPrivate && calendar.taskRenameCapable
+                enabled: TaskTitles.expectedTitle(entry.modelData, "") !== null
+                Layout.preferredWidth: 28; Layout.preferredHeight: 28
+                iconOnly: true; symbol: "pencil"; iconSize: 14
+                text: enabled ? Language.text("Görev adını değiştir: %1").arg(entry.modelData.title)
+                    : Language.text("Görev adını değiştir")
+                onClicked: calendar.openTitleEditor(entry.modelData.id, "")
+            }
+            PanelButton {
                 objectName: "plannerTaskDueEditor" + entry.index
                 visible: calendar.page === "tasks" && !calendar.tasksPrivate && calendar.dueDateCapable
                 enabled: entry.dueStatus !== "unavailable"
@@ -850,6 +917,73 @@ ColumnLayout {
                     const ok = calendar.page === "tasks" ? calendar.planner.removeTask(entry.modelData.id)
                         : calendar.planner.removeEvent(entry.modelData.id)
                     if (!ok) calendar.panel.report(Language.text("Kayıt silinemedi."))
+                }
+            }
+        }
+    }
+    Dialog {
+        id: titleDialog
+        objectName: "plannerRenameDialog"
+        parent: calendar
+        x: Math.max(0, Math.round((calendar.width - width) / 2))
+        y: Math.max(0, Math.round((calendar.height - height) / 2))
+        width: Math.min(344, calendar.width)
+        modal: true
+        padding: Look.inset
+        title: Language.text(calendar.renameStepId ? "Alt görevin adını değiştir" : "Görev adını değiştir")
+        header: Item {
+            implicitHeight: 36
+            Text {
+                anchors { fill: parent; leftMargin: Look.inset; rightMargin: Look.inset }
+                verticalAlignment: Text.AlignVCenter
+                text: titleDialog.title; color: Look.ink; elide: Text.ElideRight
+                font { family: Look.family; pixelSize: Look.headingSize; weight: Font.DemiBold }
+            }
+        }
+        background: PanelCard { radius: Look.outer(12); border.color: Look.hairline; border.width: 1 }
+        onOpened: { titleDraft.forceActiveFocus(); titleDraft.selectAll() }
+        onClosed: calendar.clearTitleDraft()
+        contentItem: ColumnLayout {
+            spacing: Look.gap
+            Field {
+                id: titleDraft
+                objectName: "plannerRenameTitle"
+                Layout.fillWidth: true
+                maximumLength: TaskTitles.limit(calendar.renameStepId)
+                placeholderText: Language.text("Başlık")
+                Accessible.name: placeholderText
+                Accessible.description: Language.text("Başlık tek satır ve en fazla %1 karakter olmalı.").arg(maximumLength)
+                onAccepted: calendar.saveTitle()
+            }
+            Text {
+                Layout.fillWidth: true
+                text: Language.text("Başlık tek satır ve en fazla %1 karakter olmalı.").arg(titleDraft.maximumLength)
+                color: TaskTitles.normalize(titleDraft.text, calendar.renameStepId) === null
+                    ? (Look.light ? "#963c25" : "#ffad9d") : Look.quiet
+                wrapMode: Text.WordWrap; textFormat: Text.PlainText
+                font { family: Look.family; pixelSize: Look.captionSize }
+            }
+            Text {
+                id: titleError
+                Layout.fillWidth: true; visible: text !== ""
+                color: Look.light ? "#963c25" : "#ffad9d"
+                wrapMode: Text.WordWrap; textFormat: Text.PlainText
+                font { family: Look.family; pixelSize: Look.captionSize }
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                Item { Layout.fillWidth: true }
+                PanelButton {
+                    objectName: "plannerRenameCancel"
+                    text: Language.text("Vazgeç")
+                    onClicked: calendar.closeTitleEditor()
+                }
+                PanelButton {
+                    objectName: "plannerRenameSave"
+                    text: Language.text("Kaydet"); accent: calendar.panel.accent
+                    enabled: !calendar.tasksPrivate && !!calendar.renameTaskId && calendar.renameExpected !== null
+                        && TaskTitles.normalize(titleDraft.text, calendar.renameStepId) !== null
+                    onClicked: calendar.saveTitle()
                 }
             }
         }
@@ -960,6 +1094,7 @@ ColumnLayout {
         background: PanelCard { radius: Look.outer(12); border.color: Look.hairline; border.width: 1 }
         onOpened: { checklistError.text = ""; checklistDraft.forceActiveFocus() }
         onClosed: {
+            if (calendar.renameStepId) calendar.closeTitleEditor()
             ++calendar.checklistFocusGeneration
             calendar.clearTaskExport()
             calendar.checklistTaskId = ""
@@ -1040,6 +1175,17 @@ ColumnLayout {
                                     checklistError.text = Language.text("Görev güncellenemedi.")
                                 }
                             }
+                        }
+                        PanelButton {
+                            objectName: "plannerChecklistRename" + step.index
+                            visible: calendar.stepRenameCapable
+                            enabled: !calendar.tasksPrivate && !calendar.exportingTask
+                                && TaskTitles.expectedTitle(step.modelData, step.modelData.id) !== null
+                            iconOnly: true; symbol: "pencil"; iconSize: 14
+                            text: enabled ? Language.text("Alt görevin adını değiştir: %1").arg(step.modelData.title)
+                                : Language.text("Alt görevin adını değiştir")
+                            Layout.preferredWidth: 28; Layout.preferredHeight: 28
+                            onClicked: calendar.openTitleEditor(calendar.checklistTaskId, step.modelData.id)
                         }
                         PanelButton {
                             id: moveUp

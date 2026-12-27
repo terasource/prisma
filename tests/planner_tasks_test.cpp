@@ -17,6 +17,8 @@ private Q_SLOTS:
     void invalidAndMalformedDueDatesAreNotOverwritten();
     void reorderPreservesExactItemsAndInvalidatesOnlySameTaskUndo();
     void reorderRejectsStaleOrderBoundariesAndMalformedValues();
+    void renameTaskAndStepPreservesMetadataAndUndo();
+    void renameRejectsInvalidAndStaleTitlesAfterSync();
 };
 namespace {
 const QString group = "planner/tasks/";
@@ -394,6 +396,125 @@ void PlannerTasksTest::reorderRejectsStaleOrderBoundariesAndMalformedValues()
     QVERIFY(taskById(planner,taskId).value("checklistUnavailable").toBool());
     QVERIFY(!moveExpected(planner,taskId,a,-1,{c,a,b}));
     QCOMPARE(store.value(group+taskId).toMap(),corrupt);
+}
+namespace {
+bool renameTaskExpected(Planner &planner,const QString &taskId,const QString &title,const QString &expected)
+{
+    bool result=false;
+    QMetaObject::invokeMethod(&planner,"renameTask",Q_RETURN_ARG(bool,result),Q_ARG(QString,taskId),
+        Q_ARG(QString,title),Q_ARG(QString,expected));
+    return result;
+}
+bool renameStepExpected(Planner &planner,const QString &taskId,const QString &itemId,const QString &title,const QString &expected)
+{
+    bool result=false;
+    QMetaObject::invokeMethod(&planner,"renameChecklistItem",Q_RETURN_ARG(bool,result),Q_ARG(QString,taskId),
+        Q_ARG(QString,itemId),Q_ARG(QString,title),Q_ARG(QString,expected));
+    return result;
+}
+}
+void PlannerTasksTest::renameTaskAndStepPreservesMetadataAndUndo()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid()); settingsAt(dir);
+    const auto taskId=id(), a=id(), b=id();
+    const QVariantMap first{{"id",a},{"title","First"},{"completed",true},{"unknown","preserve"}};
+    const QVariantMap second{{"id",b},{"title","Second"},{"completed",false}};
+    const QVariantMap original{{"id",taskId},{"title","Before"},{"completed",true},{"created",qint64(1)},
+        {"dueDate","2028-02-29"},{"projectPath",dir.filePath("project")},{"customLegacy","keep"},
+        {"checklist",QVariantList{first,second}}};
+    { QSettings settings; settings.setValue(group+taskId,original); settings.sync(); }
+    Planner planner;
+    QVERIFY(planner.addTask("Other"));
+    const auto other=planner.tasks().last().toMap().value("id").toString();
+    QVERIFY(planner.removeTask(other));
+    const auto unrelated=token(planner);
+    QSignalSpy changed(&planner,&Planner::tasksChanged);
+    QVERIFY(renameTaskExpected(planner,taskId,"  After  ","Before"));
+    auto after=original;
+    after.insert("title","After");
+    QCOMPARE(taskById(planner,taskId),after);
+    QCOMPARE(token(planner),unrelated);
+    QCOMPARE(changed.size(),1);
+    QVERIFY(renameTaskExpected(planner,taskId,"After","After"));
+    QCOMPARE(changed.size(),1);
+    QVERIFY(renameStepExpected(planner,taskId,a,"  Edited first  ","First"));
+    auto edited=first;
+    edited.insert("title","Edited first");
+    after.insert("checklist",QVariantList{edited,second});
+    QCOMPARE(taskById(planner,taskId),after);
+    QCOMPARE(token(planner),unrelated);
+    QCOMPARE(changed.size(),2);
+    QVERIFY(renameStepExpected(planner,taskId,a,"Edited first","Edited first"));
+    QCOMPARE(changed.size(),2);
+    QVERIFY(planner.undoTaskDeletion(unrelated));
+    QVERIFY(planner.removeChecklistItem(taskId,b));
+    const auto sameTask=token(planner);
+    QVERIFY(!sameTask.isEmpty());
+    QVERIFY(!renameTaskExpected(planner,taskId,"Wrong","Before"));
+    QCOMPARE(token(planner),sameTask);
+    QVERIFY(renameTaskExpected(planner,taskId,"Final","After"));
+    QVERIFY(planner.taskUndo().isEmpty());
+    QVERIFY(!planner.undoTaskDeletion(sameTask));
+    after.insert("title","Final");
+    after.insert("checklist",QVariantList{edited});
+    QCOMPARE(taskById(planner,taskId),after);
+    QVERIFY(planner.removeTask(taskId));
+    QVERIFY(planner.undoTaskDeletion(token(planner)));
+    QCOMPARE(taskById(planner,taskId),after);
+    Planner reopened;
+    QCOMPARE(taskById(reopened,taskId),after);
+    QVERIFY(reopened.events().isEmpty());
+}
+void PlannerTasksTest::renameRejectsInvalidAndStaleTitlesAfterSync()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid()); settingsAt(dir);
+    Planner planner;
+    QVERIFY(planner.addTaskWithDueDate("Task","2027-01-01"));
+    const auto taskId=planner.tasks().first().toMap().value("id").toString();
+    QVERIFY(planner.addChecklistItem(taskId,"Step"));
+    QVERIFY(planner.addChecklistItem(taskId,"Other step"));
+    const auto items=checklist(planner,taskId);
+    const auto step=itemId(items[0]), otherStep=itemId(items[1]);
+    const auto original=taskById(planner,taskId);
+    QSignalSpy changed(&planner,&Planner::tasksChanged);
+    for (const QString &title : {QString(),QString("   "),QString(2049,u'x'),QStringLiteral("A\nB"),
+                                  QStringLiteral("A\u2028B"),QStringLiteral("A\u202eB"),QStringLiteral("A\u2067B")})
+        QVERIFY(!renameTaskExpected(planner,taskId,title,"Task"));
+    for (const QString &title : {QString(),QString("   "),QString(161,u'x'),QStringLiteral("A\nB"),
+                                  QStringLiteral("A\u2029B"),QStringLiteral("A\u202eB")})
+        QVERIFY(!renameStepExpected(planner,taskId,step,title,"Step"));
+    QVERIFY(!renameTaskExpected(planner,id(),"New","Task"));
+    QVERIFY(!renameTaskExpected(planner,taskId,"New","Wrong"));
+    QVERIFY(!renameStepExpected(planner,taskId,id(),"New","Step"));
+    QVERIFY(!renameStepExpected(planner,taskId,step,"New","Wrong"));
+    QCOMPARE(changed.size(),0);
+    QCOMPARE(taskById(planner,taskId),original);
+    Planner second;
+    QVERIFY(renameTaskExpected(second,taskId,"External","Task"));
+    QVERIFY(renameStepExpected(second,taskId,step,"External step","Step"));
+    QVERIFY(second.setCompleted(taskId,true));
+    QVERIFY(second.setChecklistItemCompleted(taskId,step,true));
+    QVERIFY(moveExpected(second,taskId,step,1,{step,otherStep}));
+    const auto external=taskById(second,taskId);
+    QVERIFY(!renameTaskExpected(planner,taskId,"Stale","Task"));
+    QVERIFY(!renameStepExpected(planner,taskId,step,"Stale","Step"));
+    QCOMPARE(taskById(planner,taskId),external);
+    QCOMPARE(changed.size(),0);
+    QVERIFY(renameTaskExpected(planner,taskId,QString(2048,u'x'),"External"));
+    QVERIFY(renameStepExpected(planner,taskId,step,QString(160,u'y'),"External step"));
+    auto latest=taskById(planner,taskId);
+    QVERIFY(latest.value("completed").toBool());
+    QCOMPARE(latest.value("dueDate").toString(),QString("2027-01-01"));
+    QCOMPARE(itemId(checklist(planner,taskId)[1]),step);
+    QVERIFY(checklist(planner,taskId)[1].toMap().value("completed").toBool());
+    QCOMPARE(changed.size(),2);
+    // Legacy oversized or malformed titles are not silently truncated.
+    latest.insert("title",QString(2049,u'x'));
+    QSettings store; store.setValue(group+taskId,latest); store.sync();
+    QVERIFY(!renameTaskExpected(planner,taskId,"Short",QString(2049,u'x')));
+    QCOMPARE(store.value(group+taskId).toMap(),latest);
 }
 QTEST_GUILESS_MAIN(PlannerTasksTest)
 #include "planner_tasks_test.moc"

@@ -25,6 +25,7 @@ public:
     // Optional local date only. An empty string clears or omits the date.
     Q_INVOKABLE bool addTaskWithDueDate(const QString &title, const QString &date);
     Q_INVOKABLE bool setTaskDueDate(const QString &id, const QString &date, const QString &expected);
+    Q_INVOKABLE bool renameTask(const QString &id, const QString &title, const QString &expected);
     Q_INVOKABLE bool addProjectTask(const QString &title, const QString &projectPath);
     Q_INVOKABLE bool setCompleted(const QString &id, bool completed);
     Q_INVOKABLE bool removeTask(const QString &id);
@@ -32,6 +33,8 @@ public:
     // local item UUID. Parent task completion remains independent.
     Q_INVOKABLE bool addChecklistItem(const QString &taskId, const QString &title);
     Q_INVOKABLE bool setChecklistItemCompleted(const QString &taskId, const QString &itemId, bool completed);
+    Q_INVOKABLE bool renameChecklistItem(const QString &taskId, const QString &itemId,
+                                         const QString &title, const QString &expected);
     // Move one exact item by a single step, only if the reviewed ID order is current.
     Q_INVOKABLE bool moveChecklistItem(const QString &taskId, const QString &itemId, int delta,
                                        const QVariantList &expectedOrder);
