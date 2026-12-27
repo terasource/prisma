@@ -1,6 +1,8 @@
 .pragma library
 
 const english = {
+    "Onay": "Approval",
+    "İçe aktar": "Import",
     "Bildirimlerde ara": "Search notifications",
     "Filtreyi temizle": "Clear filter",
     "Eşleşen bildirim yok.": "No matching notifications.",
