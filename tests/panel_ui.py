@@ -915,13 +915,13 @@ class PanelTest(unittest.TestCase):
         self.window = self.engine.rootObjects()[0]
         self.window.setProperty("dockSize", 100)
         self.worn = {name: self.window.property(name) for name in ("custom", "dockIconStyle", "tabIconStyle", "reducedMotion",
-                                                                   "focusQuietEnabled", "focusBuildFailures", "focusObsStatus", "themePackStore", "lowEffects", "gameLightEffects", "momentMode")}
+                                                                   "focusQuietEnabled", "focusBuildFailures", "focusObsStatus", "themePackStore", "widgetPackStore", "language", "lowEffects", "gameLightEffects", "momentMode")}
         self.window.show()
         self.window.requestActivate()
         QTest.qWait(90)
 
     def tearDown(self):
-        # Settings outlive a test. Restore the appearance and focus filters.
+        # Settings outlive a test. Restore the appearance, locale, packs and focus filters.
         for name, value in self.worn.items():
             self.window.setProperty(name, value)
         self.window.close()
