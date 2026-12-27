@@ -1,6 +1,6 @@
 # Prizma — ana geliştirme listesi
 
-Güncelleme: 27 Aralık 2026, 14:59 · Başlangıç durumu `df8f0cc` (46 yerel commit, önceki `c37a943` üzerine).
+Güncelleme: 27 Aralık 2026, 18:13 · Başlangıç durumu `df8f0cc` (46 yerel commit, önceki `c37a943` üzerine).
 
 **Hedef:** KDE/Windows için kompakt ada ve dock, macOS için ada; hızlı, güvenilir, kişiselleştirilebilir ve açık kaynak yayımlanmaya hazır masaüstü araçları. Refract/Smooth/Neaty Desk ve tasarım sistemlerinin iyi davranışlarını Prizma'ya özgü Qt Quick/QML + C++ mimarisinde uygulamak. Ne işletim sistemi kabuğunu zorla değiştirmek ne de kanıtsız platform eşitliği iddia etmek.
 
@@ -17,6 +17,9 @@ Bu dosya **tek sıralı iş listesi**; ayrıntılar [SOZLESME](docs/SOZLESME.md)
 - **Yerel ürün kapsamı:** tema/katalog, beyan tabanlı widget, çalışma alanı, grup panosu, yerel MCP review, dosya kuralı manuel/ayrı opt-in otomatik referans, Today ve günlük araçlar, arama/clipboard/stash, takvim/checklist, medya kaynakları, mini gezgin/süreç listesi, tanı ve release guard. Her ilgili madde ve sınır aşağıda.
 - **Bir sonraki büyük adımlar:** gerçek fiziksel Windows/macOS ve KDE kabul testleri [ACCEPTANCE_PLAN](docs/ACCEPTANCE_PLAN.md); gerçek OS desktop katmanı ve kayıtlı output→wallpaper eşleme güvenilir kimlik gerektirir; gerçek inbox/telefon/AI sağlayıcı oturumu ayrı izin ve cihazlar; kasa denetlenmiş algoritma/kurtarma; lisans ve yayın ayrı karardır. Kaynakta mevcut olmak fiziksel platform desteği değildir.
 - **Performans ve Rust:** Alp'ın son isteği doğrultusunda ölçüm/optimizasyon ürün kapsamı kabul edildikten sonra. Kurulu panel ve gerçek ayarlar değiştirilmedi, push/publish yok. Sadece birleşmiş temiz geçici klonlardan 32 tanesi temizlendi (~1079 MiB); ana repo, derleme/test logları ve çalışan panel korunuyor.
+
+
+- **18:13 gece çalışması yeniden başladı:** Alp 8–12 saat uyuyacak, karar/donanım gerektirenler askıda; devam kontrolü 28 Aralık 06:06 TSİ sınırına kadar. GitHub #18 native ve Linux hata logları okundu. `6429330`: Windows paketli trial için eksik qoffscreen DLL açık deploy/manifest/diagnostic; `e262b67`: macOS /private/var benzeri symlink-parent fixture canonical referanslar, üretim güvenliği korunur; `78978db`: macOS deploy edilen gerçek Cocoa bundle ve 30sn bounded smoke, offscreen CTest korunur; `046cdd0`: Linux floating/local zaman POSIX Qt backend-yerel dönüşüm farkı, exact wall time/DST regression; `cb3a4ef`: Linux CI fd eksikliği, gerçek finder prerequisite ve exact test. Ajanların focused red/green ve yerel 183 JS, 8 kaynak, 10 release PASS; hosted CI henüz doğrulanmadı. Aynı commit için gerçek native artifact yalnız CI PASS olursa.
 
 ## Çalışma kuralı
 
