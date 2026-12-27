@@ -1,0 +1,34 @@
+KDE plasma-wayland-protocols — notice for two abbreviated declarations
+=====================================================================
+
+Scope: src/protocols/fake-input.xml and src/protocols/kde-output-order-v1.xml,
+and the client bindings generated from those declarations in the Linux build.
+The matching audited upstream source is KDE plasma-wayland-protocols v1.10.0,
+commit 78fc6ee77334a147986f01c6d3c6e1b99af1a333:
+https://github.com/KDE/plasma-wayland-protocols/tree/78fc6ee77334a147986f01c6d3c6e1b99af1a333
+
+fake-input.xml (interface org_kde_kwin_fake_input, version 4)
+-----------------------------------------------------------
+SPDX-FileCopyrightText: 2015 Martin Gräßlin
+SPDX-License-Identifier: LGPL-2.1-or-later
+
+Upstream source:
+https://github.com/KDE/plasma-wayland-protocols/blob/78fc6ee77334a147986f01c6d3c6e1b99af1a333/src/protocols/fake-input.xml
+The corresponding original upstream license text is LGPL-2.1-or-later.txt.
+
+kde-output-order-v1.xml (interface kde_output_order_v1, version 1)
+----------------------------------------------------------------
+SPDX-FileCopyrightText: 2022 Xaver Hugl <xaver.hugl@gmail.com>
+SPDX-License-Identifier: MIT-CMU
+
+Upstream source:
+https://github.com/KDE/plasma-wayland-protocols/blob/78fc6ee77334a147986f01c6d3c6e1b99af1a333/src/protocols/kde-output-order-v1.xml
+The corresponding original upstream license text is MIT-CMU.txt.
+The copyright notice for that declaration is the attribution immediately above;
+the accompanying upstream license template is retained verbatim.
+
+Only these two KDE declarations and their generated bindings are identified
+here. These notices do not select a license for Prizma, Qt/KDE system
+dependencies or other material, and are not a legal or distribution review.
+The upstream revision is an audited structural match; the historical
+download revision of the abbreviated declarations was not recorded.

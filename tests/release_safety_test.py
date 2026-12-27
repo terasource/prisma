@@ -10,6 +10,13 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 
+def linux_fixture_bytes(path):
+    from release_manifest import LINUX_KDE_PROTOCOL_NOTICES
+    if path in LINUX_KDE_PROTOCOL_NOTICES:
+        return (ROOT / "packaging/kde-protocol-notices" / Path(path).name).read_bytes()
+    return b"fixture"
+
+
 class ReleaseSafetyTest(unittest.TestCase):
     def test_shell_and_python_preview_profiles_drop_live_provider_locations(self):
         env = dict(os.environ, T3CODE_HOME="/fake/live-t3", CODEX_HOME="/fake/live-codex",
@@ -113,6 +120,8 @@ if mode != "missing":
             source = root / "src/prizma/scripts"
             source.mkdir(parents=True)
             shutil.copyfile(ROOT / "scripts/release_manifest.py", source / "release_manifest.py")
+            shutil.copytree(ROOT / "packaging/kde-protocol-notices",
+                            source.parent / "packaging/kde-protocol-notices")
             fake_bin = root / "bin"
             fake_bin.mkdir()
             fake = fake_bin / "cmake"
@@ -123,7 +132,11 @@ stage = pathlib.Path(os.environ["DESTDIR"])
 for name in ''' + repr(sorted(LINUX_FILES)) + ''':
     path = stage / "usr" / name
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_bytes(b"fixture")
+    if name.startswith("share/licenses/prizma/kde-wayland-protocols/"):
+        source = pathlib.Path(os.environ["srcdir"]) / "prizma/packaging/kde-protocol-notices" / path.name
+        path.write_bytes(source.read_bytes())
+    else:
+        path.write_bytes(b"fixture")
     if name.startswith("bin/"):
         path.chmod(0o755)
 mode = os.environ.get("PRIZMA_FIXTURE_MODE", "ok")
@@ -143,6 +156,68 @@ if mode == "extra-root":
                                         capture_output=True, text=True)
                 self.assertEqual(result.returncode == 0, mode == "ok", (mode, result.stderr))
 
+    def test_linux_kde_protocol_notices_must_be_original_and_complete(self):
+        import hashlib
+        import xml.etree.ElementTree as ET
+        from release_manifest import LINUX_FILES, inspect_tree
+        prefix = "share/licenses/prizma/kde-wayland-protocols/"
+        source = ROOT / "packaging/kde-protocol-notices"
+        original = {
+            "LGPL-2.1-or-later.txt": ("1ccf09bf2f598308df4bed9cd8e9657dc5cd0973d2800318f2e241486e2edf3f", "04bb156e77d5714dc2ee29bd0a37f16532ec741c"),
+            "MIT-CMU.txt": ("577bcdce29392adc2d1eb2233d999589e2950bd0ea5aa5e6525568794571fead", "81c351b2ef2ed08b1d162852103519dd45f23d0f"),
+        }
+        names = set(original) | {"ATTRIBUTIONS.txt"}
+        self.assertTrue({prefix + name for name in names} <= LINUX_FILES)
+        for name, (sha256, blob) in original.items():
+            data = (source / name).read_bytes()
+            self.assertEqual(hashlib.sha256(data).hexdigest(), sha256)
+            self.assertEqual(hashlib.sha1(b"blob " + str(len(data)).encode() + b"\0" + data).hexdigest(), blob)
+        attribution = (source / "ATTRIBUTIONS.txt").read_text(encoding="utf-8")
+        self.assertIn("78fc6ee77334a147986f01c6d3c6e1b99af1a333", attribution)
+        notices = {
+            "fake-input.xml": ["SPDX-FileCopyrightText: 2015 Martin Gräßlin", "SPDX-License-Identifier: LGPL-2.1-or-later"],
+            "kde-output-order-v1.xml": ["SPDX-FileCopyrightText: 2022 Xaver Hugl <xaver.hugl@gmail.com>", "SPDX-License-Identifier: MIT-CMU"],
+        }
+        for protocol, expected_notice in notices.items():
+            self.assertIn(protocol, attribution)
+            actual = [line.strip() for line in ET.parse(ROOT / "src/protocols" / protocol).findtext("copyright").splitlines() if line.strip()]
+            self.assertEqual(actual, expected_notice)
+            for line in expected_notice:
+                self.assertIn(line, attribution)
+        with tempfile.TemporaryDirectory() as temp:
+            stage = Path(temp)
+            for path in LINUX_FILES:
+                target = stage / path
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_bytes((source / Path(path).name).read_bytes() if path.startswith(prefix) else b"fixture")
+                if path.startswith("bin/"):
+                    target.chmod(0o755)
+            self.assertEqual(len(inspect_tree(stage, "linux")), len(LINUX_FILES))
+            for name in names:
+                target = stage / prefix / name
+                data = target.read_bytes()
+                target.write_bytes(data + b"altered")
+                with self.assertRaisesRegex(ValueError, "Notice digest mismatch:.*" + name):
+                    inspect_tree(stage, "linux")
+                target.unlink()
+                with self.assertRaisesRegex(ValueError, "Missing package files:.*" + name):
+                    inspect_tree(stage, "linux")
+                target.touch()
+                with self.assertRaisesRegex(ValueError, "Empty required package file:.*" + name):
+                    inspect_tree(stage, "linux")
+                target.unlink()
+                target.symlink_to(source / name)
+                with self.assertRaisesRegex(ValueError, "Unexpected symbolic link:.*" + name):
+                    inspect_tree(stage, "linux")
+                target.unlink()
+                target.write_bytes(data)
+        cmake = (ROOT / "CMakeLists.txt").read_text()
+        self.assertIn("COMPONENT kde-protocol-notices", cmake)
+        for name in names:
+            self.assertIn("packaging/kde-protocol-notices/" + name, cmake)
+        self.assertIn("DESTINATION ${CMAKE_INSTALL_DATADIR}/licenses/prizma/kde-wayland-protocols", cmake)
+        self.assertNotIn("kde-protocol-notices", (ROOT / "src/native/platform.cmake").read_text())
+
     def test_linux_stage_manifest_rejects_missing_extra_and_linked_files(self):
         from release_manifest import LINUX_FILES, inspect_tree
         with tempfile.TemporaryDirectory() as temp:
@@ -151,7 +226,7 @@ if mode == "extra-root":
             for name in LINUX_FILES:
                 path = stage / name
                 path.parent.mkdir(parents=True, exist_ok=True)
-                path.write_bytes(b"fixture")
+                path.write_bytes(linux_fixture_bytes(name))
                 if name.startswith("bin/"):
                     path.chmod(0o755)
             entries = inspect_tree(stage, "linux")
@@ -180,7 +255,7 @@ if mode == "extra-root":
             for name in LINUX_FILES - {helper_name}:
                 path = stage / name
                 path.parent.mkdir(parents=True, exist_ok=True)
-                path.write_bytes(b"fixture")
+                path.write_bytes(linux_fixture_bytes(name))
                 if name.startswith("bin/"):
                     path.chmod(0o755)
             with self.assertRaisesRegex(ValueError, "Missing package files:.*prizma-local-mcp"):

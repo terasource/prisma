@@ -126,9 +126,38 @@ outputs using `wayland-scanner`, and client-header and client-code outputs using
 `qtwaylandscanner`, from both the pre-notice and current XML. All eight generated
 outputs were identical outside comments; the standard Wayland scanner carries
 the restored notice into generated files. The inspected Qt-specific wrapper
-generator does not copy the notice, so release packaging still needs the
-upstream attributions and full license texts separately. No build or release
-artifact is implied by this check.
+generator does not copy the notice, so the Linux install rules now stage the
+upstream attributions and full license texts separately. No release artifact
+is implied by the scanner comparison.
+
+The three narrowly scoped notice files are tracked under
+[packaging/kde-protocol-notices](../packaging/kde-protocol-notices/), and install
+under `share/licenses/prizma/kde-wayland-protocols/`. The two upstream license
+texts are byte-for-byte copies from the immutable KDE revision verified above;
+the exact blob IDs were checked against the pinned upstream Git tree, as well
+as SHA-256 and byte length. The attribution text maps original copyright/SPDX
+notices to the two declarations; it is local explanatory material, not an
+upstream license text. MIT-CMU's upstream template is retained unchanged with
+its declaration-specific copyright in the accompanying attribution.
+
+| Staged notice | Bytes | SHA-256 | Upstream Git blob |
+| --- | ---: | --- | --- |
+| `LGPL-2.1-or-later.txt` | 25906 | `1ccf09bf2f598308df4bed9cd8e9657dc5cd0973d2800318f2e241486e2edf3f` | `04bb156e77d5714dc2ee29bd0a37f16532ec741c` |
+| `MIT-CMU.txt` | 1143 | `577bcdce29392adc2d1eb2233d999589e2950bd0ea5aa5e6525568794571fead` | `81c351b2ef2ed08b1d162852103519dd45f23d0f` |
+| `ATTRIBUTIONS.txt` | Local | `24326604b71771fc87cd5c85cffdef52e8385e0effc77fa3a9bca52c2dad4eda` | Not an upstream blob |
+
+The Linux-only CMake component `kde-protocol-notices` stages exactly these
+three files; a temporary `DESTDIR` component-only install confirmed all
+three hashes and byte equality without building an executable or touching
+a system install. The normal Arch recipe continues to run its strict staged
+manifest check, which now requires all three exact paths and SHA-256 values,
+rejecting modified, missing, empty or linked notices. The source fixture
+checks both upstream hashes and exact declaration attributions, without
+network access. Native packages do not include these two KDE protocol notices
+because their native build does not compile the declarations. A complete
+Linux artifact still requires verification and the separate distribution
+review; no project license or dependency license compatibility is selected
+by this step.
 
 ## Unresolved release items
 
@@ -139,11 +168,12 @@ artifact is implied by this check.
   each as a nonempty regular file. Source and synthetic fixture checks are not
   a real native artifact verification, nor a choice of licensing alternative.
   Review the actual artifact, notice bytes and selected dependency terms.
-- **KDE protocol distribution:** exact matching interface declarations and their
-  original notices are documented above. Before publishing the source or
-  generated bindings, include the relevant complete upstream license terms
-  and verify the actual generated/artifact notices and applicable obligations.
-  The original project's historical download revision is not recorded, and
+- **KDE protocol distribution:** exact matching declarations, original
+  attributions and complete matching upstream license text copies are now
+  tracked and wired into the Linux install/strict staged manifest above.
+  Before publishing source or generated bindings, verify the complete
+  artifact and review applicable obligations, including the treatment of
+  generated bindings. The historical download revision is unrecorded and
   project licensing remains undecided.
 - **Qt deployment:** `windeployqt` and `macdeployqt` package actual SDK
   libraries, QML plugins and multimedia/transitive dependencies. Capture their
@@ -156,7 +186,8 @@ artifact is implied by this check.
   The Arch `LicenseRef-custom` placeholder has not been changed.
 - **Release artifact:** the actual platform manifest and vendor notices, source
   provenance/secret-history audit, licenses and authorization are still required
-  before public distribution. No artifact was built, downloaded or published
+  before public distribution. No full artifact was built, downloaded or published
   for this inventory. Official metadata pages, pinned upstream protocol
-  source, tracked paths and local package metadata were inspected; temporary
-  scanner output was generated only for the source comparison.
+  source and license bytes, tracked paths and local package metadata were
+  inspected; temporary scanner output and notice-only staging were used for
+  separate source and path verification.

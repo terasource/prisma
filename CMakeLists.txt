@@ -180,6 +180,16 @@ qt_add_resources(prizma-preview wallpaper PREFIX "/integration" BASE "integratio
 configure_file(integration/prizma-preview.desktop.in prizma-preview.desktop @ONLY)
 install(DIRECTORY integration/plasma-panel/ DESTINATION ${CMAKE_INSTALL_DATADIR}/plasma/plasmoids/app.prizma.panelbridge)
 install(TARGETS prizma-preview RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+# Linux-generated KDE protocol bindings need their matching original notices.
+# Install only the two upstream texts and their scope-specific attribution,
+# not an inferred Prizma license or a system-dependency license collection.
+install(FILES
+    packaging/kde-protocol-notices/ATTRIBUTIONS.txt
+    packaging/kde-protocol-notices/LGPL-2.1-or-later.txt
+    packaging/kde-protocol-notices/MIT-CMU.txt
+    DESTINATION ${CMAKE_INSTALL_DATADIR}/licenses/prizma/kde-wayland-protocols
+    COMPONENT kde-protocol-notices)
+
 install(FILES ${CMAKE_CURRENT_BINARY_DIR}/prizma-preview.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
 add_library(prizma_kate MODULE integration/kate/prizma_kate.cpp)
 set_target_properties(prizma_kate PROPERTIES PREFIX "")

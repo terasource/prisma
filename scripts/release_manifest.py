@@ -12,6 +12,17 @@ from pathlib import Path
 import stat
 import sys
 
+# Exact source-reviewed notice bytes; separate from the project license or
+# any unbundled Qt/KDE system package. These files are Linux-only.
+LINUX_KDE_PROTOCOL_NOTICES = {
+    "share/licenses/prizma/kde-wayland-protocols/ATTRIBUTIONS.txt":
+        "24326604b71771fc87cd5c85cffdef52e8385e0effc77fa3a9bca52c2dad4eda",
+    "share/licenses/prizma/kde-wayland-protocols/LGPL-2.1-or-later.txt":
+        "1ccf09bf2f598308df4bed9cd8e9657dc5cd0973d2800318f2e241486e2edf3f",
+    "share/licenses/prizma/kde-wayland-protocols/MIT-CMU.txt":
+        "577bcdce29392adc2d1eb2233d999589e2950bd0ea5aa5e6525568794571fead",
+}
+
 LINUX_FILES = frozenset({
     "bin/prizma-preview", "bin/prizma-build-status", "bin/prizma-browser-host",
     "bin/prizma-prompt-hook", "bin/prizma-kate", "bin/prizma-local-mcp",
@@ -22,7 +33,7 @@ LINUX_FILES = frozenset({
     "share/prizma/browser/firefox/background.js", "share/prizma/browser/firefox/manifest.json",
     "share/plasma/plasmoids/app.prizma.panelbridge/contents/ui/main.qml",
     "share/plasma/plasmoids/app.prizma.panelbridge/metadata.json",
-})
+}) | frozenset(LINUX_KDE_PROTOCOL_NOTICES)
 HIDAPI_NOTICE_NAMES = frozenset({"LICENSE.txt", "LICENSE-bsd.txt", "LICENSE-gpl3.txt", "LICENSE-orig.txt"})
 WINDOWS_HIDAPI_NOTICES = frozenset(f"licenses/hidapi/{name}" for name in HIDAPI_NOTICE_NAMES)
 MAC_HIDAPI_NOTICES = frozenset(f"Contents/Resources/licenses/hidapi/{name}" for name in HIDAPI_NOTICE_NAMES)
@@ -96,7 +107,10 @@ def inspect_tree(root, kind):
                     raise ValueError(f"Empty required package file: {relative}")
                 if kind == "linux" and relative.startswith("bin/") and not info.st_mode & 0o111:
                     raise ValueError(f"Missing executable permission: {relative}")
-                entries.append({"path": relative, "bytes": info.st_size, "sha256": digest(path)})
+                sha256 = digest(path)
+                if kind == "linux" and relative in LINUX_KDE_PROTOCOL_NOTICES and sha256 != LINUX_KDE_PROTOCOL_NOTICES[relative]:
+                    raise ValueError(f"Notice digest mismatch: {relative}")
+                entries.append({"path": relative, "bytes": info.st_size, "sha256": sha256})
                 present.add(relative)
             else:
                 raise ValueError(f"Unsupported file type: {relative}")
