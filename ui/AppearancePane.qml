@@ -5,6 +5,7 @@ import "Themes.js" as Themes
 import "Tones.js" as Tones
 import "SettingsSearch.js" as SettingsSearch
 import "DockReadings.js" as DockReadings
+import "ShortcutReport.js" as Shortcuts
 import QtQuick.Controls
 import QtQuick.Dialogs
 import QtQuick.Layouts
@@ -18,7 +19,10 @@ ColumnLayout {
     property bool naming: false
     // The many sliders stay folded until they are wanted.
     property bool fine: false
-    onSectionChanged: scroller.contentItem.contentY = 0
+    onSectionChanged: {
+        scroller.contentItem.contentY = 0
+        if (section === 8) refreshShortcuts()
+    }
     // Search is a navigation index, not a second copy of live controls.
     readonly property bool searchAllowed: !trial && !panel.safeMode && !panel.presentationMode && panel.tools?.clipboardPrivate !== true
     readonly property string query: searchAllowed ? SettingsSearch.normalize(finder.text) : ""
@@ -102,10 +106,12 @@ ColumnLayout {
     }
     function shows(index) { return available(index) && query === "" && section === index }
     readonly property var speech: panel.dictation
-    readonly property var keys: Array.from(desktop.shortcuts?.() ?? [])
-    function keyText(id) {
-        const known = keys.find(entry => entry.id === id)?.keys ?? ""
-        return known.replace("Space", Language.text("Boşluk"))
+    property var shortcutReport: ({})
+    function refreshShortcuts() {
+        shortcutReport = Shortcuts.summarize(desktop.shortcuts?.() ?? [])
+    }
+    function shortcutText(sequences) {
+        return sequences.map(key => key.replace(/\bSpace\b/g, Language.text("Boşluk"))).join(" · ")
     }
     Component.onCompleted: {
         panel.session.refreshDevices?.()
@@ -1547,32 +1553,50 @@ ColumnLayout {
                     index: 8
                     Group {
                         title: Language.text("Kısayollar")
+                        Link {
+                            objectName: "shortcutRefresh"
+                            text: Language.text("Kısayol listesini yenile")
+                            hint: Language.text("Yalnızca Prizma kayıtları; sistem geneli denetlenmez.")
+                            symbol: "refresh"
+                            onClicked: appearance.refreshShortcuts()
+                        }
                         Repeater {
                             model: [["command-palette", Language.text("Arama")], ["clipboard-history", Language.text("Pano geçmişi")], ["snip", Language.text("Alan yakala ve düzenle")], ["record", Language.text("Ekran kaydı")],
                                 ["moment", Language.text("Son anı kaydet")], ["gif", "GIF"], ["code", Language.text("Karekod oku")], ["copy-text", Language.text("Yazı kopyala")], ["pick-color", Language.text("Renk seç")],
-                                ["emoji", Language.text("Emoji ve simgeler")], ["notes", Language.text("Notlar")], ["translate", Language.text("Seçili metni çevir")], ["game", Language.text("Oyun paneli")], ["dictate", Language.text("Konuşarak yazma")]]
+                                ["emoji", Language.text("Emoji ve simgeler")], ["notes", Language.text("Notlar")], ["translate", Language.text("Seçili metni çevir")], ["game", Language.text("Oyun paneli")], ["dictate", Language.text("Konuşarak yazma")],
+                                ["close-page", Language.text("Açık sayfayı kapat")]]
                             Line {
                                 id: keyLine
                                 required property var modelData
-                                readonly property string keys: appearance.keyText(modelData[0])
-                                offered: modelData[0] !== "dictate" || appearance.speech?.ready === true
-                                implicitHeight: 28
+                                objectName: "shortcutRow-" + modelData[0]
+                                readonly property var reading: appearance.shortcutReport[modelData[0]]
+                                readonly property string reportState: reading?.state ?? "unavailable"
+                                readonly property string badge: reportState === "duplicate" ? Language.text("Çakışma") :
+                                    reportState === "unassigned" ? Language.text("Atanmamış") : reportState === "unavailable" ? Language.text("Bilinmiyor") : ""
+                                readonly property string duplicateText: appearance.shortcutText(reading?.duplicates ?? [])
+                                offered: (modelData[0] !== "dictate" || appearance.speech?.ready === true || reading !== undefined)
+                                    && (modelData[0] !== "close-page" || reading !== undefined)
+                                implicitHeight: hint ? 38 : 30
                                 text: modelData[1]
-                                words: Language.text("Kısayollar") + " " + keys
-                                Repeater {
-                                    model: keyLine.keys ? keyLine.keys.split("+") : ["–"]
-                                    Rectangle {
-                                        required property string modelData
-                                        Layout.preferredWidth: Math.max(20, cap.implicitWidth + 12)
-                                        Layout.preferredHeight: 20
-                                        radius: 6
-                                        color: Look.chip
-                                        Text { id: cap; anchors.centerIn: parent; text: parent.modelData; color: (Look.light ? Look.ink : "#f5f5f7"); font { family: appearance.panel.typeface; pixelSize: Look.type(10); weight: Font.DemiBold } }
-                                    }
+                                hint: appearance.shortcutText(reading?.sequences ?? [])
+                                words: Language.text("Kısayollar") + " " + hint + " " + badge
+                                Accessible.role: Accessible.StaticText
+                                Accessible.name: text + (hint ? " · " + hint : "") + (badge ? " · " + badge : "")
+                                Accessible.description: duplicateText
+                                HoverHandler { id: keyHover }
+                                PanelToolTip {
+                                    visible: keyHover.hovered && keyLine.hint !== ""
+                                    text: keyLine.hint + (keyLine.duplicateText ? " · " + Language.text("Çakışma") + ": " + keyLine.duplicateText : "")
+                                }
+                                Text {
+                                    visible: keyLine.badge !== ""
+                                    text: keyLine.badge
+                                    color: keyLine.reportState === "duplicate" ? (Look.light ? "#9e4820" : "#ffc183") : Look.quiet
+                                    font { family: appearance.panel.typeface; pixelSize: Look.captionSize; weight: Font.DemiBold }
                                 }
                             }
                         }
-                        Link { offered: typeof desktop.openShortcutSettings === "function"; text: Language.text("Kısayolları değiştir"); hint: Language.text("KDE ayarlarında Prizma’yı seç"); symbol: "gear"; onClicked: if (desktop.openShortcutSettings()) appearance.panel.mode = "" }
+                        Link { objectName: "shortcutSettings"; offered: typeof desktop.openShortcutSettings === "function"; text: Language.text("Kısayolları değiştir"); hint: Language.text("KDE ayarlarında Prizma’yı seç"); symbol: "gear"; onClicked: if (desktop.openShortcutSettings()) appearance.panel.mode = "" }
                     }
                 }
 

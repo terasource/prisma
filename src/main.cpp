@@ -628,8 +628,29 @@ public:
         for (const auto *action : findChildren<QAction *>()) {
             if (!action->objectName().startsWith(u"prizma-"))
                 continue;
-            const auto keys = KGlobalAccel::self()->shortcut(action);
-            list.append(QVariantMap{{"id", action->objectName().mid(7)}, {"keys", keys.isEmpty() ? QString() : keys.constFirst().toString(QKeySequence::PortableText)}});
+            const auto *accel = KGlobalAccel::self();
+            const auto keys = accel->shortcut(action);
+            QVariantMap row{{"id", action->objectName().mid(7)}, {"keys", keys.isEmpty() ? QString() : keys.constFirst().toString(QKeySequence::PortableText)}};
+            // Keep the legacy first-key field for the tour. The report only
+            // uses active bindings for actions known to KGlobalAccel, not
+            // saved preferences/defaults or the unregistered preview actions.
+            if (accel->hasShortcut(action)) {
+                QStringList sequences;
+                bool canonical = true;
+                for (const auto &key : keys) {
+                    if (key.isEmpty())
+                        continue;
+                    const auto portable = key.toString(QKeySequence::PortableText);
+                    if (portable.isEmpty() || QKeySequence::fromString(portable, QKeySequence::PortableText) != key) {
+                        canonical = false;
+                        break;
+                    }
+                    sequences.append(portable);
+                }
+                if (canonical)
+                    row.insert(QStringLiteral("sequences"), sequences);
+            }
+            list.append(row);
         }
         return list;
     }

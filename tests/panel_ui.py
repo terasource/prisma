@@ -67,6 +67,16 @@ class DesktopBoundary(QObject):
         return True
 
     @Slot(result="QVariantList")
+    def shortcuts(self):
+        self.shortcut_reads = getattr(self, "shortcut_reads", 0) + 1
+        return getattr(self, "shortcut_report", [])
+
+    @Slot(result=bool)
+    def openShortcutSettings(self):
+        self.settings_opened.append("shortcuts")
+        return True
+
+    @Slot(result="QVariantList")
     def systemSettingsCommands(self):
         if getattr(self, "fixture_island", False):
             return [
@@ -12153,6 +12163,43 @@ class PanelTest(unittest.TestCase):
         original = self.window.property("calendarMonth")
         self.click("nextMonth")
         self.assertEqual(self.window.property("calendarMonth"), (original + 1) % 12)
+
+    def test_shortcut_report_shows_reported_duplicates_alternatives_unassigned_and_refresh(self):
+        self.desktop.shortcut_report = [
+            {"id":"command-palette","keys":"Ctrl+Space","sequences":["Ctrl+Space","Meta+K"]},
+            {"id":"clipboard-history","keys":"Meta+K","sequences":["Meta+K"]},
+            {"id":"snip","keys":"","sequences":[]},
+            {"id":"record","keys":"Ctrl+Space, Ctrl+R","sequences":["Ctrl+Space, Ctrl+R"]},
+        ]
+        self.window.setProperty("settingsSection", 8)
+        self.window.setProperty("mode", "appearance")
+        QTest.qWait(400)
+        palette = self.find_item("shortcutRow-command-palette")
+        self.assertEqual(palette.property("reportState"), "duplicate")
+        self.assertIn("Meta+K", palette.property("hint"))
+        self.assertIn("Ctrl+", palette.property("hint"))
+        self.assertEqual(self.find_item("shortcutRow-clipboard-history").property("reportState"), "duplicate")
+        self.assertEqual(self.find_item("shortcutRow-snip").property("reportState"), "unassigned")
+        self.assertEqual(self.find_item("shortcutRow-record").property("reportState"), "assigned")
+        self.assertEqual(self.find_item("shortcutRow-notes").property("reportState"), "unavailable")
+        self.assertEqual(self.desktop.settings_opened, [])
+        self.capture("shortcut-reports")
+        self.desktop.shortcut_report = [
+            {"id":"command-palette","keys":"Ctrl+Space","sequences":["Ctrl+Space"]},
+            {"id":"clipboard-history","keys":"","sequences":[]}
+        ]
+        before = self.desktop.shortcut_reads
+        refresh = self.find_item("shortcutRefresh")
+        refresh.forceActiveFocus()
+        QTest.keyClick(self.window, Qt.Key_Space)
+        QTest.qWait(50)
+        self.assertGreater(self.desktop.shortcut_reads, before)
+        self.assertEqual(palette.property("reportState"), "assigned")
+        self.assertEqual(self.find_item("shortcutRow-clipboard-history").property("reportState"), "unassigned")
+        self.assertEqual(self.find_item("shortcutRow-snip").property("reportState"), "unavailable")
+        self.assertEqual(self.desktop.settings_opened, [])
+        self.click("shortcutSettings")
+        self.assertEqual(self.desktop.settings_opened, ["shortcuts"])
 
     def test_appearance_choice_is_saved(self):
         self.click("appearanceButton")
