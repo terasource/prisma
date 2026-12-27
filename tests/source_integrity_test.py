@@ -27,6 +27,16 @@ class SourceIntegrityTest(unittest.TestCase):
         self.assertIn('FILES ${panel_files}', native)
         self.assertIn('FILES ui/NativeTry.qml', native)
 
+    def test_local_mcp_packaging_contract(self):
+        cmake = (ROOT / "CMakeLists.txt").read_text()
+        self.assertRegex(cmake, r'install\(PROGRAMS scripts/local-agent-mcp\.js DESTINATION \$\{CMAKE_INSTALL_BINDIR\} RENAME prizma-local-mcp\)')
+        manifest = (ROOT / "scripts/release_manifest.py").read_text()
+        self.assertIn('"bin/prizma-local-mcp"', manifest)
+        packaging = (ROOT / "packaging/arch/PKGBUILD").read_text()
+        self.assertRegex(packaging, r"(?s)optdepends=\(.*?'nodejs:[^']+'")
+        native = (ROOT / "src/native/platform.cmake").read_text()
+        self.assertNotIn("prizma-local-mcp", native)
+
     def test_translation_dictionary_has_single_definition_per_key(self):
         source = (ROOT / "ui/Language.js").read_text()
         dictionary = source.split("const english = {", 1)[1].split("\n}", 1)[0]

@@ -2406,12 +2406,15 @@ class PanelTest(unittest.TestCase):
             changed = Signal()
             previewRequested = Signal(str)
             active = False
+            installed = True
             accepted = []
             supported = Property(bool, lambda self: True, constant=True)
             blocked = Property(bool, lambda self: False, constant=True)
             enabled = Property(bool, lambda self: self.active, notify=changed)
             status = Property(str, lambda self: "ready" if self.active else "disabled", notify=changed)
-            command = Property(str, lambda self: "prizma-local-mcp --socket '/fixture/socket'" if self.active else "", notify=changed)
+            command = Property(str, lambda self: "prizma-local-mcp --socket '/fixture/socket'" if self.active and self.installed else "", notify=changed)
+            bridgeStatus = Property(str, lambda self: "available" if self.installed else "missing-helper", notify=changed)
+            socketPath = Property(str, lambda self: "/fixture/socket" if self.active else "", notify=changed)
             @Slot(result=bool)
             def enable(self):
                 self.active = True
@@ -2433,6 +2436,13 @@ class PanelTest(unittest.TestCase):
         self.click("localAgentToggle")
         self.assertTrue(agent.active)
         self.assertIn("fixture/socket", self.find_item("localAgentCommand").property("text"))
+        agent.installed = False
+        agent.changed.emit()
+        self.assertEqual(self.find_item("localAgentCommand").property("text"), "/fixture/socket")
+        self.assertTrue(self.find_item("localAgentBridgeStatus").property("visible"))
+        self.assertIn(self.find_item("localAgentCopy").property("text"), ("Soket yolunu kopyala", "Copy socket path"))
+        agent.installed = True
+        agent.changed.emit()
         before = self.window.property("custom")
         agent.previewRequested.emit("aksam")  # Busy settings page: refused.
         self.assertEqual(agent.accepted, [])

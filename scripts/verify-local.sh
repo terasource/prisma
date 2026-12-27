@@ -54,6 +54,8 @@ grep -F 'Prizma perf |' "$state/safe.log"
 
 cmake --install "$build" --prefix "$state/stage"
 python3 scripts/release_manifest.py linux "$state/stage" --manifest "$state/release-manifest.json"
+# Validate the exact staged helper and shebang without opening a socket.
+"$state/stage/bin/prizma-local-mcp" --check-runtime
 
 if [[ ${PRIZMA_VERIFY_KWIN:-0} == 1 ]]; then
     export PRIZMA_SMOKE_REQUIRE_DEPS=1

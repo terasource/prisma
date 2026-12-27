@@ -64,3 +64,7 @@ all_proxy
 PRIZMA_PERF_ISOLATED_ROOT
 QML_FORCE_DISK_CACHE
 QML_DISABLE_DISK_CACHE
+
+# A staged Node helper probe must not preload modules from a caller's profile.
+NODE_OPTIONS
+NODE_PATH

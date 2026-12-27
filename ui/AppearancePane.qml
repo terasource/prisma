@@ -957,7 +957,11 @@ ColumnLayout {
                         Toggle { text: Language.text("Yazılımsal çizim (sonraki açılışta)"); hint: Language.text("Yalnız ekranda bozulma varsa aç"); checked: appearance.panel.softwareRendering; onToggled: appearance.panel.softwareRendering = checked }
                     }
                     Group {
+                        id: localAgentGroup
                         title: Language.text("Yerel ajan önizlemesi (MCP)")
+                        readonly property string bridgeCommand: appearance.panel.agentControl?.command ?? ""
+                        readonly property string socketPath: appearance.panel.agentControl?.socketPath ?? ""
+                        readonly property string copyValue: bridgeCommand || socketPath
                         Toggle {
                             objectName: "localAgentToggle"
                             text: Language.text("Bu oturumda ajan önizlemesine izin ver")
@@ -977,22 +981,30 @@ ColumnLayout {
                             hint: Language.text("Kapatınca veya özel/sunum modunda izin sıfırlanır")
                             PanelButton {
                                 objectName: "localAgentCopy"
-                                visible: appearance.panel.agentControl?.enabled === true
+                                visible: appearance.panel.agentControl?.enabled === true && localAgentGroup.copyValue !== ""
                                 enabled: !!appearance.panel.clips && appearance.panel.agentControl?.blocked !== true
-                                text: Language.text("Komutu kopyala")
+                                text: Language.text(localAgentGroup.bridgeCommand ? "Komutu kopyala" : "Soket yolunu kopyala")
                                 iconOnly: true
                                 symbol: "clipboard"
                                 Layout.preferredWidth: 30
                                 Layout.preferredHeight: 28
-                                onClicked: appearance.panel.clips.copy(appearance.panel.agentControl.command)
+                                onClicked: appearance.panel.clips.copy(localAgentGroup.copyValue)
                             }
                         }
+                        Line {
+                            objectName: "localAgentBridgeStatus"
+                            readonly property string bridgeStatus: appearance.panel.agentControl?.bridgeStatus ?? ""
+                            offered: bridgeStatus === "missing-node" || bridgeStatus === "missing-helper"
+                            text: Language.text(bridgeStatus === "missing-node" ? "Node.js bulunamadı" : "Kurulu MCP yardımcısı bulunamadı")
+                            hint: Language.text(bridgeStatus === "missing-node" ? "Node.js 18+ ile köprü kullanılabilir." : "Geliştirici betiği için soket yolunu kopyala.")
+                        }
                         Text {
-                            readonly property bool wanted: appearance.panel.agentControl?.enabled === true && appearance.fits("MCP " + Language.text("Komutu kopyala"))
+                            readonly property bool wanted: appearance.panel.agentControl?.enabled === true && localAgentGroup.copyValue !== ""
+                                && appearance.fits("MCP " + Language.text("Komutu kopyala") + " " + Language.text("Soket yolunu kopyala"))
                             objectName: "localAgentCommand"
                             Layout.fillWidth: true
                             visible: wanted
-                            text: appearance.panel.agentControl?.command ?? ""
+                            text: localAgentGroup.copyValue
                             textFormat: Text.PlainText
                             wrapMode: Text.WrapAnywhere
                             color: appearance.panel.muted

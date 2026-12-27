@@ -1,4 +1,7 @@
 #include "agent/panel_agent_control.h"
+#include "agent/mcp_bridge_command.h"
+#include <QFile>
+#include <QDir>
 #include <QElapsedTimer>
 #include <QJsonDocument>
 #include <QLocalSocket>
@@ -30,6 +33,36 @@ QByteArray theme(const QByteArray &id)
 class PanelAgentControlTest : public QObject {
     Q_OBJECT
 private Q_SLOTS:
+    void bridgeDiscovery() {
+        // File metadata only: does not call enable(), execute Node or open a listener.
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const auto appBin = root.filePath("app bin");
+        const auto nodeBin = root.filePath("node's bin");
+        QVERIFY(QDir().mkpath(appBin));
+        QVERIFY(QDir().mkpath(nodeBin));
+        const auto node = QDir(nodeBin).filePath("node");
+        const auto helper = QDir(appBin).filePath("prizma-local-mcp");
+        const auto fakeExecutable = [](const QString &path) {
+            QFile file(path);
+            return file.open(QIODevice::WriteOnly) && file.write("not executed") == 12
+                && file.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ExeOwner);
+        };
+        QCOMPARE(McpBridgeCommand::discover(appBin, {nodeBin}).status(), QString("missing-node"));
+        QVERIFY(fakeExecutable(node));
+        QCOMPARE(McpBridgeCommand::discover(appBin, {nodeBin}).status(), QString("missing-helper"));
+        QVERIFY(fakeExecutable(helper));
+        const auto discovered = McpBridgeCommand::discover(appBin, {nodeBin});
+        QCOMPARE(discovered.status(), QString("available"));
+        const auto endpoint = root.filePath("control's.sock");
+        QCOMPARE(discovered.command(endpoint), McpBridgeCommand::quoted(node) + " "
+                 + McpBridgeCommand::quoted(helper) + " --socket " + McpBridgeCommand::quoted(endpoint));
+        QVERIFY(discovered.command("bad\npath").isEmpty());
+        QVERIFY(discovered.command("relative.sock").isEmpty());
+        QVERIFY(discovered.command("//server/path").isEmpty());
+        QVERIFY(QFile::setPermissions(helper, QFileDevice::ReadOwner | QFileDevice::WriteOwner));
+        QCOMPARE(McpBridgeCommand::discover(appBin, {nodeBin}).status(), QString("missing-helper"));
+    }
     void sessionLifecycle() {
         QTemporaryDir root;
         QVERIFY(root.isValid());
@@ -46,10 +79,13 @@ private Q_SLOTS:
         QVERIFY(control.enable());
         const auto first = control.endpointForTest();
         QVERIFY(!first.isEmpty());
-        QVERIFY(control.command().contains(first));
+        QCOMPARE(control.socketPath(), first);
+        if (control.bridgeStatus() == "available") QVERIFY(control.command().contains(first));
+        else QVERIFY(control.command().isEmpty()); // source trees still expose endpoint only after opt-in.
         control.setBlocked(true);
         QVERIFY(!control.enabled());
         QVERIFY(control.command().isEmpty());
+        QVERIFY(control.socketPath().isEmpty());
         QVERIFY(request(first, theme("aksam")).isEmpty());
         control.setBlocked(false);
         QVERIFY(!control.enabled());

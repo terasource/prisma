@@ -12,6 +12,8 @@ class PanelAgentControl final : public QObject {
     Q_PROPERTY(bool enabled READ enabled NOTIFY changed)
     Q_PROPERTY(bool blocked READ blocked NOTIFY changed)
     Q_PROPERTY(QString command READ command NOTIFY changed)
+    Q_PROPERTY(QString bridgeStatus READ bridgeStatus NOTIFY changed)
+    Q_PROPERTY(QString socketPath READ socketPath NOTIFY changed)
     Q_PROPERTY(QString status READ status NOTIFY changed)
 public:
     explicit PanelAgentControl(bool supported, const QString &runtimeRoot, QObject *parent = nullptr);
@@ -20,6 +22,8 @@ public:
     bool enabled() const { return m_server.listening(); }
     bool blocked() const { return m_blocked; }
     QString command() const;
+    QString bridgeStatus() const;
+    QString socketPath() const { return enabled() && !blocked() ? m_server.fullName() : QString(); }
     QString status() const { return m_status; }
     Q_INVOKABLE bool enable();
     Q_INVOKABLE void disable();

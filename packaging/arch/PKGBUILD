@@ -21,7 +21,8 @@ optdepends=('spectacle: screenshots and copying text from the screen'
             'fd: finding files from the search'
             'upower: battery details'
             'kdeconnect: phone actions'
-            'ktexteditor: project files in Kate')
+            'ktexteditor: project files in Kate'
+            'nodejs: optional local MCP preview client (Node.js 18 or newer)')
 options=('!debug')
 source=("prizma.tar.gz")
 sha256sums=('SKIP')

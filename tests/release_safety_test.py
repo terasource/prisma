@@ -2,6 +2,7 @@
 import os
 from pathlib import Path
 import subprocess
+import shutil
 import sys
 import tempfile
 import unittest
@@ -14,7 +15,8 @@ class ReleaseSafetyTest(unittest.TestCase):
         env = dict(os.environ, T3CODE_HOME="/fake/live-t3", CODEX_HOME="/fake/live-codex",
                    OPENAI_API_KEY="fixture-key", PRIZMA_OPENAI_ADMIN_KEY="fixture-admin", OLLAMA_HOST="fake.invalid",
                    PRIZMA_OBS_TEST_PORT="9999", PRIZMA_OBS_TEST_PASSWORD="fixture-password", XDG_STATE_HOME="/fake/live-state",
-                   XDG_DATA_DIRS="/fake/live-data", WAYLAND_DISPLAY="fake-live-display", DBUS_SESSION_BUS_ADDRESS="fake-live-bus")
+                   XDG_DATA_DIRS="/fake/live-data", WAYLAND_DISPLAY="fake-live-display", DBUS_SESSION_BUS_ADDRESS="fake-live-bus",
+                   NODE_OPTIONS="--require=/fake/preload.js", NODE_PATH="/fake/live-node")
         with tempfile.TemporaryDirectory() as temp:
             shell = subprocess.run(["bash", "-c", 'source "$1"; prizma_use_isolated_profile "$2"; env -0', "test",
                                     str(ROOT / "scripts/isolated-profile.sh"), temp], env=env, check=True, capture_output=True)
@@ -22,7 +24,8 @@ class ReleaseSafetyTest(unittest.TestCase):
             from isolated_profile import sanitized_environment
             py_env = sanitized_environment(env)
             for key in ("T3CODE_HOME", "CODEX_HOME", "OPENAI_API_KEY", "PRIZMA_OPENAI_ADMIN_KEY", "OLLAMA_HOST",
-                        "PRIZMA_OBS_TEST_PORT", "PRIZMA_OBS_TEST_PASSWORD", "XDG_DATA_DIRS", "WAYLAND_DISPLAY", "DBUS_SESSION_BUS_ADDRESS"):
+                        "PRIZMA_OBS_TEST_PORT", "PRIZMA_OBS_TEST_PASSWORD", "XDG_DATA_DIRS", "WAYLAND_DISPLAY", "DBUS_SESSION_BUS_ADDRESS",
+                        "NODE_OPTIONS", "NODE_PATH"):
                 self.assertNotIn(key, shell_env)
                 self.assertNotIn(key, py_env)
             self.assertEqual(shell_env["XDG_STATE_HOME"], temp + "/state")
@@ -55,6 +58,37 @@ class ReleaseSafetyTest(unittest.TestCase):
             path.symlink_to(outside)
             with self.assertRaises(ValueError):
                 inspect_tree(stage, "linux")
+
+    def test_linux_mcp_package_helper_required_executable_and_runtime_probe(self):
+        from release_manifest import LINUX_FILES, inspect_tree
+        helper_name = "bin/prizma-local-mcp"
+        self.assertIn(helper_name, LINUX_FILES)
+        with tempfile.TemporaryDirectory() as temp:
+            stage = Path(temp) / "stage"
+            for name in LINUX_FILES - {helper_name}:
+                path = stage / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(b"fixture")
+                if name.startswith("bin/"):
+                    path.chmod(0o755)
+            with self.assertRaisesRegex(ValueError, "Missing package files:.*prizma-local-mcp"):
+                inspect_tree(stage, "linux")
+            helper = stage / helper_name
+            shutil.copyfile(ROOT / "scripts/local-agent-mcp.js", helper)
+            helper.chmod(0o644)
+            with self.assertRaisesRegex(ValueError, "Missing executable permission:.*prizma-local-mcp"):
+                inspect_tree(stage, "linux")
+            helper.chmod(0o755)
+            self.assertIn(helper_name, [row["path"] for row in inspect_tree(stage, "linux")])
+            node = shutil.which("node")
+            if node is None:
+                self.skipTest("Node.js not installed; manifest checks completed")
+            # No socket arg and no listener: pure interpreter/packaged script probe.
+            from isolated_profile import sanitized_environment
+            result = subprocess.run([node, str(helper), "--check-runtime"], check=True,
+                                    capture_output=True, text=True, timeout=5, cwd=temp, env=sanitized_environment())
+            self.assertEqual(result.stdout.strip(), "Prizma MCP helper runtime ready")
+            self.assertEqual(result.stderr, "")
 
     def test_mac_bundle_allows_only_internal_relative_framework_links(self):
         from release_manifest import inspect_tree
@@ -90,6 +124,17 @@ class ReleaseSafetyTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 inspect_tree(stage, "windows")
             secret.unlink()
+            for name in ("window-profiles.json", "control.sock", "control.sock.lock"):
+                private = stage / name
+                private.write_text("synthetic, not personal data")
+                with self.assertRaisesRegex(ValueError, "Potential private file"):
+                    inspect_tree(stage, "windows")
+                private.unlink()
+            runtime = stage / "prizma-mcp-ABC123"
+            runtime.mkdir()
+            with self.assertRaisesRegex(ValueError, "Potential private file"):
+                inspect_tree(stage, "windows")
+            runtime.rmdir()
             (stage / "escape.dll").symlink_to("../outside.dll")
             with self.assertRaises(ValueError):
                 inspect_tree(stage, "windows")

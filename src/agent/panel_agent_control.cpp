@@ -1,4 +1,6 @@
 #include "panel_agent_control.h"
+#include "mcp_bridge_command.h"
+#include <QCoreApplication>
 #include <QDir>
 #include <QFileInfo>
 #ifdef Q_OS_UNIX
@@ -12,13 +14,18 @@ PanelAgentControl::PanelAgentControl(bool supported, const QString &runtimeRoot,
     if (!m_supported) m_status = QStringLiteral("unsupported");
 }
 PanelAgentControl::~PanelAgentControl() { m_server.stop(); }
+QString PanelAgentControl::bridgeStatus() const
+{
+    return m_supported ? McpBridgeCommand::discover(QCoreApplication::applicationDirPath()).status()
+                       : QStringLiteral("unsupported");
+}
 QString PanelAgentControl::command() const
 {
-    if (!enabled() || blocked()) return {};
-    auto path = m_server.fullName();
-    path.replace("'", "'\\''");
-    return QStringLiteral("prizma-local-mcp --socket '") + path + "'";
+    const auto endpoint = socketPath();
+    if (endpoint.isEmpty()) return {};
+    return McpBridgeCommand::discover(QCoreApplication::applicationDirPath()).command(endpoint);
 }
+
 bool PanelAgentControl::enable()
 {
     if (!m_supported || m_blocked) return false;

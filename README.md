@@ -164,3 +164,7 @@ Ana sayfadaki GitHub sekmesi yalnızca **Etkinlik** düğmesine basınca veya En
 Windows ve Linux’ta Başlat aramasına `steam` ve oyun adını yazabilirsin. Arama yerel Steam kitaplıklarını okur. Uygulama simgesinin üzerinde bekleyip pencere önizlemesini başka bir konuma sürükleyebilirsin.
 
 Prizma release availability is separate from system package updates. Source builds have no release server configured; no background polling or automatic installation. Release builders can configure a public HTTPS metadata endpoint and official release page as documented in [Release checklist](docs/RELEASE_CHECKLIST.md#optional-prizma-release-availability-metadata).
+
+### Yerel ajan köprüsü (Linux)
+
+`prizma-local-mcp` KDE/Linux paketiyle gelir ve isteğe bağlı Node.js 18+ gerektirir. Dinleyici ya da masaüstü işlemi başlatmadan `prizma-local-mcp --check-runtime` ile kontrol edebilirsin. Geliştirici ağacından çalışan önizlemelerde yalnız açıkça etkinleştirdiğin soket yolunu kopyala ve [yerel ajan bağlantı kılavuzunu](docs/LOCAL_AGENT_CONTROL.md) kullan. Windows/macOS'ta canlı bağlantı henüz sunulmaz.

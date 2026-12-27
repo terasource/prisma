@@ -14,7 +14,7 @@ import sys
 
 LINUX_FILES = frozenset({
     "bin/prizma-preview", "bin/prizma-build-status", "bin/prizma-browser-host",
-    "bin/prizma-prompt-hook", "bin/prizma-kate",
+    "bin/prizma-prompt-hook", "bin/prizma-kate", "bin/prizma-local-mcp",
     "share/applications/prizma-preview.desktop",
     "share/prizma/qt-plugins/kf6/ktexteditor/prizma_kate.so",
     "share/prizma/blender/prizma_render.py",
@@ -35,6 +35,7 @@ REQUIRED = {
 # Catch common accidental profile, key and checkout files by path only.
 _PRIVATE_NAMES = frozenset({".git", ".ssh", ".gnupg", ".codex", ".claude", ".gemini", ".t3", ".kube",
                            "credentials.json", "auth.json", "notes.json", "prizma.conf", "panel.lock",
+                           "window-profiles.json", "control.sock", "control.sock.lock",
                            "id_rsa", "id_ed25519", "cookies", "cookies.sqlite", "login data", "prizma-check.log"})
 _PRIVATE_SUFFIXES = frozenset({".p12", ".pfx", ".key"})
 
@@ -42,7 +43,7 @@ _PRIVATE_SUFFIXES = frozenset({".p12", ".pfx", ".key"})
 def private_name(name):
     path = Path(name)
     case = name.casefold()
-    return case in _PRIVATE_NAMES or case == ".env" or case.startswith(".env.") or path.suffix.casefold() in _PRIVATE_SUFFIXES
+    return case in _PRIVATE_NAMES or case == ".env" or case.startswith(".env.") or case.startswith("prizma-mcp-") or path.suffix.casefold() in _PRIVATE_SUFFIXES
 
 
 def digest(path):

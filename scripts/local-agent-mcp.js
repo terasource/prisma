@@ -138,8 +138,15 @@ function bridge(path, input, output, request = localRequest) {
 
 if (require.main === module) {
     const argv = process.argv.slice(2)
-    if (argv.length !== 2 || argv[0] !== '--socket' || !validPath(argv[1])) {
-        process.stderr.write('Usage: node scripts/local-agent-mcp.js --socket /explicit/local/socket\n')
+    const major = Number(process.versions.node.split('.')[0])
+    if (!Number.isInteger(major) || major < 18) {
+        process.stderr.write('Prizma MCP helper requires Node.js 18 or newer. Use a supported LTS runtime.\n')
+        process.exitCode = 2
+    } else if (argv.length === 1 && argv[0] === '--check-runtime') {
+        // Packaging verification: no socket is opened and stdio transport is not started.
+        process.stdout.write('Prizma MCP helper runtime ready\n')
+    } else if (argv.length !== 2 || argv[0] !== '--socket' || !validPath(argv[1])) {
+        process.stderr.write('Usage: prizma-local-mcp --check-runtime | --socket /explicit/local/socket\n')
         process.exitCode = 2
     } else bridge(argv[1],process.stdin,process.stdout)
 }
