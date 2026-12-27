@@ -13,15 +13,20 @@ A compact desktop companion for windows, workspaces, media and daily utilities. 
   <img src="docs/media/compact-navigation.png" alt="Compact navigation capsule" width="350" />
 </p>
 
+<p align="center">
+  <img src="docs/media/today-placement-review.png" alt="Explicit before/after preview of the Today column" width="430" />
+  <img src="docs/media/settings-navigation-search.png" alt="Bilingual settings navigation without changing preferences" width="430" />
+</p>
+
 *Screenshots from isolated Linux UI fixtures using synthetic data, not real accounts or native hardware. Work in progress.*
 
 ## What it does
 
-- **Workspace:** project profiles, window search, layout history, explicit restore and selected-window tiling on KDE.
+- **Workspace:** project profiles, window search, layout history, explicit restore and selected-window tiling on KDE. A separate draggable groups board organizes references without moving original files; opted-in folder suggestions are reviewed before applying.
 - **Dock and island:** configurable readings and tabs, adaptive overflow, compact media controls, timers and notifications.
 - **Appearance:** a shared token-based design system, structural theme previews, ring/bar controls, glass and optional wallpaper accents, reduced motion.
-- **Personal tools:** typed clipboard history, temporary file stash, local calendar import, screenshot editor and mail notification activity.
-- **AI workflow:** optional local multi-account quota and agent-status feeds, credential-free HTTPS quota source and freshness checks. No generic agent action or approval execution.
+- **Personal tools:** typed clipboard history, temporary file stash with explicit bounded image previews, local calendar import, screenshot editor, Today rail and mail notification activity. Settings search navigates to controls without changing them.
+- **AI workflow:** optional local multi-account quota and agent-status feeds, credential-free HTTPS quota source and freshness checks. KDE offers optional session-only local MCP built-in-theme review; only local Apply can change the theme. No generic agent action or approval execution.
 - **Community themes:** data-only portable packs, explicit preview/install, author metadata and validation. No executable theme scripts.
 
 ## Platform status
@@ -53,7 +58,7 @@ cmake --build build-native --parallel 2
 build-native/prizma-preview --try
 ```
 
-`--try` uses synthetic data in a separate window, does not control devices, open apps, or save settings. Native build and recovery details are in the [Turkish README](README.md). Avoid heavy builds on a system running games; use `--parallel 1` when necessary.
+`--try` uses synthetic data in a separate window, does not control devices, open apps, or save settings. The **Desktop groups** button opens a synthetic board and Today rail, not your desktop files. Native build and recovery details are in the [Turkish README](README.md). Avoid heavy builds on a system running games; use `--parallel 1` when necessary.
 
 ## Contribute a theme
 

@@ -96,6 +96,12 @@ PRIZMA_VERIFY_KWIN=1 PRIZMA_VERIFY_PERF=1 bash scripts/verify-local.sh "$build"
 
 Başka bir terminaldeysen son argümanı derleme klasörünle değiştir veya temiz bir derleme için çıkar. Testler için ayrıca Node.js, Python 3, PySide6, `dbus-run-session`, `kwin_wayland` ve `kscreen-doctor` gerekli. KWin bayrağını kaldırırsan sanal ekran, dock, monitör önerisi ve güvenli açılış testleri atlanır. Performans bayrağını kaldırırsan normal/hafif görünüm karşılaştırması atlanır. Betik çıktıda geçici dizini verir: ekran görüntüleri, loglar, isteğe bağlı `performance.json` ve kurulum dosyaları yalnızca orada bulunur.
 
+## Masa grupları, Bugün ve yerel öneriler
+
+Masa grupları normal, sürüklenebilir bir paneldir; Prizma yalnızca açıkça seçilen referansları düzenler, gerçek masaüstü dosyalarını taşımaz veya silmez. Seçili klasör tarama ve yeni dosya izleme öneri/inceleme ile çalışır. Bugün kolonunu panelin sağına veya soluna yerleştir; Başlat aramasından tam yerel komutla önizle, uygula ve geri al. Ayarlar araması bir ayarı değiştirmeden ilgili satıra götürür. Geçici rafta açık seçilen PNG/JPEG için sınırlı önizleme var. Yerel MCP yalnız KDE normal oturumunda açıkça etkinleşir; yerleşik tema önizlemesini hazırlar, uygulama ve geri alma kullanıcıdadır.
+
+[Dosya gruplama](docs/ORGANIZER_FOLDER_REVIEW.md) · [Bağlam önerileri](docs/CONTEXT_SUGGESTIONS.md) · [Raf önizleme](docs/STASH_PREVIEW.md) · [Ayar araması](docs/SETTINGS_SEARCH.md) · [Yerel ajan kontrolü](docs/LOCAL_AGENT_CONTROL.md)
+
 ## Yerel kartlar ve sekme önizlemesi
 
 Projede `prizma-build-status build -- …` veya `prizma-build-status test -- …` çalıştırıldığında Bugün görünümü son derlemeyi ve son testi ayrı tutar. İlgili satır kendi günlüğünü açar.
