@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import "."
 import "Language.js" as Language
+import "EmojiFavorites.js" as EmojiFavorites
 import QtQuick.Controls
 import QtQuick.Layouts
 
@@ -9,14 +10,42 @@ import QtQuick.Layouts
 ColumnLayout {
     id: page
     required property var panel
-    property int group: panel.recentEmoji.length ? -1 : 1
-    readonly property var groups: [[-1, "🕘", Language.text("Son kullanılanlar")], [1, "😀", Language.text("Yüzler")], [2, "👋", Language.text("İnsanlar")], [4, "🐻", Language.text("Doğa")], [5, "🍔", Language.text("Yemek")],
+    objectName: "emojiPane"
+    readonly property var recentRows: panel.emojiHistoryAllowed
+        ? EmojiFavorites.recentEntries(panel.recentEmoji,
+            typeof panel.emoji?.exact === "function" ? value => panel.emoji.exact(value) : null) : []
+    property int group: recentRows.length ? -1 : 1
+    readonly property var favoriteRows: panel.emojiFavoritesAllowed
+        ? EmojiFavorites.entries(panel.favoriteEmojiStore, value => panel.emoji.exact(value)) : []
+    readonly property var groups: [
+        ...(panel.emojiFavoritesAllowed ? [[-2, "★", Language.text("Favoriler")]] : []),
+        ...(panel.emojiHistoryAllowed ? [[-1, "🕘", Language.text("Son kullanılanlar")]] : []),
+        [1, "😀", Language.text("Yüzler")], [2, "👋", Language.text("İnsanlar")], [4, "🐻", Language.text("Doğa")], [5, "🍔", Language.text("Yemek")],
         [6, "🚗", Language.text("Gezi")], [7, "⚽", Language.text("Etkinlik")], [8, "💡", Language.text("Nesneler")], [9, "❤️", Language.text("Simgeler")], [10, "→", Language.text("İşaretler")]]
+    readonly property bool viewingFavorites: !filter.text.trim() && group === -2 && panel.emojiFavoritesAllowed
+    readonly property bool viewingRecents: !filter.text.trim() && group === -1 && panel.emojiHistoryAllowed
     readonly property var entries: filter.text.trim() ? Array.from(panel.emoji?.find(filter.text, 0) ?? [])
-        : group < 0 ? Array.from(panel.recentEmoji).map(text => ({ text: text, name: text })) : Array.from(panel.emoji?.find("", group) ?? [])
+        : group === -2 ? (viewingFavorites ? favoriteRows ?? [] : [])
+        : group === -1 ? (viewingRecents ? recentRows : [])
+        : Array.from(panel.emoji?.find("", group) ?? [])
+    readonly property var selectedFavoriteEntry: panel.emojiFavoritesAllowed && favoriteRows !== null
+        ? EmojiFavorites.catalogEntry(entries[grid.currentIndex]?.text, value => panel.emoji.exact(value)) : null
+    readonly property bool selectedIsFavorite: !!selectedFavoriteEntry
+        && favoriteRows.some(row => row.text === selectedFavoriteEntry.text)
+    readonly property bool canToggleFavorite: !!selectedFavoriteEntry
+        && (selectedIsFavorite || favoriteRows.length < EmojiFavorites.maximumFavorites)
+    function toggleFavorite() {
+        return canToggleFavorite && panel.toggleFavoriteEmoji(selectedFavoriteEntry.text)
+    }
+    onGroupsChanged: if (!groups.some(row => row[0] === group)) group = 1
     spacing: 9
     function focusSearch() { filter.forceActiveFocus() }
     onEntriesChanged: { grid.currentIndex = 0; grid.positionViewAtBeginning() }
+    Shortcut {
+        sequence: "Ctrl+D"
+        enabled: page.visible && page.panel.mode === "emoji" && page.canToggleFavorite
+        onActivated: page.toggleFavorite()
+    }
 
     PanelTextField {
         id: filter
@@ -48,12 +77,17 @@ ColumnLayout {
                 Layout.preferredHeight: 32
                 padding: 0
                 hoverEnabled: true
-                focusPolicy: Qt.NoFocus
-                enabled: modelData[0] !== -1 || page.panel.recentEmoji.length > 0
+                focusPolicy: modelData[0] === -2 ? Qt.StrongFocus : Qt.NoFocus
+                enabled: modelData[0] !== -1 || page.recentRows.length > 0
                 Accessible.name: modelData[2]
                 HoverHandler { cursorShape: Qt.PointingHandCursor }
                 onClicked: { filter.clear(); page.group = modelData[0]; filter.forceActiveFocus() }
-                background: Rectangle { radius: Look.corner(11); color: tab.current ? Look.chip : tab.hovered ? Look.card : "transparent" }
+                background: Rectangle {
+                    radius: Look.corner(11)
+                    color: tab.current ? Look.chip : tab.hovered ? Look.card : "transparent"
+                    border.width: tab.visualFocus ? 2 : 0
+                    border.color: page.panel.accent
+                }
                 contentItem: Text { text: tab.modelData[1]; opacity: tab.enabled ? tab.current ? 1 : 0.7 : 0.25; color: "#ffffff"; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter; font.pixelSize: Look.type(16) }
             }
         }
@@ -101,16 +135,51 @@ ColumnLayout {
                 onClicked: page.panel.useEmoji(cell.modelData.text)
             }
         }
-        EmptyState { anchors.centerIn: parent; visible: grid.count === 0; symbol: "search"; title: Language.text("Eşleşen sonuç yok.") }
+        EmptyState {
+            anchors.centerIn: parent
+            visible: grid.count === 0
+            symbol: page.viewingFavorites ? "pin" : "search"
+            title: page.viewingFavorites ? (page.favoriteRows === null ? Language.text("Favoriler geçersiz.")
+                : Language.text("Henüz emoji favorin yok.")) : Language.text("Eşleşen sonuç yok.")
+            hint: page.viewingFavorites && page.favoriteRows !== null
+                ? Language.text("Bir emoji seç, Favoriye ekle veya Ctrl+D ile sabitle.") : ""
+        }
     }
-    Text {
-        objectName: "emojiName"
+    RowLayout {
         Layout.fillWidth: true
-        horizontalAlignment: Text.AlignHCenter
-        text: (page.entries[grid.currentIndex]?.name ?? "") + (page.entries.length ? "  ·  " + Language.text("Enter yazdığın yere koyar") : "")
-        textFormat: Text.PlainText
-        elide: Text.ElideRight
-        color: Look.quiet
-        font { family: page.panel.typeface; pixelSize: Look.captionSize; weight: Font.Medium }
+        spacing: Look.unit
+        Text {
+            objectName: "emojiName"
+            Layout.fillWidth: true
+            horizontalAlignment: Text.AlignHCenter
+            text: (page.entries[grid.currentIndex]?.name ?? "") + (page.entries.length ? "  ·  " + Language.text("Enter yazdığın yere koyar") : "")
+            textFormat: Text.PlainText
+            elide: Text.ElideRight
+            color: Look.quiet
+            font { family: page.panel.typeface; pixelSize: Look.captionSize; weight: Font.Medium }
+        }
+        PanelButton {
+            objectName: "emojiFavoriteToggle"
+            visible: page.panel.emojiFavoritesAllowed && !!page.selectedFavoriteEntry
+            enabled: page.canToggleFavorite
+            Layout.preferredHeight: 28
+            fontSize: 11
+            symbol: "pin"
+            iconSize: 13
+            selected: page.selectedIsFavorite
+            text: page.selectedIsFavorite ? Language.text("Favoriden çıkar") : Language.text("Favoriye ekle")
+            tipEnabled: true
+            tipText: page.canToggleFavorite ? text + " · Ctrl+D" : Language.text("32 emoji favorisi sınırı")
+            Accessible.description: tipText
+            onClicked: page.toggleFavorite()
+        }
+        PanelButton {
+            objectName: "emojiFavoriteReset"
+            visible: page.viewingFavorites && page.favoriteRows === null
+            Layout.preferredHeight: 28
+            fontSize: 11
+            text: Language.text("Favorileri sıfırla")
+            onClicked: page.panel.resetFavoriteEmoji()
+        }
     }
 }

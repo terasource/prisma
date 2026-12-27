@@ -7346,7 +7346,11 @@ class PanelTest(unittest.TestCase):
             @Slot(str)
             def insert(self, text):
                 self.texts.append(text)
-        self.keep = Emoji(), Clips()
+        class Privacy(QObject):
+            clipboardPrivate = Property(bool, lambda self: False, constant=True)
+            presentationMode = Property(bool, lambda self: False, constant=True)
+        self.keep = Emoji(), Clips(), Privacy()
+        self.engine.rootContext().setContextProperty("notchTools", self.keep[2])
         self.engine.rootContext().setContextProperty("prizmaEmoji", self.keep[0])
         self.engine.rootContext().setContextProperty("prizmaClips", self.keep[1])
         self.window.setProperty("recentEmoji", [])
@@ -7361,6 +7365,135 @@ class PanelTest(unittest.TestCase):
         self.assertEqual(self.keep[1].texts, ["😍"])
         self.assertEqual(self.window.property("mode"), "")
         self.assertEqual(self.window.property("recentEmoji").toVariant(), ["😍"])
+
+    def test_emoji_favorites_pin_unpin_only_exact_catalog_and_preserve_private_recents(self):
+        rows = [{"text":"😀","name":"gülen"},{"text":"😍","name":"kalp gözlü"},{"text":"→","name":"sağ ok"}]
+        class Emoji(QObject):
+            @Slot(str,int,result="QVariantList")
+            def find(self,query,group):
+                return [row for row in rows if query in row["name"] and (group==0 or group==10 and row["text"]=="→" or group!=10 and row["text"]!="→")]
+            @Slot(str,result="QVariantMap")
+            def exact(self,text):
+                return next((row for row in rows if row["text"]==text),{})
+        class Clips(QObject):
+            def __init__(self):
+                super().__init__()
+                self.inserted=[]
+            @Slot(str)
+            def insert(self,text):
+                self.inserted.append(text)
+        class Privacy(QObject):
+            changed=Signal()
+            private=False
+            presenting=False
+            clipboardPrivate=Property(bool,lambda self:self.private,notify=changed)
+            presentationMode=Property(bool,lambda self:self.presenting,notify=changed)
+        emoji,clips,privacy=Emoji(),Clips(),Privacy()
+        self.engine.rootContext().setContextProperty("prizmaEmoji",emoji)
+        self.engine.rootContext().setContextProperty("prizmaClips",clips)
+        self.engine.rootContext().setContextProperty("notchTools",privacy)
+        original_store=self.window.property("favoriteEmojiStore")
+        original_recent=self.window.property("recentEmoji")
+        original_recent=original_recent.toVariant() if isinstance(original_recent,QJSValue) else original_recent
+        def stored(): return json.loads(self.window.property("favoriteEmojiStore"))
+        def recents():
+            value=self.window.property("recentEmoji")
+            return value.toVariant() if isinstance(value,QJSValue) else value
+        try:
+            self.window.setProperty("favoriteEmojiStore","[]")
+            self.window.setProperty("recentEmoji",["arbitrary text","😍"])
+            self.window.openEmoji()
+            QTest.qWait(350)
+            page=self.find_item("emojiPane")
+            grid=self.find_item("emojiGrid")
+            self.assertEqual(page.property("group"),-1,"existing recents remain the initial category")
+            self.assertEqual(grid.property("count"),1)
+            self.click("emojiGroup1")
+            field=self.find_item("emojiFilter")
+            field.setProperty("text","kalp")
+            QTest.qWait(80)
+            self.assertEqual(grid.property("count"),1)
+            self.click("emojiFavoriteToggle")
+            self.assertEqual(stored(),["😍"])
+            self.assertEqual(clips.inserted,[],"pin does not insert, copy or close the palette")
+            self.assertEqual(self.window.property("mode"),"emoji")
+            self.assertEqual(recents(),["arbitrary text","😍"],"pin never mutates even an imported recent preference")
+            field.setProperty("text","gülen")
+            field.forceActiveFocus()
+            QTest.qWait(60)
+            QTest.keyClick(self.window,Qt.Key_D,Qt.ControlModifier)
+            QTest.qWait(80)
+            self.assertEqual(stored(),["😍","😀"])
+            self.assertEqual(clips.inserted,[])
+            fav=self.find_item("emojiGroup-2")
+            self.assertNotEqual(fav.property("focusPolicy"),Qt.NoFocus)
+            fav.forceActiveFocus()
+            QTest.keyClick(self.window,Qt.Key_Space)
+            QTest.qWait(120)
+            self.assertEqual(page.property("group"),-2)
+            self.assertEqual(grid.property("count"),2)
+            self.capture("emoji-favorites")
+            self.click("emojiFavoriteToggle")
+            self.assertEqual(stored(),["😀"])
+            self.assertEqual(clips.inserted,[])
+            self.assertEqual(grid.property("count"),1)
+            self.click("emoji0")
+            self.assertEqual(clips.inserted,["😀"],"ordinary selected insertion is unchanged")
+            self.assertEqual(self.window.property("mode"),"")
+            self.assertEqual(recents(),["😀","😍"])
+            self.window.openEmoji()
+            QTest.qWait(300)
+            self.click("emojiGroup-2")
+            page=self.find_item("emojiPane")
+            grid=self.find_item("emojiGrid")
+            self.assertEqual(grid.property("count"),1,"favorites survive reopening")
+            self.assertEqual(stored(),["😀"])
+            # Imported arbitrary values can never be displayed or activated.
+            self.window.setProperty("favoriteEmojiStore",json.dumps(["arbitrary text","😀"]))
+            QTest.qWait(100)
+            self.assertEqual(grid.property("count"),1)
+            self.assertFalse(self.window.toggleFavoriteEmoji("arbitrary text"))
+            self.assertEqual(clips.inserted,["😀"])
+            self.window.setProperty("favoriteEmojiStore","malformed")
+            QTest.qWait(80)
+            self.assertEqual(grid.property("count"),0)
+            self.click("emojiFavoriteReset")
+            self.assertEqual(stored(),[])
+            self.assertEqual(clips.inserted,["😀"])
+            self.click("emojiGroup1")
+            self.click("emojiFavoriteToggle")
+            favorite_before=stored()
+            recent_before=recents()
+            self.click("emojiGroup-2")
+            privacy.private=True
+            privacy.changed.emit()
+            QTest.qWait(100)
+            groups=page.property("groups")
+            groups=groups.toVariant() if isinstance(groups,QJSValue) else groups
+            self.assertNotIn(-1,[row[0] for row in groups])
+            self.assertNotIn(-2,[row[0] for row in groups])
+            self.assertEqual(page.property("group"),1)
+            self.assertFalse(self.find_item("emojiFavoriteToggle").isVisible())
+            self.assertFalse(self.window.toggleFavoriteEmoji("😍"))
+            self.click("emoji0")
+            self.assertEqual(clips.inserted,["😀","😀"],"private explicit symbol insertion remains available")
+            self.assertEqual(recents(),recent_before,"private insertion does not persist recent history")
+            self.assertEqual(stored(),favorite_before)
+            self.window.openEmoji()
+            QTest.qWait(350)
+            self.assertEqual(self.find_item("emojiPane").property("group"),1)
+            privacy.private=False
+            privacy.changed.emit()
+            QTest.qWait(80)
+            privacy.presenting=True
+            privacy.changed.emit()
+            QTest.qWait(200)
+            self.assertNotEqual(self.window.property("mode"),"emoji")
+            self.assertFalse(self.window.toggleFavoriteEmoji("😍"))
+            self.assertEqual(stored(),favorite_before)
+        finally:
+            self.window.setProperty("favoriteEmojiStore",original_store)
+            self.window.setProperty("recentEmoji",original_recent)
 
     def test_release_metadata_freshness_error_and_configured_link_ui(self):
         now = QDateTime.currentMSecsSinceEpoch()

@@ -71,17 +71,16 @@ QList<EmojiBook::Entry> EmojiBook::read(const QByteArray &file)
 void EmojiBook::load()
 {
     m_loaded = true;
-    QHash<QString, qsizetype> places;
     for (const auto &path : std::as_const(m_dictionaries)) {
         QFile file(path);
         if (!file.open(QIODevice::ReadOnly))
             continue;
         const auto entries = read(file.readAll());
         for (const auto &entry : entries) {
-            if (const auto known = places.constFind(entry.text); known != places.cend()) {
+            if (const auto known = m_index.constFind(entry.text); known != m_index.cend()) {
                 m_entries[*known].words += u' ' + entry.words;
             } else {
-                places.insert(entry.text, m_entries.size());
+                m_index.insert(entry.text, m_entries.size());
                 m_entries.append(entry);
             }
         }
@@ -98,7 +97,10 @@ void EmojiBook::load()
         {u"¯\\_(ツ)_/¯", u"omuz silkme shrug"}, {u"(╯°□°)╯︵ ┻━┻", u"masa devirme table flip"}, {u"( ͡° ͜ʖ ͡°)", u"lenny"}, {u"ʕ•ᴥ•ʔ", u"ayı bear"}, {u"(ง •̀_•́)ง", u"kavga fight"}};
     for (const auto &sign : signs) {
         const auto name = QString::fromUtf16(sign.name);
-        m_entries.append({QString::fromUtf16(sign.text), name, fold(name), 10});
+        const auto text = QString::fromUtf16(sign.text);
+        if (!m_index.contains(text))
+            m_index.insert(text,m_entries.size());
+        m_entries.append({text, name, fold(name), 10});
     }
 }
 
@@ -134,4 +136,14 @@ QVariantList EmojiBook::find(const QString &query, int group)
     for (const auto &row : std::as_const(found))
         result.append(QVariantMap{{"text", row.second->text}, {"name", row.second->name}});
     return result;
+}
+
+QVariantMap EmojiBook::exact(const QString &text)
+{
+    if (text.isEmpty() || text.size() > 64) return {};
+    if (!m_loaded) load();
+    const auto found = m_index.constFind(text);
+    if (found == m_index.cend()) return {};
+    const auto &entry = m_entries.at(*found);
+    return {{"text",entry.text},{"name",entry.name}};
 }

@@ -6,6 +6,7 @@ import "ProfilePalette.js" as ProfilePalette
 import "AgentObservation.js" as AgentObservation
 import "NoticePrivacy.js" as NoticePrivacy
 import "NotificationFilters.js" as NotificationFilters
+import "EmojiFavorites.js" as EmojiFavorites
 import "PerformancePolicy.js" as PerformancePolicy
 import "PreferenceData.js" as PreferenceData
 import "WorkspaceRules.js" as WorkspaceRules
@@ -39,7 +40,7 @@ Window {
     readonly property var sharedKeys: ["language", "supportReminders", "autoCool", "reducedMotion", "lowEffects", "gameLightEffects", "dockOnAllOutputs", "slimWhenMaximized",
         "softwareRendering", "rememberTab", "clearedHistoryAt", "notchMode", "notchOnAllOutputs", "coverGlow", "dockGrouping", "dockMagnify", "dockStatus", "dockSize", "dockOutputProfileStore", "dockHiddenParts", "dockAddedParts", "lyricsShown", "lyricsInIsland", "dockLimitSource", "dockBadges", "systemWarnings", "dockAutoHide", "dockAlwaysHide", "dockMinimize", "recordSound", "recordMicrophone", "recordOutput", "momentMode", "momentSeconds", "dockFolders", "custom",
         "reserveTop", "focusQuietEnabled", "completionPopups", "completionQuietHours", "focusApprovals", "focusCompletions", "focusBuildFailures",
-        "focusObsStatus", "suggestOnSecondMonitor", "monitorSuggestionProfile", "adaptOnDisconnect", "dockProjectPins",
+        "focusObsStatus", "favoriteEmojiStore", "suggestOnSecondMonitor", "monitorSuggestionProfile", "adaptOnDisconnect", "dockProjectPins",
         "suggestContextBattery", "suggestContextFocus", "suggestContextGame", "suggestContextLate",
         "activeProfile", "glassPreferences", "widgetRevision", "organizerStore", "organizerLayout", "organizerTodaySide", "organizerTodayCards", "organizerTodayOrder", "organizerTodayDensity", "savedThemes", "themePackStore", "widgetPackStore", "lookBefore", "chosenProject", "tourSeen", "dockIconStyle", "tabIconStyle", "iconChoices", "appIconPack", "openMusic", "coverBackdrop", "quickHidden", "quickHiddenPrograms"]
     readonly property var followedKeys: ["watchStarted", "watchElapsed", "timerMinutes", "pausedSeconds", "timerDeadline", "timerFinishedUntil",
@@ -80,6 +81,7 @@ Window {
         property bool lyricsShown: true
         property bool lyricsInIsland: false
         property var recentEmoji: []
+        property string favoriteEmojiStore: "[]"
         property string dockLimitSource: ""
         property bool dockBadges: true
         property bool systemWarnings: true
@@ -919,6 +921,10 @@ Window {
     property alias lyricsShown: preferences.lyricsShown
     property alias lyricsInIsland: preferences.lyricsInIsland
     property alias recentEmoji: preferences.recentEmoji
+    property alias favoriteEmojiStore: preferences.favoriteEmojiStore
+    readonly property bool emojiHistoryAllowed: !safeMode && !presentationMode
+        && tools?.clipboardPrivate === false && tools?.presentationMode === false
+    readonly property bool emojiFavoritesAllowed: emojiHistoryAllowed && typeof emoji?.exact === "function"
     property alias dockLimitSource: preferences.dockLimitSource
     property alias dockBadges: preferences.dockBadges
     property alias systemWarnings: preferences.systemWarnings
@@ -1438,8 +1444,25 @@ Window {
     function openEmoji() { if (!presentationMode && emoji) toggle("emoji", true) }
     function openGame() { toggle("game", true) }
     function snip() { if (!presentationMode && tools?.captureAvailable && !tools.captureBusy) { mode = ""; tools.captureScreenshot(true) } }
+    function toggleFavoriteEmoji(text) {
+        if (!emojiFavoritesAllowed || mode !== "emoji") return false
+        const next = EmojiFavorites.toggle(favoriteEmojiStore, text, value => emoji.exact(value))
+        if (next === null || next === favoriteEmojiStore) return false
+        favoriteEmojiStore = next
+        return true
+    }
+    function resetFavoriteEmoji() {
+        if (!emojiFavoritesAllowed || mode !== "emoji" || EmojiFavorites.decode(favoriteEmojiStore) !== null) return false
+        favoriteEmojiStore = "[]"
+        return true
+    }
     function useEmoji(text) {
-        recentEmoji = [text].concat(Array.from(recentEmoji).filter(entry => entry !== text)).slice(0, 27)
+        if (presentationMode || mode !== "emoji") return
+        const lookup = typeof emoji?.exact === "function" ? value => emoji.exact(value) : null
+        if (!EmojiFavorites.eligibleText(text) || (lookup && !EmojiFavorites.catalogEntry(text,lookup))) return
+        if (emojiHistoryAllowed)
+            recentEmoji = [text].concat(EmojiFavorites.recentEntries(recentEmoji,lookup)
+                .map(row => row.text).filter(entry => entry !== text)).slice(0,27)
         mode = ""
         clips?.insert(text)
     }
