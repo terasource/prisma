@@ -97,6 +97,29 @@ class SourceIntegrityTest(unittest.TestCase):
         """
         self.assertEqual(list(direct_turkish_labels(fixture)), ["Görevler", "Çıkış"])
 
+    def test_contributor_documentation_and_templates_are_discoverable(self):
+        documents = ("README.md", "README.en.md", "CONTRIBUTING.md", "SECURITY.md",
+                     "docs/PLATFORM_SUPPORT.md", "docs/THEME_PACKS.md")
+        missing = []
+        for filename in documents:
+            path = ROOT / filename
+            for link in re.findall(r"\]\(([^)\s]+)\)", path.read_text()):
+                target = link.split("#", 1)[0]
+                if not target or "://" in target:
+                    continue
+                if not (path.parent / target).exists():
+                    missing.append(f"{filename}: {target}")
+        self.assertEqual(missing, [])
+        for filename in ("bug_report.md", "feature_request.md"):
+            template = (ROOT / ".github/ISSUE_TEMPLATE" / filename).read_text()
+            self.assertTrue(template.startswith("---\n"), filename)
+            front_matter = template.split("---", 2)[1]
+            self.assertRegex(front_matter, r"(?m)^name: .+")
+            self.assertRegex(front_matter, r"(?m)^about: .+")
+        self.assertIn("SECURITY.md", (ROOT / ".github/ISSUE_TEMPLATE/bug_report.md").read_text())
+        self.assertIn("## Review checklist", (ROOT / ".github/PULL_REQUEST_TEMPLATE.md").read_text())
+        self.assertIn("## First pack workflow", (ROOT / "docs/THEME_PACKS.md").read_text())
+
     def test_qml_import_qualifiers_are_unique(self):
         for path in (ROOT / "ui").glob("*.qml"):
             qualifiers = re.findall(r'^import\s+[^\n]*\s+as\s+(\w+)\s*$', path.read_text(), re.M)

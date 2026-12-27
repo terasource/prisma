@@ -48,7 +48,7 @@ A compact desktop companion for windows, workspaces, media and daily utilities. 
 | macOS | Top island only | Preview; keeps system Dock and menu bar intact |
 | Other Linux environments / X11 | — | Qt-only visual preview is available; compositor integration is not claimed. The KDE host refuses unsupported sessions before loading desktop integrations. |
 
-Cross-platform parity and real Windows/macOS hardware validation are ongoing. See the [implementation and test status](docs/REFERANS_PARITE.md), not just the visual previews.
+Cross-platform parity and real Windows/macOS hardware validation are ongoing. See the [platform capability matrix](docs/PLATFORM_SUPPORT.md) and [implementation and test status](docs/REFERANS_PARITE.md), not just the visual previews.
 
 ## Build and try
 

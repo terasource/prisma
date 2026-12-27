@@ -44,6 +44,39 @@ node scripts/validate-theme-pack.js --all
 
 Use a new ID for a different theme. The repository-wide example validator rejects duplicates in the submitted batch.
 
+## First pack workflow
+
+Use **Create a pack from current look** and explicitly enter your own
+metadata, or copy a bundled example into a scratch directory and edit that
+copy in a text editor. Give it a new `community.<slug>` ID, name, author,
+description and the actual license for data you have rights to contribute;
+do not leave the example author/license as your own. Keep the original
+example and personal settings unchanged. Validate the **new file**, for
+example:
+
+```sh
+node scripts/validate-theme-pack.js /path/to/my-theme.prizmatheme
+```
+
+The path is a placeholder for your own local file. This command reads only
+the chosen pack and the repository validator; it doesn't import or install
+the theme. Validate it together with the bundled examples to detect ID
+collisions:
+
+```sh
+node scripts/validate-theme-pack.js examples/themes/*.prizmatheme /path/to/my-theme.prizmatheme
+```
+
+Review the comparison using a disposable or synthetic profile before
+installing; the validator doesn't judge appearance quality or grant
+redistribution rights. A reviewed proposal to add a bundled example must
+update both `examples/themes/` and the static `ui/ThemeCatalog.js` manifest
+exactly (maximum six catalog entries). Do not add a file to the bundled
+catalog directory without that review. Then rerun `--all` and
+`tests/theme_catalog.test.js`. A local standalone theme can be imported
+without catalog inclusion. Use the [PR template](../.github/PULL_REQUEST_TEMPLATE.md)
+for the proposed example and evidence.
+
 ## Contributing
 
 - Submit data-only packs via PR alongside light/dark wallpaper screenshots of Settings, Home, Controls and the launcher (when available), with normal and reduced motion. No private notification text, tokens, account IDs, files, executable scripts, or copyrighted assets.

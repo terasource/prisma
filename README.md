@@ -8,6 +8,8 @@ Linux ve Windows’ta uygulama dock’u ve üst ada, macOS’ta yalnızca üst a
 
 ## Platformlar
 
+[Platform yetenekleri ve doğrulama sınırları](docs/PLATFORM_SUPPORT.md).
+
 - **Linux / KDE Plasma Wayland** — Üst ada ve alt dock birlikte çalışır. Dock çalışma alanı ayırmaz. Büyütülen pencereler dock’un arkasına uzanır. Otomatik gizleme açıksa fare ayrıldıktan sonra dock 900 ms bekler. Fare geri dönerse kapanma iptal edilir. Parlaklık menüsünde PowerDevil tarafından sunulan monitörleri ayrı ayrı veya birlikte ayarlayabilirsin. Harici monitörün menüsünde DDC/CI açık olmalı. Gece ışığı düğmesi KWin’i doğrudan kontrol eder. Açarken sabit sıcaklığa geçer, kapatırken önceki zamanlama modunu geri yükler.
 - **Windows x64 önizleme** — Üst ada ve alt dock, Başlat menüsü kısayolları, pencere yönetimi, ses ve sistem medya denetimleri. Parlaklık denetimi desteklenen dahili ekranlarda WMI, harici ekranlarda DDC/CI kullanır. Prizma ek çalışma alanı ayırmaz. Windows’un kendi görev çubuğu ayarı korunur. Kaynaktan medya desteğiyle derleme için C++/WinRT başlıkları olan Windows SDK gerekir. KWin gece ışığı ve Plasma servisleri bu sürümde yok.
 - **macOS önizleme** — Yalnızca üst ada. Kamera ve menü çubuğu için güvenli alanı dikkate alır. Apple Music ve Spotify denetimi için macOS Otomasyon izni isteyebilir. Uyumlu Apple ekranlarında DisplayServices, Apple Silicon’a bağlı harici monitörlerde DDC/CI için [m1ddc](https://github.com/waydabber/m1ddc) kullanılır. Alt dock derlemeye girmez.
