@@ -2380,6 +2380,7 @@ class PanelTest(unittest.TestCase):
         QTest.qWait(350)
         self.assertEqual(self.window.property("mode"), "appearanceIntent")
         self.assertTrue(self.find_item("intentCandidate-aksam").isVisible())
+        self.capture("appearance-intent-review")
         self.assertEqual(custom(), original, "preview is read-only")
         self.click("appearanceIntentCancel")
         self.assertEqual(custom(), original)
@@ -5113,6 +5114,7 @@ class PanelTest(unittest.TestCase):
             QTest.qWait(80)
             self.assertEqual(self.window.property("organizerStore"), before_smart)
             self.assertEqual(self.find_item("organizerSmartRows").property("count"), 2)
+            self.capture("organizer-smart-review")
             self.click("organizerSmartRow-1")
             self.click("organizerSmartApply")
             groups = json.loads(self.window.property("organizerStore"))["groups"]
