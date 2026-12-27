@@ -770,14 +770,17 @@ Window {
     property alias suggestContextLate: preferences.suggestContextLate
     readonly property var contextProposal: contextSuggestions.proposal
     function reviewContextSuggestion(rule) {
-        if (rule !== "late-light" && rule !== "known-game") return contextSuggestions.consume(rule, true)
+        if (rule !== "late-light" && rule !== "known-game" && rule !== "focus-quiet") return contextSuggestions.consume(rule, true)
         // Consuming a suggestion is not applying it. Freeze the exact target
         // and current state in the shared explicitly confirmed comparison.
         if (mode !== "rules") return false
-        if (rule === "known-game") {
-            const plan = WorkspaceRules.contextGameAppearanceIntent(rule, contextSuggestions.observations,
-                contextSuggestions.blocked, gameLightReviewState())
-            // A detector without a reliable episode id remains advice-only.
+        if (rule === "known-game" || rule === "focus-quiet") {
+            const plan = rule === "known-game"
+                ? WorkspaceRules.contextGameAppearanceIntent(rule, contextSuggestions.observations,
+                    contextSuggestions.blocked, gameLightReviewState())
+                : WorkspaceRules.contextFocusQuietIntent(rule, contextSuggestions.observations,
+                    contextSuggestions.blocked, focusQuietReviewState(Date.now()))
+            // An unavailable or ambiguous session identity remains advice-only.
             if (!plan) return contextSuggestions.consume(rule, true)
             if (!contextSuggestions.consume(rule, false)) return false
             appearanceIntentPlan = plan
@@ -2271,12 +2274,18 @@ Window {
     }
     property var appearanceIntentPlan: null
     function gameLightReviewState() { return { episode: game?.since ?? 0, enabled: gameLightEffects, lowEffects } }
+    function focusQuietReviewState(now) {
+        return { deadline: timerDeadline, watchStarted, now: now ?? clock.getTime(), enabled: focusQuietEnabled, approvals: focusApprovals }
+    }
     readonly property bool contextDraftApplicable: {
         const plan = appearanceIntentPlan
         if (!plan?.contextRule || plan.applied) return true
         if (plan.contextRule === "known-game")
             return WorkspaceRules.contextGameAppearanceAllowed(plan, contextSuggestions.observations,
                 contextSuggestions.blocked, gameLightReviewState(), false)
+        if (plan.contextRule === "focus-quiet")
+            return WorkspaceRules.contextFocusQuietAllowed(plan, contextSuggestions.observations,
+                contextSuggestions.blocked, focusQuietReviewState(), false)
         return WorkspaceRules.contextAppearanceAllowed(plan, contextSuggestions.observations, contextSuggestions.blocked, false)
     }
     onContextDraftApplicableChanged: if (!contextDraftApplicable && appearanceIntentPlan?.contextRule
@@ -2316,6 +2325,9 @@ Window {
         if (plan.kind === "game-light")
             return mode === "appearanceIntent" && WorkspaceRules.contextGameAppearanceAllowed(plan,
                 contextSuggestions.observations, contextSuggestions.blocked, gameLightReviewState(), applied)
+        if (plan.kind === "focus-quiet")
+            return mode === "appearanceIntent" && WorkspaceRules.contextFocusQuietAllowed(plan,
+                contextSuggestions.observations, contextSuggestions.blocked, focusQuietReviewState(), applied)
         if (plan.contextRule && !WorkspaceRules.contextAppearanceAllowed(plan, contextSuggestions.observations,
                 contextSuggestions.blocked, applied)) return false
         if (plan.kind === "dock-clock")
@@ -2397,6 +2409,18 @@ Window {
             appearanceIntentPlan = Object.assign({}, plan, { applied: true })
             return true
         }
+        if (plan.kind === "focus-quiet") {
+            // A deadline can expire in the gap between normal clock ticks;
+            // clicking Apply rechecks the wall clock without adding polling.
+            if (!WorkspaceRules.contextFocusQuietAllowed(plan, contextSuggestions.observations,
+                    contextSuggestions.blocked, focusQuietReviewState(Date.now()), false)) {
+                appearanceIntentPlan = Object.assign({}, plan, { contextInvalidated: true })
+                return false
+            }
+            focusQuietEnabled = plan.afterEnabled
+            appearanceIntentPlan = Object.assign({}, plan, { applied: true })
+            return true
+        }
         if (plan.kind === "dock-clock") {
             customize("dockGroupOrder", plan.afterGroupOrder)
             appearanceIntentPlan = Object.assign({}, plan, { applied: true, signature: AppearanceIntent.stable(dockClockState()) })
@@ -2421,6 +2445,7 @@ Window {
         if (!appearanceReviewAllowed(plan, true)) return false
         if (plan.kind === "today") organizerTodaySide = plan.beforeSide
         else if (plan.kind === "game-light") gameLightEffects = plan.beforeEnabled
+        else if (plan.kind === "focus-quiet") focusQuietEnabled = plan.beforeEnabled
         else if (plan.kind === "dock-clock") customize("dockGroupOrder", plan.beforeGroupOrder)
         else applyTheme(plan.before, true)
         appearanceIntentPlan = null

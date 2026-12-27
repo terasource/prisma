@@ -172,3 +172,34 @@ test('known game review enables only the existing local effects preference for t
     assert.equal(context.contextGameAppearanceAllowed(applied,{},false,{...ended,enabled:false},true),false)
     assert.equal(context.contextGameAppearanceAllowed(applied,{},false,{...ended,lowEffects:true},true),false)
 })
+
+
+test('focus quiet context review requires one exact active countdown or stopwatch episode', () => {
+    const observations = {'focus-quiet':true}
+    const countdown = {deadline:10000,watchStarted:0,now:5000,enabled:false,approvals:false}
+    const stopwatch = {deadline:0,watchStarted:4000,now:5000,enabled:false,approvals:true}
+    const plan = context.contextFocusQuietIntent('focus-quiet',observations,false,countdown)
+    assert.deepEqual(JSON.parse(JSON.stringify(plan)), {kind:'focus-quiet',contextRule:'focus-quiet',intent:'Sessiz odak',sessionKind:'countdown',sessionId:10000,beforeEnabled:false,afterEnabled:true,approvals:false,external:false,applied:false})
+    const watch = context.contextFocusQuietIntent('focus-quiet',observations,false,stopwatch)
+    assert.equal(watch.sessionKind,'stopwatch'); assert.equal(watch.sessionId,4000)
+    for(const wrong of [{...countdown,watchStarted:4000},{...countdown,deadline:5000},{...countdown,deadline:0},{...countdown,deadline:-1},{...stopwatch,watchStarted:6000},{...stopwatch,watchStarted:'4000'},{...stopwatch,deadline:undefined},{...countdown,now:undefined},{...countdown,enabled:true},{...countdown,approvals:undefined}])
+        assert.equal(context.contextFocusQuietIntent('focus-quiet',observations,false,wrong),null)
+    for(const rule of ['low-battery','known-game','late-light','approve','',null])
+        assert.equal(context.contextFocusQuietIntent(rule,observations,false,countdown),null)
+    assert.equal(context.contextFocusQuietIntent('focus-quiet',{},false,countdown),null)
+    assert.equal(context.contextFocusQuietIntent('focus-quiet',observations,true,countdown),null)
+    assert.equal(context.contextFocusQuietAllowed(plan,observations,false,countdown,false),true)
+    for(const other of [{...countdown,deadline:10001}, {...countdown,now:10000}, {...countdown,approvals:true}, {...countdown,enabled:true}, stopwatch])
+        assert.equal(context.contextFocusQuietAllowed(plan,observations,false,other,false),false)
+    assert.equal(context.contextFocusQuietAllowed(plan,{},false,countdown,false),false)
+    assert.equal(context.contextFocusQuietAllowed(plan,observations,true,countdown,false),false)
+    assert.equal(context.contextFocusQuietAllowed({...plan,contextInvalidated:true},observations,false,countdown,false),false)
+    for(const tampered of [{...plan,external:true},{...plan,contextRule:'low-battery'},{...plan,beforeEnabled:true},{...plan,afterEnabled:false},{...plan,sessionKind:'other'}])
+        assert.equal(context.contextFocusQuietAllowed(tampered,observations,false,countdown,false),false)
+    assert.equal(context.contextFocusQuietAllowed(watch,observations,false,stopwatch,false),true)
+    // Undo restores the exact persistent preference, not any completed session.
+    const ended = {...countdown,deadline:0,enabled:true}
+    assert.equal(context.contextFocusQuietAllowed({...plan,applied:true},{},false,ended,true),true)
+    assert.equal(context.contextFocusQuietAllowed({...plan,applied:true},{},true,ended,true),false)
+    assert.equal(context.contextFocusQuietAllowed({...plan,applied:true},{},false,{...ended,enabled:false},true),false)
+})

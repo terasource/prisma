@@ -83,6 +83,42 @@ function contextGameAppearanceAllowed(plan, observations, blocked, state, applie
             && contextGameAppearanceIntent(plan.contextRule, observations, blocked, state) !== null))
 }
 
+// Quiet focus is a local preference, independent of OS DND and the existing
+// per-event settings and completion quiet-hour schedule. A review needs one
+// exact active countdown deadline or stopwatch start, never both or a guess.
+const focusQuietAppearance = { rule: "focus-quiet", intent: "Sessiz odak" }
+function focusSessionIdentity(state) {
+    const deadline = state?.deadline, started = state?.watchStarted, now = state?.now
+    if (!Number.isSafeInteger(deadline) || !Number.isSafeInteger(started) || !Number.isSafeInteger(now) || now <= 0)
+        return null
+    if (deadline > now && started === 0) return { kind: "countdown", id: deadline }
+    if (deadline === 0 && started > 0 && started <= now) return { kind: "stopwatch", id: started }
+    return null
+}
+function contextFocusQuietIntent(rule, observations, blocked, state) {
+    if (blocked !== false || rule !== focusQuietAppearance.rule || observations?.[rule] !== true
+            || state?.enabled !== false || typeof state.approvals !== "boolean") return null
+    const session = focusSessionIdentity(state)
+    if (!session) return null
+    return { kind: "focus-quiet", contextRule: focusQuietAppearance.rule, intent: focusQuietAppearance.intent,
+        sessionKind: session.kind, sessionId: session.id, beforeEnabled: false, afterEnabled: true,
+        approvals: state.approvals, external: false, applied: false }
+}
+function contextFocusQuietAllowed(plan, observations, blocked, state, applied) {
+    if (blocked !== false || !plan || plan.kind !== "focus-quiet" || plan.external !== false
+            || plan.contextRule !== focusQuietAppearance.rule || plan.intent !== focusQuietAppearance.intent
+            || !["countdown", "stopwatch"].includes(plan.sessionKind) || !Number.isSafeInteger(plan.sessionId) || plan.sessionId <= 0
+            || plan.beforeEnabled !== false || plan.afterEnabled !== true || typeof plan.approvals !== "boolean"
+            || (applied !== true && applied !== false) || plan.applied !== applied || plan.contextInvalidated === true
+            || state?.enabled !== applied) return false
+    // The preference persists between sessions. Undo restores that toggle,
+    // not a timer or the approval-filter preference.
+    if (applied) return true
+    const current = contextFocusQuietIntent(plan.contextRule, observations, blocked, state)
+    return !!current && current.sessionKind === plan.sessionKind && current.sessionId === plan.sessionId
+        && current.approvals === plan.approvals
+}
+
 function contextObservations(state, latched = []) {
     // null = unavailable/ambiguous, false = positively inactive (or opted out).
     // Unknown does not rearm an already offered suggestion.
