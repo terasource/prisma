@@ -1,4 +1,5 @@
 #include "output_meter.h"
+#include "agent/panel_agent_control.h"
 #include "glass_preferences.h"
 #include "appearance_migration.h"
 #include "native/startup_recovery.h"
@@ -1388,6 +1389,15 @@ int main(int argc, char *argv[])
         QObject::connect(&tools, &NotchTools::clipboardPrivacyChanged, fileSuggestions.get(), guard);
         guard();
     }
+    // No listener until a local user toggles this for the current session.
+    const bool kdeAgentSupport = desktopSession && !liveProbe && !safeMode && wayland
+        && qEnvironmentVariable("XDG_CURRENT_DESKTOP").split(':').contains("KDE", Qt::CaseInsensitive);
+    PanelAgentControl agentControl(kdeAgentSupport, QStandardPaths::writableLocation(QStandardPaths::RuntimeLocation));
+    agentControl.setBlocked(tools.clipboardPrivate() || tools.presentationMode());
+    QObject::connect(&tools, &NotchTools::clipboardPrivacyChanged, &agentControl, [&] {
+        agentControl.setBlocked(tools.clipboardPrivate() || tools.presentationMode());
+    });
+    QObject::connect(&app, &QCoreApplication::aboutToQuit, &agentControl, &PanelAgentControl::disable);
     WallpaperPalette wallpaper;
     PanelSession session(!rendering);
     QObject::connect(&studio, &DeviceStudio::inputLevelChanged, &session, &PanelSession::microphoneEvent);
@@ -1464,6 +1474,7 @@ int main(int argc, char *argv[])
     engine.rootContext()->setContextProperty("prizmaJobs", &jobs);
     engine.rootContext()->setContextProperty("prizmaLimits", &limits);
     engine.rootContext()->setContextProperty("prizmaThemePackFiles", &themePackFiles);
+    engine.rootContext()->setContextProperty("prizmaAgentControl", &agentControl);
     engine.rootContext()->setContextProperty("prizmaOsd", &osd);
     engine.rootContext()->setContextProperty("prizmaCover", &cover);
     engine.rootContext()->setContextProperty("prizmaClips", &clips);

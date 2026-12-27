@@ -20,6 +20,7 @@ test('stdio handshake and only two read-only tools; no apply or arbitrary execut
     input.write('{"jsonrpc":"2.0","method":"notifications/initialized"}\n')
     send(3,'tools/list',{})
     send(4,'tools/call',{name:'apply',arguments:{token:'secret'}})
+    send(7,'tools/call',{name:'preview',arguments:{action:'group.create',arguments:{name:'Work'}}})
     send(5,'tools/call',{name:'capabilities',arguments:{}})
     await next()
     send(6,'tools/call',{name:'preview',arguments:{action:'theme.select',arguments:{themeId:'aksam'}}})
@@ -28,6 +29,7 @@ test('stdio handshake and only two read-only tools; no apply or arbitrary execut
     assert.equal(results.find(x=>x.id===2).result.protocolVersion,'2025-06-18')
     assert.deepEqual(results.find(x=>x.id===3).result.tools.map(t=>t.name),['capabilities','preview'])
     assert.equal(results.find(x=>x.id===4).error.code,-32602)
+    assert.equal(results.find(x=>x.id===7).error.code,-32602)
     assert.equal(calls.length,2)
     assert.equal(calls[1][1],'preview')
     assert.ok(!JSON.stringify(results).includes('secret'))
@@ -73,4 +75,16 @@ test('socket results cannot disclose arbitrary agent data', () => {
     assert.equal(redactedResponse({...reply,result:{...reply.result,token:'credential'}},request),null)
     assert.equal(redactedResponse({...reply,id:'other'},request),null)
     assert.equal(redactedResponse({version:1,id:'x',error:'raw private path'},request),null)
+})
+
+
+test('live responses are distinguished from fixture and never disclose apply authority', () => {
+    const request = {id:'x',method:'preview',params:{action:'theme.select'}}
+    const live = {version:1,id:'x',result:{mode:'local-preview',action:'theme.select',status:'review-prepared',executable:false}}
+    assert.equal(redactedResponse(live,request).status,'review-prepared')
+    assert.equal(redactedResponse({...live,result:{...live.result,executable:true}},request),null)
+    assert.equal(redactedResponse({...live,result:{...live.result,status:'preview-only'}},request),null)
+    const capabilities = {version:1,id:'x',result:{mode:'local-preview',methods:['capabilities','preview'],actions:['theme.select'],apply:false,undo:false}}
+    assert.deepEqual(redactedResponse(capabilities,{id:'x',method:'capabilities'}).actions,['theme.select'])
+    assert.equal(redactedResponse({...capabilities,result:{...capabilities.result,actions:['theme.select','group.create']}},{id:'x',method:'capabilities'}),null)
 })

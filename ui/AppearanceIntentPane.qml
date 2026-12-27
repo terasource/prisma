@@ -20,7 +20,7 @@ ColumnLayout {
         objectName: "appearanceIntentStatus"
         Layout.fillWidth: true
         text: !page.plan ? "" : page.plan.applied && page.panel.appearanceIntentCanUndo ? Language.text("Görünüm uygulandı")
-            : page.panel.appearanceIntentCanApply ? Language.text("Yerel eşleştirme · Yalnızca önizleme")
+            : page.panel.appearanceIntentCanApply ? Language.text(page.plan.external ? "Ajan yalnızca önizleme istedi · Uygulama sana ait" : "Yerel eşleştirme · Yalnızca önizleme")
               : Language.text("Görünüm değişti; yeniden önizle")
         color: page.panel.muted
         wrapMode: Text.WordWrap

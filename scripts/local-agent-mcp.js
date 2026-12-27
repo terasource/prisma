@@ -8,25 +8,17 @@ const {randomUUID} = require('node:crypto')
 const {TextDecoder} = require('node:util')
 const MAX = 16 * 1024
 const PROTOCOLS = ['2024-11-05', '2025-03-26', '2025-06-18']
-const ACTIONS = ['theme.select', 'group.create', 'group.rule', 'today.anchor', 'workspace.restore']
+const ACTIONS = ['theme.select'] // The live first slice advertises only its one supported preview action.
 const ERROR_CODES = ['invalid_request', 'invalid_frame', 'unsupported_method', 'preview_unsupported']
 const object = value => value && typeof value === 'object' && !Array.isArray(value)
 const exact = (value, keys) => object(value) && Object.keys(value).length === keys.length && keys.every(key => Object.hasOwn(value, key))
-const pattern = (source) => ({type: 'string', pattern: source})
-const identifier = pattern('^[A-Za-z0-9_-]{1,64}$')
+const pattern = source => ({type: 'string', pattern: source})
 const argsSchema = properties => ({type: 'object', properties, required: Object.keys(properties), additionalProperties: false})
-const shapes = {
-    'theme.select': argsSchema({themeId: pattern('^[a-z0-9][a-z0-9._-]{0,63}$')}),
-    'group.create': argsSchema({name: {type: 'string', minLength: 1, maxLength: 48}}),
-    'group.rule': argsSchema({selectionId: identifier, groupId: pattern('^g[1-9][0-9]{0,8}$'), extension: pattern('^[a-z0-9]{1,12}$')}),
-    'today.anchor': argsSchema({side: {enum: ['left', 'right']}, outputId: identifier}),
-    'workspace.restore': argsSchema({profileId: identifier})
-}
+const themeArgs = argsSchema({themeId: pattern('^[a-z0-9][a-z0-9._-]{0,63}$')})
 const tools = [
-    {name: 'capabilities', description: 'Read-only fixture capability report; no executable actions.', inputSchema: argsSchema({})},
-    {name: 'preview', description: 'Submit a bounded preview-only intent to the explicitly configured local fixture. No user approval, token, or application.',
-        inputSchema: {type: 'object', properties: {action: {enum: ACTIONS}, arguments: {type: 'object'}}, required: ['action', 'arguments'], additionalProperties: false,
-            oneOf: ACTIONS.map(action => argsSchema({action: {const: action}, arguments: shapes[action]}))}}
+    {name: 'capabilities', description: 'Read-only capability report; no executable actions.', inputSchema: argsSchema({})},
+    {name: 'preview', description: 'Submit a bounded preview-only intent. A live local panel accepts only theme.select and requires a local Apply click. No token or automatic application.',
+        inputSchema: argsSchema({action: {const:'theme.select'}, arguments:themeArgs})}
 ]
 
 function validPath(path) {
@@ -43,6 +35,13 @@ function redactedResponse(reply, request) {
     if (request.method === 'capabilities' && exact(result, ['mode','methods','apply','undo']) && result.mode === 'fixture-only'
         && Array.isArray(result.methods) && result.methods.length === 2 && result.methods[0] === 'capabilities' && result.methods[1] === 'preview'
         && result.apply === false && result.undo === false) return {mode:'fixture-only', methods:['capabilities','preview'], apply:false, undo:false}
+    if (request.method === 'capabilities' && exact(result, ['mode','methods','apply','undo','actions']) && result.mode === 'local-preview'
+        && Array.isArray(result.methods) && result.methods.length === 2 && result.methods[0] === 'capabilities' && result.methods[1] === 'preview'
+        && Array.isArray(result.actions) && result.actions.length === 1 && result.actions[0] === 'theme.select'
+        && result.apply === false && result.undo === false) return {mode:'local-preview', methods:['capabilities','preview'], actions:['theme.select'], apply:false, undo:false}
+    if (request.method === 'preview' && exact(result, ['mode','action','status','executable']) && result.mode === 'local-preview'
+        && result.action === 'theme.select' && result.action === request.params.action && result.status === 'review-prepared' && result.executable === false)
+        return {mode:'local-preview', action:'theme.select', status:'review-prepared', executable:false}
     if (request.method === 'preview' && exact(result, ['mode','action','status','executable']) && result.mode === 'fixture-only'
         && ACTIONS.includes(result.action) && result.action === request.params.action && result.status === 'preview-only' && result.executable === false)
         return {mode:'fixture-only', action:result.action, status:'preview-only', executable:false}
@@ -98,7 +97,7 @@ function bridge(path, input, output, request = localRequest) {
         if (value.method === 'initialize') {
             if (initialized || !object(value.params) || !PROTOCOLS.includes(value.params.protocolVersion)) return error(id,-32602,'Unsupported initialization')
             initialized = true
-            return respond(id,{protocolVersion:value.params.protocolVersion, capabilities:{tools:{listChanged:false}}, serverInfo:{name:'prizma-local-fixture',version:'0.1.0'}})
+            return respond(id,{protocolVersion:value.params.protocolVersion, capabilities:{tools:{listChanged:false}}, serverInfo:{name:'prizma-local-preview',version:'0.2.0'}})
         }
         if (!initialized || !ready) return error(id,-32002,'Initialize first')
         if (value.method === 'ping') return respond(id,{})
@@ -106,7 +105,7 @@ function bridge(path, input, output, request = localRequest) {
         if (value.method !== 'tools/call') return error(id,-32601,'Method not found')
         const p = value.params
         if (!exact(p,['name','arguments']) || !object(p.arguments) || !['capabilities','preview'].includes(p.name)
-            || p.name === 'capabilities' && !exact(p.arguments,[]) || p.name === 'preview' && (!exact(p.arguments,['action','arguments']) || !ACTIONS.includes(p.arguments.action) || !object(p.arguments.arguments)))
+            || p.name === 'capabilities' && !exact(p.arguments,[]) || p.name === 'preview' && (!exact(p.arguments,['action','arguments']) || !ACTIONS.includes(p.arguments.action) || !exact(p.arguments.arguments,['themeId']) || typeof p.arguments.arguments.themeId !== 'string' || !/^[a-z0-9][a-z0-9._-]{0,63}$/.test(p.arguments.arguments.themeId)))
             return error(id,-32602,'Invalid tool arguments')
         if (busy) return error(id,-32000,'Local bridge busy')
         busy = true

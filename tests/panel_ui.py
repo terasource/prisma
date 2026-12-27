@@ -2357,6 +2357,63 @@ class PanelTest(unittest.TestCase):
         QMetaObject.invokeMethod(self.window.findChild(QObject, "homeDashboard"), "focusFor", Q_ARG("QVariant", 15))
         self.assertTrue(self.window.property("timerRunning"))
 
+    def test_local_agent_preview_uses_explicit_appearance_review(self):
+        class AgentBoundary(QObject):
+            changed = Signal()
+            previewRequested = Signal(str)
+            active = False
+            accepted = []
+            supported = Property(bool, lambda self: True, constant=True)
+            blocked = Property(bool, lambda self: False, constant=True)
+            enabled = Property(bool, lambda self: self.active, notify=changed)
+            status = Property(str, lambda self: "ready" if self.active else "disabled", notify=changed)
+            command = Property(str, lambda self: "prizma-local-mcp --socket '/fixture/socket'" if self.active else "", notify=changed)
+            @Slot(result=bool)
+            def enable(self):
+                self.active = True
+                self.changed.emit()
+                return True
+            @Slot()
+            def disable(self):
+                self.active = False
+                self.changed.emit()
+            @Slot(str)
+            def acknowledgePreview(self, theme):
+                self.accepted.append(theme)
+        agent = AgentBoundary()
+        self.engine.rootContext().setContextProperty("prizmaAgentControl", agent)
+        self.window.setProperty("settingsSection", 3)
+        self.window.setProperty("mode", "appearance")
+        QTest.qWait(350)
+        self.assertFalse(self.find_item("localAgentToggle").property("checked"))
+        self.click("localAgentToggle")
+        self.assertTrue(agent.active)
+        self.assertIn("fixture/socket", self.find_item("localAgentCommand").property("text"))
+        before = self.window.property("custom")
+        agent.previewRequested.emit("aksam")  # Busy settings page: refused.
+        self.assertEqual(agent.accepted, [])
+        self.window.setProperty("mode", "")
+        agent.previewRequested.emit("unknown")
+        self.assertEqual(agent.accepted, [])
+        agent.previewRequested.emit("aksam")
+        QTest.qWait(350)
+        self.assertEqual(agent.accepted, ["aksam"])
+        self.assertEqual(self.window.property("mode"), "appearanceIntent")
+        self.assertEqual(self.window.property("custom"), before)
+        self.click("appearanceIntentCancel")
+        self.assertEqual(self.window.property("custom"), before)
+        agent.previewRequested.emit("aksam")
+        QTest.qWait(350)
+        self.click("appearanceIntentApply")
+        self.assertEqual(json.loads(self.window.property("custom"))["theme"], "aksam")
+        self.click("appearanceIntentUndo")
+        self.assertEqual(self.window.property("custom"), before)
+        agent.previewRequested.emit("aksam")
+        QTest.qWait(350)
+        agent.disable()
+        self.assertEqual(self.window.property("mode"), "")
+        self.assertEqual(self.window.property("custom"), before)
+
     def test_local_appearance_intent_requires_review_and_supports_undo(self):
         # Production desktops return every glass option. Keep the older partial
         # fixture for other tests that explicitly verify missing defaults.

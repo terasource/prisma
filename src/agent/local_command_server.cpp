@@ -95,7 +95,7 @@ bool uniqueKeys(const QByteArray &bytes)
 }
 }
 
-QJsonObject handleRequest(const QByteArray &bytes, const PreviewController &preview)
+QJsonObject handleRequest(const QByteArray &bytes, const PreviewController &preview, PreviewMode mode)
 {
     if (bytes.isEmpty() || bytes.size() > maxRequestBytes || bytes.contains('\n') || bytes.contains('\0')) return error({}, "invalid_request");
     QStringDecoder decoder(QStringDecoder::Utf8, QStringConverter::Flag::Stateless);
@@ -111,21 +111,28 @@ QJsonObject handleRequest(const QByteArray &bytes, const PreviewController &prev
     const auto id = request.value("id").toString();
     const auto method = request.value("method").toString();
     const auto params = request.value("params").toObject();
-    if (method == "capabilities" && params.isEmpty()) return response(id, {{"mode", "fixture-only"}, {"methods", QJsonArray{"capabilities", "preview"}}, {"apply", false}, {"undo", false}});
+    const bool live = mode == PreviewMode::LocalReview;
+    const auto modeName = live ? QStringLiteral("local-preview") : QStringLiteral("fixture-only");
+    if (method == "capabilities" && params.isEmpty()) {
+        QJsonObject capabilities{{"mode", modeName}, {"methods", QJsonArray{"capabilities", "preview"}}, {"apply", false}, {"undo", false}};
+        if (live) capabilities.insert("actions", QJsonArray{"theme.select"});
+        return response(id, capabilities);
+    }
     if (method == "preview" && validIntent(params)) {
         const auto action = params.value("action").toString();
+        if (live && action != "theme.select") return error(id, "preview_unsupported");
         try {
             if (!preview || preview(action, params.value("arguments").toObject()) != PreviewDecision::Accepted)
                 return error(id, "preview_unsupported");
         } catch (...) { return error(id, "preview_unsupported"); }
-        return response(id, {{"mode", "fixture-only"}, {"action", action}, {"status", "preview-only"}, {"executable", false}});
+        return response(id, {{"mode", modeName}, {"action", action}, {"status", live ? "review-prepared" : "preview-only"}, {"executable", false}});
     }
     if ((method == "apply" || method == "undo") && exact(params, {"token"})
         && matches(params.value("token"), "\\A[A-Za-z0-9_-]{32,128}\\z")) return error(id, "unsupported_method");
     return error(id, "invalid_request");
 }
 
-Server::Server(PreviewController preview, QObject *parent) : QObject(parent), m_preview(std::move(preview))
+Server::Server(PreviewController preview, QObject *parent, PreviewMode mode) : QObject(parent), m_preview(std::move(preview)), m_mode(mode)
 {
     m_server.setSocketOptions(QLocalServer::UserAccessOption);
     m_server.setMaxPendingConnections(maxClients);
@@ -195,7 +202,7 @@ void Server::receive(QLocalSocket *socket)
         reply(socket, error({}, "invalid_frame"));
         return;
     }
-    if (newline >= 0) reply(socket, handleRequest(buffer.left(newline), m_preview));
+    if (newline >= 0) reply(socket, handleRequest(buffer.left(newline), m_preview, m_mode));
 }
 void Server::reply(QLocalSocket *socket, const QJsonObject &message)
 {

@@ -448,6 +448,7 @@ Window {
     readonly property bool gameMode: game?.active ?? false
     readonly property bool motionDisabled: lightAppearance || reducedMotion || gameMode || Look.systemReducedMotion
     readonly property var clips: typeof prizmaClips === "undefined" ? null : prizmaClips
+    readonly property var agentControl: typeof prizmaAgentControl === "undefined" ? null : prizmaAgentControl
     // Black panes are opaque until the glass is made clearly transparent; blurring behind them would only cost power.
     readonly property bool blurEnabled: !nativeShell && !lightAppearance && (glassPreferences.blurBehind ?? 1) > 0 && (glassPreferences.glassTransparency ?? 7) >= 15
     onBlurEnabledChanged: Qt.callLater(refreshRegions)
@@ -1857,15 +1858,36 @@ Window {
     function appearanceIntentState() {
         return { look: currentLook(""), themeIcons: Look.get("themeIcons") }
     }
-    readonly property bool appearanceIntentCanApply: !!appearanceIntentPlan && AppearanceIntent.allowed(appearanceIntentPlan,
+    function externalAppearanceAllowed(plan) {
+        return !plan?.external || (agentControl?.enabled === true && agentControl?.blocked !== true
+            && tools?.clipboardPrivate !== true && !gameMode && !approvalId)
+    }
+    readonly property bool appearanceIntentCanApply: !!appearanceIntentPlan && externalAppearanceAllowed(appearanceIntentPlan) && AppearanceIntent.allowed(appearanceIntentPlan,
         appearanceIntentState(), safeMode || mirror || mode !== "appearanceIntent", presentationMode, false)
-    readonly property bool appearanceIntentCanUndo: !!appearanceIntentPlan && AppearanceIntent.allowed(appearanceIntentPlan,
+    readonly property bool appearanceIntentCanUndo: !!appearanceIntentPlan && externalAppearanceAllowed(appearanceIntentPlan) && AppearanceIntent.allowed(appearanceIntentPlan,
         appearanceIntentState(), safeMode || mirror || mode !== "appearanceIntent", presentationMode, true)
     function beginAppearanceIntent(phrase) {
         if (safeMode || mirror || presentationMode || mode !== "search") return false
         const intent = AppearanceIntent.resolve(phrase)
         const candidate = intent && Themes.list.find(theme => theme.id === intent.id)
         if (!candidate) return false
+        return prepareAppearanceReview(candidate, intent.intent, false)
+    }
+    function beginExternalAppearanceIntent(themeId) {
+        if (safeMode || mirror || presentationMode || tools?.clipboardPrivate === true || gameMode || approvalId
+            || agentControl?.enabled !== true || agentControl?.blocked === true || mode !== "" || appearanceIntentPlan) return false
+        const candidate = Themes.list.find(theme => theme.id === themeId)
+        if (!candidate) return false
+        if (!prepareAppearanceReview(candidate, "Yerel ajan isteği", true)) return false
+        // Only acknowledge an actual, locally visible review with the Apply gate prepared.
+        if (!appearanceIntentCanApply || popover.displayMode !== "appearanceIntent") {
+            appearanceIntentPlan = null
+            mode = ""
+            return false
+        }
+        return true
+    }
+    function prepareAppearanceReview(candidate, intentLabel, external) {
         const snapshot = appearanceIntentState()
         // A miniature of the actual currently worn colors. It has no bindings
         // that could mutate appearance or change after the user begins review.
@@ -1873,29 +1895,50 @@ Window {
             ground: String(Look.ground), bright: Look.bright || String(accent),
             card: String(Look.card), chip: String(Look.chip), pressed: String(Look.pressed)
         })
-        appearanceIntentPlan = { candidate, currentSpecimen, before: snapshot.look, intent: intent.intent,
+        appearanceIntentPlan = { candidate, currentSpecimen, before: snapshot.look, intent: intentLabel, external,
             signature: AppearanceIntent.stable(snapshot), applied: false }
         mode = "appearanceIntent"
         return true
     }
     function confirmAppearanceIntent() {
         const plan = appearanceIntentPlan
-        if (!AppearanceIntent.allowed(plan, appearanceIntentState(), safeMode || mirror || mode !== "appearanceIntent", presentationMode, false)) return false
+        if (!externalAppearanceAllowed(plan) || !AppearanceIntent.allowed(plan, appearanceIntentState(), safeMode || mirror || mode !== "appearanceIntent", presentationMode, false)) return false
         // Only the built-in theme from the allowlisted intent can be applied.
         const candidate = Themes.list.find(theme => theme.id === plan.candidate.id)
-        if (!candidate || !AppearanceIntent.vocabulary.some(entry => entry.id === candidate.id && entry.intent === plan.intent)) return false
+        if (!candidate || (!plan.external && !AppearanceIntent.vocabulary.some(entry => entry.id === candidate.id && entry.intent === plan.intent))) return false
         applyTheme(candidate)
         appearanceIntentPlan = Object.assign({}, plan, { applied: true,
             signature: AppearanceIntent.stable(appearanceIntentState()) })
         return true
     }
     function undoAppearanceIntent() {
-        if (!AppearanceIntent.allowed(appearanceIntentPlan, appearanceIntentState(), safeMode || mirror || mode !== "appearanceIntent", presentationMode, true)) return false
+        if (!externalAppearanceAllowed(appearanceIntentPlan) || !AppearanceIntent.allowed(appearanceIntentPlan, appearanceIntentState(), safeMode || mirror || mode !== "appearanceIntent", presentationMode, true)) return false
         const snapshot = appearanceIntentPlan.before
         applyTheme(snapshot, true)
         appearanceIntentPlan = null
         mode = ""
         return true
+    }
+    Timer {
+        interval: 60000
+        running: shell.appearanceIntentPlan?.external === true && !shell.appearanceIntentPlan?.applied
+        onTriggered: {
+            shell.appearanceIntentPlan = null
+            if (shell.mode === "appearanceIntent") shell.mode = ""
+        }
+    }
+    Connections {
+        target: shell.mirror ? null : shell.agentControl
+        ignoreUnknownSignals: true
+        function onPreviewRequested(themeId) {
+            if (shell.beginExternalAppearanceIntent(themeId)) shell.agentControl.acknowledgePreview(themeId)
+        }
+        function onChanged() {
+            if (shell.appearanceIntentPlan?.external && shell.agentControl?.enabled !== true) {
+                shell.appearanceIntentPlan = null
+                if (shell.mode === "appearanceIntent") shell.mode = ""
+            }
+        }
     }
     // Whoever wore one of the old themes gets the whole of it, once.
     function settleTheme() {

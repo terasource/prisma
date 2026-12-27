@@ -42,6 +42,7 @@ pkg_check_modules(LZ4 REQUIRED IMPORTED_TARGET liblz4)
 
 qt_standard_project_setup()
 qt_add_executable(prizma-preview
+    src/agent/local_command_server.cpp src/agent/local_command_server.h src/agent/panel_agent_control.cpp src/agent/panel_agent_control.h
     src/desktop_feed.cpp src/desktop_feed.h
     src/dock_manager.h
     src/output_order.h
@@ -167,6 +168,7 @@ target_link_libraries(prizma_kate PRIVATE KF6::TextEditor KF6::CoreAddons Qt6::D
 install(TARGETS prizma_kate LIBRARY DESTINATION share/prizma/qt-plugins/kf6/ktexteditor)
 install(PROGRAMS integration/browser_host.py DESTINATION bin RENAME prizma-browser-host)
 install(PROGRAMS integration/prompt_hook.py DESTINATION bin RENAME prizma-prompt-hook)
+install(PROGRAMS scripts/local-agent-mcp.js DESTINATION ${CMAKE_INSTALL_BINDIR} RENAME prizma-local-mcp)
 install(PROGRAMS integration/prizma_build_status.py DESTINATION bin RENAME prizma-build-status)
 install(PROGRAMS integration/kate/prizma-kate DESTINATION bin)
 install(FILES integration/blender/prizma_render.py DESTINATION share/prizma/blender)
@@ -180,6 +182,10 @@ if(BUILD_TESTING)
     prizma_release_tests()
     prizma_file_suggestions_tests()
     find_package(Qt6 REQUIRED COMPONENTS Test Widgets)
+    add_executable(panel-agent-control-test tests/panel_agent_control_test.cpp src/agent/local_command_server.cpp src/agent/local_command_server.h src/agent/panel_agent_control.cpp src/agent/panel_agent_control.h)
+    target_include_directories(panel-agent-control-test PRIVATE src)
+    target_link_libraries(panel-agent-control-test PRIVATE Qt6::Test Qt6::Network)
+    add_test(NAME panel-agent-control COMMAND panel-agent-control-test)
     add_executable(local-command-server-test tests/local_command_server_test.cpp src/agent/local_command_server.cpp src/agent/local_command_server.h)
     target_include_directories(local-command-server-test PRIVATE src)
     target_link_libraries(local-command-server-test PRIVATE Qt6::Test Qt6::Network)

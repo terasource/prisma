@@ -956,6 +956,49 @@ ColumnLayout {
                             onToggled: if (!desktop.setStartsAtLogin(checked)) { checked = !checked; appearance.panel.report(Language.text("Başlangıç ayarı kaydedilemedi.")) } }
                         Toggle { text: Language.text("Yazılımsal çizim (sonraki açılışta)"); hint: Language.text("Yalnız ekranda bozulma varsa aç"); checked: appearance.panel.softwareRendering; onToggled: appearance.panel.softwareRendering = checked }
                     }
+                    Group {
+                        title: Language.text("Yerel ajan önizlemesi (MCP)")
+                        Toggle {
+                            objectName: "localAgentToggle"
+                            text: Language.text("Bu oturumda ajan önizlemesine izin ver")
+                            hint: Language.text("Yalnızca tema önerisi · Otomatik uygulama yok")
+                            enabled: appearance.panel.agentControl?.supported === true && appearance.panel.agentControl?.blocked !== true && !appearance.panel.mirror
+                            checked: appearance.panel.agentControl?.enabled === true
+                            onToggled: {
+                                if (checked) appearance.panel.agentControl?.enable()
+                                else appearance.panel.agentControl?.disable()
+                                checked = Qt.binding(() => appearance.panel.agentControl?.enabled === true)
+                            }
+                        }
+                        Line {
+                            text: ({ ready: Language.text("Yerel bağlantı açık"), blocked: Language.text("Özel modda kapalı"),
+                                unavailable: Language.text("Yerel bağlantı başlatılamadı"), unsupported: Language.text("Bu ortamda desteklenmiyor") })[appearance.panel.agentControl?.status]
+                                ?? Language.text(appearance.panel.agentControl ? "Yerel bağlantı kapalı" : "Bu ortamda desteklenmiyor")
+                            hint: Language.text("Kapatınca veya özel/sunum modunda izin sıfırlanır")
+                            PanelButton {
+                                objectName: "localAgentCopy"
+                                visible: appearance.panel.agentControl?.enabled === true
+                                enabled: !!appearance.panel.clips && appearance.panel.agentControl?.blocked !== true
+                                text: Language.text("Komutu kopyala")
+                                iconOnly: true
+                                symbol: "clipboard"
+                                Layout.preferredWidth: 30
+                                Layout.preferredHeight: 28
+                                onClicked: appearance.panel.clips.copy(appearance.panel.agentControl.command)
+                            }
+                        }
+                        Text {
+                            readonly property bool wanted: appearance.panel.agentControl?.enabled === true && appearance.fits("MCP " + Language.text("Komutu kopyala"))
+                            objectName: "localAgentCommand"
+                            Layout.fillWidth: true
+                            visible: wanted
+                            text: appearance.panel.agentControl?.command ?? ""
+                            textFormat: Text.PlainText
+                            wrapMode: Text.WrapAnywhere
+                            color: appearance.panel.muted
+                            font { family: "monospace"; pixelSize: Look.captionSize }
+                        }
+                    }
                     CapabilitiesPane {
                         panel: appearance.panel
                         wanted: appearance.fits(Language.text("Platform desteği") + " " + Language.text("Entegrasyonlar"))

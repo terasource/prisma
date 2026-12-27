@@ -19,12 +19,13 @@ constexpr int deadlineMs = 1500;
 // Read-only fixture boundary. It cannot request a token, choose a command,
 // return arbitrary JSON, or authorize an operation.
 enum class PreviewDecision { Unsupported, Accepted };
+enum class PreviewMode { Fixture, LocalReview };
 using PreviewController = std::function<PreviewDecision(const QString &, const QJsonObject &)>;
-QJsonObject handleRequest(const QByteArray &utf8, const PreviewController &preview = {});
+QJsonObject handleRequest(const QByteArray &utf8, const PreviewController &preview = {}, PreviewMode mode = PreviewMode::Fixture);
 
 class Server final : public QObject {
 public:
-    explicit Server(PreviewController preview = {}, QObject *parent = nullptr);
+    explicit Server(PreviewController preview = {}, QObject *parent = nullptr, PreviewMode mode = PreviewMode::Fixture);
     ~Server() override;
     bool start(const QString &socketName); // Explicit opt-in; no default name.
     void stop();
@@ -38,5 +39,6 @@ private:
     std::unique_ptr<QLockFile> m_lock;
     QHash<QLocalSocket *, QByteArray> m_clients;
     PreviewController m_preview;
+    PreviewMode m_mode;
 };
 }
