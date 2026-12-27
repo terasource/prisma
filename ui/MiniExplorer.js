@@ -66,6 +66,26 @@ function normalized(input) {
     return rows
 }
 
+// One adaptive column policy for the same reviewed list in either mode.
+// Keep enough room for two explicit action buttons; never create an
+// unbounded number of cells when the panel is widened.
+function viewColumns(mode, width) {
+    return mode === "grid" && Number.isFinite(width) && width > 0
+        ? Math.max(1, Math.min(4, Math.floor(width / 124))) : 1
+}
+
+function reviewRows(rows, review) {
+    if (!Array.isArray(rows) || rows.length > maxRows || typeof review !== "string" || !review) return []
+    return rows.map(row => Object.assign({}, row, {review}))
+}
+
+// The delegate's exact review is part of its rendered identity. A stale
+// action or one filtered out of the visible model cannot select another row.
+function visibleReference(rows, currentReview, renderedReview, ref) {
+    if (!currentReview || renderedReview !== currentReview || !Array.isArray(rows) || rows.length > maxRows) return null
+    return rows.find(row => row?.review === currentReview && row.ref === ref) ?? null
+}
+
 function compareName(a, b) {
     const left = fold(a.name), right = fold(b.name)
     return left < right ? -1 : left > right ? 1 : a.name < b.name ? -1 : a.name > b.name ? 1 : 0

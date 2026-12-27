@@ -26,6 +26,9 @@ ColumnLayout {
     property var pendingForward: []
     property var rows: []
     readonly property var visibleRows: available ? Explorer.visible(rows, query.text, sortMode) : []
+    readonly property var displayedRows: Explorer.reviewRows(visibleRows, reviewToken)
+    property string viewMode: "list"
+    readonly property bool gridMode: viewMode === "grid"
     readonly property var breadcrumbRows: available && !!reviewToken && !!currentFolder
         && Explorer.validRoute(navigationRoot, history, currentFolder, forwardHistory)
         ? history.map((ref, index) => ({ref, index, token: reviewToken, label: Explorer.folderLabel(ref)})) : []
@@ -41,6 +44,7 @@ ColumnLayout {
         navigationRoot = ""; pendingRoot = ""
         currentFolder = ""; pendingFolder = ""
         history = []; forwardHistory = []; pendingHistory = []; pendingForward = []; rows = []
+        viewMode = "list"
         skipped = 0; truncated = false; feedback = ""
         query?.clear()
         if (shouldCancel) listing?.cancel()
@@ -79,6 +83,21 @@ ColumnLayout {
         if (!["nameAsc", "nameDesc", "sizeAsc", "sizeDesc"].includes(value)) return false
         sortMode = value
         return true
+    }
+    function setView(value) {
+        if (!available || requestToken || !reviewToken || !currentFolder || !["list", "grid"].includes(value)) return false
+        if (viewMode !== value) {
+            viewMode = value
+            list.positionViewAtBeginning()
+        }
+        return true
+    }
+    function activateVisible(action, ref, token) {
+        if (!available || requestToken || !Explorer.visibleReference(displayedRows, reviewToken, token, ref)) return false
+        if (action === "enter") return enterFolder(ref)
+        if (action === "open") return openFile(ref)
+        if (action === "copy") return copyReference(ref)
+        return false
     }
     function verified(ref, kind = "") {
         if (!available || requestToken || !reviewToken) return null
@@ -370,55 +389,93 @@ ColumnLayout {
         }
         PanelButton { Layout.alignment: Qt.AlignHCenter; text: Language.text("Vazgeç"); symbol: "close"; onClicked: pane.reset() }
     }
-    ListView {
+    GridView {
         id: list
         objectName: "miniExplorerRows"
         visible: !pane.requestToken
         Layout.fillWidth: true; Layout.fillHeight: true
-        clip: true; spacing: Look.unit
-        model: pane.visibleRows
+        clip: true
+        model: pane.displayedRows
+        cellWidth: width / Explorer.viewColumns(pane.viewMode, width)
+        cellHeight: (pane.gridMode ? Math.max(120, Look.controlHeight + 90) : 45) + Look.unit
         boundsBehavior: Flickable.StopAtBounds
+        keyNavigationEnabled: false // Only the explicit item buttons activate a reference.
+        currentIndex: -1
         ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
         delegate: PanelCard {
             id: row
             required property var modelData
             required property int index
-            width: list.width - 5; height: 45
-            RowLayout {
-                anchors.fill: parent; anchors.margins: 6; spacing: Look.unit
+            objectName: "miniExplorerCard-" + index
+            width: Math.max(1, list.cellWidth - Look.unit)
+            height: list.cellHeight - Look.unit
+            GridLayout {
+                anchors.fill: parent; anchors.margins: 6
+                columns: pane.gridMode ? 1 : 3
+                rowSpacing: Look.unit; columnSpacing: Look.unit
                 SymbolIcon {
+                    Layout.row: 0; Layout.column: 0
+                    Layout.alignment: pane.gridMode ? Qt.AlignHCenter : Qt.AlignVCenter
                     name: row.modelData.kind === "folder" ? "folder" : "note"
                     ink: row.modelData.kind === "folder" ? pane.panel.accent : Look.quiet
-                    Layout.preferredWidth: 20; Layout.preferredHeight: 20
+                    Layout.preferredWidth: pane.gridMode ? 30 : 20
+                    Layout.preferredHeight: Layout.preferredWidth
                 }
                 ColumnLayout {
+                    Layout.row: pane.gridMode ? 1 : 0
+                    Layout.column: pane.gridMode ? 0 : 1
                     Layout.fillWidth: true; Layout.minimumWidth: 0; spacing: 1
-                    Words { objectName: "miniExplorerName-" + row.index; Layout.fillWidth: true; text: row.modelData.name }
+                    Words {
+                        id: nameLabel
+                        objectName: "miniExplorerName-" + row.index
+                        Layout.fillWidth: true; Layout.minimumWidth: 0
+                        text: row.modelData.name
+                        horizontalAlignment: pane.gridMode ? Text.AlignHCenter : Text.AlignLeft
+                        HoverHandler { id: namePointer }
+                        PanelToolTip {
+                            parent: nameLabel
+                            text: nameLabel.text
+                            visible: nameLabel.truncated && namePointer.hovered
+                        }
+                    }
                     Hint {
                         objectName: "miniExplorerSize-" + row.index
-                        Layout.fillWidth: true
+                        Layout.fillWidth: true; Layout.minimumWidth: 0
+                        horizontalAlignment: pane.gridMode ? Text.AlignHCenter : Text.AlignLeft
                         text: row.modelData.kind === "folder" ? Language.text("Klasör")
                             : (row.modelData.name.includes(".") ? row.modelData.name.split(".").slice(-1)[0].toUpperCase() : Language.text("Dosya"))
                               + " · " + (row.modelData.size >= 0 ? Language.locale().formattedDataSize(row.modelData.size, 1) : "—")
                     }
                 }
-                Action {
-                    objectName: "miniExplorerEnter-" + row.index
-                    visible: row.modelData.kind === "folder"
-                    symbol: "forward"; text: Language.text("Klasöre gir")
-                    onClicked: pane.enterFolder(row.modelData.ref)
-                }
-                Action {
-                    objectName: "miniExplorerOpen-" + row.index
-                    visible: pane.canOpen && row.modelData.openable
-                    symbol: "forward"; text: Language.text("Dosyayı aç")
-                    onClicked: pane.openFile(row.modelData.ref)
-                }
-                Action {
-                    objectName: "miniExplorerCopy-" + row.index
-                    visible: typeof pane.panel.clips?.copy === "function" && pane.panel.clips.available !== false
-                    symbol: "clipboard"; text: Language.text("Başvuruyu kopyala")
-                    onClicked: pane.copyReference(row.modelData.ref)
+                RowLayout {
+                    Layout.row: pane.gridMode ? 2 : 0
+                    Layout.column: pane.gridMode ? 0 : 2
+                    Layout.alignment: pane.gridMode ? Qt.AlignHCenter : Qt.AlignVCenter
+                    spacing: Look.unit
+                    Action {
+                        objectName: "miniExplorerEnter-" + row.index
+                        visible: row.modelData.kind === "folder"
+                        symbol: "forward"; text: Language.text("Klasöre gir")
+                        Accessible.name: text + " · " + row.modelData.name
+                        onActiveFocusChanged: if (activeFocus) list.positionViewAtIndex(row.index, GridView.Contain)
+                        onClicked: pane.activateVisible("enter", row.modelData.ref, row.modelData.review)
+                    }
+                    Action {
+                        objectName: "miniExplorerOpen-" + row.index
+                        visible: pane.canOpen && row.modelData.openable
+                        symbol: "forward"; text: Language.text("Dosyayı aç")
+                        Accessible.name: text + " · " + row.modelData.name
+                        onActiveFocusChanged: if (activeFocus) list.positionViewAtIndex(row.index, GridView.Contain)
+                        onClicked: pane.activateVisible("open", row.modelData.ref, row.modelData.review)
+                    }
+                    Action {
+                        objectName: "miniExplorerCopy-" + row.index
+                        visible: typeof pane.panel.clips?.copy === "function" && pane.panel.clips.available !== false
+                        symbol: "clipboard"; text: Language.text("Başvuruyu kopyala")
+                        Accessible.name: text + " · " + row.modelData.name
+                        onActiveFocusChanged: if (activeFocus) list.positionViewAtIndex(row.index, GridView.Contain)
+                        onClicked: pane.activateVisible("copy", row.modelData.ref, row.modelData.review)
+                    }
                 }
             }
         }
@@ -429,13 +486,23 @@ ColumnLayout {
             title: Language.text(!pane.currentFolder ? "Okumak için yerel klasör seç." : pane.rows.length ? "Eşleşen öğe yok." : "Klasörde uygun öğe yok.")
         }
     }
-    Hint {
+    RowLayout {
         Layout.fillWidth: true
         visible: !!pane.currentFolder
-        wrapMode: Text.WordWrap; elide: Text.ElideNone
-        text: Language.text("%1 / %2 öğe").arg(pane.visibleRows.length).arg(pane.rows.length)
-            + (pane.skipped ? " · " + Language.text("%1 uygun olmayan öğe atlandı").arg(pane.skipped) : "")
-            + (pane.truncated ? " · " + Language.text("İlk 120 öğe gösteriliyor") : "")
+        Hint {
+            Layout.fillWidth: true; Layout.minimumWidth: 0
+            wrapMode: Text.WordWrap; elide: Text.ElideNone
+            text: Language.text("%1 / %2 öğe").arg(pane.visibleRows.length).arg(pane.rows.length)
+                + (pane.skipped ? " · " + Language.text("%1 uygun olmayan öğe atlandı").arg(pane.skipped) : "")
+                + (pane.truncated ? " · " + Language.text("İlk 120 öğe gösteriliyor") : "")
+        }
+        Action {
+            objectName: "miniExplorerViewMode"
+            symbol: pane.gridMode ? "list" : "grid"
+            text: Language.text(pane.gridMode ? "Liste görünümüne geç" : "Simge görünümüne geç")
+            enabled: pane.available && !pane.requestToken && !!pane.reviewToken
+            onClicked: pane.setView(pane.gridMode ? "list" : "grid")
+        }
     }
     Hint {
         Layout.fillWidth: true

@@ -14,7 +14,15 @@ No recursive traversal, content reading, file previews, watch/background
 polling, OS explorer integration, or file mutation.
 
 Search and name/size ordering are local to the shown review. Folders stay
-grouped above files; zero byte files are distinct from unknown size. An explicit
+grouped above files; zero byte files are distinct from unknown size. The footer
+view switch toggles the default list and a compact icon grid (one to four
+columns based on available width), using the same shown rows and the same
+explicit Enter/Open/Copy controls. Icons are generic file/folder symbols, not
+thumbnails: changing modes never reads or opens files. The view preference
+lasts only while this pane is open, including navigation; privacy or cancel
+resets it. Keyboard-accessible action labels include the reviewed basename,
+and clipped names can be read in a hover tooltip. Actions must still match
+the active review and an exact visible reference. An explicit
 child-folder button revalidates the selected row before a new one-shot scan.
 Back and Forward share the same explicitly selected-root ancestry, capped
 at 12 levels. Back remembers only successful child visits. Forward performs

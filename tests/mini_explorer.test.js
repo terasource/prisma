@@ -5,7 +5,7 @@ const path = require("node:path")
 const read = name => fs.readFileSync(path.resolve(__dirname, "../ui/" + name), "utf8")
     .replace(".pragma library", "").replace(/^\.import.*$/gm, "")
 const Organizer = Function(read("DesktopOrganizer.js") + "\nreturn {localReference};")()
-const { normalized, visible, folderLabel, directChild, validRoute, ancestorRoute } = Function("Organizer", read("MiniExplorer.js") + "\nreturn {normalized,visible,folderLabel,directChild,validRoute,ancestorRoute};")(Organizer)
+const { normalized, visible, folderLabel, directChild, validRoute, ancestorRoute, viewColumns, reviewRows, visibleReference } = Function("Organizer", read("MiniExplorer.js") + "\nreturn {normalized,visible,folderLabel,directChild,validRoute,ancestorRoute,viewColumns,reviewRows,visibleReference};")(Organizer)
 const input = [
     {kind:"file", ref:"file:///fixture/%C4%B0%C5%9F%20notu.pdf", name:"İş notu.pdf", size:1024},
     {kind:"folder", ref:"file:///fixture/Project", name:"Project", size:-1},
@@ -84,4 +84,30 @@ test("direct ancestor jump preserves the entire visited suffix as Forward and re
         assert.equal(ancestorRoute(root, history, c, forward, index, ref), null)
     assert.equal(ancestorRoute(root, [root, "file://server/share"], c, forward, 0, root), null)
     assert.equal(ancestorRoute(root, history, c, [root + "/sibling"], 0, root), null)
+})
+
+
+test("one bounded adaptive grid keeps enough space for explicit actions", () => {
+    assert.equal(viewColumns("list", 800), 1)
+    assert.equal(viewColumns("grid", 123), 1)
+    assert.equal(viewColumns("grid", 272), 2)
+    assert.equal(viewColumns("grid", 420), 3)
+    assert.equal(viewColumns("grid", 10000), 4)
+    for (const bad of [NaN, Infinity, -1, 0, null]) assert.equal(viewColumns("grid", bad), 1)
+    assert.equal(viewColumns("bad", 800), 1)
+})
+
+test("rendered view actions require the exact active review and visible reference", () => {
+    const rows = normalized(input)
+    const shown = reviewRows(visible(rows, "is notu", "nameAsc"), "review-a")
+    assert.equal(shown.length, 1)
+    assert.equal(shown[0].review, "review-a")
+    assert.equal(visibleReference(shown, "review-a", "review-a", shown[0].ref), shown[0])
+    assert.equal(visibleReference(shown, "review-b", "review-a", shown[0].ref), null)
+    assert.equal(visibleReference(shown, "review-b", "review-b", shown[0].ref), null)
+    assert.equal(visibleReference(shown, "review-a", "review-a", rows[1].ref), null)
+    assert.equal(visibleReference(shown, "", "", shown[0].ref), null)
+    assert.equal(reviewRows(rows, "").length, 0)
+    assert.equal(reviewRows(new Array(121).fill(rows[0]), "review-a").length, 0)
+    assert.equal(rows[0].review, undefined)
 })
