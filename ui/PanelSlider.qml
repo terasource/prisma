@@ -36,7 +36,7 @@ Slider {
         anchors.verticalCenter: parent.verticalCenter
         sourceComponent: WaveBars {
             objectName: slider.objectName + "Wave"
-            running: slider.playing && !slider.pressed
+            running: slider.playing && !(slider.Window.window?.session?.muted ?? false)
             tone: slider.accent
             progress: slider.visualPosition
         }

@@ -10,6 +10,12 @@ Linux ve Windows’ta uygulama dock’u ve üst ada, macOS’ta yalnızca üst a
 - **Windows x64 önizleme** — Üst ada ve alt dock, Başlat menüsü kısayolları, pencere yönetimi, ses ve sistem medya denetimleri. Parlaklık denetimi desteklenen dahili ekranlarda WMI, harici ekranlarda DDC/CI kullanır. Prizma ek çalışma alanı ayırmaz. Windows’un kendi görev çubuğu ayarı korunur. Kaynaktan medya desteğiyle derleme için C++/WinRT başlıkları olan Windows SDK gerekir. KWin gece ışığı ve Plasma servisleri bu sürümde yok.
 - **macOS önizleme** — Yalnızca üst ada. Kamera ve menü çubuğu için güvenli alanı dikkate alır. Apple Music ve Spotify denetimi için macOS Otomasyon izni isteyebilir. Uyumlu Apple ekranlarında DisplayServices, Apple Silicon’a bağlı harici monitörlerde DDC/CI için [m1ddc](https://github.com/waydabber/m1ddc) kullanılır. Alt dock derlemeye girmez.
 
+### Medya dalgası
+
+Çubuklar varsayılan ses çıkışının son yaklaşık iki saniyedeki tepe seviyelerini gösterir. Renk şarkının oynatma konumunu belirtir. Aynı çıkışı kullanan oyunlar ve diğer uygulamalar da seviyeyi etkileyebilir. Ses verisi dosyaya yazılmaz veya gönderilmez. Mikrofon kullanılmaz.
+
+Linux’ta PulseAudio veya PipeWire’ın PulseAudio uyumluluk katmanı ve `parec` gerekir. Windows’ta sistem çıkış ölçeri, macOS 14.4 ve sonrasında Core Audio kullanılır. macOS sistem sesi izni isteyebilir. Ölçüm yoksa veya hareket azaltma açıksa oynatma konumu düz bir çizgiyle gösterilir.
+
 ### Ekran parlaklığı
 
 Denetimlerde sürgünün üstündeki listeden ekranı seç. **WMI**, **Apple** ve **DDC/CI** fiziksel parlaklığı ayarlar. **Parlaklık · Tüm ekranlar** sadece bu yöntemlerin erişebildiği ekranlara uygulanır. **Karartma** ise yazılımsal bir katmandır. Ayrı çalışır ve %100 konumunda kalkar. Önceki bir karartmanın etkisini kaldırmak için Karartma’yı %100’e getir.

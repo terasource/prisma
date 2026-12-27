@@ -470,7 +470,7 @@ PanelWidgetSurface {
                         compact: true
                         Layout.preferredWidth: 13
                         Layout.preferredHeight: 14
-                        running: island.showsMusic && island.panel.session.media?.playing === true && !island.expanded && island.visible && !island.panel.motionDisabled
+                        running: island.showsMusic && !island.panel.session.muted && !island.voiceNotice && !island.flashed && island.panel.session.media?.playing === true && !island.expanded && island.visible && !island.panel.motionDisabled
                         tone: island.panel.coverLit ? island.panel.glowTone : island.panel.accent
                     }
                 }

@@ -9,6 +9,7 @@
 #include <QSet>
 #include <QThread>
 #include <atomic>
+#include <cmath>
 #include <dlfcn.h>
 #include <libproc.h>
 #include <map>
@@ -131,10 +132,74 @@ struct Route {
         return !AudioDeviceCreateIOProcID(aggregate, render, this, &callback) && !AudioDeviceStart(aggregate, callback);
     }
 };
+// A passive tap without hardware inputs or outputs. Only a peak crosses
+// from the Core Audio callback to the UI thread.
+struct PlaybackTap {
+    AudioObjectID tap = 0, aggregate = 0;
+    AudioDeviceIOProcID callback = nullptr;
+    std::atomic<float> peak{0};
+
+    ~PlaybackTap() {
+        if (callback) {
+            AudioDeviceStop(aggregate, callback);
+            AudioDeviceDestroyIOProcID(aggregate, callback);
+        }
+        if (aggregate) AudioHardwareDestroyAggregateDevice(aggregate);
+        if (@available(macOS 14.4, *)) {
+            if (tap) AudioHardwareDestroyProcessTap(tap);
+        }
+    }
+    static OSStatus measure(AudioDeviceID, const AudioTimeStamp *, const AudioBufferList *input,
+        const AudioTimeStamp *, AudioBufferList *, const AudioTimeStamp *, void *context) {
+        if (!input) return noErr;
+        float value = 0.f;
+        for (UInt32 i = 0; i < input->mNumberBuffers; ++i) {
+            const auto &buffer = input->mBuffers[i];
+            const auto *samples = static_cast<const float *>(buffer.mData);
+            if (!samples) continue;
+            for (size_t j = 0; j < buffer.mDataByteSize / sizeof(float); ++j)
+                value = std::max(value, std::abs(samples[j]));
+        }
+        auto &level = static_cast<PlaybackTap *>(context)->peak;
+        float prior = level.load(std::memory_order_relaxed);
+        while (prior < value && !level.compare_exchange_weak(prior, value, std::memory_order_relaxed)) {}
+        return noErr;
+    }
+    bool start() API_AVAILABLE(macos(14.4)) {
+        CATapDescription *desc = [[CATapDescription alloc] initStereoGlobalTapButExcludeProcesses:@[]];
+        desc.privateTap = YES;
+        desc.muteBehavior = CATapUnmuted;
+        if (AudioHardwareCreateProcessTap(desc, &tap)) return false;
+        NSDictionary *spec = @{
+            @kAudioAggregateDeviceNameKey: @"Prizma Output Meter",
+            @kAudioAggregateDeviceUIDKey: NSUUID.UUID.UUIDString,
+            @kAudioAggregateDeviceIsPrivateKey: @YES,
+            @kAudioAggregateDeviceTapAutoStartKey: @YES,
+            @kAudioAggregateDeviceTapListKey: @[@{@kAudioSubTapUIDKey: desc.UUID.UUIDString}]
+        };
+        if (AudioHardwareCreateAggregateDevice((__bridge CFDictionaryRef)spec, &aggregate)) return false;
+        const auto format = readProperty<AudioStreamBasicDescription>(aggregate,
+            address(kAudioDevicePropertyStreamFormat, kAudioDevicePropertyScopeInput));
+        if (format.mFormatID != kAudioFormatLinearPCM || !(format.mFormatFlags & kAudioFormatFlagIsFloat)
+            || format.mBitsPerChannel != 32) return false;
+        return !AudioDeviceCreateIOProcID(aggregate, measure, this, &callback) && !AudioDeviceStart(aggregate, callback);
+    }
+};
+std::unique_ptr<PlaybackTap> playbackTap;
 std::map<QString, std::unique_ptr<Route>> routes;
 }
 
 namespace Platform {
+void startOutputMeter()
+{
+    if (@available(macOS 14.4, *)) {
+        auto tap = std::make_unique<PlaybackTap>();
+        if (tap->start()) playbackTap = std::move(tap);
+    }
+}
+float readOutputMeter() { return playbackTap ? playbackTap->peak.exchange(0.f) : 0.f; }
+void stopOutputMeter() { playbackTap.reset(); }
+
 QStringList microphoneApps()
 {
     QStringList apps;

@@ -13,7 +13,7 @@
     <key>NSBluetoothAlwaysUsageDescription</key>
     <string>Prizma checks the Bluetooth switch and changes it when you press the Bluetooth button.</string>
     <key>NSAudioCaptureUsageDescription</key>
-    <string>Prizma processes selected app audio locally to adjust its volume. No audio is recorded or saved.</string>
+    <string>Prizma measures playback levels for the waveform and adjusts app volume locally. No audio is saved.</string>
     <key>NSAppleEventsUsageDescription</key>
     <string>Prizma uses Music and Spotify to show the current track and control playback from the island.</string>
 </dict>

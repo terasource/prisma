@@ -14,7 +14,7 @@ else()
 endif()
 
 qt_add_executable(prizma-preview WIN32 MACOSX_BUNDLE
-    src/native/main.cpp src/steam_library.h src/native/hub.h src/native/hub.cpp src/native/comfort.h src/native/desktop.cpp src/native/desktop.h src/native/platform.h ${platform_source}
+    src/native/main.cpp src/output_meter.cpp src/output_meter.h src/steam_library.h src/native/hub.h src/native/hub.cpp src/native/comfort.h src/native/desktop.cpp src/native/desktop.h src/native/platform.h ${platform_source}
     src/notch_tools.cpp src/notes.cpp src/planner.cpp src/island_chat.cpp src/recent_folder.cpp
     src/usage_limits.cpp src/token_usage.cpp src/token_counts.cpp src/prompt_activity.cpp
     src/gemini_sessions.cpp src/cover_art.cpp src/exchange_rates.cpp)

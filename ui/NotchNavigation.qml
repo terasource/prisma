@@ -101,16 +101,6 @@ Item {
             }
         }
     }
-    HoverHandler {
-        id: pointer
-        blocking: false
-        enabled: !Look.motionOff && !Look.lined && nav.enabled
-    }
-    Loader {
-        anchors.fill: parent
-        active: pointer.hovered && nav.visible && !Look.motionOff
-        sourceComponent: NavigationWave { cursorX: pointer.point.position.x }
-    }
     Row {
         id: row
         anchors.horizontalCenter: parent.horizontalCenter

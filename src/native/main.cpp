@@ -1,3 +1,4 @@
+#include "output_meter.h"
 #include "hub.h"
 #include "comfort.h"
 #include "desktop.h"
@@ -176,7 +177,9 @@ int main(int argc, char **argv)
         else fprintf(stderr, "%s\n", qPrintable(message));
     };
     SteamLibrary steam;
+    OutputMeter outputMeter(!check);
     QQmlApplicationEngine engine;
+    engine.rootContext()->setContextProperty("prizmaOutputMeter", &outputMeter);
     engine.rootContext()->setContextProperty("prizmaSteam", &steam);
     if (check) QObject::connect(&engine, &QQmlEngine::warnings, &engine, [&fail](const QList<QQmlError> &errors) {
         for (const auto &error : errors)

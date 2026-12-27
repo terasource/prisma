@@ -1,3 +1,4 @@
+#include "output_meter.h"
 #include "glass_preferences.h"
 #include <QJsonObject>
 #include <QJsonDocument>
@@ -1401,7 +1402,16 @@ int main(int argc, char *argv[])
         profiles.setPromptActivities(tokens.activities());
     });
     SteamLibrary steam;
+    OutputMeter outputMeter(!rendering);
+    QObject::connect(&studio, &DeviceStudio::audioChanged, &outputMeter,
+                     [&studio, &outputMeter, output = QString()]() mutable {
+        const auto current = studio.audio().value("output").toString();
+        if (current.isEmpty() || current == output) return;
+        if (!output.isEmpty()) outputMeter.outputChanged();
+        output = current;
+    });
     QQmlApplicationEngine engine;
+    engine.rootContext()->setContextProperty("prizmaOutputMeter", &outputMeter);
     engine.rootContext()->setContextProperty("prizmaSteam", &steam);
     engine.rootContext()->setContextProperty(QStringLiteral("prizmaSafeMode"), safeMode);
     engine.rootContext()->setContextProperty("prizmaDeviceStudio", &studio);

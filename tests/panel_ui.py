@@ -1620,6 +1620,16 @@ class PanelTest(unittest.TestCase):
         self.assertNotIn("\n", self.window.property("flashed").toVariant()["text"])
 
     def test_waveform_follows_playback_and_motion_preference(self):
+        class Meter(QObject):
+            changed = Signal()
+            levels = Property("QVariantList", lambda self: self.samples, notify=changed)
+            samples = []
+            @Slot(QObject, bool)
+            def listen(self, view, active):
+                if view.objectName() == "mediaSeekWave":
+                    self.active = active
+        meter = Meter()
+        self.engine.rootContext().setContextProperty("prizmaOutputMeter", meter)
         self.window.setProperty("reducedMotion", False)
         self.session.play(duration=200000, position=50000, canSeek=True, playing=True)
         self.window.setProperty("mode", "activity")
@@ -1627,16 +1637,28 @@ class PanelTest(unittest.TestCase):
         wave = self.find_item("mediaSeekWave")
         self.assertTrue(wave.property("animating"))
         self.assertAlmostEqual(wave.property("progress"), 0.25, delta=0.02)
-        phase = wave.property("phase")
-        QTest.qWait(180)
-        self.assertNotEqual(wave.property("phase"), phase)
+        self.assertTrue(meter.active)
+        bars = [bar for bar in wave.childItems() if bar.property("index") is not None]
+        self.assertTrue(bars)
+        self.assertFalse(bars[-1].isVisible())
+        meter.samples = [0.2, 0.95]
+        meter.changed.emit()
+        QTest.qWait(100)
+        self.assertGreater(bars[-1].height(), 3 * bars[-2].height())
+        self.assertAlmostEqual(bars[-1].height(), wave.height() * 0.95, delta=1)
+        meter.samples = []
+        meter.changed.emit()
+        QTest.qWait(60)
+        self.assertFalse(bars[-1].isVisible())
         self.session.play(playing=False)
         QTest.qWait(100)
         self.assertFalse(wave.property("animating"))
+        self.assertFalse(meter.active)
         self.session.play(playing=True)
         self.window.setProperty("reducedMotion", True)
         QTest.qWait(100)
         self.assertFalse(wave.property("animating"))
+        self.assertFalse(meter.active)
         self.click("mediaSeek")
         self.assertAlmostEqual(self.session.media_requests[-1], 100000, delta=3000)
 
