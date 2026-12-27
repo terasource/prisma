@@ -1,4 +1,5 @@
 import QtQuick
+import "GlowMath.js" as GlowMath
 
 // Coloured light around a rounded item. Like GlassShadow it follows the geometry and stays outside it.
 Item {
@@ -27,9 +28,8 @@ Item {
             color: "transparent"
             border.width: outset
             border.pixelAligned: false
-// Weights add up to the same light at the edge however many layers there are, so more only means smoother.
-            readonly property real weight: Math.pow(1 - index / halo.layers, 2) / (halo.layers / 3 + 0.5)
-            border.color: Qt.alpha(halo.tone, Math.min(1, 0.36 * halo.strength * weight))
+            // The outside-to-inside composited alpha follows a smooth falloff.
+            border.color: Qt.alpha(halo.tone, GlowMath.layerOpacity(index, halo.layers, halo.strength))
         }
     }
 }
