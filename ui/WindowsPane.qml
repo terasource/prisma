@@ -13,9 +13,24 @@ ColumnLayout {
     readonly property var outputs: menu.outputs ?? []
     readonly property var groupIds: panel.transientWindowGroup ?? []
     readonly property var liveGroup: groupIds.filter(id => (menu.windows ?? []).some(window => window.id === id))
+    readonly property bool tileSupported: typeof api.previewTile === "function"
+    readonly property string tileOutput: (outputs.find(output => output.current)?.id ?? "")
+    readonly property var tileCandidates: tileOutput ? (menu.windows ?? []).filter(window =>
+        window.output === tileOutput && window.tileable === true && window.isCurrent === true && !window.minimized && !window.fullscreen) : []
+    onTileCandidatesChanged: {
+        if (tileDialog.visible && tileDialog.ids.some(id => !tileCandidates.some(window => window.id === id)))
+            tileDialog.choose(tileDialog.ids.filter(id => tileCandidates.some(window => window.id === id)))
+    }
     property var actionWindow: null
     readonly property var results: filterWindows(menu.windows ?? [], search.text, lookupApp)
     spacing: 9
+
+    function tilePresets(count) {
+        if (count === 2) return [{id:"halves", label:Language.text("Yan yana")}, {id:"stacked", label:Language.text("Alt alta")}, {id:"wide", label:Language.text("Geniş + dar")}]
+        if (count === 3) return [{id:"thirds", label:Language.text("Üç sütun")}, {id:"main", label:Language.text("Ana pencere + iki") }]
+        if (count === 4) return [{id:"grid", label:Language.text("Dört bölme")}]
+        return []
+    }
 
     function normalized(value) {
         return String(value ?? "").toLowerCase().replace(/ı/g, "i")
@@ -108,6 +123,7 @@ ColumnLayout {
     Connections {
         target: pane.api
         function onWindowNavigationCompleted(action, success) {
+            if (success && action === "apply-tile" && tileDialog.visible) tileDialog.close()
             if (success && (action === "focus-window" || action === "focus-window-group") && pane.panel.mode === "windows")
                 pane.panel.mode = ""
         }
@@ -117,6 +133,18 @@ ColumnLayout {
         panel: pane.panel
         title: Language.text("Pencereler")
         Layout.fillWidth: true
+        PanelButton {
+            objectName: "tileOpen"
+            visible: pane.tileSupported && !pane.panel.safeMode && !pane.panel.presentationMode
+            enabled: pane.api.available && !pane.api.busy && (pane.tileCandidates.length >= 2 || pane.api.canUndoTile === true)
+            Layout.preferredHeight: 28
+            iconOnly: pane.width < 500 || pane.groupIds.length > 0
+            symbol: "layouts"
+            iconSize: 15
+            hasIndicator: pane.api.canUndoTile === true
+            text: Language.text("Pencereleri döşe")
+            onClicked: tileDialog.open()
+        }
         PanelButton {
             Layout.preferredHeight: 28
             visible: typeof pane.api.focusWindowGroup === "function"
@@ -129,6 +157,212 @@ ColumnLayout {
             visible: pane.groupIds.length > 0
             text: pane.caption("Clear group", "Grubu temizle")
             onClicked: pane.panel.transientWindowGroup = []
+        }
+    }
+
+    Connections {
+        target: pane.panel
+        function onPresentationModeChanged() { if (pane.panel.presentationMode) tileDialog.close() }
+    }
+    Component.onDestruction: if (tileDialog.visible) pane.api.cancelTilePreview?.()
+
+    Dialog {
+        id: tileDialog
+        anchors.centerIn: Overlay.overlay
+        width: Math.min(432, pane.width)
+        height: Math.min(410, Math.max(320, pane.height))
+        modal: true
+        padding: Look.inset
+        title: Language.text("Pencere döşeme planı")
+        header: Item {
+            implicitHeight: 36
+            Text {
+                anchors { fill: parent; leftMargin: Look.inset; rightMargin: Look.inset }
+                verticalAlignment: Text.AlignVCenter
+                text: tileDialog.title; textFormat: Text.PlainText; elide: Text.ElideRight
+                color: Look.ink
+                font { family: Look.family; pixelSize: Look.headingSize; weight: Font.DemiBold }
+            }
+        }
+        background: PanelCard { radius: Look.outer(12); border.color: Qt.alpha(Look.ink, .16); border.width: 1 }
+        property var ids: []
+        property string preset: "halves"
+        readonly property var preview: pane.tileSupported ? (pane.api.tilePreview ?? ({})) : ({})
+        readonly property bool planned: !!preview.token
+        readonly property var presets: pane.tilePresets(ids.length)
+        function choose(selection) {
+            pane.api.cancelTilePreview?.()
+            ids = selection
+            const options = pane.tilePresets(selection.length)
+            if (!options.some(option => option.id === preset)) preset = options[0]?.id ?? ""
+        }
+        function toggle(id) {
+            choose(ids.includes(id) ? ids.filter(entry => entry !== id) : ids.length < 4 ? ids.concat(id) : ids)
+        }
+        onOpened: choose([])
+        onClosed: choose([])
+        contentItem: ColumnLayout {
+            spacing: Look.gap
+            Label {
+                Layout.fillWidth: true
+                visible: !tileDialog.planned
+                text: Language.text("Bu ekran: %1 · 2–4 görünür, serbest pencereyi sırayla seç.").arg(pane.tileOutput || "—")
+                textFormat: Text.PlainText
+                wrapMode: Text.WordWrap
+                color: Look.quiet
+                font.pixelSize: Look.captionSize
+            }
+            ListView {
+                objectName: "tileCandidates"
+                id: tileList
+                visible: !tileDialog.planned
+                Layout.fillHeight: true
+                Layout.fillWidth: true
+                Layout.minimumHeight: 64
+                clip: true
+                spacing: Look.unit
+                model: pane.tileCandidates
+                boundsBehavior: Flickable.StopAtBounds
+                ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+                delegate: CheckBox {
+                    id: candidate
+                    required property var modelData
+                    required property int index
+                    readonly property int rank: tileDialog.ids.indexOf(modelData.id)
+                    objectName: "tileWindow" + index
+                    width: tileList.width - 8
+                    height: 30
+                    checked: rank >= 0
+                    enabled: !pane.api.busy && (checked || tileDialog.ids.length < 4)
+                    text: modelData.title || modelData.app
+                    Accessible.name: text
+                    Accessible.description: checked ? Language.text("Sıra %1").arg(rank + 1) : ""
+                    onClicked: tileDialog.toggle(modelData.id)
+                    background: PanelCard { lit: candidate.checked; hovered: candidate.hovered; focused: candidate.activeFocus }
+                    indicator: Rectangle {
+                        x: Look.gap; anchors.verticalCenter: parent.verticalCenter
+                        width: 20; height: width; radius: Look.smallRadius
+                        color: candidate.checked ? pane.panel.accent : Look.raised
+                        Text { anchors.centerIn: parent; text: candidate.checked ? String(candidate.rank + 1) : "＋"; color: candidate.checked ? Look.onAccent : Look.quiet; font.pixelSize: Look.captionSize }
+                    }
+                    contentItem: Text {
+                        leftPadding: 34; rightPadding: Look.gap
+                        text: candidate.text; textFormat: Text.PlainText; elide: Text.ElideRight
+                        verticalAlignment: Text.AlignVCenter; color: Look.ink
+                        font { family: Look.family; pixelSize: Look.bodySize }
+                    }
+                }
+            }
+            PanelComboBox {
+                objectName: "tilePreset"
+                visible: !tileDialog.planned && tileDialog.presets.length > 0
+                Layout.fillWidth: true
+                Layout.preferredHeight: Look.controlHeight
+                model: tileDialog.presets
+                textRole: "label"
+                currentIndex: tileDialog.presets.findIndex(option => option.id === tileDialog.preset)
+                Accessible.name: Language.text("Pencere düzeni")
+                enabled: !pane.api.busy
+                onActivated: {
+                    pane.api.cancelTilePreview?.()
+                    tileDialog.preset = tileDialog.presets[currentIndex]?.id ?? ""
+                }
+            }
+            Label {
+                Layout.fillWidth: true
+                visible: tileDialog.planned
+                text: Language.text("Seçili pencereler · %1").arg(tileDialog.preview.output || "")
+                textFormat: Text.PlainText; elide: Text.ElideRight
+                color: Look.ink
+                font { family: Look.family; pixelSize: Look.bodySize; weight: Font.DemiBold }
+            }
+            PanelCard {
+                objectName: "tilePlanVisual"
+                id: tileVisual
+                visible: tileDialog.planned
+                Layout.fillHeight: true
+                Layout.fillWidth: true
+                Layout.minimumHeight: 96
+                Item {
+                    id: drawing
+                    anchors.centerIn: parent
+                    readonly property real aspect: Math.max(.5, Math.min(5, tileDialog.preview.aspect || 1.8))
+                    width: Math.max(1, Math.min(parent.width - 2 * Look.gap, (parent.height - 2 * Look.gap) * aspect))
+                    height: width / aspect
+                    Rectangle { anchors.fill: parent; color: Look.ground; border.color: Qt.alpha(Look.ink, .18); radius: Look.smallRadius }
+                    Repeater {
+                        model: tileDialog.preview.rows ?? []
+                        delegate: Rectangle {
+                            id: zone
+                            required property var modelData
+                            x: drawing.width * modelData.x + 1
+                            y: drawing.height * modelData.y + 1
+                            width: Math.max(0, drawing.width * modelData.width - 2)
+                            height: Math.max(0, drawing.height * modelData.height - 2)
+                            radius: Math.min(Look.smallRadius, width / 4, height / 4)
+                            color: Qt.alpha(pane.panel.accent, .18)
+                            border.color: Qt.alpha(pane.panel.accent, .72)
+                            ColumnLayout {
+                                anchors { fill: parent; margins: Math.min(Look.gap, parent.width / 8) }
+                                spacing: 1
+                                Item { Layout.fillHeight: true }
+                                Text { Layout.fillWidth: true; horizontalAlignment: Text.AlignHCenter; text: String(zone.modelData.index); color: Look.ink; font.pixelSize: Look.bodySize; font.weight: Font.Bold }
+                                Text { Layout.fillWidth: true; visible: zone.height >= 38 && zone.width >= 44; horizontalAlignment: Text.AlignHCenter; text: zone.modelData.title; textFormat: Text.PlainText; elide: Text.ElideRight; color: Look.ink; font.pixelSize: Look.type(10) }
+                                Item { Layout.fillHeight: true }
+                            }
+                            Accessible.name: Language.text("Sıra %1").arg(modelData.index) + " · " + modelData.title
+                        }
+                    }
+                }
+            }
+            Label {
+                Layout.fillWidth: true
+                visible: tileDialog.planned
+                text: Language.text("Yalnız seçilen pencerelerin boyutu ve konumu değişir; diğerleri ve masaüstleri korunur.")
+                wrapMode: Text.WordWrap; color: Look.quiet; font.pixelSize: Look.captionSize
+            }
+            Label {
+                Layout.fillWidth: true
+                visible: !!pane.api.windowStatus
+                text: pane.api.windowStatus || ""
+                textFormat: Text.PlainText; wrapMode: Text.WordWrap; color: Look.quiet; font.pixelSize: Look.captionSize
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: Look.gap
+                PanelButton {
+                    objectName: "tileUndoButton"
+                    visible: pane.api.canUndoTile === true && !tileDialog.planned
+                    enabled: !pane.api.busy
+                    iconOnly: true; symbol: "refresh"; iconSize: 14
+                    text: Language.text("Son döşemeyi geri al")
+                    Layout.preferredWidth: Look.controlHeight; Layout.preferredHeight: Look.controlHeight
+                    onClicked: pane.api.undoLastTile()
+                }
+                PanelButton {
+                    text: Language.text("Kapat")
+                    Layout.preferredHeight: Look.controlHeight
+                    onClicked: tileDialog.close()
+                }
+                PanelButton {
+                    objectName: "tilePreviewButton"
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: Look.controlHeight
+                    enabled: !pane.api.busy && (tileDialog.planned || tileDialog.presets.length > 0)
+                    text: tileDialog.planned ? Language.text("Seçimi değiştir") : Language.text("Önizle")
+                    selected: !tileDialog.planned
+                    onClicked: tileDialog.planned ? pane.api.cancelTilePreview() :
+                        pane.api.previewTile(tileDialog.ids, tileDialog.preset, pane.tileOutput, Look.get("snapGap"))
+                }
+                PanelButton {
+                    objectName: "tileApplyButton"
+                    visible: tileDialog.planned
+                    enabled: !pane.api.busy && !pane.panel.presentationMode
+                    Layout.preferredHeight: Look.controlHeight
+                    selected: true; text: Language.text("Uygula")
+                    onClicked: pane.api.applyPreviewedTile(tileDialog.preview.token)
+                }
+            }
         }
     }
 

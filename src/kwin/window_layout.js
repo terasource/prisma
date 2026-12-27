@@ -56,6 +56,19 @@ function navigableWindows(space) {
         || !window.activities || !window.activities.length || window.activities.includes(space.currentActivity)));
 }
 
+// Tiling only targets ordinary, independently resizable windows visible on the
+// current workspace/output. Native KWin tile/maximize states are intentionally
+// left alone: we cannot reconstruct their restore geometry or tile membership.
+function tileEligible(space, window, output, desktop) {
+    return eligible(window) && output && window.output === output && desktopKey(desktop)
+        && !space.showingDesktop && !window.minimized && !window.fullScreen && !window.tile
+        && !Number(window.maximizeMode) && !window.onAllDesktops
+        && window.hidden !== true && window.visible !== false && window.readyForPainting !== false
+        && !window.move && !window.resize && window.moveable === true && window.resizeable === true
+        && (window.desktops || []).length === 1 && desktopKey(window.desktops[0]) === desktopKey(desktop)
+        && (!space.currentActivity || !window.activities || !window.activities.length || window.activities.includes(space.currentActivity));
+}
+
 function windowMenu(space, output) {
     const active = space.activeWindow;
     const current = desktopKey(currentDesktopOn(space, output));
@@ -67,7 +80,8 @@ function windowMenu(space, output) {
             id, title, app, desktopId, pid: Number(window.pid) || 0, output: String(window.output.name),
             desktop: desktops.map(desktop => String(desktop.name)).join(" · "),
             active: Boolean(active && String(active.internalId) === id),
-            minimized: Boolean(window.minimized), fullscreen: Boolean(window.fullScreen), isCurrent
+            minimized: Boolean(window.minimized), fullscreen: Boolean(window.fullScreen), isCurrent,
+            tileable: Boolean(tileEligible(space, window, window.output, currentDesktopOn(space, window.output)))
         };
     });
     windows.sort((a, b) => Number(b.active) - Number(a.active)
@@ -690,6 +704,113 @@ function resumeGeometry(space, saved, preview, later, complete, observedPlan) {
     }, targets);
 }
 
+function tileFractions(preset, count) {
+    const layouts = {
+        halves: [[0, 0, .5, 1], [.5, 0, .5, 1]],
+        stacked: [[0, 0, 1, .5], [0, .5, 1, .5]],
+        wide: [[0, 0, 2/3, 1], [2/3, 0, 1/3, 1]],
+        thirds: [[0, 0, 1/3, 1], [1/3, 0, 1/3, 1], [2/3, 0, 1/3, 1]],
+        main: [[0, 0, .5, 1], [.5, 0, .5, .5], [.5, .5, .5, .5]],
+        grid: [[0, 0, .5, .5], [.5, 0, .5, .5], [0, .5, .5, .5], [.5, .5, .5, .5]]
+    };
+    const fractions = Object.prototype.hasOwnProperty.call(layouts, preset) ? layouts[preset] : null;
+    return fractions && fractions.length === count ? fractions : null;
+}
+
+function tileFrame(rect) { return [rect.x, rect.y, rect.width, rect.height]; }
+function tileRect(frame) { return { x: frame[0], y: frame[1], width: frame[2], height: frame[3] }; }
+function tileFits(window, target) {
+    const min = window.minSize || {}, max = window.maxSize || {};
+    return target[2] >= Math.max(120, Number(min.width) || 0) && target[3] >= Math.max(96, Number(min.height) || 0)
+        && (!(Number(max.width) > 0) || target[2] <= Number(max.width))
+        && (!(Number(max.height) > 0) || target[3] <= Number(max.height));
+}
+
+function tilePlan(space, request, checkTarget = true) {
+    if (!request || !Array.isArray(request.ids) || request.ids.length < 2 || request.ids.length > 4
+        || new Set(request.ids).size !== request.ids.length || request.ids.some(id => typeof id !== "string" || !id)
+        || typeof request.output !== "string" || !request.output || !Number.isInteger(request.gap) || request.gap < 0 || request.gap > 32)
+        return null;
+    const fractions = tileFractions(request.preset, request.ids.length);
+    const outputs = space.screens.filter(screen => screen.name === request.output);
+    if (!fractions || outputs.length !== 1) return null;
+    const output = outputs[0], desktop = currentDesktopOn(space, output);
+    if (!desktopKey(desktop) || space.showingDesktop) return null;
+    const area = space.clientArea(KWin.MaximizeArea, output, desktop);
+    if (!area || !tileFrame(area).every(Number.isFinite) || area.width <= 0 || area.height <= 0) return null;
+    const context = { output: screenStamp(output), desktop: desktopKey(desktop), activity: String(space.currentActivity || ""), area: tileFrame(area) };
+    const live = liveWindows(space);
+    const rows = [], windows = [];
+    for (const [index,id] of request.ids.entries()) {
+        const matches = live.filter(candidate => candidate.id === id);
+        if (matches.length !== 1 || matches[0].app === "prizma-preview") return null;
+        const candidate = matches[0], window = candidate.window;
+        if (!tileEligible(space, window, output, desktop) || !window.frameGeometry || !tileFrame(window.frameGeometry).every(Number.isFinite)) return null;
+        const [fx, fy, fw, fh] = fractions[index], g = request.gap;
+        const x = Math.round(area.x + g + fx * (area.width - g)), y = Math.round(area.y + g + fy * (area.height - g));
+        const target = [x, y, Math.round(area.x + g + (fx + fw) * (area.width - g)) - x - g,
+            Math.round(area.y + g + (fy + fh) * (area.height - g)) - y - g];
+        if (checkTarget && !tileFits(window, target)) return null;
+        rows.push({ id, app: candidate.app, title: candidate.title || candidate.app, start: tileFrame(window.frameGeometry), target });
+        windows.push(window);
+    }
+    return { plan: { context, rows }, windows };
+}
+
+function tileGeometry(space, request, preview, later, complete, observedPlan) {
+    const found = tilePlan(space, request);
+    if (!found || (!preview && (!observedPlan || JSON.stringify(found.plan) !== JSON.stringify(observedPlan)))) {
+        complete(preview ? { success: false } : { stalePreview: true });
+        return;
+    }
+    const { plan, windows } = found;
+    if (preview) {
+        const [x, y, width, height] = plan.context.area;
+        complete({ success: true, plan, rows: plan.rows.map((row, index) => ({ id:row.id, title:row.title, index:index + 1,
+            x:(row.target[0]-x)/width, y:(row.target[1]-y)/height, width:row.target[2]/width, height:row.target[3]/height })),
+            aspect: width / height });
+        return;
+    }
+    // All checks passed in one KWin script turn. No desktop, screen, native tile,
+    // fullscreen or focus operation is ever requested, only frame geometry.
+    for (const [index, window] of windows.entries()) window.frameGeometry = tileRect(plan.rows[index].target);
+    const settle = attempts => {
+        const placed = windows.filter((window,index) => eligible(window) && framesMatch(window.frameGeometry,tileRect(plan.rows[index].target))).length;
+        if (placed < windows.length && attempts > 0) { later(120, () => settle(attempts-1)); return; }
+        const after = tilePlan(space, request, false);
+        const unchangedContext = after && JSON.stringify(after.plan.context) === JSON.stringify(plan.context)
+            && after.plan.rows.every((row,index) => row.id === plan.rows[index].id && row.app === plan.rows[index].app && row.title === plan.rows[index].title);
+        const changed = windows.filter((window,index) => eligible(window) && !framesMatch(window.frameGeometry,tileRect(plan.rows[index].start))).length;
+        const undoPlan = changed > 0 && unchangedContext ? { request, context: plan.context,
+            rows: plan.rows.map((row,index) => ({ id:row.id, app:row.app, title:row.title, before:row.start, after:after.plan.rows[index].start })) } : null;
+        complete({ success: placed === windows.length, placed, constrained: windows.length-placed, changed, undoPlan });
+    };
+    later(120, () => settle(4));
+}
+
+function undoTileGeometry(space, undoPlan, later, complete) {
+    const found = undoPlan && tilePlan(space, undoPlan.request, false);
+    if (!found || JSON.stringify(found.plan.context) !== JSON.stringify(undoPlan.context)
+        || !Array.isArray(undoPlan.rows) || found.plan.rows.length !== undoPlan.rows.length
+        || found.plan.rows.some((row,index) => {
+            const expected = undoPlan.rows[index];
+            return row.id !== expected.id || row.app !== expected.app || row.title !== expected.title
+                || JSON.stringify(row.start) !== JSON.stringify(expected.after)
+                || !Array.isArray(expected.before) || expected.before.length !== 4 || !expected.before.every(Number.isFinite)
+                || expected.before[2] <= 0 || expected.before[3] <= 0;
+        })) {
+        complete({ stalePreview: true });
+        return;
+    }
+    for (const [index,window] of found.windows.entries()) window.frameGeometry = tileRect(undoPlan.rows[index].before);
+    const settle = attempts => {
+        const restored = found.windows.filter((window,index) => eligible(window) && framesMatch(window.frameGeometry,tileRect(undoPlan.rows[index].before))).length;
+        if (restored < found.windows.length && attempts > 0) { later(120, () => settle(attempts-1)); return; }
+        complete({ success: restored === found.windows.length, restored, constrained: found.windows.length-restored });
+    };
+    later(120, () => settle(4));
+}
+
 function mappedGeometry(space, saved, mapping, preview, later, complete, observedPlan) {
     const sources = new Set(saved.map(entry => entry.output && entry.output.name));
     if (!mapping || typeof mapping !== "object" || Array.isArray(mapping)
@@ -808,6 +929,10 @@ function runLayout(request) {
             complete({ windows: captureLayout(workspace) });
         else if (request.action === "undo" || request.action === "retry") {
             retrySameWindows(workspace, request.windows, later, complete);
+        } else if (request.action === "preview-tile" || request.action === "apply-tile") {
+            tileGeometry(workspace, request.tileRequest, request.action === "preview-tile", later, complete, request.tilePlan);
+        } else if (request.action === "undo-tile") {
+            undoTileGeometry(workspace, request.tileUndo, later, complete);
         } else if (request.action === "preview-resume" || request.action === "apply-resume") {
             resumeGeometry(workspace, request.windows, request.action === "preview-resume", later, complete, request.resumePlan);
         } else if (request.action === "preview-mapping" || request.action === "apply-mapping") {

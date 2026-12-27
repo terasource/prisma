@@ -18,6 +18,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QLockFile>
+#include <QMap>
 #include <QRegularExpression>
 #include <QSaveFile>
 #include <QSet>
@@ -254,7 +255,8 @@ constexpr auto projectObserver = R"JS(
 
 bool windowOperation(const QString &action)
 {
-    if (action == u"move-window" || action == u"focus-window-group") {
+    if (action == u"move-window" || action == u"focus-window-group"
+        || action == u"preview-tile" || action == u"apply-tile" || action == u"undo-tile") {
         return true;
     }
     return action == u"list-windows" || action == u"focus-window" || action == u"switch-desktop"
@@ -592,6 +594,8 @@ LayoutProfiles::LayoutProfiles(bool connectToKwin)
         m_kwinOwner = owner;
         m_preparedPreview = {};
         m_preparedResume = {};
+        clearTilePreview();
+        replaceTileUndo({});
         m_preparedMappingProfile.clear();
         m_preparedMappingWindows = {};
         m_preparedMappingPlan = {};
@@ -845,6 +849,69 @@ bool LayoutProfiles::applyPreviewedResume(const QString &id)
                                {{"resumePlan", m_preparedResume.plan}});
     if (started) m_preparedResume = {};
     return started;
+}
+
+void LayoutProfiles::clearTilePreview()
+{
+    m_tileRequest = {};
+    m_tilePlan = {};
+    if (!m_tilePreview.isEmpty()) {
+        m_tilePreview.clear();
+        Q_EMIT tilePreviewChanged();
+    }
+}
+
+void LayoutProfiles::replaceTileUndo(const QJsonObject &undo)
+{
+    const bool hadUndo = canUndoTile();
+    m_tileUndo = undo;
+    if (hadUndo != canUndoTile()) Q_EMIT tileUndoChanged();
+}
+
+bool LayoutProfiles::previewTile(const QStringList &ids, const QString &preset, const QString &output, int gap)
+{
+    if (busy() || !available() || m_showingDesktop) return false;
+    const QMap<QString, int> counts{{"halves", 2}, {"stacked", 2}, {"wide", 2}, {"thirds", 3}, {"main", 3}, {"grid", 4}};
+    const QSet<QString> unique(ids.cbegin(), ids.cend());
+    if (ids.size() < 2 || ids.size() > 4 || unique.size() != ids.size() || counts.value(preset) != ids.size()
+        || std::any_of(ids.cbegin(), ids.cend(), [](const QString &id) { return id.isEmpty() || id.size() > 160; })
+        || output.isEmpty() || output.size() > 80 || gap < 0 || gap > 32) {
+        setWindowStatus(tr("Geçerli bir ekran, düzen ve 2–4 farklı açık pencere seç."));
+        return false;
+    }
+    clearTilePreview();
+    m_tilePreviewCanceled = false;
+    const QJsonObject request{{"ids", QJsonArray::fromStringList(ids)}, {"preset", preset}, {"output", output}, {"gap", gap}};
+    if (!start(QStringLiteral("preview-tile"), {}, {}, {}, {{"tileRequest", request}})) return false;
+    m_tileRequest = request;
+    return true;
+}
+
+bool LayoutProfiles::applyPreviewedTile(const QString &token)
+{
+    if (busy() || !available() || m_showingDesktop) return false;
+    if (token.isEmpty() || token != m_tilePreview.value("token").toString() || m_tileDeadline.hasExpired() || m_tilePlan.isEmpty()) {
+        clearTilePreview();
+        setWindowStatus(tr("Döşeme önizlemesi artık geçerli değil. Yeniden önizle."));
+        return false;
+    }
+    const bool started = start(QStringLiteral("apply-tile"), {}, {}, {}, {{"tileRequest", m_tileRequest}, {"tilePlan", m_tilePlan}});
+    if (started) clearTilePreview();
+    return started;
+}
+
+void LayoutProfiles::cancelTilePreview()
+{
+    m_tilePreviewCanceled = true;
+    clearTilePreview();
+}
+
+bool LayoutProfiles::undoLastTile()
+{
+    if (busy() || !available() || m_showingDesktop || !canUndoTile()) return false;
+    if (!start(QStringLiteral("undo-tile"), {}, {}, {}, {{"tileUndo", m_tileUndo}})) return false;
+    replaceTileUndo({});
+    return true;
 }
 
 QVariantMap LayoutProfiles::previewImport(const QUrl &source)
@@ -1969,6 +2036,41 @@ void LayoutProfiles::complete(const QString &token, const QString &json)
         return;
     }
     const auto result = QJsonDocument::fromJson(json.toUtf8()).object();
+    if (m_action == u"preview-tile") {
+        const auto rows = result.value("rows").toArray();
+        const auto plan = result.value("plan").toObject();
+        const auto aspect = result.value("aspect").toDouble();
+        const bool success = !m_tilePreviewCanceled && result.value("success").toBool() && !plan.isEmpty()
+            && rows.size() == m_tileRequest.value("ids").toArray().size() && rows.size() >= 2 && aspect > 0 && std::isfinite(aspect);
+        if (success) {
+            m_tilePlan = plan;
+            m_tilePreview = {{"token", identifier()}, {"rows", rows.toVariantList()}, {"aspect", aspect},
+                {"output", m_tileRequest.value("output").toString()}};
+            m_tileDeadline = QDeadlineTimer(60000);
+            Q_EMIT tilePreviewChanged();
+        }
+        finish(success || m_tilePreviewCanceled ? QString() : tr("Pencereler bu ekranda güvenle döşenemiyor. Seçimi, boyutları ve görünürlüğü kontrol et."), success);
+        return;
+    }
+    if (m_action == u"apply-tile" || m_action == u"undo-tile") {
+        if (result.value("stalePreview").toBool()) {
+            finish(tr("Pencereler, masaüstü veya ekran değişti. Hiçbir pencere değiştirilmedi."));
+            return;
+        }
+        if (m_action == u"apply-tile" && result.value("changed").toInt() > 0)
+            replaceTileUndo(result.value("undoPlan").toObject());
+        const bool success = result.value("success").toBool();
+        QString status;
+        if (m_action == u"apply-tile" && result.contains("placed"))
+            status = tr("%1 pencere döşendi").arg(result.value("placed").toInt());
+        else if (m_action == u"undo-tile" && result.contains("restored"))
+            status = tr("%1 pencere eski yerine döndü").arg(result.value("restored").toInt());
+        else
+            status = tr("Pencere döşeme işlemi tamamlanamadı.");
+        if (const int count = result.value("constrained").toInt()) status += tr(" · %1 pencere tam yerleştirilemedi").arg(count);
+        finish(status, success);
+        return;
+    }
     if (windowOperation(m_action)) {
         auto menu = result.value("menu").toObject().toVariantMap();
         if (m_naming && !menu.isEmpty()) {
@@ -2131,7 +2233,8 @@ void LayoutProfiles::finish(const QString &status, bool success)
         setStatus(status);
     }
     Q_EMIT busyChanged();
-    if (action == u"focus-window" || action == u"switch-desktop" || action == u"move-window" || action == u"focus-window-group") {
+    if (action == u"focus-window" || action == u"switch-desktop" || action == u"move-window" || action == u"focus-window-group"
+        || action == u"apply-tile" || action == u"undo-tile") {
         Q_EMIT windowNavigationCompleted(action, success);
     }
     if (m_queued && !busy())

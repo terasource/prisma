@@ -69,6 +69,9 @@ int main(int argc, char **argv)
     LayoutProfiles profiles(false);
     require(profiles.profiles().size() == 3, "read legacy profiles without project metadata");
     require(!profiles.resumeEnabled() && profiles.resumeSuggestion().isEmpty(), "resume is disabled until opted in");
+    require(profiles.tilePreview().isEmpty() && !profiles.canUndoTile(), "tile has no initial state");
+    require(!profiles.previewTile({QStringLiteral("a"), QStringLiteral("b")}, QStringLiteral("halves"), QStringLiteral("DP-1"), 8)
+        && !profiles.applyPreviewedTile(QStringLiteral("forged")) && !profiles.undoLastTile(), "no disconnected or unpreviewed tile mutation");
     QSettings settings;
     settings.setValue("workspaceResume/enabled", true);
     settings.setValue("workspaceResume/profile", QStringLiteral("debug"));

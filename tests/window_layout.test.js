@@ -21,7 +21,7 @@ const workspace = (windows, screens) => ({
 
 function script() {
     return runInNewContext(readFileSync(path.join(__dirname, "../src/kwin/window_layout.js"), "utf8")
-        + "\n({ captureLayout, mappedGeometry, resumeGeometry, retrySameWindows, adaptSingleScreen, previewProfile, restoreLayout, restoreProfile: typeof restoreProfile === 'function' ? restoreProfile : undefined, windowMenu: typeof windowMenu === 'function' ? windowMenu : undefined, navigateWorkspace: typeof navigateWorkspace === 'function' ? navigateWorkspace : undefined })",
+        + "\n({ captureLayout, mappedGeometry, resumeGeometry, tileGeometry: typeof tileGeometry === 'function' ? tileGeometry : undefined, undoTileGeometry: typeof undoTileGeometry === 'function' ? undoTileGeometry : undefined, retrySameWindows, adaptSingleScreen, previewProfile, restoreLayout, restoreProfile: typeof restoreProfile === 'function' ? restoreProfile : undefined, windowMenu: typeof windowMenu === 'function' ? windowMenu : undefined, navigateWorkspace: typeof navigateWorkspace === 'function' ? navigateWorkspace : undefined })",
         { KWin: { MaximizeArea: 2 } });
 }
 
@@ -598,4 +598,81 @@ test("resume invalidates stale preview on changed frame, identity or monitor wor
     preview = run(true); areaShift = 30;
     assert.equal(run(false, preview.plan).stalePreview, true);
     assert.equal(windows[0].output, right);
+});
+
+const tileFixture = () => {
+    const desk = {id:"current"}, otherDesk = {id:"other"};
+    const win = (id, output = left, desktop = desk) => ({...browser(id,id,output,rect(output.geometry.x + 20, 40, 420, 360)),desktops:[desktop],activities:["active"]});
+    const first = win("a"), second = win("b"), third = win("c"), fourth = win("d");
+    const unrelated = [win("unselected"), {...win("minimized"),minimized:true}, {...win("fullscreen"),fullScreen:true},
+        win("another-screen",right), win("another-desktop",left,otherDesk), {...win("another-activity"),activities:["other"]},
+        {...win("hidden"),hidden:true}, {...win("fixed"),resizeable:false}, {...win("already-maximized"),maximizeMode:3},
+        {...win("native-tile"),tile:{id:"native"}}];
+    const windows = [first,second,third,fourth,...unrelated];
+    const space = {...workspace(windows,[left,right]),desktops:[desk,otherDesk],currentDesktop:desk,currentActivity:"active"};
+    return {first,second,third,fourth,unrelated,windows,space,desk,otherDesk};
+};
+
+test("tile preview/apply uses exact selected ids on the current output and offers guarded undo", () => {
+    const api = script(), {first,second,third,fourth,unrelated,space,desk} = tileFixture();
+    const chosen = [second,first,third,fourth];
+    const original = chosen.map(w => JSON.stringify(w.frameGeometry)), other = unrelated.map(w => JSON.stringify(w.frameGeometry));
+    const request = { ids: chosen.map(w=>w.internalId), output: "DP-1", preset: "grid", gap: 8 };
+    const run = (preview, plan) => { let result; api.tileGeometry(space,request,preview,(_,fn)=>fn(),value=>{result=value},plan);return result; };
+    const plan = run(true);
+    assert.equal(plan.success,true); assert.equal(plan.rows.length,4);
+    assert.equal(plan.rows[0].id,"b","selection order determines slots");
+    assert.deepEqual(chosen.map(w=>JSON.stringify(w.frameGeometry)),original);
+    const done = run(false,plan.plan);
+    assert.equal(done.placed,4); assert.equal(done.success,true); assert.ok(done.undoPlan);
+    assert.deepEqual(JSON.parse(JSON.stringify(second.frameGeometry)),{x:-1592,y:8,width:788,height:438});
+    assert.deepEqual(JSON.parse(JSON.stringify(fourth.frameGeometry)),{x:-796,y:454,width:788,height:438});
+    assert.deepEqual(unrelated.map(w=>JSON.stringify(w.frameGeometry)),other);
+    assert.ok(chosen.every(w=>w.output===left && w.desktops[0]===desk));
+    let undone; api.undoTileGeometry(space,done.undoPlan,(_,fn)=>fn(),value=>{undone=value});
+    assert.equal(undone.success,true);
+    assert.deepEqual(chosen.map(w=>JSON.stringify(w.frameGeometry)),original);
+    assert.deepEqual(unrelated.map(w=>JSON.stringify(w.frameGeometry)),other);
+});
+
+test("tile rejects all of a selection if any id is hidden, ambiguous, not movable, or on another output/workspace", () => {
+    const api = script(), {first,space,unrelated,windows} = tileFixture();
+    const run = ids => {let result;api.tileGeometry(space,{ids,output:"DP-1",preset:"halves",gap:0},true,(_,fn)=>fn(),x=>{result=x});return result;};
+    for(const window of unrelated.filter(w=>w.internalId!=="unselected")) assert.equal(run(["a",window.internalId]).success,false,window.internalId);
+    assert.equal(run(["a","a"]).success,false);
+    windows.push({...first}); assert.equal(run(["a","b"]).success,false,"duplicate live id is ambiguous");
+    assert.equal(first.frameGeometry.width,420);
+});
+
+test("tile stale preview and stale undo fail closed if identity, geometry, visibility, desktop or work area changed", () => {
+    const api=script(), {first,second,space,desk,otherDesk}=tileFixture();
+    const request={ids:["a","b"],output:"DP-1",preset:"halves",gap:8};
+    const run=(preview,plan)=>{let result;api.tileGeometry(space,request,preview,(_,fn)=>fn(),value=>{result=value},plan);return result;};
+    let preview=run(true); second.minimized=true;
+    assert.equal(run(false,preview.plan).stalePreview,true); assert.equal(first.frameGeometry.width,420);
+    second.minimized=false; preview=run(true); second.caption="Different";
+    assert.equal(run(false,preview.plan).stalePreview,true); assert.equal(first.frameGeometry.width,420);
+    preview=run(true); space.currentDesktop=otherDesk;
+    assert.equal(run(false,preview.plan).stalePreview,true); assert.equal(first.frameGeometry.width,420);
+    space.currentDesktop=desk; preview=run(true); space.clientArea=(_a,output)=>({...output.geometry,height:output.geometry.height-30});
+    assert.equal(run(false,preview.plan).stalePreview,true); assert.equal(first.frameGeometry.width,420);
+    const done=run(false,run(true).plan); assert.equal(done.success,true);
+    const firstAfter=JSON.stringify(first.frameGeometry); second.frameGeometry=rect(-800,20,300,300);
+    let result; api.undoTileGeometry(space,done.undoPlan,(_,fn)=>fn(),value=>{result=value});
+    assert.equal(result.stalePreview,true); assert.equal(JSON.stringify(first.frameGeometry),firstAfter);
+});
+
+test("all six tiling presets produce non-overlapping cells inside the work area with the chosen gap", () => {
+    const api = script(), {space} = tileFixture();
+    const options = [["halves",2],["stacked",2],["wide",2],["thirds",3],["main",3],["grid",4]];
+    for (const [preset,count] of options) {
+        let result; api.tileGeometry(space,{ids:["a","b","c","d"].slice(0,count),output:"DP-1",preset,gap:8},true,(_,fn)=>fn(),value=>{result=value});
+        assert.equal(result.success,true,preset);
+        const targets=result.plan.rows.map(row=>row.target);
+        for (const [x,y,w,h] of targets) assert.ok(x>=-1592 && y>=8 && x+w<=-8 && y+h<=892,preset);
+        for (let i=0;i<targets.length;i++) for(let j=i+1;j<targets.length;j++) {
+            const [x,y,w,h]=targets[i], [X,Y,W,H]=targets[j];
+            assert.ok(x+w+8<=X || X+W+8<=x || y+h+8<=Y || Y+H+8<=y,preset);
+        }
+    }
 });

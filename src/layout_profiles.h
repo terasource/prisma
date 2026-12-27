@@ -46,6 +46,8 @@ class LayoutProfiles final : public QObject, protected QDBusContext
     Q_PROPERTY(bool resumeEnabled READ resumeEnabled WRITE setResumeEnabled NOTIFY resumeChanged)
     Q_PROPERTY(QVariantMap resumeSuggestion READ resumeSuggestion NOTIFY resumeChanged)
     Q_PROPERTY(bool lastReportResume READ lastReportResume NOTIFY restoreReportChanged)
+    Q_PROPERTY(QVariantMap tilePreview READ tilePreview NOTIFY tilePreviewChanged)
+    Q_PROPERTY(bool canUndoTile READ canUndoTile NOTIFY tileUndoChanged)
 
 public:
     explicit LayoutProfiles(bool connectToKwin);
@@ -84,6 +86,8 @@ public:
     void setResumeEnabled(bool enabled);
     QVariantMap resumeSuggestion() const;
     bool lastReportResume() const { return m_resumeReport; }
+    QVariantMap tilePreview() const { return m_tilePreview; }
+    bool canUndoTile() const { return !m_tileUndo.isEmpty(); }
     bool focusKonsole(uint pid, const QString &title);
     bool canFocusApplication(const QStringList &names) const;
     void focusApplication(const QStringList &names);
@@ -100,6 +104,10 @@ public:
     Q_INVOKABLE bool applyPreviewedResume(const QString &id);
     Q_INVOKABLE void dismissResumeSuggestion();
     Q_INVOKABLE void cancelResumePreview();
+    Q_INVOKABLE bool previewTile(const QStringList &ids, const QString &preset, const QString &output, int gap);
+    Q_INVOKABLE bool applyPreviewedTile(const QString &token);
+    Q_INVOKABLE void cancelTilePreview();
+    Q_INVOKABLE bool undoLastTile();
     Q_INVOKABLE bool applyPreviewedProfile(const QString &id, const QString &version);
     Q_INVOKABLE QVariantMap previewImport(const QUrl &source);
     Q_INVOKABLE bool confirmImport(const QString &token);
@@ -152,6 +160,8 @@ Q_SIGNALS:
     void previewReady();
     void resumePreviewReady();
     void resumeChanged();
+    void tilePreviewChanged();
+    void tileUndoChanged();
     void previewInvalidated();
     void mappedPreviewReady();
     void browserPreviewApplied(const QString &token, bool success);
@@ -197,6 +207,8 @@ private:
     void replaceReport(const QJsonArray &rows, int replaceAt = -1);
     QJsonArray resumeWindows(const QString &id) const;
     void rememberResumeProfile();
+    void clearTilePreview();
+    void replaceTileUndo(const QJsonObject &undo);
     void setStatus(const QString &status);
     void setWindowStatus(const QString &status);
 
@@ -233,6 +245,10 @@ private:
         QDeadlineTimer deadline;
     };
     ResumePreview m_preparedResume;
+    QJsonObject m_tileRequest, m_tilePlan, m_tileUndo;
+    QVariantMap m_tilePreview;
+    bool m_tilePreviewCanceled = false;
+    QDeadlineTimer m_tileDeadline;
     QString m_undoProfileId;
     QString m_undoProfileMode;
     QString m_name;

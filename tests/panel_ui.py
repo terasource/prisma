@@ -237,6 +237,8 @@ class LayoutBoundary(QObject):
     previewReady = Signal()
     resumePreviewReady = Signal()
     resumeChanged = Signal()
+    tilePreviewChanged = Signal()
+    tileUndoChanged = Signal()
     browserPreviewReady = Signal(str, "QVariantList")
     browserPreviewApplied = Signal(str, bool)
 
@@ -265,6 +267,9 @@ class LayoutBoundary(QObject):
         self.resume_candidate = {}
         self.resume_actions = []
         self.resume_match = True
+        self.tile_actions = []
+        self.tile_preview = {}
+        self.tile_undo = False
 
     def set_resume_enabled(self, enabled):
         self.resume_opt_in = enabled
@@ -295,6 +300,36 @@ class LayoutBoundary(QObject):
     def dismissResumeSuggestion(self):
         self.resume_candidate = {}
         self.resumeChanged.emit()
+
+    tilePreview = Property("QVariantMap", lambda self: self.tile_preview, notify=tilePreviewChanged)
+    canUndoTile = Property(bool, lambda self: self.tile_undo, notify=tileUndoChanged)
+
+    @Slot("QStringList", str, str, int, result=bool)
+    def previewTile(self, ids, preset, output, gap):
+        self.tile_actions.append(("preview", ids, preset, output, gap))
+        self.tile_preview = {"token":"tile-token", "aspect":1.8, "output":output, "rows":[
+            {"id":item, "title":item, "index":index+1, "x":index/len(ids),"y":0,"width":1/len(ids),"height":1}
+            for index,item in enumerate(ids)]}
+        self.tilePreviewChanged.emit()
+        return True
+
+    @Slot(str, result=bool)
+    def applyPreviewedTile(self, token):
+        self.tile_actions.append(("apply", token))
+        self.tile_preview = {}; self.tilePreviewChanged.emit()
+        self.tile_undo = True; self.tileUndoChanged.emit()
+        QTimer.singleShot(0, lambda: self.windowNavigationCompleted.emit("apply-tile", True))
+        return True
+
+    @Slot()
+    def cancelTilePreview(self):
+        self.tile_preview = {}; self.tilePreviewChanged.emit()
+
+    @Slot(result=bool)
+    def undoLastTile(self):
+        self.tile_actions.append(("undo",))
+        self.tile_undo = False; self.tileUndoChanged.emit()
+        return True
 
     @Slot(str, result=str)
     def previewBrowser(self, profile):
@@ -364,6 +399,7 @@ class LayoutBoundary(QObject):
             {"id": "editor", "app": "kate", "title": "Notlar", "output": "DP-1", "desktop": "İş"},
             {"id": "terminal", "app": "konsole", "title": "Terminal", "output": "DP-2", "desktop": "Atölye"},
         ] + self.extra_windows,
+        "outputs": getattr(self, "tile_outputs", []),
         "desktops": [
             {"id": "first", "name": "İş", "current": True},
             {"id": "second", "name": "Atölye", "current": False},
@@ -1240,6 +1276,36 @@ class PanelTest(unittest.TestCase):
         self.assertTrue(self.find_item("restoreReportEmpty").isVisible())
         self.click("restoreAllFilter")
         self.assertEqual(report.property("count"), 3)
+
+    def test_tile_dialog_selects_only_current_visible_windows_and_requires_preview(self):
+        self.layouts.tile_outputs = [{"id":"DP-1","name":"DP-1","current":True},{"id":"DP-2","name":"DP-2","current":False}]
+        self.layouts.extra_windows = [
+            {"id":"tile-a","app":"a","title":"Editor","output":"DP-1","isCurrent":True,"tileable":True},
+            {"id":"tile-b","app":"b","title":"Terminal","output":"DP-1","isCurrent":True,"tileable":True},
+            {"id":"tile-hidden","app":"c","title":"Hidden","output":"DP-1","tileable":False},
+            {"id":"tile-other","app":"d","title":"Other screen","output":"DP-2","tileable":True,"isCurrent":True},
+        ]
+        self.layouts.windowMenuChanged.emit()
+        self.window.setWidth(420)
+        self.window.setProperty("mode", "windows")
+        QTest.qWait(350)
+        self.click("tileOpen")
+        self.assertEqual(self.find_item("tileCandidates").property("count"),2)
+        self.assertFalse(self.find_item("tilePreviewButton").isEnabled())
+        self.assertFalse(self.find_item("tileApplyButton").isVisible())
+        self.click("tileWindow0"); self.click("tileWindow1")
+        self.assertEqual(self.layouts.tile_actions,[])
+        self.capture("tile-selection")
+        self.click("tilePreviewButton")
+        self.assertEqual(self.layouts.tile_actions[0][:4],("preview",["tile-a","tile-b"],"halves","DP-1"))
+        self.assertTrue(self.find_item("tilePlanVisual").isVisible())
+        self.capture("tile-plan")
+        self.click("tileApplyButton")
+        self.assertEqual(self.layouts.tile_actions[-1],("apply","tile-token"))
+        self.click("tileOpen")
+        self.click("tileUndoButton")
+        self.assertEqual(self.layouts.tile_actions[-1],("undo",))
+        self.assertEqual(self.layouts.navigation,[],"tiling cannot focus or move through navigation APIs")
 
     def test_narrow_window_actions_restore_selection_and_accept_keyboard(self):
         self.window.setWidth(312)
