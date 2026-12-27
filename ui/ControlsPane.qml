@@ -12,8 +12,8 @@ ColumnLayout {
     readonly property var deviceState: panel.session.devices ?? ({})
     readonly property bool ringLayout: panel.controlsRingLevels ?? Look.dialLevels
     readonly property bool compactLayout: panel.controlsSmoothLayout ?? (Look.smoothPanels && !ringLayout)
-    readonly property var islandSettings: panel.islandOnly && typeof desktop.systemSettingsCommands === "function"
-        ? desktop.systemSettingsCommands() : []
+    readonly property var islandSettings: panel.islandOnly && typeof desktop !== "undefined"
+        && typeof desktop.systemSettingsCommands === "function" ? (desktop.systemSettingsCommands() ?? []) : []
     function openIslandSetting(id) {
         if (!panel.presentationMode && islandSettings.some(entry => entry.id === id)) {
             if (desktop.openSystemSettings(id)) panel.mode = ""

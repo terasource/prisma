@@ -44,8 +44,7 @@ class DesktopBoundary(QObject):
         self.restart_requests = 0
         self.outputs = ["", "DP-2"]
         self.glass_preferences = {"cornerRoundness": 50, "glassTransparency": 7, "shadowStrength": 65,
-                                  "rimThickness": 36, "rimTransparency": 68, "rimColor": 0,
-                                  "glowStrength": 60, "blurBehind": 1, "widgetSpacing": 8}
+                                  "rimThickness": 36, "rimTransparency": 68, "rimColor": 0}
 
     @Slot(str, result="QVariantList")
     def search(self, query):
@@ -2359,6 +2358,10 @@ class PanelTest(unittest.TestCase):
         self.assertTrue(self.window.property("timerRunning"))
 
     def test_local_appearance_intent_requires_review_and_supports_undo(self):
+        # Production desktops return every glass option. Keep the older partial
+        # fixture for other tests that explicitly verify missing defaults.
+        self.desktop.glass_preferences.update(glowStrength=60, blurBehind=1, widgetSpacing=8)
+        self.window.setProperty("glassPreferences", dict(self.desktop.glass_preferences))
         self.window.customize("dockGap", 9)
         custom = lambda: json.loads(self.window.property("custom") or "{}")
         original = custom()
