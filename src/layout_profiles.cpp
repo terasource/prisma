@@ -1,4 +1,5 @@
 #include "layout_profiles.h"
+#include "layout_profile_store.h"
 #include "layout_history_diff.h"
 
 #include "app_launcher.h"
@@ -20,7 +21,6 @@
 #include <QLockFile>
 #include <QMap>
 #include <QRegularExpression>
-#include <QSaveFile>
 #include <QSet>
 #include <QSettings>
 #include <QStandardPaths>
@@ -269,31 +269,30 @@ QString identifier()
     return QUuid::createUuid().toString(QUuid::WithoutBraces);
 }
 
-QString readProfiles(const QString &path, QJsonArray &profiles)
+QString profileStoreError(LayoutProfileStore::Error error, bool writing = false)
 {
-    QFile file(path);
-    if (!file.exists()) {
-        profiles = {};
-        return {};
-    }
-    if (!file.open(QIODevice::ReadOnly)) {
-        return LayoutProfiles::tr("Kayıtlı profiller okunamadı.");
-    }
-    const auto document = QJsonDocument::fromJson(file.readAll());
-    const auto root = document.object();
-    if (root.value("version").toInt() != 1 || !root.value("profiles").isArray()) {
+    switch (error) {
+    case LayoutProfileStore::Error::None: return {};
+    case LayoutProfileStore::Error::UnsafePath:
+        return LayoutProfiles::tr("Profil dosyası normal bir dosya değil; değiştirilmedi.");
+    case LayoutProfileStore::Error::TooLarge:
+        return LayoutProfiles::tr("Profil dosyası desteklenen boyut veya kayıt sınırını aşıyor; değiştirilmedi.");
+    case LayoutProfileStore::Error::Invalid:
         return LayoutProfiles::tr("Profil dosyası geçersiz.");
+    case LayoutProfileStore::Error::Io:
+        return writing ? LayoutProfiles::tr("Profil diske yazılamadı.") : LayoutProfiles::tr("Kayıtlı profiller okunamadı.");
     }
-    profiles = root.value("profiles").toArray();
-    return {};
+    return LayoutProfiles::tr("Profil dosyası geçersiz.");
 }
 
-bool writeProfiles(const QString &path, const QJsonArray &profiles)
+QString readProfiles(const QString &path, QJsonArray &profiles)
 {
-    QSaveFile file(path);
-    const auto bytes = QJsonDocument(QJsonObject{{"version", 1}, {"profiles", profiles}}).toJson();
-    return file.open(QIODevice::WriteOnly) && file.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner)
-        && file.write(bytes) == bytes.size() && file.commit();
+    return profileStoreError(LayoutProfileStore::read(path, profiles));
+}
+
+QString writeProfiles(const QString &path, const QJsonArray &profiles)
+{
+    return profileStoreError(LayoutProfileStore::write(path, profiles), true);
 }
 
 QString projectDirectory(const QString &input, bool allowFile = false)
@@ -965,7 +964,12 @@ bool LayoutProfiles::confirmImport(const QString &token)
         setStatus(tr("Profil klasörü oluşturulamadı."));
         return false;
     }
-    QLockFile lock(m_path + QStringLiteral(".lock"));
+    const auto lockPath = m_path + QStringLiteral(".lock");
+    if (!LayoutProfileStore::safeLockPath(lockPath)) {
+        setStatus(tr("Profil kilit dosyası geçersiz; değiştirilmedi."));
+        return false;
+    }
+    QLockFile lock(lockPath);
     if (!lock.tryLock()) {
         setStatus(tr("Profil dosyası kullanımda. Tekrar dene."));
         return false;
@@ -994,8 +998,8 @@ bool LayoutProfiles::confirmImport(const QString &token)
     profile.insert("id", id);
     profile.insert("name", candidate);
     latest.append(profile);
-    if (!writeProfiles(m_path, latest)) {
-        setStatus(tr("Profil diske yazılamadı."));
+    if (const auto error = writeProfiles(m_path, latest); !error.isEmpty()) {
+        setStatus(error);
         return false;
     }
     cancelImport(token);
@@ -1011,7 +1015,10 @@ bool LayoutProfiles::exportProfile(const QString &id, const QUrl &destination, c
     }
     const int index = profileIndex(m_profiles, id);
     const auto path = destination.toLocalFile();
-    if (index < 0 || QFileInfo(path).absoluteFilePath() == QFileInfo(m_path).absoluteFilePath()) {
+    const QFileInfo destinationInfo(path), storeInfo(m_path);
+    const auto canonicalDestination = destinationInfo.canonicalFilePath();
+    if (index < 0 || destinationInfo.absoluteFilePath() == storeInfo.absoluteFilePath()
+        || (!canonicalDestination.isEmpty() && canonicalDestination == storeInfo.canonicalFilePath())) {
         setStatus(tr("Profil için başka bir dışa aktarma dosyası seç."));
         return false;
     }
@@ -1045,7 +1052,8 @@ bool LayoutProfiles::exportProfile(const QString &id, const QUrl &destination, c
     if (!appearanceExport.isEmpty()) {
         profile.insert("appearance", appearanceExport);
     }
-    const bool ok = portableLayout(profile) && writeProfiles(path, QJsonArray{profile});
+    const bool ok = portableLayout(profile) && LayoutProfileStore::write(path, QJsonArray{profile},
+        LayoutProfileStore::WriteMode::ExplicitExport) == LayoutProfileStore::Error::None;
     setStatus(ok ? tr("Pencere düzeni dışa aktarıldı.") : tr("Profil dışa aktarılamadı."));
     return ok;
 }
@@ -1372,7 +1380,12 @@ bool LayoutProfiles::changeProjectLink(const QString &id, const QString &path, b
         setStatus(tr("Profil bulunamadı."));
         return false;
     }
-    QLockFile lock(m_path + QStringLiteral(".lock"));
+    const auto lockPath = m_path + QStringLiteral(".lock");
+    if (!LayoutProfileStore::safeLockPath(lockPath)) {
+        setStatus(tr("Profil kilit dosyası geçersiz; değiştirilmedi."));
+        return false;
+    }
+    QLockFile lock(lockPath);
     if (!lock.tryLock()) {
         setStatus(tr("Profil dosyası kullanımda. Tekrar dene."));
         return false;
@@ -1410,8 +1423,8 @@ bool LayoutProfiles::changeProjectLink(const QString &id, const QString &path, b
             latest.replace(i, profile);
         }
     }
-    if (!writeProfiles(m_path, latest)) {
-        setStatus(tr("Profil diske yazılamadı."));
+    if (const auto error = writeProfiles(m_path, latest); !error.isEmpty()) {
+        setStatus(error);
         return false;
     }
     replaceProfiles(latest);
@@ -1913,7 +1926,9 @@ QString LayoutProfiles::storeProfile(const QJsonArray &windows)
     if (!QDir().mkpath(QFileInfo(m_path).absolutePath())) {
         return tr("Profil klasörü oluşturulamadı.");
     }
-    QLockFile lock(m_path + QStringLiteral(".lock"));
+    const auto lockPath = m_path + QStringLiteral(".lock");
+    if (!LayoutProfileStore::safeLockPath(lockPath)) return tr("Profil kilit dosyası geçersiz; değiştirilmedi.");
+    QLockFile lock(lockPath);
     if (!lock.tryLock()) {
         return tr("Profil dosyası kullanımda. Tekrar dene.");
     }
@@ -1955,8 +1970,8 @@ QString LayoutProfiles::storeProfile(const QJsonArray &windows)
         latest.replace(index, profile);
     }
 
-    if (!writeProfiles(m_path, latest)) {
-        return tr("Profil diske yazılamadı.");
+    if (const auto error = writeProfiles(m_path, latest); !error.isEmpty()) {
+        return error;
     }
     replaceProfiles(latest);
     const auto content = workspaceContentSummary(windows);

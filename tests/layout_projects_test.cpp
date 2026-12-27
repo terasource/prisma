@@ -1,5 +1,6 @@
 #include "layout_profiles.h"
 #include "layout_history_diff.h"
+#include "layout_profile_store.h"
 
 #include <QCoreApplication>
 #include <QDateTime>
@@ -12,6 +13,10 @@
 
 #include <cstdlib>
 #include <iostream>
+#ifdef Q_OS_UNIX
+#include <sys/stat.h>
+#include <unistd.h>
+#endif
 
 namespace {
 void require(bool condition, const char *message)
@@ -20,6 +25,81 @@ void require(bool condition, const char *message)
         std::cerr << message << '\n';
         std::exit(1);
     }
+}
+
+void profileStoreBoundary()
+{
+    using namespace LayoutProfileStore;
+    QTemporaryDir root;
+    require(root.isValid(), "profile-store fixture directory");
+    const auto path = root.filePath("profiles.json");
+    const QJsonArray legacy = QJsonDocument::fromJson(R"([{"id":"work","name":"Work","windows":[],"extraLegacy":{"keep":true}},{"id":"other","name":"Other","windows":[],"history":[{"time":"2026-12-01T12:00:00Z","windows":[]}]}])").array();
+    QJsonArray rows = legacy;
+    require(read(path, rows) == Error::None && rows.isEmpty(), "absent profile store initializes empty");
+    require(write(path, legacy) == Error::None && read(path, rows) == Error::None && rows == legacy,
+            "legacy ids, history and unknown fields survive atomic round trip");
+    auto overwriteFixture = [](const QString &filePath, const QByteArray &bytes) {
+        QFile file(filePath);
+        require(file.open(QIODevice::WriteOnly | QIODevice::Truncate) && file.write(bytes) == bytes.size(), "write synthetic damaged profile fixture");
+    };
+    auto fixtureBytes = [](const QString &filePath) {
+        QFile file(filePath);
+        require(file.open(QIODevice::ReadOnly), "read synthetic damaged profile fixture");
+        return file.readAll();
+    };
+    overwriteFixture(path, QJsonDocument(QJsonObject{{"version", 1}, {"profiles", legacy}, {"extension", QJsonObject{{"keep", true}}}}).toJson());
+    require(write(path, legacy) == Error::None
+            && QJsonDocument::fromJson(fixtureBytes(path)).object().value("extension").toObject().value("keep").toBool(),
+            "unknown root metadata survives the local store write");
+    for (const QByteArray &broken : {QByteArray("{invalid"), QByteArray(R"({"version":2,"profiles":[]})"),
+                                  QByteArray(R"({"version":1,"profiles":[null]})"),
+                                  QByteArray(R"({"version":1,"profiles":[{"id":"work","name":"Work","windows":null}]})"),
+                                  QByteArray(R"({"version":1,"profiles":[{"id":"work","name":"Work","windows":[]},{"id":"work","name":"Duplicate","windows":[]}]})")}) {
+        overwriteFixture(path, broken);
+        rows = legacy;
+        require(read(path, rows) == Error::Invalid && rows == legacy, "invalid store does not replace in-memory profiles");
+        require(write(path, legacy) == Error::Invalid && fixtureBytes(path) == broken, "invalid original is never overwritten");
+    }
+    {
+        QFile large(path);
+        require(large.open(QIODevice::WriteOnly | QIODevice::Truncate) && large.resize(maxStoreBytes + 1), "sparse oversized synthetic profile fixture");
+    }
+    require(read(path, rows) == Error::TooLarge && write(path, legacy) == Error::TooLarge
+            && QFileInfo(path).size() == maxStoreBytes + 1, "oversized original preserved without allocating its contents");
+    require(QFile::remove(path) && write(path, legacy) == Error::None, "fixture resets with explicit removal only");
+    const auto before = fixtureBytes(path);
+    QJsonArray tooMany;
+    for (int i = 0; i <= maxProfiles; ++i) tooMany.append(QJsonObject{{"id", QString::number(i)}, {"name", "Synthetic"}, {"windows", QJsonArray{}}});
+    require(write(path, tooMany) == Error::TooLarge && fixtureBytes(path) == before, "over-cap profile count preserves current store");
+    QJsonObject huge = legacy.first().toObject();
+    huge.insert("extraLegacy", QString(maxStoreBytes, QLatin1Char('x')));
+    require(write(path, QJsonArray{huge}) == Error::TooLarge && fixtureBytes(path) == before, "oversized serialized update leaves original intact");
+    const auto lock = path + ".lock";
+    require(safeLockPath(lock), "missing lock accepted");
+    overwriteFixture(lock, QByteArray("1234\nprizma-test\nlocal-host\n"));
+    require(safeLockPath(lock), "ordinary lock file leaves arbitration to QLockFile");
+    overwriteFixture(lock, QByteArray(maxLockBytes + 1, 'x'));
+    require(!safeLockPath(lock), "oversized lock rejected before QLockFile parses it");
+    require(QFile::remove(lock), "remove synthetic lock");
+#ifdef Q_OS_UNIX
+    const auto link = root.filePath("link.json");
+    require(::symlink(QFile::encodeName(path).constData(), QFile::encodeName(link).constData()) == 0
+            && read(link, rows) == Error::UnsafePath && write(link, legacy) == Error::UnsafePath
+            && write(link, legacy, WriteMode::ExplicitExport) == Error::UnsafePath
+            && fixtureBytes(path) == before, "symlink store or export does not follow or replace target");
+    const auto dangling = root.filePath("dangling.json");
+    require(::symlink(QFile::encodeName(root.filePath("missing-target")).constData(), QFile::encodeName(dangling).constData()) == 0
+            && read(dangling, rows) == Error::UnsafePath
+            && write(dangling, legacy) == Error::UnsafePath, "dangling symlink not treated as absent");
+    const auto fifo = root.filePath("fifo.json");
+    require(::mkfifo(QFile::encodeName(fifo).constData(), 0600) == 0 && read(fifo, rows) == Error::UnsafePath
+            && write(fifo, legacy) == Error::UnsafePath, "FIFO profile does not block or get replaced");
+    require(::mkfifo(QFile::encodeName(lock).constData(), 0600) == 0 && !safeLockPath(lock), "FIFO lock rejected before QLockFile opens it");
+#endif
+    const auto output = root.filePath("explicit-export.json");
+    overwriteFixture(output, "previous export contents");
+    require(write(output, legacy, WriteMode::ExplicitExport) == Error::None && read(output, rows) == Error::None,
+            "explicit export retains regular-file overwrite behavior");
 }
 
 QVariantList activity(const QString &cwd, qint64 updated = QDateTime::currentMSecsSinceEpoch())
@@ -53,6 +133,7 @@ int main(int argc, char **argv)
     qputenv("XDG_CONFIG_HOME", fixture.path().toUtf8());
     QCoreApplication app(argc, argv);
     app.setApplicationName(QStringLiteral("prizma-layout-project-test"));
+    profileStoreBoundary();
     const QDir config(QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation));
     require(QDir().mkpath(config.path()), "create isolated config directory");
     const QDir paths(fixture.path());
