@@ -41,7 +41,7 @@ A compact desktop companion for windows, workspaces, media and daily utilities. 
 | KDE Plasma / Wayland | Top island and dock | Primary development platform; native KDE backend |
 | Windows x64 | Top island and dock | Preview; keeps Windows taskbar intact |
 | macOS | Top island only | Preview; keeps system Dock and menu bar intact |
-| Other Linux environments | — | Qt-only visual preview is available; compositor integration is not claimed |
+| Other Linux environments / X11 | — | Qt-only visual preview is available; compositor integration is not claimed. The KDE host refuses unsupported sessions before loading desktop integrations. |
 
 Cross-platform parity and real Windows/macOS hardware validation are ongoing. See the [implementation and test status](docs/REFERANS_PARITE.md), not just the visual previews.
 
@@ -55,7 +55,7 @@ cmake --build build --parallel 2
 ctest --test-dir build --output-on-failure
 ```
 
-For a Qt-only Linux preview (without real desktop integrations):
+For a Qt-only Linux preview (without real desktop integrations; this build automatically opens the visual-only trial when launched without flags):
 
 ```sh
 cmake -S . -B build-native -G Ninja -DPRIZMA_NATIVE_PREVIEW=ON

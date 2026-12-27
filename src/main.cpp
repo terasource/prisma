@@ -3,6 +3,7 @@
 #include "glass_preferences.h"
 #include "appearance_migration.h"
 #include "native/startup_recovery.h"
+#include "linux_host_policy.h"
 #include <QJsonObject>
 #include <QJsonDocument>
 #include <QJsonArray>
@@ -73,6 +74,8 @@
 
 #include <sessionmanagement.h>
 #include <QDBusConnection>
+#include <QDBusConnectionInterface>
+#include <QDBusReply>
 #include <QDBusMessage>
 #include <QDBusPendingCallWatcher>
 #include <QDBusPendingReply>
@@ -1310,8 +1313,23 @@ int main(int argc, char *argv[])
     }
     const bool snapshotting = parser.isSet(snapshot) || parser.isSet(searchSnapshot);
     const bool rendering = snapshotting || benchmarking;
-    const bool desktopSession = !rendering && QGuiApplication::platformName() != "offscreen"
-        && QDBusConnection::sessionBus().isConnected();
+    const auto qpa = QGuiApplication::platformName();
+    const auto desktopName = qEnvironmentVariable("XDG_CURRENT_DESKTOP");
+    const auto bus = QDBusConnection::sessionBus();
+    // Never create KDE services/layer surfaces merely because Qt is on
+    // Wayland. A DBus owner query cannot activate KWin.
+    const bool kwinOwner = !rendering && LinuxHostPolicy::wayland(qpa)
+        && !LinuxHostPolicy::explicitlyOtherDesktop(desktopName)
+        && bus.isConnected() && bus.interface()
+        && bus.interface()->isServiceRegistered(QStringLiteral("org.kde.KWin")).value();
+    const auto host = LinuxHostPolicy::kdeHost(qpa, desktopName, bus.isConnected(), kwinOwner);
+    if (!rendering && host != LinuxHostPolicy::Host::KdeWayland) {
+        std::fputs("Prizma: desktop integration requires KDE Plasma / KWin on native Wayland. "
+                   "For a non-invasive visual preview on other Linux desktops, build with "
+                   "-DPRIZMA_NATIVE_PREVIEW=ON and launch prizma-preview --try.\n", stderr);
+        return 2;
+    }
+    const bool desktopSession = !rendering && host == LinuxHostPolicy::Host::KdeWayland;
     if (desktopSession && !QDBusConnection::sessionBus().registerService("app.prizma.DesktopInstance"))
         return 0;
     std::unique_ptr<QSettings> recoverySettings;
@@ -1333,7 +1351,7 @@ int main(int argc, char *argv[])
     };
     if (safeMode || QSettings().value("notch/softwareRendering", false).toBool())
         QQuickWindow::setGraphicsApi(QSGRendererInterface::Software);
-    const bool wayland = QGuiApplication::platformName().contains(QStringLiteral("wayland"));
+    const bool wayland = LinuxHostPolicy::wayland(qpa);
     const bool native = !rendering && wayland;
     const auto mode = parser.isSet(searchSnapshot) ? QStringLiteral("search")
         : parser.value(snapshotMode).isEmpty() ? QStringLiteral("activity") : parser.value(snapshotMode);

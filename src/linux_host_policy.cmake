@@ -1,0 +1,6 @@
+function(prizma_linux_host_tests)
+    add_executable(linux-host-policy-test tests/linux_host_policy_test.cpp src/linux_host_policy.h)
+    target_include_directories(linux-host-policy-test PRIVATE src)
+    target_link_libraries(linux-host-policy-test PRIVATE Qt6::Core Qt6::Test)
+    add_test(NAME linux-host-policy COMMAND linux-host-policy-test)
+endfunction()

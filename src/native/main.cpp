@@ -17,6 +17,7 @@
 #include "usage_limits.h"
 #include "theme_pack_files.h"
 #include "startup_recovery.h"
+#include "linux_host_policy.h"
 #include "panel_performance_scenario.h"
 #include "release_updates.h"
 
@@ -182,7 +183,15 @@ int main(int argc, char **argv)
     parser.addOptions({trial, tryCheck, performanceScenario, performanceLight, checks, devices, checkLog, islandOption, safe, retry});
     parser.process(app);
     const bool benchmarking = parser.isSet(performanceScenario);
-    const bool check = parser.isSet(checks) || benchmarking, trying = parser.isSet(trial);
+    const bool check = parser.isSet(checks) || benchmarking;
+#ifdef Q_OS_LINUX
+    constexpr bool qtOnlyLinux = true;
+#else
+    constexpr bool qtOnlyLinux = false;
+#endif
+    const auto launch = LinuxHostPolicy::portableLaunch(qtOnlyLinux, check, parser.isSet(trial),
+        parser.isSet(tryCheck), parser.isSet(safe) || parser.isSet(retry));
+    const bool trying = launch == LinuxHostPolicy::PortableLaunch::Preview;
     if ((parser.isSet(performanceLight) && !benchmarking) || (benchmarking && (parser.isSet(checks)
         || parser.isSet(devices) || parser.isSet(checkLog) || QGuiApplication::platformName() != "offscreen"
         || !PanelPerformanceScenario::isolatedProfile()))) return 2;
@@ -190,13 +199,15 @@ int main(int argc, char **argv)
     // RSS and process CPU measurement in this fixture are Linux-specific.
     if (benchmarking) return 2;
 #endif
-    if ((check && trying) || (parser.isSet(tryCheck) && !trying)
+    if (launch == LinuxHostPolicy::PortableLaunch::Invalid || (check && trying) || (parser.isSet(tryCheck) && !trying)
         || ((parser.isSet(devices) || parser.isSet(checkLog)) && !check)
         || ((check || trying) && (parser.isSet(safe) || parser.isSet(retry)))
         || (parser.isSet(safe) && parser.isSet(retry))) {
-        qWarning() << "Conflicting launch modes";
+        qWarning() << "Conflicting or unsupported launch modes. On Qt-only Linux use --try or --check-panels.";
         return 2;
     }
+    if (qtOnlyLinux && trying && !parser.isSet(trial))
+        qInfo() << "Qt-only Linux: visual trial only; no desktop integration or saved settings.";
     app.setApplicationName(check ? "PrizmaTest" : trying ? "PrizmaTry" : "Prizma");
     app.setQuitOnLastWindowClosed(false);
     QQuickStyle::setStyle("Basic");

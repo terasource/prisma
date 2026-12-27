@@ -1,0 +1,33 @@
+"""Actual offscreen QML trial fixture: no host services or saved settings."""
+from pathlib import Path
+import os
+
+if os.environ.get("QT_QPA_PLATFORM") != "offscreen":
+    raise SystemExit("This fixture must use the isolated offscreen Qt profile.")
+from PySide6.QtCore import QObject, QUrl
+from PySide6.QtQml import QQmlApplicationEngine
+from PySide6.QtWidgets import QApplication
+from PySide6.QtQuickControls2 import QQuickStyle
+from PySide6.QtTest import QTest
+
+app = QApplication([])
+app.setOrganizationName("PrizmaTrialTest")
+QQuickStyle.setStyle("Basic")
+engine = QQmlApplicationEngine()
+engine.setInitialProperties({"islandOnly": False})
+engine.load(QUrl.fromLocalFile(str(Path(__file__).resolve().parents[1] / "ui" / "NativeTry.qml")))
+assert engine.rootObjects(), "visual preview did not load"
+window = engine.rootObjects()[0]
+QTest.qWait(200)
+assert window.property("organizerPreviewOnly")
+assert window.property("tools") is None
+assert window.property("demoVolume") == 62
+assert window.findChild(QObject, "volumeSlider") is not None
+assert window.findChild(QObject, "tryThemePicker") is not None
+window.openSampleBoard()
+QTest.qWait(150)
+board = window.findChild(QObject, "desktopOrganizerBoard")
+assert board is not None and board.property("visible")
+window.closeSampleBoard()
+window.close()
+print("PASS: actual visual-only trial loaded with sample controls and board; no native tool context")
