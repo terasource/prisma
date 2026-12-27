@@ -9,7 +9,7 @@ or treat references from other products as permission to reuse their assets.
 
 | Group | Count | Repository evidence | Before public release |
 | --- | ---: | --- | --- |
-| `docs/media/*.png` | 9 | Isolated Qt fixtures described in README.en; example data, not real accounts | Verify each image contains only fictional data and the maintainer authorizes documentation distribution. Do not add real desktop screenshots. |
+| `docs/media/*.png` | 11 | Isolated Qt fixtures described in README.en; example data, not real accounts | Verify each image contains only fictional data and the maintainer authorizes documentation distribution. Do not add real desktop screenshots. |
 | `ui/assets/brands/*.svg` | 5 | Netflix, SoundCloud, Twitch, YouTube and YouTube Music service marks; SVG files contain no license/provenance header | Establish the origin and permitted use of each mark or replace with a generic provider icon. A project license does not grant brand/logo rights. |
 | `ui/assets/glass-sample*.png` | 2 | Initial repository assets; used in glass specimens | Find the original image and rights or replace with an original abstract fixture; blurred derivative is not independent clearance. |
 | `ui/assets/live-*.jpg` | 4 | Live wallpaper gallery thumbnails, introduced with moving wallpaper feature | Confirm rendered from original shaders/authorized source; regenerate from local shaders if provenance is unclear. |

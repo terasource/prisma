@@ -23,6 +23,11 @@ A compact desktop companion for windows, workspaces, media and daily utilities. 
   <img src="docs/media/stash-batch-selection.png" alt="Multi-file clipboard reference selection" width="430" />
 </p>
 
+<p align="center">
+  <img src="docs/media/theme-catalog-comparison.png" alt="Offline local theme comparison before explicit install" width="430" />
+  <img src="docs/media/declarative-widget-cards.png" alt="Declarative clock and focus widget cards" width="430" />
+</p>
+
 *Screenshots from isolated Linux UI fixtures using synthetic data, not real accounts or native hardware. Work in progress.*
 
 ## What it does
@@ -32,7 +37,7 @@ A compact desktop companion for windows, workspaces, media and daily utilities. 
 - **Appearance:** a shared token-based design system, structural theme previews, ring/bar controls, glass and optional wallpaper accents, reduced motion.
 - **Personal tools:** typed clipboard history, temporary file stash with explicit bounded image previews and selectable reference batches, local calendar import with supported recurrence exceptions, searchable tagged notes, screenshot editor, Today rail and mail notification activity. Optional first-page PDF preview is built with `-DPRIZMA_STASH_PDF=ON` and requires QtPdf at runtime. Settings search navigates to controls without changing them.
 - **AI workflow:** optional local multi-account quota and agent-status feeds, credential-free HTTPS quota source and freshness checks. KDE offers optional session-only local MCP built-in-theme and Today placement review; only local Apply changes a preference. Completed AI replies in local history can be snoozed without hiding approvals or system notifications. Build/test cards can separate running and last results for explicitly recorded project runs. No generic agent action or approval execution.
-- **Community themes:** data-only portable packs, explicit preview/install, author metadata and validation. No executable theme scripts.
+- **Themes and widget packs:** data-only portable themes, offline example catalog, explicit preview/install and validation. Widget manifests can present existing CPU/RAM/battery, clock and focus data; no executable plugin scripts or new data providers.
 
 ## Platform status
 
@@ -63,7 +68,7 @@ cmake --build build-native --parallel 2
 build-native/prizma-preview --try
 ```
 
-`--try` uses synthetic data in a separate window, does not control devices, open apps, or save settings. The **Desktop groups** button opens a synthetic board and Today rail, not your desktop files. Native build and recovery details are in the [Turkish README](README.md). Avoid heavy builds on a system running games; use `--parallel 1` when necessary.
+`--try` uses synthetic data in a separate window, does not control devices, open apps, or save settings. The **Desktop groups** button opens a synthetic board and Today rail, not your desktop files. On Linux, a Qt-only build without flags also opens this safe trial; the KDE-specific host does not initialize desktop services under unsupported compositors. Native build and recovery details are in the [Turkish README](README.md). Avoid heavy builds on a system running games; use `--parallel 1` when necessary.
 
 ## Contribute a theme
 
