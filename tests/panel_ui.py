@@ -454,6 +454,40 @@ class LimitsBoundary(QObject):
     limits = Property("QVariantList", lambda self: self.rows, notify=limitsChanged)
 
 
+class CustomLimitsBoundary(LimitsBoundary):
+    customFeedChanged = Signal()
+    enabled = True
+    status = "ready"
+    customFeedSupported = Property(bool, lambda self: True, constant=True)
+    customFeedEnabled = Property(bool, lambda self: self.enabled, notify=customFeedChanged)
+    customFeedStatus = Property(str, lambda self: self.status, notify=customFeedChanged)
+
+    def __init__(self):
+        super().__init__()
+        self.rows = [
+            {"source": "Local · Personal", "custom": True, "windows": [
+                {"label": "Tokens", "minutes": 5, "used": 20, "resetsAt": 0, "custom": True},
+                {"label": "Weekly", "minutes": 10080, "used": 40, "resetsAt": 0, "custom": True}
+            ]},
+            {"source": "Local · Work", "custom": True, "windows": [
+                {"label": "Daily", "minutes": 1440, "used": 30, "resetsAt": 0, "custom": True}
+            ]}
+        ]
+        self.refreshed = False
+
+    @Slot()
+    def refresh(self):
+        self.refreshed = True
+
+    @Slot()
+    def removeCustomFeed(self):
+        self.enabled = False
+        self.status = "disabled"
+        self.rows = []
+        self.customFeedChanged.emit()
+        self.limitsChanged.emit()
+
+
 class StudioBoundary(QObject):
     audioChanged = Signal()
 
@@ -1327,6 +1361,33 @@ class PanelTest(unittest.TestCase):
         self.assertEqual(level.property("text"), "68%")
         QTest.qWait(1300)
         self.assertIsNone(self.window.property("flashed"))
+
+    def test_local_json_limits_show_every_window_and_can_be_removed(self):
+        limits = CustomLimitsBoundary()
+        self.engine.rootContext().setContextProperty("prizmaLimits", limits)
+        self.window.setProperty("mode", "tokens")
+        QTest.qWait(420)
+        self.assertTrue(self.find_item("localLimitChoose").isVisible())
+        self.assertTrue(self.find_item("localLimitRemove").isVisible())
+        self.assertTrue(self.find_item("usageLimitRow").isVisible())
+        def descendants(item):
+            for child in item.childItems():
+                yield child
+                yield from descendants(child)
+        items = list(descendants(self.window.contentItem()))
+        rows = [item for item in items if item.objectName() == "usageLimitRow"]
+        self.assertEqual(len(rows), 3)
+        words = [item.property("text") for item in items if item.property("text") is not None]
+        self.assertIn("Local · Personal · Tokens", words)
+        self.assertIn("Local · Personal · Weekly", words)
+        self.assertIn("Reset zamanı bilinmiyor", words)
+        self.click("localLimitRefresh")
+        self.assertTrue(limits.refreshed)
+        self.click("localLimitRemove")
+        QTest.qWait(80)
+        self.assertFalse(limits.enabled)
+        self.assertFalse(self.find_item("localLimitRemove").isVisible())
+        self.assertEqual(self.find_item("localLimitStatus").property("text"), "Yerel JSON limit kaynağı kapalı")
 
     def test_island_shows_volume_jobs_limits_and_a_voice_mute_button(self):
         osd, jobs, limits, studio = OsdBoundary(), JobsBoundary(), LimitsBoundary(), StudioBoundary()

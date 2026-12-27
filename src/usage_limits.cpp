@@ -7,20 +7,100 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QMap>
+#include <QSet>
+#include <QSettings>
+#include <QTimeZone>
+#include <cmath>
 
-UsageLimits::UsageLimits(bool live, QObject *parent) : QObject(parent)
+namespace {
+constexpr qint64 maxCustomBytes = 128 * 1024;
+constexpr qint64 maxAge = 15 * 60 * 1000;
+constexpr qint64 futureAllowance = 2 * 60 * 1000;
+constexpr int maxAccounts = 8, maxWindows = 8;
+const auto customKey = QStringLiteral("panel/customLimitsFile");
+
+bool isLocalJson(const QString &path)
+{
+    const QFileInfo info(path);
+    // Do not accept UNC paths, symlinks, directories, or special files.
+    return info.isAbsolute() && !path.startsWith("//") && !path.startsWith("\\")
+        && !info.isSymLink() && info.suffix().compare("json", Qt::CaseInsensitive) == 0;
+}
+
+qint64 timestamp(const QJsonValue &value)
+{
+    if (value.isDouble()) {
+        const auto number = value.toDouble();
+        // Support Unix seconds and milliseconds, without overflowing qint64.
+        if (!std::isfinite(number) || number <= 0 || number > 4102444800000.0)
+            return 0;
+        return qRound64(number < 100000000000.0 ? number * 1000 : number);
+    }
+    if (!value.isString()) return 0;
+    const auto text = value.toString();
+    // Zoned ISO-8601 only; a bare date means midnight UTC.
+    if (text.size() == 10) {
+        const auto date = QDate::fromString(text, Qt::ISODate);
+        return date.isValid() ? QDateTime(date, QTime(0, 0), QTimeZone::UTC).toMSecsSinceEpoch() : 0;
+    }
+    if (!text.endsWith('Z') && !text.endsWith('z')
+        && !text.mid(10).contains('+') && !text.mid(10).contains('-')) return 0;
+    const auto date = QDateTime::fromString(text, Qt::ISODate);
+    return date.isValid() ? date.toMSecsSinceEpoch() : 0;
+}
+
+bool fresh(qint64 at, qint64 now)
+{
+    return at > 0 && at <= now + futureAllowance && at > now - maxAge;
+}
+
+QString label(const QJsonValue &value, int maximum)
+{
+    // The only strings passed into QML are short display labels, not raw payloads.
+    if (!value.isString()) return {};
+    const auto text = value.toString().trimmed();
+    if (text.isEmpty() || text.size() > maximum) return {};
+    for (const auto c : text)
+        if (!c.isPrint() || c == '<' || c == '>' || c == '&') return {};
+    return text;
+}
+
+QJsonValue firstValue(const QJsonObject &object, const QString &snake, const QString &camel)
+{
+    return object.contains(snake) ? object.value(snake) : object.value(camel);
+}
+}
+
+
+UsageLimits::UsageLimits(bool live, QObject *parent) : QObject(parent), m_live(live)
 {
     if (!live)
         return;
+    const auto saved = QSettings().value(customKey).toString();
+    if (isLocalJson(saved)) m_customPath = saved;
     connect(&m_timer, &QTimer::timeout, this, &UsageLimits::refresh);
+    m_timer.setTimerType(Qt::PreciseTimer);
     m_timer.start(60000);
     QTimer::singleShot(0, this, &UsageLimits::refresh);
 }
 
 void UsageLimits::refresh()
 {
+    if (!m_live) return;
     const auto home = qEnvironmentVariable("T3CODE_HOME", QDir::home().filePath(QStringLiteral(".t3")));
-    const auto limits = read(QDir(home).filePath(QStringLiteral("caches")), QDateTime::currentMSecsSinceEpoch());
+    const auto now = QDateTime::currentMSecsSinceEpoch();
+    auto limits = read(QDir(home).filePath(QStringLiteral("caches")), now);
+    const auto custom = m_customPath.isEmpty()
+        ? CustomResult{{}, QStringLiteral("disabled")}
+        : readCustom(m_customPath, now);
+    // A current reading disappears at the reset or its freshness deadline,
+    // rather than showing the previous window until the next minute poll.
+    m_timer.start(custom.validUntil > 0 ? int(qBound(qint64(1), custom.validUntil - QDateTime::currentMSecsSinceEpoch(), qint64(60000))) : 60000);
+    limits.append(custom.rows);
+    if (custom.status != m_customStatus) {
+        m_customStatus = custom.status;
+        Q_EMIT customFeedChanged();
+    }
     if (limits != m_limits) {
         m_limits = limits;
         Q_EMIT limitsChanged();
@@ -67,4 +147,115 @@ QVariantList UsageLimits::read(const QString &directory, qint64 now)
     for (const auto &entry : std::as_const(latest))
         rows.append(entry.second);
     return rows;
+}
+
+bool UsageLimits::chooseCustomFeed(const QUrl &url)
+{
+    if (!m_live || !url.isLocalFile() || !url.host().isEmpty()) return false;
+    if (!isLocalJson(url.toLocalFile())) return false;
+    const auto path = QDir::cleanPath(url.toLocalFile());
+    if (!isLocalJson(path) || !QFileInfo(path).isFile()) return false;
+    m_customPath = path;
+    QSettings().setValue(customKey, path);
+    refresh();
+    Q_EMIT customFeedChanged();
+    return true;
+}
+
+void UsageLimits::removeCustomFeed()
+{
+    if (!m_live || m_customPath.isEmpty()) return;
+    m_customPath.clear();
+    QSettings().remove(customKey);
+    refresh();
+    Q_EMIT customFeedChanged();
+}
+
+UsageLimits::CustomResult UsageLimits::readCustom(const QString &path, qint64 now)
+{
+    const QFileInfo info(path);
+    if (!isLocalJson(path) || !info.isFile() || !info.isReadable())
+        return {{}, "unavailable"};
+    if (info.size() > maxCustomBytes) return {{}, "invalid"};
+    const auto modified = info.lastModified().toMSecsSinceEpoch();
+    if (!fresh(modified, now)) return {{}, "stale"};
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly)) return {{}, "unavailable"};
+    const auto bytes = file.read(maxCustomBytes + 1);
+    if (bytes.size() > maxCustomBytes) return {{}, "invalid"};
+    QJsonParseError error;
+    const auto document = QJsonDocument::fromJson(bytes, &error);
+    if (error.error != QJsonParseError::NoError) return {{}, "invalid"};
+
+    QJsonArray accounts;
+    auto rootCheckedAt = modified;
+    auto validUntil = modified + maxAge;
+    if (document.isArray()) accounts = document.array();
+    else if (document.isObject()) {
+        const auto root = document.object();
+        const auto checked = firstValue(root, "checked_at", "checkedAt");
+        if (!checked.isUndefined()) {
+            rootCheckedAt = timestamp(checked);
+            if (!fresh(rootCheckedAt, now)) return {{}, "stale"};
+            validUntil = qMin(validUntil, rootCheckedAt + maxAge);
+        }
+        if (root.contains("accounts")) {
+            if (!root.value("accounts").isArray()) return {{}, "invalid"};
+            accounts = root.value("accounts").toArray();
+        } else accounts.append(root);
+    } else return {{}, "invalid"};
+    if (accounts.isEmpty() || accounts.size() > maxAccounts) return {{}, "invalid"};
+
+    QSet<QString> names;
+    QVariantList rows;
+    for (const auto &entry : accounts) {
+        const auto account = entry.toObject();
+        const auto name = label(account.value("name"), 48);
+        if (name.isEmpty() || names.contains(name.toCaseFolded())) return {{}, "invalid"};
+        names.insert(name.toCaseFolded());
+        const auto checked = firstValue(account, "checked_at", "checkedAt");
+        const auto checkedAt = checked.isUndefined() ? rootCheckedAt : timestamp(checked);
+        if (!fresh(checkedAt, now)) return {{}, "stale"};
+        validUntil = qMin(validUntil, checkedAt + maxAge);
+        const auto value = account.value("windows");
+        if (!value.isArray()) return {{}, "invalid"};
+        const auto windows = value.toArray();
+        if (windows.isEmpty() || windows.size() > maxWindows) return {{}, "invalid"};
+        QSet<QString> labels;
+        QVariantList readings;
+        for (const auto &entry : windows) {
+            const auto window = entry.toObject();
+            const auto name = label(window.value("label"), 48);
+            const auto used = window.value("used");
+            if (name.isEmpty() || labels.contains(name.toCaseFolded()) || !used.isDouble()
+                || !std::isfinite(used.toDouble()) || used.toDouble() < 0)
+                return {{}, "invalid"};
+            labels.insert(name.toCaseFolded());
+            double percent = used.toDouble();
+            if (window.contains("of")) {
+                const auto of = window.value("of");
+                if (!of.isDouble() || !std::isfinite(of.toDouble()) || of.toDouble() <= 0)
+                    return {{}, "invalid"};
+                percent = used.toDouble() >= of.toDouble() ? 100 : used.toDouble() / of.toDouble() * 100;
+            }
+            const auto reset = firstValue(window, "resets_at", "resetsAt");
+            const qint64 resetsAt = reset.isUndefined() ? 0 : timestamp(reset);
+            if (!reset.isUndefined() && resetsAt <= 0) return {{}, "invalid"};
+            const auto minutes = window.value("minutes");
+            if (!minutes.isUndefined() && (!minutes.isDouble()
+                || minutes.toDouble() != minutes.toInt() || minutes.toInt() <= 0 || minutes.toInt() > 525600))
+                return {{}, "invalid"};
+            if (resetsAt > 0 && resetsAt <= now) continue;
+            if (resetsAt > 0) validUntil = qMin(validUntil, resetsAt);
+            readings.append(QVariantMap{{"used", qRound(qBound(0.0, percent, 100.0))},
+                {"resetsAt", resetsAt}, {"minutes", minutes.toInt()}, {"label", name}, {"custom", true}});
+        }
+        if (!readings.isEmpty()) {
+            // Distinct from the legacy provider names. Never infer a user's account
+            // identity from filenames or merge this data into the T3 provider row.
+            rows.append(QVariantMap{{"source", QStringLiteral("Local · ") + name},
+                {"windows", readings}, {"checkedAt", checkedAt}, {"unavailable", false}, {"custom", true}});
+        }
+    }
+    return {rows, rows.isEmpty() ? QStringLiteral("stale") : QStringLiteral("ready"), rows.isEmpty() ? 0 : validUntil};
 }

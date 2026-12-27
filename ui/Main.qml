@@ -327,7 +327,7 @@ Window {
         if (presentationMode && !allowedInPresentation(mode))
             mode = ""
         if (presentationMode) {
-            if (flashed?.target === "alert") flashed = null
+            if (flashed?.target === "alert" || flashed?.symbol === "tokens") flashed = null
             popover.displayMode = allowedInPresentation(mode) ? mode : ""
             captureUntil = 0
             monitorSuggestedProfileId = ""
@@ -867,17 +867,20 @@ Window {
     // Warn once at 80 and once at 95 percent of each limit window.
     property var limitWarnings: ({})
     onLimitsChanged: {
+        const warned = ({})
         for (const row of limits) {
             for (const window of row.windows) {
-                const key = row.source + window.minutes + "/" + window.resetsAt
+                const key = JSON.stringify([row.source, window.label, window.minutes, window.resetsAt])
                 const level = window.used >= 95 ? 2 : window.used >= 80 ? 1 : 0
-                if (level > (limitWarnings[key] ?? 0))
+                if (!presentationMode && level > (limitWarnings[key] ?? 0))
                     flash("tokens", row.source + " · " + limitName(window), window.used, level > 1 ? "#ffad9d" : "#f2c583", 6000)
-                limitWarnings[key] = Math.max(level, limitWarnings[key] ?? 0)
+                warned[key] = Math.max(level, limitWarnings[key] ?? 0)
             }
         }
+        limitWarnings = warned
     }
     function limitName(window) {
+        if (window.custom && window.label) return window.label
         return window.minutes >= 1440 ? Language.text("haftalık") : window.minutes > 0
             ? Language.text("%1 saatlik").arg(Math.round(window.minutes / 60)) : window.label
     }
@@ -886,6 +889,8 @@ Window {
         return windows.reduce((highest, window) => Math.max(highest, window.used), -1)
     }
     function resetText(at) {
+        if (!(at > 0)) return Language.text("Reset zamanı bilinmiyor")
+        if (at <= clock.getTime()) return Language.text("Reset bekleniyor")
         const minutes = Math.max(0, Math.round((at - clock.getTime()) / 60000))
         return minutes < 60 ? Language.text("%1 dk sonra").arg(minutes)
             : minutes < 1440 ? Language.text("%1 sa %2 dk sonra").arg(Math.floor(minutes / 60)).arg(minutes % 60)
@@ -1427,7 +1432,10 @@ Window {
         metrics: [392, 430], system: [492, 540], project: [436, 440], icons: [450, 510], translate: [436, 330], tour: [436, 330],
         // The list keeps room for at least four rows whatever stands above it.
         tokens: [400, 118 + (promptActivity ? 58 : 0)
-            + (limits.length ? 40 + limits.filter(row => row.windows.length).length * 31 + (limits.some(row => row.unavailable) ? 20 : 0) : 0)
+            + (limits.length || limitSource?.customFeedSupported
+                ? Math.min(228, 40 + (limitSource?.customFeedSupported ? 36 : 0)
+                    + limits.reduce((count, row) => count + row.windows.length, 0) * 31
+                    + (limits.some(row => row.unavailable) ? 20 : 0)) : 0)
             + Math.max(230, Math.min(300, tokenRows.length * 62))]
     })
 

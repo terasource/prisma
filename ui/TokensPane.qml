@@ -2,12 +2,34 @@ import QtQuick
 import "."
 import "Language.js" as Language
 import QtQuick.Controls
+import QtQuick.Dialogs
 import QtQuick.Layouts
 
 ColumnLayout {
     id: pane
     required property var panel
     readonly property var api: panel.tokens
+    readonly property var limitApi: panel.limitSource
+    readonly property bool feedSupported: limitApi?.customFeedSupported === true
+    property bool feedSelectionFailed: false
+
+    function feedStatus(status) {
+        switch (status) {
+        case "ready": return Language.text("Yerel limit kaynağı güncel")
+        case "stale": return Language.text("Yerel limit verisi eskimiş; gösterilmiyor")
+        case "invalid": return Language.text("Limit dosyası geçersiz veya sınırı aşıyor")
+        case "unavailable": return Language.text("Limit dosyası okunamıyor")
+        default: return Language.text("Yerel JSON limit kaynağı kapalı")
+        }
+    }
+
+    FileDialog {
+        id: chooseLimits
+        title: Language.text("Yerel JSON limit dosyasını seç")
+        fileMode: FileDialog.OpenFile
+        nameFilters: ["JSON (*.json)"]
+        onAccepted: pane.feedSelectionFailed = !pane.limitApi.chooseCustomFeed(selectedFile)
+    }
     property bool showProjects: false
     readonly property bool projectView: showProjects && !panel.apiTokens
     readonly property string projectQuery: projectSearch.text.trim().toLocaleLowerCase()
@@ -99,64 +121,121 @@ ColumnLayout {
     PanelCard {
         objectName: "usageLimits"
         Layout.fillWidth: true
-        Layout.preferredHeight: limitRows.implicitHeight + 18
-        visible: pane.panel.limits.length > 0
-        ColumnLayout {
-            id: limitRows
-            anchors { left: parent.left; right: parent.right; top: parent.top; margins: 9 }
-            spacing: 7
-            Text {
-                text: Language.text("Plan limitleri")
-                color: pane.panel.ink
-                font { family: pane.panel.typeface; pixelSize: Look.bodySize; weight: Font.DemiBold }
-            }
-            Repeater {
-                // One line per assistant: the window that runs out first.
-                model: Array.from(pane.panel.limits).filter(row => row.windows.length > 0).map(row => ({ source: row.source,
-                    tight: Array.from(row.windows).reduce((most, window) => window.used > most.used ? window : most),
-                    all: Array.from(row.windows, window => pane.panel.limitName(window) + " " + Language.text("%1% kaldı").arg(100 - window.used)
-                        + ", " + pane.panel.resetText(window.resetsAt)).join("\n") }))
-                delegate: ColumnLayout {
-                    id: limit
-                    objectName: "usageLimitRow"
-                    required property var modelData
-                    readonly property int remaining: 100 - modelData.tight.used
-                    readonly property color tone: remaining <= 5 ? "#ffad9d" : remaining <= 20 ? "#f2c583"
-                        : pane.panel.providerBrand(modelData.source).color
+        Layout.preferredHeight: Math.min(220, limitRows.implicitHeight + 2 * Look.inset)
+        visible: pane.panel.limits.length > 0 || pane.feedSupported
+        Flickable {
+            anchors.fill: parent
+            anchors.margins: Look.inset
+            contentWidth: width
+            contentHeight: limitRows.implicitHeight
+            clip: true
+            boundsBehavior: Flickable.StopAtBounds
+            ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+            ColumnLayout {
+                id: limitRows
+                width: parent.width
+                spacing: Look.gap
+                RowLayout {
                     Layout.fillWidth: true
-                    spacing: Look.unit
-                    RowLayout {
+                    Text {
                         Layout.fillWidth: true
-                        spacing: Look.gap
-                        Text {
-                            Layout.fillWidth: true
-                            elide: Text.ElideRight
-                            text: limit.modelData.source + " · " + pane.panel.limitName(limit.modelData.tight)
-                            color: pane.panel.ink
-                            font { family: pane.panel.typeface; pixelSize: Look.captionSize }
-                        }
-                        Text {
-                            text: pane.panel.resetText(limit.modelData.tight.resetsAt)
-                            color: pane.panel.muted
-                            font { family: pane.panel.typeface; pixelSize: Look.type(10) }
-                        }
-                        Text {
-                            text: Language.text("%1% kaldı").arg(limit.remaining)
-                            color: limit.remaining <= 20 ? limit.tone : pane.panel.ink
-                            font { family: pane.panel.typeface; pixelSize: Look.captionSize; weight: Font.DemiBold }
-                        }
+                        text: Language.text("Plan limitleri")
+                        color: pane.panel.ink
+                        font { family: pane.panel.typeface; pixelSize: Look.bodySize; weight: Font.DemiBold }
                     }
-                    GlowBar { Layout.fillWidth: true; tone: limit.tone; progress: limit.remaining / 100 }
-                    HoverHandler { id: limitHover }
-                    PanelToolTip { parent: limit; text: limit.modelData.all; visible: limitHover.hovered }
+                    PanelButton {
+                        objectName: "localLimitChoose"
+                        visible: pane.feedSupported
+                        text: Language.text("Yerel JSON limit dosyasını seç")
+                        symbol: "folder"
+                        iconOnly: true
+                        Layout.preferredWidth: Look.controlHeight
+                        Layout.preferredHeight: Look.controlHeight
+                        enabled: !pane.panel.presentationMode
+                        onClicked: chooseLimits.open()
+                    }
+                    PanelButton {
+                        objectName: "localLimitRefresh"
+                        visible: pane.feedSupported && pane.limitApi?.customFeedEnabled === true
+                        text: Language.text("Yenile"); symbol: "refresh"; iconOnly: true
+                        Layout.preferredWidth: Look.controlHeight; Layout.preferredHeight: Look.controlHeight
+                        onClicked: pane.limitApi.refresh()
+                    }
+                    PanelButton {
+                        objectName: "localLimitRemove"
+                        visible: pane.feedSupported && pane.limitApi?.customFeedEnabled === true
+                        text: Language.text("Yerel limit kaynağını kaldır")
+                        symbol: "close"; iconOnly: true
+                        Layout.preferredWidth: Look.controlHeight; Layout.preferredHeight: Look.controlHeight
+                        onClicked: { pane.feedSelectionFailed = false; pane.limitApi.removeCustomFeed() }
+                    }
                 }
-            }
-            Text {
-                readonly property var silent: Array.from(pane.panel.limits).filter(row => row.unavailable).map(row => row.source)
-                visible: silent.length > 0
-                text: silent.join(", ") + ": " + Language.text("T3 Code şu an okuyamıyor")
-                color: pane.panel.muted
-                font { family: pane.panel.typeface; pixelSize: Look.type(10) }
+                Text {
+                    objectName: "localLimitStatus"
+                    visible: pane.feedSupported
+                    Layout.fillWidth: true
+                    wrapMode: Text.WordWrap
+                    text: pane.feedSelectionFailed ? Language.text("Yerel bir JSON dosyası seçilemedi") : pane.feedStatus(pane.limitApi?.customFeedStatus)
+                    color: pane.panel.muted
+                    font { family: pane.panel.typeface; pixelSize: Look.captionSize }
+                }
+                Repeater {
+                    // One reading for each window of each distinct account. This avoids
+                    // hiding a daily or weekly quota behind the tightest one.
+                    model: {
+                        const readings = []
+                        for (const row of pane.panel.limits) {
+                            for (const window of row.windows ?? []) {
+                                readings.push({ source: row.source, tight: window,
+                                    all: pane.panel.limitName(window) + " · " + Language.text("%1% kaldı").arg(100 - window.used)
+                                        + ", " + pane.panel.resetText(window.resetsAt) })
+                            }
+                        }
+                        return readings
+                    }
+                    delegate: ColumnLayout {
+                        id: limit
+                        objectName: "usageLimitRow"
+                        required property var modelData
+                        readonly property int remaining: 100 - modelData.tight.used
+                        readonly property color tone: remaining <= 5 ? "#ffad9d" : remaining <= 20 ? "#f2c583"
+                            : pane.panel.providerBrand(modelData.source).color
+                        Layout.fillWidth: true
+                        spacing: Look.unit
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: Look.gap
+                            Text {
+                                Layout.fillWidth: true
+                                elide: Text.ElideRight
+                                textFormat: Text.PlainText
+                                text: limit.modelData.source + " · " + pane.panel.limitName(limit.modelData.tight)
+                                color: pane.panel.ink
+                                font { family: pane.panel.typeface; pixelSize: Look.captionSize }
+                            }
+                            Text {
+                                text: pane.panel.resetText(limit.modelData.tight.resetsAt)
+                                color: pane.panel.muted
+                                font { family: pane.panel.typeface; pixelSize: Look.type(10) }
+                            }
+                            Text {
+                                text: Language.text("%1% kaldı").arg(limit.remaining)
+                                color: limit.remaining <= 20 ? limit.tone : pane.panel.ink
+                                font { family: pane.panel.typeface; pixelSize: Look.captionSize; weight: Font.DemiBold }
+                            }
+                        }
+                        GlowBar { Layout.fillWidth: true; tone: limit.tone; progress: limit.remaining / 100 }
+                        HoverHandler { id: limitHover }
+                        PanelToolTip { parent: limit; text: limit.modelData.all; visible: limitHover.hovered }
+                    }
+                }
+                Text {
+                    readonly property var silent: Array.from(pane.panel.limits).filter(row => row.unavailable).map(row => row.source)
+                    visible: silent.length > 0
+                    text: silent.join(", ") + ": " + Language.text("T3 Code şu an okuyamıyor")
+                    color: pane.panel.muted
+                    font { family: pane.panel.typeface; pixelSize: Look.type(10) }
+                }
             }
         }
     }
