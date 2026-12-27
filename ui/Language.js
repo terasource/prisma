@@ -70,6 +70,12 @@ const english = {
     "Yerel bir JSON dosyası seçilemedi": "Could not select a local JSON file",
     "Reset zamanı bilinmiyor": "Reset unknown",
     "Reset bekleniyor": "Waiting for reset",
+    "Kırp": "Crop",
+    "Kopyasını kaydet": "Save copy",
+    "Görüntü seç": "Choose image",
+    "Görüntü seç ve önizle": "Choose image and preview",
+    "Bir görüntü seçerek önizle ve düzenle.": "Choose an image to preview and edit.",
+
     "Prizma oturum geçmişini aç": "Enable Prizma session history",
     "Prizma oturum geçmişini kapat": "Disable Prizma session history",
 

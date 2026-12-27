@@ -8,6 +8,7 @@ Window {
     id: card
     required property url file
     required property var panel
+    property bool allowDiscard: false
     readonly property color accent: panel.accent
     readonly property color glowTone: panel.glowTone
     readonly property real glow: 0
@@ -49,22 +50,22 @@ Window {
             cache: false
             fillMode: Image.PreserveAspectFit
             // Dragged out, it is the file itself.
-            Drag.active: carry.active
+            Drag.active: carry.active && !prizmaShots.blocked
             Drag.dragType: Drag.Automatic
             Drag.supportedActions: Qt.CopyAction
             Drag.mimeData: ({ "text/uri-list": card.file + "\r\n" })
             Drag.hotSpot: Qt.point(20, 20)
             DragHandler { id: carry; target: null }
-            TapHandler { onTapped: { prizmaShots.edit(card.file); card.hide() } }
+            TapHandler { onTapped: { if (prizmaShots.edit(card.file)) card.hide() } }
             HoverHandler { cursorShape: Qt.PointingHandCursor }
         }
         Row {
             id: row
             anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom; bottomMargin: 8 }
             spacing: Look.unit
-            PanelButton { objectName: "shotEdit"; height: 30; width: 92; text: Language.text("Düzenle"); selected: true; onClicked: { prizmaShots.edit(card.file); card.hide() } }
-            PanelButton { objectName: "shotCopy"; height: 30; width: 38; iconOnly: true; symbol: "clipboard"; iconSize: 15; text: Language.text("Kopyala"); tipEnabled: false; onClicked: { prizmaShots.copy(card.file); card.panel.flash("clipboard", Language.text("Panoya alındı"), -1, "#a5edc5", 1600); card.leave() } }
-            PanelButton { objectName: "shotTrash"; height: 30; width: 38; iconOnly: true; symbol: "trash"; iconSize: 15; text: Language.text("Çöpe at"); tipEnabled: false; onClicked: { prizmaShots.discard(card.file); card.leave() } }
+            PanelButton { objectName: "shotEdit"; height: 30; width: 92; text: Language.text("Düzenle"); selected: true; onClicked: { if (prizmaShots.edit(card.file)) card.hide() } }
+            PanelButton { objectName: "shotCopy"; height: 30; width: 38; iconOnly: true; symbol: "clipboard"; iconSize: 15; text: Language.text("Kopyala"); tipEnabled: false; onClicked: { if (!prizmaShots.copy(card.file)) return; card.panel.flash("clipboard", Language.text("Panoya alındı"), -1, "#a5edc5", 1600); card.leave() } }
+            PanelButton { objectName: "shotTrash"; visible: card.allowDiscard; height: 30; width: 38; iconOnly: true; symbol: "trash"; iconSize: 15; text: Language.text("Çöpe at"); tipEnabled: false; onClicked: { if (prizmaShots.discard(card.file)) card.leave() } }
             PanelButton { height: 30; width: 38; iconOnly: true; symbol: "close"; iconSize: 15; text: Language.text("Kapat"); tipEnabled: false; onClicked: card.leave() }
         }
     }

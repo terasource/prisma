@@ -56,7 +56,7 @@ Window {
             anchors.centerIn: parent
             spacing: 5
             Repeater {
-                model: [["arrow", "arrow", Language.text("Ok")], ["box", "box", Language.text("Çerçeve")], ["pen", "pencil", Language.text("Kalem")], ["marker", "marker", Language.text("Fosforlu")],
+                model: [["arrow", "arrow", Language.text("Ok")], ["box", "box", Language.text("Çerçeve")], ["crop", "crop", Language.text("Kırp")], ["pen", "pencil", Language.text("Kalem")], ["marker", "marker", Language.text("Fosforlu")],
                     ["text", "text", Language.text("Yazı")], ["number", "number", Language.text("Numara")], ["blur", "blur", Language.text("Gizle")]]
                 PanelButton {
                     required property var modelData
@@ -99,7 +99,7 @@ Window {
             }
             Gap {}
             PanelButton { objectName: "shotUndo"; width: 36; height: 34; iconOnly: true; iconSize: 17; symbol: "undo"; text: Language.text("Geri al"); enabled: canvas.marks.length > 0; focusPolicy: Qt.NoFocus; onClicked: editor.undo() }
-            PanelButton { objectName: "shotSave"; height: 34; text: Language.text("Kaydet"); focusPolicy: Qt.NoFocus; onClicked: editor.save() }
+            PanelButton { objectName: "shotSave"; height: 34; text: Language.text("Kopyasını kaydet"); focusPolicy: Qt.NoFocus; onClicked: editor.save() }
             PanelButton { objectName: "shotCopyAll"; height: 34; text: Language.text("Kopyala"); selected: true; focusPolicy: Qt.NoFocus; onClicked: editor.copy() }
         }
     }
@@ -112,6 +112,7 @@ Window {
             objectName: "shotCanvas"
             anchors.centerIn: parent
             source: editor.file
+            enabled: !prizmaShots.blocked
             width: pictureSize.width * desk.fit
             height: pictureSize.height * desk.fit
             MouseArea {

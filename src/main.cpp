@@ -1483,7 +1483,13 @@ int main(int argc, char *argv[])
     }
     desktop.attach(window);
     if (native && desktopSession && !liveProbe) {
-        engine.rootContext()->setContextProperty("prizmaShots", new ShotEditor(engine, window, interfaceScale, window));
+        if (!safeMode) {
+            auto *shots = new ShotEditor(engine, window, interfaceScale, window);
+            shots->setBlocked(!tools.stashAvailable());
+            QObject::connect(&tools, &NotchTools::clipboardPrivacyChanged, shots,
+                             [&tools, shots] { shots->setBlocked(!tools.stashAvailable()); });
+            engine.rootContext()->setContextProperty("prizmaShots", shots);
+        }
         if (!safeMode)
             engine.rootContext()->setContextProperty("prizmaSnap", new SnapZones(&engine, interfaceScale, window));
         engine.rootContext()->setContextProperty("prizmaGif", new GifRecorder(&engine, interfaceScale, window));

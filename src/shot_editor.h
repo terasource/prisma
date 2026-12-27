@@ -40,6 +40,8 @@ Q_SIGNALS:
 private:
     static void mark(QPainter &painter, const QImage &picture, const QVariantMap &entry);
     QUrl m_source;
+    QImage exported() const;
+    QRect crop(bool includeDraft = true) const;
     QImage m_picture, m_drawn;
     QVariantList m_marks;
     QVariantMap m_draft;
@@ -56,15 +58,25 @@ class ShotEditor final : public QObject
 public:
     ShotEditor(QQmlEngine &engine, QQuickWindow *panel, qreal scale, QObject *parent);
     Q_INVOKABLE bool offer(const QUrl &file);
+    Q_PROPERTY(bool blocked READ blocked WRITE setBlocked NOTIFY blockedChanged)
+    bool blocked() const { return m_blocked; }
+    void setBlocked(bool blocked);
+    Q_INVOKABLE bool preview(const QUrl &file);
     Q_INVOKABLE bool edit(const QUrl &file);
     Q_INVOKABLE bool copy(const QUrl &file) const;
     Q_INVOKABLE bool discard(const QUrl &file) const;
     static bool copyImage(const QImage &image);
 
+Q_SIGNALS:
+    void blockedChanged();
+
 private:
+    bool showCard(const QUrl &file, bool captured);
     QQuickWindow *make(const QString &page, const QUrl &file);
     QQmlEngine &m_engine;
     QQuickWindow *m_panel;
     qreal m_scale;
     QPointer<QQuickWindow> m_card;
+    QUrl m_captureFile;
+    bool m_blocked = false;
 };

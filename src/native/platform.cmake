@@ -1,7 +1,7 @@
 find_package(Qt6 6.8 REQUIRED COMPONENTS Quick QuickControls2 Concurrent Network Multimedia Svg Widgets)
 qt_standard_project_setup()
 
-list(REMOVE_ITEM panel_files ui/PhoneShortcuts.qml ui/ShotEditor.qml)
+list(REMOVE_ITEM panel_files ui/PhoneShortcuts.qml)
 if(APPLE)
     enable_language(OBJCXX)
     set_source_files_properties(src/native/mac_hub.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
@@ -15,12 +15,12 @@ endif()
 
 qt_add_executable(prizma-preview WIN32 MACOSX_BUNDLE
     src/native/main.cpp src/output_meter.cpp src/output_meter.h src/steam_library.h src/native/hub.h src/native/hub.cpp src/native/comfort.h src/native/desktop.cpp src/native/desktop.h src/native/platform.h ${platform_source}
-    src/notch_tools.cpp src/notes.cpp src/planner.cpp src/planner_ics.cpp src/island_chat.cpp src/recent_folder.cpp
+    src/shot_editor.cpp src/shot_editor.h src/notch_tools.cpp src/notes.cpp src/planner.cpp src/planner_ics.cpp src/island_chat.cpp src/recent_folder.cpp
     src/usage_limits.cpp src/theme_pack_files.h src/token_usage.cpp src/token_counts.cpp src/prompt_activity.cpp
     src/gemini_sessions.cpp src/cover_art.cpp src/exchange_rates.cpp)
 target_compile_features(prizma-preview PRIVATE cxx_std_20)
 target_include_directories(prizma-preview PRIVATE src)
-target_compile_definitions(prizma-preview PRIVATE QT_NO_KEYWORDS)
+target_compile_definitions(prizma-preview PRIVATE QT_NO_KEYWORDS PRIZMA_PORTABLE_SHOTS)
 target_link_libraries(prizma-preview PRIVATE Qt6::Quick Qt6::QuickControls2 Qt6::Network
     Qt6::Concurrent Qt6::Multimedia Qt6::Svg Qt6::Widgets)
 if(APPLE)
@@ -69,6 +69,12 @@ if(BUILD_TESTING)
     add_test(NAME native-recovery COMMAND native-recovery-test)
     add_test(NAME native-try COMMAND prizma-preview --try --check-try)
     set_tests_properties(native-try PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software;QT_FORCE_STDERR_LOGGING=1")
+    add_executable(shot-portable-test tests/shot_portable_test.cpp src/shot_editor.cpp src/shot_editor.h)
+    target_include_directories(shot-portable-test PRIVATE src)
+    target_compile_definitions(shot-portable-test PRIVATE PRIZMA_PORTABLE_SHOTS QT_NO_KEYWORDS)
+    target_link_libraries(shot-portable-test PRIVATE Qt6::Quick)
+    add_test(NAME shot-portable COMMAND shot-portable-test)
+    set_tests_properties(shot-portable PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software")
     add_test(NAME native-panel COMMAND prizma-preview --check-panels)
     set_tests_properties(native-panel PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software;QT_FORCE_STDERR_LOGGING=1")
     if(NOT APPLE AND NOT WIN32)

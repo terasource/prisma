@@ -7,6 +7,7 @@
 #include "steam_library.h"
 #include "island_chat.h"
 #include "notch_tools.h"
+#include "shot_editor.h"
 #include "notes.h"
 #include "planner.h"
 #include "recent_folder.h"
@@ -285,6 +286,7 @@ int main(int argc, char **argv)
     ctx->setContextProperty("prizmaSession", &session);
     ctx->setContextProperty("prizmaQuick", &comfort);
     ctx->setContextProperty("prizmaClips", &session);
+    ctx->setContextProperty("prizmaShots", nullptr);
     ctx->setContextProperty("notchTools", &tools);
     ctx->setContextProperty("prizmaPlanner", &planner);
     ctx->setContextProperty("prizmaChat", &chat);
@@ -300,6 +302,11 @@ int main(int argc, char **argv)
     auto *panel = qobject_cast<QQuickWindow *>(engine.rootObjects().value(0));
     if (!panel) return 1;
     desktop.attach(panel);
+    auto *shots = new ShotEditor(engine, panel, 1.0, panel);
+    shots->setBlocked(!tools.stashAvailable());
+    QObject::connect(&tools, &NotchTools::clipboardPrivacyChanged, shots,
+                     [&tools, shots] { shots->setBlocked(!tools.stashAvailable()); });
+    ctx->setContextProperty("prizmaShots", shots);
 #ifndef Q_OS_MACOS
     std::unique_ptr<Docks> docks;
     if (!island) {
@@ -317,6 +324,18 @@ int main(int argc, char **argv)
     QTimer step;
     if (check) {
         panel->setProperty("reducedMotion", true);
+        QTemporaryDir screenshotFixture;
+        QImage synthetic(100, 80, QImage::Format_ARGB32);
+        synthetic.fill(Qt::darkCyan);
+        const auto fixtureFile = screenshotFixture.filePath("fixture.png");
+        if (!screenshotFixture.isValid() || !synthetic.save(fixtureFile)
+            || !shots->preview(QUrl::fromLocalFile(fixtureFile)) || !shots->edit(QUrl::fromLocalFile(fixtureFile)))
+            fail("Portable screenshot preview/editor unavailable");
+        shots->setBlocked(true);
+        if (shots->preview(QUrl::fromLocalFile(fixtureFile)) || shots->copy(QUrl::fromLocalFile(fixtureFile))
+            || shots->discard(QUrl::fromLocalFile(fixtureFile)))
+            fail("Screenshot private-mode guard is unavailable");
+        shots->setBlocked(!tools.stashAvailable());
         if (NativeSession::brightnessStep(36, {0, 10, 25, 50, 100}) != 25
             || NativeSession::brightnessStep(40, {0, 25, 50, 100}) != 50
             || NativeSession::brightnessStep(-1, {}) != 1

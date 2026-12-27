@@ -1,7 +1,12 @@
 #include "shot_editor.h"
 
+#ifndef PRIZMA_PORTABLE_SHOTS
 #include <KSystemClipboard>
 #include <LayerShellQt/Window>
+#endif
+#include <QClipboard>
+#include <QGuiApplication>
+#include <QScreen>
 #include <QBuffer>
 #include <QFileInfo>
 #include <QFile>
@@ -24,7 +29,12 @@ void ShotCanvas::setSource(const QUrl &source)
         return;
     m_source = source;
     QImageReader reader(source.toLocalFile());
-    reader.setAllocationLimit(1024);
+    reader.setAutoTransform(true);
+    const auto dimensions = reader.size();
+    if (!source.isLocalFile() || !source.host().isEmpty() || !dimensions.isValid() || qint64(dimensions.width()) * dimensions.height() > 40000000) {
+        m_picture = {}; m_drawn = {}; m_marks.clear(); m_draft.clear();
+        Q_EMIT sourceChanged(); Q_EMIT marksChanged(); update(); return;
+    }
     m_picture = reader.read().convertToFormat(QImage::Format_ARGB32_Premultiplied);
     m_picture.setDevicePixelRatio(1);
     m_drawn = m_picture;
@@ -56,8 +66,18 @@ void ShotCanvas::paint(QPainter *painter)
     painter->setRenderHints(QPainter::Antialiasing | QPainter::SmoothPixmapTransform);
     painter->scale(width() / m_drawn.width(), height() / m_drawn.height());
     painter->drawImage(0, 0, m_drawn);
-    if (!m_draft.isEmpty())
+    if (!m_draft.isEmpty() && m_draft.value("kind").toString() != u"crop")
         mark(*painter, m_drawn, m_draft);
+    const QRect cropArea = crop();
+    if (cropArea.isValid() && cropArea != m_drawn.rect()) {
+        QPainterPath mask;
+        mask.addRect(m_drawn.rect());
+        mask.addRect(cropArea);
+        mask.setFillRule(Qt::OddEvenFill);
+        painter->fillPath(mask, QColor(0, 0, 0, 175));
+        painter->setPen(QPen(Qt::white, 1.5));
+        painter->drawRect(cropArea);
+    }
 }
 
 QImage ShotCanvas::draw(const QImage &picture, const QVariantList &marks)
@@ -153,20 +173,50 @@ void ShotCanvas::mark(QPainter &painter, const QImage &picture, const QVariantMa
     painter.restore();
 }
 
+QRect ShotCanvas::crop(bool includeDraft) const
+{
+    auto area = m_picture.rect();
+    auto entries = m_marks;
+    if (includeDraft && !m_draft.isEmpty()) entries.append(m_draft);
+    for (const auto &entry : entries) {
+        const auto mark = entry.toMap();
+        const auto points = mark.value("points").toList();
+        if (mark.value("kind").toString() != u"crop" || points.size() != 4) continue;
+        const auto candidate = QRectF(QPointF(points[0].toReal(), points[1].toReal()),
+                                      QPointF(points[2].toReal(), points[3].toReal())).normalized().toAlignedRect().intersected(m_picture.rect());
+        if (candidate.width() >= 2 && candidate.height() >= 2) area = candidate;
+    }
+    return area;
+}
+
+QImage ShotCanvas::exported() const
+{
+    if (!isEnabled() || m_drawn.isNull()) return {};
+    // Drafts are display-only. The last committed crop selects the export area.
+    return m_drawn.copy(crop(false));
+}
+
 QUrl ShotCanvas::save() const
 {
     const QFileInfo original(m_source.toLocalFile());
-    if (m_drawn.isNull() || !original.dir().exists())
+    const auto image = exported();
+    if (image.isNull() || !original.dir().exists())
         return {};
     for (int i = 1; i < 1000; ++i) {
         const auto path = original.dir().filePath(QStringLiteral("%1-%2.png").arg(original.completeBaseName()).arg(i));
-        if (!QFileInfo::exists(path))
-            return m_drawn.save(path, "PNG") ? QUrl::fromLocalFile(path) : QUrl();
+        QFile output(path);
+        if (!output.open(QIODevice::WriteOnly | QIODevice::NewOnly)) {
+            if (QFileInfo::exists(path)) continue;
+            return {};
+        }
+        if (image.save(&output, "PNG") && output.flush()) return QUrl::fromLocalFile(path);
+        output.remove();
+        return {};
     }
     return {};
 }
 
-bool ShotCanvas::copy() const { return ShotEditor::copyImage(m_drawn); }
+bool ShotCanvas::copy() const { return ShotEditor::copyImage(exported()); }
 
 ShotEditor::ShotEditor(QQmlEngine &engine, QQuickWindow *panel, qreal scale, QObject *parent)
     : QObject(parent), m_engine(engine), m_panel(panel), m_scale(scale)
@@ -182,16 +232,42 @@ bool ShotEditor::copyImage(const QImage &image)
         return false;
     auto *data = new QMimeData;
     data->setData(QStringLiteral("image/png"), png);
+    data->setImageData(image);
+#ifdef PRIZMA_PORTABLE_SHOTS
+    QGuiApplication::clipboard()->setMimeData(data);
+#else
     KSystemClipboard::instance()->setMimeData(data, QClipboard::Clipboard);
+#endif
     return true;
 }
 
-bool ShotEditor::copy(const QUrl &file) const { return copyImage(QImage(file.toLocalFile())); }
-bool ShotEditor::discard(const QUrl &file) const { return QFile::moveToTrash(file.toLocalFile()); }
+static bool validImage(const QUrl &file)
+{
+    if (!file.isLocalFile() || !file.host().isEmpty()) return false;
+    const QFileInfo info(file.toLocalFile());
+    if (!info.isFile() || info.isSymLink() || info.size() > 80 * 1024 * 1024) return false;
+    QImageReader reader(info.absoluteFilePath());
+    const auto size = reader.size();
+    return size.isValid() && qint64(size.width()) * size.height() <= 40000000 && reader.canRead();
+}
+
+bool ShotEditor::copy(const QUrl &file) const { return !m_blocked && validImage(file) && copyImage(QImage(file.toLocalFile())); }
+bool ShotEditor::discard(const QUrl &file) const { return !m_blocked && file == m_captureFile && validImage(file) && QFile::moveToTrash(file.toLocalFile()); }
+
+void ShotEditor::setBlocked(bool blocked)
+{
+    if (m_blocked == blocked) return;
+    m_blocked = blocked;
+    if (blocked) {
+        m_captureFile = QUrl();
+        for (auto *window : findChildren<QQuickWindow *>(Qt::FindDirectChildrenOnly)) window->hide();
+    }
+    Q_EMIT blockedChanged();
+}
 
 QQuickWindow *ShotEditor::make(const QString &page, const QUrl &file)
 {
-    if (!file.isLocalFile() || !QFileInfo::exists(file.toLocalFile()))
+    if (m_blocked || !m_panel || !validImage(file))
         return nullptr;
     QQmlComponent component(&m_engine, QUrl(QStringLiteral("qrc:/panel/") + page));
     auto *object = component.createWithInitialProperties({{QStringLiteral("file"), file}, {QStringLiteral("panel"), QVariant::fromValue(m_panel)}});
@@ -210,7 +286,10 @@ QQuickWindow *ShotEditor::make(const QString &page, const QUrl &file)
     return window;
 }
 
-bool ShotEditor::offer(const QUrl &file)
+bool ShotEditor::offer(const QUrl &file) { return showCard(file, true); }
+bool ShotEditor::preview(const QUrl &file) { return showCard(file, false); }
+
+bool ShotEditor::showCard(const QUrl &file, bool captured)
 {
     if (m_card)
         m_card->hide();
@@ -218,6 +297,9 @@ bool ShotEditor::offer(const QUrl &file)
     if (!window)
         return false;
     m_card = window;
+    m_captureFile = captured ? file : QUrl();
+    window->setProperty("allowDiscard", captured);
+#ifndef PRIZMA_PORTABLE_SHOTS
     if (QGuiApplication::platformName().startsWith(u"wayland")) {
         auto *surface = LayerShellQt::Window::get(window);
         surface->setScope(QStringLiteral("notification"));
@@ -227,6 +309,11 @@ bool ShotEditor::offer(const QUrl &file)
         surface->setExclusiveZone(0); // Above the bar at the bottom.
         surface->setKeyboardInteractivity(LayerShellQt::Window::KeyboardInteractivityNone);
         surface->setMargins(QMargins(0, 0, qRound(14 * m_scale), qRound(14 * m_scale)));
+    } else
+#endif
+    {
+        const auto area = window->screen()->availableGeometry();
+        window->setPosition(area.right() - window->width() - 14, area.bottom() - window->height() - 14);
     }
     window->show();
     return true;

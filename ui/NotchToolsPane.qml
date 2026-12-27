@@ -28,6 +28,7 @@ ColumnLayout {
         target: pane.tools
         function onShelfChanged() { pane.shelfRevision++ }
         function onClipboardPrivacyChanged() {
+            if (!pane.tools.stashAvailable) imagePicker.close()
             if (pane.tools.presentationMode) {
                 shelfValue.clear()
                 shelfSearch.clear()
@@ -54,6 +55,16 @@ ColumnLayout {
             if (!pane.tools || pane.tools.presentationMode) return
             if (targetProject) pane.tools.addProjectShelfFiles(targetProject, selectedFiles)
             else pane.tools.addShelfFiles(selectedFiles)
+        }
+    }
+
+    FileDialog {
+        id: imagePicker
+        title: Language.text("Görüntü seç")
+        fileMode: FileDialog.OpenFile
+        nameFilters: ["Images (*.png *.jpg *.jpeg *.webp *.bmp)"]
+        onAccepted: {
+            if (pane.panel?.shots?.preview(selectedFile)) pane.hideRequested()
         }
     }
 
@@ -189,6 +200,13 @@ ColumnLayout {
             iconOnly: true; symbol: "back"; text: Language.text("Pano geçmişi")
             Layout.preferredWidth: 30; Layout.preferredHeight: 28
             onClicked: pane.panel.toggle("clipboard", true)
+        }
+        PanelButton {
+            objectName: "shotPreview"
+            visible: !!pane.panel?.shots && !pane.panel.shots.blocked
+            iconOnly: true; symbol: "camera"; text: Language.text("Görüntü seç ve önizle")
+            Layout.preferredWidth: 30; Layout.preferredHeight: 28
+            onClicked: imagePicker.open()
         }
         PanelButton {
             objectName: "shelfTemporary"
@@ -525,14 +543,25 @@ ColumnLayout {
                 wrapMode: Text.WordWrap
                 color: pane.muted
                 text: !pane.tools || !pane.tools.captureAvailable
-                    ? Language.text("Yakalama araçları için KDE Spectacle gerekli.")
+                    ? Language.text("Bir görüntü seçerek önizle ve düzenle.")
                     : Language.text("Görüntüler Resimler dizinindeki Prizma klasörüne kaydedilir.")
             }
 
             ToolButton {
                 Layout.fillWidth: true
+                objectName: "shotPreviewPicker"
+                visible: !!pane.panel?.shots
+                enabled: visible && !pane.panel.shots.blocked
+                glyph: "document-open"
+                text: Language.text("Görüntü seç ve önizle")
+                onClicked: imagePicker.open()
+            }
+
+            ToolButton {
+                Layout.fillWidth: true
+                visible: !!pane.tools && pane.tools.captureAvailable
                 Layout.preferredHeight: 41
-                enabled: !!pane.tools && pane.tools.captureAvailable && !pane.tools.captureBusy
+                enabled: !!pane.tools && pane.tools.captureAvailable && !pane.tools.captureBusy && pane.tools.stashAvailable
                 glyph: "camera-photo"
                 text: Language.text("Tüm ekranların görüntüsünü al")
                 onClicked: {
@@ -543,7 +572,7 @@ ColumnLayout {
             ToolButton {
                 Layout.fillWidth: true
                 Layout.preferredHeight: 41
-                enabled: !!pane.tools && pane.tools.captureAvailable && !pane.tools.captureBusy
+                enabled: !!pane.tools && pane.tools.captureAvailable && !pane.tools.captureBusy && pane.tools.stashAvailable
                 glyph: "edit-select"
                 text: Language.text("Alan seç ve görüntüyü al")
                 onClicked: {
@@ -601,10 +630,10 @@ ColumnLayout {
             Item { Layout.fillHeight: true }
             ToolButton {
                 Layout.alignment: Qt.AlignRight
-                visible: !!pane.tools && pane.tools.latestCapture.toString() !== ""
+                visible: !!pane.tools && pane.tools.stashAvailable && pane.tools.latestCapture.toString() !== ""
                 text: Language.text("Son ekran görüntüsünü aç")
                 glyph: "document-open"
-                onClicked: pane.tools.openLocalFile(pane.tools.latestCapture)
+                onClicked: if (pane.panel?.shots) pane.panel.shots.preview(pane.tools.latestCapture); else pane.tools.openLocalFile(pane.tools.latestCapture)
             }
         }
     }

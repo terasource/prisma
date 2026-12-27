@@ -682,7 +682,7 @@ void NotchTools::clearClipboard()
 
 void NotchTools::captureScreenshot(bool region)
 {
-    if (!captureAvailable() || m_captureBusy) {
+    if (!stashAvailable() || !captureAvailable() || m_captureBusy) {
         return;
     }
     auto location = QStandardPaths::writableLocation(QStandardPaths::PicturesLocation);
@@ -702,6 +702,7 @@ void NotchTools::captureScreenshot(bool region)
     setStatus(region ? tr("Spectacle'da yakalanacak alanı seç.") : tr("Ekran görüntüsü hazırlanıyor."));
 
     QTimer::singleShot(260, this, [this, region, fileName] {
+        if (!stashAvailable()) { m_captureBusy = false; Q_EMIT captureBusyChanged(); return; }
         auto *process = new QProcess(this);
         process->setStandardOutputFile(QProcess::nullDevice());
         process->setStandardErrorFile(QProcess::nullDevice());
@@ -730,6 +731,7 @@ void NotchTools::finishScreenshot(const QString &fileName, bool completed)
 {
     m_captureBusy = false;
     Q_EMIT captureBusyChanged();
+    if (!stashAvailable()) return;
     const QImage image = completed ? QImageReader(fileName, "png").read() : QImage();
     if (!image.isNull()) {
         QGuiApplication::clipboard()->setImage(image);
