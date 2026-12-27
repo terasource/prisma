@@ -65,3 +65,20 @@ test('local Today preferences are bounded exact card IDs and preserve malformed 
     assert.equal(context.toggleHidden(a, 'weather'), '[]')
     assert.equal(context.toggleHidden(a, 'clock'), null)
 })
+
+test('Today ordering uses a bounded permutation and moves enabled cards across hidden slots', () => {
+    const original = ['weather','agenda','tasks','focus','media','system']
+    assert.deepEqual(plain(context.readOrder('')), original)
+    for (const invalid of ['[]', 'null', 'bad', '["clock"]', JSON.stringify(original.slice(1)), JSON.stringify([...original.slice(1),'agenda']), 'x'.repeat(257)])
+        assert.equal(context.readOrder(invalid), null)
+    assert.equal(context.moveOrder('', '["agenda"]', 'agenda', 1), null)
+    assert.equal(context.moveOrder('', '["agenda"]', 'weather', -1), null)
+    assert.equal(context.moveOrder('', '[]', 'clock', 1), null)
+    assert.equal(context.moveOrder('', '[]', 'media', 2), null)
+    assert.equal(context.moveOrder('', 'bad', 'weather', 1), null)
+    assert.equal(context.moveOrder('bad', '[]', 'weather', 1), null)
+    assert.equal(context.moveOrder('', '["agenda"]', 'weather', 1), '["tasks","agenda","weather","focus","media","system"]')
+    const moved = context.moveOrder('', '["agenda"]', 'system', -1)
+    assert.equal(moved, '["weather","agenda","tasks","focus","system","media"]')
+    assert.equal(context.moveOrder(moved, '["agenda"]', 'system', 1), JSON.stringify(original))
+})

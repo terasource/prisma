@@ -599,6 +599,9 @@ Canvas {
         case "play":
             line(8, 5.5, 18, 12, 8, 18.5, 8, 5.5)
             break
+        case "up":
+            line(6.5, 14.5, 12, 9, 17.5, 14.5)
+            break
         case "down":
             line(6.5, 9, 12, 14.5, 17.5, 9)
             break

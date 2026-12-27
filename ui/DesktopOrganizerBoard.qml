@@ -50,6 +50,12 @@ Window {
             privacyMode: !board.allowed
             configurable: typeof board.panel.organizerTodayCards === "string"
             cardSettings: board.panel.organizerTodayCards ?? ""
+            orderConfigurable: typeof board.panel.organizerTodayOrder === "string"
+            orderSettings: board.panel.organizerTodayOrder ?? ""
+            onOrderSettingsRequested: encoded => {
+                if (board.allowed && board.todayVisible && orderConfigurable && Today.readOrder(encoded) !== null)
+                    board.panel.organizerTodayOrder = encoded
+            }
             onCardSettingsRequested: encoded => {
                 if (board.allowed && board.todayVisible && Today.readHidden(encoded) !== null)
                     board.panel.organizerTodayCards = encoded

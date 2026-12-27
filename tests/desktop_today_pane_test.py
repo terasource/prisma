@@ -27,6 +27,7 @@ ApplicationWindow {
         property date clock: new Date(2026, 11, 27, 13, 5, 0)
         property bool safeMode: false
         property string cardStore: ""
+        property string orderStore: ""
         property bool presentationMode: false
         property var overview: ({weather:{temperature:7,condition:"Bulutlu",city:"Private City",high:10,low:3}, weatherStatus:""})
         property var planner: ({tasks:[
@@ -53,6 +54,9 @@ ApplicationWindow {
         panel: fixture
         configurable: true
         cardSettings: fixture.cardStore
+        orderConfigurable: true
+        orderSettings: fixture.orderStore
+        onOrderSettingsRequested: encoded => fixture.orderStore = encoded
         onCardSettingsRequested: encoded => fixture.cardStore = encoded
     }
 }
@@ -165,6 +169,87 @@ class TodayPaneTest(unittest.TestCase):
             self.assertFalse(root.findChild(QObject,"todayMedia").property("visible"))
             self.assertEqual(activated,["calendar"])
             self.assertEqual(problems,[],problems)
+        finally:
+            root.close()
+            root.deleteLater()
+            QTest.qWait(20)
+
+    def test_order_controls_move_enabled_cards_and_keep_clock_and_privacy(self):
+        engine = QQmlEngine()
+        problems = []
+        engine.warnings.connect(lambda errors: problems.extend(map(str, errors)))
+        component = QQmlComponent(engine)
+        component.setData(QML, QUrl.fromLocalFile(str(Path(__file__).resolve().parent / "today_fixture.qml")))
+        root = component.create()
+        self.assertIsNotNone(root, component.errorString())
+        try:
+            QTest.qWait(100)
+            fixture = root.property("fixture")
+            rail = root.findChild(QObject,"desktopTodayPane")
+            def item(name):
+                def walk(node):
+                    if node.objectName() == name:
+                        return node
+                    for child in node.childItems():
+                        hit = walk(child)
+                        if hit is not None:
+                            return hit
+                    return None
+                return walk(root.contentItem())
+            def click(name):
+                target = item(name)
+                self.assertIsNotNone(target, name)
+                self.assertTrue(target.isEnabled(), name)
+                point = target.mapToScene(QPointF(target.width()/2,target.height()/2))
+                QTest.mouseClick(root,Qt.LeftButton,Qt.NoModifier,point.toPoint())
+                QTest.qWait(60)
+            def order():
+                names = ["Clock", "Weather", "Agenda", "Tasks", "Focus", "Media", "System"]
+                live = [item("today"+name) for name in names]
+                return [node.objectName() for node in sorted((node for node in live if node.isVisible()), key=lambda node:node.mapToScene(QPointF(0,0)).y())]
+            fixture.setProperty("cardStore", '["media"]')
+            QTest.qWait(80)
+            self.assertEqual(order(), ["todayClock","todayWeather","todayAgenda","todayTasks","todayFocus","todaySystem"])
+            click("todayCardSettings")
+            self.assertFalse(item("todayMoveUp_weather").isEnabled())
+            self.assertFalse(item("todayMoveUp_media").isEnabled())
+            move = item("todayMoveUp_system")
+            self.assertIsNotNone(move)
+            move.forceActiveFocus()
+            QTest.keyClick(root, Qt.Key_Space)
+            QTest.qWait(80)
+            self.assertEqual(fixture.property("orderStore"), '["weather","agenda","tasks","system","media","focus"]')
+            self.assertEqual(fixture.property("cardStore"), '["media"]')
+            self.assertTrue(item("todayMoveUp_system").hasActiveFocus())
+            self.assertTrue(item("todayMoveUp_system").property("visualFocus"))
+            QTest.keyClick(root, Qt.Key_Space)
+            QTest.qWait(80)
+            self.assertEqual(fixture.property("orderStore"), '["weather","agenda","system","tasks","media","focus"]')
+            if folder := os.environ.get("PRIZMA_UI_CAPTURES"):
+                root.grabWindow().save(str(Path(folder) / "desktop-today-order-settings.png"))
+            click("todayCardSettings")
+            self.assertEqual(order(), ["todayClock","todayWeather","todayAgenda","todaySystem","todayTasks","todayFocus"])
+            if folder := os.environ.get("PRIZMA_UI_CAPTURES"):
+                root.grabWindow().save(str(Path(folder) / "desktop-today-order-result.png"))
+            click("todayCardSettings")
+            before = fixture.property("orderStore")
+            fixture.setProperty("presentationMode", True)
+            QTest.qWait(60)
+            self.assertFalse(rail.property("editingCards"))
+            self.assertEqual(fixture.property("orderStore"), before)
+            fixture.setProperty("presentationMode", False)
+            QTest.qWait(60)
+            fixture.setProperty("orderStore", "malformed")
+            QTest.qWait(60)
+            click("todayCardSettings")
+            self.assertFalse(item("todayMoveUp_system").isEnabled())
+            self.assertEqual(fixture.property("orderStore"), "malformed")
+            click("todayCardReset")
+            self.assertEqual(fixture.property("orderStore"), "")
+            self.assertEqual(fixture.property("cardStore"), "[]")
+            click("todayCardSettings")
+            self.assertEqual(order(), ["todayClock","todayWeather","todayAgenda","todayTasks","todayFocus","todayMedia","todaySystem"])
+            self.assertEqual(problems, [], problems)
         finally:
             root.close()
             root.deleteLater()

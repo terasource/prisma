@@ -81,3 +81,29 @@ function toggleHidden(encoded, id) {
     if (hidden === null || !optionalCards.includes(id)) return null;
     return JSON.stringify(optionalCards.filter(key => key === id ? !hidden.includes(key) : hidden.includes(key)));
 }
+
+// Full permutation of optional cards only. Stored separately from visibility
+// so old visibility settings retain their meaning and the clock is always first.
+function readOrder(encoded) {
+    if (encoded === "") return optionalCards.slice();
+    if (typeof encoded !== "string" || encoded.length > 256) return null;
+    try {
+        const ids = JSON.parse(encoded);
+        if (!Array.isArray(ids) || ids.length !== optionalCards.length
+            || ids.some(id => !optionalCards.includes(id)) || new Set(ids).size !== ids.length) return null;
+        return ids;
+    } catch (_) { return null; }
+}
+function moveOrder(encoded, hiddenEncoded, id, delta) {
+    const ordered = readOrder(encoded), hidden = readHidden(hiddenEncoded);
+    if (ordered === null || hidden === null || !optionalCards.includes(id) || hidden.includes(id)
+            || (delta !== -1 && delta !== 1)) return null;
+    const from = ordered.indexOf(id);
+    let target = from + delta;
+    // Hidden cards retain their positions; the move swaps neighbouring enabled cards.
+    while (target >= 0 && target < ordered.length && hidden.includes(ordered[target])) target += delta;
+    if (target < 0 || target >= ordered.length) return null;
+    ordered[from] = ordered[target];
+    ordered[target] = id;
+    return JSON.stringify(ordered);
+}

@@ -16,9 +16,26 @@ ScrollView {
     property bool privacyMode: false
     property bool configurable: false
     property string cardSettings: ""
+    property bool orderConfigurable: false
+    property string orderSettings: ""
     property bool editingCards: false
     readonly property var hiddenCards: Today.readHidden(cardSettings)
+    readonly property var savedOrder: Today.readOrder(orderSettings)
+    readonly property var cardOrder: savedOrder ?? Today.readOrder("")
     signal cardSettingsRequested(string encoded)
+    signal orderSettingsRequested(string encoded)
+    function canMove(key, delta) {
+        return configurable && orderConfigurable && !restricted && editingCards
+            && Today.moveOrder(orderSettings, cardSettings, key, delta) !== null
+    }
+    function moveCard(key, delta) {
+        if (!canMove(key, delta)) return
+        orderSettingsRequested(Today.moveOrder(orderSettings, cardSettings, key, delta))
+        // The settings repeater rebuilds on order change: keep the moved card's
+        // button (or its other available action at the boundary) focused.
+        const moved = choiceRows.itemAt(cardOrder.indexOf(key))
+        if (moved) moved.focusMove(delta)
+    }
     function cardEnabled(key) { return !(hiddenCards ?? []).includes(key) }
     function toggleCard(key) {
         if (!configurable || restricted || !editingCards) return
@@ -26,7 +43,7 @@ ScrollView {
         if (next !== null) cardSettingsRequested(next)
     }
     onRestrictedChanged: if (restricted) editingCards = false
-    readonly property var cardChoices: [
+    readonly property var defaultChoices: [
         {id:"weather", label:Language.text("Hava durumu")},
         {id:"agenda", label:Language.text("Bugünkü program")},
         {id:"tasks", label:Language.text("Açık görevler")},
@@ -34,6 +51,7 @@ ScrollView {
         {id:"media", label:Language.text("Medya")},
         {id:"system", label:Language.text("Sistem")}
     ]
+    readonly property var cardChoices: cardOrder.map(id => defaultChoices.find(choice => choice.id === id))
     readonly property bool restricted: privacyMode || panel.safeMode === true
         || panel.presentationMode === true || panel.tools?.presentationMode === true
     signal shortcutRequested(string mode)
@@ -137,11 +155,13 @@ ScrollView {
         Caption { Layout.fillWidth: false; Layout.preferredWidth: 35; horizontalAlignment: Text.AlignRight; text: meter.reading < 0 ? "" : meter.reading + "%" }
     }
 
-    ColumnLayout {
+    GridLayout {
         id: stack
         width: rail.availableWidth
-        spacing: Look.gap
+        columns: 1
+        rowSpacing: Look.gap
         RowLayout {
+            Layout.row: 0; Layout.column: 0
             Layout.fillWidth: true
             spacing: Look.gap
             Line { text: Language.text("Bugün"); font.pixelSize: Look.headingSize; font.weight: Font.DemiBold }
@@ -163,6 +183,7 @@ ScrollView {
         }
         PanelCard {
             objectName: "todayCardChoices"
+            Layout.row: 1; Layout.column: 0
             visible: rail.editingCards && !rail.restricted
             Layout.fillWidth: true
             implicitHeight: options.implicitHeight + 2 * Look.inset
@@ -170,22 +191,60 @@ ScrollView {
                 id: options
                 anchors.fill: parent; anchors.margins: Look.inset
                 spacing: Look.unit
-                Caption { text: Language.text("Saat her zaman görünür.") }
+                Caption { text: Language.text("Saat her zaman ilk sırada."); wrapMode: Text.WordWrap; elide: Text.ElideNone; maximumLineCount: 2 }
                 Caption {
-                    visible: rail.hiddenCards === null
+                    visible: rail.orderConfigurable
+                    text: Language.text("Etkin kartları ↑ ↓ ile sırala.")
+                    wrapMode: Text.WordWrap; elide: Text.ElideNone; maximumLineCount: 2
+                }
+                Caption {
+                    visible: rail.hiddenCards === null || rail.savedOrder === null
                     text: Language.text("Kart ayarı geçersiz; sıfırla.")
                     wrapMode: Text.WordWrap
                 }
                 Repeater {
+                    id: choiceRows
                     model: rail.cardChoices
-                    delegate: CompactCheckBox {
+                    delegate: RowLayout {
+                        id: choiceRow
                         required property var modelData
-                        objectName: "todayToggle_" + modelData.id
                         Layout.fillWidth: true
-                        text: modelData.label
-                        enabled: rail.hiddenCards !== null
-                        checked: rail.cardEnabled(modelData.id)
-                        onToggled: rail.toggleCard(modelData.id)
+                        spacing: Look.unit
+                        function focusMove(delta) {
+                            const preferred = delta < 0 ? up : down
+                            const alternate = delta < 0 ? down : up
+                            const target = preferred.enabled ? preferred : alternate.enabled ? alternate : toggle
+                            target.forceActiveFocus(Qt.TabFocusReason)
+                        }
+                        CompactCheckBox {
+                            id: toggle
+                            objectName: "todayToggle_" + choiceRow.modelData.id
+                            Layout.fillWidth: true; Layout.minimumWidth: 0
+                            text: choiceRow.modelData.label
+                            enabled: rail.hiddenCards !== null
+                            checked: rail.cardEnabled(choiceRow.modelData.id)
+                            onToggled: rail.toggleCard(choiceRow.modelData.id)
+                        }
+                        PanelButton {
+                            id: up
+                            objectName: "todayMoveUp_" + choiceRow.modelData.id
+                            visible: rail.orderConfigurable
+                            enabled: rail.canMove(choiceRow.modelData.id, -1)
+                            Layout.preferredWidth: 26; Layout.preferredHeight: 26
+                            iconOnly: true; iconSize: 13; symbol: "up"
+                            text: Language.text("Yukarı taşı: %1").arg(choiceRow.modelData.label)
+                            onClicked: rail.moveCard(choiceRow.modelData.id, -1)
+                        }
+                        PanelButton {
+                            id: down
+                            objectName: "todayMoveDown_" + choiceRow.modelData.id
+                            visible: rail.orderConfigurable
+                            enabled: rail.canMove(choiceRow.modelData.id, 1)
+                            Layout.preferredWidth: 26; Layout.preferredHeight: 26
+                            iconOnly: true; iconSize: 13; symbol: "down"
+                            text: Language.text("Aşağı taşı: %1").arg(choiceRow.modelData.label)
+                            onClicked: rail.moveCard(choiceRow.modelData.id, 1)
+                        }
                     }
                 }
                 PanelButton {
@@ -193,12 +252,16 @@ ScrollView {
                     Layout.fillWidth: true
                     text: Language.text("Kartları sıfırla")
                     symbol: "back"
-                    onClicked: if (rail.configurable && !rail.restricted && rail.editingCards) rail.cardSettingsRequested("[]")
+                    onClicked: if (rail.configurable && !rail.restricted && rail.editingCards) {
+                        rail.cardSettingsRequested("[]")
+                        if (rail.orderConfigurable) rail.orderSettingsRequested("")
+                    }
                 }
             }
         }
         Card {
             objectName: "todayClock"
+            Layout.row: 2; Layout.column: 0
             visible: !rail.editingCards
             heading: rail.clockKnown ? Language.locale().toString(rail.now, "dddd") : Language.text("Saat")
             glyph: "calendar"
@@ -214,6 +277,7 @@ ScrollView {
         }
         Card {
             objectName: "todayWeather"
+            Layout.row: 3 + rail.cardOrder.indexOf("weather"); Layout.column: 0
             visible: !rail.editingCards && !rail.restricted && !!rail.weather
             heading: Language.text("Hava durumu")
             glyph: "sun"; destination: "overview"; stain: "navy"
@@ -250,6 +314,7 @@ ScrollView {
         }
         Card {
             objectName: "todayAgenda"
+            Layout.row: 3 + rail.cardOrder.indexOf("agenda"); Layout.column: 0
             visible: !rail.editingCards && rail.plannerReady && rail.cardEnabled("agenda")
             heading: Language.text("Bugünkü program")
             glyph: "calendar"; destination: "calendar"; stain: "rust"
@@ -278,6 +343,7 @@ ScrollView {
         }
         Card {
             objectName: "todayTasks"
+            Layout.row: 3 + rail.cardOrder.indexOf("tasks"); Layout.column: 0
             visible: !rail.editingCards && rail.plannerReady && rail.cardEnabled("tasks")
             heading: Language.text("Açık görevler") + (rail.plannerReady ? " · " + rail.tasks.total : "")
             glyph: "check"; destination: "dashboard"; stain: "teal"
@@ -299,6 +365,7 @@ ScrollView {
         }
         Card {
             objectName: "todayFocus"
+            Layout.row: 3 + rail.cardOrder.indexOf("focus"); Layout.column: 0
             visible: !rail.editingCards && rail.focusKnown
             heading: Language.text("Odak")
             glyph: "timer"; destination: "focus"; stain: "ochre"
@@ -329,6 +396,7 @@ ScrollView {
         }
         Card {
             objectName: "todayMedia"
+            Layout.row: 3 + rail.cardOrder.indexOf("media"); Layout.column: 0
             visible: !rail.editingCards && !!rail.media
             heading: Language.text("Medya")
             glyph: "music"; destination: "activity"; stain: "rose"
@@ -350,6 +418,7 @@ ScrollView {
         }
         Card {
             objectName: "todaySystem"
+            Layout.row: 3 + rail.cardOrder.indexOf("system"); Layout.column: 0
             visible: !rail.editingCards && rail.cardEnabled("system") && (rail.cpu >= 0 || rail.ram >= 0 || rail.battery >= 0)
             heading: rail.restricted ? Language.text("Pil") : Language.text("Sistem")
             glyph: rail.restricted ? "battery" : "cpu"

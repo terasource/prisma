@@ -28,6 +28,12 @@ window.openSampleBoard()
 QTest.qWait(150)
 board = window.findChild(QObject, "desktopOrganizerBoard")
 assert board is not None and board.property("visible")
+assert window.property("organizerTodayOrder") == ""
+window.setProperty("organizerTodayOrder", '["system","weather","agenda","tasks","focus","media"]')
+QTest.qWait(80)
+assert board.findChild(QObject, "desktopTodayPane").property("orderSettings") == window.property("organizerTodayOrder")
+window.resetDemo()
+assert window.property("organizerTodayOrder") == ""
 window.closeSampleBoard()
 window.close()
 print("PASS: actual visual-only trial loaded with sample controls and board; no native tool context")
