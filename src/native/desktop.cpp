@@ -2,6 +2,7 @@
 #include "panel_icon.h"
 #include "desktop.h"
 #include "tile_preset.h"
+#include "system_settings_routes.h"
 #include "glass_preferences.h"
 
 #include <QClipboard>
@@ -201,6 +202,33 @@ bool NativeDesktop::launch(const QString &id)
     if (!id.endsWith(".exe", Qt::CaseInsensitive) || !QFileInfo(id).isAbsolute()) return false;
     const auto path = windowApp(id, {}).value("shortcut", id).toString();
     return QDesktopServices::openUrl(QUrl::fromLocalFile(path));
+}
+QVariantList NativeDesktop::systemSettingsCommands() const
+{
+    if (m_testing) return {};
+#ifdef Q_OS_WIN
+    return SystemSettings::commands(SystemSettings::Host::Windows, [](const auto &, const auto &) { return true; });
+#elif defined(Q_OS_MACOS)
+    return SystemSettings::commands(SystemSettings::Host::Mac, [](const auto &, const auto &target) {
+        return target != "startup" || Platform::loginSupported();
+    });
+#else
+    return {};
+#endif
+}
+bool NativeDesktop::openSystemSettings(const QString &id) const
+{
+    if (m_testing) return false;
+#ifdef Q_OS_WIN
+    const auto *route = SystemSettings::find(id, SystemSettings::Host::Windows);
+    return route && QDesktopServices::openUrl(QUrl(SystemSettings::target(*route, SystemSettings::Host::Windows)));
+#elif defined(Q_OS_MACOS)
+    const auto *route = SystemSettings::find(id, SystemSettings::Host::Mac);
+    return route && Platform::openSystemSettings(SystemSettings::target(*route, SystemSettings::Host::Mac));
+#else
+    Q_UNUSED(id)
+    return false;
+#endif
 }
 bool NativeDesktop::openWith(const QString &id, const QList<QUrl> &urls)
 {

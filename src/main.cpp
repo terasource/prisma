@@ -6,6 +6,7 @@
 #include <QQmlComponent>
 #include <gio/gdesktopappinfo.h>
 
+#include "system_settings_routes.h"
 #include "app_launcher.h"
 #include "layout_profiles.h"
 #include "notch_overview.h"
@@ -638,6 +639,34 @@ public:
         }
         return list;
     }
+    bool systemSettingsRouteAvailable(const QString &destination) const
+    {
+        if (!m_native || QStandardPaths::findExecutable(QStringLiteral("systemsettings")).isEmpty()) return false;
+        if (destination == "general") return true;
+        for (const auto &directory : QCoreApplication::libraryPaths()) {
+            for (const auto &group : {QStringLiteral("systemsettings"), QStringLiteral("systemsettings_qwidgets")}) {
+                if (QFileInfo::exists(directory + "/plasma/kcms/" + group + "/" + destination + ".so")) return true;
+            }
+        }
+        return false;
+    }
+    Q_INVOKABLE QVariantList systemSettingsCommands() const
+    {
+        return SystemSettings::commands(SystemSettings::Host::Kde, [this](const auto &, const auto &destination) {
+            return systemSettingsRouteAvailable(destination);
+        });
+    }
+    Q_INVOKABLE bool openSystemSettings(const QString &id) const
+    {
+        const auto *route = SystemSettings::find(id, SystemSettings::Host::Kde);
+        if (!route) return false;
+        const auto destination = SystemSettings::target(*route, SystemSettings::Host::Kde);
+        if (!systemSettingsRouteAvailable(destination)) return false;
+        const auto program = QStandardPaths::findExecutable(QStringLiteral("systemsettings"));
+        return !program.isEmpty() && QProcess::startDetached(program,
+            destination == "general" ? QStringList{} : QStringList{destination});
+    }
+
     Q_INVOKABLE bool openShortcutSettings() const
     {
         return QProcess::startDetached(QStringLiteral("systemsettings"), {QStringLiteral("kcm_keys")});

@@ -70,6 +70,8 @@ public:
     Q_INVOKABLE QVariantList favorites() const;
     Q_INVOKABLE QVariantMap windowApp(const QString &id, const QString &name) const;
     Q_INVOKABLE bool launch(const QString &id);
+    Q_INVOKABLE QVariantList systemSettingsCommands() const;
+    Q_INVOKABLE bool openSystemSettings(const QString &id) const;
     Q_INVOKABLE bool openWith(const QString &id, const QList<QUrl> &urls);
     Q_INVOKABLE void setLauncherPinned(const QString &id, bool pinned);
     Q_INVOKABLE void setLauncherPinOrder(const QStringList &ids);

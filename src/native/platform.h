@@ -14,6 +14,9 @@ void prepare();
 bool loginSupported();
 bool startsAtLogin();
 bool setStartsAtLogin(bool enabled);
+#ifdef Q_OS_MACOS
+bool openSystemSettings(const QString &route);
+#endif
 bool setMicMuted(bool muted);
 void configureTint(QQuickWindow *window);
 bool stayAwake(bool enabled);

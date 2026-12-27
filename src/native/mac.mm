@@ -69,6 +69,21 @@ bool setStartsAtLogin(bool enabled)
     }
     return false;
 }
+bool openSystemSettings(const QString &route)
+{
+    if (route == "general") {
+        NSWorkspace *workspace = NSWorkspace.sharedWorkspace;
+        NSURL *url = [workspace URLForApplicationWithBundleIdentifier:@"com.apple.systempreferences"];
+        return url && [workspace openURL:url];
+    }
+    if (route == "startup") {
+        if (@available(macOS 13.0, *)) {
+            [SMAppService openSystemSettingsLoginItems];
+            return true;
+        }
+    }
+    return false;
+}
 bool setMicMuted(bool muted)
 {
     UInt32 silence = muted;

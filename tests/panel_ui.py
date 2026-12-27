@@ -30,10 +30,13 @@ class DesktopBoundary(QObject):
     nativeShellChanged = Signal()
     native = False
     nativeShell = Property(bool, lambda self: self.native, notify=nativeShellChanged)
+    shellModeChanged = Signal()
+    islandOnly = Property(bool, lambda self: getattr(self, "fixture_island", False), notify=shellModeChanged)
 
     def __init__(self):
         super().__init__()
         self.launched = []
+        self.settings_opened = []
         self.saved_profile = -1
         self.surfaces = []
         self.widget_arrangements = {}
@@ -61,6 +64,25 @@ class DesktopBoundary(QObject):
     @Slot(str, result=bool)
     def launch(self, app_id):
         self.launched.append(app_id)
+        return True
+
+    @Slot(result="QVariantList")
+    def systemSettingsCommands(self):
+        if getattr(self, "fixture_island", False):
+            return [
+                {"id":"general","label":"Sistem Ayarları","icon":"gear","aliases":["system settings"]},
+                {"id":"startup","label":"Giriş öğeleri","icon":"apps","aliases":["login items"]}
+            ]
+        return [
+            {"id":"general","label":"Sistem Ayarları","icon":"gear","aliases":["system settings","sistem ayarlari"]},
+            {"id":"display","label":"Ekran ayarları","icon":"windows","aliases":["display settings","ekran ayarlari"]},
+            {"id":"sound","label":"Ses ayarları","icon":"volume","aliases":["sound settings","ses ayarlari"]}
+        ]
+
+    @Slot(str, result=bool)
+    def openSystemSettings(self, route_id):
+        if route_id not in {"general","display","sound","startup"}: return False
+        self.settings_opened.append(route_id)
         return True
 
     @Slot("QVariantList")
@@ -1096,6 +1118,72 @@ class PanelTest(unittest.TestCase):
         self.assertEqual(self.layouts.restored, ["saved-work"])
         run_command("Gemini oturumuna git")
         self.assertEqual(notifications.opened, [("Gemini CLI", "gemini-id", "/tmp/fixture")])
+
+    def test_system_settings_search_is_allowlisted_explicit_and_presentation_safe(self):
+        def search(text):
+            self.window.setProperty("mode", "")
+            self.click("launchButton")
+            query = self.find_item("commandQuery")
+            query.setProperty("text", text)
+            QTest.qWait(100)
+            result = self.find_item("launcherResults").property("model")
+            return result.toVariant() if isinstance(result, QJSValue) else result
+
+        results = search("system settings")
+        self.assertEqual([row["id"] for row in results if row.get("action") == "system-setting"], ["general","display","sound"])
+        self.assertEqual(self.desktop.settings_opened, [], "typing does not open Settings")
+        self.capture("settings-search")
+        results = search("system settings dis")
+        self.assertEqual([row["id"] for row in results if row.get("action") == "system-setting"], ["display"])
+        self.assertIn("Enter", results[0]["detail"])
+        QTest.keyClick(self.window, Qt.Key_Return)
+        QTest.qWait(120)
+        self.assertEqual(self.desktop.settings_opened, ["display"])
+        results = search("ses ayarları")
+        self.assertEqual(results[0]["id"], "sound")
+        QTest.keyClick(self.window, Qt.Key_Return)
+        QTest.qWait(120)
+        self.assertEqual(self.desktop.settings_opened, ["display", "sound"])
+
+        for unsupported in ["ms-settings:sound", "system settings display; evil", "system settings update"]:
+            results = search(unsupported)
+            self.assertFalse(any(row.get("action") == "system-setting" for row in results))
+            QTest.keyClick(self.window, Qt.Key_Return)
+            QTest.qWait(80)
+        self.assertEqual(self.desktop.settings_opened, ["display", "sound"])
+        results = search("settings")
+        self.assertEqual(results[0]["action"], "panel")
+        self.assertEqual(results[0]["mode"], "appearance")
+
+        class PresentationTools(QObject):
+            presentationChanged = Signal()
+            presentationMode = Property(bool, lambda self: True, notify=presentationChanged)
+        results = search("display settings")
+        self.assertEqual(results[0]["id"], "display")
+        self.keep = PresentationTools()
+        self.engine.rootContext().setContextProperty("notchTools", self.keep)
+        QTest.qWait(350)
+        self.assertTrue(self.window.property("presentationMode"))
+        self.assertNotEqual(self.window.property("mode"), "search")
+        QTest.keyClick(self.window, Qt.Key_Return)
+        self.assertEqual(self.desktop.settings_opened, ["display", "sound"], "presentation cancels a pending command")
+        self.assertEqual(self.desktop.launched, [])
+
+    def test_island_settings_use_only_supported_explicit_control_tiles(self):
+        self.desktop.fixture_island = True
+        self.desktop.shellModeChanged.emit()
+        self.window.setProperty("mode", "controls")
+        QTest.qWait(350)
+        self.assertTrue(self.find_item("systemSettingsControl").isVisible())
+        self.assertTrue(self.find_item("loginItemsControl").isVisible())
+        self.assertEqual(self.desktop.settings_opened, [])
+        self.click("systemSettingsControl")
+        self.assertEqual(self.desktop.settings_opened, ["general"])
+        self.window.setProperty("mode", "controls")
+        QTest.qWait(350)
+        self.click("loginItemsControl")
+        self.assertEqual(self.desktop.settings_opened, ["general","startup"])
+        self.assertEqual(self.desktop.launched, [])
 
     def test_island_opens_approval_and_notification_history(self):
         now = QDateTime.currentMSecsSinceEpoch()

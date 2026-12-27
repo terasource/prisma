@@ -43,6 +43,8 @@ ColumnLayout {
     readonly property bool searching: query.text.trim() !== ""
     // Read by the lists below, so that they follow an installed or removed program.
     readonly property int appsRevision: desktop.appsRevision ?? 0
+    readonly property var systemCommands: appsRevision >= 0 && typeof desktop.systemSettingsCommands === "function"
+        ? desktop.systemSettingsCommands() : []
     readonly property var hiddenApps: Look.list("appsHidden")
     readonly property bool plain: page !== "editor" && page !== "remove"
     property var leavingApp: null
@@ -169,6 +171,17 @@ ColumnLayout {
         return first.concat(onlyFiles ? base.filter(entry => entry.action === "file") : base, listed)
     }
 
+    function systemSettingResults(queryText) {
+        if (presentation || !queryText) return []
+        const scope = /^(?:system settings|sistem ayarlari|os settings)(?: (.*))?$/.exec(queryText)
+        const filter = scope ? (scope[1] || "").trim() : queryText
+        return systemCommands.filter(command => {
+            const terms = [command.label, Language.text(command.label), ...command.aliases].map(normalized)
+            return scope ? !filter || terms.some(term => term.includes(filter)) : terms.includes(filter)
+        }).map(command => ({ action: "system-setting", id: command.id, name: Language.text(command.label),
+            detail: Language.text("İşletim sistemi ayarını aç · Enter"), icon: command.icon || "gear" }))
+    }
+
     function buildResults(input) {
         if (!panel)
             return []
@@ -176,6 +189,7 @@ ColumnLayout {
         const actions = []
         if (presentation)
             return desktop.search(input)
+        actions.push(...systemSettingResults(queryText))
         if (queryText.length >= 2) {
             const steamOnly = /^steam( |$)/.test(queryText)
             const needle = steamOnly ? queryText.slice(5).trim() : queryText
@@ -366,6 +380,11 @@ ColumnLayout {
         case "found":
             if (files.open(selection.path, false)) panel.mode = ""
             else panel.report(Language.text("Dosya açılamadı."))
+            break
+        case "system-setting":
+            if (systemCommands.some(command => command.id === selection.id) && desktop.openSystemSettings?.(selection.id))
+                panel.mode = ""
+            else panel.report(Language.text("Sistem ayarı açılamadı."))
             break
         case "settings":
             panel.openSettings(selection.section)

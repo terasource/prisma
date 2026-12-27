@@ -12,6 +12,14 @@ ColumnLayout {
     readonly property var deviceState: panel.session.devices ?? ({})
     readonly property bool ringLayout: panel.controlsRingLevels ?? Look.dialLevels
     readonly property bool compactLayout: panel.controlsSmoothLayout ?? (Look.smoothPanels && !ringLayout)
+    readonly property var islandSettings: panel.islandOnly && typeof desktop.systemSettingsCommands === "function"
+        ? desktop.systemSettingsCommands() : []
+    function openIslandSetting(id) {
+        if (!panel.presentationMode && islandSettings.some(entry => entry.id === id)) {
+            if (desktop.openSystemSettings(id)) panel.mode = ""
+            else panel.report(Language.text("Sistem ayarı açılamadı."))
+        }
+    }
     spacing: Look.gap
 
     function refreshDevices() {
@@ -336,7 +344,18 @@ ColumnLayout {
         Small { objectName: "tokensFromControls"; visible: !!controls.panel.tokens; text: Language.text("LLM token kullanımı"); symbol: "tokens"; caption: Language.text("Token"); onClicked: controls.panel.toggle("tokens") }
         Small { text: Language.text("Takvim"); symbol: "calendar"; onClicked: controls.panel.toggle("calendar", true) }
         Small { visible: !controls.panel.nativeShell; text: Language.text("Duvar kâğıtları"); symbol: "picture"; caption: Language.text("Duvar kâğıdı"); onClicked: controls.panel.toggle("wallpapers", true) }
-        Small { visible: !controls.panel.islandOnly; text: Language.text("Sistem Ayarları"); symbol: "gear"; caption: Language.text("Ayarlar"); onClicked: controls.panel.launch("systemsettings.desktop") }
+        Small {
+            objectName: "systemSettingsControl"
+            visible: !controls.panel.islandOnly || (!controls.panel.presentationMode && controls.islandSettings.some(entry => entry.id === "general"))
+            text: Language.text("Sistem Ayarları"); symbol: "gear"; caption: Language.text("Ayarlar")
+            onClicked: controls.panel.islandOnly ? controls.openIslandSetting("general") : controls.panel.launch("systemsettings.desktop")
+        }
+        Small {
+            objectName: "loginItemsControl"
+            visible: controls.panel.islandOnly && !controls.panel.presentationMode && controls.islandSettings.some(entry => entry.id === "startup")
+            text: Language.text("Giriş öğeleri"); symbol: "apps"; caption: Language.text("Giriş öğeleri")
+            onClicked: controls.openIslandSetting("startup")
+        }
     }
     Text {
         Layout.fillWidth: true
