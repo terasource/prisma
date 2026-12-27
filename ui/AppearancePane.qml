@@ -810,8 +810,8 @@ ColumnLayout {
                         Link { objectName: "openIcons"; text: Language.text("İkonları değiştir"); hint: Language.text("Klasör için bir ikonu diğerinin üstünde bekletip bırak"); symbol: "picture"; onClicked: appearance.panel.openIcons("") }
                     }
                     Group {
-                        title: Language.text("Sağ taraftaki bilgiler")
-                        Toggle { text: Language.text("Alt barın sağında bilgiler"); hint: Language.text("Yer kaldıkça görünürler; Shift ile sürükleyerek sırala"); checked: appearance.panel.dockStatus; onToggled: appearance.panel.dockStatus = checked }
+                        title: Language.text("Alt bar bilgileri")
+                        Toggle { text: Language.text("Alt barda bilgiler"); hint: Language.text("Yer kaldıkça görünürler; Shift ile sürükleyerek sırala"); checked: appearance.panel.dockStatus; onToggled: appearance.panel.dockStatus = checked }
                         Flow {
                             readonly property bool wanted: appearance.panel.dockStatus && (appearance.query === "" || appearance.panel.dockCatalog.some(entry => appearance.fits(entry[1])))
                             Layout.fillWidth: true
@@ -876,6 +876,9 @@ ColumnLayout {
                         Option { key: "middleClose"; text: Language.text("Orta tıkla uygulama pencerelerini kapat"); hint: Language.text("Kapalıyken yeni pencere ister") }
                         Option { key: "dockTop"; text: Language.text("Bar üst kenarda"); hint: Language.text("Üst adanın altında açılır") }
                         Option { key: "dockIslands"; text: Language.text("Uygulamalar ve durum ayrı adalarda"); offered: appearance.panel.dockStatus }
+                        Pick { key: "dockReadingSide"; text: Language.text("Bilgi adalarının konumu"); room: 152; offered: appearance.panel.dockStatus
+                            options: [{ value: "left", name: "pick-dockReadingSide-left", label: Language.text("Sol") }, { value: "right", name: "pick-dockReadingSide-right", label: Language.text("Sağ") }] }
+
                         Option { key: "dockLines"; text: Language.text("Ayırıcı çizgiler") }
                         Option { key: "dockHop"; text: Language.text("Açılan uygulama zıplasın") }
                         Option { key: "dockDate"; text: Language.text("Saatin altında tarih") }

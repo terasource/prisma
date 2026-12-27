@@ -61,6 +61,10 @@ const english = {
     "Tema paketini kopyala": "Copy theme pack",
     "Tema paketini kaldır": "Remove theme pack",
 
+    "Alt barda bilgiler": "Show dock readings",
+    "Bilgi adalarının konumu": "Reading island position",
+    "Bilgileri sağa taşı": "Move readings right",
+    "Bilgileri sola taşı": "Move readings left",
     "Yer kaldıkça görünürler; Shift ile sürükleyerek sırala": "Shown when there is room; Shift-drag to reorder",
     "Bir sola taşı": "Move left",
     "Bir sağa taşı": "Move right",

@@ -2905,6 +2905,62 @@ class PanelTest(unittest.TestCase):
             dock.close()
             dock.deleteLater()
 
+    def test_app_and_status_islands_can_swap_sides_without_changing_capacity(self):
+        self.window.setProperty("reducedMotion", True)
+        self.window.setProperty("dockStatus", True)
+        self.window.setProperty("dockSize", 100)
+        self.window.customize("dockIslands", True)
+        self.window.customize("dockReadingSide", "right")
+        component = QQmlComponent(self.engine, QUrl.fromLocalFile(
+            str(Path(__file__).resolve().parents[1] / "ui/BottomDock.qml")))
+        dock = component.createWithInitialProperties({"island": self.window})
+        self.assertIsNotNone(dock, component.errorString())
+
+        def x(name):
+            def walk(parent):
+                for child in parent.childItems():
+                    yield child
+                    yield from walk(child)
+            reading = next(child for child in walk(dock.contentItem()) if child.objectName() == name)
+            return reading.mapToScene(QPointF(reading.width()/2, reading.height()/2)).x()
+
+        try:
+            dock.show()
+            dock.setProperty("availableWidth", 1560)
+            QTest.qWait(200)
+            before = (dock.width(), dock.property("entrySlots"))
+            self.assertLess(x("dockStart"), x("dockClock"))
+            self.window.openSettings(2)
+            QTest.qWait(350)
+            self.click("pick-dockReadingSide-left")
+            QTest.qWait(150)
+            self.assertGreater(x("dockStart"), x("dockClock"))
+            self.assertEqual((dock.width(), dock.property("entrySlots")), before)
+            tray = dock.findChild(QObject, "dockTray")
+            apps = dock.findChild(QObject, "dockAppsSurface")
+            status = dock.findChild(QObject, "dockStatusSurface")
+            clock = dock.findChild(QObject, "dockClockSurface")
+            self.assertTrue(status.property("active"))
+            self.assertLess(status.x() + status.width(), apps.x())
+            if clock.property("active"):
+                self.assertLess(status.x() + status.width(), clock.x())
+                self.assertLess(clock.x() + clock.width(), apps.x())
+            self.assertAlmostEqual(apps.x() + apps.width(), tray.width())
+            self.assertEqual(json.loads(self.window.property("custom"))["dockReadingSide"], "left")
+            # The continuous bar also permits the same order.
+            self.window.customize("dockIslands", False)
+            QTest.qWait(100)
+            self.assertGreater(x("dockStart"), x("dockClock"))
+            self.assertGreater(x("dockEntry-browser.desktop"), x("dockClock"))
+            self.window.customize("dockReadingSide", "right")
+            QTest.qWait(100)
+            self.assertLess(x("dockStart"), x("dockClock"))
+        finally:
+            self.window.customize("dockReadingSide", "right")
+            self.window.customize("dockIslands", False)
+            dock.close()
+            dock.deleteLater()
+
     def test_dock_status_readings_reorder_persist_and_keep_media_together(self):
         from PySide6.QtCore import QCoreApplication, QEvent
         from PySide6.QtGui import QMouseEvent

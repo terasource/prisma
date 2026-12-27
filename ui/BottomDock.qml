@@ -104,6 +104,7 @@ Window {
         : Qt.rect(sideRoom, atTop ? topInset : headroom, Math.max(1, width - 2 * sideRoom), trayExtent)
     readonly property bool magnifies: island.dockMagnify !== false && !island.motionDisabled
     readonly property bool showsStatus: island.dockStatus !== false
+    readonly property bool readingsFirst: showsStatus && Look.get("dockReadingSide") === "left"
     readonly property int islandGap: showsStatus && Look.get("dockIslands") ? px(8) : 0
     readonly property bool separateReadings: islandGap > 0 && Look.smoothPanels
     readonly property int tailWidth: showsStatus ? Math.ceil(statusRow.implicitWidth) + px(11) + 3 + islandGap : 0
@@ -174,16 +175,16 @@ Window {
         island.customize("dockReadingOrder", DockReadings.moved(readingOrder, visibleReadings, part, target).join(","))
     }
     function readingKey(part, anchor, event) {
-        if (inPresentation || !DockReadings.defaultOrder.includes(part)) return
+        if (inPresentation) return
         if (event.key === Qt.Key_Escape && readingDrag) {
             finishReadingDrag(false)
             event.accepted = true
             return
         }
-        if (event.modifiers === Qt.ShiftModifier && (event.key === Qt.Key_Left || event.key === Qt.Key_Right)) {
+        if (DockReadings.defaultOrder.includes(part) && event.modifiers === Qt.ShiftModifier && (event.key === Qt.Key_Left || event.key === Qt.Key_Right)) {
             moveReading(part, readingNeighbour(part, event.key === Qt.Key_Left ? -1 : 1))
             event.accepted = true
-        } else if (event.key === Qt.Key_Menu || (event.key === Qt.Key_F10 && event.modifiers === Qt.ShiftModifier)) {
+        } else if (part && (event.key === Qt.Key_Menu || (event.key === Qt.Key_F10 && event.modifiers === Qt.ShiftModifier))) {
             openReadingMenu(anchor, part, anchor.spot ?? "")
             event.accepted = true
         }
@@ -838,21 +839,21 @@ Window {
         readonly property real radius: dock.px(Look.get("dockRadius"))
         DockSurface {
             objectName: "dockAppsSurface"
+            x: dock.islandGap && dock.readingsFirst ? dock.tailWidth : 0
             width: dock.islandGap ? Math.max(0, tray.width - dock.tailWidth) : tray.width
         }
         readonly property real clockSpan: clockGap.visible ? clockButton.width + dock.px(22) + dock.islandGap : 0
         Loader {
             objectName: "dockClockSurface"
             active: tray.clockSpan > 0
-            anchors.right: parent.right
+            x: dock.readingsFirst ? Math.max(0, dock.tailWidth - tray.clockSpan) : tray.width - width
             width: Math.max(0, tray.clockSpan - dock.islandGap)
             sourceComponent: DockSurface {}
         }
         Loader {
             objectName: "dockStatusSurface"
             active: dock.islandGap > 0 && !dock.separateReadings
-            anchors.right: parent.right
-            anchors.rightMargin: tray.clockSpan
+            x: dock.readingsFirst ? 0 : tray.width - tray.clockSpan - width
             width: Math.max(0, dock.tailWidth - dock.islandGap - tray.clockSpan)
             sourceComponent: DockSurface {}
         }
@@ -888,8 +889,8 @@ Window {
             id: stripViewport
             anchors.fill: parent
             anchors.margins: Look.unit
-            anchors.leftMargin: 6
-            anchors.rightMargin: 6 + dock.tailWidth
+            anchors.leftMargin: 6 + (dock.readingsFirst ? dock.tailWidth : 0)
+            anchors.rightMargin: 6 + (dock.readingsFirst ? 0 : dock.tailWidth)
             clip: !dock.floatingMenus
             contentWidth: strip.implicitWidth + dock.splitOffset
             interactive: !dock.floatingMenus && contentWidth > width
@@ -1223,7 +1224,7 @@ Window {
         id: statusRow
         objectName: "dockStatus"
         visible: dock.showsStatus
-        x: tray.x + tray.width - implicitWidth - dock.px(11)
+        x: dock.readingsFirst ? tray.x + 3 : tray.x + tray.width - implicitWidth - dock.px(11)
         y: tray.y
         height: tray.height
         spacing: dock.px(dock.separateReadings ? 7 : 3)
@@ -2200,6 +2201,12 @@ Window {
             text: Language.text("Widget sırasını sıfırla")
             onTriggered: dock.island.customize("dockReadingOrder", "")
         }
+        EntryAction {
+            objectName: "dockSwapReadingSide"
+            visible: dock.showsStatus
+            text: Language.text(dock.readingsFirst ? "Bilgileri sağa taşı" : "Bilgileri sola taşı")
+            onTriggered: dock.island.customize("dockReadingSide", dock.readingsFirst ? "right" : "left")
+        }
         EntryAction { objectName: "dockAddReading"; text: Language.text("Widget ekle"); onTriggered: Qt.callLater(dock.openPartMenu, readingMenu.anchor) }
         EntryAction { text: Language.text("Widget’ları düzenle"); onTriggered: dock.island.openSettings(2) }
     }
@@ -2214,6 +2221,12 @@ Window {
         background: Rectangle {
             function popupPlace() { return partMenu.parent.mapToItem(null, 0, -partMenu.implicitHeight - 8) }
             implicitWidth: 206; color: Look.ground; radius: Look.outer(11); border.color: "#40ffffff"
+        }
+        EntryAction {
+            objectName: "dockSwapReadingSideFromGround"
+            visible: dock.showsStatus
+            text: Language.text(dock.readingsFirst ? "Bilgileri sağa taşı" : "Bilgileri sola taşı")
+            onTriggered: dock.island.customize("dockReadingSide", dock.readingsFirst ? "right" : "left")
         }
         Instantiator {
             model: dock.island.dockCatalog ?? []
