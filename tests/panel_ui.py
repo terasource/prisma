@@ -270,6 +270,8 @@ class LayoutBoundary(QObject):
         self.tile_actions = []
         self.tile_preview = {}
         self.tile_undo = False
+        self.native_tile_example = False
+        self.tile_example_requests = []
 
     def set_resume_enabled(self, enabled):
         self.resume_opt_in = enabled
@@ -303,6 +305,15 @@ class LayoutBoundary(QObject):
 
     tilePreview = Property("QVariantMap", lambda self: self.tile_preview, notify=tilePreviewChanged)
     canUndoTile = Property(bool, lambda self: self.tile_undo, notify=tileUndoChanged)
+
+    tilePresetPreviewOnly = Property(bool, lambda self: self.native_tile_example, notify=tilePreviewChanged)
+
+    @Slot(str, str, int, result="QVariantMap")
+    def previewTilePreset(self, preset, output, gap):
+        self.tile_example_requests.append((preset, output, gap))
+        return {"previewOnly":True, "aspect":1.8, "output":output, "rows":[
+            {"title":"", "index":1, "x":0.01,"y":.01,"width":.48,"height":.98},
+            {"title":"", "index":2, "x":.51,"y":.01,"width":.48,"height":.98}]}
 
     @Slot("QStringList", str, str, int, result=bool)
     def previewTile(self, ids, preset, output, gap):
@@ -1306,6 +1317,34 @@ class PanelTest(unittest.TestCase):
         self.click("tileUndoButton")
         self.assertEqual(self.layouts.tile_actions[-1],("undo",))
         self.assertEqual(self.layouts.navigation,[],"tiling cannot focus or move through navigation APIs")
+
+    def test_native_tile_presets_are_examples_without_window_mutation(self):
+        self.layouts.native_tile_example = True
+        self.layouts.tile_undo = True  # Even if a stale property exists, expose no action.
+        self.layouts.tilePreviewChanged.emit()
+        self.window.setWidth(420)
+        self.window.setProperty("mode", "windows")
+        QTest.qWait(350)
+        self.click("tileOpen")
+        self.assertTrue(self.find_item("tilePlanVisual").isVisible())
+        self.assertTrue(self.find_item("tilePreset").isVisible())
+        self.assertEqual(self.find_item("tilePreset").property("count"), 6)
+        self.assertFalse(self.find_item("tileCandidates").isVisible())
+        self.assertFalse(self.find_item("tilePreviewButton").isVisible())
+        self.assertFalse(self.find_item("tileApplyButton").isVisible())
+        self.assertFalse(self.find_item("tileUndoButton").isVisible())
+        self.assertEqual(self.layouts.tile_example_requests[-1][0], "halves")
+        self.assertEqual(self.layouts.tile_actions, [])
+        combo = self.find_item("tilePreset")
+        combo.forceActiveFocus()
+        QTest.keyClick(self.window, Qt.Key_Down)
+        QTest.qWait(120)
+        self.assertNotEqual(self.layouts.tile_example_requests[-1][0], "halves")
+        self.capture("tile-native-example")
+        QTest.keyClick(self.window, Qt.Key_Escape)
+        QTest.qWait(120)
+        self.assertEqual(self.layouts.tile_actions, [])
+        self.assertEqual(self.layouts.navigation, [])
 
     def test_narrow_window_actions_restore_selection_and_accept_keyboard(self):
         self.window.setWidth(312)

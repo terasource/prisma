@@ -1,6 +1,7 @@
 #include "hub.h"
 #include "panel_icon.h"
 #include "desktop.h"
+#include "tile_preset.h"
 #include "glass_preferences.h"
 
 #include <QClipboard>
@@ -216,6 +217,21 @@ QVariantMap NativeDesktop::windowMenu() const
     for (const auto &name : panelOutputs()) outputs.append(QVariantMap{{"id", name}, {"name", name}});
     return {{"windows", m_windows.rows}, {"outputs", outputs}};
 }
+QVariantMap NativeDesktop::previewTilePreset(const QString &preset, const QString &output, int gap) const
+{
+    if (m_island || output.isEmpty()) return {};
+    QScreen *target = nullptr;
+    for (auto *screen : QGuiApplication::screens()) {
+        if (screen->name() != output) continue;
+        if (target) return {}; // Ambiguous display identity.
+        target = screen;
+    }
+    if (!target) return {};
+    auto result = NativeTilePreset::preview(target->availableGeometry(), preset, gap);
+    if (!result.isEmpty()) result["output"] = output;
+    return result;
+}
+
 void NativeDesktop::setRememberScreens(bool enabled)
 {
     if (enabled == rememberScreens() || m_island || m_testing) return;

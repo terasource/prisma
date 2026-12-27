@@ -13,12 +13,13 @@ ColumnLayout {
     readonly property var outputs: menu.outputs ?? []
     readonly property var groupIds: panel.transientWindowGroup ?? []
     readonly property var liveGroup: groupIds.filter(id => (menu.windows ?? []).some(window => window.id === id))
-    readonly property bool tileSupported: typeof api.previewTile === "function"
-    readonly property string tileOutput: (outputs.find(output => output.current)?.id ?? "")
+    readonly property bool tilePresetOnly: api.tilePresetPreviewOnly === true && typeof api.previewTilePreset === "function"
+    readonly property bool tileSupported: !tilePresetOnly && typeof api.previewTile === "function"
+    readonly property string tileOutput: tilePresetOnly ? panel.outputName : (outputs.find(output => output.current)?.id ?? "")
     readonly property var tileCandidates: tileOutput ? (menu.windows ?? []).filter(window =>
         window.output === tileOutput && window.tileable === true && window.isCurrent === true && !window.minimized && !window.fullscreen) : []
     onTileCandidatesChanged: {
-        if (tileDialog.visible && tileDialog.ids.some(id => !tileCandidates.some(window => window.id === id)))
+        if (tileSupported && tileDialog.visible && tileDialog.ids.some(id => !tileCandidates.some(window => window.id === id)))
             tileDialog.choose(tileDialog.ids.filter(id => tileCandidates.some(window => window.id === id)))
     }
     property var actionWindow: null
@@ -135,14 +136,14 @@ ColumnLayout {
         Layout.fillWidth: true
         PanelButton {
             objectName: "tileOpen"
-            visible: pane.tileSupported && !pane.panel.safeMode && !pane.panel.presentationMode
-            enabled: pane.api.available && !pane.api.busy && (pane.tileCandidates.length >= 2 || pane.api.canUndoTile === true)
+            visible: (pane.tileSupported || pane.tilePresetOnly) && !pane.panel.safeMode && !pane.panel.presentationMode
+            enabled: pane.api.available && !pane.api.busy && (pane.tilePresetOnly || pane.tileCandidates.length >= 2 || pane.api.canUndoTile === true)
             Layout.preferredHeight: 28
             iconOnly: pane.width < 500 || pane.groupIds.length > 0
             symbol: "layouts"
             iconSize: 15
             hasIndicator: pane.api.canUndoTile === true
-            text: Language.text("Pencereleri döşe")
+            text: Language.text(pane.tilePresetOnly ? "Döşeme örnekleri" : "Pencereleri döşe")
             onClicked: tileDialog.open()
         }
         PanelButton {
@@ -164,7 +165,7 @@ ColumnLayout {
         target: pane.panel
         function onPresentationModeChanged() { if (pane.panel.presentationMode) tileDialog.close() }
     }
-    Component.onDestruction: if (tileDialog.visible) pane.api.cancelTilePreview?.()
+    Component.onDestruction: if (tileDialog.visible && pane.tileSupported) pane.api.cancelTilePreview?.()
 
     Dialog {
         id: tileDialog
@@ -173,7 +174,7 @@ ColumnLayout {
         height: Math.min(410, Math.max(320, pane.height))
         modal: true
         padding: Look.inset
-        title: Language.text("Pencere döşeme planı")
+        title: Language.text(pane.tilePresetOnly ? "Döşeme örnekleri" : "Pencere döşeme planı")
         header: Item {
             implicitHeight: 36
             Text {
@@ -187,26 +188,42 @@ ColumnLayout {
         background: PanelCard { radius: Look.outer(12); border.color: Qt.alpha(Look.ink, .16); border.width: 1 }
         property var ids: []
         property string preset: "halves"
-        readonly property var preview: pane.tileSupported ? (pane.api.tilePreview ?? ({})) : ({})
-        readonly property bool planned: !!preview.token
-        readonly property var presets: pane.tilePresets(ids.length)
+        property var example: ({})
+        readonly property var preview: pane.tileSupported ? (pane.api.tilePreview ?? ({})) : example
+        readonly property bool planned: pane.tileSupported && !!preview.token
+        readonly property var presets: pane.tilePresetOnly ? [...pane.tilePresets(2), ...pane.tilePresets(3), ...pane.tilePresets(4)] : pane.tilePresets(ids.length)
         function choose(selection) {
-            pane.api.cancelTilePreview?.()
+            if (pane.tileSupported) pane.api.cancelTilePreview?.()
             ids = selection
-            const options = pane.tilePresets(selection.length)
+            const options = pane.tilePresetOnly ? presets : pane.tilePresets(selection.length)
             if (!options.some(option => option.id === preset)) preset = options[0]?.id ?? ""
         }
         function toggle(id) {
             choose(ids.includes(id) ? ids.filter(entry => entry !== id) : ids.length < 4 ? ids.concat(id) : ids)
         }
-        onOpened: choose([])
-        onClosed: choose([])
+        function updateExample() {
+            if (pane.tilePresetOnly)
+                example = pane.api.previewTilePreset(preset, pane.tileOutput, Look.get("snapGap")) ?? ({})
+        }
+        onOpened: { choose([]); updateExample() }
+        onClosed: { choose([]); example = ({}) }
+        onPresetChanged: if (visible) updateExample()
+        Connections {
+            target: pane
+            function onTileOutputChanged() { if (tileDialog.visible) tileDialog.updateExample() }
+        }
+        Connections {
+            target: pane.tilePresetOnly ? pane.api : null
+            ignoreUnknownSignals: true
+            function onPanelOutputsChanged() { if (tileDialog.visible) tileDialog.updateExample() }
+        }
         contentItem: ColumnLayout {
             spacing: Look.gap
             Label {
                 Layout.fillWidth: true
                 visible: !tileDialog.planned
-                text: Language.text("Bu ekran: %1 · 2–4 görünür, serbest pencereyi sırayla seç.").arg(pane.tileOutput || "—")
+                text: pane.tilePresetOnly ? Language.text("Yalnız önizleme · Bu platformda güvenli toplu yerleştirme ve geri alma henüz desteklenmiyor.")
+                    : Language.text("Bu ekran: %1 · 2–4 görünür, serbest pencereyi sırayla seç.").arg(pane.tileOutput || "—")
                 textFormat: Text.PlainText
                 wrapMode: Text.WordWrap
                 color: Look.quiet
@@ -215,7 +232,7 @@ ColumnLayout {
             ListView {
                 objectName: "tileCandidates"
                 id: tileList
-                visible: !tileDialog.planned
+                visible: !pane.tilePresetOnly && !tileDialog.planned
                 Layout.fillHeight: true
                 Layout.fillWidth: true
                 Layout.minimumHeight: 64
@@ -264,14 +281,14 @@ ColumnLayout {
                 Accessible.name: Language.text("Pencere düzeni")
                 enabled: !pane.api.busy
                 onActivated: {
-                    pane.api.cancelTilePreview?.()
+                    if (pane.tileSupported) pane.api.cancelTilePreview?.()
                     tileDialog.preset = tileDialog.presets[currentIndex]?.id ?? ""
                 }
             }
             Label {
                 Layout.fillWidth: true
-                visible: tileDialog.planned
-                text: Language.text("Seçili pencereler · %1").arg(tileDialog.preview.output || "")
+                visible: tileDialog.planned || pane.tilePresetOnly
+                text: Language.text(pane.tilePresetOnly ? "Örnek düzen · %1" : "Seçili pencereler · %1").arg(tileDialog.preview.output || pane.tileOutput || "—")
                 textFormat: Text.PlainText; elide: Text.ElideRight
                 color: Look.ink
                 font { family: Look.family; pixelSize: Look.bodySize; weight: Font.DemiBold }
@@ -279,7 +296,7 @@ ColumnLayout {
             PanelCard {
                 objectName: "tilePlanVisual"
                 id: tileVisual
-                visible: tileDialog.planned
+                visible: tileDialog.planned || pane.tilePresetOnly
                 Layout.fillHeight: true
                 Layout.fillWidth: true
                 Layout.minimumHeight: 96
@@ -307,18 +324,20 @@ ColumnLayout {
                                 spacing: 1
                                 Item { Layout.fillHeight: true }
                                 Text { Layout.fillWidth: true; horizontalAlignment: Text.AlignHCenter; text: String(zone.modelData.index); color: Look.ink; font.pixelSize: Look.bodySize; font.weight: Font.Bold }
-                                Text { Layout.fillWidth: true; visible: zone.height >= 38 && zone.width >= 44; horizontalAlignment: Text.AlignHCenter; text: zone.modelData.title; textFormat: Text.PlainText; elide: Text.ElideRight; color: Look.ink; font.pixelSize: Look.type(10) }
+                                Text { Layout.fillWidth: true; visible: zone.height >= 38 && zone.width >= 44; horizontalAlignment: Text.AlignHCenter; text: zone.modelData.title || ""; textFormat: Text.PlainText; elide: Text.ElideRight; color: Look.ink; font.pixelSize: Look.type(10) }
                                 Item { Layout.fillHeight: true }
                             }
-                            Accessible.name: Language.text("Sıra %1").arg(modelData.index) + " · " + modelData.title
+                            Accessible.name: Language.text("Sıra %1").arg(modelData.index) + (modelData.title ? " · " + modelData.title : "")
                         }
                     }
                 }
             }
             Label {
                 Layout.fillWidth: true
-                visible: tileDialog.planned
-                text: Language.text("Yalnız seçilen pencerelerin boyutu ve konumu değişir; diğerleri ve masaüstleri korunur.")
+                visible: tileDialog.planned || pane.tilePresetOnly
+                text: pane.tilePresetOnly
+                    ? Language.text(tileDialog.preview.previewOnly ? "Bu örnek hiçbir pencereyi değiştirmez." : "Bu ekran için örnek düzen hesaplanamadı.")
+                    : Language.text("Yalnız seçilen pencerelerin boyutu ve konumu değişir; diğerleri ve masaüstleri korunur.")
                 wrapMode: Text.WordWrap; color: Look.quiet; font.pixelSize: Look.captionSize
             }
             Label {
@@ -332,7 +351,7 @@ ColumnLayout {
                 spacing: Look.gap
                 PanelButton {
                     objectName: "tileUndoButton"
-                    visible: pane.api.canUndoTile === true && !tileDialog.planned
+                    visible: pane.tileSupported && pane.api.canUndoTile === true && !tileDialog.planned
                     enabled: !pane.api.busy
                     iconOnly: true; symbol: "refresh"; iconSize: 14
                     text: Language.text("Son döşemeyi geri al")
@@ -346,6 +365,7 @@ ColumnLayout {
                 }
                 PanelButton {
                     objectName: "tilePreviewButton"
+                    visible: pane.tileSupported
                     Layout.fillWidth: true
                     Layout.preferredHeight: Look.controlHeight
                     enabled: !pane.api.busy && (tileDialog.planned || tileDialog.presets.length > 0)

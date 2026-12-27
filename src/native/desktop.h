@@ -12,6 +12,7 @@ class NativeDesktop final : public QObject
 {
     Q_OBJECT
     Q_PROPERTY(bool nativeShell READ nativeShell CONSTANT)
+    Q_PROPERTY(bool tilePresetPreviewOnly READ tilePresetPreviewOnly CONSTANT)
     Q_PROPERTY(bool islandOnly READ islandOnly CONSTANT)
     Q_PROPERTY(QString accountName READ accountName CONSTANT)
     Q_PROPERTY(QStringList panelOutputs READ panelOutputs NOTIFY panelOutputsChanged)
@@ -35,6 +36,7 @@ public:
     NativeDesktop(bool island, bool testing);
     void attach(QQuickWindow *window);
     bool nativeShell() const { return true; }
+    bool tilePresetPreviewOnly() const { return !m_island; }
     bool islandOnly() const { return m_island; }
     bool rememberScreens() const { return m_memory.enabled(); }
     void setRememberScreens(bool enabled);
@@ -77,6 +79,7 @@ public:
     QStringList coveredOutputs() const { return m_windows.covered; }
     QStringList fullscreenOutputs() const { return m_windows.fullscreen; }
     QStringList dockOutputs() const { return m_windows.dock; }
+    Q_INVOKABLE QVariantMap previewTilePreset(const QString &preset, const QString &output, int gap) const;
     Q_INVOKABLE void refreshWindows(const QString &output = {});
     Q_INVOKABLE bool toggleDesktop();
     Q_INVOKABLE void focusWindow(const QString &id, const QString &output);
