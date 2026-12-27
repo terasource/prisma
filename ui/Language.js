@@ -849,6 +849,7 @@ const english = {
     "Sessiz saatleri etkinleştir": "Enable quiet hours",
     "Kapat ve sıfırla": "Disable and reset",
     "Uygula": "Apply",
+    "Onayla": "Confirm",
     "Widget boşluğu": "Widget spacing",
     "Aktif projenin profili": "Active project's profile",
     "Ek ekran takılınca düzen öner": "Suggest a layout when a display connects",
