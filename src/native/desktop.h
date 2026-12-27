@@ -106,6 +106,7 @@ class NativeSession final : public QObject
     Q_OBJECT
     Q_PROPERTY(QVariantMap media READ media NOTIFY mediaChanged)
     Q_PROPERTY(QVariantMap metrics READ metrics NOTIFY metricsChanged)
+    Q_PROPERTY(bool headsetMuted READ headsetMuted NOTIFY headsetMutedChanged)
     Q_PROPERTY(QVariantMap devices READ devices NOTIFY devicesChanged)
     Q_PROPERTY(bool audioReady READ audioReady NOTIFY metricsChanged)
     Q_PROPERTY(bool muted READ muted NOTIFY metricsChanged)
@@ -113,9 +114,12 @@ class NativeSession final : public QObject
 public:
     explicit NativeSession(bool testing);
     ~NativeSession() override;
+    Q_SIGNAL void headsetMutedChanged();
+    Q_SIGNAL void microphoneFeedback(bool muted);
     Q_SIGNAL void volumeFeedback(int level, bool muted);
     QVariantMap media() const { return m_media; }
     QVariantMap metrics() const { return m_metrics; }
+    bool headsetMuted() const { return m_headsetMuted; }
     QVariantMap devices() const { return m_devices; }
     bool audioReady() const { return m_metrics.contains("volume"); }
     bool muted() const { return m_metrics.value("muted").toBool(); }
@@ -160,6 +164,9 @@ private:
     bool m_testing, m_sending = false, m_reading = false;
     int m_mediaRequests = 0;
     QThreadPool m_player, m_displays;
+    QThread *m_headsetThread = nullptr;
+    bool m_headsetMuted = false;
+    void watchHeadset();
     QVariantMap m_media, m_metrics, m_devices;
     QHash<QString, QVariantMap> m_pending;
     QSet<QString> m_failedDisplays;

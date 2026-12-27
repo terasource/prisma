@@ -152,3 +152,5 @@ Ayrıntılar [FEATURES.md](../FEATURES.md) içinde.
 - Notion bağlantısı.
 
 Linux'ta öndeki oyun pencere modunda da Prizma kısayollarını serbest bırakır. Tam ekran çıkışları ayrı izlenir. KWin pencere ekleme ve kaldırma olayları görev çubuğu listesini yeniler.
+
+Windows ve macOS G733 (046d:0ab5) alıcısını HIDAPI üzerinden paylaşımlı açar. İlk okuma sessizdir. Yalnız doğrulanmış durum değişimi bildirilir. Alıcı ayrıldığında donanım göstergesi temizlenir. Sistem mikrofonunun sessiz ayarı değiştirilmez.

@@ -13,6 +13,7 @@
 #include <QProcess>
 #include <QScreen>
 #include <QMediaDevices>
+#include <QThread>
 #include <QStandardPaths>
 #include <QtConcurrentRun>
 
@@ -301,6 +302,9 @@ NativeSession::NativeSession(bool testing) : m_testing(testing)
         m_devices = {{"micReady", true}, {"micMuted", false}, {"micApps", QStringList{"Test"}}};
         return;
     }
+#if defined(Q_OS_WIN) || defined(Q_OS_MACOS)
+    watchHeadset();
+#endif
     auto *changes = new QTimer(this);
     changes->setSingleShot(true);
     changes->setInterval(20);
@@ -348,6 +352,8 @@ NativeSession::NativeSession(bool testing) : m_testing(testing)
 }
 NativeSession::~NativeSession()
 {
+    // QThread::create workers are interrupted and joined on deletion.
+    delete m_headsetThread;
     if (m_stopVolume) m_stopVolume();
 }
 void NativeSession::copy(const QString &text) { if (!m_testing) QGuiApplication::clipboard()->setText(text); }
