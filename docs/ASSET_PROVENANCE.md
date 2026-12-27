@@ -47,3 +47,14 @@ that font files are bundled.
    notices, confirm the build's reproducibility and inspect it for secrets.
 4. Obtain explicit maintainer approval before tagging, opening visibility or
    publishing. Passing a local package test is not this approval.
+
+## Local source-hygiene checkpoint
+
+An initial filename-only scan of the tracked HEAD found no conventional private
+key/credential filenames, no common plain-text private-key/token markers in
+the inspected non-test/non-doc source, and no maintainer-home path hardcoded
+in the inspected application/packaging directories. This is not a complete
+secret scan or history audit: a dedicated scanner and review of Git history,
+contributors' identity exposure, generated binaries and uncommon formats is
+still required. No secret value was printed or copied. Local environment and
+credential files have explicit ignore patterns for future work.
