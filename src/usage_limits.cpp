@@ -1,4 +1,5 @@
 #include "usage_limits.h"
+#include "limit_feed_transport.h"
 
 #include <QDateTime>
 #include <QDir>
@@ -13,11 +14,13 @@
 #include <cmath>
 
 namespace {
-constexpr qint64 maxCustomBytes = 128 * 1024;
+constexpr qint64 maxCustomBytes = LimitFeedTransport::maxBytes;
+constexpr qint64 pollMs = 60000;
 constexpr qint64 maxAge = 15 * 60 * 1000;
 constexpr qint64 futureAllowance = 2 * 60 * 1000;
 constexpr int maxAccounts = 8, maxWindows = 8;
 const auto customKey = QStringLiteral("panel/customLimitsFile");
+const auto httpsKey = QStringLiteral("panel/customLimitsHttps");
 
 bool isLocalJson(const QString &path)
 {
@@ -72,30 +75,60 @@ QJsonValue firstValue(const QJsonObject &object, const QString &snake, const QSt
 }
 
 
-UsageLimits::UsageLimits(bool live, QObject *parent) : QObject(parent), m_live(live)
+UsageLimits::UsageLimits(bool live, QObject *parent, LimitFeedTransport *transport)
+    : QObject(parent), m_live(live)
 {
-    if (!live)
-        return;
+    if (!live) return;
+    m_transport = transport ? transport : new HttpsLimitFeedTransport(this);
+    connect(m_transport, &LimitFeedTransport::completed, this, &UsageLimits::remoteFinished);
     const auto saved = QSettings().value(customKey).toString();
-    if (isLocalJson(saved)) m_customPath = saved;
-    connect(&m_timer, &QTimer::timeout, this, &UsageLimits::refresh);
+    // If damaged settings somehow contain both sources, prefer the local
+    // configuration and do not unexpectedly start a network request.
+    if (!saved.isEmpty()) {
+        if (isLocalJson(saved)) m_customPath = saved;
+    } else m_httpsUrl = HttpsLimitFeedTransport::allowedUrl(QSettings().value(httpsKey).toString());
+    connect(&m_timer, &QTimer::timeout, this, [this] { refreshInternal(false); });
     m_timer.setTimerType(Qt::PreciseTimer);
-    m_timer.start(60000);
-    QTimer::singleShot(0, this, &UsageLimits::refresh);
+    m_timer.start(pollMs);
+    QTimer::singleShot(0, this, [this] { refreshInternal(false); });
 }
 
 void UsageLimits::refresh()
+{
+    refreshInternal(true);
+}
+
+void UsageLimits::refreshInternal(bool manual)
 {
     if (!m_live) return;
     const auto home = qEnvironmentVariable("T3CODE_HOME", QDir::home().filePath(QStringLiteral(".t3")));
     const auto now = QDateTime::currentMSecsSinceEpoch();
     auto limits = read(QDir(home).filePath(QStringLiteral("caches")), now);
-    const auto custom = m_customPath.isEmpty()
-        ? CustomResult{{}, QStringLiteral("disabled")}
-        : readCustom(m_customPath, now);
-    // A current reading disappears at the reset or its freshness deadline,
-    // rather than showing the previous window until the next minute poll.
-    m_timer.start(custom.validUntil > 0 ? int(qBound(qint64(1), custom.validUntil - QDateTime::currentMSecsSinceEpoch(), qint64(60000))) : 60000);
+    CustomResult custom{{}, QStringLiteral("disabled")};
+    qint64 next = pollMs;
+    bool request = false;
+    quint64 requestedId = 0;
+    if (!m_customPath.isEmpty()) custom = readCustom(m_customPath, now);
+    else if (!m_httpsUrl.isEmpty()) {
+        request = !m_fetching && (manual || !m_lastFetch.isValid() || m_lastFetch.hasExpired(pollMs));
+        if (request) {
+            m_fetching = true;
+            requestedId = ++m_requestSerial;
+            m_lastFetch.start();
+        }
+        // Expire individual windows and accounts from sanitized readings only.
+        // The raw HTTPS body is never cached.
+        expireRemote(now);
+        custom = m_remote;
+        if (m_fetching) custom.status = custom.rows.isEmpty() ? QStringLiteral("loading") : QStringLiteral("refreshing");
+        // Expiration may wake the timer earlier than the poll. It never creates
+        // an automatic retry loop against a server with already-expired data.
+        if (!m_fetching && m_lastFetch.isValid())
+            next = qMax(qint64(1), pollMs - m_lastFetch.elapsed());
+    }
+    if (custom.validUntil > 0)
+        next = qMin(next, qMax(qint64(1), custom.validUntil - QDateTime::currentMSecsSinceEpoch()));
+    m_timer.start(int(qMin(next, pollMs)));
     limits.append(custom.rows);
     if (custom.status != m_customStatus) {
         m_customStatus = custom.status;
@@ -105,6 +138,55 @@ void UsageLimits::refresh()
         m_limits = limits;
         Q_EMIT limitsChanged();
     }
+    if (request && m_fetching && requestedId == m_requestSerial && !m_httpsUrl.isEmpty())
+        m_transport->fetch(m_httpsUrl, requestedId);
+}
+
+void UsageLimits::stopRemote()
+{
+    ++m_requestSerial;
+    m_fetching = false;
+    if (m_transport) m_transport->cancel();
+    m_lastFetch.invalidate();
+    m_remote = {{}, QStringLiteral("unavailable")};
+}
+
+void UsageLimits::expireRemote(qint64 now)
+{
+    if (m_remote.rows.isEmpty()) return;
+    QVariantList rows;
+    qint64 validUntil = 0;
+    const auto deadline = [&validUntil](qint64 at) {
+        if (at > 0) validUntil = validUntil > 0 ? qMin(validUntil, at) : at;
+    };
+    for (const auto &entry : std::as_const(m_remote.rows)) {
+        auto row = entry.toMap();
+        const auto expiry = row.value("expiresAt").toLongLong();
+        if (expiry <= now || !fresh(row.value("checkedAt").toLongLong(), now)) continue;
+        QVariantList windows;
+        const auto previous = row.value("windows").toList();
+        for (const auto &window : previous) {
+            const auto resets = window.toMap().value("resetsAt").toLongLong();
+            if (resets > 0 && resets <= now) continue;
+            deadline(resets);
+            windows.append(window);
+        }
+        if (windows.isEmpty()) continue;
+        deadline(expiry);
+        row.insert("windows", windows);
+        rows.append(row);
+    }
+    m_remote = {rows, rows.isEmpty() ? QStringLiteral("stale") : QStringLiteral("ready"), validUntil};
+}
+
+void UsageLimits::remoteFinished(quint64 requestId, const QByteArray &bytes, const QString &error)
+{
+    if (!m_fetching || requestId != m_requestSerial || m_httpsUrl.isEmpty()) return;
+    m_fetching = false;
+    const auto now = QDateTime::currentMSecsSinceEpoch();
+    m_remote = error.isEmpty() ? parseCustom(bytes, now, now, true)
+        : CustomResult{{}, error == "invalid" ? QStringLiteral("invalid") : QStringLiteral("unavailable")};
+    refreshInternal(false);
 }
 
 QVariantList UsageLimits::read(const QString &directory, qint64 now)
@@ -155,8 +237,31 @@ bool UsageLimits::chooseCustomFeed(const QUrl &url)
     if (!isLocalJson(url.toLocalFile())) return false;
     const auto path = QDir::cleanPath(url.toLocalFile());
     if (!isLocalJson(path) || !QFileInfo(path).isFile()) return false;
+    stopRemote();
+    m_httpsUrl.clear();
     m_customPath = path;
+    QSettings().remove(httpsKey);
     QSettings().setValue(customKey, path);
+    refresh();
+    Q_EMIT customFeedChanged();
+    return true;
+}
+
+bool UsageLimits::validCustomHttps(const QString &text) const
+{
+    return m_live && !HttpsLimitFeedTransport::allowedUrl(text).isEmpty();
+}
+
+bool UsageLimits::chooseCustomHttps(const QString &text)
+{
+    if (!m_live) return false;
+    const auto url = HttpsLimitFeedTransport::allowedUrl(text);
+    if (url.isEmpty()) return false;
+    stopRemote();
+    m_customPath.clear();
+    m_httpsUrl = url;
+    QSettings().remove(customKey);
+    QSettings().setValue(httpsKey, url.toString(QUrl::FullyEncoded));
     refresh();
     Q_EMIT customFeedChanged();
     return true;
@@ -164,9 +269,12 @@ bool UsageLimits::chooseCustomFeed(const QUrl &url)
 
 void UsageLimits::removeCustomFeed()
 {
-    if (!m_live || m_customPath.isEmpty()) return;
+    if (!m_live || !customFeedEnabled()) return;
+    stopRemote();
     m_customPath.clear();
+    m_httpsUrl.clear();
     QSettings().remove(customKey);
+    QSettings().remove(httpsKey);
     refresh();
     Q_EMIT customFeedChanged();
 }
@@ -182,19 +290,27 @@ UsageLimits::CustomResult UsageLimits::readCustom(const QString &path, qint64 no
     QFile file(path);
     if (!file.open(QIODevice::ReadOnly)) return {{}, "unavailable"};
     const auto bytes = file.read(maxCustomBytes + 1);
-    if (bytes.size() > maxCustomBytes) return {{}, "invalid"};
+    return parseCustom(bytes, now, modified, false);
+}
+
+UsageLimits::CustomResult UsageLimits::parseCustom(const QByteArray &bytes, qint64 now, qint64 modified, bool remote)
+{
+    if (bytes.size() > maxCustomBytes || bytes.isEmpty()) return {{}, "invalid"};
+    if (!fresh(modified, now)) return {{}, "stale"};
     QJsonParseError error;
     const auto document = QJsonDocument::fromJson(bytes, &error);
     if (error.error != QJsonParseError::NoError) return {{}, "invalid"};
 
     QJsonArray accounts;
     auto rootCheckedAt = modified;
+    bool timestamped = false;
     auto validUntil = modified + maxAge;
     if (document.isArray()) accounts = document.array();
     else if (document.isObject()) {
         const auto root = document.object();
         const auto checked = firstValue(root, "checked_at", "checkedAt");
         if (!checked.isUndefined()) {
+            timestamped = true;
             rootCheckedAt = timestamp(checked);
             if (!fresh(rootCheckedAt, now)) return {{}, "stale"};
             validUntil = qMin(validUntil, rootCheckedAt + maxAge);
@@ -206,6 +322,7 @@ UsageLimits::CustomResult UsageLimits::readCustom(const QString &path, qint64 no
     } else return {{}, "invalid"};
     if (accounts.isEmpty() || accounts.size() > maxAccounts) return {{}, "invalid"};
 
+    const auto rootExpiry = validUntil;
     QSet<QString> names;
     QVariantList rows;
     for (const auto &entry : accounts) {
@@ -214,6 +331,7 @@ UsageLimits::CustomResult UsageLimits::readCustom(const QString &path, qint64 no
         if (name.isEmpty() || names.contains(name.toCaseFolded())) return {{}, "invalid"};
         names.insert(name.toCaseFolded());
         const auto checked = firstValue(account, "checked_at", "checkedAt");
+        if (remote && !timestamped && checked.isUndefined()) return {{}, "invalid"};
         const auto checkedAt = checked.isUndefined() ? rootCheckedAt : timestamp(checked);
         if (!fresh(checkedAt, now)) return {{}, "stale"};
         validUntil = qMin(validUntil, checkedAt + maxAge);
@@ -253,8 +371,10 @@ UsageLimits::CustomResult UsageLimits::readCustom(const QString &path, qint64 no
         if (!readings.isEmpty()) {
             // Distinct from the legacy provider names. Never infer a user's account
             // identity from filenames or merge this data into the T3 provider row.
-            rows.append(QVariantMap{{"source", QStringLiteral("Local · ") + name},
-                {"windows", readings}, {"checkedAt", checkedAt}, {"unavailable", false}, {"custom", true}});
+            QVariantMap row{{"source", (remote ? QStringLiteral("HTTPS · ") : QStringLiteral("Local · ")) + name},
+                {"windows", readings}, {"checkedAt", checkedAt}, {"unavailable", false}, {"custom", true}};
+            if (remote) row.insert("expiresAt", qMin(rootExpiry, checkedAt + maxAge));
+            rows.append(row);
         }
     }
     return {rows, rows.isEmpty() ? QStringLiteral("stale") : QStringLiteral("ready"), rows.isEmpty() ? 0 : validUntil};

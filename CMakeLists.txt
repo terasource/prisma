@@ -60,7 +60,7 @@ qt_add_executable(prizma-preview
     src/gemini_sessions.cpp src/gemini_sessions.h
     src/session_origin.cpp src/session_origin.h
     src/live_jobs.cpp src/live_jobs.h
-    src/usage_limits.cpp src/usage_limits.h src/theme_pack_files.h
+    src/usage_limits.cpp src/usage_limits.h src/limit_feed_transport.cpp src/limit_feed_transport.h src/theme_pack_files.h
     src/osd_feed.cpp src/osd_feed.h
     src/approvals.cpp src/approvals.h
     src/clipboard_history.cpp src/clipboard_history.h
@@ -177,9 +177,9 @@ if(BUILD_TESTING)
     target_include_directories(planner-ics-test PRIVATE src)
     target_link_libraries(planner-ics-test PRIVATE Qt6::Test Qt6::Gui)
     add_test(NAME planner-ics COMMAND planner-ics-test)
-    add_executable(usage-limits-test tests/usage_limits_test.cpp src/usage_limits.cpp src/usage_limits.h)
+    add_executable(usage-limits-test tests/usage_limits_test.cpp src/usage_limits.cpp src/usage_limits.h src/limit_feed_transport.cpp src/limit_feed_transport.h)
     target_include_directories(usage-limits-test PRIVATE src)
-    target_link_libraries(usage-limits-test PRIVATE Qt6::Test)
+    target_link_libraries(usage-limits-test PRIVATE Qt6::Test Qt6::Network)
     add_test(NAME usage-limits COMMAND usage-limits-test)
     add_executable(theme-pack-files-test tests/theme_pack_files_test.cpp src/theme_pack_files.h)
     target_include_directories(theme-pack-files-test PRIVATE src)
@@ -259,7 +259,7 @@ if(BUILD_TESTING)
     target_link_libraries(session-origin-test PRIVATE Qt6::Core Qt6::Sql)
     add_test(NAME session-origin COMMAND session-origin-test)
     add_executable(live-sources-test tests/live_sources_test.cpp
-        src/live_jobs.cpp src/usage_limits.cpp src/cover_art.cpp src/approvals.cpp
+        src/live_jobs.cpp src/usage_limits.cpp src/limit_feed_transport.cpp src/limit_feed_transport.h src/cover_art.cpp src/approvals.cpp
         src/file_search.cpp src/exchange_rates.cpp src/game_mode.cpp src/media_source.cpp
         src/clip_images.cpp src/battery_info.cpp src/screen_tools.cpp src/notes.cpp src/screen_recorder.cpp src/recent_folder.cpp
         src/project_tools.cpp src/translator.cpp src/window_switcher.cpp src/icon_packs.cpp src/tray_items.cpp src/quick_actions.cpp

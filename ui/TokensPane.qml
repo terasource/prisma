@@ -11,9 +11,31 @@ ColumnLayout {
     readonly property var api: panel.tokens
     readonly property var limitApi: panel.limitSource
     readonly property bool feedSupported: limitApi?.customFeedSupported === true
+    readonly property bool httpsSupported: feedSupported && typeof limitApi?.chooseCustomHttps === "function"
+    readonly property bool httpsActive: limitApi?.customFeedKind === "https"
     property bool feedSelectionFailed: false
+    property bool httpsEditing: false
+    Connections {
+        target: pane.panel
+        function onPresentationModeChanged() {
+            if (pane.panel.presentationMode) {
+                pane.httpsEditing = false
+                httpsInput.clear()
+            }
+        }
+    }
 
     function feedStatus(status) {
+        if (httpsActive) {
+            switch (status) {
+            case "ready": return Language.text("HTTPS limit kaynağı güncel")
+            case "loading": return Language.text("HTTPS limit kaynağı okunuyor")
+            case "refreshing": return Language.text("HTTPS limit kaynağı yenileniyor")
+            case "stale": return Language.text("HTTPS limit verisi eskimiş; gösterilmiyor")
+            case "invalid": return Language.text("HTTPS limit verisi geçersiz veya sınırı aşıyor")
+            default: return Language.text("HTTPS limit kaynağına erişilemiyor")
+            }
+        }
         switch (status) {
         case "ready": return Language.text("Yerel limit kaynağı güncel")
         case "stale": return Language.text("Yerel limit verisi eskimiş; gösterilmiyor")
@@ -28,7 +50,13 @@ ColumnLayout {
         title: Language.text("Yerel JSON limit dosyasını seç")
         fileMode: FileDialog.OpenFile
         nameFilters: ["JSON (*.json)"]
-        onAccepted: pane.feedSelectionFailed = !pane.limitApi.chooseCustomFeed(selectedFile)
+        onAccepted: {
+            pane.feedSelectionFailed = !pane.limitApi.chooseCustomFeed(selectedFile)
+            if (!pane.feedSelectionFailed) {
+                pane.httpsEditing = false
+                httpsInput.clear()
+            }
+        }
     }
     property bool showProjects: false
     readonly property bool projectView: showProjects && !panel.apiTokens
@@ -155,6 +183,21 @@ ColumnLayout {
                         onClicked: chooseLimits.open()
                     }
                     PanelButton {
+                        objectName: "httpsLimitChoose"
+                        visible: pane.httpsSupported
+                        text: Language.text("HTTPS limit kaynağı"); symbol: "globe"; iconOnly: true
+                        selected: pane.httpsEditing
+                        Layout.preferredWidth: Look.controlHeight
+                        Layout.preferredHeight: Look.controlHeight
+                        enabled: !pane.panel.presentationMode
+                        onClicked: {
+                            pane.feedSelectionFailed = false
+                            pane.httpsEditing = !pane.httpsEditing
+                            if (pane.httpsEditing) httpsInput.forceActiveFocus()
+                            else httpsInput.clear()
+                        }
+                    }
+                    PanelButton {
                         objectName: "localLimitRefresh"
                         visible: pane.feedSupported && pane.limitApi?.customFeedEnabled === true
                         text: Language.text("Yenile"); symbol: "refresh"; iconOnly: true
@@ -164,10 +207,55 @@ ColumnLayout {
                     PanelButton {
                         objectName: "localLimitRemove"
                         visible: pane.feedSupported && pane.limitApi?.customFeedEnabled === true
-                        text: Language.text("Yerel limit kaynağını kaldır")
+                        text: pane.httpsActive ? Language.text("HTTPS limit kaynağını kaldır") : Language.text("Yerel limit kaynağını kaldır")
                         symbol: "close"; iconOnly: true
                         Layout.preferredWidth: Look.controlHeight; Layout.preferredHeight: Look.controlHeight
-                        onClicked: { pane.feedSelectionFailed = false; pane.limitApi.removeCustomFeed() }
+                        onClicked: {
+                            pane.feedSelectionFailed = false
+                            pane.httpsEditing = false
+                            httpsInput.clear()
+                            pane.limitApi.removeCustomFeed()
+                        }
+                    }
+                }
+                ColumnLayout {
+                    visible: pane.httpsEditing && !pane.panel.presentationMode
+                    Layout.fillWidth: true
+                    spacing: Look.unit
+                    RowLayout {
+                        Layout.fillWidth: true
+                        PanelTextField {
+                            id: httpsInput
+                            objectName: "httpsLimitAddress"
+                            Layout.fillWidth: true
+                            Layout.minimumWidth: 32
+                            Layout.preferredHeight: Look.controlHeight
+                            maximumLength: 2048
+                            placeholderText: "https://…/limits.json"
+                            Accessible.name: Language.text("HTTPS limit adresi")
+                        }
+                        PanelButton {
+                            objectName: "httpsLimitEnable"
+                            Layout.preferredHeight: Look.controlHeight
+                            text: Language.text("Etkinleştir")
+                            enabled: pane.httpsSupported && !pane.panel.presentationMode
+                                && pane.limitApi.validCustomHttps(httpsInput.text.trim())
+                            accent: pane.panel.accent
+                            onClicked: {
+                                if (pane.limitApi.chooseCustomHttps(httpsInput.text.trim())) {
+                                    pane.httpsEditing = false
+                                    pane.feedSelectionFailed = false
+                                    httpsInput.clear()
+                                }
+                            }
+                        }
+                    }
+                    Text {
+                        Layout.fillWidth: true
+                        wrapMode: Text.WordWrap
+                        text: Language.text("Kimlik bilgisi içermeyen HTTPS adresi. Yerel kaynağın yerini alır ve yalnız etkinleştirince bağlantı kurar.")
+                        color: pane.panel.muted
+                        font { family: pane.panel.typeface; pixelSize: Look.captionSize }
                     }
                 }
                 Text {

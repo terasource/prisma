@@ -1,8 +1,13 @@
 #include "usage_limits.h"
+#include "limit_feed_transport.h"
 #include <QCoreApplication>
 #include <QDateTime>
 #include <QFile>
 #include <QSettings>
+#include <QNetworkAccessManager>
+#include <QNetworkReply>
+#include <QSignalSpy>
+#include <cstring>
 #include <QTemporaryDir>
 #include <QTest>
 
@@ -13,6 +18,9 @@ private Q_SLOTS:
     void multipleAccounts();
     void invalidAndExpired();
     void legacyUnchanged();
+    void httpsPolicy();
+    void httpsOptInAndCancellation();
+    void httpsReplyBoundaries();
 };
 namespace {
 bool put(const QString &path, const QByteArray &bytes)
@@ -109,5 +117,212 @@ void LimitsTest::legacyUnchanged()
     QCOMPARE(rows.size(), 1);
     QCOMPARE(rows.first().toMap().value("windows").toList().first().toMap().value("used").toInt(), 39);
 }
+class FakeFeed final : public LimitFeedTransport {
+public:
+    QList<QPair<QUrl, quint64>> requests;
+    int cancellations = 0;
+    void fetch(const QUrl &url, quint64 id) override { requests.append({url, id}); }
+    void cancel() override { ++cancellations; }
+    void deliver(quint64 id, const QByteArray &bytes, const QString &error = {}) {
+        Q_EMIT completed(id, bytes, error);
+    }
+};
+
+void LimitsTest::httpsPolicy()
+{
+    for (const auto &bad : {"http://example.test/limits", "file:///tmp/limits.json", "https://user:pass@example.test/limits",
+         "https://@example.test/", "https://example.test/?token=abc", "https://example.test/#key", "https://", " https://example.test/"})
+        QVERIFY2(HttpsLimitFeedTransport::allowedUrl(bad).isEmpty(), bad);
+    const auto url = HttpsLimitFeedTransport::allowedUrl("https://example.test:8443/limits.json");
+    QVERIFY(!url.isEmpty());
+    const auto request = HttpsLimitFeedTransport::requestFor(url);
+    QCOMPARE(request.attribute(QNetworkRequest::RedirectPolicyAttribute).toInt(), int(QNetworkRequest::ManualRedirectPolicy));
+    QCOMPARE(request.attribute(QNetworkRequest::CookieLoadControlAttribute).toInt(), int(QNetworkRequest::Manual));
+    QCOMPARE(request.attribute(QNetworkRequest::CookieSaveControlAttribute).toInt(), int(QNetworkRequest::Manual));
+    QCOMPARE(request.attribute(QNetworkRequest::AuthenticationReuseAttribute).toInt(), int(QNetworkRequest::Manual));
+    QCOMPARE(request.attribute(QNetworkRequest::CacheLoadControlAttribute).toInt(), int(QNetworkRequest::AlwaysNetwork));
+    QCOMPARE(request.rawHeader("Accept-Encoding"), QByteArray("identity"));
+    QVERIFY(!request.hasRawHeader("Authorization"));
+    QVERIFY(!request.hasRawHeader("Cookie"));
+    QCOMPARE(request.transferTimeout(), 10000);
+}
+
+void LimitsTest::httpsOptInAndCancellation()
+{
+    QTemporaryDir temp;
+    QSettings::setDefaultFormat(QSettings::IniFormat);
+    QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, temp.path());
+    QCoreApplication::setApplicationName("HttpsLimitsTest");
+    QCoreApplication::setOrganizationName("PrizmaTests");
+    qputenv("T3CODE_HOME", temp.path().toUtf8());
+    FakeFeed fake;
+    UsageLimits dormant(false, nullptr, &fake);
+    QVERIFY(!dormant.chooseCustomHttps("https://example.test/limits"));
+    UsageLimits live(true, nullptr, &fake);
+    live.refresh();
+    QVERIFY(fake.requests.isEmpty());
+    QVERIFY(!live.chooseCustomHttps("https://example.test/?key=secret"));
+    QVERIFY(fake.requests.isEmpty());
+    QVERIFY(live.chooseCustomHttps("https://example.test/limits"));
+    QCOMPARE(fake.requests.size(), 1);
+    QCOMPARE(live.customFeedKind(), QString("https"));
+    QCOMPARE(live.customFeedStatus(), QString("loading"));
+    live.refresh(); // no duplicate in-flight request
+    QCOMPARE(fake.requests.size(), 1);
+    auto id = fake.requests.last().second;
+    fake.deliver(id, R"({"name":"Remote","windows":[{"label":"Day","used":22}]})");
+    QCOMPARE(live.customFeedStatus(), QString("invalid")); // require source timestamp
+    QVERIFY(live.limits().isEmpty());
+    live.refresh();
+    id = fake.requests.last().second;
+    const auto now = QString::number(QDateTime::currentMSecsSinceEpoch() / 1000).toUtf8();
+    const auto valid = QByteArray(R"({"checked_at":)") + now + R"(,"name":"Remote","windows":[{"label":"Day","used":22},{"label":"Week","used":15}]})";
+    fake.deliver(id, valid);
+    QCOMPARE(live.customFeedStatus(), QString("ready"));
+    QCOMPARE(live.limits().size(), 1);
+    QCOMPARE(live.limits().first().toMap().value("source").toString(), QString("HTTPS · Remote"));
+    live.refresh();
+    const auto reset = QString::number(QDateTime::currentMSecsSinceEpoch() + 180).toUtf8();
+    const auto expiring = QByteArray(R"({"checked_at":)") + now + R"(,"name":"Remote","windows":[{"label":"Short","used":42,"resets_at":)" + reset + R"(},{"label":"Long","used":15}]})";
+    fake.deliver(fake.requests.last().second, expiring);
+    QCOMPARE(live.limits().first().toMap().value("windows").toList().size(), 2);
+    const auto countBeforeExpiry = fake.requests.size();
+    QTRY_COMPARE_WITH_TIMEOUT(live.limits().first().toMap().value("windows").toList().size(), 1, 1000);
+    QCOMPARE(fake.requests.size(), countBeforeExpiry); // expiry does not hammer the endpoint
+    live.refresh();
+    id = fake.requests.last().second;
+    QCOMPARE(live.customFeedStatus(), QString("refreshing"));
+    QCOMPARE(live.limits().size(), 1);
+    fake.deliver(id, {}, "unavailable");
+    QCOMPARE(live.customFeedStatus(), QString("unavailable"));
+    QVERIFY(live.limits().isEmpty());
+    live.refresh();
+    id = fake.requests.last().second;
+    fake.deliver(id, R"({"checked_at":"2020-01-01T00:00:00Z","name":"Old","windows":[{"label":"Day","used":1}]})");
+    QCOMPARE(live.customFeedStatus(), QString("stale"));
+    live.refresh();
+    id = fake.requests.last().second;
+    fake.deliver(id, QByteArray(LimitFeedTransport::maxBytes + 1, 'x'));
+    QCOMPARE(live.customFeedStatus(), QString("invalid"));
+    live.refresh();
+    id = fake.requests.last().second;
+    const auto path = temp.filePath("local.json");
+    QVERIFY(put(path, R"({"name":"Local fixture","windows":[{"label":"X","used":20}]})"));
+    QVERIFY(live.chooseCustomFeed(QUrl::fromLocalFile(path)));
+    QCOMPARE(live.customFeedKind(), QString("file"));
+    fake.deliver(id, valid); // stale reply after source switch cannot change readings
+    QCOMPARE(live.limits().first().toMap().value("source").toString(), QString("Local · Local fixture"));
+    QVERIFY(live.chooseCustomHttps("https://example.test/limits"));
+    id = fake.requests.last().second;
+    const auto cancelled = fake.cancellations;
+    live.removeCustomFeed();
+    QVERIFY(fake.cancellations > cancelled);
+    QVERIFY(!live.customFeedEnabled());
+    fake.deliver(id, valid);
+    QVERIFY(live.limits().isEmpty());
+    QCOMPARE(live.customFeedStatus(), QString("disabled"));
+    const auto requests = fake.requests.size();
+    QTest::qWait(20);
+    live.refresh();
+    QCOMPARE(fake.requests.size(), requests);
+}
+
+class MemoryReply final : public QNetworkReply {
+public:
+    MemoryReply(const QNetworkRequest &req, int status, QByteArray body, qint64 declared,
+                QByteArray encoding, bool hanging, QObject *parent)
+        : QNetworkReply(parent), bytes(std::move(body))
+    {
+        setRequest(req);
+        setUrl(req.url());
+        setOperation(QNetworkAccessManager::GetOperation);
+        open(QIODevice::ReadOnly | QIODevice::Unbuffered);
+        setAttribute(QNetworkRequest::HttpStatusCodeAttribute, status);
+        if (status == 302) setAttribute(QNetworkRequest::RedirectionTargetAttribute, QUrl("http://unsafe.test/"));
+        if (declared >= 0) setHeader(QNetworkRequest::ContentLengthHeader, declared);
+        if (!encoding.isEmpty()) setRawHeader("Content-Encoding", encoding);
+        if (!hanging) QTimer::singleShot(0, this, [this] {
+            Q_EMIT metaDataChanged();
+            if (isFinished()) return;
+            Q_EMIT readyRead();
+            if (isFinished()) return;
+            setFinished(true);
+            Q_EMIT finished();
+        });
+    }
+    void abort() override {
+        setFinished(true);
+        Q_EMIT finished();
+    }
+    bool isSequential() const override { return true; }
+    qint64 bytesAvailable() const override { return bytes.size() - offset + QNetworkReply::bytesAvailable(); }
+protected:
+    qint64 readData(char *data, qint64 maximum) override {
+        const qint64 count = qMin(maximum, bytes.size() - offset);
+        if (count <= 0) return -1;
+        std::memcpy(data, bytes.constData() + offset, size_t(count));
+        offset += count;
+        return count;
+    }
+private:
+    QByteArray bytes;
+    qint64 offset = 0;
+};
+
+class FakeNetwork final : public QNetworkAccessManager {
+public:
+    int status = 200, requests = 0;
+    QByteArray body = "fixture", encoding;
+    qint64 declaredSize = -1;
+    bool hanging = false;
+protected:
+    QNetworkReply *createRequest(Operation op, const QNetworkRequest &request, QIODevice *) override {
+        Q_ASSERT(op == GetOperation);
+        ++requests;
+        return new MemoryReply(request, status, body, declaredSize, encoding, hanging, this);
+    }
+};
+
+void LimitsTest::httpsReplyBoundaries()
+{
+    FakeNetwork network;
+    HttpsLimitFeedTransport transport(nullptr, &network, 35);
+    QSignalSpy spy(&transport, &LimitFeedTransport::completed);
+    const QUrl url("https://example.test/limits.json");
+    transport.fetch(url, 1);
+    QTRY_COMPARE_WITH_TIMEOUT(spy.size(), 1, 300);
+    QCOMPARE(spy.takeFirst().at(1).toByteArray(), QByteArray("fixture"));
+    network.status = 302;
+    transport.fetch(url, 2);
+    QTRY_COMPARE_WITH_TIMEOUT(spy.size(), 1, 300);
+    QCOMPARE(spy.takeFirst().at(2).toString(), QString("unavailable"));
+    QCOMPARE(network.requests, 2); // redirect is never followed
+    network.status = 200;
+    network.body = QByteArray(LimitFeedTransport::maxBytes + 1, 'x');
+    transport.fetch(url, 3);
+    QTRY_COMPARE_WITH_TIMEOUT(spy.size(), 1, 300);
+    QCOMPARE(spy.takeFirst().at(2).toString(), QString("invalid"));
+    network.body = "fixture";
+    network.declaredSize = LimitFeedTransport::maxBytes + 1;
+    transport.fetch(url, 4);
+    QTRY_COMPARE_WITH_TIMEOUT(spy.size(), 1, 300);
+    QCOMPARE(spy.takeFirst().at(2).toString(), QString("invalid"));
+    network.declaredSize = -1;
+    network.encoding = "gzip";
+    transport.fetch(url, 5);
+    QTRY_COMPARE_WITH_TIMEOUT(spy.size(), 1, 300);
+    QCOMPARE(spy.takeFirst().at(2).toString(), QString("invalid"));
+    network.encoding.clear();
+    network.hanging = true;
+    transport.fetch(url, 6);
+    QTRY_COMPARE_WITH_TIMEOUT(spy.size(), 1, 300);
+    QCOMPARE(spy.takeFirst().at(2).toString(), QString("unavailable"));
+    transport.fetch(url, 7);
+    transport.cancel();
+    QTest::qWait(80);
+    QVERIFY(spy.isEmpty());
+    QCOMPARE(network.requests, 7);
+}
+
 QTEST_GUILESS_MAIN(LimitsTest)
 #include "usage_limits_test.moc"

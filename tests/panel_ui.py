@@ -1531,6 +1531,45 @@ class PanelTest(unittest.TestCase):
         QTest.qWait(1300)
         self.assertIsNone(self.window.property("flashed"))
 
+    def test_https_limits_address_is_opt_in(self):
+        class HttpsBoundary(CustomLimitsBoundary):
+            kindChanged = Signal()
+            def __init__(self):
+                super().__init__()
+                self.kind = "file"
+                self.requests = []
+            customFeedKind = Property(str, lambda self: self.kind, notify=kindChanged)
+            @Slot(str, result=bool)
+            def validCustomHttps(self, address):
+                return address.startswith("https://") and "?" not in address
+            @Slot(str, result=bool)
+            def chooseCustomHttps(self, address):
+                self.requests.append(address)
+                self.kind = "https"
+                self.status = "loading"
+                self.kindChanged.emit()
+                self.customFeedChanged.emit()
+                return True
+        limits = HttpsBoundary()
+        self.engine.rootContext().setContextProperty("prizmaLimits", limits)
+        self.window.setProperty("mode", "tokens")
+        QTest.qWait(350)
+        self.assertTrue(self.find_item("httpsLimitChoose").isVisible())
+        self.click("httpsLimitChoose")
+        QTest.qWait(80)
+        self.assertEqual(limits.requests, [])
+        address = self.find_item("httpsLimitAddress")
+        address.setProperty("text", "http://example.test/limits.json")
+        self.assertFalse(self.find_item("httpsLimitEnable").isEnabled())
+        address.setProperty("text", "https://example.test/limits.json")
+        self.assertTrue(self.find_item("httpsLimitEnable").isEnabled())
+        self.assertEqual(limits.requests, [])
+        self.click("httpsLimitEnable")
+        self.assertEqual(limits.requests, ["https://example.test/limits.json"])
+        self.assertFalse(address.isVisible())
+        self.assertEqual(address.property("text"), "")
+        self.assertEqual(self.find_item("localLimitStatus").property("text"), "HTTPS limit kaynağı okunuyor")
+
     def test_local_json_limits_show_every_window_and_can_be_removed(self):
         limits = CustomLimitsBoundary()
         self.engine.rootContext().setContextProperty("prizmaLimits", limits)
