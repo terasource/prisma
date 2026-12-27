@@ -1,6 +1,22 @@
 .pragma library
 
 const english = {
+    "Tema dosyasını seç": "Choose theme file",
+    "Tema dosyasını kaydet": "Save theme file",
+    "Tema dosyası okunamadı": "Could not read theme file",
+    "Tema dosyası kaydedildi": "Theme file saved",
+    "Tema dosyası kaydedilemedi": "Could not save theme file",
+
+    "Topluluk temaları": "Community themes",
+    "Tema eklentisi kodunu yapıştır": "Paste theme pack code",
+    "Yalnızca görünüm verileri; kod çalıştırılmaz.": "Visual data only; no code is run.",
+    "Geçersiz veya okunabilirlik şartlarını karşılamayan tema": "Invalid theme or insufficient contrast",
+    "Bu tema zaten yüklü": "This theme is already installed",
+    "Tema kapasitesi dolu": "Theme capacity reached",
+    "Tema eklendi; galeriden seçebilirsin": "Theme installed; select it in the gallery",
+    "Tema paketini kopyala": "Copy theme pack",
+    "Tema paketini kaldır": "Remove theme pack",
+
     "Hale": "Halo",
     "Antrasit yüzeyler, kehribar halkalar ve ölçülü ışık": "Graphite surfaces, amber rings and a restrained glow",
     "Uygulama, dosya veya web’de ara": "Search apps, files and the web",

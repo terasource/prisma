@@ -178,7 +178,7 @@ ColumnLayout {
                         columnSpacing: 7
                         rowSpacing: 7
                         Repeater {
-                            model: appearance.panel.builtInThemes
+                            model: appearance.panel.availableThemes
                             Button {
                                 id: themeTile
                                 required property var modelData
@@ -328,7 +328,7 @@ ColumnLayout {
                                 Layout.fillWidth: true
                                 maximumLength: 4096
                                 placeholderText: Language.text("Tema kodunu yapıştır")
-                                readonly property var parsed: Themes.fromCode(text.trim())
+                                readonly property var parsed: Themes.fromCode(text.trim(), appearance.panel.communityThemes)
                             }
                             PanelButton {
                                 objectName: "wearThemeCode"
@@ -410,6 +410,12 @@ ColumnLayout {
                                 onClicked: { appearance.panel.saveTheme(themeName.text); themeName.clear(); appearance.naming = false }
                             }
                         }
+                    }
+                    ThemePacksPane {
+                        panel: appearance.panel
+                        visible: !appearance.trial
+                        enabled: !appearance.panel.safeMode
+                        Layout.fillWidth: true
                     }
                     RowLayout {
                         visible: !!appearance.trial

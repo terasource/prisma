@@ -44,6 +44,7 @@
 #include "output_order.h"
 #include "live_jobs.h"
 #include "usage_limits.h"
+#include "theme_pack_files.h"
 #include "osd_feed.h"
 #include "cover_art.h"
 #include "approvals.h"
@@ -1321,6 +1322,7 @@ int main(int argc, char *argv[])
     }
     LiveJobs jobs(!rendering);
     UsageLimits limits(!rendering);
+    ThemePackFiles themePackFiles;
     OsdFeed osd(desktopSession && !liveProbe);
     CoverArt cover;
     const auto runtimeFolder = QStandardPaths::writableLocation(QStandardPaths::RuntimeLocation);
@@ -1419,6 +1421,7 @@ int main(int argc, char *argv[])
     engine.rootContext()->setContextProperty("prizmaPlanner", &planner);
     engine.rootContext()->setContextProperty("prizmaJobs", &jobs);
     engine.rootContext()->setContextProperty("prizmaLimits", &limits);
+    engine.rootContext()->setContextProperty("prizmaThemePackFiles", &themePackFiles);
     engine.rootContext()->setContextProperty("prizmaOsd", &osd);
     engine.rootContext()->setContextProperty("prizmaCover", &cover);
     engine.rootContext()->setContextProperty("prizmaClips", &clips);

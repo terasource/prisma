@@ -194,7 +194,7 @@ ColumnLayout {
         }
         if (!panel.safeMode && /^(tema|theme)( |$)/.test(queryText)) {
             const filter = queryText.replace(/^(tema|theme) */, "")
-            return panel.builtInThemes.concat(panel.ownThemes)
+            return panel.availableThemes.concat(panel.ownThemes)
                 .filter(theme => normalized(theme.name).includes(filter) || normalized(Language.text(theme.name)).includes(filter))
                 .map(theme => ({ action: "theme", theme, name: Language.text(theme.name), detail: Language.text(theme.about || "Tema"), icon: "appearance" }))
         }

@@ -672,7 +672,7 @@ class PanelTest(unittest.TestCase):
         self.window = self.engine.rootObjects()[0]
         self.window.setProperty("dockSize", 100)
         self.worn = {name: self.window.property(name) for name in ("custom", "dockIconStyle", "tabIconStyle", "reducedMotion",
-                                                                   "focusQuietEnabled", "focusBuildFailures", "focusObsStatus")}
+                                                                   "focusQuietEnabled", "focusBuildFailures", "focusObsStatus", "themePackStore")}
         self.window.show()
         self.window.requestActivate()
         QTest.qWait(90)
@@ -1481,6 +1481,36 @@ class PanelTest(unittest.TestCase):
         self.assertNotIn("123456", self.find_item("islandFlashText").property("text"))
         self.click("activityButton")
         self.assertEqual(clips.calls, [("copy", "123456")])
+
+    def test_community_pack_install_is_explicit_and_reversible(self):
+        self.window.setProperty("themePackStore", "[]")
+        self.window.setProperty("mode", "appearance")
+        QTest.qWait(400)
+        builtins = self.window.property("builtInThemes").toVariant()
+        theme = dict(next(row for row in builtins if row["id"] == "hale"), id="community.sunset", name="Sunset", about="Amber surfaces")
+        code = "Prizma/2 " + json.dumps(dict(format="prizma-theme", version=1, author="Test", license="MIT", theme=theme))
+        previous = self.window.property("custom")
+        self.find_item("communityThemeCode").setProperty("text", code)
+        QTest.qWait(100)
+        self.assertTrue(self.find_item("communityThemeInstall").isEnabled())
+        self.click("communityThemeCode")
+        self.capture("community-theme-preview")
+        self.click("communityThemeInstall")
+        self.assertEqual(self.window.property("custom"), previous)
+        self.assertEqual(len(json.loads(self.window.property("themePackStore"))), 1)
+        self.find_item("communityThemeCode").setProperty("text", code)
+        QTest.qWait(80)
+        self.assertFalse(self.find_item("communityThemeInstall").isEnabled())
+        self.click("theme-community.sunset")
+        self.assertEqual(json.loads(self.window.property("custom"))["theme"], "community.sunset")
+        self.window.setProperty("mode", "controls")
+        QTest.qWait(400)
+        self.assertTrue(self.find_item("volumeSlider").property("dialStyle"))
+        self.window.setProperty("mode", "appearance")
+        QTest.qWait(400)
+        self.click("remove-community.sunset")
+        self.assertEqual(json.loads(self.window.property("themePackStore")), [])
+        self.assertNotEqual(json.loads(self.window.property("custom")).get("theme"), "community.sunset")
 
     def test_hale_theme_uses_ring_levels_without_changing_controls(self):
         self.window.setProperty("mode", "appearance")

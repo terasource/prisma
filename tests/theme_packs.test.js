@@ -1,0 +1,43 @@
+const { test } = require('node:test')
+const assert = require('node:assert/strict')
+const { readFileSync } = require('node:fs')
+const { resolve } = require('node:path')
+const load = (name, symbols) => new Function(readFileSync(resolve(__dirname, '../ui', name), 'utf8').replace('.pragma library', '') + '\nreturn {' + symbols + '}')()
+const Themes = load('Themes.js', 'find')
+const source = resolve(__dirname, '../ui/ThemePacks.js')
+const Packs = () => new Function(readFileSync(source, 'utf8').replace('.pragma library', '') + '\nreturn {parse, installed, encode}')()
+const fixture = () => ({format:'prizma-theme',version:1,author:'Community',license:'MIT',theme:{...structuredClone(Themes.find('hale')),id:'community.sunset',name:'Sunset',about:'Warm amber on graphite'}})
+const code = pack => 'Prizma/2 ' + JSON.stringify(pack)
+
+test('a portable theme pack has an explicit namespace, author and complete visual tokens', () => {
+    const {parse, encode} = Packs(); const pack = fixture()
+    assert.deepEqual(parse(code(pack)), pack)
+    assert.deepEqual(parse(encode(pack)), pack)
+    assert.deepEqual(parse(JSON.stringify(pack)), pack)
+    assert.equal(parse(code({...pack,version:2})), null)
+    assert.equal(parse(code({...pack,theme:{...pack.theme,id:'hale'}})), null)
+    assert.equal(parse(code({...pack,theme:{...pack.theme,settings:{...pack.theme.settings,dockTop:true}}})), null)
+})
+
+test('invalid or executable packs and unreadable colors are rejected, never partially applied', () => {
+    const {parse} = Packs()
+    for (const change of [theme => theme.script = 'file:///tmp/a', theme => theme.ground = 'url(https://example.com)',
+        theme => theme.name = '<b>trick</b>', theme => theme.quiet = theme.card,
+        theme => theme.glass.blurBehind = 7, theme => theme.settings.pace = 1, theme => delete theme.levels]) {
+        const pack=fixture(); change(pack.theme); assert.equal(parse(code(pack)), null)
+    }
+    assert.equal(parse('Prizma/2 ' + 'x'.repeat(9000)), null)
+    assert.equal(parse('Prizma/2 {'), null)
+})
+
+test('installed packs are bounded, deduplicated, revalidated and corrupt entries do not hide valid packs', () => {
+    const {installed} = Packs(); const good = fixture(); const duplicate = fixture(); duplicate.theme.name = 'Different'
+    assert.deepEqual(installed(JSON.stringify([good, {}, duplicate])), [good])
+    assert.deepEqual(installed('{'), [])
+    const list = Array.from({length:20}, (_, i) => { const p = fixture(); p.theme.id += i; return p })
+    assert.equal(installed(JSON.stringify(list)).length, 12)
+})
+
+test('the contributed example is valid', () => {
+    assert.equal(Packs().parse(readFileSync(resolve(__dirname, '../examples/themes/boreal.prizmatheme'), 'utf8')).theme.id, 'community.boreal')
+})

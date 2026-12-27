@@ -1,0 +1,48 @@
+{
+  "format": "prizma-theme",
+  "version": 1,
+  "author": "Example author",
+  "license": "MIT",
+  "theme": {
+    "id": "community.boreal",
+    "name": "Boreal",
+    "about": "Cool slate panels and sea-glass indicators",
+    "levels": "ring",
+    "cards": "solid",
+    "tabs": "words",
+    "start": "own",
+    "figures": "bold",
+    "switcherLight": false,
+    "preset": -1,
+    "ground": "#101c22",
+    "bright": "#7ce7db",
+    "card": "#213237",
+    "raised": "#2f4248",
+    "chip": "#3a5057",
+    "pressed": "#435b62",
+    "quiet": "#c0d1d5",
+    "soft": "#e0edf0",
+    "faint": "#a4bac1",
+    "edge": "#407ce7db",
+    "outer": 20,
+    "inner": 12,
+    "icons": {
+      "tab": "line"
+    },
+    "settings": {
+      "pace": 120,
+      "dockOpacity": 95
+    },
+    "glass": {
+      "cornerRoundness": 55,
+      "glassTransparency": 4,
+      "shadowStrength": 55,
+      "glowStrength": 0,
+      "rimThickness": 35,
+      "rimTransparency": 65,
+      "rimColor": 0,
+      "blurBehind": 0,
+      "widgetSpacing": 8
+    }
+  }
+}

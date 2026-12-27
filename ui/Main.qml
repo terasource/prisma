@@ -4,6 +4,7 @@ import "Language.js" as Language
 import "WorkspaceRules.js" as WorkspaceRules
 import "Tones.js" as Tones
 import "Themes.js" as Themes
+import "ThemePacks.js" as ThemePacks
 import QtCore
 import QtQuick.Controls
 import QtQuick.Dialogs
@@ -28,7 +29,7 @@ Window {
         "softwareRendering", "rememberTab", "clearedHistoryAt", "notchMode", "notchOnAllOutputs", "coverGlow", "dockGrouping", "dockMagnify", "dockStatus", "dockSize", "dockHiddenParts", "dockAddedParts", "lyricsShown", "lyricsInIsland", "dockLimitSource", "dockBadges", "systemWarnings", "dockAutoHide", "dockAlwaysHide", "dockMinimize", "recordSound", "recordMicrophone", "recordOutput", "momentMode", "momentSeconds", "dockFolders", "custom",
         "reserveTop", "focusQuietEnabled", "completionPopups", "focusApprovals", "focusCompletions", "focusBuildFailures",
         "focusObsStatus", "suggestOnSecondMonitor", "monitorSuggestionProfile", "adaptOnDisconnect", "dockProjectPins",
-        "activeProfile", "glassPreferences", "widgetRevision", "savedThemes", "lookBefore", "chosenProject", "tourSeen", "dockIconStyle", "tabIconStyle", "iconChoices", "appIconPack", "openMusic", "coverBackdrop", "quickHidden", "quickHiddenPrograms"]
+        "activeProfile", "glassPreferences", "widgetRevision", "savedThemes", "themePackStore", "lookBefore", "chosenProject", "tourSeen", "dockIconStyle", "tabIconStyle", "iconChoices", "appIconPack", "openMusic", "coverBackdrop", "quickHidden", "quickHiddenPrograms"]
     readonly property var followedKeys: ["watchStarted", "watchElapsed", "timerMinutes", "pausedSeconds", "timerDeadline", "timerFinishedUntil",
         "focusProjectName", "focusSessionStarted"]
     property var links: []
@@ -99,6 +100,7 @@ Window {
         property string language: "tr"
         property string lastTab: "activity"
         property string savedThemes: "[]"
+        property string themePackStore: "[]"
         property double clearedHistoryAt: 0
         property string chosenProject: ""
         property bool tourSeen: false
@@ -526,6 +528,7 @@ Window {
     property alias notchOnAllOutputs: preferences.notchOnAllOutputs
     property alias coverGlow: preferences.coverGlow
     property alias savedThemes: preferences.savedThemes
+    property alias themePackStore: preferences.themePackStore
     property alias dockGrouping: preferences.dockGrouping
     property alias dockMagnify: preferences.dockMagnify
     property alias dockStatus: preferences.dockStatus
@@ -554,6 +557,7 @@ Window {
     property alias custom: preferences.custom
     readonly property var customized: { try { const read = JSON.parse(custom); return read && typeof read === "object" && !Array.isArray(read) ? read : {} } catch (broken) { return {} } }
     Binding { target: Look; property: "motionOff"; value: shell.motionDisabled; when: !shell.mirror }
+    Binding { target: Look; property: "extensions"; value: shell.safeMode ? [] : shell.communityThemes; when: !shell.mirror }
     Binding { target: Look; property: "values"; value: shell.safeMode ? ({}) : shell.customized; when: !shell.mirror }
     Binding { target: Look; property: "roundness"; value: shell.cornerRoundness; when: !shell.mirror }
     Binding { target: Look; property: "clearness"; value: shell.glassPreferences.glassTransparency / 100; when: !shell.mirror }
@@ -1572,12 +1576,30 @@ Window {
 
     // Themes are listed in Themes.js; docs/SOZLESME.md says what belongs to one. The user's own are a theme with changes.
     readonly property var builtInThemes: Themes.list
-    readonly property var ownThemes: {
+    readonly property var communityPacks: ThemePacks.installed(themePackStore)
+    readonly property var communityThemes: communityPacks.map(pack => pack.theme)
+    readonly property var availableThemes: builtInThemes.concat(communityThemes)
+    function installThemePack(code) {
+        if (safeMode) return false
+        const pack = ThemePacks.parse(code)
+        if (!pack || communityPacks.length >= ThemePacks.maximum || availableThemes.some(theme => theme.id === pack.theme.id)) return false
+        themePackStore = JSON.stringify(communityPacks.concat([pack]))
+        return true
+    }
+    function removeThemePack(id) {
+        if (safeMode || !communityPacks.some(pack => pack.theme.id === id)) return false
+        if (Look.theme.id === id) applyTheme(Themes.find("klasik"), true)
+        if (lookBefore?.base === id) lookBefore = null
+        themePackStore = JSON.stringify(communityPacks.filter(pack => pack.theme.id !== id))
+        return true
+    }
+    readonly property var storedOwnThemes: {
         try {
             const list = JSON.parse(savedThemes)
             return Array.isArray(list) ? list.filter(theme => theme?.name && [-1, 0, 1, 2, 3].includes(theme.preset) && theme.values) : []
         } catch (broken) { return [] }
     }
+    readonly property var ownThemes: storedOwnThemes.filter(theme => !String(theme.base ?? "").startsWith("community.") || communityThemes.some(pack => pack.id === theme.base))
     // Alt+Tab is drawn by KWin and has to be told. Not at every step of a slider.
     readonly property string switcherLook: mirror ? "" : JSON.stringify(Look.switcher)
     onSwitcherLookChanged: if (!mirror) switcherDress.restart()
@@ -1599,7 +1621,7 @@ Window {
             && Object.keys(builtIn ? theme.glass : theme.values).every(key => glassPreferences[key] === (builtIn ? theme.glass : theme.values)[key])
     }
     // Saved before there were whole themes: the name of a design, or nothing.
-    function themeBase(theme) { return Themes.find(theme.base ?? theme.look?.design).id }
+    function themeBase(theme) { return Themes.find(theme.base ?? theme.look?.design, communityThemes).id }
     function cleanLook(theme) {
         const look = {}
         for (const key of Themes.owned) {
@@ -1639,10 +1661,10 @@ Window {
     function saveTheme(name) {
         const wanted = name.trim().slice(0, 24)
         if (safeMode || !wanted) return
-        savedThemes = JSON.stringify(ownThemes.filter(theme => theme.name !== wanted).concat([currentLook(wanted)]).slice(-12))
+        savedThemes = JSON.stringify(storedOwnThemes.filter(theme => theme.name !== wanted).concat([currentLook(wanted)]).slice(-12))
     }
     function removeTheme(name) {
-        savedThemes = JSON.stringify(ownThemes.filter(theme => theme.name !== name))
+        savedThemes = JSON.stringify(storedOwnThemes.filter(theme => theme.name !== name))
     }
 
     function widgetStorageKey(output) {

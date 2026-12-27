@@ -12,6 +12,7 @@
 #include "recent_folder.h"
 #include "token_usage.h"
 #include "usage_limits.h"
+#include "theme_pack_files.h"
 
 #include <QtConcurrentRun>
 #include <QDir>
@@ -165,6 +166,7 @@ int main(int argc, char **argv)
     RecentFolder downloads(check ? QString() : QStandardPaths::writableLocation(QStandardPaths::DownloadLocation));
     TokenUsage tokens(!check, false);
     UsageLimits limits(!check);
+    ThemePackFiles themePackFiles;
     ExchangeRates rates(!check);
     CoverArt cover;
     bool failed = false;
@@ -200,6 +202,7 @@ int main(int argc, char **argv)
     ctx->setContextProperty("prizmaDownloads", &downloads);
     ctx->setContextProperty("prizmaTokens", &tokens);
     ctx->setContextProperty("prizmaLimits", &limits);
+    ctx->setContextProperty("prizmaThemePackFiles", &themePackFiles);
     ctx->setContextProperty("prizmaRates", &rates);
     ctx->setContextProperty("prizmaCover", &cover);
     engine.addImageProvider("desktop-icons", new Icons);

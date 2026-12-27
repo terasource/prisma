@@ -7,6 +7,7 @@ import "Themes.js" as Themes
 QtObject {
     id: look
     property var values: ({})
+    property var extensions: []
     readonly property var usual: ({
         theme: "klasik", githubUser: "", islandAlerts: false, homeDashboard: false, themeIcons: true, accent: "", ground: "", family: "", textSize: 100, pace: 100,
         clock12: false, clockSeconds: false, idle: "clock", trackRest: 60, pageSize: 100, peekDelay: 110, leaveDelay: 420, messages: 100, lip: true, lipWidth: 124,
@@ -39,7 +40,7 @@ QtObject {
 
     function hex(text) { return /^#[0-9a-f]{6}$/i.test(text) ? text : "" }
     // The theme that is worn, in full. What the user changed on top of it wins: values, then theme, then the usual.
-    readonly property var theme: Themes.find(get("theme"))
+    readonly property var theme: Themes.find(get("theme"), extensions)
     readonly property bool smoothPanels: theme.id === "inci" || theme.id === "gece"
     readonly property bool dialLevels: theme.levels === "ring"
     readonly property bool pebbles: theme.id === "nane"

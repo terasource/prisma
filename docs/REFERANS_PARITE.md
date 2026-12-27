@@ -57,9 +57,10 @@ K = kaynakta mevcut; P = kısmi/eksik; A = açık. K gerçek platform testinin t
 ## Sıralı uygulama
 
 1. [x] Hale halka göstergesi, mevcut `LevelInput` erişilebilir slider ve aygıt yazma politikası korunur. Temayı ayarlardan seç, kaynak görünüm testi, fare ayarı, devre dışı aygıt ve cam temaya geri geçiş; eski dock şekli değişmemeli.
-2. [ ] Ortak tasarım tokenları ve tema galerisi: yeni bileşenlerin 4'lük ızgarası, medya kartları/ince işaretçi ışığı, dar/normal ekran ve açık/koyu kontrast.
-3. [ ] Bağımsız dock adası verisi, sürükleyerek sıralama, kaydetme, klavye, taşma; modüllerin arka plan sorguları görünürlük politikasına bağlanır.
-4. [ ] AI çoklu hesap ve özel feed (yerel önce, sonra opt-in HTTPS), gizlilik ve toplam/hesap ayrımı.
-5. [ ] Oturum dönüşü, güvenli döşeme, geçici stash, hızlı arama, bildirim alanı ve sistem kontrolleri tamamlanır.
-6. [ ] Native servis eşitliği (Windows, macOS, KDE) ve gerçek izin/hardware doğrulaması; kısayol/kurulum/kurtarma.
-7. [ ] Lisans seçimi, bağımlılık envanteri, CI, imzalı sürüm ve beta ölçümleri. Smooth'dan kaynak alınacaksa GPL yükümlülükleri ayrıca değerlendirilmeli; bu aşamada alınmadı.
+2. [x] Topluluk tema paketi v1: dosya/kod, önizleme, galeri, geri alma, kaldırma ve örnek; [katkı sözleşmesi](THEME_PACKS.md).
+3. [ ] Ortak tasarım tokenları ve tema galerisi: yeni bileşenlerin 4'lük ızgarası, medya kartları/ince işaretçi ışığı, dar/normal ekran ve açık/koyu kontrast.
+4. [ ] Bağımsız dock adası verisi, sürükleyerek sıralama, kaydetme, klavye, taşma; modüllerin arka plan sorguları görünürlük politikasına bağlanır.
+5. [ ] AI çoklu hesap ve özel feed (yerel önce, sonra opt-in HTTPS), gizlilik ve toplam/hesap ayrımı.
+6. [ ] Oturum dönüşü, güvenli döşeme, geçici stash, hızlı arama, bildirim alanı ve sistem kontrolleri tamamlanır.
+7. [ ] Native servis eşitliği (Windows, macOS, KDE) ve gerçek izin/hardware doğrulaması; kısayol/kurulum/kurtarma.
+8. [ ] Lisans seçimi, bağımlılık envanteri, CI, imzalı sürüm ve beta ölçümleri. Smooth'dan kaynak alınacaksa GPL yükümlülükleri ayrıca değerlendirilmeli; bu aşamada alınmadı.

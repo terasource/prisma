@@ -144,7 +144,7 @@ const list = [
     }
 ]
 
-function find(id) { return list.find(theme => theme.id === id) ?? list[0] }
+function find(id, extensions = []) { return list.find(theme => theme.id === id) ?? extensions.find(theme => theme.id === id) ?? list[0] }
 
 // Which of today's themes someone wore before there were whole themes, judged by the settings they left behind.
 function formerly(design, glass) {
@@ -154,11 +154,11 @@ function formerly(design, glass) {
 }
 
 // Only settings that belong to a theme may cross the clipboard boundary.
-function fromCode(source) {
+function fromCode(source, extensions = []) {
     if (typeof source !== "string" || source.length > 4096 || !source.startsWith("Prizma/1 ")) return null
     let data
     try { data = JSON.parse(source.slice(9)) } catch (_) { return null }
-    if (!data || !list.some(t => t.id === data.base) || ![-1,0,1,2,3].includes(data.preset)) return null
+    if (!data || !list.concat(extensions).some(t => t.id === data.base) || ![-1,0,1,2,3].includes(data.preset)) return null
     const limits = {cornerRoundness:100, glassTransparency:65, shadowStrength:100, glowStrength:100,
         rimThickness:100, rimTransparency:100, rimColor:5, blurBehind:1, widgetSpacing:20}
     const values = {}, look = {}

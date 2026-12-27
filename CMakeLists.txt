@@ -7,7 +7,7 @@ set(panel_files
         ui/Language.js ui/WorkspaceRules.js ui/WorkspaceRulesPane.qml ui/Main.qml ui/PanelWidgetSurface.qml ui/RailWidget.qml ui/CompactCheckBox.qml ui/PanelComboBox.qml ui/PanelToolTip.qml ui/Halo.qml ui/PanelCard.qml ui/CutCorner.qml ui/GlowBar.qml ui/PanelSlider.qml ui/PanelTextField.qml ui/PanelSwitch.qml ui/EditorMenu.qml ui/PanelMenu.qml ui/PanelMenuItem.qml ui/IconBadge.qml ui/EmptyState.qml ui/WaveBars.qml ui/PointerLight.qml ui/ApprovalPane.qml ui/ClipboardPane.qml ui/DayPane.qml ui/AppIcon.qml ui/ListFade.qml ui/MixerPane.qml ui/BatteryPane.qml ui/NotesPane.qml ui/RecordPane.qml ui/DownloadsPane.qml ui/Reminders.js ui/AppBadge.qml ui/QuickAnswers.js
         ui/assets/brands/youtube.svg ui/assets/brands/youtubemusic.svg ui/assets/brands/twitch.svg ui/assets/brands/soundcloud.svg ui/assets/brands/netflix.svg ui/BottomDock.qml ui/GlassSurface.qml ui/GlassShadow.qml ui/GlassTrialSwatch.qml
         ui/assets/live-aurora.jpg ui/assets/live-waves.jpg ui/assets/live-stars.jpg ui/assets/live-silk.jpg ui/assets/glass-sample.png ui/assets/glass-sample-blur.png ui/PanelButton.qml ui/PrismMark.qml ui/SectionHeading.qml
-        ui/LauncherPane.qml ui/ActivityPane.qml ui/FocusPane.qml ui/CoverBackdrop.qml ui/BrightnessTarget.qml ui/LevelInput.qml ui/LevelColumn.qml ui/LevelRing.qml ui/SegmentRow.qml ui/DashedBox.qml ui/WidgetGrid.qml ui/CallPane.qml ui/PhonePane.qml ui/EmojiPane.qml ui/QrPane.qml ui/DiskPane.qml ui/AppRemovalPane.qml ui/LimitsPane.qml ui/SnapOverlay.qml ui/RegionPicker.qml ui/UpdatesPane.qml ui/GamePane.qml ui/LyricsView.qml ui/ShotCard.qml ui/ShotEditor.qml ui/ProjectPane.qml ui/Tones.js ui/Themes.js ui/Packs.js ui/QuickCard.qml ui/Glyph.qml ui/CoverStandIn.qml ui/WeatherArt.qml ui/IconsPane.qml ui/TranslatePane.qml ui/TourPane.qml ui/ActivityIsland.qml ui/ControlsPane.qml ui/CalendarPane.qml ui/AppearancePane.qml
+        ui/LauncherPane.qml ui/ActivityPane.qml ui/FocusPane.qml ui/CoverBackdrop.qml ui/BrightnessTarget.qml ui/LevelInput.qml ui/LevelColumn.qml ui/LevelRing.qml ui/SegmentRow.qml ui/DashedBox.qml ui/WidgetGrid.qml ui/CallPane.qml ui/PhonePane.qml ui/EmojiPane.qml ui/QrPane.qml ui/DiskPane.qml ui/AppRemovalPane.qml ui/LimitsPane.qml ui/SnapOverlay.qml ui/RegionPicker.qml ui/UpdatesPane.qml ui/GamePane.qml ui/LyricsView.qml ui/ShotCard.qml ui/ShotEditor.qml ui/ProjectPane.qml ui/Tones.js ui/Themes.js ui/ThemePacks.js ui/ThemePacksPane.qml ui/Packs.js ui/QuickCard.qml ui/Glyph.qml ui/CoverStandIn.qml ui/WeatherArt.qml ui/IconsPane.qml ui/TranslatePane.qml ui/TourPane.qml ui/ActivityIsland.qml ui/ControlsPane.qml ui/CalendarPane.qml ui/AppearancePane.qml
         ui/ProfilesPane.qml ui/WindowsPane.qml ui/SessionsPane.qml ui/WidgetArrangementPane.qml
         ui/NotchNavigation.qml ui/DashboardPane.qml ui/NotchOverviewPane.qml ui/NotchToolsPane.qml ui/WallpapersPane.qml
         ui/SymbolIcon.qml ui/MetricReading.qml ui/MetricsPane.qml ui/SystemPane.qml ui/TokensPane.qml
@@ -60,7 +60,7 @@ qt_add_executable(prizma-preview
     src/gemini_sessions.cpp src/gemini_sessions.h
     src/session_origin.cpp src/session_origin.h
     src/live_jobs.cpp src/live_jobs.h
-    src/usage_limits.cpp src/usage_limits.h
+    src/usage_limits.cpp src/usage_limits.h src/theme_pack_files.h
     src/osd_feed.cpp src/osd_feed.h
     src/approvals.cpp src/approvals.h
     src/clipboard_history.cpp src/clipboard_history.h
@@ -173,6 +173,10 @@ endforeach()
 include(CTest)
 if(BUILD_TESTING)
     find_package(Qt6 REQUIRED COMPONENTS Test Widgets)
+    add_executable(theme-pack-files-test tests/theme_pack_files_test.cpp src/theme_pack_files.h)
+    target_include_directories(theme-pack-files-test PRIVATE src)
+    target_link_libraries(theme-pack-files-test PRIVATE Qt6::Core)
+    add_test(NAME theme-pack-files COMMAND theme-pack-files-test)
     add_executable(output-meter-test tests/output_meter_test.cpp src/output_meter.cpp src/output_meter.h)
     target_include_directories(output-meter-test PRIVATE src)
     target_link_libraries(output-meter-test PRIVATE Qt6::Test)

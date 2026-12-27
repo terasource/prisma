@@ -45,7 +45,8 @@ Ayrıntılı üç kaynak karşılaştırması, platform kısıtları ve sıralı
 
 - [ ] Açık ve koyu duvar kâğıtları üzerinde kontrastı test et.
 - [ ] Her ekranın duvar kâğıdından isteğe bağlı vurgu rengi çıkar. Yalnızca duvar kâğıdı değişince yeniden hesapla.
-- [ ] Tema kodlarını dosya ve çevrimiçi topluluk galerisiyle de paylaş.
+- [x] Veriye dayalı topluluk tema paketi: yerel dosya/kod ekleme, önizleme, galeri, arama, dışa aktarma ve kaldırma. [Tema paketi kılavuzu](docs/THEME_PACKS.md).
+- [ ] Çevrimiçi topluluk galerisi, isteğe bağlı güncelleme ve paket katkı süreci (kod çalıştırmaz).
 - [ ] Saat, oynatıcı, sistem yükü ve uygulama adalarını sürükleyerek sırala. Kamera boşluğu, açılır paneller ve çoklu ekran sınırlarını test et.
 - [ ] Hareketi azalt ayarına uyan basma, açılma, kenardan belirme ve canlı ses dalgası efektleri ekle.
 
