@@ -6,7 +6,7 @@ import unittest
 os.environ["QT_QPA_PLATFORM"] = "offscreen"
 os.environ["QT_QUICK_BACKEND"] = "software"
 
-from PySide6.QtCore import QObject, QUrl, QPoint, QPointF, Qt
+from PySide6.QtCore import QDateTime, QDate, QTime, QObject, QUrl, QPoint, QPointF, Qt
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtQml import QQmlEngine, QQmlComponent, QJSValue
 from PySide6.QtQuick import QQuickWindow, QQuickItem
@@ -30,6 +30,18 @@ ApplicationWindow {
         property string orderStore: ""
         property string densityStore: ""
         property bool presentationMode: false
+        property bool todayScreenTimeOptIn: false
+        property bool nativeShell: false
+        property bool mirror: false
+        property bool organizerPreviewOnly: false
+        property QtObject dayLog: QtObject {
+            property bool available: true
+            property bool enabled: true
+            property int seconds: 7500
+            property var week: [{date:"2026-12-26",seconds:50000},{date:"2026-12-27",seconds:7500}]
+            property int refreshCalls: 0
+            function refresh() { refreshCalls++ }
+        }
         property var overview: ({weather:{temperature:7,condition:"Bulutlu",city:"Private City",high:10,low:3}, weatherStatus:""})
         property var planner: ({tasks:[
             {title:"Secret Task",completed:false,projectPath:"/secret/file"},
@@ -49,6 +61,10 @@ ApplicationWindow {
         property int memoryPercent: 47
         property bool charging: true
         function timeText(at) { return Qt.formatTime(at,"HH:mm") }
+        function durationText(seconds) {
+            const minutes = Math.floor(seconds / 60)
+            return minutes < 60 ? minutes + " dk" : Math.floor(minutes / 60) + " sa " + (minutes % 60) + " dk"
+        }
     }
     DesktopTodayPane {
         id: today
@@ -427,6 +443,83 @@ class TodayPaneTest(unittest.TestCase):
             self.assertFalse(item("todayDensityInvalid").isVisible())
             self.assertEqual(fixture.property("cardStore"), '["media"]')
             self.assertEqual(fixture.property("orderStore"), order)
+            self.assertEqual(problems, [], problems)
+        finally:
+            root.close()
+            root.deleteLater()
+            QTest.qWait(20)
+
+    def test_screen_time_is_opt_in_local_day_only_and_clears_on_restrictions(self):
+        engine = QQmlEngine()
+        problems = []
+        engine.warnings.connect(lambda errors: problems.extend(map(str, errors)))
+        component = QQmlComponent(engine)
+        component.setData(QML, QUrl.fromLocalFile(str(Path(__file__).resolve().parent / "today_fixture.qml")))
+        root = component.create()
+        self.assertIsNotNone(root, component.errorString())
+        try:
+            QTest.qWait(100)
+            fixture = root.property("fixture")
+            rail = root.findChild(QObject, "desktopTodayPane")
+            day = fixture.property("dayLog")
+            reading = root.findChild(QObject, "todayScreenTime")
+            value = root.findChild(QObject, "todayScreenTimeValue")
+            label = root.findChild(QObject, "todayScreenTimeLabel")
+            self.assertIsNotNone(reading)
+            def hidden():
+                QTest.qWait(60)
+                self.assertFalse(reading.isVisible())
+                self.assertEqual(value.property("text"), "")
+                self.assertEqual(label.property("text"), "")
+            def shown(amount):
+                QTest.qWait(60)
+                self.assertTrue(reading.isVisible())
+                self.assertEqual(value.property("text"), amount)
+                self.assertTrue(label.property("text"))
+            hidden()
+            fixture.setProperty("todayScreenTimeOptIn", True)
+            shown("2 sa 5 dk")
+            fixture.setProperty("densityStore", "compact")
+            fixture.setProperty("orderStore", '["system","weather","agenda","tasks","focus","media"]')
+            shown("2 sa 5 dk")
+            if folder := os.environ.get("PRIZMA_UI_CAPTURES"):
+                root.grabWindow().save(str(Path(folder) / "desktop-today-screen-time.png"))
+            day.setProperty("seconds",7560)
+            hidden()  # The two aggregates must agree, not invent a new reading.
+            day.setProperty("week", [{"date":"2026-12-27","seconds":7560}])
+            shown("2 sa 6 dk")
+            for key, target in (("presentationMode",fixture),("safeMode",fixture),("privacyMode",rail),
+                    ("mirror",fixture),("nativeShell",fixture),("organizerPreviewOnly",fixture)):
+                target.setProperty(key, True)
+                hidden()
+                target.setProperty(key, False)
+                shown("2 sa 6 dk")
+            for key in ("enabled", "available"):
+                day.setProperty(key, False)
+                hidden()
+                day.setProperty(key, True)
+                shown("2 sa 6 dk")
+            fixture.setProperty("cardStore", '["system"]')
+            hidden()
+            fixture.setProperty("cardStore", '[]')
+            shown("2 sa 6 dk")
+            fixture.setProperty("cpuPercent", -1)
+            fixture.setProperty("memoryPercent", -1)
+            fixture.setProperty("batteryPercent", -1)
+            shown("2 sa 6 dk")
+            self.assertFalse(root.findChild(QObject, "todayShortcut_todaySystem").isVisible(), "no unrelated battery shortcut")
+            fixture.setProperty("clock", QDateTime(QDate(2026,12,28), QTime(0,0,1)))
+            hidden()  # Clear at midnight before the logger gets a new tick.
+            fixture.setProperty("clock", QDateTime(QDate(2026,12,27), QTime(13,5,0)))
+            shown("2 sa 6 dk")
+            day.setProperty("week", [{"date":"2026-12-26","seconds":7560}])
+            hidden()  # No yesterday value shown as today's reading.
+            day.setProperty("seconds", 0)
+            day.setProperty("week", [{"date":"2026-12-27","seconds":0}])
+            shown("0 dk")
+            fixture.setProperty("todayScreenTimeOptIn", False)
+            hidden()
+            self.assertEqual(day.property("refreshCalls"), 0)
             self.assertEqual(problems, [], problems)
         finally:
             root.close()

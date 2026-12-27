@@ -122,7 +122,7 @@ ScrollView {
     ]
     readonly property var cardChoices: cardOrder.map(id => defaultChoices.find(choice => choice.id === id))
     readonly property bool restricted: privacyMode || panel.safeMode === true
-        || panel.presentationMode === true || panel.tools?.presentationMode === true
+        || panel.presentationMode === true || panel.tools?.presentationMode === true || panel.tools?.clipboardPrivate === true
     signal shortcutRequested(string mode)
     signal focusActionRequested(string action)
     implicitWidth: 264
@@ -160,6 +160,15 @@ ScrollView {
     readonly property int battery: Today.percent(panel.batteryPercent ?? panel.metrics?.battery ?? panel.session?.metrics?.battery) ?? -1
     readonly property int cpu: restricted ? -1 : Today.percent(panel.cpuPercent ?? panel.metrics?.cpu ?? panel.session?.metrics?.cpu) ?? -1
     readonly property int ram: restricted ? -1 : Today.percent(panel.memoryPercent ?? panel.metrics?.memory ?? panel.session?.metrics?.memory) ?? -1
+    // Dated aggregate only, from the existing logger's normal changed signal.
+    // No foreground entries/paths, tracking, refresh, timer or other provider.
+    readonly property var screenTimeSnapshot: !restricted && visible && !editingCards && cardEnabled("system")
+        && panel.todayScreenTimeOptIn === true && panel.mirror !== true && panel.nativeShell !== true
+        && panel.organizerPreviewOnly !== true && panel.dayLog?.available === true && panel.dayLog?.enabled === true
+        ? Today.screenTimeSnapshot(Array.from(panel.dayLog.week ?? []), panel.dayLog.seconds) : null
+    readonly property var screenTimeSeconds: Today.screenTime(screenTimeSnapshot, now)
+    readonly property string screenTimeText: screenTimeSeconds === null ? "" :
+        typeof panel.durationText === "function" ? panel.durationText(screenTimeSeconds) : ""
     function request(mode) { if (!editingCards && Today.shortcut(mode, restricted)) shortcutRequested(mode) }
 
     component Line: Text {
@@ -598,10 +607,10 @@ ScrollView {
         Card {
             objectName: "todaySystem"
             Layout.row: 3 + rail.cardOrder.indexOf("system"); Layout.column: 0
-            visible: !rail.editingCards && rail.cardEnabled("system") && (rail.cpu >= 0 || rail.ram >= 0 || rail.battery >= 0)
+            visible: !rail.editingCards && rail.cardEnabled("system") && (rail.cpu >= 0 || rail.ram >= 0 || rail.battery >= 0 || !!rail.screenTimeText)
             heading: rail.restricted ? Language.text("Pil") : Language.text("Sistem")
             glyph: rail.restricted ? "battery" : "cpu"
-            destination: rail.cpu >= 0 || rail.ram >= 0 ? "metrics" : "battery"
+            destination: rail.cpu >= 0 || rail.ram >= 0 ? "metrics" : rail.battery >= 0 ? "battery" : ""
             stain: "green"
             Meter { objectName: "todayCpuMeter"; visible: !rail.compactMode && reading >= 0; label: "CPU"; glyph: "cpu"; reading: rail.cpu }
             Meter { visible: !rail.compactMode && reading >= 0; label: "RAM"; glyph: "memory"; reading: rail.ram }
@@ -613,6 +622,25 @@ ScrollView {
                     rail.ram < 0 ? "" : "RAM " + rail.ram + "%",
                     rail.battery < 0 ? "" : Language.text("Pil") + " " + rail.battery + "%"].filter(Boolean).join(" · ")
                 wrapMode: Text.WordWrap; elide: Text.ElideNone; maximumLineCount: 2
+            }
+            RowLayout {
+                objectName: "todayScreenTime"
+                visible: !!rail.screenTimeText
+                Layout.fillWidth: true
+                spacing: rail.compactMode ? Look.unit : Look.gap
+                SymbolIcon { Layout.preferredWidth: 14; Layout.preferredHeight: 14; name: "timer"; ink: Look.quiet }
+                Caption {
+                    objectName: "todayScreenTimeLabel"
+                    Layout.minimumWidth: 0
+                    text: rail.screenTimeText ? Language.text("Bugünkü etkin ekran süresi") : ""
+                    wrapMode: Text.WordWrap; elide: Text.ElideNone; maximumLineCount: 2
+                }
+                Line {
+                    objectName: "todayScreenTimeValue"
+                    Layout.fillWidth: false
+                    horizontalAlignment: Text.AlignRight
+                    text: rail.screenTimeText
+                }
             }
             Caption {
                 visible: rail.battery >= 0 && (rail.panel.charging === true || rail.panel.metrics?.charging === true)

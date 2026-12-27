@@ -6626,6 +6626,73 @@ class PanelTest(unittest.TestCase):
             dock.close()
             dock.deleteLater()
 
+    def test_today_screen_time_reuses_dock_opt_in_and_day_aggregate(self):
+        class ScreenDay(DayBoundary):
+            availabilityChanged = Signal()
+            available = Property(bool, lambda self: True, constant=True)
+            date = QDateTime.currentDateTime().date().toString(Qt.ISODate)
+            week_reads = 0
+            def read_week(self):
+                self.week_reads += 1
+                return [{"date":self.date,"seconds":self.seconds}]
+            week = Property("QVariantList", read_week, notify=DayBoundary.changed)
+            refresh_calls = 0
+            @Slot()
+            def refresh(self):
+                self.refresh_calls += 1
+        class BoardPrivacy(QObject):
+            changed = Signal()
+            private = False
+            presenting = False
+            clipboardPrivate = Property(bool, lambda self:self.private, notify=changed)
+            presentationMode = Property(bool, lambda self:self.presenting, notify=changed)
+        day, tools = self.keep = (ScreenDay([{"app":"fixture","project":"","name":"","seconds":0}]), BoardPrivacy())
+        self.engine.rootContext().setContextProperty("prizmaDay", day)
+        self.engine.rootContext().setContextProperty("notchTools", tools)
+        keys = ("organizerTodaySide", "organizerTodayCards", "organizerTodayDensity", "dockAddedParts", "dockHiddenParts")
+        previous = {key:self.window.property(key) for key in keys}
+        try:
+            self.window.setProperty("organizerTodaySide","right")
+            self.window.setProperty("organizerTodayCards","[]")
+            self.window.setProperty("organizerTodayDensity","compact")
+            self.window.setDockPart("screenTime", False)
+            self.assertTrue(self.window.openOrganizerBoard())
+            board = self.window.findChild(QObject,"desktopOrganizerBoard")
+            board.setWidth(760)
+            QTest.qWait(120)
+            value = board.findChild(QObject,"todayScreenTimeValue")
+            self.assertIsNotNone(value)
+            self.assertFalse(value.isVisible())
+            self.assertEqual(value.property("text"), "")
+            self.window.setDockPart("screenTime", True)
+            QTest.qWait(100)
+            self.assertTrue(value.isVisible())
+            self.assertEqual(value.property("text"), self.window.durationText(0))
+            reads = day.week_reads
+            QTest.qWait(1100)  # Existing Main clock ticks do not rescan weekly aggregates.
+            self.assertEqual(day.week_reads, reads)
+            day.enabled = False
+            QTest.qWait(80)
+            self.assertEqual(value.property("text"), "")
+            day.enabled = True
+            day.date = "2000-01-01"
+            day.changed.emit()
+            QTest.qWait(80)
+            self.assertEqual(value.property("text"), "")
+            day.date = QDateTime.currentDateTime().date().toString(Qt.ISODate)
+            day.changed.emit()
+            QTest.qWait(80)
+            self.assertTrue(value.isVisible())
+            tools.private = True
+            tools.changed.emit()
+            QTest.qWait(100)
+            self.assertFalse(board.isVisible())
+            self.assertEqual(day.refresh_calls, 0, "rendering never refreshes the logger")
+        finally:
+            board = self.window.findChild(QObject,"desktopOrganizerBoard")
+            if board is not None: board.close()
+            for key, value in previous.items(): self.window.setProperty(key, value)
+
     def test_optional_tray_pins_overflow_survive_fresh_registration(self):
         class Tray(QObject):
             itemsChanged = Signal()

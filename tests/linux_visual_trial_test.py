@@ -42,6 +42,8 @@ window.setProperty("organizerTodayOrder", '["system","weather","agenda","tasks",
 QTest.qWait(80)
 rail = board.findChild(QObject, "desktopTodayPane")
 assert rail.property("orderSettings") == window.property("organizerTodayOrder")
+assert rail.property("screenTimeSeconds") is None
+assert rail.property("screenTimeText") == ""
 assert window.property("organizerTodayDensity") == ""
 rail.setProperty("editingCards", True)
 rail.densityRequested.emit("compact", "stale")

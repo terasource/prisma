@@ -59,6 +59,27 @@ function media(row) {
     if (!title && !artist) return null
     return { title, artist, playing: row.playing === true }
 }
+// Retain only the logger's latest dated aggregate, not the entire week or
+// foreground entries. This is sampled on the logger/settings update, not on
+// every clock tick. The current-day check below is deliberately independent.
+function screenTimeSnapshot(week, seconds) {
+    if (!Array.isArray(week) || week.length < 1 || week.length > 7
+            || !Number.isInteger(seconds) || seconds < 0) return null;
+    const latest = week[week.length - 1];
+    if (!latest || typeof latest.date !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(latest.date)
+            || latest.seconds !== seconds) return null;
+    return {date: latest.date, seconds};
+}
+function screenTime(snapshot, now) {
+    // Do not relabel yesterday's reading while midnight awaits the logger's
+    // next ordinary update, or accept impossible local-day durations.
+    const key = dateKey(now);
+    if (!key || !snapshot || snapshot.date !== key || !Number.isInteger(snapshot.seconds) || snapshot.seconds < 0) return null;
+    const start = new Date(now.getTime());
+    start.setHours(0, 0, 0, 0);
+    const elapsed = Math.floor((now.getTime() - start.getTime()) / 1000);
+    return Number.isFinite(elapsed) && snapshot.seconds <= elapsed ? snapshot.seconds : null;
+}
 function shortcut(mode, restricted) {
     return !restricted && ["calendar","dashboard","focus","activity","metrics","battery","overview"].includes(mode)
 }

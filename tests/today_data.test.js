@@ -116,3 +116,27 @@ test('Today density is a separate bounded enum with explicit normal reset', () =
     assert.equal(context.changeDensity('compact', 'compact'), null)
     assert.equal(context.changeDensity('', 'normal'), null)
 })
+
+test('active screen time accepts only matching local-day observed aggregates', () => {
+    const now = new Date(2026, 11, 27, 13, 10, 22)
+    const today = context.dateKey(now)
+    const week = [{date: '2026-12-26', seconds: 50000}, {date: today, seconds: 7500, project:'/private/path'}]
+    const observed = (rows, seconds, at=now) => context.screenTime(context.screenTimeSnapshot(rows, seconds), at)
+    assert.deepEqual(plain(context.screenTimeSnapshot(week, 7500)), {date:today, seconds:7500})
+    assert.equal(observed(week, 7500), 7500)
+    assert.equal(observed([{date: today, seconds: 0}], 0), 0)
+    for (const invalid of [-1, 1.5, Infinity, NaN, null, '7500', 50000])
+        assert.equal(observed([{date: today, seconds: invalid}], invalid), null)
+    assert.equal(observed(week, 7501), null)
+    assert.equal(observed(week, 7500, new Date(2026, 11, 28, 0, 0, 1)), null)
+    assert.equal(observed([{ date: today, seconds: 7500 }, { date: '2026-12-26', seconds: 1 }], 1), null)
+    assert.equal(observed(week, 7500, null), null)
+    assert.equal(observed([], 0), null)
+    assert.equal(observed(Array(8).fill(week[1]), 7500), null)
+    // Actual elapsed time, including a 25-hour day where DST ends locally.
+    const fallDay = new Date(2026,10,1,23,59,59)
+    const elapsed = Math.floor((fallDay - new Date(2026,10,1))/1000)
+    const fall = {date: context.dateKey(fallDay),seconds:elapsed}
+    assert.equal(observed([fall],elapsed,fallDay),elapsed)
+    assert.equal(observed([{...fall,seconds:elapsed+1}],elapsed+1,fallDay),null)
+})
