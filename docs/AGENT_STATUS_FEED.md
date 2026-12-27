@@ -1,6 +1,6 @@
 # Local multi-agent status feed
 
-In **Sessions**, choose a local JSON file with the folder button. Removing it disables the feed and clears its rows immediately. Only the selected file location is saved. The file is refreshed every five seconds, and invalid, unavailable or expired data is hidden. No producer is installed, and no agent, provider or network session is contacted.
+In **Sessions**, choose a local JSON file with the folder button. Removing it disables the feed and clears its rows immediately. Only the selected file location is saved. The file is refreshed every five seconds, and invalid, unavailable or expired data is hidden. No producer is installed, and no agent, provider or network session is contacted. Each explicit file picker has a one-use selection identity. Entering private clipboard, presentation or safe mode, leaving Sessions/history, or replacing the feed controller revokes and closes that selection. Later accepted callbacks from the old dialog cannot select a source, even after a new picker opens.
 
 Example (set each `updatedAt` to the current Unix epoch time in milliseconds):
 

@@ -19,8 +19,41 @@ ColumnLayout {
     readonly property string projectShelfPath: panel?.layouts?.projectContext?.path ?? ""
     readonly property string activeShelfPath: useProjectShelf ? projectShelfPath : ""
     property int shelfRevision: 0
-    onActiveShelfPathChanged: shelfSearch.clear()
+    readonly property bool shelfPickerAllowed: !!tools && visible && currentTab === 0
+        && !tools.presentationMode && !panel?.safeMode
+        && (!panel || ["tools", "clipboardSettings"].includes(panel.mode))
+    property var activeShelfPicker: null
+    function closeShelfPicker() {
+        const dialog = activeShelfPicker
+        activeShelfPicker = null
+        if (dialog) { dialog.close(); dialog.destroy() }
+    }
+    function openShelfPicker() {
+        if (!shelfPickerAllowed || activeShelfPicker) return
+        const dialog = shelfPickerComponent.createObject(pane, {targetProject: activeShelfPath, targetTools: tools})
+        if (!dialog) return
+        activeShelfPicker = dialog
+        dialog.open()
+    }
+    function acceptShelfPicker(dialog, urls) {
+        // A delayed response only belongs to its own live review. Do not
+        // revive it after privacy, a changed project/scope or a new picker.
+        if (!dialog || dialog !== activeShelfPicker || !shelfPickerAllowed
+                || dialog.targetProject !== activeShelfPath || dialog.targetTools !== tools) return
+        const project = dialog.targetProject
+        const target = dialog.targetTools
+        // Copy the selection before closing/destroying its dialog.
+        const selected = Array.from(urls ?? [])
+        closeShelfPicker()
+        if (!selected.length) return
+        if (project) target.addProjectShelfFiles(project, selected)
+        else target.addShelfFiles(selected)
+    }
+    onShelfPickerAllowedChanged: if (!shelfPickerAllowed) closeShelfPicker()
+    onToolsChanged: closeShelfPicker()
+    onActiveShelfPathChanged: { closeShelfPicker(); shelfSearch.clear() }
     onProjectShelfPathChanged: {
+        closeShelfPicker()
         shelfValue.clear()
         if (!projectShelfPath) useProjectShelf = false
     }
@@ -46,15 +79,17 @@ ColumnLayout {
     implicitHeight: 344
     spacing: 10
 
-    FileDialog {
-        id: filePicker
-        title: Language.text("Rafa dosya ekle")
-        fileMode: FileDialog.OpenFiles
-        property string targetProject: ""
-        onAccepted: {
-            if (!pane.tools || pane.tools.presentationMode) return
-            if (targetProject) pane.tools.addProjectShelfFiles(targetProject, selectedFiles)
-            else pane.tools.addShelfFiles(selectedFiles)
+    Component {
+        id: shelfPickerComponent
+        FileDialog {
+            id: dialog
+            objectName: "shelfFilePicker"
+            title: Language.text("Rafa dosya ekle")
+            fileMode: FileDialog.OpenFiles
+            required property string targetProject
+            required property var targetTools
+            onAccepted: pane.acceptShelfPicker(dialog, selectedFiles)
+            onRejected: if (pane.activeShelfPicker === dialog) pane.closeShelfPicker()
         }
     }
 
@@ -276,7 +311,9 @@ ColumnLayout {
             onClicked: pane.currentTab = pane.currentTab === 1 ? 0 : 1
         }
         PanelButton {
-            visible: pane.currentTab === 0
+            objectName: "shelfFileAdd"
+            visible: pane.shelfPickerAllowed
+            enabled: visible && !pane.activeShelfPicker
             iconOnly: pane.width < 375
             Layout.preferredWidth: pane.width < 375 ? 28 : implicitWidth
             Layout.preferredHeight: 28
@@ -285,10 +322,7 @@ ColumnLayout {
             symbol: "plus"
             iconSize: 12
             selected: true
-            onClicked: {
-                filePicker.targetProject = pane.activeShelfPath
-                filePicker.open()
-            }
+            onClicked: pane.openShelfPicker()
         }
     }
 

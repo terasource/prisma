@@ -64,7 +64,7 @@ ColumnLayout {
     readonly property var workspaceChoices: AgentObservation.workspaceChoices(scopedSessions, Language.text("Tüm çalışma alanları"), Language.text("Belirtilmemiş alan"))
     readonly property var sessions: scopedSessions.filter(row => AgentObservation.matches(row, sessionState, sessionProvider, sessionWorkspace))
     function resetAgentFilters() { sessionState = "all"; sessionProvider = "all"; sessionWorkspace = "all" }
-    onAgentPrivateChanged: if (agentPrivate) { resetAgentFilters(); agentChooser.close() }
+    onAgentPrivateChanged: if (agentPrivate) resetAgentFilters()
     onProviderChoicesChanged: if (!providerChoices.some(item => item.key === sessionProvider)) sessionProvider = "all"
     onWorkspaceChoicesChanged: if (!workspaceChoices.some(item => item.key === sessionWorkspace)) sessionWorkspace = "all"
     onHasAgentRowsChanged: if (!hasAgentRows) resetAgentFilters()
@@ -72,24 +72,54 @@ ColumnLayout {
     property string routeError: ""
     spacing: Look.gap
 
-    FileDialog {
-        id: agentChooser
-        title: Language.text("Yerel ajan durum dosyası seç")
-        fileMode: FileDialog.OpenFile
-        nameFilters: ["JSON (*.json)"]
-        onAccepted: if (!pane.agentPrivate && !pane.notifications?.chooseAgentFeed(selectedFile)) pane.routeError = Language.text("Ajan dosyası okunamıyor")
+    readonly property bool agentChooserAllowed: visible && !agentPrivate && !panel.safeMode
+        && panel.mode === "sessions" && !showingHistory && notifications?.agentFeedSupported === true
+    property var activeAgentChooser: null
+    function closeAgentChooser() {
+        const dialog = activeAgentChooser
+        activeAgentChooser = null
+        if (dialog) { dialog.close(); dialog.destroy() }
+    }
+    onAgentChooserAllowedChanged: if (!agentChooserAllowed) closeAgentChooser()
+    onNotificationsChanged: closeAgentChooser()
+    function openAgentChooser() {
+        if (!agentChooserAllowed || activeAgentChooser) return
+        const dialog = agentChooserComponent.createObject(pane, {targetNotifications: notifications})
+        if (!dialog) return
+        activeAgentChooser = dialog
+        dialog.open()
+    }
+    function acceptAgentChooser(dialog, url) {
+        if (!dialog || dialog !== activeAgentChooser || !agentChooserAllowed || dialog.targetNotifications !== notifications) return
+        const target = dialog.targetNotifications
+        closeAgentChooser()
+        if (!target.chooseAgentFeed(url)) routeError = Language.text("Ajan dosyası okunamıyor")
+    }
+    Component {
+        id: agentChooserComponent
+        FileDialog {
+            id: dialog
+            objectName: "agentStatusFilePicker"
+            title: Language.text("Yerel ajan durum dosyası seç")
+            fileMode: FileDialog.OpenFile
+            nameFilters: ["JSON (*.json)"]
+            required property var targetNotifications
+            onAccepted: pane.acceptAgentChooser(dialog, selectedFile)
+            onRejected: if (pane.activeAgentChooser === dialog) pane.closeAgentChooser()
+        }
     }
     RowLayout {
         Layout.fillWidth: true
-        visible: !pane.showingHistory && !pane.agentPrivate && pane.notifications?.agentFeedSupported === true
+        visible: pane.agentChooserAllowed
         PanelButton {
             objectName: "agentFeedChoose"
+            enabled: !pane.activeAgentChooser
             symbol: "folder"
             iconOnly: true
             text: Language.text("Yerel ajan durum dosyası seç")
             Layout.preferredWidth: 30
             Layout.preferredHeight: 28
-            onClicked: agentChooser.open()
+            onClicked: pane.openAgentChooser()
         }
         Text {
             objectName: "agentFeedStatus"

@@ -1049,6 +1049,55 @@ class PanelTest(unittest.TestCase):
         self.assertFalse(self.find_item("agentSessionStateFilter").isVisible())
         self.assertEqual(notifications.opened, [])
 
+    def test_agent_feed_pending_file_selection_is_revoked_by_privacy(self):
+        class FeedBoundary(NotificationsBoundary):
+            agentFeedSupported = Property(bool, lambda self:True, constant=True)
+            agentFeedEnabled = Property(bool, lambda self:False, constant=True)
+            agentFeedStatus = Property(str, lambda self:"disabled", constant=True)
+            choices = []
+            @Slot(QUrl,result=bool)
+            def chooseAgentFeed(self,url):
+                self.choices.append(url.toString())
+                return bool(url.toString())
+        class Privacy(QObject):
+            changed = Signal()
+            private = False
+            clipboardPrivate = Property(bool, lambda self:self.private, notify=changed)
+            presentationMode = Property(bool, lambda self:False, constant=True)
+        tools,feed = Privacy(),FeedBoundary([],[])
+        self.engine.rootContext().setContextProperty("notchTools",tools)
+        self.engine.rootContext().setContextProperty("prizmaPromptNotifications",feed)
+        self.window.setProperty("sessionHistory",False)
+        self.window.setProperty("mode","sessions")
+        QTest.qWait(350)
+        self.click("agentFeedChoose")
+        picker = self.window.findChild(QObject,"agentStatusFilePicker")
+        self.assertTrue(picker.property("visible"))
+        pane=self.find_item("sessionsPane")
+        tools.private=True
+        tools.changed.emit()
+        self.assertFalse(picker.property("visible"))
+        tools.private=False
+        tools.changed.emit()
+        # New explicit picker, before old dialog's deferred destruction.
+        # Deliver stale accepted callback including a concrete synthetic URL.
+        pane.openAgentChooser()
+        current=pane.property("activeAgentChooser")
+        self.assertIsNotNone(current)
+        self.assertNotEqual(current,picker)
+        from shiboken6 import isValid
+        self.assertTrue(isValid(picker))
+        pane.acceptAgentChooser(picker,QUrl("file:///fixture/stale-agent-status.json"))
+        picker.accepted.emit()
+        QTest.qWait(80)
+        self.assertEqual(feed.choices,[],"old picker must not call feed backend after privacy exit/reopen")
+        self.assertTrue(current.property("visible"))
+        self.assertEqual(pane.property("routeError"),"")
+        pane.acceptAgentChooser(current,QUrl("file:///fixture/new-feed.json"))
+        QTest.qWait(80)
+        self.assertEqual(feed.choices,["file:///fixture/new-feed.json"])
+        self.assertIsNone(self.window.findChild(QObject,"agentStatusFilePicker"))
+
     def test_generic_agent_status_does_not_route_or_approve(self):
         now = QDateTime.currentMSecsSinceEpoch()
         notifications = NotificationsBoundary([
