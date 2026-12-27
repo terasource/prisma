@@ -649,6 +649,7 @@ PanelWidgetSurface {
 
         PanelButton {
             id: micButton
+            readonly property bool headsetClosed: island.panel.session.headsetMuted ?? false
             objectName: "islandMicButton"
             anchors.right: focusButton.visible ? focusButton.left : historyButton.visible ? historyButton.left : parent.right
             anchors.rightMargin: 3
@@ -656,15 +657,15 @@ PanelWidgetSurface {
             anchors.verticalCenterOffset: island.showsSeek ? -4 : 0
             width: 24
             height: 24
-            visible: island.voiceStreams.length > 0 && !island.flashed
+            visible: (island.voiceStreams.length > 0 || headsetClosed) && !island.flashed
             iconOnly: true
             iconSize: 13
-            text: island.voiceStreams.map(stream => stream.name).join(", ") + " · " + island.voiceStatus + " · "
+            text: headsetClosed ? Language.text("Kulaklık mikrofonu kapalı") : island.voiceStreams.map(stream => stream.name).join(", ") + " · " + island.voiceStatus + " · "
                 + (island.voiceMuted ? Language.text("Mikrofonu aç") : Language.text("Mikrofonu kapat"))
-            symbol: island.hardwareNotice ? island.panel.flashed.symbol : island.voiceMuted ? "mic-muted" : "microphone"
-            iconInk: island.hardwareNotice ? island.panel.flashed.tone : island.voiceMuted ? "#ff9d8f" : "#eabe79"
+            symbol: headsetClosed || island.voiceMuted || island.hardwareNotice && island.panel.flashed.symbol === "mic-muted" ? "mic-muted" : "microphone"
+            iconInk: symbol === "mic-muted" ? "#ff9d8f" : island.hardwareNotice ? island.panel.flashed.tone : "#eabe79"
             accent: island.panel.accent
-            onClicked: island.toggleVoice()
+            onClicked: if (!headsetClosed) island.toggleVoice()
         }
 
         RowLayout {

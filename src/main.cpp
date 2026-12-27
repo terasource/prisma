@@ -1223,6 +1223,9 @@ int main(int argc, char *argv[])
     const double scale = inheritedScale.toDouble(&validScale);
     const double interfaceScale = 1.5 * (validScale && scale > 0 ? scale : 1.0);
     qputenv("QT_SCALE_FACTOR", QByteArray::number(interfaceScale));
+    // Avoid racing Wayland surface teardown in the threaded Qt Quick render loop.
+    if (qEnvironmentVariableIsSet("WAYLAND_DISPLAY") && !qEnvironmentVariableIsSet("QSG_RENDER_LOOP"))
+        qputenv("QSG_RENDER_LOOP", "basic");
     QGuiApplication app(argc, argv);
     // Applications launched from the dock should inherit the desktop's own scale.
     if (inheritedScale.isNull())

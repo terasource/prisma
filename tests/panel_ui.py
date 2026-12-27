@@ -134,6 +134,9 @@ class DesktopBoundary(QObject):
 
 class SessionBoundary(QObject):
     microphoneFeedback = Signal(bool)
+    headsetChanged = Signal()
+    headset_closed = False
+    headsetMuted = Property(bool, lambda self: self.headset_closed, notify=headsetChanged)
     volumeFeedback = Signal(int, bool)
     metricsChanged = Signal()
 
@@ -1281,6 +1284,13 @@ class PanelTest(unittest.TestCase):
         self.assertTrue(button.isVisible())
         self.assertEqual(button.property("symbol"), "mic-muted")
         self.assertEqual(self.find_item("islandFlash").opacity(), 0)
+        self.session.headset_closed = True
+        self.session.headsetChanged.emit()
+        QTest.qWait(800)
+        self.assertIsNone(self.window.property("flashed"))
+        self.assertEqual(button.property("symbol"), "mic-muted")
+        self.session.headset_closed = False
+        self.session.headsetChanged.emit()
         self.session.microphoneFeedback.emit(False)
         self.assertEqual(text.property("text"), "mikrofon açık")
         self.assertEqual(button.property("symbol"), "microphone")

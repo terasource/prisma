@@ -175,6 +175,8 @@ void PanelSession::watchHeadset()
         const bool initial = settings.value("headset/g733Instance").toString() == instance
             && settings.value("headset/g733Muted").toBool();
         m_headsetConnected = true;
+        m_headsetMuted = initial;
+        Q_EMIT headsetMutedChanged();
         auto *watch = new QSocketNotifier(fd, QSocketNotifier::Read, this);
         connect(watch, &QObject::destroyed, [fd] { ::close(fd); });
         connect(watch, &QSocketNotifier::activated, this, [this, watch, fd, instance, muted = initial]() mutable {
@@ -187,10 +189,14 @@ void PanelSession::watchHeadset()
                     watch->setEnabled(false);
                     watch->deleteLater();
                     m_headsetConnected = false;
+                    m_headsetMuted = false;
+                    Q_EMIT headsetMutedChanged();
                     return;
                 }
                 if (size != 2 || report[0] != 0x08 || report[1] != 0x00) continue;
                 muted = !muted;
+                m_headsetMuted = muted;
+                Q_EMIT headsetMutedChanged();
                 QSettings state;
                 state.setValue("headset/g733Instance", instance);
                 state.setValue("headset/g733Muted", muted);

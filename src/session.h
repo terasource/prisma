@@ -18,12 +18,14 @@ class PanelSession final : public QObject
     Q_PROPERTY(QVariantList memoryApps READ memoryApps NOTIFY memoryAppsChanged)
     Q_PROPERTY(int volume READ volume NOTIFY audioChanged)
     Q_PROPERTY(bool muted READ muted NOTIFY audioChanged)
+    Q_PROPERTY(bool headsetMuted READ headsetMuted NOTIFY headsetMutedChanged)
     Q_PROPERTY(bool audioReady READ audioReady NOTIFY audioChanged)
     Q_PROPERTY(QVariantMap media READ media NOTIFY mediaChanged)
     Q_PROPERTY(QVariantMap metrics READ metrics NOTIFY metricsChanged)
     Q_PROPERTY(QVariantMap devices READ devices NOTIFY devicesChanged)
 
 public:
+    bool headsetMuted() const { return m_headsetMuted; }
     explicit PanelSession(bool live);
 
     QVariantList memoryApps() const { return m_memoryApps; }
@@ -51,6 +53,7 @@ public:
 
 Q_SIGNALS:
     void memoryAppsChanged();
+    void headsetMutedChanged();
     void microphoneFeedback(bool muted);
     void volumeFeedback(int level, bool muted);
     void audioChanged();
@@ -79,6 +82,7 @@ private:
     QVariantList m_memoryApps;
     bool m_memoryScanning = false;
     void watchHeadset();
+    bool m_headsetMuted = false;
     bool m_headsetConnected = false;
     void refreshMicrophone();
     QTimer m_micDelay;
