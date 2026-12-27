@@ -30,7 +30,7 @@ ColumnLayout {
             spacing: Look.gap
             Text {
                 Layout.fillWidth: true
-                text: Language.text("Yalnız yerel işlemci, bellek ve pil verileri. Kod veya ağ erişimi yok.")
+                text: Language.text("Yerel işlemci, bellek, pil, saat ve odak süresi. Kod veya ağ erişimi yok.")
                 color: Look.quiet
                 wrapMode: Text.WordWrap
                 font { family: page.panel.typeface; pixelSize: Look.captionSize }
@@ -57,12 +57,22 @@ ColumnLayout {
                     Accessible.name: placeholderText
                     onTextChanged: result.text = ""
                 }
+                PanelComboBox {
+                    id: exampleType
+                    objectName: "widgetPackExampleType"
+                    Accessible.name: Language.text("Örnek widget türü")
+                    model: [Language.text("İşlemci"), Language.text("Bellek"), Language.text("Pil"),
+                        Language.text("Saat"), Language.text("Odak")]
+                    enabled: !page.blocked && page.panel.widgetPackState.ok
+                    Layout.preferredWidth: 93
+                    Layout.preferredHeight: Look.controlHeight
+                }
                 PanelButton {
                     objectName: "widgetPackExample"
                     text: Language.text("Örnek")
                     enabled: !page.blocked && page.panel.widgetPackState.ok
                     Layout.preferredHeight: Look.controlHeight
-                    onClicked: { code.text = WidgetPacks.example; code.forceActiveFocus() }
+                    onClicked: { code.text = WidgetPacks.examples[exampleType.currentIndex] ?? WidgetPacks.example; code.forceActiveFocus() }
                 }
             }
             Loader {
@@ -126,7 +136,7 @@ ColumnLayout {
                     required property var modelData
                     Layout.fillWidth: true
                     spacing: Look.gap
-                    SymbolIcon { name: row.modelData.metric; ink: page.panel.accent; Layout.preferredWidth: 16; Layout.preferredHeight: 16 }
+                    SymbolIcon { name: WidgetPacks.symbol(row.modelData.metric); ink: page.panel.accent; Layout.preferredWidth: 16; Layout.preferredHeight: 16 }
                     Text {
                         Layout.fillWidth: true
                         text: row.modelData.id.slice("community.widget.".length)

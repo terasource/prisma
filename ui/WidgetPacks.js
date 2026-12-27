@@ -7,13 +7,15 @@ const maxCode = 1024
 const maximum = 3
 const maxStore = maximum * maxCode * 2
 const fields = ["format", "version", "id", "metric", "style"]
+const percentageMetrics = ["cpu", "memory", "battery"]
 
 function valid(pack) {
     return !!pack && typeof pack === "object" && !Array.isArray(pack)
         && Object.keys(pack).length === fields.length && fields.every(key => Object.prototype.hasOwnProperty.call(pack,key))
         && pack.format === "prizma-widget" && pack.version === 1
         && typeof pack.id === "string" && /^community\.widget\.[a-z0-9][a-z0-9-]{0,31}$/.test(pack.id)
-        && ["cpu", "memory", "battery"].includes(pack.metric) && ["number", "bar"].includes(pack.style)
+        && ([...percentageMetrics, "focus"].includes(pack.metric) && ["number", "bar"].includes(pack.style)
+            || pack.metric === "clock" && pack.style === "number")
 }
 function canonical(pack) {
     return {format:"prizma-widget", version:1, id:pack.id, metric:pack.metric, style:pack.style}
@@ -32,7 +34,11 @@ function parse(code) {
     } catch (_) { return null }
 }
 function encode(pack) { return valid(pack) ? prefix + JSON.stringify(canonical(pack)) : "" }
-const example = encode({format:"prizma-widget",version:1,id:"community.widget.cpu-bar",metric:"cpu",style:"bar"})
+const examples = [
+    ["cpu-bar", "cpu", "bar"], ["memory-bar", "memory", "bar"], ["battery-bar", "battery", "bar"],
+    ["clock", "clock", "number"], ["focus", "focus", "bar"]
+].map(row => encode({format:"prizma-widget", version:1, id:"community.widget." + row[0], metric:row[1], style:row[2]}))
+const example = examples[0]
 function decodeStore(raw) {
     const invalid = {ok:false,packs:[]}
     if (typeof raw !== "string" || raw.length > maxStore) return invalid
@@ -59,7 +65,34 @@ function exportCode(raw, id) {
     return store.ok ? encode(store.packs.find(pack => pack.id === id)) : ""
 }
 function metricValue(pack, metrics) {
-    if (!valid(pack)) return null
+    if (!valid(pack) || !percentageMetrics.includes(pack.metric)) return null
     const value = metrics?.[pack.metric]
     return typeof value === "number" && Number.isFinite(value) && value >= 0 && value <= 100 ? Math.round(value) : null
 }
+
+function digits(value) { return String(value).padStart(2, "0") }
+function sampleReading(pack) {
+    if (!valid(pack)) return null
+    if (pack.metric === "clock") return {text:"09:41",progress:null}
+    if (pack.metric === "focus") return {text:"12:30",progress:50}
+    return {text:"42%",progress:42}
+}
+// Callers supply only the selected pre-existing local value. No new provider,
+// timer or personal context is involved.
+function widgetReading(pack, value) {
+    if (!valid(pack)) return null
+    if (pack.metric === "clock") {
+        if (!(value instanceof Date) || !Number.isFinite(value.getTime())) return null
+        return {text:digits(value.getHours()) + ":" + digits(value.getMinutes()),progress:null}
+    }
+    if (pack.metric === "focus") {
+        const seconds = value?.seconds, minutes = value?.minutes
+        if (value?.active !== true || !Number.isSafeInteger(minutes) || minutes < 1 || minutes > 180
+            || !Number.isSafeInteger(seconds) || seconds < 0 || seconds > minutes * 60) return null
+        return {text:digits(Math.floor(seconds / 60)) + ":" + digits(seconds % 60),
+            progress:seconds / (minutes * 60) * 100}
+    }
+    const n = metricValue(pack, {[pack.metric]:value})
+    return n === null ? null : {text:n + "%",progress:n}
+}
+function symbol(metric) { return metric === "focus" ? "timer" : metric }

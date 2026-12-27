@@ -12,11 +12,22 @@ PanelWidgetSurface {
     required property var pack
     property bool sample: false
     readonly property bool ready: panel.widgetPacksBlocked === false && WidgetPacks.valid(pack)
-    readonly property var reading: !ready ? null : sample ? 42 : WidgetPacks.metricValue(pack, panel.metrics)
+    readonly property var reading: {
+        if (!ready) return null
+        if (sample) return WidgetPacks.sampleReading(pack)
+        if (metric === "clock") return WidgetPacks.widgetReading(pack, panel.clock)
+        if (metric === "focus") return WidgetPacks.widgetReading(pack, {
+            active: panel.timerRunning === true || panel.focusSessionStarted === true || panel.timerFinished === true,
+            seconds: panel.remainingSeconds, minutes: panel.timerMinutes
+        })
+        return WidgetPacks.widgetReading(pack, panel.metrics?.[metric])
+    }
     readonly property string metric: ready ? pack.metric : ""
-    readonly property string label: ({cpu:Language.text("İşlemci"),memory:Language.text("Bellek"),battery:Language.text("Pil")})[metric] ?? ""
+    readonly property string label: ({cpu:Language.text("İşlemci"),memory:Language.text("Bellek"),battery:Language.text("Pil"),
+        clock:Language.text("Saat"),focus:Language.text("Odak süresi (kalan)")})[metric] ?? ""
     readonly property bool bar: ready && pack.style === "bar"
-    readonly property string displayed: reading === null ? "—" : reading + "%"
+    readonly property string displayed: reading?.text ?? "—"
+    readonly property real progress: reading?.progress ?? 0
     objectName: sample ? "widgetPackPreviewCard" : ready ? "widgetPackCard-" + pack.id : ""
     visible: ready
     implicitHeight: 62
@@ -31,7 +42,7 @@ PanelWidgetSurface {
             Layout.fillWidth: true
             spacing: 4
             SymbolIcon {
-                name: card.metric
+                name: WidgetPacks.symbol(card.metric)
                 ink: card.panel.accent
                 Layout.preferredWidth: 13
                 Layout.preferredHeight: 13
@@ -71,7 +82,7 @@ PanelWidgetSurface {
             Rectangle {
                 anchors.left: parent.left
                 height: parent.height
-                width: card.reading === null ? 0 : parent.width * card.reading / 100
+                width: parent.width * card.progress / 100
                 color: card.panel.accent
                 radius: 1.5
             }

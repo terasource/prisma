@@ -2,9 +2,9 @@ const {readFileSync}=require('node:fs')
 const {resolve}=require('node:path')
 const {test}=require('node:test')
 const assert=require('node:assert/strict')
-const {parse,encode,valid,decodeStore,install,remove,exportCode,metricValue,example,maxCode,maximum}=new Function(
+const {parse,encode,valid,decodeStore,install,remove,exportCode,metricValue,widgetReading,sampleReading,examples,example,maxCode,maximum}=new Function(
     readFileSync(resolve(__dirname,'../ui/WidgetPacks.js'),'utf8').replace('.pragma library','') +
-    '\nreturn {parse,encode,valid,decodeStore,install,remove,exportCode,metricValue,example,maxCode,maximum}')()
+    '\nreturn {parse,encode,valid,decodeStore,install,remove,exportCode,metricValue,widgetReading,sampleReading,examples,example,maxCode,maximum}')()
 const cpu={format:'prizma-widget',version:1,id:'community.widget.cpu-bar',metric:'cpu',style:'bar'}
 const json=JSON.stringify(cpu)
 
@@ -56,4 +56,30 @@ test('only known existing aggregate metric is read; missing and invalid data sta
     assert.equal(metricValue({...cpu,metric:'secret'},metrics),null)
     assert.equal(metricValue(cpu,null),null)
     assert.ok(!encode(cpu).includes('17')&&!encode(cpu).includes('sensitive')&&!encode(cpu).includes('/home/user'))
+})
+
+test('clock and focus manifests have explicit styles and bounded numeric readings',()=>{
+    const clock={...cpu,id:'community.widget.clock',metric:'clock',style:'number'}
+    const focus={...cpu,id:'community.widget.focus',metric:'focus',style:'bar'}
+    assert.deepEqual(parse(encode(clock)),clock)
+    assert.deepEqual(parse(encode(focus)),focus)
+    assert.ok(parse(encode({...focus,style:'number'})))
+    assert.equal(encode({...clock,style:'bar'}),'')
+    assert.equal(parse(JSON.stringify({...focus,project:'secret'})),null)
+    assert.deepEqual(sampleReading(clock),{text:'09:41',progress:null})
+    assert.deepEqual(sampleReading(focus),{text:'12:30',progress:50})
+    const time=new Date(2026,11,27,8,4,22)
+    assert.deepEqual(widgetReading(clock,time),{text:'08:04',progress:null})
+    assert.equal(widgetReading(clock,new Date(NaN)),null)
+    assert.equal(widgetReading(clock,'08:04'),null)
+    assert.deepEqual(widgetReading(focus,{active:true,seconds:90,minutes:3}),{text:'01:30',progress:50})
+    assert.deepEqual(widgetReading(focus,{active:true,seconds:0,minutes:25}),{text:'00:00',progress:0})
+    for(const bad of [{active:false,seconds:1500,minutes:25},{active:true,seconds:-1,minutes:25},
+        {active:true,seconds:1501,minutes:25},{active:true,seconds:10,minutes:0},{active:true,seconds:NaN,minutes:25},
+        {active:1,seconds:90,minutes:3},{active:true,seconds:1.5,minutes:3},{active:true,seconds:'90',minutes:3}])
+        assert.equal(widgetReading(focus,bad),null)
+    assert.equal(widgetReading(focus,null),null)
+    assert.deepEqual(widgetReading(cpu,24),{text:'24%',progress:24})
+    assert.ok(examples.every(code=>parse(code)))
+    assert.equal(new Set(examples.map(code=>parse(code).metric)).size,5)
 })
