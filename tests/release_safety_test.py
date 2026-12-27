@@ -214,12 +214,61 @@ if mode == "extra-root":
             (app / "Contents/MacOS").mkdir()
             (app / "Contents/MacOS/Prizma").write_bytes(b"fixture")
             (app / "Contents/Info.plist").write_bytes(b"fixture")
+            plugin = app / "Contents/PlugIns/platforms/libqcocoa.dylib"
+            plugin.parent.mkdir(parents=True)
+            plugin.write_bytes(b"fixture")
             entries = inspect_tree(app, "mac-app")
             self.assertEqual(sum("link" in entry for entry in entries), 2)
             (framework.parent / "Current").unlink()
             (framework.parent / "Current").symlink_to("missing")
             with self.assertRaises(ValueError):
                 inspect_tree(app, "mac-app")
+
+    def test_mac_manifest_requires_bundled_cocoa_platform(self):
+        from release_manifest import inspect_tree
+        with tempfile.TemporaryDirectory() as temp:
+            app = Path(temp) / "Prizma.app"
+            executable = app / "Contents/MacOS/Prizma"
+            executable.parent.mkdir(parents=True)
+            executable.write_bytes(b"fixture")
+            (app / "Contents/Info.plist").write_bytes(b"fixture")
+            plugin = app / "Contents/PlugIns/platforms/libqcocoa.dylib"
+            with self.assertRaisesRegex(ValueError, "Missing package files: Contents/PlugIns/platforms/libqcocoa.dylib"):
+                inspect_tree(app, "mac-app")
+            plugin.parent.mkdir(parents=True)
+            plugin.touch()
+            with self.assertRaisesRegex(ValueError, "Empty required package file: Contents/PlugIns/platforms/libqcocoa.dylib"):
+                inspect_tree(app, "mac-app")
+            plugin.write_bytes(b"fixture")
+            self.assertIn("Contents/PlugIns/platforms/libqcocoa.dylib", {row["path"] for row in inspect_tree(app, "mac-app")})
+
+    def test_mac_packaged_trial_uses_cocoa_with_bounded_diagnostics(self):
+        from check_mac_trial import run_trial
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as temp:
+            app = Path(temp) / "Prizma.app"
+            executable = app / "Contents/MacOS/Prizma"
+            executable.parent.mkdir(parents=True)
+            executable.write_text("#!/bin/sh\nexit 0\n")
+            executable.chmod(0o755)
+            with self.assertRaisesRegex(RuntimeError, "libqcocoa.dylib"):
+                run_trial(app)
+            plugin = app / "Contents/PlugIns/platforms/libqcocoa.dylib"
+            plugin.parent.mkdir(parents=True)
+            plugin.write_bytes(b"fixture")
+            executable.write_text("#!/bin/sh\n"
+                                  'test "$#" = 2 && test "$1" = --try && test "$2" = --check-try && '
+                                  'test "$QT_QPA_PLATFORM" = cocoa && test "$QT_QUICK_BACKEND" = software && '
+                                  'test -z "$QT_PLUGIN_PATH" && test -z "$QT_QPA_PLATFORM_PLUGIN_PATH" && '
+                                  'test -z "$QML_IMPORT_PATH" && test -z "$DYLD_LIBRARY_PATH"\n')
+            with patch.dict(os.environ, {"QT_QPA_PLATFORM":"offscreen", "QT_PLUGIN_PATH":"/fake/sdk", "QT_QPA_PLATFORM_PLUGIN_PATH":"/fake/platforms", "QML_IMPORT_PATH":"/fake/qml", "DYLD_LIBRARY_PATH":"/fake/lib"}):
+                run_trial(app)
+            executable.write_text("#!/bin/sh\necho synthetic-launch-failure >&2\nexit 7\n")
+            with self.assertRaisesRegex(RuntimeError, "exit 7.*synthetic-launch-failure"):
+                run_trial(app)
+            executable.write_text("#!/bin/sh\necho synthetic-timeout >&2\nexec sleep 10\n")
+            with self.assertRaisesRegex(RuntimeError, "timed out.*synthetic-timeout"):
+                run_trial(app, timeout=0.3)
 
     def test_windows_manifest_requires_headless_trial_platform_plugin(self):
         from release_manifest import WINDOWS_REQUIRED, inspect_tree

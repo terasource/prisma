@@ -43,15 +43,17 @@ jobs:
           mkdir -p "$mount"
           hdiutil attach -readonly -nobrowse -mountpoint "$mount" output/Prizma.dmg
           trap 'hdiutil detach "$mount"' EXIT
-          unset QT_PLUGIN_PATH QML2_IMPORT_PATH QML_IMPORT_PATH DYLD_LIBRARY_PATH DYLD_FRAMEWORK_PATH
+          unset QT_PLUGIN_PATH QT_QPA_PLATFORM_PLUGIN_PATH QML2_IMPORT_PATH QML_IMPORT_PATH DYLD_LIBRARY_PATH DYLD_FRAMEWORK_PATH
           if [[ "$RUNNER_ARCH" == ARM64 ]]; then
             test -s "$mount/Prizma.app/Contents/Resources/m1ddc-LICENSE.txt"
             "$mount/Prizma.app/Contents/MacOS/m1ddc" > "$RUNNER_TEMP/ddc-usage.txt"
             grep -q luminance "$RUNNER_TEMP/ddc-usage.txt"
           fi
           python scripts/release_manifest.py mac-app "$mount/Prizma.app"
-          QT_QUICK_BACKEND=software "$mount/Prizma.app/Contents/MacOS/Prizma" --check-panels --check-devices
-          QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software "$mount/Prizma.app/Contents/MacOS/Prizma" --try --check-try
+          QT_QPA_PLATFORM=cocoa QT_QUICK_BACKEND=software "$mount/Prizma.app/Contents/MacOS/Prizma" --check-panels --check-devices
+          # macdeployqt intentionally excludes the SDK offscreen plugin. Test
+          # the mounted bundle using its real Cocoa backend; CTest stays offscreen.
+          python scripts/check_mac_trial.py "$mount/Prizma.app"
       - if: runner.os == 'Windows'
         run: |
           New-Item -ItemType Directory output

@@ -27,10 +27,11 @@ WINDOWS_REQUIRED = frozenset({
     "Prizma.exe", "Qt6Core.dll", "Qt6Gui.dll", "Qt6Qml.dll", "Qt6Quick.dll", "platforms/qwindows.dll",
     "platforms/qoffscreen.dll",
 })
+MAC_COCOA_PLUGIN = "Contents/PlugIns/platforms/libqcocoa.dylib"
 REQUIRED = {
     "linux": LINUX_FILES,
     "windows": WINDOWS_REQUIRED,
-    "mac-app": frozenset({"Contents/Info.plist", "Contents/MacOS/Prizma"}),
+    "mac-app": frozenset({"Contents/Info.plist", "Contents/MacOS/Prizma", MAC_COCOA_PLUGIN}),
     "mac-dmg": frozenset({"Prizma.dmg"}),
 }
 # Catch common accidental profile, key and checkout files by path only.
