@@ -28,14 +28,26 @@ A compact desktop companion for windows, workspaces, media and daily utilities. 
   <img src="docs/media/declarative-widget-cards.png" alt="Declarative clock and focus widget cards" width="430" />
 </p>
 
-*Screenshots from isolated Linux UI fixtures using synthetic data, not real accounts or native hardware. Work in progress.*
+<p align="center">
+  <img src="docs/media/today-seven-day-agenda.png" alt="Synthetic Today rail: explicit seven-day agenda" width="215" />
+  <img src="docs/media/today-compact-network.png" alt="Synthetic compact Today rail: opted-in measured network-rate example" width="215" />
+</p>
+<p align="center"><em>Today: the next seven days, and compact cards with sample network values. Optional readings depend on an available, valid local source and the user's opt-in.</em></p>
+
+<p align="center">
+  <img src="docs/media/board-reference-grid.png" alt="Synthetic reference board: independent group grid and list views" width="430" />
+  <img src="docs/media/dock-output-layout.png" alt="Synthetic offscreen output's independent dock scale, spacing, alignment, edge and group order" width="430" />
+</p>
+<p align="center"><em>Reference board (a normal Prizma window) and per-output dock appearance editor. Connector DP-1 here is a synthetic Qt screen.</em></p>
+
+*Screenshots from isolated Linux UI fixtures using fictional data, not real accounts, physical displays, or native hardware. New views are cropped only to the relevant UI; see [capture provenance and reproduction](docs/VISUAL_GALLERY.md). Work in progress.*
 
 ## What it does
 
-- **Workspace:** project profiles, window search, layout history, explicit restore and selected-window tiling on KDE. A separate draggable groups board organizes references without moving original files; opted-in folder suggestions are reviewed before applying, with separately confirmed automatic reference-only rules and guarded undo.
+- **Workspace:** project profiles, window search, layout history, explicit restore and selected-window tiling on KDE. A separate draggable groups board organizes references without moving original files, with per-group list/grid, hide/restore and geometry; opted-in folder suggestions are reviewed before applying, with separately confirmed automatic reference-only rules and guarded undo.
 - **Dock and island:** configurable readings and tabs, adaptive overflow, compact media controls, timers and notifications.
 - **Appearance:** a shared token-based design system, structural theme previews, ring/bar controls, glass and optional wallpaper accents, reduced motion.
-- **Personal tools:** typed clipboard history, temporary file stash with explicit bounded image previews and selectable reference batches, local calendar import with supported recurrence exceptions, searchable tagged notes, screenshot editor, configurable Today rail with existing focus controls, and mail notification activity. Optional first-page PDF preview is built with `-DPRIZMA_STASH_PDF=ON` and requires QtPdf at runtime. Settings search navigates to controls without changing them.
+- **Personal tools:** typed clipboard history, temporary file stash with explicit bounded image previews and selectable reference batches, local calendar import with supported recurrence exceptions, searchable tagged notes, screenshot editor, configurable Today rail with day/week agenda, compact density, optional valid local readings and existing focus controls, and mail notification activity. Optional first-page PDF preview is built with `-DPRIZMA_STASH_PDF=ON` and requires QtPdf at runtime. Settings search navigates to controls without changing them.
 - **AI workflow:** optional local multi-account quota and agent-status feeds, credential-free HTTPS quota source and freshness checks. KDE offers optional session-only local MCP built-in-theme, Today placement and new-file rule preparation; only explicit local actions change a preference or start monitoring. Completed AI replies in local history can be snoozed or explicitly marked read in the current Prizma session, without hiding approvals or system notifications or changing provider/OS read state. Build/test cards can separate running and last results for explicitly recorded project runs. No generic agent action or approval execution.
 - **Themes and widget packs:** data-only portable themes, offline example catalog, explicit preview/install and validation. Widget manifests can present existing CPU/RAM/battery, clock and focus data; no executable plugin scripts or new data providers.
 

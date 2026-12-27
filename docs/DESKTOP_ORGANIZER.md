@@ -52,14 +52,14 @@ file route as the organizer. Nothing is opened automatically.
 Drag a group heading to position its card, or focus it and use arrow keys
 (Shift+arrow moves farther). The size button cycles Compact, Medium and Large;
 collapse hides only the card's contents. The view button switches each expanded group between its labeled reference list and a compact icon grid (2–3 columns for current card sizes, with scrolling). Both keep the exact same explicit open route, full label accessible by keyboard and hover, and generic file/folder glyphs or app initials without path/thumbnail reads. A per-card reset returns it to the
-responsive grid and list view; Reset layout clears all geometry and view choices, never the reference groups.
+responsive grid and list view; Reset layout clears geometry and view choices, never reference groups or valid hidden-group preferences. The minus button hides a group without deleting it or moving files. The Hidden groups menu restores one or all even when no card is visible, preserving geometry and view.
 The board is scrollable on small screens. Positions are clamped to the
 available canvas and stored as normalized fractions; a resize or different
 display cannot put a card out of reach. Manually arranged cards may overlap;
 select a heading to bring it forward, or reset the arrangement.
 
 Layout v1 contains only up to 12 group IDs, normalized positions, size presets
-collapse flags and an optional exact `view`: `list` or `grid` (8 KiB maximum). Legacy entries without `view` remain valid and show the list; they are not rewritten by opening the board. It is stored separately at
+collapse flags, optional exact `view`: `list` or `grid`, and optional `hidden:true` (8 KiB maximum). Legacy entries without the hidden flag remain visible. Legacy entries without `view` remain valid and show the list; they are not rewritten by opening the board. It is stored separately at
 runtime/organizer/boardLayout and excluded from Prizma backups and
 theme/profile exports. Unreadable layout metadata displays defaults without
 overwriting the saved layout; the explicit Reset layout action can replace it.
@@ -72,3 +72,10 @@ management, always-on-bottom behavior, or a replacement desktop surface.
 ### Direct board reference drag (review first)
 
 Drag a reference tile (list or icon grid) onto another visible group. The topmost card under the pointer is the only candidate; source, full and duplicate groups are not eligible. The target is highlighted, but release only opens a local review with the existing display label, source and destination names. Apply revalidates the original raw store and the exact `Organizer.previewMove`/`applyMove` plan, then writes the two changed group arrays atomically once; the reference retains its kind, label and exact identifier. Cancel, Escape, outside/invalid drop, source changes, privacy or hiding discard the draft. A dragged tile never triggers its click/open action. Keyboard users retain the organizer pane's explicit Move review; ordinary click/Space still opens one reference. The sample NativeTry board does not mutate read-only sample groups. No disk movement, scan, drag MIME/clipboard export, thumbnails, OS icon changes or app launches occur during a reference transfer.
+
+
+### Synthetic visual example
+
+![Normal Prizma board with a sample reference grid and separate list card](media/board-reference-grid.png)
+
+Upper region of the actual offscreen fixture board: fictional file/folder labels and a generic application initial. The minus controls hide cards, not references. No real file, application launch, or native desktop overlay is shown. [Reproduction and provenance](VISUAL_GALLERY.md).

@@ -85,3 +85,10 @@ misleadingly appear to change that dock's local ordering. On narrow outputs,
 the existing adaptive layout guard uses the safe legacy arrangement or hides
 readings if necessary, without changing either preference. No application-window geometry, monitor configuration or OS work
 area is changed.
+
+
+### Synthetic visual example
+
+![Per-output appearance editor for synthetic connector DP-1](media/dock-output-layout.png)
+
+Actual offscreen Qt settings view, cropped to the editor. DP-1 and the 81% scale, 3 px gap, left alignment, top edge and group order are fixture values, not a physical monitor or real native dock validation. [Reproduction and provenance](VISUAL_GALLERY.md).

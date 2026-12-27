@@ -1,6 +1,6 @@
 # Prizma
 
-[English overview and interface screenshots](README.en.md)
+[English overview and interface screenshots](README.en.md) · [Yeni arayüz görselleri ve sentetik test kaynakları](docs/VISUAL_GALLERY.md)
 
 Linux ve Windows’ta uygulama dock’u ve üst ada, macOS’ta yalnızca üst ada. 30 maddenin kapsamı, değişiklikleri ve son test durumu [FEATURES.md](FEATURES.md) dosyasında.
 [Masaüstü araçları paketi ve performans yol haritası](TODO.md) · [Kısa kullanım ve deneme rehberi](docs/TRY_GUIDE.md)

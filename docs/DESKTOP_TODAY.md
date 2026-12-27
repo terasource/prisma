@@ -1,6 +1,6 @@
 # Desktop Today rail
 
-Integrate as an **optional** compact read-only column in the board. The component is a ScrollView, designed around a 264 px width; assign its allocated height/width from the board and it will scroll instead of overflowing. No Main/board integration is part of this slice.
+Integrate as an **optional** compact read-only column in the board. The component is a ScrollView, designed around a 264 px width; assign its allocated height/width from the board and it will scroll instead of overflowing. The actual board now hosts the optional rail; the initial component-only slice remains documented below.
 
 ```qml
 DesktopTodayPane {
@@ -23,7 +23,7 @@ Setting `privacyMode`, the existing panel's safe/presentation mode, or its tool 
 
 The only explicit shortcut signals are `calendar`, `dashboard`, `focus`, `activity`, `metrics`, `battery`, and `overview`. No navigation occurs automatically or inside the component. No global launch, playback, or desktop manipulation is provided. The optional direct countdown control below emits an explicit validated local intent; it does not own or mutate a timer.
 
-Verification: `node --test tests/today_data.test.js` exercises projections, sorting, limits, data validity and shortcut allowlist. `python3 tests/desktop_today_pane_test.py` uses an offscreen synthetic QML fixture, checks actual pointer-click navigation signal, privacy/safe/presentation transitions, missing data, and no QML warnings. Both are included in `scripts/verify-local.sh`. Actual board integration is still pending.
+Verification: `node --test tests/today_data.test.js` exercises projections, sorting, limits, data validity and shortcut allowlist. `python3 tests/desktop_today_pane_test.py` uses an offscreen synthetic QML fixture, checks actual pointer-click navigation signal, privacy/safe/presentation transitions, missing data, and no QML warnings. Both are included in `scripts/verify-local.sh`. The board integration is also exercised by focused actual QML fixtures in `tests/panel_ui.py`.
 
 ### Board bağlantısı
 
@@ -50,3 +50,13 @@ Sistem kartı, yalnız mevcut yerel süre kaydı etkin ve **Ekran süresi** dock
 ### Hızlı ayar kısayolları
 
 Görünür **Sistem** kartının altındaki Hızlı, Ses ve Pil düğmeleri yalnız mevcut Prizma Controls, Mixer ve Battery sayfalarını açar. Kart yalnızca bu düğmeler için oluşturulmaz. Controls kısayolu mevcut gerçek ses, radyo/mikrofon, parlaklık veya güç profili yeteneği ve ilgili çağrılabilir backend ile görünür; Mixer ayrıca mevcut gerçek ses denetimi ve studio/native hub mixer API'sini gerektirir. Pil mevcut geçerli batarya yüzdesi gerektirir ve Sistem başlığındaki ok zaten Pil sayfasına gidiyorsa tekrarlanmaz. Normal görünüm kısa etiket ve simge, Kompakt görünüm erişilebilir açıklamalı simge kullanır. Yeni sistem okuması, cihaz sorgusu, ayar değişikliği, hardware kontrolü veya polling yoktur; yalnız açıkça açılan mevcut sayfanın kendi normal davranışı geçerlidir. Board sahipliği, görünür kart, aynı canlı capability, gizlilik/safe/presentation ve primary non-demo bağlamı tıklamada yeniden kontrol edilir; kart kapalıyken, düzenleme sırasında ve örnek/aynalanmış yüzeylerde bu yeni bağlantılar yoktur.
+
+
+### Synthetic visual examples
+
+<p align="center">
+  <img src="media/today-seven-day-agenda.png" alt="Today rail with fictional next-seven-day events" width="220" />
+  <img src="media/today-compact-network.png" alt="Compact Today rail with fictional download/upload rates" width="220" />
+</p>
+
+Actual Qt offscreen fixture renders cropped to the relevant cards. The network example uses a valid, fresh synthetic byte-rate snapshot and explicit network-reading opt-in; it is not a live network test or a native platform availability claim. The week example contains only fictional appointments. [Reproduction and provenance](VISUAL_GALLERY.md).
