@@ -5,7 +5,8 @@ import QtQuick.Controls
 Slider {
     id: slider
     property color accent: Window.window?.accent ?? "#c9c5ff"
-    property color ink: "#f5f3f1"
+    property color ink: Look.ink
+    property color trackTone: "#39393c"
     // A position that cannot be changed is still worth seeing.
     property bool showsWhenDisabled: false
     // For a position that moves by itself: it holds still while dragged, and only the final place is reported.
@@ -38,6 +39,7 @@ Slider {
             objectName: slider.objectName + "Wave"
             running: slider.playing && !(slider.Window.window?.session?.muted ?? false)
             tone: slider.accent
+            ink: slider.ink
             progress: slider.visualPosition
         }
     }
@@ -49,6 +51,7 @@ Slider {
         height: slider.slim ? (slider.hovered || slider.pressed ? 4 : 2.5) : 4
         shines: false
         tone: slider.accent
+        color: slider.trackTone
         lit: slider.enabled || slider.showsWhenDisabled
         animated: false
         progress: slider.visualPosition
@@ -61,7 +64,7 @@ Slider {
         height: slider.slim ? 11 : 16
         radius: width / 2
         visible: (!slider.slim && !slider.waveform) || slider.enabled && (slider.hovered || slider.pressed || slider.activeFocus)
-        color: slider.enabled || slider.showsWhenDisabled ? Look.ink : Look.quiet
+        color: slider.enabled || slider.showsWhenDisabled ? slider.ink : Look.quiet
         border.width: 0
         scale: slider.pressed ? 1.2 : slider.hovered || slider.visualFocus ? 1.1 : 1
         Behavior on scale { NumberAnimation { duration: Look.time(110) } }

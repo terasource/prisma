@@ -6,6 +6,7 @@ Item {
     id: wave
     property bool running: false
     property color tone: Look.ink
+    property color ink: Look.ink
     property real progress: 1
     property bool compact: false
     readonly property var meter: typeof prizmaOutputMeter === "undefined" ? null : prizmaOutputMeter
@@ -26,7 +27,7 @@ Item {
         width: parent.width
         height: 2
         radius: 1
-        color: Qt.alpha(Look.ink, 0.22)
+        color: Qt.alpha(wave.ink, 0.22)
         Rectangle { width: parent.width * wave.progress; height: 2; radius: 1; color: wave.tone }
     }
     Repeater {
@@ -40,7 +41,7 @@ Item {
             x: at * wave.width - width / 2
             anchors.verticalCenter: parent.verticalCenter
             radius: width / 2
-            color: at <= wave.progress ? wave.tone : Qt.alpha(Look.ink, 0.32)
+            color: at <= wave.progress ? wave.tone : Qt.alpha(wave.ink, 0.32)
             Behavior on height { enabled: wave.animating; NumberAnimation { duration: 38 } }
         }
     }

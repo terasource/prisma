@@ -8,6 +8,8 @@ import QtQuick.Controls
 Item {
     id: nav
     required property var panel
+    property color ink: Look.ink
+    property color quietInk: Look.faint
     readonly property bool tight: width < 420
     // The icons share the band: the busy dot and the rounded ends stay free on both sides.
     readonly property real room: Math.min(30, (width - 58 - 11 - row.spacing * panel.shownTabs.length) / Math.max(1, panel.shownTabs.length - 1))
@@ -133,6 +135,7 @@ Item {
                     iconSize: 17
                     text: tab.modelData.name
                     Glyph {
+                        objectName: "notchGlyph-" + tab.modelData.mode
                         anchors.centerIn: parent
                         width: 17; height: 17
                         opacity: parent.enabled ? 1 : 0.38
@@ -141,7 +144,7 @@ Item {
                         name: tab.modelData.glyph
                         worn: tab.current && Look.filledTabs ? "line" : ""
                         strong: tab.current || tabButton.hovered
-                        ink: tab.current ? (Look.filledTabs ? Look.onAccent : Look.ink) : tabButton.hovered || tabButton.visualFocus ? Look.ink : Look.faint
+                        ink: tab.current ? (Look.filledTabs ? Look.foregroundFor(nav.panel.accent) : nav.ink) : tabButton.hovered || tabButton.visualFocus ? nav.ink : nav.quietInk
                     }
                     TapHandler {
                         acceptedButtons: Qt.RightButton

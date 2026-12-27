@@ -5,47 +5,75 @@ import "Language.js" as Language
 import QtQuick.Controls
 import QtQuick.Layouts
 
-// What is playing. The island behind it takes the colours of the cover.
+// The compact player keeps the cover, metadata and transport together.
+// A cover-lit page is deliberately dark; switching it off restores the theme.
 Item {
     id: activity
+    objectName: "mediaPlayerPane"
     required property var panel
     readonly property var media: panel.session.media ?? ({})
     readonly property bool present: media.available === true
-    readonly property real duration: media.duration ?? 0
+    readonly property bool coverLit: panel.coverBackdrop && present
+    readonly property color primaryInk: coverLit ? "#f5f5f7" : Look.ink
+    readonly property color secondaryInk: coverLit ? "#d7dae3" : Look.soft
+    readonly property color progressInk: coverLit ? "#f0efea" : panel.accent
+    readonly property bool showLyrics: panel.lyricsShown && panel.song && !!panel.lyrics
+    readonly property bool compact: width < 296 || (!showLyrics && height < 156)
+    readonly property int coverSize: Math.min(compact ? 72 : 88, Math.max(56, Math.floor(width * 0.24 / Look.unit) * Look.unit))
+    readonly property real duration: Number.isFinite(media.duration) ? Math.max(0, media.duration) : 0
     readonly property real position: {
         const reported = media.position ?? -1
-        if (reported < 0)
-            return -1
-        const sinceSample = media.playing && media.sampledAt
-            ? Math.max(0, panel.clock.getTime() - media.sampledAt) * (media.rate ?? 1) : 0
+        if (!Number.isFinite(reported) || reported < 0) return -1
+        const rate = Number.isFinite(media.rate) ? Math.max(0, media.rate) : 1
+        const sinceSample = media.playing && Number.isFinite(media.sampledAt) && media.sampledAt > 0
+            ? Math.max(0, panel.clock.getTime() - media.sampledAt) * rate : 0
         return duration > 0 ? Math.min(duration, reported + sinceSample) : reported + sinceSample
     }
+    readonly property bool positionKnown: position >= 0
+    readonly property bool hasTimeline: positionKnown && duration > 0
+
+    function oneLine(text) {
+        return String(text ?? "").replace(/\s+/g, " ").trim()
+    }
     function formatPosition(milliseconds) {
-        const seconds = Math.floor(milliseconds / 1000)
-        return Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0")
+        const seconds = Math.floor(Math.max(0, milliseconds) / 1000)
+        return seconds >= 3600 ? Math.floor(seconds / 3600) + ":" + String(Math.floor(seconds / 60) % 60).padStart(2, "0") + ":" + String(seconds % 60).padStart(2, "0")
+            : Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0")
     }
 
     component Transport: Button {
         id: transport
         property string symbol
-        property real size: 25
+        property bool primary: false
+        property bool selected: false
+        property int targetSize: activity.compact ? 28 : 36
+        property int iconSize: activity.compact ? 16 : 20
         padding: 0
-        implicitWidth: size + 16
-        implicitHeight: size + 16
+        implicitWidth: targetSize
+        implicitHeight: targetSize
         hoverEnabled: true
-        opacity: enabled ? 1 : 0.35
+        opacity: enabled ? 1 : 0.42
         Accessible.name: text
         HoverHandler { cursorShape: Qt.PointingHandCursor }
-        background: Rectangle { radius: Look.round(width / 2); color: transport.hovered ? "#26ffffff" : "transparent"; border.width: transport.visualFocus ? 1.5 : 0; border.color: "#ffffff" }
+        background: Rectangle {
+            radius: transport.primary ? Look.corner(Math.min(width, height) / 2) : Look.controlRadius
+            color: transport.primary ? (transport.down ? Qt.darker(activity.progressInk, 1.12) : activity.progressInk)
+                : transport.down || transport.selected ? Qt.alpha(activity.primaryInk, 0.16)
+                : transport.hovered ? Qt.alpha(activity.primaryInk, 0.10) : "transparent"
+            border.width: transport.visualFocus ? 2 : 0
+            border.color: transport.primary ? activity.primaryInk : activity.progressInk
+            Behavior on color { ColorAnimation { duration: Look.time(120) } }
+        }
         contentItem: Item {
             SymbolIcon {
                 anchors.centerIn: parent
-                width: transport.size; height: width
-                scale: transport.down ? 0.88 : 1
+                width: transport.iconSize; height: width
+                scale: transport.down ? 0.90 : 1
                 name: transport.symbol
-                ink: "#ffffff"
+                ink: transport.primary ? Look.foregroundFor(transport.background.color) : activity.primaryInk
             }
         }
+        PanelToolTip { parent: transport; text: transport.text; visible: transport.hovered && !transport.down }
     }
 
     EmptyState {
@@ -56,167 +84,214 @@ Item {
         hint: Language.text("Bir uygulamada oynatmayı başlat")
     }
 
-    Item {
-        anchors.fill: parent
+    ColumnLayout {
+        anchors { left: parent.left; right: parent.right; top: parent.top }
+        height: activity.showLyrics ? parent.height : implicitHeight
         visible: activity.present
-        PanelButton {
-            objectName: "lyricsToggle"
-            z: 2
-            anchors { right: parent.right; top: parent.top; topMargin: -8; rightMargin: 24 }
-            width: 28; height: 28
-            iconOnly: true
-            iconSize: 15
-            symbol: "text"
-            visible: !!activity.panel.lyrics && activity.panel.song
-            opacity: activity.panel.lyricsShown ? 1 : 0.55
-            text: activity.panel.lyricsShown ? Language.text("Sözleri gizle") : Language.text("Sözleri göster")
-            onClicked: activity.panel.lyricsShown = !activity.panel.lyricsShown
-        }
-        LyricsView {
-            anchors { left: parent.left; right: parent.right; top: volume.bottom; bottom: parent.bottom; topMargin: 8 }
-            visible: activity.panel.lyricsShown && activity.panel.song && !!activity.panel.lyrics && height > 40
-            panel: activity.panel
-        }
-        PanelButton {
-            objectName: "coverBackdropToggle"
-            z: 2
-            anchors { right: parent.right; top: parent.top; topMargin: -8; rightMargin: -6 }
-            width: 28; height: 28
-            iconOnly: true
-            iconSize: 15
-            symbol: "appearance"
-            opacity: activity.panel.coverBackdrop ? 1 : 0.55
-            text: activity.panel.coverBackdrop ? Language.text("Kapak renklerini kapat") : Language.text("Kapak renklerini aç")
-            onClicked: activity.panel.coverBackdrop = !activity.panel.coverBackdrop
-        }
-        Item {
-            id: art
-            x: 10; y: 6
-            width: 88; height: 88
-            Image {
-                id: cover
-                anchors.fill: parent
-                source: activity.panel.cover?.image?.toString() || (activity.media.artwork ?? "")
-                asynchronous: true
-                fillMode: Image.PreserveAspectCrop
-                sourceSize: Qt.size(264, 264)
-                visible: status === Image.Ready
+        spacing: activity.compact ? Look.unit : Look.gap
+
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: Look.inset
+            Item {
+                id: art
+                objectName: "mediaArt"
+                Layout.preferredWidth: activity.coverSize
+                Layout.preferredHeight: activity.coverSize
+                Layout.alignment: Qt.AlignTop
+                Image {
+                    id: cover
+                    anchors.fill: parent
+                    source: activity.panel.cover?.image?.toString() || (activity.media.artwork ?? "")
+                    asynchronous: true
+                    fillMode: Image.PreserveAspectCrop
+                    sourceSize: Qt.size(264, 264)
+                    visible: status === Image.Ready
+                }
+                CoverStandIn { objectName: "coverStandIn"; anchors.fill: parent; visible: !cover.visible; media: activity.media }
+                Rectangle {
+                    anchors { right: parent.right; bottom: parent.bottom; margins: Look.unit }
+                    width: activity.compact ? 20 : 24; height: width
+                    radius: Look.corner(8)
+                    visible: source.known
+                    color: "#101012"
+                    AppBadge {
+                        id: source
+                        anchors.centerIn: parent
+                        width: parent.width - 4; height: width
+                        brand: activity.media.brand ?? ""
+                        app: activity.media.app ?? ""
+                    }
+                }
             }
-            CoverStandIn { objectName: "coverStandIn"; anchors.fill: parent; visible: !cover.visible; media: activity.media }
-            Rectangle {
-                anchors { right: parent.right; bottom: parent.bottom; rightMargin: -9; bottomMargin: -8 }
-                width: 30; height: 30
-                radius: Look.corner(10)
-                visible: source.known
-                color: "#101012"
-                AppBadge {
-                    id: source
-                    anchors.centerIn: parent
-                    width: 22; height: 22
-                    brand: activity.media.brand ?? ""
-                    app: activity.media.app ?? ""
+            ColumnLayout {
+                Layout.fillWidth: true
+                Layout.minimumWidth: 0
+                spacing: Look.unit
+                Text {
+                    id: title
+                    objectName: "mediaTitle"
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                    text: activity.oneLine(activity.media.title || activity.media.player || Language.text("Medya"))
+                    textFormat: Text.PlainText
+                    elide: Text.ElideRight
+                    maximumLineCount: 1
+                    color: activity.primaryInk
+                    font { family: activity.panel.typeface; pixelSize: Look.type(activity.compact ? 15 : 18); weight: Font.DemiBold; letterSpacing: -0.2 }
+                    HoverHandler { id: titleHover }
+                    PanelToolTip { parent: title; text: title.text; visible: titleHover.hovered && title.truncated }
+                }
+                Text {
+                    objectName: "mediaArtist"
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                    text: activity.oneLine(activity.media.artist || activity.media.album || activity.panel.mediaSource || Language.text("Bağlı oynatıcı"))
+                    textFormat: Text.PlainText
+                    elide: Text.ElideRight
+                    maximumLineCount: 1
+                    color: activity.secondaryInk
+                    font { family: activity.panel.typeface; pixelSize: Look.captionSize; weight: Font.Medium }
+                }
+                RowLayout {
+                    objectName: "mediaTransportRow"
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                    spacing: activity.compact ? 2 : Look.unit
+                    Transport {
+                        objectName: "mediaPrevious"
+                        enabled: activity.media.previous === true
+                        text: Language.text("Önceki parça")
+                        symbol: "rewind"
+                        onClicked: activity.panel.session.mediaCommand("Previous")
+                    }
+                    Transport {
+                        objectName: "mediaToggle"
+                        primary: true
+                        targetSize: activity.compact ? 32 : 40
+                        iconSize: activity.compact ? 20 : 25
+                        enabled: activity.media.playing ? activity.media.pausable === true : activity.media.playable === true
+                        text: activity.media.playing ? Language.text("Duraklat") : Language.text("Oynat")
+                        symbol: activity.media.playing ? "pause-filled" : "play-filled"
+                        onClicked: activity.panel.session.mediaCommand("PlayPause")
+                    }
+                    Transport {
+                        objectName: "mediaNext"
+                        enabled: activity.media.next === true
+                        text: Language.text("Sonraki parça")
+                        symbol: "fast-forward"
+                        onClicked: activity.panel.session.mediaCommand("Next")
+                    }
+                    Item { Layout.fillWidth: true; Layout.minimumWidth: 0 }
+                    Transport {
+                        objectName: "lyricsToggle"
+                        targetSize: 28
+                        iconSize: 15
+                        visible: !!activity.panel.lyrics && activity.panel.song
+                        selected: activity.panel.lyricsShown
+                        text: selected ? Language.text("Sözleri gizle") : Language.text("Sözleri göster")
+                        symbol: "text"
+                        onClicked: activity.panel.lyricsShown = !activity.panel.lyricsShown
+                    }
+                    Transport {
+                        objectName: "coverBackdropToggle"
+                        targetSize: 28
+                        iconSize: 15
+                        selected: activity.panel.coverBackdrop
+                        text: selected ? Language.text("Kapak renklerini kapat") : Language.text("Kapak renklerini aç")
+                        symbol: "appearance"
+                        onClicked: activity.panel.coverBackdrop = !activity.panel.coverBackdrop
+                    }
                 }
             }
         }
-        Column {
-            anchors { left: art.right; leftMargin: 24; right: transports.left; rightMargin: 8; verticalCenter: art.verticalCenter }
-            spacing: 3
-            Text {
-                objectName: "mediaTitle"
-                width: parent.width
-                text: activity.media.title || activity.media.player || Language.text("Medya")
-                textFormat: Text.PlainText
-                elide: Text.ElideRight
-                maximumLineCount: 1
-                color: "#ffffff"
-                font { family: activity.panel.typeface; pixelSize: Look.type(17); weight: Look.heavy; letterSpacing: -0.2 }
-            }
-            Text {
-                width: parent.width
-                text: activity.media.artist || activity.media.album || activity.panel.mediaSource || Language.text("Bağlı oynatıcı")
-                textFormat: Text.PlainText
-                elide: Text.ElideRight
-                maximumLineCount: 1
-                color: Look.soft
-                font { family: activity.panel.typeface; pixelSize: Look.type(13); weight: Font.Medium }
-            }
-        }
-        Row {
-            id: transports
-            anchors { right: parent.right; rightMargin: 2; verticalCenter: art.verticalCenter }
-            spacing: Look.unit
-            Transport {
-                anchors.verticalCenter: parent.verticalCenter
-                enabled: activity.media.previous === true
-                text: Language.text("Önceki parça")
-                symbol: "rewind"
-                onClicked: activity.panel.session.mediaCommand("Previous")
-            }
-            Transport {
-                objectName: "mediaToggle"
-                anchors.verticalCenter: parent.verticalCenter
-                size: 32
-                enabled: activity.media.playing ? activity.media.pausable === true : activity.media.playable === true
-                text: activity.media.playing ? Language.text("Duraklat") : Language.text("Oynat")
-                symbol: activity.media.playing ? "pause-filled" : "play-filled"
-                onClicked: activity.panel.session.mediaCommand("PlayPause")
-            }
-            Transport {
-                anchors.verticalCenter: parent.verticalCenter
-                enabled: activity.media.next === true
-                text: Language.text("Sonraki parça")
-                symbol: "fast-forward"
-                onClicked: activity.panel.session.mediaCommand("Next")
-            }
-        }
-        PanelSlider {
-            id: seek
-            objectName: "mediaSeek"
-            waveform: true
-            playing: activity.media.playing === true
-            anchors { left: parent.left; right: parent.right; top: art.bottom; topMargin: 17; leftMargin: 2; rightMargin: 2 }
-            height: 18
-            visible: activity.position >= 0 && activity.duration > 0
-            enabled: activity.media.canSeek === true
-            showsWhenDisabled: true
-            accent: Look.light ? Look.bright : "#f0efea"
-            from: 0; to: Math.max(1, activity.duration); follows: Math.max(0, activity.position)
-            live: false
-            Accessible.name: Language.text("Oynatma konumu")
-            onChosen: target => activity.panel.session.seekMedia(target)
-        }
+
         component Clock: Text {
-            color: Look.soft
-            font { family: activity.panel.typeface; pixelSize: Look.bodySize; weight: Font.Medium; features: ({ "tnum": 1 }) }
+            color: activity.secondaryInk
+            font { family: activity.panel.typeface; pixelSize: Look.captionSize; weight: Font.Medium; features: ({ "tnum": 1 }) }
         }
-        Clock {
-            objectName: "mediaElapsed"
-            anchors { left: parent.left; leftMargin: 4; verticalCenter: volume.verticalCenter }
-            visible: activity.position >= 0
-            text: activity.formatPosition(Math.max(0, activity.position))
+        RowLayout {
+            Layout.fillWidth: true
+            Layout.preferredHeight: activity.compact ? 20 : 24
+            spacing: Look.gap
+            Clock {
+                objectName: "mediaElapsed"
+                visible: activity.positionKnown
+                text: activity.formatPosition(activity.position)
+            }
+            PanelSlider {
+                objectName: "mediaSeek"
+                Layout.fillWidth: true
+                Layout.minimumWidth: 0
+                Layout.preferredHeight: 20
+                waveform: true
+                playing: activity.media.playing === true
+                visible: activity.hasTimeline
+                enabled: activity.media.canSeek === true
+                showsWhenDisabled: true
+                ink: activity.primaryInk
+                accent: activity.progressInk
+                from: 0; to: Math.max(1, activity.duration); follows: Math.max(0, activity.position)
+                live: false
+                Accessible.name: Language.text("Oynatma konumu")
+                onChosen: target => activity.panel.session.seekMedia(target)
+            }
+            Clock {
+                Layout.fillWidth: true
+                visible: !activity.hasTimeline
+                horizontalAlignment: Text.AlignHCenter
+                text: Language.text(activity.positionKnown ? "Süre bilinmiyor" : "Konum bilinmiyor")
+                elide: Text.ElideRight
+            }
+            Clock {
+                objectName: "mediaDuration"
+                visible: activity.duration > 0
+                // Without a known position, only show the reported total duration.
+                text: activity.positionKnown ? "-" + activity.formatPosition(activity.duration - activity.position) : activity.formatPosition(activity.duration)
+            }
         }
-        Clock {
-            objectName: "mediaDuration"
-            anchors { right: parent.right; rightMargin: 4; verticalCenter: volume.verticalCenter }
-            visible: activity.duration > 0
-            text: "-" + activity.formatPosition(Math.max(0, activity.duration - Math.max(0, activity.position)))
-        }
-        Row {
-            id: volume
-            anchors { horizontalCenter: parent.horizontalCenter; top: seek.bottom; topMargin: 3 }
-            spacing: 9
+        RowLayout {
+            objectName: "mediaVolumeRow"
+            Layout.fillWidth: true
+            Layout.preferredHeight: 28
             visible: activity.panel.session.audioReady === true
-            SymbolIcon { anchors.verticalCenter: parent.verticalCenter; width: 15; height: 15; name: activity.panel.session.muted ? "muted" : "volume"; ink: "#f0efea" }
+            spacing: Look.gap
+            Item { Layout.fillWidth: true; Layout.minimumWidth: 0 }
+            Transport {
+                objectName: "mediaMute"
+                targetSize: 28; iconSize: 15
+                symbol: activity.panel.session.muted ? "muted" : "volume"
+                text: activity.panel.session.muted ? Language.text("Sesi aç") : Language.text("Sesi kapat")
+                selected: activity.panel.session.muted === true
+                onClicked: activity.panel.session.toggleMute()
+            }
             PanelSlider {
                 objectName: "mediaVolume"
-                width: 108; height: 22
+                Layout.fillWidth: true
+                Layout.minimumWidth: 24
+                Layout.preferredWidth: 132
+                Layout.maximumWidth: 176
+                Layout.preferredHeight: 24
                 slim: true
-                accent: Look.light ? Look.bright : "#f0efea"
+                ink: activity.primaryInk
+                trackTone: Qt.alpha(activity.primaryInk, 0.22)
+                accent: activity.progressInk
                 from: 0; to: 100; stepSize: 1
+                follows: activity.panel.session.volume ?? 0
                 Accessible.name: Language.text("Ses")
-                Binding on value { when: !parent.pressed; value: activity.panel.session.volume ?? 0; restoreMode: Binding.RestoreNone }
                 onMoved: activity.panel.session.setVolume(Math.round(value))
             }
+            Clock { objectName: "mediaVolumeValue"; text: Math.round(activity.panel.session.volume ?? 0) + "%" }
+            Item { Layout.fillWidth: true; Layout.minimumWidth: 0 }
+        }
+        LyricsView {
+            id: words
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            visible: activity.showLyrics
+            panel: activity.panel
+            ink: activity.primaryInk
+            mutedInk: activity.secondaryInk
         }
     }
 }

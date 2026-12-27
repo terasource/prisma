@@ -7,6 +7,9 @@ import QtQuick.Layouts
 PanelWidgetSurface {
     id: island
     objectName: "activityIsland"
+    readonly property bool coverPage: expanded && panel.mode === "activity" && panel.coverBackdrop && panel.session.media?.available === true
+    readonly property color headerInk: coverPage ? "#f5f5f7" : panel.ink
+    readonly property color headerMuted: coverPage ? "#d7dae3" : panel.muted
     readonly property var prompt: panel.promptActivity
     readonly property bool recentFinish: prompt?.phase === "finished"
         && panel.clock.getTime() - prompt.updated < 10000
@@ -244,8 +247,9 @@ PanelWidgetSurface {
 
     // The music page lets the cover colour the whole island.
     Loader {
+        objectName: "mediaCoverBackdrop"
         anchors.fill: parent
-        active: island.expanded && island.panel.mode === "activity" && island.panel.coverBackdrop && island.panel.session.media?.available === true
+        active: island.coverPage
         opacity: active ? 1 : 0
         sourceComponent: CoverBackdrop {
             colors: island.panel.coverColors
@@ -259,6 +263,8 @@ PanelWidgetSurface {
         width: island.expandedWidth
         height: 46
         panel: island.panel
+        ink: island.headerInk
+        quietInk: island.coverPage ? island.headerMuted : Look.faint
         visible: opacity > 0
         enabled: island.banded
         opacity: island.banded ? 1 : 0
@@ -361,7 +367,7 @@ PanelWidgetSurface {
                             height: 13
                             visible: (island.showsJob || island.showsMicrophone || island.showsCapture || island.panel.timerRunning) && !headerApp.known
                             name: island.showsJob ? island.job.icon : island.showsMicrophone ? "microphone" : island.showsCapture ? "picture" : island.panel.timerRunning ? "timer" : "play"
-                            ink: island.showsMicrophone ? "#eabe79" : island.showsCapture ? "#bdb3ff" : island.panel.ink
+                            ink: island.showsMicrophone ? "#eabe79" : island.showsCapture ? "#bdb3ff" : island.headerInk
                         }
                     }
 
@@ -372,7 +378,7 @@ PanelWidgetSurface {
                             : island.showsCapture ? Language.text("Kopyalandı · ") + island.panel.recentCapture.toString().split("/").pop()
                             : island.showsMicrophone ? island.microphoneApps.join(", ") : island.panel.activityTitle
                         textFormat: Text.PlainText
-                        color: island.panel.ink
+                        color: island.headerInk
                         elide: Text.ElideRight
                         maximumLineCount: 1
                         font { family: island.panel.typeface; pixelSize: Look.bodySize; weight: Font.DemiBold }
@@ -430,7 +436,7 @@ PanelWidgetSurface {
                             textFormat: Text.PlainText
                             elide: Text.ElideRight
                             maximumLineCount: 1
-                            color: island.panel.ink
+                            color: island.headerInk
                             font { family: island.panel.typeface; pixelSize: Look.captionSize; weight: Font.DemiBold }
                         }
                         Text {
@@ -441,7 +447,7 @@ PanelWidgetSurface {
                             textFormat: Text.PlainText
                             elide: Text.ElideRight
                             maximumLineCount: 1
-                            color: island.panel.muted
+                            color: island.headerMuted
                             font { family: island.panel.typeface; pixelSize: Look.type(9) }
                         }
                     }
@@ -492,7 +498,7 @@ PanelWidgetSurface {
                                 text: island.prompt?.source ?? ""
                                 elide: Text.ElideRight
                                 maximumLineCount: 1
-                                color: island.panel.ink
+                                color: island.headerInk
                                 font { family: island.panel.typeface; pixelSize: Look.captionSize; weight: Font.DemiBold }
                             }
                             Rectangle {
@@ -572,7 +578,7 @@ PanelWidgetSurface {
                             Text {
                                 Layout.alignment: Qt.AlignHCenter
                                 text: island.prompt ? island.panel.promptElapsed(island.prompt) : ""
-                                color: island.panel.ink
+                                color: island.headerInk
                                 font { family: "monospace"; pixelSize: Look.captionSize; weight: Font.Medium }
                             }
                             ProgressBar {
@@ -615,7 +621,7 @@ PanelWidgetSurface {
                     ? (island.panel.flashed?.symbol === "mic-muted" ? Language.text("mikrofon kapalı") : Language.text("mikrofon açık"))
                     : island.voiceStatus
                 horizontalAlignment: Text.AlignHCenter
-                color: island.hardwareNotice ? island.panel.flashed.tone : island.confirmedMuted ? "#ffad9d" : island.panel.ink
+                color: island.hardwareNotice ? island.panel.flashed.tone : island.confirmedMuted ? "#ffad9d" : island.headerInk
                 font { family: island.panel.typeface; pixelSize: Look.captionSize; weight: Font.DemiBold }
                 fontSizeMode: Text.HorizontalFit
                 minimumPixelSize: 8
@@ -629,7 +635,7 @@ PanelWidgetSurface {
                     : island.voiceStreams.map(stream => stream.name + (island.mixedMute ? (stream.muted ? " ✓" : " ○") : "")).join(", ")
                 textFormat: Text.PlainText
                 horizontalAlignment: Text.AlignHCenter
-                color: island.panel.muted
+                color: island.headerMuted
                 elide: Text.ElideRight
                 font { family: island.panel.typeface; pixelSize: Look.type(10) }
             }
@@ -740,7 +746,7 @@ PanelWidgetSurface {
                 brand: flashRow.shown.brand ?? ""
                 app: flashRow.shown.app ?? ""
                 symbol: flashRow.shown.symbol
-                tone: flashRow.shown.tone || island.panel.ink
+                tone: flashRow.shown.tone || island.headerInk
             }
             Text {
                 id: flashText
@@ -752,7 +758,7 @@ PanelWidgetSurface {
                 textFormat: Text.PlainText
                 elide: Text.ElideRight
                 maximumLineCount: 1
-                color: island.panel.ink
+                color: island.headerInk
                 font { family: island.panel.typeface; pixelSize: Look.bodySize; weight: Font.DemiBold }
             }
             Rectangle {
@@ -784,7 +790,7 @@ PanelWidgetSurface {
                 visible: flashRow.shown.value >= 0
                 horizontalAlignment: Text.AlignRight
                 text: Math.round(flashRow.shown.value) + (flashRow.shown.volumeLevel ? "%" : "")
-                color: island.panel.ink
+                color: island.headerInk
                 font { family: island.panel.typeface; pixelSize: Look.bodySize; weight: Font.DemiBold }
             }
         }
@@ -843,7 +849,7 @@ PanelWidgetSurface {
                     textFormat: Text.PlainText
                     elide: Text.ElideRight
                     maximumLineCount: 1
-                    color: island.panel.ink
+                    color: island.headerInk
                     font { family: island.panel.typeface; pixelSize: Look.type(13); weight: Font.DemiBold }
                 }
                 Text {
@@ -853,7 +859,7 @@ PanelWidgetSurface {
                     textFormat: Text.PlainText
                     elide: Text.ElideRight
                     maximumLineCount: 1
-                    color: island.panel.muted
+                    color: island.headerMuted
                     font { family: island.panel.typeface; pixelSize: Look.captionSize }
                 }
             }
@@ -898,7 +904,7 @@ PanelWidgetSurface {
                 property real at
                 readonly property int seconds: Math.floor(Math.max(0, at) / 1000)
                 text: Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0")
-                color: island.panel.muted
+                color: island.headerMuted
                 font { family: island.panel.typeface; pixelSize: Look.type(10); features: ({ "tnum": 1 }) }
             }
             TimeText { objectName: "islandElapsed"; at: Math.max(0, island.panel.mediaProgress) * trackTime.duration }

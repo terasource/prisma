@@ -9,6 +9,20 @@ Shape {
     property bool attached: false
     readonly property bool ready: colors.length === 4
     preferredRendererType: Shape.CurveRenderer
+    // Preserve readable white text even when the host wears a light theme.
+    // The radial pools tint one opaque, dark surface rather than exposing
+    // bright gaps in the wallpaper or theme behind them.
+    ShapePath {
+        strokeWidth: -1
+        fillColor: "#171820"
+        PathRectangle {
+            width: backdrop.width
+            height: backdrop.height
+            radius: Math.min(backdrop.cornerRadius, backdrop.width / 2, backdrop.height / 2)
+            topLeftRadius: backdrop.attached ? 0 : radius
+            topRightRadius: topLeftRadius
+        }
+    }
     component Pool: ShapePath {
         id: pool
         required property real fx

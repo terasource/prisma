@@ -17,6 +17,8 @@ const english = {
     "Görünüm veya paket alanları geçersiz. Kontrastı, kimliği ve cam ayarlarını kontrol et.": "Invalid appearance or metadata. Check contrast, ID and glass settings.",
     "Paketi önizle": "Preview pack",
 
+    "Süre bilinmiyor": "Duration unknown",
+    "Konum bilinmiyor": "Position unknown",
     "Duvar kâğıdını izle": "Follow wallpaper",
     "Bu platformda duvar kâğıdı rengi alınamıyor": "Wallpaper colour unavailable on this platform",
     "Özel vurgu öncelikli; geri alınca duvar kâğıdı izlenir": "Custom accent takes priority until reset",

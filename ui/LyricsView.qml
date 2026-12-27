@@ -7,6 +7,8 @@ import "Language.js" as Language
 Item {
     id: view
     required property var panel
+    property color ink: Look.ink
+    property color mutedInk: Look.soft
     readonly property var lines: panel.lyricLines
     readonly property bool timed: panel.lyricsTimed
     readonly property string status: panel.lyrics?.state ?? ""
@@ -21,7 +23,7 @@ Item {
         visible: list.count === 0
         text: view.status === "loading" ? Language.text("Sözler aranıyor…") : view.status === "offline" ? Language.text("Söz servisine ulaşılamadı.")
             : view.status === "none" ? Language.text("Bu şarkının sözleri bulunamadı.") : ""
-        color: "#c8ffffff"
+        color: view.mutedInk
         font { family: view.panel.typeface; pixelSize: Look.type(13); weight: Font.Medium }
     }
     ListView {
@@ -61,7 +63,7 @@ Item {
             textFormat: Text.PlainText
             wrapMode: Text.WordWrap
             horizontalAlignment: Text.AlignHCenter
-            color: !view.timed ? "#e6ffffff" : current ? "#ffffff" : index < view.panel.lyricIndex ? "#66ffffff" : "#8cffffff"
+            color: !view.timed || current ? view.ink : view.mutedInk
             scale: current ? 1 : 0.9
             font { family: view.panel.typeface; pixelSize: Look.type(17); weight: Look.heavy; letterSpacing: -0.2 }
             Behavior on scale { enabled: !view.panel.motionDisabled; NumberAnimation { duration: Look.time(220); easing.type: Easing.OutCubic } }
