@@ -23,26 +23,35 @@ Prizma’yı ortak bir tema ve ayarlar altında çalışan bir masaüstü araçl
 
 | İş | Windows ve Linux | macOS |
 | --- | --- | --- |
-| Mor Ufuk, Kutup, Köz, Nane | Eklendi | Ada ayarlarına eklendi |
+| Mor Ufuk, Kutup, Köz, Nane, İnci ve Gece | Eklendi | Ada ayarlarına eklendi |
 | Uygulama ve durum adalarını ayırma | İsteğe bağlı eklendi | Alt bar yok |
 | Tema arama, GitHub ve YouTube komutları | Başlat aramasına eklendi | Başlat yok |
 | Numarayla pencere seçme ve kapatma | Pencereler görünümüne eklendi | Sistem geçişi korunuyor |
 
+### Eklenen işlevler
+
+- [x] Açık İnci ve koyu Gece paletleri, görünüm kodu paylaşımı ve geri alma.
+- [x] Ortak ana sayfada medya, odak, pano, görev, bildirim, posta bildirimleri ve haftalık takvim.
+- [x] Takvime Türkçe ve İngilizce tek cümleyle etkinlik ekleme ve kayıt öncesi tarih önizlemesi.
+- [x] Kullanıcının isteğiyle GitHub hesabının son 30 herkese açık olayını listeleme.
+- [x] Üst ve alt kenar seçimi, gruplu ada görünümü, orta tık davranışı ve önizlemeden medya denetimi.
+- [x] Yerel Steam kitaplıklarında arama, önizlemeyi başka ekrana sürükleme ve ekran görüntüsünü adadan taşıma.
+- [x] İsteğe bağlı ada bildirimleri ve kullanıcı tıklayarak doğrulama kodunu kopyalama.
+
 ### Görünüm ve düzen
 
-- [ ] Açık tema için metin, simge, seçili öğe ve açılır menü renklerini birlikte değiştir. Açık ve koyu duvar kâğıtları üzerinde kontrastı test et.
+- [ ] Açık ve koyu duvar kâğıtları üzerinde kontrastı test et.
 - [ ] Her ekranın duvar kâğıdından isteğe bağlı vurgu rengi çıkar. Yalnızca duvar kâğıdı değişince yeniden hesapla.
-- [ ] Tema atölyesinde renkleri ve hareketi önizle. Temaları sürümlü, doğrulanan ve çalıştırılabilir içerik almayan dosyalarla paylaş.
-- [ ] Windows ve Linux’ta üst veya alt kenarı seçtir. Saat, oynatıcı, sistem yükü ve uygulama adalarını sürükleyerek sırala. Kamera boşluğu, açılır paneller ve çoklu ekran sınırlarını test et.
+- [ ] Tema kodlarını dosya ve çevrimiçi topluluk galerisiyle de paylaş.
+- [ ] Saat, oynatıcı, sistem yükü ve uygulama adalarını sürükleyerek sırala. Kamera boşluğu, açılır paneller ve çoklu ekran sınırlarını test et.
 - [ ] Hareketi azalt ayarına uyan basma, açılma, kenardan belirme ve canlı ses dalgası efektleri ekle.
 
 ### Günlük kullanım
 
-- [ ] Pencere önizlemesini sürükleyerek başka ekrana taşı. Esc ile geri al. Tek bir medya oturumuna bağlı önizlemeye oynatma denetimleri ekle.
+- [ ] Pencere taşıma sırasında Esc ile iptali farklı pencere yöneticilerinde doğrula.
 - [ ] Dosya, pano ve ekran görüntüsünü adada geçici tutup başka uygulamaya sürüklemeyi üç platformda doğrula.
-- [ ] Başlat aramasına Steam oyunlarını ve sistem ayarlarını ekle. Sistem kısayollarını tek tek geri verme ve kurmadan deneme seçeneklerini sun.
+- [ ] Başlat aramasına ayrıntılı sistem ayarlarını ekle. Sistem kısayollarını tek tek geri verme ve kurmadan deneme seçeneklerini sun.
 - [ ] İsteğe bağlı oturum geri yüklemesi için kapanış öncesi açık uygulamaları göster. Belge ve tarayıcı verilerini izinsiz kaydetme.
-- [ ] Takvime Türkçe ve İngilizce tek cümleyle etkinlik ekle. Kaydetmeden önce yorumlanan saat ve tarihi göster.
 - [ ] Birleşik e-posta kutusu, telefon bildirimlerine yanıt ve çağrı denetimleri için sağlayıcı ve platform izinlerini incele. Hesap bağlantısı varsayılan olarak kapalı olsun.
 - [ ] Şarkı sözleri, notlar, pano araması, bildirimler, zamanlayıcı ve ekran görüntüsü düzenleyicisinin portlar arasındaki farklarını kapat.
 - [ ] GitHub etkinliği, ekran süresi, yapay zekâ hesap limitleri ve ajan bildirimlerini ayrı açılabilir bileşenlere dönüştür. Gizli kodları sunum modunda sakla.

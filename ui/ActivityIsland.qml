@@ -132,6 +132,11 @@ PanelWidgetSurface {
     Behavior on signalColor { ColorAnimation { duration: island.panel.motionDisabled ? 0 : Look.time(180) } }
 
     function activate() {
+        if (panel.flashed?.target === "shelf") {
+            panel.flashed = null
+            if (!panel.presentationMode) panel.mode = "tools"
+            return
+        }
         if (panel.flashed?.target === "alert") {
             const alert = panel.flashed
             panel.flashed = null
@@ -282,6 +287,56 @@ PanelWidgetSurface {
             hoverEnabled: true
             background: null
             onClicked: island.activate()
+            Drag.active: captureDrag.active
+            Drag.dragType: Drag.Automatic
+            Drag.supportedActions: Qt.CopyAction
+            Drag.mimeData: ({ "text/uri-list": String(island.panel.recentCapture) + "\r\n" })
+            DragHandler {
+                id: captureDrag
+                enabled: island.showsCapture && !island.flashed && !island.voiceNotice
+                    && String(island.panel.recentCapture).startsWith("file:")
+                target: null
+            }
+            DropArea {
+                id: fileShelf
+                anchors.fill: parent
+                enabled: !!island.panel.tools && !island.panel.presentationMode && !captureDrag.active
+                onEntered: drag => { drag.accepted = drag.hasUrls }
+                onDropped: drop => {
+                    if (!drop.hasUrls || island.panel.presentationMode) return
+                    const count = island.panel.tools.addShelfFiles(drop.urls)
+                    if (!count) return
+                    drop.accept(Qt.CopyAction)
+                    island.panel.flash("folder", Language.text("Dosya rafı") + " · +" + count, -1,
+                        "#a5edc5", 1800, { target: "shelf" })
+                }
+                Rectangle {
+                    anchors.fill: parent
+                    visible: fileShelf.containsDrag
+                    radius: height / 2
+                    color: Qt.alpha(island.panel.accent, 0.2)
+                    border.color: island.panel.accent
+                }
+            }
+            Popup {
+                id: capturePeek
+                visible: primary.hovered && island.showsCapture && !captureDrag.active && !island.flashed && !island.expanded
+                y: primary.height + 6
+                x: (primary.width - width) / 2
+                width: 218
+                height: 130
+                padding: 5
+                focus: false
+                popupType: Popup.Window
+                background: Rectangle { color: Look.ground; radius: Look.corner(12); border.color: Look.quiet }
+                contentItem: Image {
+                    source: capturePeek.visible ? island.panel.recentCapture : ""
+                    asynchronous: true
+                    cache: false
+                    sourceSize: Qt.size(420, 240)
+                    fillMode: Image.PreserveAspectFit
+                }
+            }
             HoverHandler { cursorShape: Qt.PointingHandCursor }
 
             contentItem: Item {

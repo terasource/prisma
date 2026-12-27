@@ -49,6 +49,7 @@
 #include "clipboard_history.h"
 #include "file_search.h"
 #include "exchange_rates.h"
+#include "steam_library.h"
 #include "game_mode.h"
 #include "icon_shape.h"
 #include "day_log.h"
@@ -1399,7 +1400,9 @@ int main(int argc, char *argv[])
     QObject::connect(&tokens, &TokenUsage::activityChanged, &profiles, [&] {
         profiles.setPromptActivities(tokens.activities());
     });
+    SteamLibrary steam;
     QQmlApplicationEngine engine;
+    engine.rootContext()->setContextProperty("prizmaSteam", &steam);
     engine.rootContext()->setContextProperty(QStringLiteral("prizmaSafeMode"), safeMode);
     engine.rootContext()->setContextProperty("prizmaDeviceStudio", &studio);
     engine.rootContext()->setContextProperty("prizmaDesktopFeed", &feed);

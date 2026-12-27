@@ -90,6 +90,7 @@ qt_add_executable(prizma-preview
     src/time_limits.cpp src/time_limits.h
     src/window_switcher.cpp src/window_switcher.h
     src/file_search.cpp src/file_search.h
+    src/steam_library.h
     src/exchange_rates.cpp src/exchange_rates.h
     src/game_mode.cpp src/game_mode.h
     src/day_log.cpp src/day_log.h

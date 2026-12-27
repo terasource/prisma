@@ -140,7 +140,7 @@ Ayrıntılar [FEATURES.md](../FEATURES.md) içinde.
 - **Yapay zekâ oturumları:** Claude, Codex ve Gemini durumu, izin istekleri, limitler.
 - **Pencereler:** Alt+Tab, yerleşim kutuları, çalışma profilleri, proje sayfası.
 - **Diğer:** konuşarak yazma, çeviri, emoji, oyun modu, süre sınırları, disk temizliği, güncellemeler, canlı duvar kâğıtları, ikon paketleri.
-- **Görünüm:** sekiz tema, kullanıcının kendi temaları, Türkçe ve İngilizce.
+- **Görünüm:** 14 tema, kullanıcının kendi temaları, Türkçe ve İngilizce.
 
 ## 5. Temaların henüz ulaşmadığı yerler
 
@@ -175,3 +175,5 @@ Ana sayfa medya, odak süresi, son kopyalar, görevler, bildirimler ve takvim i�
 Üst kenar seçildiğinde dock çentik için 48 birim boşluk bırakır ve menüleri aşağı açar. Ada düzeninde yer olduğunda saat ayrı bir yüzeydedir. Orta tıklama yeni pencere ister veya kullanıcı seçmişse o simgenin grubuna kapatma isteği yollar.
 
 Tema paylaşımı Prizma/1 koduyla yalnızca görünüm değerlerini taşır. Bildirimlerin ada üzerinde gösterilmesi varsayılan olarak kapalıdır. Doğrulama kodu bildirimlerinde kodu kopyalamak için kullanıcının tıklaması gerekir.
+
+Steam araması yalnız yerel manifestlerden doğrulanmış sayısal oyun kimliklerini kullanır. Önizlemeden sürüklenen pencere kullanılabilir ekran alanında tutulur. GitHub etkinliği isteğe bağlıdır ve yalnızca herkese açık kayıtları okur. Posta görünümü sistem bildirimlerini filtreler, bir posta hesabı açmaz.

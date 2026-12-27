@@ -19,13 +19,46 @@ ColumnLayout {
     readonly property var draft: Reminders.appointment(entry.text, panel.minute)
     readonly property var mail: alerts.filter(n => /outlook|thunderbird|gmail|mail|posta|spark|proton|geary|evolution/i.test(n.source ?? ""))
     property int section: 1
+    property var githubEvents: []
+    property var request: null
+    property string githubStatus: ""
+    function readActivity() {
+        const user = account.text.trim()
+        if (!/^[a-zA-Z0-9][a-zA-Z0-9-]{0,38}$/.test(user) || request || panel.presentationMode) return
+        const xhr = new XMLHttpRequest()
+        request = xhr
+        githubEvents = []
+        githubStatus = Language.text("Yükleniyor…")
+        xhr.open("GET", "https://api.github.com/users/" + user + "/events/public?per_page=30")
+        xhr.onreadystatechange = function() {
+            if (xhr.readyState !== XMLHttpRequest.DONE || home.request !== xhr) return
+            home.request = null
+            try {
+                if (xhr.status !== 200) throw new Error()
+                const rows = JSON.parse(xhr.responseText)
+                home.githubEvents = rows.filter(e => /^[a-zA-Z0-9_.-]+\/[a-zA-Z0-9_.-]+$/.test(e.repo?.name ?? ""))
+                    .map(e => ({repo:e.repo.name, title:e.repo.name + " · " + e.type.replace(/Event$/, "")
+                        + " · " + Language.locale().toString(new Date(e.created_at), "d MMM")}))
+                home.githubStatus = ""
+                home.panel.customize("githubUser", user)
+            } catch (_) { home.githubStatus = Language.text("GitHub etkinliği alınamadı") }
+        }
+        xhr.send()
+        timeout.restart()
+    }
+    function cancelActivity() {
+        const xhr = request
+        request = null
+        if (xhr) { xhr.abort(); githubStatus = Language.text("GitHub etkinliği alınamadı") }
+    }
+    Timer { id: timeout; interval: 12000; onTriggered: home.cancelActivity() }
     spacing: 6
     function focusFor(minutes) { panel.startFocusTimer(minutes) }
     onSectionChanged: {
         if (section === 0) clips?.refresh?.()
         else clips?.forget?.()
     }
-    Component.onDestruction: if (section === 0) clips?.forget?.()
+    Component.onDestruction: { cancelActivity(); if (section === 0) clips?.forget?.() }
     component LabelText: Text {
         color: Look.ink
         font { family: Look.family; pixelSize: Look.type(12); weight: Font.Medium }
@@ -131,7 +164,7 @@ ColumnLayout {
         Layout.fillWidth: true
         spacing: 3
         Repeater {
-            model: [Language.text("Pano"), Language.text("Görevler"), Language.text("Bildirimler"), Language.text("Posta")]
+            model: [Language.text("Pano"), Language.text("Görevler"), Language.text("Bildirimler"), Language.text("Posta"), "GitHub"]
             Key {
                 required property int index
                 required property string modelData
@@ -139,9 +172,28 @@ ColumnLayout {
                 Layout.fillWidth: true
                 Layout.preferredWidth: 1
                 text: modelData
+                fontSize: 10
                 selected: home.section === index
                 onClicked: home.section = index
             }
+        }
+    }
+    RowLayout {
+        visible: home.section === 4
+        Layout.fillWidth: true
+        PanelTextField {
+            id: account
+            Layout.fillWidth: true
+            Layout.minimumWidth: 10
+            placeholderText: Language.text("GitHub kullanıcı adı")
+            maximumLength: 39
+            text: Look.get("githubUser")
+            onAccepted: home.readActivity()
+        }
+        Key {
+            text: Language.text("Etkinlik")
+            enabled: !!account.text.trim() && !home.request
+            onClicked: home.readActivity()
         }
     }
     ListView {
@@ -151,13 +203,13 @@ ColumnLayout {
         Layout.minimumHeight: 38
         clip: true
         spacing: 3
-        model: home.section === 0 ? (home.panel.nativeShell ? home.panel.tools?.clipboardEntries ?? [] : home.clips?.entries ?? []) : home.section === 1 ? home.tasks : home.section === 2 ? home.alerts : home.mail
+        model: home.section === 0 ? (home.panel.nativeShell ? home.panel.tools?.clipboardEntries ?? [] : home.clips?.entries ?? []) : home.section === 1 ? home.tasks : home.section === 2 ? home.alerts : home.section === 3 ? home.mail : home.githubEvents
         delegate: PanelButton {
             required property var modelData
             width: items.width
             clip: true
             height: 30
-            symbol: ["clipboard","check","bell","at"][home.section]
+            tipEnabled: false
             text: String(modelData.title || modelData.summary || modelData.text || Language.text("Resim")).slice(0, 120)
             contentItem: LabelText {
                 leftPadding: 10
@@ -166,7 +218,8 @@ ColumnLayout {
                 text: parent.text
             }
             onClicked: {
-                if (home.section === 0 && home.panel.nativeShell) home.panel.tools?.restoreClipboard(modelData.id)
+                if (home.section === 4) Qt.openUrlExternally("https://github.com/" + modelData.repo)
+                else if (home.section === 0 && home.panel.nativeShell) home.panel.tools?.restoreClipboard(modelData.id)
                 else if (home.section === 0) home.clips.choose(modelData.index, false)
                 else if (home.section === 1) home.panel.planner.setCompleted(modelData.id, true)
                 else if (modelData.actionable && typeof prizmaDesktopFeed !== "undefined") prizmaDesktopFeed.open(modelData.id)
@@ -177,7 +230,7 @@ ColumnLayout {
             anchors.centerIn: parent
             color: Look.quiet
             visible: items.count === 0
-            text: home.section === 3 ? Language.text("Posta bildirimi yok") : Language.text("Henüz kayıt yok")
+            text: home.section === 4 && home.githubStatus ? home.githubStatus : home.section === 3 ? Language.text("Posta bildirimi yok") : Language.text("Henüz kayıt yok")
         }
     }
     RowLayout {

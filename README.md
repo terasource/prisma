@@ -126,3 +126,7 @@ Başlat aramasında `tema kutup` yazıp Enter ile geçiş yap. `gh qt quick` Git
 **Ana sayfa** sekmesi medya, sayaç, pano, görev, bildirim ve takvimi bir araya getirir. Ada açılış tercihlerinden seçilebilir. Örneğin `yarın 15:00 toplantı` yazınca tarih ve saat önizlenir. Tarihsiz metin görev olur. Posta sekmesi sistemin paylaştığı e-posta bildirimlerini listeler.
 
 Görünüm ayarlarındaki **Tema kodunu kopyala** ile renk ve cam ayarlarını paylaşabilirsin. Kodu yapıştırıp uyguladığında önceki görünüme geri dönebilirsin. Barın kenar seçimi, ada düzeni ve orta tıklama davranışı kişisel kalır.
+
+Ana sayfadaki GitHub sekmesi yalnızca **Etkinlik** düğmesine basınca veya Enter ile onaylayınca yazdığın kullanıcı adını GitHub’a gönderir. Herkese açık son 30 olayı listeler. Hesap parolası veya erişim belirteci istemez. Son başarılı sorgunun kullanıcı adı yerel ayarlara kaydedilir.
+
+Windows ve Linux’ta Başlat aramasına `steam` ve oyun adını yazabilirsin. Arama yerel Steam kitaplıklarını okur. Uygulama simgesinin üzerinde bekleyip pencere önizlemesini başka bir konuma sürükleyebilirsin.

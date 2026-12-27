@@ -29,11 +29,15 @@ ColumnLayout {
     readonly property var recentFiles: library?.recentFiles ?? []
     readonly property var savedSites: library?.sites ?? []
     readonly property var files: typeof prizmaFiles === "undefined" ? null : prizmaFiles
+    readonly property var steam: typeof prizmaSteam === "undefined" ? null : prizmaSteam
     readonly property var rates: typeof prizmaRates === "undefined" ? null : prizmaRates
     // "dosya rapor" looks only at files.
     readonly property string fileQuery: presentation ? "" : query.text.replace(/^\s*(?:dosya|file)\s+/i, "")
     readonly property bool onlyFiles: fileQuery !== query.text && !presentation
-    onFileQueryChanged: files?.search(fileQuery)
+    onFileQueryChanged: {
+        files?.search(fileQuery)
+        if (fileQuery.trim().length >= 2 && !onlyFiles) steam?.refresh()
+    }
     readonly property var answer: presentation ? null : Answers.answer(query.text, rates?.rates, panel.language)
     readonly property var results: withExtras(buildResults(query.text), answer, files?.results ?? [])
     readonly property bool searching: query.text.trim() !== ""
@@ -172,6 +176,15 @@ ColumnLayout {
         const actions = []
         if (presentation)
             return desktop.search(input)
+        if (queryText.length >= 2) {
+            const steamOnly = /^steam( |$)/.test(queryText)
+            const needle = steamOnly ? queryText.slice(5).trim() : queryText
+            for (const game of steam?.games ?? []) {
+                if (normalized(game.name).includes(needle))
+                    actions.push({action:"steam", steamId:game.steamId, name:game.name, detail:"Steam", icon:"gamepad"})
+            }
+            if (steamOnly && actions.length) return actions
+        }
         const web = /^\s*(gh|yt)\s+(.+)$/i.exec(input.trim())
         if (web) {
             const github = web[1].toLowerCase() === "gh"
@@ -187,6 +200,8 @@ ColumnLayout {
         }
         const suggestion = panel.layouts?.projectSuggestion
         const pages = [
+            { mode: "dashboard", name: Language.text("Ana sayfa"), icon: "grid", aliases: ["home", "ana sayfa", "dashboard"] },
+            { mode: "appearance", name: Language.text("Ayarlar"), icon: "gear", aliases: ["settings", "ayarlar"] },
             { mode: "profiles", name: Language.text("Profil seç"), icon: "layouts",
               aliases: ["profiller", "profil sec", "profil degistir", "profiles", "switch profile"] },
             { mode: "windows", name: Language.text("Pencerelerde ara"), icon: "windows",
@@ -315,6 +330,11 @@ ColumnLayout {
         if (!selection || (presentation && selection.action))
             return
         switch (selection.action) {
+        case "steam":
+            if (/^[1-9][0-9]{0,9}$/.test(selection.steamId) && Qt.openUrlExternally("steam://rungameid/" + selection.steamId))
+                panel.mode = ""
+            else panel.report(Language.text("Uygulama açılamadı."))
+            break
         case "web":
             if (Qt.openUrlExternally(selection.url)) panel.mode = ""
             else panel.report(Language.text("Site açılamadı."))

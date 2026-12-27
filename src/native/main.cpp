@@ -3,6 +3,7 @@
 #include "desktop.h"
 #include "cover_art.h"
 #include "exchange_rates.h"
+#include "steam_library.h"
 #include "island_chat.h"
 #include "notch_tools.h"
 #include "notes.h"
@@ -174,7 +175,9 @@ int main(int argc, char **argv)
         if (diagnostics.isOpen()) diagnostics.write(message.toUtf8() + '\n');
         else fprintf(stderr, "%s\n", qPrintable(message));
     };
+    SteamLibrary steam;
     QQmlApplicationEngine engine;
+    engine.rootContext()->setContextProperty("prizmaSteam", &steam);
     if (check) QObject::connect(&engine, &QQmlEngine::warnings, &engine, [&fail](const QList<QQmlError> &errors) {
         for (const auto &error : errors)
             fail(error.toString());

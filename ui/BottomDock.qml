@@ -1828,6 +1828,7 @@ Window {
         property var entry: null
         property Item anchorItem: null
         property int stamp: 0
+        property bool moving: false
         readonly property var player: dock.island.session?.media ?? ({})
         function matches(win) {
             if (!player.available || dock.inPresentation || dock.hiddenParts.includes("music")) return false
@@ -1859,7 +1860,7 @@ Window {
             pending.interval = visible ? 90 : Look.get("previewDelay")
             pending.restart()
         }
-        function leave() { pending.stop(); leaving.restart() }
+        function leave() { pending.stop(); if (!moving) leaving.restart() }
         function dismiss() { pending.stop(); leaving.stop(); visible = false }
         onShownWindowsChanged: if (visible && !shownWindows.length) dismiss()
         Timer {
@@ -1875,7 +1876,7 @@ Window {
                 preview.visible = preview.shownWindows.length > 0
             }
         }
-        Timer { id: leaving; interval: 260; onTriggered: if (!previewHover.hovered && !frameHover.hovered) preview.visible = false }
+        Timer { id: leaving; interval: 260; onTriggered: if (!preview.moving && !previewHover.hovered && !frameHover.hovered) preview.visible = false }
         background: Rectangle {
             function popupPlace() { return preview.parent.mapToItem(null, (preview.parent.width - preview.boxWidth) / 2, dock.popupY(preview.parent, preview.height, 10)) }
            
@@ -1941,6 +1942,28 @@ Window {
                                 anchors { left: parent.left; right: parent.right; top: title.bottom; bottom: parent.bottom; topMargin: 4 }
                                 radius: 6
                                 color: "#26000000"
+                                MouseArea {
+                                    anchors.fill: parent
+                                    acceptedButtons: Qt.LeftButton
+                                    cursorShape: pressed ? Qt.ClosedHandCursor : Qt.OpenHandCursor
+                                    property point origin
+                                    onPressed: mouse => {
+                                        origin = mapToGlobal(mouse.x, mouse.y)
+                                        preview.moving = true
+                                        leaving.stop()
+                                    }
+                                    onCanceled: { preview.moving = false; preview.dismiss() }
+                                    onReleased: mouse => {
+                                        const end = mapToGlobal(mouse.x, mouse.y)
+                                        const id = card.modelData.id
+                                        preview.moving = false
+                                        preview.dismiss()
+                                        if (Math.hypot(end.x - origin.x, end.y - origin.y) < 8)
+                                            prizmaLayouts.focusWindow(id, dock.screen.name)
+                                        else if (typeof prizmaLayouts.moveWindow === "function")
+                                            prizmaLayouts.moveWindow(id, "point", Math.round(end.x) + "," + Math.round(end.y))
+                                    }
+                                }
                                 Image {
                                     id: picture
                                     anchors.fill: parent

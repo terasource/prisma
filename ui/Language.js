@@ -1,6 +1,8 @@
 .pragma library
 
 const english = {
+    "GitHub kullanıcı adı": "GitHub username",
+    "GitHub etkinliği alınamadı": "Could not load GitHub activity",
     "Orta tıkla uygulama pencerelerini kapat": "Middle-click to close app windows",
     "Kapalıyken yeni pencere ister": "Otherwise request a new window",
     "Bildirimleri adada göster": "Show notifications in the island",

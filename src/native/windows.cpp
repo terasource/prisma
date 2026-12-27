@@ -233,6 +233,27 @@ bool windowAction(const QVariantMap &row, const QString &kind, const QString &ta
     if (kind == "minimize") return ShowWindowAsync(handle, SW_MINIMIZE);
     if (kind == "close") return PostMessageW(handle, WM_CLOSE, 0, 0);
     if (kind == "full") return ShowWindowAsync(handle, SW_MAXIMIZE);
+    if (kind == "point") {
+        const auto parts = target.split(',');
+        if (parts.size() != 2) return false;
+        bool validX = false, validY = false;
+        const QPoint drop(parts.first().toInt(&validX), parts.last().toInt(&validY));
+        auto *screen = validX && validY ? QGuiApplication::screenAt(drop) : nullptr;
+        if (!screen) return false;
+        RECT frame{};
+        if (!GetWindowRect(handle, &frame)) return false;
+        const auto area = screen->availableGeometry();
+        const auto origin = screen->geometry().topLeft();
+        const auto scale = screen->devicePixelRatio();
+        const QPoint start = origin + (area.topLeft() - origin) * scale;
+        const QPoint cursor = origin + (drop - origin) * scale;
+        const int width = qRound(area.width() * scale), height = qRound(area.height() * scale);
+        const int w = qMin(width, int(frame.right - frame.left)), h = qMin(height, int(frame.bottom - frame.top));
+        const int x = qBound(start.x(), cursor.x() - w / 2, start.x() + width - w);
+        const int y = qBound(start.y(), cursor.y() - qRound(16 * scale), start.y() + height - h);
+        if (IsZoomed(handle) || IsIconic(handle)) ShowWindowAsync(handle, SW_RESTORE);
+        return SetWindowPos(handle, nullptr, x, y, w, h, SWP_NOZORDER | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS);
+    }
     if (kind != "half" && kind != "output") return false;
     const auto name = kind == "output" ? target : row.value("output").toString();
     for (auto *screen : QGuiApplication::screens()) {

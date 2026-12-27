@@ -1598,7 +1598,7 @@ void LayoutProfiles::whenIdle(std::function<void()> action)
 void LayoutProfiles::moveWindow(const QString &id, const QString &kind, const QString &destination)
 {
     if (!id.isEmpty() && !destination.isEmpty()
-        && (kind == u"output" || kind == u"desktop" || kind == u"half" || kind == u"full")) {
+        && (kind == u"output" || kind == u"desktop" || kind == u"half" || kind == u"full" || kind == u"point")) {
         whenIdle([this, id, kind, destination] {
             start(QStringLiteral("move-window"), {}, {}, {}, {{"target", id}, {"kind", kind}, {"destination", destination}});
         });

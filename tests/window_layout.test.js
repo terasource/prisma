@@ -533,3 +533,15 @@ test("standard apply rejects a closed or replaced window before moving or launch
         assert.equal(replacement.frameGeometry, before);
     }
 });
+
+test("preview drag clamps to a target screen with a negative origin", () => {
+    const api = script()
+    const win = browser("move", "Preview", right, rect(0, 0, 400, 200))
+    const space = workspace([win], [left, right])
+    const drop = destination => api.navigateWorkspace(space, "move-window", "move", right, {kind:"point", destination}).success
+    assert.equal(drop("bad"), false)
+    assert.equal(drop("-1800,0"), false)
+    assert.equal(drop("-1590,890"), true)
+    assert.equal(win.output, left)
+    assert.deepEqual({...win.frameGeometry}, rect(-1600,700,400,200))
+})

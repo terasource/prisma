@@ -1,4 +1,5 @@
 #include "notes.h"
+#include "steam_library.h"
 #include "sensors.h"
 #include <thread>
 #include <unistd.h>
@@ -131,6 +132,16 @@ int main(int argc, char *argv[])
     check(LiveJobs::describeCommand({"godot", "--editor"}).isEmpty() && LiveJobs::describeCommand({"blender"}).isEmpty()
           && LiveJobs::describeCommand({}).isEmpty(), "interactive programs are not jobs");
 
+    {
+        QTemporaryDir root;
+        const QString apps = root.filePath("steamapps");
+        QDir().mkpath(apps);
+        write(apps + "/appmanifest_42.acf", R"("AppState" { "name" "Planet" })");
+        write(apps + "/appmanifest_bad.acf", R"("name" "Ignored")");
+        const auto games = SteamLibrary::scan({root.path(), root.path()});
+        check(games.size() == 1 && games.first().toMap().value("steamId") == "42"
+            && games.first().toMap().value("name") == "Planet", "local Steam manifests");
+    }
     QTemporaryDir temp;
     const auto state = temp.filePath(QStringLiteral("blender-%1.json").arg(QCoreApplication::applicationPid()));
     write(state, R"({"state":"running","progress":30,"file":"scene.blend"})");

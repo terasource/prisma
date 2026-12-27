@@ -89,6 +89,27 @@ function navigateWorkspace(space, action, id, output, terminal) {
         if (!candidate)
             return result(false);
         const window = candidate.window;
+        if (terminal.kind === "point") {
+            const point = /^(-?\d{1,6}),(-?\d{1,6})$/.exec(terminal.destination);
+            if (!point || !window.moveable || window.fullScreen) return result(false);
+            const x = Number(point[1]), y = Number(point[2]);
+            const output = space.screens.find(s => x >= s.geometry.x && x < s.geometry.x + s.geometry.width
+                && y >= s.geometry.y && y < s.geometry.y + s.geometry.height);
+            if (!output || (output !== window.output && !window.moveableAcrossScreens)) return result(false);
+            if (window.tile) window.tile = null;
+            if (window.maximizable && Number(window.maximizeMode)) window.setMaximize(false, false);
+            if (output !== window.output) space.sendClientToScreen(window, output);
+            const area = areaFor(space, window, output);
+            const width = Math.min(window.frameGeometry.width, area.width);
+            const height = Math.min(window.frameGeometry.height, area.height);
+            window.frameGeometry = {
+                x: Math.max(area.x, Math.min(area.x + area.width - width, Math.round(x - width / 2))),
+                y: Math.max(area.y, Math.min(area.y + area.height - height, y - 16)), width, height
+            };
+            window.minimized = false;
+            space.activeWindow = window;
+            return result(true);
+        }
         if (terminal.kind === "desktop") {
             const destination = (space.desktops || []).find(item => desktopKey(item) === terminal.destination);
             if (!destination)
