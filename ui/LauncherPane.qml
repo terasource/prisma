@@ -574,7 +574,7 @@ ColumnLayout {
 
         ColumnLayout {
             width: home.availableWidth
-            spacing: Look.smoothPanels ? 6 : 13
+            spacing: Look.smoothPanels ? Look.gap : 13
 
             RowLayout {
                 Layout.fillWidth: true
@@ -595,8 +595,8 @@ ColumnLayout {
                 Layout.fillWidth: true
                 columns: Math.max(2, Math.min(6, Math.floor((home.availableWidth + 4) / 73)))
                 uniformCellWidths: true
-                columnSpacing: 4
-                rowSpacing: 2
+                columnSpacing: Look.unit
+                rowSpacing: Look.smoothPanels ? Look.unit : 2
 
                 Repeater {
                     id: pinnedTiles
@@ -720,8 +720,8 @@ ColumnLayout {
                 Layout.fillWidth: true
                 columns: pinnedGrid.columns
                 uniformCellWidths: true
-                columnSpacing: 4
-                rowSpacing: 2
+                columnSpacing: Look.unit
+                rowSpacing: Look.smoothPanels ? Look.unit : 2
                 Repeater {
                     id: gridTiles
                     model: Look.smoothPanels && home.visible

@@ -52,7 +52,7 @@ ColumnLayout {
         if (xhr) { xhr.abort(); githubStatus = Language.text("GitHub etkinliği alınamadı") }
     }
     Timer { id: timeout; interval: 12000; onTriggered: home.cancelActivity() }
-    spacing: 6
+    spacing: Look.smoothPanels ? Look.gap : 6
     function timestamp(ms) {
         const t = Math.floor(Math.max(0, ms || 0) / 1000)
         return Math.floor(t / 60) + ":" + String(t % 60).padStart(2, "0")
@@ -106,26 +106,28 @@ ColumnLayout {
     }
     PanelCard {
         Layout.fillWidth: true
-        Layout.preferredHeight: Look.smoothPanels ? 96 : 78
+        id: player
+        readonly property real artSize: Look.smoothPanels ? Math.min(104, Math.max(68, Math.floor(width / 14) * Look.unit)) : 60
+        Layout.preferredHeight: Look.smoothPanels ? artSize + 2 * Look.gap : 78
         gradient: Look.smoothPanels ? albumTint : null
         Gradient {
             id: albumTint
             orientation: Gradient.Horizontal
-            GradientStop { position: 0; color: Look.light ? "#f6dfd5" : "#493633" }
-            GradientStop { position: 1; color: Look.light ? "#faf6ff" : "#292031" }
+            GradientStop { position: 0; color: Qt.tint(Look.ground, Qt.alpha(home.panel.coverColors[0], Look.light ? 0.12 : 0.58)) }
+            GradientStop { position: 1; color: Qt.tint(Look.ground, Qt.alpha(home.panel.coverColors[2], Look.light ? 0.05 : 0.24)) }
         }
         RowLayout {
             anchors.fill: parent
-            anchors.margins: 8
-            spacing: 9
+            anchors.margins: Look.gap
+            spacing: Look.inset
             Item {
-                Layout.preferredWidth: Look.smoothPanels ? 76 : 60
-                Layout.preferredHeight: Look.smoothPanels ? 76 : 60
+                Layout.preferredWidth: player.artSize
+                Layout.preferredHeight: player.artSize
                 Image {
                     id: cover
                     anchors.fill: parent
                     source: home.panel.cover?.image?.toString() || home.media.artwork || ""
-                    sourceSize: Qt.size(120,120)
+                    sourceSize: Qt.size(208,208)
                     fillMode: Image.PreserveAspectCrop
                 }
                 CoverStandIn { anchors.fill: parent; visible: cover.status !== Image.Ready; media: home.media }
@@ -133,9 +135,9 @@ ColumnLayout {
             ColumnLayout {
                 Layout.fillWidth: true
                 spacing: 0
-                LabelText { Layout.fillWidth: true; text: home.media.title || Language.text("Medya"); font.weight: Font.Bold }
+                LabelText { Layout.fillWidth: true; text: home.media.title || Language.text("Medya"); font.pixelSize: Look.type(Look.smoothPanels ? 16 : 12); font.weight: Font.Bold }
                 LabelText { Layout.fillWidth: true; text: home.media.artist || home.media.player || ""; color: Look.quiet; font.pixelSize: Look.type(10) }
-                Seek { visible: Look.smoothPanels; Layout.preferredHeight: 14 }
+                Seek { visible: Look.smoothPanels; Layout.preferredHeight: 16 }
                 RowLayout {
                     Layout.fillWidth: true
                     LabelText {

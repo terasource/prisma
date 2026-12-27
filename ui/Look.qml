@@ -124,6 +124,10 @@ QtObject {
     readonly property int heavy: theme.figures === "light" ? Font.Light : Font.Bold
     readonly property string family: get("family") || "Inter Variable"
     readonly property real textShare: get("textSize") / 100
+    // Shared four-pixel rhythm for glass panels.
+    readonly property int unit: 4
+    readonly property int gap: unit * 2
+    readonly property int inset: unit * 3
     function type(size) { return textShare === 1 ? size : Math.max(8, Math.round(size * textShare)) }
     readonly property real paceShare: get("pace") / 100
     function time(duration) { return Math.round(duration / paceShare) }

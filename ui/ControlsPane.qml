@@ -4,6 +4,7 @@ import "."
 import "Language.js" as Language
 import "Tones.js" as Tones
 import QtQuick.Controls
+import QtQuick.Shapes
 import QtQuick.Layouts
 
 ColumnLayout {
@@ -86,7 +87,7 @@ ColumnLayout {
         Layout.fillWidth: true
         Layout.preferredHeight: Look.smoothPanels ? (controls.panel.nativeShell ? 322 : 260) : 166
         Layout.fillHeight: false
-        columnSpacing: 9; rowSpacing: 7
+        columnSpacing: Look.gap; rowSpacing: Look.gap
         LevelColumn {
             objectName: "brightnessSlider"
             Layout.row: Look.smoothPanels ? 1 : 0
@@ -127,8 +128,8 @@ ColumnLayout {
             Layout.fillWidth: true
             Layout.fillHeight: true
             columns: Look.smoothPanels ? 2 : controls.panel.nativeShell ? 4 : 3
-            columnSpacing: 9
-            rowSpacing: 9
+            columnSpacing: Look.gap
+            rowSpacing: Look.gap
             uniformCellWidths: true
             Tile {
                 objectName: "wifiToggle"
@@ -248,12 +249,20 @@ ColumnLayout {
     GridLayout {
         columns: Look.smoothPanels ? 4 : 12
         Layout.fillWidth: true
-        columnSpacing: 6; rowSpacing: 5
+        columnSpacing: Look.smoothPanels ? Look.gap : 6; rowSpacing: Look.unit
         component Small: PanelButton {
             id: quick
             property string caption: text
+            readonly property bool reacts: Look.smoothPanels && !controls.panel.motionDisabled
+            readonly property color hue: Tones.of(symbol)
+            property real lift: reacts && hovered && !down ? -Look.unit : 0
+            Behavior on lift { enabled: quick.reacts; NumberAnimation { duration: Look.time(145); easing.type: Easing.OutCubic } }
+            HoverHandler { id: pointer; enabled: quick.reacts }
+            scale: reacts && down ? 0.95 : 1
+            Behavior on scale { enabled: quick.reacts; NumberAnimation { duration: Look.time(95) } }
             contentItem: Column {
-                spacing: 5
+                transform: Translate { y: quick.lift }
+                spacing: Look.unit
                 topPadding: Look.smoothPanels ? 6 : 2
                 SymbolIcon {
                     anchors.horizontalCenter: parent.horizontalCenter
@@ -279,7 +288,29 @@ ColumnLayout {
             iconSize: 16
             iconInk: Look.smoothPanels ? Look.ink : Tones.of(symbol)
             background: Rectangle {
-                radius: Look.smoothPanels ? 9 : height/2
+                transform: Translate { y: quick.lift }
+                radius: Look.smoothPanels ? Look.inset : height/2
+                Halo { tone: quick.hue; strength: quick.reacts && quick.hovered ? 0.8 : 0; cornerRadius: Look.inset; spread: Look.inset }
+                Loader {
+                    anchors.fill: parent
+                    active: pointer.hovered
+                    sourceComponent: Shape {
+                        id: light
+                        preferredRendererType: Shape.CurveRenderer
+                        ShapePath {
+                            strokeWidth: -1
+                            fillGradient: RadialGradient {
+                                centerX: pointer.point.position.x
+                                centerY: pointer.point.position.y - quick.lift
+                                focalX: centerX; focalY: centerY
+                                centerRadius: light.width * 0.75
+                                GradientStop { position: 0; color: Qt.alpha(quick.hue, 0.48) }
+                                GradientStop { position: 1; color: Qt.alpha(quick.hue, 0) }
+                            }
+                            PathRectangle { width: light.width; height: light.height; radius: Look.inset }
+                        }
+                    }
+                }
                 color: parent.selected ? Look.bright : parent.hovered ? Look.raised : Look.card
                 border.width: parent.visualFocus ? 1 : 0
                 border.color: Look.bright
