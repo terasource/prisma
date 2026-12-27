@@ -23,6 +23,8 @@
 #include "remote_theme_catalog.h"
 #ifdef Q_OS_WIN
 #include "windows_process_monitor.h"
+#elif defined(Q_OS_MACOS)
+#include "mac_process_monitor.h"
 #endif
 
 #include <QtConcurrentRun>
@@ -290,6 +292,10 @@ int main(int argc, char **argv)
     NotchTools tools;
 #ifdef Q_OS_WIN
     ProcessMonitor processes(!check && !safeMode && !trying && windowsProcessMonitorSupported(), readWindowsProcessFrame);
+#elif defined(Q_OS_MACOS)
+    ProcessMonitor processes(!check && !safeMode && !trying && macProcessMonitorSupported(), readMacProcessFrame, 2000, false);
+#endif
+#if defined(Q_OS_WIN) || defined(Q_OS_MACOS)
     const auto processPrivacy = [&] { processes.setBlocked(tools.clipboardPrivate() || tools.presentationMode()); };
     QObject::connect(&tools, &NotchTools::clipboardPrivacyChanged, &processes, processPrivacy);
     processPrivacy();
@@ -347,7 +353,7 @@ int main(int argc, char **argv)
     ctx->setContextProperty("prizmaSafeMode", safeMode);
     ctx->setContextProperty("prizmaReleaseUpdates", &releaseUpdates);
     ctx->setContextProperty("prizmaRemoteThemeCatalog", &remoteThemeCatalog);
-#ifdef Q_OS_WIN
+#if defined(Q_OS_WIN) || defined(Q_OS_MACOS)
     ctx->setContextProperty("prizmaProcesses", &processes);
 #endif
     ctx->setContextProperty("desktop", &desktop);

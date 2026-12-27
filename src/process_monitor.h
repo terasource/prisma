@@ -46,6 +46,7 @@ class ProcessMonitor final : public QObject
 {
     Q_OBJECT
     Q_PROPERTY(bool supported READ supported CONSTANT)
+    Q_PROPERTY(bool cpuSupported READ cpuSupported CONSTANT)
     Q_PROPERTY(bool watching READ watching NOTIFY changed)
     Q_PROPERTY(bool blocked READ blocked NOTIFY changed)
     Q_PROPERTY(bool busy READ busy NOTIFY changed)
@@ -54,11 +55,12 @@ class ProcessMonitor final : public QObject
     Q_PROPERTY(QVariantList rows READ rows NOTIFY changed)
 public:
     using Reader = std::function<ProcessFrame(const std::atomic_bool *)>;
-    explicit ProcessMonitor(bool enabled, Reader reader, int intervalMs = 2000);
+    explicit ProcessMonitor(bool enabled, Reader reader, int intervalMs = 2000, bool cpuSupported = true);
     explicit ProcessMonitor(bool enabled, QString root = QStringLiteral("/proc"),
                             uint user = uint(-1), qint64 pageSize = -1, int intervalMs = 2000);
     ~ProcessMonitor() override;
     bool supported() const { return m_supported; }
+    bool cpuSupported() const { return m_cpuSupported; }
     bool watching() const { return m_watching; }
     bool blocked() const { return m_blocked; }
     bool busy() const { return m_busy; }
@@ -73,7 +75,7 @@ private:
     void request();
     void clear();
     Reader m_reader;
-    bool m_supported, m_watching = false, m_blocked = false, m_busy = false;
+    bool m_supported, m_cpuSupported, m_watching = false, m_blocked = false, m_busy = false;
     bool m_sampleAvailable = false, m_partial = false;
     quint64 m_generation = 0;
     QTimer m_timer;

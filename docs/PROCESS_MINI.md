@@ -8,8 +8,9 @@ There is no process action, signal, kill, restart, renice, resource limit,
 command execution, command-line argument, environment, path, network/disk
 sampling or other-user row. The Windows adapter is a read-only pilot for
 verified non-elevated interactive sessions (native Windows validation pending).
-macOS and the Linux Qt-only native preview host remain unsupported rather than
-simulating live process data. Safe mode and
+A separate macOS pilot exposes verified same-session PID, basename and RSS
+with CPU explicitly unavailable; native macOS validation is pending. The Linux
+Qt-only native preview host remains unsupported rather than simulating data. Safe mode and
 private/presentation modes prevent reading; root-owned desktop sessions are
 not enabled.
 
@@ -95,3 +96,46 @@ asserts refusal then explicitly skips positive Windows measurement. A passing
 policy/refusal test does not establish positive native process coverage.
 Windows hosted compilation/execution and physical Windows validation remain
 pending until evidence is available.
+
+## macOS read-only pilot
+
+The native macOS adapter uses the same explicit-pane lifecycle and cancellation
+generation as Linux/Windows. It requires a regular non-root current process
+whose real/effective/saved UID and GID agree, no set-ID/system/exit flag, a
+positive POSIX session ID, and a logged-in active console GUI session whose
+numeric UID matches the current process. The
+[Core Graphics session dictionary](https://developer.apple.com/documentation/coregraphics/window-server-session-properties?language=objc)
+is checked before any scan and again before exposure. Fast-user-switched,
+headless/SSH, root, incomplete-login, and unverified sessions are refused.
+
+The SDK libproc reader uses `proc_listpids(PROC_UID_ONLY, uid,…)`, which selects
+effective UID in the kernel. It bounds the candidate list (2048), rows (128)
+and a 120 ms soft scan budget, filtering each candidate to the same POSIX
+session and exact real/effective/saved UID and GID; set-ID/system/exiting/zombie
+or unverified entries are skipped. This intentionally omits other POSIX
+sessions even for the same user. A bounded `PROC_PIDTBSDINFO` identity read
+precedes `PROC_PIDTASKALLINFO`; the combined BSD/task record and a final BSD
+read must agree on exact PID and start time (seconds + microseconds, checked
+for overflow), owner, group and session. A changing or reused PID is not a
+row. The only published name is a bounded kernel basename, not the executable
+path; path-like values are rejected. No path/argv/environment, signal, control,
+token escalation or kernel task-port request is made.
+
+Apple's [libproc SDK interface](https://github.com/apple-oss-distributions/xnu/blob/main/libsyscall/wrappers/libproc/libproc.h)
+warns that these interfaces may change. The reader therefore demands exact
+record lengths and fails closed rather than guessing. The
+[SDK data structures](https://github.com/apple-oss-distributions/xnu/blob/main/bsd/sys/proc_info.h)
+explicitly label resident memory size in bytes. CPU times have no stated
+portable units there, so this pilot does **not** estimate whole-machine CPU
+share or imply cross-architecture calibration. CPU is shown as unavailable
+(–), CPU sort is omitted and RAM sort is the default. PID/name/RSS are the
+only positive Mac capabilities until a native-validated CPU model exists.
+
+The Linux common tests cover synthetic owner/session/privilege/start-identity
+rejection and the unavailable CPU state. The conditional macOS-only CTest
+`mac-process-monitor` uses only its own test PID plus invalid PID 0, never
+a broad process scan. If the runner lacks a verified active console user
+session, it verifies explicit refusal then skips the positive measurements.
+Successful refusal/policy verification is not positive native process
+coverage. macOS hosted compilation/execution and physical macOS validation
+remain pending.

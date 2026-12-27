@@ -1,5 +1,6 @@
 #include "process_monitor.h"
 #include "native/windows_process_scope.h"
+#include "native/mac_process_scope.h"
 
 #include <QDir>
 #include <QFile>
@@ -7,6 +8,7 @@
 #include <QTemporaryDir>
 #include <QTest>
 #include <unistd.h>
+#include <limits>
 
 namespace {
 bool write(const QDir &root, const QString &path, const QByteArray &data)
@@ -109,6 +111,46 @@ private Q_SLOTS:
         other = own; other.session = 0; QVERIFY(!sameWindowsProcessScope(other, other));
         other = own; other.sid.clear(); QVERIFY(!sameWindowsProcessScope(other, other));
         other = own; other.elevated = true; QVERIFY(!sameWindowsProcessScope(other, own));
+    }
+
+    void macScopeRequiresExactIdentityAndInteractiveOwner()
+    {
+        const MacProcessScope own{501, 20, 42, true};
+        const MacProcessIdentity same{123, 501, 501, 501, 20, 20, 20, 42, 1700000000, 123456, false};
+        QVERIFY(macProcessAllowed(own, same));
+        QCOMPARE(macProcessStart(same), quint64(1700000000123456));
+        auto changed = same;
+        changed.effective = 0; QVERIFY(!macProcessAllowed(own, changed));
+        changed = same; changed.real = 502; QVERIFY(!macProcessAllowed(own, changed));
+        changed = same; changed.saved = 0; QVERIFY(!macProcessAllowed(own, changed));
+        changed = same; changed.savedGroup = 0; QVERIFY(!macProcessAllowed(own, changed));
+        changed = same; changed.privileged = true; QVERIFY(!macProcessAllowed(own, changed));
+        changed = same; changed.session = 43; QVERIFY(!macProcessAllowed(own, changed));
+        changed = same; changed.startMicros = 1000000; QVERIFY(!macProcessAllowed(own, changed));
+        changed = same; changed.startSeconds = 0; QVERIFY(!macProcessAllowed(own, changed));
+        changed = same; changed.startSeconds = std::numeric_limits<quint64>::max(); QVERIFY(!macProcessAllowed(own, changed));
+        changed = same; ++changed.startMicros; QVERIFY(!sameMacProcess(own, same, changed));
+        changed = same; ++changed.pid; QVERIFY(!sameMacProcess(own, same, changed));
+        QVERIFY(!macProcessAllowed(MacProcessScope{0,20,42,true}, same));
+        QVERIFY(!macProcessAllowed(MacProcessScope{501,20,42,false}, same));
+        QVERIFY(!macProcessAllowed(MacProcessScope{501,20,0,true}, same));
+        QVERIFY(sameMacProcess(own, same, same));
+    }
+
+    void readerCanDeclareCpuUnavailableWithoutFabricatingValues()
+    {
+        ProcessMonitor monitor(true, [](const std::atomic_bool *) {
+            ProcessFrame frame;
+            frame.available = true;
+            frame.processes.append(ProcessCounter{123, "fixture", 42, 0, 4096, false});
+            return frame;
+        }, 100, false);
+        QVERIFY(!monitor.cpuSupported());
+        monitor.watch(true);
+        QTRY_COMPARE_WITH_TIMEOUT(monitor.rows().size(), 1, 3000);
+        QCOMPARE(monitor.rows().constFirst().toMap().value("cpu").toDouble(), -1.0);
+        QCOMPARE(monitor.rows().constFirst().toMap().value("ramBytes").toLongLong(), qint64(4096));
+        monitor.watch(false);
     }
 
     void sharedReaderNeverSamplesHiddenOrBlocked()

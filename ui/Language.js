@@ -1,6 +1,7 @@
 .pragma library
 
 const english = {
+    "CPU ölçümü kullanılamıyor · RAM: yerleşik bellek": "CPU measurement unavailable · RAM: resident memory",
     "Konum, boyut ve görünümü sıfırla; gizli gruplar değişmez.": "Reset position, size and view; hidden groups stay hidden.",
     "Grubu panodan gizle": "Hide group from board",
     "Grubu göster": "Show group",

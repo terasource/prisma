@@ -16,7 +16,9 @@ ColumnLayout {
     readonly property bool requested: supported && !blocked && visible && panel.mode === "processes"
     property bool ready: false
     property bool subscribed: false
-    property string sorting: "cpu"
+    readonly property bool cpuSupported: source?.cpuSupported !== false
+    property string sorting: cpuSupported ? "cpu" : "ram"
+    onCpuSupportedChanged: if (!cpuSupported && sorting === "cpu") sorting = "ram"
     // Keep the name and PID usable when the popover is narrower or text enlarged.
     readonly property bool compact: width < Math.max(300, Look.type(290))
     readonly property var rows: {
@@ -69,9 +71,9 @@ ColumnLayout {
         visible: pane.requested
         Layout.fillWidth: true
         chosen: pane.sorting
-        options: [{ value: "cpu", name: "processSortCPU", label: "CPU" },
-                  { value: "ram", name: "processSortRAM", label: "RAM" },
-                  { value: "name", name: "processSortName", label: Language.text("Ad") }]
+        options: (pane.cpuSupported ? [{ value: "cpu", name: "processSortCPU", label: "CPU" }] : [])
+            .concat([{ value: "ram", name: "processSortRAM", label: "RAM" },
+                     { value: "name", name: "processSortName", label: Language.text("Ad") }])
         onPicked: value => pane.sorting = value
     }
     RowLayout {
@@ -163,6 +165,7 @@ ColumnLayout {
         Layout.fillWidth: true
         visible: pane.requested
         wrapMode: Text.WordWrap; elide: Text.ElideNone
-        text: Language.text("CPU: tüm çekirdeklerin payı · RAM: yerleşik bellek")
+        text: pane.cpuSupported ? Language.text("CPU: tüm çekirdeklerin payı · RAM: yerleşik bellek")
+            : Language.text("CPU ölçümü kullanılamıyor · RAM: yerleşik bellek")
     }
 }

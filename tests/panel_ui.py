@@ -4634,6 +4634,33 @@ class PanelTest(unittest.TestCase):
         pane = self.find_item("processMiniPane")
         self.assertFalse(pane.property("compact"), "wide rows retain the table layout")
 
+    def test_process_mini_unavailable_cpu_is_explicit_and_ram_sorted(self):
+        class Processes(QObject):
+            supported = Property(bool, lambda self: True, constant=True)
+            cpuSupported = Property(bool, lambda self: False, constant=True)
+            blocked = Property(bool, lambda self: False, constant=True)
+            busy = Property(bool, lambda self: False, constant=True)
+            sampleAvailable = Property(bool, lambda self: True, constant=True)
+            partial = Property(bool, lambda self: False, constant=True)
+            rows = Property("QVariantList", lambda self: [
+                {"pid": 101, "name": "small", "cpu": -1, "ramBytes": 1024},
+                {"pid": 102, "name": "large", "cpu": -1, "ramBytes": 2097152}
+            ], constant=True)
+            @Slot(bool)
+            def watch(self, active):
+                pass
+        source = Processes()
+        self.engine.rootContext().setContextProperty("prizmaProcesses", source)
+        self.window.setProperty("mode", "processes")
+        QTest.qWait(200)
+        pane = self.find_item("processMiniPane")
+        self.assertFalse(pane.property("cpuSupported"))
+        self.assertEqual(pane.property("sorting"), "ram")
+        self.assertEqual(pane.property("rows").toVariant()[0]["pid"], 102)
+        self.assertIsNone(self.window.findChild(QObject, "processSortCPU"))
+        self.assertTrue(self.find_item("processSortRAM").isVisible())
+        self.capture("process-mini-unavailable-cpu")
+
     def test_read_only_process_pane_is_explicit_sorted_and_privacy_gated(self):
         class Processes(QObject):
             changed = Signal()

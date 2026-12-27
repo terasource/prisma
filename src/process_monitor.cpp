@@ -32,8 +32,8 @@ QVariantList ProcessDelta::apply(const ProcessFrame &frame)
     return rows;
 }
 
-ProcessMonitor::ProcessMonitor(bool enabled, Reader reader, int intervalMs)
-    : m_reader(std::move(reader)), m_supported(enabled && bool(m_reader))
+ProcessMonitor::ProcessMonitor(bool enabled, Reader reader, int intervalMs, bool cpuSupported)
+    : m_reader(std::move(reader)), m_supported(enabled && bool(m_reader)), m_cpuSupported(cpuSupported)
 {
     m_timer.setInterval(qMax(50, intervalMs));
     connect(&m_timer, &QTimer::timeout, this, &ProcessMonitor::request);
@@ -86,7 +86,8 @@ void ProcessMonitor::request()
         m_busy = false;
         const bool current = m_watching && !m_blocked && generation == m_generation && !token->load();
         if (current) {
-            const auto frame = watcher->result();
+            auto frame = watcher->result();
+            if (!m_cpuSupported) frame.totalValid = false;
             m_rows = m_delta.apply(frame);
             m_sampleAvailable = frame.available;
             m_partial = frame.partial;
