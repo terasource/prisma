@@ -12,8 +12,7 @@ ColumnLayout {
     id: pane
     objectName: "desktopOrganizerPane"
     required property var panel
-    readonly property bool available: !!panel.tools && !panel.safeMode && !panel.presentationMode
-        && panel.tools.clipboardPrivate === false && panel.tools.presentationMode === false
+    readonly property bool available: panel.organizerAvailable
     // No private reference is parsed, rendered or made actionable in a blocked view.
     readonly property var modelState: available ? Organizer.parse(panel.organizerStore) : null
     readonly property var groups: modelState?.groups ?? []
@@ -134,10 +133,7 @@ ColumnLayout {
         }
     }
     function currentCatalog() {
-        if (!available) return []
-        const favorites = Array.from(desktop.favorites?.() ?? [])
-        const installed = typeof desktop.allApps === "function" ? Array.from(desktop.allApps()) : []
-        return favorites.concat(installed)
+        return available ? panel.organizerCatalog() : []
     }
     function chooseApp() {
         if (!available || !group) return
@@ -163,15 +159,9 @@ ColumnLayout {
         return available ? items.find(item => item.kind === kind && item.ref === ref) ?? null : null
     }
     function openItem(kind, ref) {
-        const item = liveItem(kind, ref)
-        if (!item) return
-        if (kind === "app") {
-            const app = Organizer.resolveApp(item, currentCatalog())
-            if (app) panel.launch(app.id)
-            else feedback = Language.text("Uygulama artık katalogda yok")
-        } else if (!panel.tools.openLocalFile(item.ref)) {
+        if (!group || !liveItem(kind, ref)) return
+        if (!panel.openOrganizerReference(group.id, kind, ref))
             feedback = Language.text("Başvuru artık erişilemiyor")
-        }
     }
     function removeItem(kind, ref) {
         if (liveItem(kind, ref) && group) store(Organizer.removeItem(modelState, group.id, kind, ref))
@@ -237,6 +227,13 @@ ColumnLayout {
                 Layout.fillWidth: true
                 text: Language.text("Yalnızca başvurular · dosyalar taşınmaz")
             }
+        }
+        Action {
+            objectName: "organizerBoardOpen"
+            iconOnly: true; symbol: "windows"; text: Language.text("Masa panosunu aç")
+            Layout.preferredWidth: Look.controlHeight
+            enabled: pane.available && !!pane.modelState
+            onClicked: pane.panel.openOrganizerBoard()
         }
         Action {
             objectName: "organizerBack"

@@ -40,3 +40,31 @@ GUI test/compile is allowed. Physical desktop integration is not implemented.
 ## Seçilen başvuruları akıllı ayırma
 
 Dosya seçici, klasör seçici veya açıkça seçilen favorilerden `DesktopGrouping.js` önerisi oluşturulur. Belirli belge uzantıları İş/Work, klasör Projeler/Projects, güvenilir katalog uygulamaları Uygulamalar/Apps. Eşleşmeyen, tekrar eden veya zaten gruplu başvurular otomatik dahil edilmez. Grup adı mevcut durumda eşleşiyorsa kullanılır; değilse kullanıcı seçili öneriyi uygularsa oluşturulur. Hiçbir dosya taşınmaz, dizin taranmaz, uygulama açılmaz. Önizleme mevcut kayıt ve katalogla yeniden doğrulanır; değişmiş düzen veya kapasite hatasında hiçbir kısmi değişiklik yapılmaz. Kullanıcı işaretini kaldırabilir; işlem sonrası tek seferlik geri al yalnız aynı kayıt revizyonunda geçerli. Özel/sunum modunda plan/undo temizlenir. Yerel model JS testleri ve seçici fixture'ları mevcut; gerçek QML ve native desktop katmanı doğrulaması bekliyor.
+
+## Separate desktop group board
+
+The organizer pane's board button explicitly opens an ordinary, non-modal
+Prizma window, not a desktop overlay. One board per application is used even
+when requested from another panel rail. The board shows cards for the current
+groups; clicking a reference uses exactly the same revalidated catalog/local
+file route as the organizer. Nothing is opened automatically.
+
+Drag a group heading to position its card, or focus it and use arrow keys
+(Shift+arrow moves farther). The size button cycles Compact, Medium and Large;
+collapse hides only the card's contents. A per-card reset returns it to the
+responsive grid; Reset layout clears all geometry, never the reference groups.
+The board is scrollable on small screens. Positions are clamped to the
+available canvas and stored as normalized fractions; a resize or different
+display cannot put a card out of reach. Manually arranged cards may overlap;
+select a heading to bring it forward, or reset the arrangement.
+
+Layout v1 contains only up to 12 group IDs, normalized positions, size presets
+and collapse flags (8 KiB maximum). It is stored separately at
+runtime/organizer/boardLayout and excluded from Prizma backups and
+theme/profile exports. Unreadable layout metadata displays defaults without
+overwriting the saved layout; the explicit Reset layout action can replace it.
+The board closes as soon as safe/private/presentation mode blocks the
+organizer and does not parse group data while closed or blocked.
+
+This is a normal app window, not automatic desktop placement, icon
+management, always-on-bottom behavior, or a replacement desktop surface.

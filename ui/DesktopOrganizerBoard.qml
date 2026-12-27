@@ -1,0 +1,385 @@
+pragma ComponentBehavior: Bound
+import QtQuick
+import QtQuick.Window
+import QtQuick.Controls
+import QtQuick.Layouts
+import "."
+import "Language.js" as Language
+import "DesktopOrganizer.js" as Organizer
+import "DesktopBoardLayout.js" as Board
+
+// An ordinary, independently usable Prizma window, never a desktop shell or
+// native overlay. Opening/closing it has no effect on actual desktop icons.
+Window {
+    id: board
+    objectName: "desktopOrganizerBoard"
+    required property var panel
+    title: Language.text("Masa grupları") + " · Prizma"
+    visible: false
+    flags: Qt.Window
+    modality: Qt.NonModal
+    transientParent: null
+    width: Math.min(900, Math.max(520, Screen.desktopAvailableWidth * 0.88))
+    height: Math.min(640, Math.max(360, Screen.desktopAvailableHeight * 0.82))
+    minimumWidth: 360; minimumHeight: 300
+    color: Look.ground
+    readonly property color accent: panel.accent
+    readonly property color glowTone: accent
+    readonly property real glow: 0
+    readonly property bool allowed: panel.organizerAvailable
+    readonly property var modelState: allowed && visible ? Organizer.parse(panel.organizerStore) : null
+    readonly property var groups: modelState?.groups ?? []
+    readonly property var groupIds: groups.map(group => group.id)
+    readonly property var layoutState: allowed && visible ? Board.parse(panel.organizerLayout) : null
+    readonly property var arrangement: layoutState ?? Board.empty()
+    readonly property var metrics: Board.canvasMetrics(groups.length, view.width, view.height)
+    property string frontId: ""
+    property string draggingId: ""
+    property string feedback: ""
+    onAllowedChanged: if (!allowed && visible) close()
+    onVisibleChanged: if (!visible) { frontId = ""; draggingId = ""; feedback = "" }
+    onGroupsChanged: {
+        if (!groupIds.includes(frontId)) frontId = ""
+        if (!groupIds.includes(draggingId)) draggingId = ""
+    }
+
+    function store(next) {
+        if (!allowed || !visible || !modelState || !layoutState) return false
+        const encoded = Board.encode(next)
+        if (encoded === null) return false
+        panel.organizerLayout = encoded
+        feedback = ""
+        return true
+    }
+    function place(id, x, y) { return store(Board.move(layoutState, groupIds, id, metrics, x, y)) }
+    function nudge(id, dx, dy) {
+        const card = Board.cardGeometry(arrangement, groupIds, id, metrics)
+        if (!card) return false
+        frontId = id
+        return place(id, card.x + dx, card.y + dy)
+    }
+    function cycleSize(id, size) {
+        const next = Board.sizeNames[(Board.sizeNames.indexOf(size) + 1) % Board.sizeNames.length]
+        frontId = id
+        return store(Board.setSize(layoutState, groupIds, id, next))
+    }
+    function collapse(id, collapsed) {
+        frontId = id
+        return store(Board.setCollapsed(layoutState, groupIds, id, collapsed))
+    }
+    function resetGroup(id) { return store(Board.resetGroup(layoutState, groupIds, id)) }
+    function resetAll() {
+        // Explicit reset is the only way to replace unreadable geometry. Group
+        // contents, references and the real desktop are never changed.
+        if (allowed && visible && modelState) {
+            panel.organizerLayout = Board.encode(Board.empty())
+            frontId = ""
+            feedback = Language.text("Pano düzeni sıfırlandı")
+        }
+    }
+    function openItem(groupId, kind, ref) {
+        if (!allowed || !visible) return
+        if (panel.openOrganizerReference(groupId, kind, ref)) feedback = ""
+        else feedback = Language.text("Başvuru artık erişilemiyor")
+    }
+    function sizeLabel(size) {
+        return Language.text(size === "compact" ? "Küçük" : size === "large" ? "Geniş" : "Orta")
+    }
+
+    component HeaderButton: PanelButton {
+        iconOnly: true
+        iconSize: 14
+        Layout.minimumWidth: 26; Layout.preferredWidth: 26; Layout.maximumWidth: 26
+        Layout.minimumHeight: 28; Layout.preferredHeight: 28; Layout.maximumHeight: 28
+        accent: board.accent
+        quiet: true
+    }
+
+    ColumnLayout {
+        anchors.fill: parent
+        anchors.margins: Look.inset
+        spacing: Look.gap
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: Look.gap
+            SymbolIcon {
+                name: "grid"; ink: board.accent
+                Layout.preferredWidth: 26; Layout.preferredHeight: 26
+            }
+            ColumnLayout {
+                Layout.fillWidth: true; Layout.minimumWidth: 0
+                spacing: 2
+                Text {
+                    Layout.fillWidth: true
+                    text: Language.text("Masa grupları")
+                    color: Look.ink
+                    elide: Text.ElideRight
+                    font { family: Look.family; pixelSize: Look.headingSize + 2; weight: Font.DemiBold }
+                }
+                Text {
+                    Layout.fillWidth: true
+                    text: board.groups.length + " · " + Language.text("Grup başlığını sürükle veya ok tuşlarıyla taşı")
+                    color: Look.quiet
+                    elide: Text.ElideRight
+                    textFormat: Text.PlainText
+                    font { family: Look.family; pixelSize: Look.captionSize }
+                }
+            }
+            PanelButton {
+                objectName: "boardResetAll"
+                text: Language.text("Düzeni sıfırla")
+                symbol: "undo"; iconSize: 15
+                enabled: board.allowed && !!board.modelState
+                onClicked: board.resetAll()
+            }
+            HeaderButton {
+                objectName: "boardClose"
+                symbol: "close"; text: Language.text("Kapat")
+                onClicked: board.close()
+            }
+        }
+        Rectangle {
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            Layout.minimumHeight: 80
+            radius: Look.cardRadius
+            color: Qt.tint(Look.ground, Qt.alpha(Look.ink, 0.035))
+            border.width: 1
+            border.color: Look.hairline
+            Flickable {
+                id: view
+                objectName: "boardViewport"
+                anchors.fill: parent
+                anchors.margins: 2
+                contentWidth: board.metrics.width
+                contentHeight: board.metrics.height
+                interactive: board.draggingId === ""
+                boundsBehavior: Flickable.StopAtBounds
+                clip: true
+                ScrollBar.horizontal: ScrollBar { policy: ScrollBar.AsNeeded }
+                ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+                Item {
+                    width: view.contentWidth
+                    height: view.contentHeight
+                    Repeater {
+                        model: board.groups
+                        delegate: Rectangle {
+                            id: card
+                            required property var modelData
+                            readonly property string groupId: modelData.id
+                            readonly property var geometry: Board.cardGeometry(board.arrangement, board.groupIds, groupId, board.metrics)
+                            property real dragStartX: 0
+                            property real dragStartY: 0
+                            property real previewX: 0
+                            property real previewY: 0
+                            objectName: "boardGroup-" + groupId
+                            x: mover.active ? previewX : geometry?.x ?? 12
+                            y: mover.active ? previewY : geometry?.y ?? 12
+                            width: geometry?.width ?? 240
+                            height: geometry?.height ?? 176
+                            z: board.frontId === groupId ? 2 : 1
+                            radius: Look.cardRadius
+                            color: Qt.tint(Look.ground, Look.slab)
+                            border.width: board.frontId === groupId ? 2 : 1
+                            border.color: board.frontId === groupId ? board.accent : Look.hairline
+                            ColumnLayout {
+                                anchors.fill: parent
+                                anchors.margins: Look.unit
+                                spacing: Look.unit
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    Layout.fillHeight: false
+                                    Layout.minimumHeight: 30
+                                    Layout.preferredHeight: 30
+                                    Layout.maximumHeight: 30
+                                    spacing: 2
+                                    Button {
+                                        id: handle
+                                        objectName: "boardMove-" + card.groupId
+                                        Layout.fillWidth: true
+                                        Layout.fillHeight: true
+                                        Layout.minimumWidth: 0
+                                        text: card.modelData.name
+                                        padding: 4
+                                        hoverEnabled: true
+                                        focusPolicy: Qt.StrongFocus
+                                        Accessible.name: Language.text("Grubu taşı") + ": " + text
+                                        Accessible.description: Language.text("Ok tuşlarıyla taşı")
+                                        onActiveFocusChanged: if (activeFocus) board.frontId = card.groupId
+                                        onClicked: board.frontId = card.groupId
+                                        HoverHandler { cursorShape: Qt.SizeAllCursor }
+                                        background: Rectangle {
+                                            radius: Look.smallRadius
+                                            color: handle.hovered ? Look.raised : "transparent"
+                                            border.width: handle.visualFocus ? 1 : 0
+                                            border.color: board.accent
+                                        }
+                                        contentItem: RowLayout {
+                                            spacing: Look.unit
+                                            SymbolIcon {
+                                                name: "dots"; ink: Look.quiet
+                                                Layout.preferredWidth: 12; Layout.preferredHeight: 12
+                                            }
+                                            Text {
+                                                Layout.fillWidth: true
+                                                Layout.minimumWidth: 0
+                                                text: handle.text
+                                                textFormat: Text.PlainText
+                                                elide: Text.ElideRight
+                                                color: Look.ink
+                                                font { family: Look.family; pixelSize: Look.bodySize; weight: Font.DemiBold }
+                                            }
+                                            Text {
+                                                text: card.modelData.items.length
+                                                color: Look.quiet
+                                                font { family: Look.family; pixelSize: Look.captionSize }
+                                            }
+                                        }
+                                        Keys.onPressed: event => {
+                                            const step = event.modifiers & Qt.ShiftModifier ? 48 : 16
+                                            const dx = event.key === Qt.Key_Left ? -step : event.key === Qt.Key_Right ? step : 0
+                                            const dy = event.key === Qt.Key_Up ? -step : event.key === Qt.Key_Down ? step : 0
+                                            if (dx || dy) { board.nudge(card.groupId, dx, dy); event.accepted = true }
+                                        }
+                                        DragHandler {
+                                            id: mover
+                                            target: null
+                                            enabled: board.allowed && !!board.layoutState
+                                            onActiveChanged: {
+                                                if (active) {
+                                                    board.frontId = card.groupId
+                                                    board.draggingId = card.groupId
+                                                    card.dragStartX = card.geometry.x
+                                                    card.dragStartY = card.geometry.y
+                                                    card.previewX = card.dragStartX
+                                                    card.previewY = card.dragStartY
+                                                } else if (board.draggingId === card.groupId) {
+                                                    board.draggingId = ""
+                                                    board.place(card.groupId, card.previewX, card.previewY)
+                                                }
+                                            }
+                                            onActiveTranslationChanged: if (active) {
+                                                card.previewX = Math.max(12, Math.min(board.metrics.width - card.width - 12, card.dragStartX + activeTranslation.x))
+                                                card.previewY = Math.max(12, Math.min(board.metrics.height - card.height - 12, card.dragStartY + activeTranslation.y))
+                                            }
+                                        }
+                                    }
+                                    HeaderButton {
+                                        objectName: "boardSize-" + card.groupId
+                                        symbol: "sliders"
+                                        text: Language.text("Boyut") + ": " + board.sizeLabel(card.geometry?.size ?? "regular")
+                                        enabled: !!board.layoutState
+                                        onClicked: board.cycleSize(card.groupId, card.geometry.size)
+                                    }
+                                    HeaderButton {
+                                        objectName: "boardCollapse-" + card.groupId
+                                        symbol: card.geometry?.collapsed ? "forward" : "down"
+                                        text: Language.text(card.geometry?.collapsed ? "Grubu genişlet" : "Grubu daralt")
+                                        Accessible.checkable: true
+                                        Accessible.checked: card.geometry?.collapsed ?? false
+                                        enabled: !!board.layoutState
+                                        onClicked: board.collapse(card.groupId, !card.geometry.collapsed)
+                                    }
+                                    HeaderButton {
+                                        objectName: "boardReset-" + card.groupId
+                                        symbol: "undo"; text: Language.text("Grup düzenini sıfırla")
+                                        enabled: !!board.layoutState
+                                        onClicked: board.resetGroup(card.groupId)
+                                    }
+                                }
+                                ListView {
+                                    id: contents
+                                    visible: !(card.geometry?.collapsed ?? false)
+                                    Layout.fillWidth: true
+                                    Layout.fillHeight: true
+                                    Layout.minimumHeight: 0
+                                    model: visible ? card.modelData.items : []
+                                    clip: true
+                                    spacing: 2
+                                    boundsBehavior: Flickable.StopAtBounds
+                                    ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+                                    delegate: Button {
+                                        id: reference
+                                        required property var modelData
+                                        required property int index
+                                        objectName: "boardOpen-" + card.groupId + "-" + index
+                                        width: contents.width
+                                        height: 34
+                                        padding: Look.unit
+                                        text: modelData.label
+                                        hoverEnabled: true
+                                        Accessible.name: Language.text("Aç") + ": " + text
+                                        HoverHandler { cursorShape: Qt.PointingHandCursor }
+                                        onClicked: board.openItem(card.groupId, modelData.kind, modelData.ref)
+                                        background: Rectangle {
+                                            radius: Look.smallRadius
+                                            color: reference.hovered ? Look.raised : Qt.alpha(Look.ink, 0.045)
+                                            border.width: reference.visualFocus ? 1 : 0
+                                            border.color: board.accent
+                                        }
+                                        contentItem: RowLayout {
+                                            spacing: Look.gap
+                                            Item {
+                                                Layout.preferredWidth: 23; Layout.preferredHeight: 23
+                                                AppIcon {
+                                                    visible: reference.modelData.kind === "app"
+                                                    anchors.fill: parent
+                                                    name: reference.text
+                                                }
+                                                SymbolIcon {
+                                                    visible: reference.modelData.kind !== "app"
+                                                    anchors.centerIn: parent
+                                                    width: 17; height: 17
+                                                    name: reference.modelData.kind === "folder" ? "folder" : "note"
+                                                    ink: board.accent
+                                                }
+                                            }
+                                            Text {
+                                                Layout.fillWidth: true
+                                                Layout.minimumWidth: 0
+                                                text: reference.text
+                                                textFormat: Text.PlainText
+                                                elide: Text.ElideRight
+                                                color: Look.ink
+                                                font { family: Look.family; pixelSize: Look.bodySize }
+                                            }
+                                            SymbolIcon {
+                                                name: "forward"; ink: Look.quiet
+                                                Layout.preferredWidth: 12; Layout.preferredHeight: 12
+                                            }
+                                        }
+                                    }
+                                    Text {
+                                        anchors.centerIn: parent
+                                        visible: contents.count === 0
+                                        text: Language.text("Bu grup boş.")
+                                        color: Look.quiet
+                                        font.pixelSize: Look.captionSize
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            Text {
+                anchors.centerIn: parent
+                width: Math.max(0, parent.width - 24)
+                visible: board.groups.length === 0
+                horizontalAlignment: Text.AlignHCenter
+                text: Language.text("İlk grubunu oluştur.")
+                color: Look.quiet
+                font { family: Look.family; pixelSize: Look.bodySize }
+            }
+        }
+        Text {
+            Layout.fillWidth: true
+            text: board.feedback || Language.text(board.layoutState ? "Yalnızca başvurular · dosyalar taşınmaz"
+                : "Düzen okunamadı; varsayılan görünüm gösteriliyor")
+            color: Look.quiet
+            textFormat: Text.PlainText
+            elide: Text.ElideRight
+            font { family: Look.family; pixelSize: Look.captionSize }
+        }
+    }
+}

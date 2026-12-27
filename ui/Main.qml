@@ -8,6 +8,7 @@ import "WorkspaceRules.js" as WorkspaceRules
 import "Tones.js" as Tones
 import "Themes.js" as Themes
 import "AppearanceIntent.js" as AppearanceIntent
+import "DesktopOrganizer.js" as Organizer
 import "ThemePacks.js" as ThemePacks
 import QtCore
 import QtQuick.Controls
@@ -33,7 +34,7 @@ Window {
         "softwareRendering", "rememberTab", "clearedHistoryAt", "notchMode", "notchOnAllOutputs", "coverGlow", "dockGrouping", "dockMagnify", "dockStatus", "dockSize", "dockHiddenParts", "dockAddedParts", "lyricsShown", "lyricsInIsland", "dockLimitSource", "dockBadges", "systemWarnings", "dockAutoHide", "dockAlwaysHide", "dockMinimize", "recordSound", "recordMicrophone", "recordOutput", "momentMode", "momentSeconds", "dockFolders", "custom",
         "reserveTop", "focusQuietEnabled", "completionPopups", "focusApprovals", "focusCompletions", "focusBuildFailures",
         "focusObsStatus", "suggestOnSecondMonitor", "monitorSuggestionProfile", "adaptOnDisconnect", "dockProjectPins",
-        "activeProfile", "glassPreferences", "widgetRevision", "organizerStore", "savedThemes", "themePackStore", "lookBefore", "chosenProject", "tourSeen", "dockIconStyle", "tabIconStyle", "iconChoices", "appIconPack", "openMusic", "coverBackdrop", "quickHidden", "quickHiddenPrograms"]
+        "activeProfile", "glassPreferences", "widgetRevision", "organizerStore", "organizerLayout", "savedThemes", "themePackStore", "lookBefore", "chosenProject", "tourSeen", "dockIconStyle", "tabIconStyle", "iconChoices", "appIconPack", "openMusic", "coverBackdrop", "quickHidden", "quickHiddenPrograms"]
     readonly property var followedKeys: ["watchStarted", "watchElapsed", "timerMinutes", "pausedSeconds", "timerDeadline", "timerFinishedUntil",
         "focusProjectName", "focusSessionStarted"]
     property var links: []
@@ -132,8 +133,48 @@ Window {
         id: organizerPreferences
         category: "runtime/organizer"
         property string groups: ""
+        property string boardLayout: ""
     }
     property alias organizerStore: organizerPreferences.groups
+    property alias organizerLayout: organizerPreferences.boardLayout
+    readonly property bool organizerAvailable: !!tools && !safeMode && !presentationMode
+        && tools.clipboardPrivate === false && tools.presentationMode === false
+    function organizerCatalog() {
+        if (!organizerAvailable) return []
+        return Array.from(desktop.favorites?.() ?? []).concat(typeof desktop.allApps === "function" ? Array.from(desktop.allApps()) : [])
+    }
+    function openOrganizerReference(groupId, kind, ref) {
+        if (!organizerAvailable) return false
+        // Resolve against the current local store, not a potentially stale UI delegate.
+        const group = Organizer.parse(organizerStore)?.groups.find(row => row.id === groupId)
+        const item = group?.items.find(row => row.kind === kind && row.ref === ref)
+        if (!item) return false
+        if (item.kind === "app") {
+            const app = Organizer.resolveApp(item, organizerCatalog())
+            if (!app || !desktop.launch(app.id)) return false
+            if (mode === "organizer") mode = ""
+            statusText = ""
+            return true
+        }
+        return !!tools.openLocalFile(item.ref)
+    }
+    Component { id: organizerBoardComponent; DesktopOrganizerBoard { panel: shell } }
+    property var organizerBoard: null
+    function openOrganizerBoard() {
+        if (!organizerAvailable) return false
+        if (mirror) {
+            const shown = primary.openOrganizerBoard()
+            if (shown && mode === "organizer") mode = ""
+            return shown
+        }
+        if (!organizerBoard) organizerBoard = organizerBoardComponent.createObject(shell)
+        if (!organizerBoard) return false
+        organizerBoard.show()
+        organizerBoard.raise()
+        organizerBoard.requestActivate()
+        if (mode === "organizer") mode = ""
+        return true
+    }
     property alias dockProjectPins: dockPreferences.projectPins
     property alias language: preferences.language
     property alias chosenProject: preferences.chosenProject

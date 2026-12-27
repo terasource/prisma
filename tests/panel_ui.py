@@ -5137,6 +5137,141 @@ class PanelTest(unittest.TestCase):
         finally:
             self.window.setProperty("organizerStore", previous)
 
+    def test_desktop_board_is_explicit_bounded_and_private(self):
+        class BoardTools(QObject):
+            privacyChanged = Signal()
+
+            def __init__(self):
+                super().__init__()
+                self.private = False
+                self.presenting = False
+                self.opened = []
+
+            clipboardPrivate = Property(bool, lambda self: self.private, notify=privacyChanged)
+            presentationMode = Property(bool, lambda self: self.presenting, notify=privacyChanged)
+
+            @Slot(QUrl, result=bool)
+            def openLocalFile(self, url):
+                self.opened.append(url.toString())
+                return True
+
+        tools = self.keep = BoardTools()
+        self.engine.rootContext().setContextProperty("notchTools", tools)
+        previous = self.window.property("organizerStore")
+        previous_layout = self.window.property("organizerLayout")
+        fixture = {"version": 1, "nextId": 3, "groups": [
+            {"id": "g1", "name": "Work", "items": [
+                {"kind": "file", "ref": "file:///fixtures/Report.txt", "label": "Report.txt"},
+                {"kind": "app", "ref": "browser.desktop", "label": "Firefox"}]},
+            {"id": "g2", "name": "Projects", "items": [
+                {"kind": "folder", "ref": "file:///fixtures/Code", "label": "Code"}]}]}
+        try:
+            self.window.setProperty("organizerStore", json.dumps(fixture))
+            self.window.setProperty("organizerLayout", "")
+            self.window.setProperty("mode", "organizer")
+            QTest.qWait(350)
+            self.assertIsNone(self.window.findChild(QObject, "desktopOrganizerBoard"))
+            self.click("organizerBoardOpen")
+            QTest.qWait(350)
+            board = self.window.findChild(QObject, "desktopOrganizerBoard")
+            self.assertIsNotNone(board)
+            self.assertTrue(board.isVisible())
+            self.assertEqual(board.property("modality"), Qt.NonModal)
+            self.assertFalse(board.flags() & Qt.WindowStaysOnTopHint)
+            self.assertIsNone(board.transientParent())
+            self.assertEqual(self.window.property("organizerLayout"), "")
+            self.assertEqual(tools.opened, [])
+            self.assertEqual(self.desktop.launched, [])
+
+            def item(name):
+                def walk(parent):
+                    for child in parent.childItems():
+                        yield child
+                        yield from walk(child)
+                return next(obj for obj in walk(board.contentItem()) if obj.objectName() == name)
+
+            def center(obj):
+                return obj.mapToScene(QPointF(obj.width()/2, obj.height()/2)).toPoint()
+
+            def click_board(name):
+                target = item(name)
+                self.assertTrue(target.isVisible() and target.isEnabled(), name)
+                QTest.mouseClick(board, Qt.LeftButton, Qt.NoModifier, center(target))
+                QTest.qWait(100)
+
+            card = item("boardGroup-g1")
+            handle = item("boardMove-g1")
+            handle.forceActiveFocus()
+            QTest.keyClick(board, Qt.Key_Right)
+            QTest.qWait(100)
+            keyboard = json.loads(self.window.property("organizerLayout"))["entries"][0]
+            self.assertGreater(keyboard["x"], 0)
+            start = center(handle)
+            QTest.mousePress(board, Qt.LeftButton, Qt.NoModifier, start)
+            for step in range(1, 5):
+                QTest.mouseMove(board, start + QPoint(12*step, 12*step), delay=30)
+            QTest.mouseRelease(board, Qt.LeftButton, Qt.NoModifier, start + QPoint(48,48))
+            QTest.qWait(100)
+            moved = json.loads(self.window.property("organizerLayout"))["entries"][0]
+            self.assertGreater(moved["x"], keyboard["x"])
+            self.assertGreater(moved["y"], keyboard["y"])
+            recorded_layout = self.window.property("organizerLayout")
+            board.close()
+            QTest.qWait(100)
+            self.assertTrue(self.window.openOrganizerBoard())
+            QTest.qWait(100)
+            self.assertEqual(self.window.property("organizerLayout"), recorded_layout)
+            card = item("boardGroup-g1")
+            board.setWidth(450)
+            QTest.qWait(100)
+            viewport = item("boardViewport")
+            self.assertLessEqual(card.x() + card.width(), viewport.property("contentWidth"))
+            self.assertLessEqual(card.y() + card.height(), viewport.property("contentHeight"))
+            board.setWidth(704)
+            QTest.qWait(100)
+            click_board("boardSize-g1")
+            self.assertEqual(json.loads(self.window.property("organizerLayout"))["entries"][0]["size"], "large")
+            click_board("boardCollapse-g1")
+            self.assertLess(card.height(), 60)
+            self.grab(board, "desktop-board-collapsed")
+            click_board("boardReset-g1")
+            self.assertGreater(card.height(), 150)
+            click_board("boardOpen-g1-0")
+            self.assertEqual(tools.opened, ["file:///fixtures/Report.txt"])
+            click_board("boardOpen-g1-1")
+            self.assertEqual(self.desktop.launched, ["browser.desktop"])
+            self.assertTrue(board.isVisible())
+            self.grab(board, "desktop-board")
+            self.assertEqual(json.loads(self.window.property("organizerStore")), fixture)
+            click_board("boardResetAll")
+            self.assertEqual(json.loads(self.window.property("organizerLayout"))["entries"], [])
+            self.window.setProperty("organizerLayout", '{"version":9,"entries":[]}')
+            QTest.qWait(60)
+            self.assertEqual(self.window.property("organizerLayout"), '{"version":9,"entries":[]}')
+            click_board("boardResetAll")
+            self.assertEqual(json.loads(self.window.property("organizerLayout"))["entries"], [])
+            tools.private = True
+            tools.privacyChanged.emit()
+            QTest.qWait(100)
+            self.assertFalse(board.isVisible())
+            self.assertFalse(self.window.openOrganizerBoard())
+            tools.private = False
+            tools.privacyChanged.emit()
+            self.assertTrue(self.window.openOrganizerBoard())
+            QTest.qWait(100)
+            tools.presenting = True
+            tools.privacyChanged.emit()
+            QTest.qWait(100)
+            self.assertFalse(board.isVisible())
+            self.assertFalse(self.window.openOrganizerBoard())
+            self.assertEqual(json.loads(self.window.property("organizerStore")), fixture)
+        finally:
+            board = self.window.findChild(QObject, "desktopOrganizerBoard")
+            if board is not None:
+                board.close()
+            self.window.setProperty("organizerStore", previous)
+            self.window.setProperty("organizerLayout", previous_layout)
+
     def test_time_limits_page(self):
         class Limits(QObject):
             changed = Signal()
