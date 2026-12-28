@@ -2014,6 +2014,7 @@ const english = {
     "Son %1 saniyeyi kaydet": "Save the last %1 seconds",
     "Son %1 sn": "Last %1 s",
     "Son anı kaydet": "Save the last moments",
+    "Son an göstergesi": "Replay indicator",
     "Son an saklanmıyor": "The last moments are not being kept",
     "Oyunlar": "Games",
     "Geliştirme": "Development",

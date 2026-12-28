@@ -1427,7 +1427,7 @@ Window {
             }
             Reading {
                 objectName: "dockMoment"
-                visible: dock.island.canSaveMoment === true && !dock.inPresentation
+                visible: dock.island.canSaveMoment === true && !dock.inPresentation && !dock.hiddenParts.includes("moment")
                 tip: Language.text("Son %1 saniyeyi kaydet").arg(dock.island.momentSeconds)
                 onClicked: dock.island.saveMoment()
                 contentItem: Row {

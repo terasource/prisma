@@ -8838,6 +8838,78 @@ class PanelTest(unittest.TestCase):
             dock.close()
             dock.deleteLater()
 
+    def test_dock_moment_visibility_only_toggles_affordance(self):
+        class Recorder(QObject):
+            rememberingChanged = Signal()
+            recordingChanged = Signal()
+            on = False
+            captureActive = False
+            calls = []
+            available = Property(bool, lambda self: True, constant=True)
+            recording = Property(bool, lambda self: self.captureActive, notify=recordingChanged)
+            remembering = Property(bool, lambda self: self.on, notify=rememberingChanged)
+            momentReady = Property(bool, lambda self: self.on, notify=rememberingChanged)
+            @Slot(str, bool, bool, int)
+            def remember(self, output, sound, mic, seconds):
+                self.calls.append(("buffer",bool(output),seconds))
+                self.on=bool(output)
+                self.rememberingChanged.emit()
+            @Slot()
+            def saveMoment(self):
+                self.calls.append("save")
+        recorder=Recorder()
+        self.engine.rootContext().setContextProperty("prizmaRecorder",recorder)
+        self.desktop.set_outputs(["DP-1"])
+        self.window.setProperty("recordOutput","DP-1")
+        self.window.setProperty("momentMode","always")
+        self.window.setProperty("reducedMotion",True)
+        self.window.setProperty("dockStatus",True)
+        QTest.qWait(1700)
+        self.assertTrue(self.window.property("canSaveMoment"))
+        component=QQmlComponent(self.engine,QUrl.fromLocalFile(
+            str(Path(__file__).resolve().parents[1]/"ui/BottomDock.qml")))
+        dock=component.createWithInitialProperties({"island":self.window})
+        self.assertIsNotNone(dock,component.errorString())
+        original=self.window.property("dockHiddenParts")
+        mode=self.window.property("momentMode")
+        try:
+            dock.show()
+            QTest.qWait(200)
+            reading=dock.findChild(QObject,"dockMoment")
+            self.assertTrue(reading.isVisible())
+            QTest.mouseClick(dock,Qt.RightButton,Qt.NoModifier,
+                reading.mapToScene(QPointF(reading.width()/2,reading.height()/2)).toPoint())
+            QTest.qWait(120)
+            toggle=dock.findChild(QObject,"dockTogglePart-moment")
+            self.assertIsNotNone(toggle,"replay indicator must be individually removable")
+            self.assertTrue(toggle.isVisible())
+            before=list(recorder.calls)
+            QTest.mouseClick(toggle.window(),Qt.LeftButton,Qt.NoModifier,
+                toggle.mapToScene(QPointF(toggle.width()/2,toggle.height()/2)).toPoint())
+            QTest.qWait(150)
+            self.assertFalse(reading.isVisible())
+            self.assertIn("moment",self.window.property("dockHiddenParts").split(","))
+            self.assertEqual(self.window.property("momentMode"),mode)
+            self.assertEqual(recorder.calls,before)
+            self.assertTrue(self.window.property("canSaveMoment"))
+            QMetaObject.invokeMethod(self.window,"saveMoment")
+            self.assertEqual(recorder.calls[-1],"save")
+            recorder.captureActive=True
+            recorder.recordingChanged.emit()
+            QTest.qWait(100)
+            self.assertTrue(dock.findChild(QObject,"dockRecording").isVisible())
+            self.window.openSettings(2)
+            QTest.qWait(350)
+            self.click("dockPart-moment")
+            self.assertTrue(reading.isVisible())
+            self.assertNotIn("moment",self.window.property("dockHiddenParts").split(","))
+            self.assertEqual(self.window.property("momentMode"),mode)
+            self.assertEqual(recorder.calls,before+["save"])
+        finally:
+            self.window.setProperty("dockHiddenParts",original)
+            dock.close()
+            dock.deleteLater()
+
     def test_dock_moment_context_menu_uses_triggering_reading(self):
         class Recorder(QObject):
             rememberingChanged = Signal()

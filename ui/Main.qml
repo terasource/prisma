@@ -487,7 +487,7 @@ Window {
     // Sound and battery once went together.
     // Readings of the bar that are there only once they were asked for.
     readonly property var dockExtras: ["event", "network", "heat", "load", "desktop", "tray", "screenTime", "diskSpace"]
-    readonly property var dockCatalog: [["clock", Language.text("Saat"), "timer"], ["music", Language.text("Müzik"), "music"], ["sound", Language.text("Ses"), "volume"],
+    readonly property var dockCatalog: [["clock", Language.text("Saat"), "timer"], ["moment", Language.text("Son an göstergesi"), "history"], ["music", Language.text("Müzik"), "music"], ["sound", Language.text("Ses"), "volume"],
         ["battery", Language.text("Pil"), "battery"], ["downloads", Language.text("İndirilenler"), "download"], ["notes", Language.text("Notlar"), "note"],
         ["memory", Language.text("Bellek"), "memory"], ["limits", Language.text("AI limitleri"), "tokens"], ["weather", Language.text("Hava durumu"), "weather"],
         ["event", Language.text("Sıradaki etkinlik"), "calendar"], ["network", Language.text("İnternet hızı"), "wifi"], ["heat", Language.text("Sıcaklık"), "sun"],
