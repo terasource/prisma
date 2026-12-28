@@ -94,10 +94,15 @@ def isolated_run(root, binary, probe):
             expect("a click opens the island", page)
             moves.wait(timeout=15)
             expect("a clicked page stays open", page)
-            pointer("tap", "550", "3").wait(timeout=15)
+            # Keep the same fake input seat from the header into the other
+            # window. Destroying it on the top edge before a new pointer is
+            # created can lose the notch's leave transition.
+            moves = pointer("tap", "550", "3", "wait", "4000", "0",
+                            "tap", "120", "400", "wait", "1800", "0")
+            time.sleep(1.2)  # Inspect after the tap, not the already-open state before it.
             expect("clicking blank header padding inside the page keeps it open", page)
-            pointer("tap", "120", "400").wait(timeout=15)
             expect("a click in another window closes the page", hidden)
+            moves.wait(timeout=15)
             # Whoever types keeps the keyboard when a page unfolds under the pointer, but Escape belongs to the page.
             typed = root / "typed.log"
             typist = spawn([sys.executable, "-c", TYPIST], typed)
