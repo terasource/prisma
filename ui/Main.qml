@@ -1043,13 +1043,15 @@ Window {
     }
     readonly property string timeFormat: (Look.get("clock12") ? "h:mm" : "HH:mm") + (Look.get("clockSeconds") ? ":ss" : "") + (Look.get("clock12") ? " AP" : "")
     function timeText(at) { return Qt.formatTime(at ?? clock, timeFormat) }
-    // The quiet island: the time, with the date or the weather if that is wanted.
-    readonly property string quietText: {
-        const extra = Look.get("idle") === "date" ? Language.locale().toString(clock, "d MMM ddd")
-            : Look.get("idle") === "weather" && overview?.weather?.temperature !== undefined ? Math.round(overview.weather.temperature) + "°"
-            : Look.get("idle") === "heat" && metrics.cpuTemp >= 0 ? Math.round(metrics.cpuTemp) + "°" : ""
-        return timeText() + (extra ? " · " + extra : "")
-    }
+    // Date/time use the same clock tick and language as the rest of the shell.
+    // Weather or temperature is an optional third reading, never a replacement for the date.
+    readonly property string shortDateText: Language.locale().toString(clock, "ddd d MMM")
+    readonly property string preferredDateText: Look.get("idle") === "date"
+        ? Language.locale().toString(clock, "dddd d MMM") : shortDateText
+    readonly property string quietExtra: Look.get("idle") === "weather" && Number.isFinite(overview?.weather?.temperature)
+        ? Math.round(overview.weather.temperature) + "°"
+        : Look.get("idle") === "heat" && Number.isFinite(metrics.cpuTemp) && metrics.cpuTemp >= 0 ? Math.round(metrics.cpuTemp) + "°" : ""
+    readonly property string quietText: timeText() + " · " + preferredDateText + (quietExtra ? " · " + quietExtra : "")
     readonly property string recordSetup: [Look.get("recordFps"), Look.get("recordQuality"), Look.get("recordFolder")].join("|")
     onRecordSetupChanged: tuneTools()
     readonly property string gifSetup: [Look.get("gifSeconds"), Look.get("gifFps"), Look.get("gifWidth"), !!gif].join("|")

@@ -83,15 +83,31 @@ PanelWidgetSurface {
     readonly property string stateText: showsPrompt ? panel.promptStatus(prompt)
         + (limitUsed >= 70 ? " · " + Language.text("limit %%1").arg(limitUsed) : "")
         + (otherActive > 0 ? " · " + otherActive + (multipleApprovals ? Language.text(" oturum daha") : Language.text(" iş sürüyor")) : "") : ""
-    readonly property real preferredWidth: showsTrackCard ? 336 : flashed ? (flashed.value >= 0 && !flashed.text ? 210
+    readonly property bool quietHeader: !showsPrompt && !showsMusic && !showsCapture && !showsJob && !showsMicrophone
+        && !panel.timerRunning && !panel.timerFinished && !(panel.watchStarted > 0 && !panel.songPlaying)
+        && !flashed && !voiceNotice
+    readonly property int clockGap: 6
+    readonly property int clockPadding: 8
+    readonly property int minimumClockWidth: Math.ceil(clockTimeWidth.advanceWidth) + clockGap + Math.ceil(clockNumericWidth.advanceWidth) + 6
+    // If the existing record/history/microphone buttons leave too little
+    // horizontal room, give the clock a separate full-width row.
+    readonly property bool clockInIdleHeader: !expanded && quietHeader && primary.width >= minimumClockWidth
+    readonly property real clockPreferredWidth: Math.ceil(clockTimeWidth.advanceWidth) + clockGap + Math.ceil(clockDateWidth.advanceWidth)
+        + 2 * clockPadding + (!expanded && quietHeader && panel.quietExtra ? clockGap + Math.ceil(clockExtraWidth.advanceWidth) : 0)
+    readonly property real preferredWidth: Math.max(clockPreferredWidth, showsTrackCard ? 336 : flashed ? (flashed.value >= 0 && !flashed.text ? 210
             : Math.max(190, Math.min(330, flashText.implicitWidth + (flashed.value >= 0 ? 150 : 54) + (flashAction.visible ? flashAction.width + 8 : 0))))
-        : Math.max(contentWidth, hardwareNotice ? 180 : 0) + (micButton.visible ? 27 : 0) + (recordButton.visible ? recordButton.width + 4 : 0)
+        : Math.max(contentWidth, hardwareNotice ? 180 : 0) + (micButton.visible ? 27 : 0) + (recordButton.visible ? recordButton.width + 4 : 0))
     readonly property real contentWidth: showsPrompt
         ? (panel.narrow ? 218 : panel.width < 880 ? 248 : 288) + (otherActive > 0 ? 28 : 0)
         : (showsCapture ? 229 : showsJob ? 236 : showsMusic ? (panel.width < 1000 ? 158 : panel.lyricsInIsland && panel.lyricsTimed ? 340 : 256) : showsMicrophone ? 180 : panel.songPlaying && !panel.timerRunning ? (panel.narrow ? 106 : 146)
-            : panel.timerRunning || panel.timerFinished ? 108 : Math.max(98, quietWidth.advanceWidth + 58)) + (historyButton.visible ? 29 : 0)
+            : panel.timerRunning || panel.timerFinished ? 108 : Math.max(98, clockPreferredWidth)) + (historyButton.visible ? 29 : 0)
 
-    TextMetrics { id: quietWidth; text: island.panel.quietText ?? ""; font { family: Look.family; pixelSize: Look.bodySize; weight: Font.DemiBold } }
+    TextMetrics { id: clockTimeWidth; text: island.panel.timeText(); font: clockTime.font }
+    TextMetrics { id: clockDateWidth; text: island.panel.preferredDateText; font: clockDate.font }
+    TextMetrics { id: clockDayWidth; text: island.panel.shortDateText; font: clockDate.font }
+    TextMetrics { id: clockMonthWidth; text: Language.locale().toString(island.panel.clock, "d MMM"); font: clockDate.font }
+    TextMetrics { id: clockNumericWidth; text: Language.locale().toString(island.panel.clock, "d/M"); font: clockDate.font }
+    TextMetrics { id: clockExtraWidth; text: "· " + island.panel.quietExtra; font: clockDate.font }
     property bool expanded: false
     property real expandedWidth: compactWidth
     property real expandedHeight: compactHeight
@@ -105,7 +121,15 @@ PanelWidgetSurface {
         || (Look.smoothPanels && !panel.showPanelTabs && ["dashboard", "controls"].includes(panel.mode) && !flashed && !hardwareNotice)
     readonly property bool headed: !expanded || ((!!flashed || hardwareNotice) && !plainPage) || panel.mode === "approval"
     readonly property bool banded: expanded && !headed && !plainPage
-    property real compactHeight: expanded ? (plainPage ? 14 : 46) : strip ? 6 : showsTrackCard ? (showsTrackTime ? 78 : 56) : showsPrompt ? 40 : showsMusic ? (showsSeek ? 43 : 34) : hardwareNotice ? 34 : 28
+    // Idle uses the whole compact header for the clock. Active statuses keep
+    // their original space; a slim separate clock row never crowds out the
+    // media, focus or alert action. Plain search/tour and fullscreen feedback
+    // preserve their deliberately small existing surface.
+    readonly property bool clockAllowed: !strip && !(expanded && plainPage) && !panel.overlaid
+    readonly property real baseHeaderHeight: expanded ? (plainPage ? 14 : 46) : strip ? 6 : showsTrackCard ? (showsTrackTime ? 78 : 56) : showsPrompt ? 40 : showsMusic ? (showsSeek ? 43 : 34) : hardwareNotice ? 34 : 28
+    readonly property real clockBandHeight: clockAllowed && !clockInIdleHeader
+        ? Math.max(20, Math.ceil(Math.max(clockTime.implicitHeight, clockDate.implicitHeight) + 4)) : 0
+    property real compactHeight: baseHeaderHeight + clockBandHeight
     width: expanded ? expandedWidth : compactWidth
     height: expanded ? expandedHeight : compactHeight
     radius: Look.ownCorners ? Look.outer(0) : Look.cut ? (expanded ? 28 : 11) : expanded ? panel.glassRadius(24, 34) : panel.glassRadius(showsPrompt ? 12 : 9, showsTrackCard ? 26 : height / 2) // An open page keeps its corners clear of the text.
@@ -267,9 +291,71 @@ PanelWidgetSurface {
             attached: island.attached
         }
     }
+    Item {
+        id: clockBand
+        objectName: "islandClockBand"
+        visible: island.clockAllowed
+        x: island.clockInIdleHeader ? Math.max(0, compactHeader.x) : 0
+        width: island.clockInIdleHeader
+            ? Math.max(0, Math.min(primary.width, island.width - (compactHeader.width - primary.width))) : island.width
+        height: island.clockInIdleHeader ? island.baseHeaderHeight : island.clockBandHeight
+        // Fixed time font and tabular digits; shorten the date, not the
+        // status/action or the user's time format, when the screen narrows.
+        readonly property int sidePadding: width >= island.minimumClockWidth + 2 * (island.clockPadding - 3)
+            ? island.clockPadding : 3
+        readonly property real dateRoom: Math.floor(width - 2 * sidePadding - Math.ceil(clockTimeWidth.advanceWidth) - island.clockGap)
+        readonly property string dateShown: dateRoom >= Math.ceil(clockDateWidth.advanceWidth) ? clockDateWidth.text
+            : dateRoom >= Math.ceil(clockDayWidth.advanceWidth) ? clockDayWidth.text
+            : dateRoom >= Math.ceil(clockMonthWidth.advanceWidth) ? clockMonthWidth.text
+            : dateRoom >= Math.ceil(clockNumericWidth.advanceWidth) ? clockNumericWidth.text : ""
+        readonly property bool extraFits: island.clockInIdleHeader && !!island.panel.quietExtra
+            && dateShown === clockDateWidth.text
+            && dateRoom >= Math.ceil(clockDateWidth.advanceWidth) + island.clockGap + Math.ceil(clockExtraWidth.advanceWidth)
+        Row {
+            anchors.centerIn: parent
+            spacing: island.clockGap
+            Text {
+                id: clockTime
+                objectName: "islandClockTime"
+                text: island.panel.timeText()
+                color: island.headerInk
+                width: Math.min(Math.ceil(clockTimeWidth.advanceWidth), Math.max(0, clockBand.width - 2 * clockBand.sidePadding))
+                elide: Text.ElideRight
+                font { family: island.panel.typeface; pixelSize: Look.bodySize; weight: Font.DemiBold; features: ({ "tnum": 1 }) }
+                anchors.verticalCenter: parent.verticalCenter
+                Accessible.ignored: island.clockInIdleHeader
+            }
+            Text {
+                id: clockDate
+                objectName: "islandClockDate"
+                text: clockBand.dateShown
+                visible: text !== ""
+                color: island.headerMuted
+                font { family: island.panel.typeface; pixelSize: Look.captionSize; weight: Font.Medium }
+                anchors.verticalCenter: parent.verticalCenter
+                Accessible.ignored: island.clockInIdleHeader
+            }
+            Text {
+                visible: clockBand.extraFits
+                text: clockExtraWidth.text
+                color: island.headerMuted
+                font: clockDate.font
+                anchors.verticalCenter: parent.verticalCenter
+                Accessible.ignored: true
+            }
+        }
+        // Idle text lies over the existing keyboard-operable primary button.
+        // A separate active row has exactly the same pointer destination.
+        TapHandler {
+            enabled: !island.expanded && !island.clockInIdleHeader
+            acceptedButtons: Qt.LeftButton
+            gesturePolicy: TapHandler.ReleaseWithinBounds
+            onTapped: island.activate()
+        }
+    }
     NotchNavigation {
         objectName: "islandTabs"
-        anchors { top: parent.top; horizontalCenter: parent.horizontalCenter }
+        anchors { top: parent.top; topMargin: island.clockBandHeight; horizontalCenter: parent.horizontalCenter }
         width: island.expandedWidth
         height: 46
         panel: island.panel
@@ -288,9 +374,10 @@ PanelWidgetSurface {
         enabled: island.headed
         Behavior on opacity { NumberAnimation { duration: island.panel.motionDisabled ? 0 : Look.time(120) } }
         anchors.top: parent.top
+        anchors.topMargin: island.clockBandHeight
         anchors.horizontalCenter: parent.horizontalCenter
         width: island.compactWidth
-        height: island.compactHeight
+        height: island.baseHeaderHeight
         Button {
             id: primary
             objectName: "activityButton"
@@ -300,7 +387,8 @@ PanelWidgetSurface {
             opacity: island.flashed || island.voiceNotice ? 0 : 1
             Behavior on opacity { NumberAnimation { duration: Look.time(110) } }
             Accessible.name: island.showsPrompt ? Language.text("Oturumlar · ") + island.prompt.source + " · " + island.stateText
-                : island.showsCapture ? Language.text("Ekran görüntüsünü aç") : island.showsMicrophone ? Language.text("Mikrofon · ") + island.microphoneApps.join(", ") : Language.text("Odak ve medya")
+                : island.showsCapture ? Language.text("Ekran görüntüsünü aç") : island.showsMicrophone ? Language.text("Mikrofon · ") + island.microphoneApps.join(", ")
+                : island.clockInIdleHeader ? island.panel.quietText : Language.text("Odak ve medya")
             padding: 0
             hoverEnabled: true
             background: null
@@ -339,8 +427,8 @@ PanelWidgetSurface {
             contentItem: Item {
                 clip: true
                 RowLayout {
-                    opacity: island.showsPrompt || island.showsMusic ? 0 : 1
-                    visible: opacity > 0
+                    opacity: island.showsPrompt || island.showsMusic || island.clockInIdleHeader ? 0 : 1
+                    visible: opacity > 0 && !island.clockInIdleHeader
                     Behavior on opacity { NumberAnimation { duration: Look.time(120) } }
                     anchors.fill: parent
                     anchors.leftMargin: 9
@@ -387,7 +475,8 @@ PanelWidgetSurface {
                         horizontalAlignment: Text.AlignHCenter
                         text: island.showsJob ? island.job.title + (island.job.progress >= 0 ? " · " + island.job.progress + "%" : "")
                             : island.showsCapture ? Language.text("Kopyalandı · ") + island.panel.recentCapture.toString().split("/").pop()
-                            : island.showsMicrophone ? island.microphoneApps.join(", ") : island.panel.activityTitle
+                            : island.showsMicrophone ? island.microphoneApps.join(", ")
+                            : island.quietHeader ? Language.text("Aç") : island.panel.activityTitle
                         textFormat: Text.PlainText
                         color: island.headerInk
                         elide: Text.ElideRight
