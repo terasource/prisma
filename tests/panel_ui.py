@@ -16234,6 +16234,18 @@ class PanelTest(unittest.TestCase):
         self.capture("motion-fast-dark")
         probe.deleteLater()
 
+    def test_workspace_switcher_carousel_is_opt_in_and_default_payload_is_stable(self):
+        self.window.setProperty("layoutProfile", "default")
+        QTest.qWait(80)
+        before = self.window.property("switcherLook")
+        self.assertNotIn("carousel", json.loads(before))
+        self.window.setProperty("layoutProfile", "workspace")
+        QTest.qWait(80)
+        self.assertIs(json.loads(self.window.property("switcherLook"))["carousel"], True)
+        self.window.setProperty("layoutProfile", "default")
+        QTest.qWait(80)
+        self.assertEqual(self.window.property("switcherLook"), before)
+
     def test_layout_presets_are_independent_of_theme_and_manual_preferences(self):
         self.window.setProperty("custom", '{"theme":"hale","dockGap":9,"dockIcon":31,"dockTop":true}')
         self.window.setProperty("language", "en")

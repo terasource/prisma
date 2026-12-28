@@ -150,12 +150,16 @@ QtObject {
         const plain = tone => { const c = Qt.tint(ground, tone); return String(Qt.rgba(c.r, c.g, c.b, 1)) }
         const chosen = bright || "#f0efea"
         const quietFill = lined || neon
-        return { ground: plain(ground), tones: stained ? Object.values(panes) : [lined ? plain(ground) : plain(slab)],
+        const drawing = { ground: plain(ground), tones: stained ? Object.values(panes) : [lined ? plain(ground) : plain(slab)],
             edges: neon ? Object.values(tubes) : frosted ? [plain(theme.edge)] : lined ? ["#3a3a3a"] : [],
             underline: lined, cut: cut, light: theme.switcherLight,
             chosen: quietFill ? plain(raised) : String(Qt.color(chosen)), chosenEdge: quietFill ? String(Qt.color(chosen)) : "", chosenInk: quietFill ? "#f5f5f7" : foregroundFor(chosen),
             quiet: plain(quiet), outer: cut ? 0 : ownCorners ? Math.min(40, scaled(theme.outer)) : 34, inner: cut ? 0 : ownCorners ? Math.min(24, scaled(theme.inner)) : 20,
             family: family, heavy: heavy }
+        // Opt in only. Omit this key for every other layout so an existing
+        // installed default KWin drawing does not acquire a new digest.
+        if (workspaceLayout) drawing.carousel = true
+        return drawing
     }
     readonly property int heavy: theme.figures === "light" ? Font.Light : Font.Bold
     readonly property string family: get("family") || "Inter Variable"
