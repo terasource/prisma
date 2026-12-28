@@ -61,6 +61,10 @@ class DesktopBoundary(QObject):
     def windowApp(self, desktop_id, app):
         return {"id": desktop_id or app + ".desktop", "name": app or desktop_id, "icon": "system-run"}
 
+    @Slot(str, result=str)
+    def appIcon(self, name):
+        return "spotify" if getattr(self, "fixture_spotify_icon", False) and "spotify" in name.lower() else ""
+
     @Slot(str, result=bool)
     def launch(self, app_id):
         self.launched.append(app_id)
@@ -13465,6 +13469,44 @@ class PanelTest(unittest.TestCase):
         self.window.setProperty("mode", "")
         self.window.openIdleIsland()
         self.assertEqual(self.window.property("mode"), "overview")
+
+    def test_media_cover_fallback_uses_known_source_mark_without_duplicate(self):
+        self.window.setProperty("mode", "activity")
+        self.desktop.fixture_spotify_icon = True
+        for brand, app in (("youtube", "chrome"), ("youtubemusic", "chrome"),
+                           ("soundcloud", "chrome"), ("twitch", "firefox"),
+                           ("netflix", "firefox"), ("spotify", "spotify"), ("", "spotify")):
+            self.session.play(title="Source fixture", brand=brand, app=app, artwork="", duration=180000)
+            QTest.qWait(220)
+            stand = self.find_item("coverStandIn")
+            self.assertTrue(stand.isVisible())
+            self.assertTrue(stand.property("hasSourceMark"), (brand, app))
+            mark = stand.findChild(QObject, "coverSourceMark")
+            self.assertTrue(mark.property("known"), (brand, app))
+            if brand in ("youtube", "youtubemusic", "soundcloud", "twitch", "netflix"):
+                self.assertEqual(mark.property("brand"), brand)
+            else:
+                self.assertEqual(mark.property("icon"), "spotify")
+            self.assertFalse(self.find_item("mediaSourceBadge").isVisible())
+            self.assertFalse(stand.findChild(QObject, "coverFallbackNote").isVisible())
+        self.session.play(brand="unknown", app="chrome", artwork="")
+        QTest.qWait(220)
+        self.assertFalse(stand.property("hasSourceMark"))
+        self.assertTrue(stand.findChild(QObject, "coverFallbackNote").isVisible())
+        self.desktop.fixture_spotify_icon = False
+        self.session.play(brand="spotify", app="spotify", artwork="")
+        QTest.qWait(220)
+        self.assertFalse(stand.property("hasSourceMark"), "missing system icon uses note")
+        import tempfile
+        with tempfile.TemporaryDirectory() as folder:
+            artwork = Path(folder) / "artwork.png"
+            picture = QPixmap(32, 32)
+            picture.fill(QColor("#5599cc"))
+            self.assertTrue(picture.save(str(artwork)))
+            self.session.play(brand="youtube", artwork=QUrl.fromLocalFile(str(artwork)).toString())
+            QTest.qWait(450)
+            self.assertFalse(stand.isVisible(), "actual artwork still wins")
+            self.assertTrue(self.find_item("mediaSourceBadge").isVisible(), "real artwork retains source badge")
 
     def test_track_without_a_picture_gets_a_coloured_cover(self):
         self.session.play(title="Şarkı", artist="", duration=182000, position=7000, brand="youtube")

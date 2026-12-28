@@ -118,12 +118,13 @@ Item {
                     sourceSize: Qt.size(264, 264)
                     visible: status === Image.Ready
                 }
-                CoverStandIn { objectName: "coverStandIn"; anchors.fill: parent; visible: !cover.visible; media: activity.media }
+                CoverStandIn { id: standIn; objectName: "coverStandIn"; anchors.fill: parent; visible: !cover.visible; media: activity.media }
                 Rectangle {
                     anchors { right: parent.right; bottom: parent.bottom; margins: Look.unit }
                     width: activity.compact ? 20 : 24; height: width
                     radius: Look.corner(8)
-                    visible: source.known
+                    objectName: "mediaSourceBadge"
+                    visible: source.known && !(standIn.visible && standIn.hasSourceMark)
                     color: "#101012"
                     AppBadge {
                         id: source

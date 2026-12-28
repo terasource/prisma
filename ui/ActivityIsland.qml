@@ -426,10 +426,11 @@ PanelWidgetSurface {
                             fillMode: Image.PreserveAspectFit
                             visible: status === Image.Ready
                         }
-                        CoverStandIn { anchors.fill: parent; visible: !coverThumb.visible; media: island.panel.session.media ?? ({}) }
+                        CoverStandIn { id: thumbStandIn; anchors.fill: parent; visible: !coverThumb.visible; media: island.panel.session.media ?? ({}) }
                         // Where it is playing: the program, or the site inside a browser.
                         AppBadge {
                             objectName: "islandMediaSource"
+                            visible: !(thumbStandIn.visible && thumbStandIn.hasSourceMark)
                             anchors { right: parent.right; bottom: parent.bottom; rightMargin: -4; bottomMargin: -3 }
                             width: 13
                             height: 13
@@ -843,8 +844,9 @@ PanelWidgetSurface {
                     fillMode: Image.PreserveAspectFit
                     visible: status === Image.Ready
                 }
-                CoverStandIn { anchors.fill: parent; visible: !cardCover.visible; media: trackCard.media ?? ({}) }
+                CoverStandIn { id: cardStandIn; anchors.fill: parent; visible: !cardCover.visible; media: trackCard.media ?? ({}) }
                 AppBadge {
+                    visible: !(cardStandIn.visible && cardStandIn.hasSourceMark)
                     anchors { right: parent.right; bottom: parent.bottom; rightMargin: -4; bottomMargin: -3 }
                     width: 16
                     height: 16
