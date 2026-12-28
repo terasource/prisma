@@ -9,6 +9,9 @@ import QtQuick.Layouts
 ColumnLayout {
     id: controls
     required property var panel
+    property bool dockHosted: false
+    property var navigate: (name, centered) => panel.toggle(name, centered)
+    property var dismiss: () => { panel.mode = "" }
     readonly property var deviceState: panel.session.devices ?? ({})
     readonly property bool ringLayout: panel.controlsRingLevels ?? Look.dialLevels
     readonly property bool compactLayout: panel.controlsSmoothLayout ?? (Look.smoothPanels && !ringLayout)
@@ -16,7 +19,7 @@ ColumnLayout {
         && typeof desktop.systemSettingsCommands === "function" ? (desktop.systemSettingsCommands() ?? []) : []
     function openIslandSetting(id) {
         if (!panel.presentationMode && islandSettings.some(entry => entry.id === id)) {
-            if (desktop.openSystemSettings(id)) panel.mode = ""
+            if (desktop.openSystemSettings(id)) dismiss()
             else panel.report(Language.text("Sistem ayarı açılamadı."))
         }
     }
@@ -207,7 +210,7 @@ ColumnLayout {
                     glyph: modelData[1]
                     text: modelData[2]
                     enabled: !controls.panel.presentationMode || controls.panel.allowedInPresentation(modelData[0])
-                    onClicked: controls.panel.toggle(modelData[0], true)
+                    onClicked: controls.navigate(modelData[0], true)
                 }
             }
             Tile {
@@ -229,7 +232,7 @@ ColumnLayout {
                 enabled: controls.panel.batteryPercent >= 0
                 active: controls.panel.charging
                 detail: controls.panel.charging ? Language.text("Şarj oluyor") : controls.panel.metrics.full ? Language.text("Dolu") : Language.text("Pil")
-                onClicked: controls.panel.toggle("battery", true)
+                onClicked: controls.navigate("battery", true)
             }
         }
     }
@@ -326,7 +329,7 @@ ColumnLayout {
                 border.color: Look.bright
             }
         }
-        Small { objectName: "openMixer"; text: Language.text("Ses karıştırıcısı"); symbol: "sliders"; caption: Language.text("Ses"); onClicked: controls.panel.toggle("mixer", true) }
+        Small { objectName: "openMixer"; text: Language.text("Ses karıştırıcısı"); symbol: "sliders"; caption: Language.text("Ses"); onClicked: controls.navigate("mixer", true) }
         Small {
             objectName: "microphoneToggle"
             caption: Language.text("Mikrofon")
@@ -346,9 +349,9 @@ ColumnLayout {
             onClicked: controls.panel.tools.setPresentationMode(!selected)
         }
         Small { objectName: "metricsFromControls"; visible: controls.panel.hasMetrics; text: Language.text("Sistem göstergeleri"); symbol: "cpu"; caption: Language.text("Sistem"); onClicked: controls.panel.showMetrics("controls") }
-        Small { objectName: "tokensFromControls"; visible: !!controls.panel.tokens; text: Language.text("LLM token kullanımı"); symbol: "tokens"; caption: Language.text("Token"); onClicked: controls.panel.toggle("tokens") }
-        Small { text: Language.text("Takvim"); symbol: "calendar"; onClicked: controls.panel.toggle("calendar", true) }
-        Small { visible: !controls.panel.nativeShell; text: Language.text("Duvar kâğıtları"); symbol: "picture"; caption: Language.text("Duvar kâğıdı"); onClicked: controls.panel.toggle("wallpapers", true) }
+        Small { objectName: "tokensFromControls"; visible: !!controls.panel.tokens; text: Language.text("LLM token kullanımı"); symbol: "tokens"; caption: Language.text("Token"); onClicked: controls.navigate("tokens", false) }
+        Small { text: Language.text("Takvim"); symbol: "calendar"; onClicked: controls.navigate("calendar", true) }
+        Small { visible: !controls.panel.nativeShell; text: Language.text("Duvar kâğıtları"); symbol: "picture"; caption: Language.text("Duvar kâğıdı"); onClicked: controls.navigate("wallpapers", true) }
         Small {
             objectName: "systemSettingsControl"
             visible: !controls.panel.islandOnly || (!controls.panel.presentationMode && controls.islandSettings.some(entry => entry.id === "general"))
@@ -374,7 +377,7 @@ ColumnLayout {
     RowLayout {
         // These themes hide the global navigation by default; retain its local
         // way back to tabs even when the wider dial layout is chosen.
-        visible: Look.smoothPanels
+        visible: Look.smoothPanels && !controls.dockHosted
         Layout.fillWidth: true
         SymbolIcon {
             visible: controls.panel.batteryPercent >= 0
@@ -390,6 +393,6 @@ ColumnLayout {
         }
         PanelButton { objectName: "controlsTabs"; iconOnly: true; symbol: "grid"; text: Language.text("Sekmeler"); onClicked: controls.panel.showPanelTabs = !controls.panel.showPanelTabs }
         PanelButton { iconOnly: true; symbol: "gear"; text: Language.text("Ayarlar"); onClicked: controls.panel.openSettings(0) }
-        PanelButton { iconOnly: true; symbol: "close"; text: Language.text("Kapat"); onClicked: controls.panel.mode = "" }
+        PanelButton { iconOnly: true; symbol: "close"; text: Language.text("Kapat"); onClicked: controls.dismiss() }
     }
 }

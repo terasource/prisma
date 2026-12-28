@@ -2,16 +2,18 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import "."
 import "Language.js" as Language
+import "ViewPresence.js" as ViewPresence
 import QtQuick.Controls
 import QtQuick.Layouts
 
 ColumnLayout {
     id: page
     required property var panel
+    property var dismiss: () => { panel.mode = "" }
     readonly property var source: panel.downloads
     spacing: 9
-    Component.onCompleted: if (source) source.watching = true
-    Component.onDestruction: if (source) source.watching = false
+    Component.onCompleted: if (source) ViewPresence.acquire(source, "watching")
+    Component.onDestruction: if (source) ViewPresence.release(source, "watching")
 
     function describe(entry) {
         const at = new Date(entry.at)
@@ -31,7 +33,7 @@ ColumnLayout {
             symbol: "folder"
             iconSize: 13
             accent: page.panel.accent
-            onClicked: if (page.source.openFolder()) page.panel.mode = ""
+            onClicked: if (page.source.openFolder()) page.dismiss()
         }
     }
 
@@ -62,7 +64,7 @@ ColumnLayout {
                     padding: 0
                     hoverEnabled: true
                     Accessible.name: cell.modelData.name
-                    onClicked: if (page.source.open(cell.modelData.path)) page.panel.mode = ""
+                    onClicked: if (page.source.open(cell.modelData.path)) page.dismiss()
                         else page.panel.report(Language.text("Dosya açılamadı."))
                     background: PanelCard { radius: Look.corner(10); hovered: file.hovered; pressed: file.down; focused: file.activeFocus }
                     Drag.active: carry.active

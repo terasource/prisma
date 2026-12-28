@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import "."
 import "Language.js" as Language
+import "ViewPresence.js" as ViewPresence
 import QtQuick.Controls
 import QtQuick.Layouts
 
@@ -16,8 +17,8 @@ ColumnLayout {
     readonly property var devices: panel.session.devices ?? ({})
     property string problem: ""
     spacing: Look.gap
-    Component.onCompleted: { if (source) source.watching = true; panel.session.refreshDevices?.() }
-    Component.onDestruction: if (source) source.watching = false
+    Component.onCompleted: { if (source) ViewPresence.acquire(source, "watching"); panel.session.refreshDevices?.() }
+    Component.onDestruction: if (source) ViewPresence.release(source, "watching")
     Connections {
         target: page.source
         ignoreUnknownSignals: true

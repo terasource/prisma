@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import "."
 import "Language.js" as Language
+import "ViewPresence.js" as ViewPresence
 import QtQuick.Controls
 import QtQuick.Layouts
 
@@ -18,8 +19,8 @@ ColumnLayout {
         if (next.join("\n") !== keys.join("\n")) keys = next
     }
     spacing: Look.gap
-    Component.onCompleted: if (studio) { studio.mixing = true; studio.refreshAudio() }
-    Component.onDestruction: if (studio) studio.mixing = false
+    Component.onCompleted: if (studio) { ViewPresence.acquire(studio, "mixing"); studio.refreshAudio() }
+    Component.onDestruction: if (studio) ViewPresence.release(studio, "mixing")
 
     component Level: RowLayout {
         id: level

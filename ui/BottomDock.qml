@@ -97,6 +97,33 @@ Window {
                         Math.max(top, Math.min(desiredY, bottom - menuHeight)) - origin.y)
     }
 
+    // These pages are opened by the status widget itself, on its own output.
+    // Older Qt has no native Popup.Window and must keep the island fallback.
+    function openDockPage(anchor, page) {
+        if (!canOpenPopup || !anchor?.visible || !anchor.enabled || !readingPopover.permitted(page)) return
+        if (!floatingMenus) { island.toggle(page, true); return }
+        if (readingPopover.visible) {
+            // A second trigger must wait for the old native popup to unmap.
+            // Never move a popup's parent while Wayland still owns its anchor.
+            readingPopover.pendingPage = readingPopover.anchorItem === anchor ? "" : page
+            readingPopover.pendingAnchor = readingPopover.pendingPage ? anchor : null
+            readingPopover.close()
+            return
+        }
+        // Prevent the outside press that just dismissed this same popup from
+        // reopening it on release. Different readings are still actionable.
+        if (readingPopover.lastAnchor === anchor && Date.now() - readingPopover.closedAt < 100)
+            return
+        island.mode = ""
+        island.statusText = ""
+        readingPopover.anchorItem = anchor
+        readingPopover.group = readingPopover.groupFor(page)
+        readingPopover.selectPage(page)
+        readingPopover.sizeForGroup()
+        tipsBlocked = true
+        readingPopover.open()
+    }
+
     // While the dividing line is dragged the window keeps one height with room for the largest size. The pointer
     // is reported relative to the window, so a window that grew along would make the size tremble.
     property bool resizing: false
@@ -113,7 +140,7 @@ Window {
         : Array.from(prizmaLayouts.dockOutputs ?? []).includes(screen.name + (place === "left" ? ":left" : place === "right" ? ":right" : "")))
     property bool summoned: false
     readonly property bool occupied: resizing || pressing || dragFrom >= 0 || readingDrag !== "" || projectMenu.visible || projectChoices.visible
-        || trayPopup.visible || overflow.visible || quick.visible || readingMenu.visible || partMenu.visible || preview.visible || folder.visible || folderMenu.visible
+        || trayPopup.visible || overflow.visible || quick.visible || readingMenu.visible || partMenu.visible || preview.visible || folder.visible || folderMenu.visible || readingPopover.visible
     readonly property bool tucked: (island.dockAlwaysHide === true || inTheWay) && !summoned && !occupied
     readonly property bool pointed: edge.hovered || trayHover.hovered || fileOver.containsDrag
     readonly property bool keepOpen: pointed || occupied
@@ -158,6 +185,7 @@ Window {
     onStatusLaneShownChanged: if (!statusLaneShown) {
         trayPopup?.close()
         readingMenu?.close()
+        readingPopover?.abandon()
     }
     readonly property int tailWidth: leftTail + rightTail
     readonly property var groupTargets: customGroups ? DockReadings.groupTargets(groupLanes, tray.width, statusRow.spacing, 3, islandGap) : ({})
@@ -321,7 +349,7 @@ Window {
     property double menuClosedAt: 0
     // The press that closes a menu must not also activate the icon beneath it.
     function dismissingMenu() {
-        return trayPopup.visible || projectMenu.visible || overflow.visible || quick.visible || readingMenu.visible || partMenu.visible || folder.visible || folderMenu.visible || Date.now() - menuClosedAt < 100
+        return trayPopup.visible || projectMenu.visible || overflow.visible || quick.visible || readingMenu.visible || partMenu.visible || folder.visible || folderMenu.visible || readingPopover.visible || Date.now() - menuClosedAt < 100
     }
     property int dragFrom: -1
     property int dragTo: -1
@@ -818,7 +846,7 @@ Window {
             parent: reading
             floating: dock.floatingMenus
             text: reading.tip
-            visible: reading.hovered && !reading.down && !dock.tipsBlocked && dock.readingDrag === "" && text !== ""
+            visible: reading.hovered && !reading.down && !dock.tipsBlocked && !readingPopover.visible && dock.readingDrag === "" && text !== ""
         }
     }
     component ReadingIcon: Glyph {
@@ -1489,7 +1517,7 @@ Window {
                 part: "event"
                 visible: dock.showsExtra("event")
                 tip: dock.island.nextEvent?.title ?? ""
-                onClicked: dock.island.toggle("calendar")
+                onClicked: dock.openDockPage(eventReading, "calendar")
                 contentItem: Row {
                     spacing: dock.px(6)
                     Item { anchors.verticalCenter: parent.verticalCenter; width: dock.px(18); height: width; ReadingIcon { anchors.centerIn: parent; spot: "event"; name: "calendar" } }
@@ -1656,11 +1684,19 @@ Window {
                     parent: music
                     floating: dock.floatingMenus
                     text: [music.media.title, music.media.artist].filter(Boolean).join(" · ")
-                    visible: music.hovered && !music.down && !dock.tipsBlocked && dock.readingDrag === ""
+                    visible: music.hovered && !music.down && !dock.tipsBlocked && !readingPopover.visible && dock.readingDrag === ""
                 }
             }
-            Item {
+            Button {
                 id: songSlot
+                objectName: "dockSong"
+                padding: 0
+                hoverEnabled: true
+                focusPolicy: Qt.TabFocus
+                Accessible.name: Language.text("Müzik") + " · " + (music.media.title ?? "")
+                background: Plate { button: songSlot; stain: Look.panes.rose; radius: dock.px(8) }
+                HoverHandler { cursorShape: Qt.PointingHandCursor }
+                onClicked: dock.openDockPage(songSlot, "activity")
                 transform: Translate {
                     x: statusRow.readingOffsets.music ?? 0
                     Behavior on x { enabled: dock.readingDrag !== "" && !dock.island.motionDisabled; NumberAnimation { duration: Look.time(120); easing.type: Easing.OutCubic } }
@@ -1685,7 +1721,7 @@ Window {
                 spot: "downloads"
                 visible: !dock.hiddenParts.includes("downloads") && !dock.inPresentation && !!dock.island.downloads
                 tip: Language.text("İndirilenler")
-                onClicked: dock.island.toggle("downloads", true)
+                onClicked: dock.openDockPage(downloadsReading, "downloads")
                 contentItem: Item {
                     implicitWidth: dock.px(20)
                     ReadingIcon { anchors.centerIn: parent; spot: "downloads"; name: "download" }
@@ -1697,7 +1733,7 @@ Window {
                 spot: "notes"
                 visible: !dock.hiddenParts.includes("notes") && !dock.inPresentation && !!dock.island.notes
                 tip: Language.text("Notlar")
-                onClicked: dock.island.openNotes()
+                onClicked: dock.openDockPage(notesReading, "notes")
                 contentItem: Item {
                     implicitWidth: dock.px(20)
                     ReadingIcon { anchors.centerIn: parent; spot: "notes"; name: "note" }
@@ -1710,7 +1746,7 @@ Window {
                 readonly property var session: dock.island.session
                 visible: dock.showsSystem && !dock.hiddenParts.includes("sound") && session.audioReady === true
                 tip: Language.text("Ses") + " " + (session.muted ? Language.text("Kapalı").toLowerCase() : session.volume + "%")
-                onClicked: dock.island.toggle("mixer", true)
+                onClicked: dock.openDockPage(sound, "mixer")
                 WheelHandler {
                     enabled: sound.session.audioReady === true
                     onWheel: event => sound.session.setVolume(Math.max(0, Math.min(100, sound.session.volume + (event.angleDelta.y > 0 ? 4 : -4))))
@@ -1731,7 +1767,7 @@ Window {
                 spot: "battery"
                 visible: dock.showsSystem && !dock.hiddenParts.includes("battery") && dock.island.batteryPercent >= 0
                 tip: Language.text("Pil") + " " + dock.island.batteryPercent + "%"
-                onClicked: dock.island.toggle("battery", true)
+                onClicked: dock.openDockPage(batteryReading, "battery")
                 contentItem: Row {
                     spacing: dock.px(5)
                     Item {
@@ -1862,7 +1898,7 @@ Window {
                 part: "clock"
                 visible: !dock.hiddenParts.includes("clock")
                 Accessible.name: timeText.text + ", " + dateText.text
-                onClicked: dock.island.toggle("calendar")
+                onClicked: dock.openDockPage(clockButton, "calendar")
                 contentItem: Item {
                     implicitWidth: Math.max(timeText.implicitWidth, dateText.visible ? dateText.implicitWidth : 0)
                     Column {
@@ -1887,6 +1923,227 @@ Window {
                 }
             }
         }
+    }
+
+    // Keep one native popup rather than moving the island or duplicating its
+    // providers. The window is sized once per reading family: switching its
+    // tabs cannot move the native Wayland anchor under the pointer.
+    Popup {
+        id: readingPopover
+        objectName: "dockReadingPopover"
+        property Item anchorItem: null
+        property string page: ""
+        property string group: ""
+        property bool closing: false
+        property bool redacted: false
+        property Item pendingAnchor: null
+        property string pendingPage: ""
+        property Item lastAnchor: null
+        property double closedAt: 0
+        function abandon() {
+            pendingAnchor = null
+            pendingPage = ""
+            redacted = true
+            close()
+        }
+        readonly property var labels: ({
+            activity: [Language.text("Müzik"), "music"],
+            calendar: [Language.text("Takvim"), "calendar"],
+            focus: [Language.text("Odak"), "timer"],
+            mixer: [Language.text("Ses"), "volume"],
+            controls: [Language.text("Hızlı ayarlar"), "sliders"],
+            battery: [Language.text("Pil"), "battery"],
+            notes: [Language.text("Notlar"), "note"],
+            downloads: [Language.text("İndirilenler"), "download"]
+        })
+        readonly property var tabs: (group === "time" ? ["calendar", "focus"]
+            : group === "system" ? ["mixer", "controls", "battery"] : [page])
+            .filter(name => permitted(name))
+        function permitted(name) {
+            return Object.prototype.hasOwnProperty.call(labels, name)
+                && (!dock.inPresentation || dock.island.allowedInPresentation(name))
+                && (name !== "activity" || dock.island.session.media?.available === true)
+                && (name !== "mixer" || dock.island.session.audioReady === true)
+                && (name !== "battery" || dock.island.batteryPercent >= 0)
+                && (name !== "notes" || !!dock.island.notes)
+                && (name !== "downloads" || !!dock.island.downloads)
+        }
+        function groupFor(name) {
+            return ["calendar", "focus"].includes(name) ? "time"
+                : ["mixer", "battery", "controls"].includes(name) ? "system" : name
+        }
+        function selectPage(name) {
+            if (name === "calendar" && !dock.island.dashboardDay) {
+                dock.island.calendarMonth = dock.island.clock.getMonth()
+                dock.island.calendarYear = dock.island.clock.getFullYear()
+            }
+            page = name
+        }
+        function navigate(name, centered) {
+            if (name === page) return
+            if (permitted(name)) {
+                group = groupFor(name)
+                selectPage(name)
+                return
+            }
+            close()
+            dock.island.toggle(name, centered)
+        }
+        readonly property bool permittedPage: permitted(page)
+        readonly property point anchorOffset: anchorItem ? dock.readingPopupOffset(anchorItem, width, height, (anchorItem.width - width) / 2) : Qt.point(0, 0)
+        parent: anchorItem ?? launcherButton
+        x: anchorOffset.x
+        y: anchorOffset.y
+        Component.onCompleted: if (dock.floatingMenus) popupType = Popup.Window
+        // Snapshot sizing for this open. Changes to focus options or
+        // display capabilities scroll the body rather than moving its window.
+        function sizeForGroup() {
+            const sizes = dock.island.paneSizes
+            const targetWidth = group === "system" ? Math.max(388, sizes.controls[0])
+                : group === "time" ? 400 : (sizes[group]?.[0] ?? 400)
+            const targetHeight = group === "system" ? Math.min(420, Math.max(340, sizes.controls[1]))
+                : group === "time" ? 350 : group === "activity" ? 188 : (sizes[group]?.[1] ?? 420)
+            width = Math.max(1, Math.min(dock.screen.width - 16, targetWidth + 24))
+            height = Math.max(1, Math.min(dock.screen.height - dock.trayHeight - dock.topInset - dock.bottomGap - 32, targetHeight + 56))
+        }
+        padding: 12
+        focus: true
+        closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
+        onAboutToShow: { closing = false; redacted = false }
+        onAboutToHide: closing = true
+        onClosed: {
+            closedAt = Date.now()
+            lastAnchor = anchorItem
+            dock.menuClosedAt = closedAt
+            dock.tipsBlocked = false
+            const nextAnchor = pendingAnchor
+            const nextPage = pendingPage
+            pendingAnchor = null
+            pendingPage = ""
+            if (nextAnchor && nextPage) Qt.callLater(dock.openDockPage, nextAnchor, nextPage)
+        }
+        onPermittedPageChanged: if (!permittedPage && visible) abandon()
+        Connections {
+            target: readingPopover.anchorItem
+            function onVisibleChanged() { if (!readingPopover.anchorItem?.visible) readingPopover.abandon() }
+            function onEnabledChanged() { if (!readingPopover.anchorItem?.enabled) readingPopover.abandon() }
+        }
+        Connections {
+            target: dock.island
+            // A command from another surface can still open the notch.
+            function onModeChanged() { if (dock.island.mode !== "") readingPopover.abandon() }
+        }
+        enter: Transition {
+            NumberAnimation { property: "opacity"; from: 0; to: 1; duration: dock.island.motionDisabled ? 0 : Look.time(180); easing.type: Easing.OutCubic }
+        }
+        exit: Transition {
+            NumberAnimation { property: "opacity"; to: 0; duration: dock.island.motionDisabled ? 0 : Look.time(120); easing.type: Easing.InCubic }
+        }
+        background: Rectangle {
+            color: Look.ground
+            radius: Look.outer(18)
+            border.color: Look.hairline
+            // Qt's Wayland popup hook consumes surface-local coordinates.
+            function popupPlace() { return readingPopover.anchorItem?.mapToItem(null, readingPopover.anchorOffset.x, readingPopover.anchorOffset.y) }
+        }
+        contentItem: ColumnLayout {
+            id: readingBody
+            spacing: Look.gap
+            enabled: !readingPopover.closing
+            // SectionHeading can dismiss the nearest enclosing surface rather
+            // than hard-coding the island's mode. This is not separate app state.
+            function closeDockPane() { readingPopover.close() }
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: Look.gap
+                SymbolIcon {
+                    visible: readingPopover.tabs.length === 1
+                    Layout.preferredWidth: 18
+                    Layout.preferredHeight: 18
+                    name: readingPopover.labels[readingPopover.page]?.[1] ?? ""
+                    ink: dock.accent
+                }
+                Text {
+                    visible: readingPopover.tabs.length === 1
+                    Layout.fillWidth: true
+                    text: readingPopover.labels[readingPopover.page]?.[0] ?? ""
+                    color: Look.ink
+                    font { family: Look.family; pixelSize: Look.headingSize; weight: Font.DemiBold }
+                    elide: Text.ElideRight
+                }
+                Repeater {
+                    model: readingPopover.tabs.length > 1 ? readingPopover.tabs : []
+                    PanelButton {
+                        required property string modelData
+                        objectName: "dockReadingTab-" + modelData
+                        Layout.fillWidth: true
+                        Layout.minimumWidth: 0
+                        Layout.preferredHeight: 30
+                        text: readingPopover.labels[modelData][0]
+                        symbol: readingPopover.labels[modelData][1]
+                        selected: readingPopover.page === modelData
+                        accent: dock.accent
+                        onClicked: readingPopover.navigate(modelData, true)
+                    }
+                }
+                PanelButton {
+                    objectName: "dockReadingClose"
+                    Layout.preferredWidth: 30
+                    Layout.preferredHeight: 30
+                    text: Language.text("Kapat")
+                    symbol: "close"; iconOnly: true
+                    onClicked: readingPopover.close()
+                }
+            }
+            ScrollView {
+                id: readingScroll
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                clip: true
+                contentWidth: availableWidth
+                contentHeight: readingLoader.height
+                ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+                Loader {
+                    id: readingLoader
+                    width: readingScroll.availableWidth
+                    height: Math.max(readingScroll.availableHeight,
+                        readingPopover.page === "activity" ? 168 : (dock.island.paneSizes[readingPopover.page]?.[1] ?? 0) - 15)
+                    // Normal dismissal fades the actual content; policy
+                    // changes immediately remove it and revoke interactive views.
+                    active: readingPopover.visible && !readingPopover.redacted && readingPopover.permittedPage
+                    sourceComponent: {
+                        switch (readingPopover.page) {
+                        case "activity": return dockPlayer
+                        case "calendar": return dockCalendar
+                        case "focus": return dockFocus
+                        case "mixer": return dockMixer
+                        case "battery": return dockBattery
+                        case "controls": return dockControls
+                        case "notes": return dockNotes
+                        case "downloads": return dockDownloads
+                        default: return null
+                        }
+                    }
+                    onLoaded: readingScroll.contentItem.contentY = 0
+                }
+            }
+        }
+        Component { id: dockPlayer; ActivityPane { panel: dock.island; compactPlayer: true } }
+        Component { id: dockCalendar; CalendarPane { panel: dock.island } }
+        Component { id: dockFocus; FocusPane { panel: dock.island } }
+        Component { id: dockMixer; MixerPane { panel: dock.island } }
+        Component { id: dockBattery; BatteryPane { panel: dock.island } }
+        Component {
+            id: dockControls
+            ControlsPane {
+                panel: dock.island
+                navigate: (name, centered) => readingPopover.navigate(name, centered)
+                dismiss: () => readingPopover.close()
+                dockHosted: true
+            }
+        }
+        Component { id: dockNotes; NotesPane { panel: dock.island } }
+        Component { id: dockDownloads; DownloadsPane { panel: dock.island; dismiss: () => readingPopover.close() } }
     }
 
     Popup {
@@ -2050,8 +2307,15 @@ Window {
         focus: true
         closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
         property bool handing: false
-        onAboutToShow: { handing = false; quickCard.begin(); dock.island.session.refreshDevices?.() }
-        onClosed: { handover.stop(); dock.menuClosedAt = Date.now(); quickCard.rest() }
+        property bool openingMixer: false
+        onAboutToShow: { handing = false; openingMixer = false; quickCard.begin(); dock.island.session.refreshDevices?.() }
+        onClosed: {
+            handover.stop()
+            dock.menuClosedAt = Date.now()
+            quickCard.rest()
+            if (openingMixer) Qt.callLater(dock.openDockPage, launcherButton, "mixer")
+            openingMixer = false
+        }
         enter: Transition { NumberAnimation { target: quickCard; property: "reveal"; from: 0; to: 1; duration: dock.island.motionDisabled ? 0 : Look.time(380); easing.type: Easing.OutCubic } }
         exit: Transition { NumberAnimation { target: quickCard; property: "reveal"; to: 0; duration: dock.island.motionDisabled || quick.handing ? 0 : Look.time(150); easing.type: Easing.InCubic } }
         background: Item { function popupPlace() { return quick.parent.mapToItem(null, 0, dock.popupY(quick.parent, quick.height, 14)) } }
@@ -2083,6 +2347,11 @@ Window {
                 panel: dock.island
                 leaving: !quick.opened
                 onFinished: quick.close()
+                onMixerRequested: {
+                    quick.openingMixer = true
+                    quick.handing = true
+                    quick.close()
+                }
             }
         }
     }
@@ -2606,6 +2875,12 @@ Window {
             implicitWidth: 206; color: Look.ground; radius: Look.outer(11); border.color: "#40ffffff"
         }
         EntryAction {
+            objectName: "dockOpenMediaPopover"
+            visible: readingMenu.part === "music"
+            text: Language.text("Müzik")
+            onTriggered: Qt.callLater(dock.openDockPage, readingMenu.anchor, "activity")
+        }
+        EntryAction {
             objectName: "dockRemoveReading"
             text: Language.text("Alt bardan kaldır")
             onTriggered: {
@@ -2799,11 +3074,12 @@ Window {
             onTriggered: dock.closeEntry(projectMenu.windowIds)
         }
     }
-    onInPresentationChanged: if (inPresentation) { projectMenu.close(); quick.close(); folder.close() }
+    onInPresentationChanged: if (inPresentation) { projectMenu.close(); quick.close(); folder.close(); readingPopover.abandon() }
     // Native popup windows cannot follow the dock to the opposite edge.
     // Close only this dock's surfaces; the next opening gets the new anchor.
     function closeDockPopups() {
         trayPopup?.close()
+        readingPopover?.abandon()
         readingMenu?.close()
         partMenu?.close()
         overflow?.close()
@@ -2815,8 +3091,15 @@ Window {
         preview?.dismiss()
     }
     onAtTopChanged: closeDockPopups()
+    onScreenChanged: if (readingPopover?.visible) readingPopover.abandon()
+    onWidthChanged: if (readingPopover?.visible) readingPopover.abandon()
+    onXChanged: if (readingPopover?.visible) readingPopover.abandon()
+    onYChanged: if (readingPopover?.visible) readingPopover.abandon()
+    onReadingOrderChanged: if (readingPopover?.visible) readingPopover.abandon()
+    onEffectiveGroupOrderChanged: if (readingPopover?.visible) readingPopover.abandon()
     onOutputHiddenChanged: if (outputHidden) closeDockPopups()
     onOverflowingChanged: if (!overflowing) overflow.close()
+    onCanOpenPopupChanged: if (!canOpenPopup) readingPopover?.abandon()
     onFullscreenHiddenChanged: if (fullscreenHidden) {
         overflow.close()
         quick.close()

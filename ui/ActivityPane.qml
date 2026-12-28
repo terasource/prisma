@@ -11,17 +11,19 @@ Item {
     id: activity
     objectName: "mediaPlayerPane"
     required property var panel
+    // Dock uses the compact player without requesting lyrics or cover lighting.
+    property bool compactPlayer: false
     readonly property var media: panel.session.media ?? ({})
     readonly property bool present: media.available === true
     readonly property var sources: !panel.presentationMode ? Array.from(panel.session.mediaSources ?? []) : []
     readonly property string selectedSource: String(panel.session.selectedMediaSource ?? "")
     readonly property bool missingSource: !panel.presentationMode && !!selectedSource && !sources.some(row => row.id === selectedSource)
     readonly property real playerRoom: height
-    readonly property bool coverLit: panel.coverBackdrop && present
+    readonly property bool coverLit: !compactPlayer && panel.coverBackdrop && present
     readonly property color primaryInk: coverLit ? "#f5f5f7" : Look.ink
     readonly property color secondaryInk: coverLit ? "#d7dae3" : Look.soft
     readonly property color progressInk: coverLit ? "#f0efea" : panel.accent
-    readonly property bool showLyrics: panel.lyricsShown && panel.song && !!panel.lyrics
+    readonly property bool showLyrics: !compactPlayer && panel.lyricsShown && panel.song && !!panel.lyrics
     readonly property bool compact: width < 296 || (!showLyrics && playerRoom < 156)
     readonly property int coverSize: Math.min(compact ? 72 : 88, Math.max(56, Math.floor(width * 0.24 / Look.unit) * Look.unit))
     readonly property real duration: Number.isFinite(media.duration) ? Math.max(0, media.duration) : 0
@@ -212,7 +214,7 @@ Item {
                         anchors.verticalCenter: parent.verticalCenter
                         targetSize: 28
                         iconSize: 15
-                        visible: !!activity.panel.lyrics && activity.panel.song
+                        visible: !activity.compactPlayer && !!activity.panel.lyrics && activity.panel.song
                         selected: activity.panel.lyricsShown
                         text: selected ? Language.text("Sözleri gizle") : Language.text("Sözleri göster")
                         symbol: "text"

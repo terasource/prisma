@@ -8272,6 +8272,165 @@ class PanelTest(unittest.TestCase):
         QTest.qWait(900)
         idle() # No window appeared: finite bounce still settles normally.
 
+    def test_dock_mixer_keeps_shared_audio_watch_during_island_handoff(self):
+        studio = StudioBoundary()
+        self.engine.rootContext().setContextProperty("prizmaDeviceStudio", studio)
+        self.window.setProperty("reducedMotion", False)
+        self.window.setProperty("mode", "mixer")
+        QTest.qWait(450)
+        self.assertTrue(studio.open_mixer)
+        component = QQmlComponent(self.engine, QUrl.fromLocalFile(
+            str(Path(__file__).resolve().parents[1] / "ui/BottomDock.qml")))
+        dock = component.createWithInitialProperties({"island": self.window})
+        try:
+            dock.show()
+            QTest.qWait(100)
+            QMetaObject.invokeMethod(dock.findChild(QObject, "dockSound"), "click")
+            QTest.qWait(600)
+            popup = dock.findChild(QObject, "dockReadingPopover")
+            self.assertTrue(popup.property("visible"))
+            self.assertTrue(studio.open_mixer, "old island teardown must not stop the new dock watch")
+            popup.close()
+            QTest.qWait(300)
+            self.assertFalse(studio.open_mixer)
+        finally:
+            dock.close()
+            dock.deleteLater()
+
+    def test_dock_readings_open_local_panels_and_keep_notch_closed(self):
+        studio = StudioBoundary()
+        self.engine.rootContext().setContextProperty("prizmaDeviceStudio", studio)
+        privacy = ScreenPrivacyBoundary()
+        self.engine.rootContext().setContextProperty("notchTools", privacy)
+        component = QQmlComponent(self.engine, QUrl.fromLocalFile(
+            str(Path(__file__).resolve().parents[1] / "ui/BottomDock.qml")))
+        dock = component.createWithInitialProperties({"island": self.window})
+        self.assertIsNotNone(dock, component.errorString())
+        try:
+            self.window.setProperty("reducedMotion", True)
+            dock.setProperty("availableWidth", 1560)
+            dock.show()
+            QTest.qWait(150)
+
+            def dock_click(name):
+                item = dock.findChild(QObject, name)
+                self.assertIsNotNone(item, name)
+                self.assertTrue(item.isVisible(), name)
+                QTest.mouseClick(dock, Qt.LeftButton, Qt.NoModifier,
+                                 item.mapToScene(QPointF(item.width()/2, item.height()/2)).toPoint())
+                QTest.qWait(100)
+
+            def open_page(trigger, page):
+                dock_click(trigger)
+                popup = dock.findChild(QObject, "dockReadingPopover")
+                self.assertIsNotNone(popup, "dock reading must open a separate popup, not the notch")
+                self.assertTrue(popup.property("visible"))
+                self.assertEqual(popup.property("page"), page)
+                self.assertEqual(self.window.property("mode"), "")
+                target = dock.findChild(QObject, trigger)
+                self.assertIs(popup.property("anchorItem"), target)
+                offset = popup.property("anchorOffset")
+                if dock.property("atTop"):
+                    self.assertGreater(offset.y(), 0, "top dock opens downward")
+                else:
+                    self.assertLess(offset.y(), 0, "bottom dock opens upward")
+                if folder := os.environ.get("PRIZMA_UI_CAPTURES"):
+                    popup.property("contentItem").window().grabWindow().save(f"{folder}/dock-reading-{page}.png")
+                return popup
+
+            def within(popup, name):
+                def find(parent):
+                    if parent.objectName() == name:
+                        return parent
+                    for child in parent.childItems():
+                        result = find(child)
+                        if result is not None:
+                            return result
+                    return None
+                return find(popup.property("contentItem"))
+
+            def click_in(popup, name):
+                item = within(popup, name)
+                self.assertIsNotNone(item, name)
+                self.assertTrue(item.isVisible(), name)
+                QTest.mouseClick(item.window(), Qt.LeftButton, Qt.NoModifier,
+                                 item.mapToScene(QPointF(item.width()/2, item.height()/2)).toPoint())
+                QTest.qWait(100)
+
+            def dismiss(popup):
+                QTest.keyClick(popup.property("contentItem").window(), Qt.Key_Escape)
+                QTest.qWait(120)
+                self.assertFalse(popup.property("visible"), "Escape closes a dock-local popup")
+
+            clock = open_page("dockClock", "calendar")
+            click_in(clock, "dockReadingTab-focus")
+            self.assertEqual(clock.property("page"), "focus")
+            self.assertIsNotNone(within(clock, "countdownMode"))
+            click_in(clock, "dockReadingTab-calendar")
+            self.assertEqual(clock.property("page"), "calendar")
+            privacy.presenting = True
+            privacy.changed.emit()
+            QTest.qWait(120)
+            self.assertFalse(clock.property("visible"), "presentation must revoke the calendar view")
+            privacy.presenting = False
+            privacy.changed.emit()
+            QTest.qWait(100)
+            self.assertFalse(clock.property("visible"), "leaving presentation cannot reopen a stale popup")
+
+            mixer = open_page("dockSound", "mixer")
+            click_in(mixer, "dockReadingTab-controls")
+            self.assertEqual(mixer.property("page"), "controls")
+            self.assertIsNotNone(within(mixer, "muteButton"))
+            click_in(mixer, "openMixer")
+            self.assertEqual(mixer.property("page"), "mixer")
+            self.assertEqual(self.window.property("mode"), "")
+            dismiss(mixer)
+
+            battery = open_page("dockBattery", "battery")
+            dismiss(battery)
+
+            media = open_page("dockSong", "activity")
+            self.assertIsNotNone(within(media, "mediaToggle"))
+            count = len(self.session.media_requests)
+            click_in(media, "mediaToggle")
+            self.assertEqual(self.session.media_requests[count:], ["PlayPause"])
+            # Removing its triggering widget must not strand an orphan popup.
+            self.window.setDockPart("music", False)
+            QTest.qWait(120)
+            self.assertFalse(media.property("visible"))
+            self.window.setDockPart("music", True)
+            self.window.customize("dockTop",True)
+            QTest.qWait(150)
+            dock_click("dockClock")
+            self.assertTrue(clock.property("visible"))
+            self.assertGreater(clock.property("anchorOffset").y(), 0)
+            dismiss(clock)
+            self.window.customize("dockTop",False)
+            QTest.qWait(150)
+            dock_click("dockStart")
+            quick = dock.findChild(QObject, "dockQuickPopup")
+            self.assertTrue(quick.property("visible"))
+            # The complex QuickCard can contain regenerated private Qt
+            # delegates; find its button in QML rather than wrapping them.
+            quick_click = self.engine.evaluate("""(function find(item) {
+                if (item.objectName === "quickOutput") { item.click(); return true }
+                for (const child of item.children) if (find(child)) return true
+                return false
+            })""")
+            self.assertTrue(quick_click.call([self.engine.newQObject(quick.property("contentItem"))]).toBool())
+            QTest.qWait(150)
+            self.assertFalse(quick.property("visible"))
+            self.assertTrue(mixer.property("visible"))
+            self.assertEqual(mixer.property("page"), "mixer")
+            self.assertEqual(mixer.property("anchorItem").objectName(), "dockStart")
+            self.assertEqual(self.window.property("mode"), "")
+            click_in(mixer, "dockReadingClose")
+            self.assertFalse(mixer.property("visible"))
+        finally:
+            self.window.setDockPart("music", True)
+            dock.close()
+            dock.deleteLater()
+
     def test_dock_icons_grow_under_the_pointer_and_status_can_be_hidden(self):
         limits = LimitsBoundary()
         self.engine.rootContext().setContextProperty("prizmaLimits", limits)
@@ -8309,7 +8468,12 @@ class PanelTest(unittest.TestCase):
             QTest.mouseClick(dock, Qt.LeftButton, Qt.NoModifier, center(item("dockMusic")))
             self.assertEqual(self.session.media_requests, ["PlayPause"])
             QTest.mouseClick(dock, Qt.LeftButton, Qt.NoModifier, center(item("dockClock")))
-            self.assertEqual(self.window.property("mode"), "calendar")
+            reading = dock.findChild(QObject, "dockReadingPopover")
+            self.assertTrue(reading.property("visible"))
+            self.assertEqual(reading.property("page"), "calendar")
+            self.assertEqual(self.window.property("mode"), "")
+            reading.close()
+            QTest.qWait(180)
             self.window.setProperty("mode", "")
             dock.setProperty("availableWidth", 1560)
             limits.rows = [{"source": "Codex", "unavailable": False, "windows": [
@@ -8323,9 +8487,19 @@ class PanelTest(unittest.TestCase):
             edge = item("dockClock")
             self.assertLess(edge.mapToScene(QPointF(edge.width(), 0)).x(), tray.x() + tray.width())
             QTest.mouseClick(dock, Qt.LeftButton, Qt.NoModifier, center(item("dockBattery")))
-            self.assertEqual(self.window.property("mode"), "battery")
+            reading = dock.findChild(QObject, "dockReadingPopover")
+            self.assertTrue(reading.property("visible"))
+            self.assertEqual(reading.property("page"), "battery")
+            self.assertEqual(self.window.property("mode"), "")
+            reading.close()
+            QTest.qWait(180)
             QTest.mouseClick(dock, Qt.LeftButton, Qt.NoModifier, center(item("dockSound")))
-            self.assertEqual(self.window.property("mode"), "mixer")
+            reading = dock.findChild(QObject, "dockReadingPopover")
+            self.assertTrue(reading.property("visible"))
+            self.assertEqual(reading.property("page"), "mixer")
+            self.assertEqual(self.window.property("mode"), "")
+            reading.close()
+            QTest.qWait(180)
             tall = dock.property("trayExtent")
             self.window.setProperty("dockSize", 70)
             QTest.qWait(100)
@@ -9086,10 +9260,20 @@ class PanelTest(unittest.TestCase):
             self.window.setProperty("mode", "")
             QTest.qWait(100)
             QTest.mouseClick(dock, Qt.LeftButton, Qt.NoModifier, center("dockClock"))
-            self.assertEqual(self.window.property("mode"), "calendar")
+            reading = dock.findChild(QObject, "dockReadingPopover")
+            self.assertTrue(reading.property("visible"))
+            self.assertEqual(reading.property("page"), "calendar")
+            self.assertEqual(self.window.property("mode"), "")
+            reading.close()
+            QTest.qWait(180)
             self.window.setProperty("mode", "")
             QTest.mouseClick(dock, Qt.LeftButton, Qt.NoModifier, center("dockSound"))
-            self.assertEqual(self.window.property("mode"), "mixer")
+            reading = dock.findChild(QObject, "dockReadingPopover")
+            self.assertTrue(reading.property("visible"))
+            self.assertEqual(reading.property("page"), "mixer")
+            self.assertEqual(self.window.property("mode"), "")
+            reading.close()
+            QTest.qWait(180)
             self.window.setProperty("mode", "")
             QTest.mouseClick(dock, Qt.LeftButton, Qt.NoModifier, center("dockTrayOverflow"))
             QTest.qWait(100)
@@ -9244,7 +9428,12 @@ class PanelTest(unittest.TestCase):
             self.assertEqual(order(), ["dockBattery", "dockSound", "dockMusic"])
             self.assertEqual(dock.width(), before_width)
             QTest.mouseClick(dock, Qt.LeftButton, Qt.NoModifier, center("dockSound"))
-            self.assertEqual(self.window.property("mode"), "mixer")
+            reading = dock.findChild(QObject, "dockReadingPopover")
+            self.assertTrue(reading.property("visible"))
+            self.assertEqual(reading.property("page"), "mixer")
+            self.assertEqual(self.window.property("mode"), "")
+            reading.close()
+            QTest.qWait(180)
 
             # Overflow and visibility don't overwrite the stored order.
             saved = json.loads(self.window.property("custom"))["dockReadingOrder"]

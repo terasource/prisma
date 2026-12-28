@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import "."
 import "Language.js" as Language
+import "ViewPresence.js" as ViewPresence
 import "Tones.js" as Tones
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -19,8 +20,8 @@ ColumnLayout {
     property var keys: []
     onPlayersChanged: { const next = players.map(player => player.key); if (next.join("\n") !== keys.join("\n")) keys = next }
     spacing: 9
-    Component.onCompleted: { if (game) { game.hold(true); game.watching = true } if (studio) { studio.mixing = true; studio.refreshAudio() } }
-    Component.onDestruction: { if (game) { game.hold(false); game.watching = false } if (studio) studio.mixing = false }
+    Component.onCompleted: { if (game) { game.hold(true); game.watching = true } if (studio) { ViewPresence.acquire(studio, "mixing"); studio.refreshAudio() } }
+    Component.onDestruction: { if (game) { game.hold(false); game.watching = false } if (studio) ViewPresence.release(studio, "mixing") }
 
     component Gauge: PanelCard {
         id: gauge

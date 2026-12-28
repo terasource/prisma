@@ -18,6 +18,7 @@ Rectangle {
     readonly property bool saving: devices.powerProfile === "power-saver"
     property var actions: typeof prizmaQuick === "undefined" ? null : prizmaQuick
     signal finished()
+    signal mixerRequested()
     // 0 while closed, 1 when open. Every section follows a little after the one above the last.
     property real reveal: 1
     property bool leaving: false
@@ -398,7 +399,7 @@ Rectangle {
                 Small { objectName: "quickSnip"; visible: !card.panel.nativeShell; text: Language.text("Alan seç"); symbol: "scan"; enabled: card.panel.tools?.captureAvailable === true; onClicked: card.leave(() => card.panel.tools.captureScreenshot(true)) }
                 Small { objectName: "quickNight"; text: card.panel.nativeShell && card.actions?.softwareDimmer !== false ? Language.text("Sıcak filtre") : Language.text("Gece"); symbol: "night"; on: card.actions?.nightLight ?? false; enabled: card.actions?.nightAvailable === true; onClicked: card.actions.toggleNightLight() }
                 Small { objectName: "quickAwake"; text: Language.text("Uyanık"); symbol: "cup"; on: card.actions?.awake ?? false; enabled: !!card.actions; onClicked: card.actions.awake = !card.actions.awake }
-                Small { objectName: "quickOutput"; text: card.panel.nativeShell ? Language.text("Mikser") : Language.text("Çıkış"); symbol: "headphones"; onClicked: card.leave(() => card.panel.toggle("mixer", true)) }
+                Small { objectName: "quickOutput"; text: card.panel.nativeShell ? Language.text("Mikser") : Language.text("Çıkış"); symbol: "headphones"; enabled: card.session.audioReady === true; onClicked: card.mixerRequested() }
             }
         }
         Section {
