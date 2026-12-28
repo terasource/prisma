@@ -99,7 +99,7 @@ void updateSurface(QQuickWindow *window, bool dock)
     const bool top = !dock || window->property("atTop").toBool();
     W::Anchors anchors = top ? W::AnchorTop : W::AnchorBottom;
     const auto placement = window->property("place").toString();
-    if (!dock) anchors |= W::AnchorLeft | W::AnchorRight;
+    if (!dock) { anchors |= W::AnchorLeft; anchors |= W::AnchorRight; }
     else if (placement == u"left") anchors |= W::AnchorLeft;
     else if (placement == u"right") anchors |= W::AnchorRight;
     if (layer->anchors() != anchors) layer->setAnchors(anchors);
