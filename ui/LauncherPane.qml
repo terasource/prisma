@@ -13,6 +13,33 @@ import QtQuick.Layouts
 ColumnLayout {
     id: launcher
     required property var panel
+    // The very same launcher can be mounted in the dock's own popup. Never
+    // emulate the notch's search mode just to fetch private local results.
+    property bool dockHosted: false
+    property bool hostedActive: false
+    property var dismiss: null
+    property string localStatus: ""
+    readonly property bool entryActive: visible && (dockHosted ? hostedActive : panel.mode === "search")
+    function closeLauncher() {
+        if (dockHosted) dismiss?.()
+        else panel.mode = ""
+    }
+    function report(message) {
+        if (dockHosted) localStatus = message
+        else panel.report(message)
+    }
+    function clearStatus() {
+        if (dockHosted) localStatus = ""
+        else panel.statusText = ""
+    }
+    function handoffReview(action) {
+        // These deliberate commands need the existing notch review flow.
+        if (!dockHosted) return action()
+        const destination = panel
+        closeLauncher()
+        destination.mode = "search"
+        return action()
+    }
     readonly property var library: typeof prizmaWorkspaceLibrary === "undefined" ? null : prizmaWorkspaceLibrary
     readonly property var pinnedApps: desktop.launcherPins ?? desktop.favorites()
     readonly property var sessionActions: desktop.sessionActions
@@ -21,14 +48,14 @@ ColumnLayout {
     readonly property string searchKind: /^(?:pencere(?:ler)?|windows?)(?:\s|$)/.test(normalized(query.text)) ? "windows"
         : /^(?:ses cikisi|audio output|output)(?:\s|$)/.test(normalized(query.text)) ? "audio" : ""
     onSearchKindChanged: {
-        if (presentation) return
+        if (presentation || !entryActive) return
         if (searchKind === "windows")
             panel.layouts?.refreshWindows?.(panel.outputName)
         if (searchKind === "audio")
             deviceStudio?.refreshAudio()
     }
     property bool confirmingSleep: false
-    readonly property bool localFilesAllowed: visible && panel.mode === "search" && !presentation && !panel.safeMode
+    readonly property bool localFilesAllowed: entryActive && !presentation && !panel.safeMode
         && panel.tools?.clipboardPrivate !== true && panel.tools?.presentationMode !== true && files?.blocked !== true
     readonly property var recentFiles: localFilesAllowed ? library?.recentFiles ?? [] : []
     readonly property var savedSites: library?.sites ?? []
@@ -38,14 +65,22 @@ ColumnLayout {
     // An explicitly requested unit tool never performs file/app/network search.
     readonly property bool localUnitMode: !presentation && Answers.isUnitCommand(query.text)
     readonly property bool profileQueryMode: !presentation && ProfilePalette.recognizes(query.text)
-    onLocalUnitModeChanged: if (panel && panel.mode === "search") panel.compactUnitConverter = localUnitMode
+    onLocalUnitModeChanged: if (!dockHosted && panel && panel.mode === "search") panel.compactUnitConverter = localUnitMode
     // "dosya rapor" looks only at files.
     readonly property string fileQuery: !localFilesAllowed || localUnitMode || profileQueryMode ? "" : query.text.replace(/^\s*(?:dosya|file)\s+/i, "")
     readonly property bool onlyFiles: localFilesAllowed && fileQuery !== query.text && !localUnitMode && !profileQueryMode
     // Switching into/out of privacy never replays a query typed in the other mode.
     property bool fileScopeReady: false
-    onLocalFilesAllowedChanged: if (fileScopeReady && query) query.clear()
+    onLocalFilesAllowedChanged: if (fileScopeReady && query) {
+        query.clear()
+        if (localFilesAllowed && dockHosted) library?.refreshRecentFiles()
+    }
+    onEntryActiveChanged: if (fileScopeReady && !entryActive) {
+        library?.cancelVoiceSearch?.()
+        files?.search("")
+    }
     onFileQueryChanged: {
+        if (dockHosted && !hostedActive) return
         files?.search(fileQuery)
         if (fileQuery.trim().length >= 2 && !onlyFiles) steam?.refresh()
     }
@@ -55,11 +90,11 @@ ColumnLayout {
     readonly property bool workspaceHome: Look.workspaceLayout === true && width >= 550
         && !presentation && !panel.safeMode
     readonly property bool workspacePrivate: panel.tools?.clipboardPrivate === true || panel.tools?.presentationMode === true
-    readonly property var workspaceMedia: workspaceHome && !workspacePrivate && panel.mode === "search" && !searching
+    readonly property var workspaceMedia: workspaceHome && !workspacePrivate && entryActive && !searching
         && page === "home" ? panel.session?.media ?? ({}) : ({})
     readonly property bool workspaceMediaReady: workspaceMedia.available === true
     function workspaceTransport(action) {
-        if (!workspaceHome || workspacePrivate || !workspaceMediaReady || panel.mode !== "search" || searching || page !== "home") return
+        if (!workspaceHome || workspacePrivate || !workspaceMediaReady || !entryActive || searching || page !== "home") return
         const allowed = action === "Previous" ? workspaceMedia.previous === true
             : action === "Next" ? workspaceMedia.next === true
             : action === "PlayPause" && (workspaceMedia.playing ? workspaceMedia.pausable === true : workspaceMedia.playable === true)
@@ -77,9 +112,9 @@ ColumnLayout {
     property var leavingApp: null
     function unhidden(apps) { return appsRevision < 0 || !hiddenApps.length ? apps : Array.from(apps).filter(app => !hiddenApps.includes(app.id)) }
     function hideApp(app, hidden) { panel.customizeEntry("appsHidden", app.id, hidden) }
-    function askRemoval(app) { leavingApp = app; panel.statusText = ""; navigate("remove") }
+    function askRemoval(app) { leavingApp = app; clearStatus(); navigate("remove") }
     function openMenu(app, item, x, y) {
-        if (presentation || !app || app.action) return
+        if (!entryActive || presentation || !app || app.action) return
         appMenu.app = app
         const spot = item.mapToItem(launcher, x, y)
         appMenu.popup(launcher, Math.max(0, Math.min(spot.x, width - appMenu.width)), Math.max(0, Math.min(spot.y, height - appMenu.implicitHeight)))
@@ -123,9 +158,9 @@ ColumnLayout {
     property int editingSite: -1
     spacing: 9
 
-    Component.onCompleted: { fileScopeReady = true; if (localFilesAllowed) library?.refreshRecentFiles(); takeTyped(); panel.compactUnitConverter = localUnitMode }
+    Component.onCompleted: { fileScopeReady = true; if (localFilesAllowed) library?.refreshRecentFiles(); if (!dockHosted) { takeTyped(); panel.compactUnitConverter = localUnitMode } }
     readonly property string typedAhead: panel?.typedAhead ?? ""
-    onTypedAheadChanged: Qt.callLater(takeTyped)
+    onTypedAheadChanged: if (!dockHosted) Qt.callLater(takeTyped)
     function takeTyped() {
         const letters = panel?.typedAhead ?? ""
         if (!letters) return
@@ -135,12 +170,15 @@ ColumnLayout {
         query.forceActiveFocus()
     }
 
-    Component.onDestruction: { library?.cancelVoiceSearch?.(); files?.search(""); if (panel) panel.compactUnitConverter = false }
+    Component.onDestruction: {
+        if (entryActive) { library?.cancelVoiceSearch?.(); files?.search("") }
+        if (panel && !dockHosted) panel.compactUnitConverter = false
+    }
     Connections {
         target: launcher.library
         ignoreUnknownSignals: true
-        function onVoiceResult(text) { query.text = text; query.forceActiveFocus() }
-        function onVoiceError(message) { launcher.panel.report(Language.text(message)) }
+        function onVoiceResult(text) { if (launcher.entryActive) { query.text = text; query.forceActiveFocus() } }
+        function onVoiceError(message) { if (launcher.entryActive) launcher.report(Language.text(message)) }
     }
 
     function focusSearch() { query.forceActiveFocus() }
@@ -174,10 +212,10 @@ ColumnLayout {
 
     function saveSite() {
         if (library?.saveSite(editingSite, siteName.text, siteAddress.text)) {
-            panel.statusText = ""
+            clearStatus()
             navigate("sites")
         } else {
-            panel.report(Language.text("Geçerli bir web adresi girin."))
+            report(Language.text("Geçerli bir web adresi girin."))
         }
     }
 
@@ -409,60 +447,62 @@ ColumnLayout {
     }
 
     function activate(selection) {
-        if (!selection || (presentation && selection.action)
+        if (!entryActive || !selection || (presentation && selection.action)
             || (!localFilesAllowed && ["file", "found"].includes(selection.action)))
             return
         switch (selection.action) {
         case "steam":
             if (/^[1-9][0-9]{0,9}$/.test(selection.steamId) && Qt.openUrlExternally("steam://rungameid/" + selection.steamId))
-                panel.mode = ""
-            else panel.report(Language.text("Uygulama açılamadı."))
+                closeLauncher()
+            else report(Language.text("Uygulama açılamadı."))
             break
         case "web":
-            if (Qt.openUrlExternally(selection.url)) panel.mode = ""
-            else panel.report(Language.text("Site açılamadı."))
+            if (Qt.openUrlExternally(selection.url)) closeLauncher()
+            else report(Language.text("Site açılamadı."))
             break
         case "appearance-intent":
-            panel.beginAppearanceIntent(selection.phrase)
+            handoffReview(() => panel.beginAppearanceIntent(selection.phrase))
             break
         case "appearance-intent-info":
             query.forceActiveFocus()
             break
         case "theme":
             panel.applyTheme(selection.theme)
-            panel.mode = ""
+            closeLauncher()
             break
         case "unit-info":
             query.forceActiveFocus()
             break
         case "copy":
             panel.clips?.copy(selection.value)
-            panel.mode = ""
+            closeLauncher()
             panel.flash("clipboard", Language.text("%1 kopyalandı").arg(selection.name), -1, "#a5edc5", 1800)
             break
         case "screen":
+            if (dockHosted) closeLauncher()
             if (selection.what === "color") panel.pickColor()
             else panel.copyScreenText()
             break
         case "remind":
+            if (dockHosted) closeLauncher()
             panel.addReminder(selection.at, selection.value)
             break
         case "note":
             if (panel.notes.add(selection.value)) {
-                panel.mode = ""
+                closeLauncher()
                 panel.flash("note", Language.text("Not alındı"), -1, "#a5edc5", 1800)
             } else {
-                panel.report(Language.text("Not kaydedilemedi."))
+                report(Language.text("Not kaydedilemedi."))
             }
             break
         case "found":
-            if (files.open(selection.path, false)) panel.mode = ""
-            else panel.report(Language.text("Dosya açılamadı."))
+            if (files.open(selection.path, false)) closeLauncher()
+            else report(Language.text("Dosya açılamadı."))
             break
         case "system-setting":
             if (systemCommands.some(command => command.id === selection.id) && desktop.openSystemSettings?.(selection.id))
-                panel.mode = ""
-            else panel.report(Language.text("Sistem ayarı açılamadı."))
+                closeLauncher()
+            else report(Language.text("Sistem ayarı açılamadı."))
             break
         case "settings":
             panel.openSettings(selection.section)
@@ -472,11 +512,11 @@ ColumnLayout {
             break
         case "window":
             panel.layouts.focusWindow(selection.id, panel.outputName)
-            panel.mode = ""
+            closeLauncher()
             break
         case "audio-output":
             deviceStudio?.selectAudio(false, selection.id)
-            panel.mode = ""
+            closeLauncher()
             break
         case "audio-panel":
             panel.openStudio(0)
@@ -484,15 +524,15 @@ ColumnLayout {
         case "mute":
             if (panel.session.audioReady && panel.session.muted !== selection.muted)
                 panel.session.toggleMute()
-            panel.mode = ""
+            closeLauncher()
             break
         case "focus":
             panel.startFocusTimer(selection.minutes)
-            panel.mode = ""
+            closeLauncher()
             break
         case "profile-preview":
-            if (!panel.openPaletteProfilePreview(selection.candidate))
-                panel.report(Language.text("Profil değişti veya önizlenemiyor."))
+            if (!handoffReview(() => panel.openPaletteProfilePreview(selection.candidate)))
+                report(Language.text("Profil değişti veya önizlenemiyor."))
             break
         case "profile-preview-info":
             query.forceActiveFocus()
@@ -500,9 +540,9 @@ ColumnLayout {
         case "session": {
             const entry = selection.session
             if (panel.promptNotifications?.openSession(entry.source, entry.session, entry.cwd ?? ""))
-                panel.mode = ""
+                closeLauncher()
             else
-                panel.report(Language.text("Oturum açılamadı."))
+                report(Language.text("Oturum açılamadı."))
             break
         }
         case "sessions":
@@ -512,19 +552,22 @@ ColumnLayout {
         case "file":
             if (!localFilesAllowed) break
             if (library?.openRecentFile(selection.path))
-                panel.mode = ""
+                closeLauncher()
             else
-                panel.report(Language.text("Dosya açılamadı."))
+                report(Language.text("Dosya açılamadı."))
             break
         case "site":
             if (presentation || (workspaceHome && workspacePrivate)) break
             if (library?.openSite(selection.siteIndex))
-                panel.mode = ""
+                closeLauncher()
             else
-                panel.report(Language.text("Site açılamadı."))
+                report(Language.text("Site açılamadı."))
             break
         default:
-            panel.launch(selection.id)
+            if (dockHosted) {
+                if (desktop.launch(selection.id)) closeLauncher()
+                else report(Language.text("Uygulama açılamadı."))
+            } else panel.launch(selection.id)
         }
     }
 
@@ -627,7 +670,7 @@ ColumnLayout {
             glyph: "audio-input-microphone"
             iconOnly: true
             onClicked: {
-                launcher.panel.statusText = ""
+                launcher.clearStatus()
                 if (selected) launcher.library.cancelVoiceSearch()
                 else launcher.library.startVoiceSearch()
             }
@@ -643,8 +686,9 @@ ColumnLayout {
             tipEnabled: false
             Accessible.name: query.text !== "" ? "Aramayı temizle" : "Menüyü kapat"
             text: query.text !== "" ? "✕" : "esc"
-            onClicked: { if (!query.text) launcher.panel.mode = ""; else { query.clear(); query.forceActiveFocus() } }
+            onClicked: { if (!query.text) launcher.closeLauncher(); else { query.clear(); query.forceActiveFocus() } }
         }
+        Keys.onEscapePressed: launcher.closeLauncher()
         Keys.onDownPressed: {
             if (appList.visible && appList.count)
                 appList.forceActiveFocus()
@@ -1046,7 +1090,7 @@ ColumnLayout {
         sourceComponent: AppRemovalPane {
             panel: launcher.panel
             app: launcher.leavingApp
-            onFinished: { launcher.panel.statusText = ""; launcher.navigate("apps") }
+            onFinished: { launcher.clearStatus(); launcher.navigate("apps") }
         }
     }
 
@@ -1117,7 +1161,7 @@ ColumnLayout {
         ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
         Keys.onReturnPressed: launcher.activate(launcher.displayedResults[currentIndex])
         Keys.onEnterPressed: launcher.activate(launcher.displayedResults[currentIndex])
-        Keys.onEscapePressed: launcher.panel.mode = ""
+        Keys.onEscapePressed: launcher.closeLauncher()
         Keys.onMenuPressed: launcher.openMenu(launcher.displayedResults[currentIndex], currentItem ?? appList, 60, 20)
 
         delegate: ItemDelegate {
@@ -1214,7 +1258,7 @@ ColumnLayout {
                     accent: launcher.panel.accent
                     Layout.preferredWidth: 30
                     Layout.preferredHeight: 30
-                    onClicked: if (launcher.localFilesAllowed && launcher.files.open(result.modelData.path, true)) launcher.panel.mode = ""
+                    onClicked: if (launcher.localFilesAllowed && launcher.files.open(result.modelData.path, true)) launcher.closeLauncher()
                 }
                 PanelButton {
                     objectName: "launcherEditSite"
@@ -1248,10 +1292,10 @@ ColumnLayout {
         }
     }
     Text {
-        visible: launcher.panel.statusText !== ""
+        visible: (launcher.dockHosted ? launcher.localStatus : launcher.panel.statusText) !== ""
         Layout.fillWidth: true
         wrapMode: Text.WordWrap
-        text: launcher.panel.statusText
+        text: launcher.dockHosted ? launcher.localStatus : launcher.panel.statusText
         color: "#ffd0bc"
         font { family: launcher.panel.typeface; pixelSize: Look.bodySize }
     }
@@ -1293,7 +1337,7 @@ ColumnLayout {
                 iconOnly: true
                 Layout.preferredWidth: 32
                 Layout.preferredHeight: 32
-                onClicked: { launcher.panel.mode = ""; launcher.sessionActions.lock() }
+                onClicked: { launcher.closeLauncher(); launcher.sessionActions.lock() }
             }
             PanelButton {
                 visible: !launcher.confirmingSleep
@@ -1317,7 +1361,7 @@ ColumnLayout {
                 text: Language.text("Uykuya al")
                 symbol: "check"
                 Layout.preferredHeight: 32
-                onClicked: { launcher.confirmingSleep = false; launcher.panel.mode = ""; launcher.sessionActions.suspend() }
+                onClicked: { launcher.confirmingSleep = false; launcher.closeLauncher(); launcher.sessionActions.suspend() }
             }
             PanelButton {
                 objectName: "restartComputer"

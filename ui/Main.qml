@@ -2144,6 +2144,10 @@ Window {
     readonly property bool controlsSmoothLayout: Look.smoothPanels && !Look.cloneLayout && !controlsRingLevels
     readonly property int controlsPowerRoom: (session.devices?.powerProfiles?.length ?? 0) ? 40 : 0
     readonly property int controlsDisplayRoom: (session.devices?.brightnessDisplays?.length ?? 0) > 1 ? 39 : 0
+    // A dock launcher waits for the old notch search to finish unmounting
+    // before acquiring its shared file and voice providers.
+    readonly property bool notchLauncherMounted: popover.displayMode === "search"
+    property var workspaceDockLauncher: null
     readonly property var paneSizes: ({
         mail: [400, Math.min(420, Math.max(244, 170 + shell.mailActivity.rows.length * 70))],
         clipboardSettings: [470, 360],

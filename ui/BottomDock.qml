@@ -141,7 +141,7 @@ Window {
         : Array.from(prizmaLayouts.dockOutputs ?? []).includes(screen.name + (place === "left" ? ":left" : place === "right" ? ":right" : "")))
     property bool summoned: false
     readonly property bool occupied: resizing || pressing || dragFrom >= 0 || readingDrag !== "" || projectMenu.visible || projectChoices.visible
-        || keyboardMenu.visible || trayPopup.visible || overflow.visible || quick.visible || readingMenu.visible || partMenu.visible || preview.visible || folder.visible || folderMenu.visible || readingPopover.visible
+        || workspaceStart.visible || keyboardMenu.visible || trayPopup.visible || overflow.visible || quick.visible || readingMenu.visible || partMenu.visible || preview.visible || folder.visible || folderMenu.visible || readingPopover.visible
     readonly property bool tucked: (island.dockAlwaysHide === true || inTheWay) && !summoned && !occupied
     readonly property bool pointed: edge.hovered || trayHover.hovered || fileOver.containsDrag
     readonly property bool keepOpen: pointed || occupied
@@ -356,7 +356,7 @@ Window {
     property double menuClosedAt: 0
     // The press that closes a menu must not also activate the icon beneath it.
     function dismissingMenu() {
-        return keyboardMenu.visible || trayPopup.visible || projectMenu.visible || overflow.visible || quick.visible || readingMenu.visible || partMenu.visible || folder.visible || folderMenu.visible || readingPopover.visible || Date.now() - menuClosedAt < 100
+        return workspaceStart.visible || keyboardMenu.visible || trayPopup.visible || projectMenu.visible || overflow.visible || quick.visible || readingMenu.visible || partMenu.visible || folder.visible || folderMenu.visible || readingPopover.visible || Date.now() - menuClosedAt < 100
     }
     property int dragFrom: -1
     property int dragTo: -1
@@ -1129,15 +1129,19 @@ Window {
                         Behavior on scale { enabled: dock.magnifies; NumberAnimation { duration: Look.time(110); easing.type: Easing.OutCubic } }
                     }
                     floatingTip: dock.floatingMenus
-                    tipEnabled: !quick.visible && !dock.tipsBlocked
+                    tipEnabled: !quick.visible && !workspaceStart.visible && !dock.tipsBlocked
                     property bool dismissal: false
                     onPressed: dismissal = dock.dismissingMenu()
                     onClicked: {
                         const ignored = dismissal
                         dismissal = false
                         if (dock.inPresentation) dock.island.toggle("search")
+                        else if (workspaceStart.visible || workspaceStart.pending) workspaceStart.abandon()
                         else if (quick.visible) quick.close()
-                        else if (!ignored) quick.open()
+                        else if (!ignored) {
+                            if (workspaceStart.permitted) workspaceStart.begin()
+                            else if (Look.workspaceLayout !== true || !dock.floatingMenus) quick.open()
+                        }
                     }
                 }
                 PanelButton {
@@ -2361,6 +2365,95 @@ Window {
         }
     }
 
+    // Workspace Start uses the same launcher and sources as the notch, but
+    // its native popup is owned by the triggering dock on this output.
+    Popup {
+        id: workspaceStart
+        objectName: "dockWorkspaceStart"
+        readonly property bool permitted: Look.workspaceLayout === true && dock.floatingMenus
+            && dock.canOpenPopup && !dock.inPresentation && !dock.island.safeMode
+            && dock.island.tools?.clipboardPrivate !== true && dock.island.tools?.presentationMode !== true
+        property bool mounted: false
+        property bool pending: false
+        readonly property point anchorOffset: dock.readingPopupOffset(launcherButton, width, height, 0)
+        parent: launcherButton
+        x: anchorOffset.x
+        y: anchorOffset.y
+        width: Math.max(1, Math.min(dock.screen.width - 16, 724 * Look.get("pageSize") / 100))
+        height: Math.max(1, Math.min(dock.screen.height - dock.trayHeight - dock.topInset - dock.bottomGap - 32, 510 * Look.get("pageSize") / 100))
+        padding: Look.inset
+        focus: true
+        closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
+        Component.onCompleted: if (dock.floatingMenus) popupType = Popup.Window
+        function begin() {
+            if (!permitted || !launcherButton.visible || !launcherButton.enabled) return
+            // Avoid concurrent searches on the shared file and voice providers.
+            // Exactly one popup may use the shared search providers across
+            // multiple dock outputs. Revoke the old owner before acquiring.
+            const previous = dock.island.workspaceDockLauncher
+            if (previous && previous !== workspaceStart) previous.abandon()
+            dock.island.workspaceDockLauncher = workspaceStart
+            workspaceStart.pending = true
+            dock.island.mode = ""
+            dock.island.statusText = ""
+            if (!dock.island.notchLauncherMounted) Qt.callLater(workspaceStart.finishOpen)
+        }
+        function finishOpen() {
+            if (!workspaceStart.pending || dock.island.workspaceDockLauncher !== workspaceStart
+                || !permitted || dock.island.mode !== "" || dock.island.notchLauncherMounted
+                || !launcherButton.visible || !launcherButton.enabled) return
+            workspaceStart.pending = false
+            dock.tipsBlocked = true
+            workspaceStart.mounted = true
+            workspaceStart.open()
+        }
+        function abandon() {
+            workspaceStart.pending = false
+            workspaceStart.mounted = false
+            if (dock.island.workspaceDockLauncher === workspaceStart) dock.island.workspaceDockLauncher = null
+            workspaceStart.close()
+        }
+        onOpened: workspaceLoader.item?.focusSearch()
+        onAboutToHide: {
+            workspaceStart.mounted = false
+            if (dock.island.workspaceDockLauncher === workspaceStart) dock.island.workspaceDockLauncher = null
+        }
+        Component.onDestruction: if (dock.island.workspaceDockLauncher === workspaceStart) dock.island.workspaceDockLauncher = null
+        onClosed: {
+            dock.menuClosedAt = Date.now()
+            dock.tipsBlocked = false
+        }
+        onPermittedChanged: if (!permitted && (visible || workspaceStart.pending)) abandon()
+        Connections {
+            target: dock.island
+            function onModeChanged() { if (dock.island.mode !== "" && (workspaceStart.visible || workspaceStart.pending)) workspaceStart.abandon() }
+            function onNotchLauncherMountedChanged() {
+                if (workspaceStart.pending && !dock.island.notchLauncherMounted) Qt.callLater(workspaceStart.finishOpen)
+            }
+        }
+        Connections {
+            target: launcherButton
+            function onVisibleChanged() { if (!launcherButton.visible) workspaceStart.abandon() }
+            function onEnabledChanged() { if (!launcherButton.enabled) workspaceStart.abandon() }
+        }
+        background: Rectangle {
+            color: Look.ground
+            radius: Look.outer(18)
+            border.color: Look.hairline
+        }
+        contentItem: Loader {
+            id: workspaceLoader
+            active: workspaceStart.mounted && workspaceStart.permitted
+            sourceComponent: LauncherPane {
+                objectName: "dockWorkspaceLauncher"
+                panel: dock.island
+                dockHosted: true
+                hostedActive: workspaceStart.mounted && workspaceStart.permitted
+                dismiss: () => workspaceStart.abandon()
+            }
+        }
+    }
+
     Popup {
         id: quick
         objectName: "dockQuickPopup"
@@ -3193,6 +3286,7 @@ Window {
     // Native popup windows cannot follow the dock to the opposite edge.
     // Close only this dock's surfaces; the next opening gets the new anchor.
     function closeDockPopups() {
+        workspaceStart?.abandon()
         keyboardMenu?.close()
         trayPopup?.close()
         readingPopover?.abandon()
@@ -3207,15 +3301,15 @@ Window {
         preview?.dismiss()
     }
     onAtTopChanged: closeDockPopups()
-    onScreenChanged: { if (keyboardMenu?.visible) keyboardMenu.close(); if (readingPopover?.visible) readingPopover.abandon() }
-    onWidthChanged: { if (keyboardMenu?.visible) keyboardMenu.close(); if (readingPopover?.visible) readingPopover.abandon() }
-    onXChanged: { if (keyboardMenu?.visible) keyboardMenu.close(); if (readingPopover?.visible) readingPopover.abandon() }
-    onYChanged: { if (keyboardMenu?.visible) keyboardMenu.close(); if (readingPopover?.visible) readingPopover.abandon() }
-    onReadingOrderChanged: { if (keyboardMenu?.visible) keyboardMenu.close(); if (readingPopover?.visible) readingPopover.abandon() }
-    onEffectiveGroupOrderChanged: { if (keyboardMenu?.visible) keyboardMenu.close(); if (readingPopover?.visible) readingPopover.abandon() }
+    onScreenChanged: { if (workspaceStart?.visible || workspaceStart?.pending) workspaceStart.abandon(); if (keyboardMenu?.visible) keyboardMenu.close(); if (readingPopover?.visible) readingPopover.abandon() }
+    onWidthChanged: { if (workspaceStart?.visible || workspaceStart?.pending) workspaceStart.abandon(); if (keyboardMenu?.visible) keyboardMenu.close(); if (readingPopover?.visible) readingPopover.abandon() }
+    onXChanged: { if (workspaceStart?.visible || workspaceStart?.pending) workspaceStart.abandon(); if (keyboardMenu?.visible) keyboardMenu.close(); if (readingPopover?.visible) readingPopover.abandon() }
+    onYChanged: { if (workspaceStart?.visible || workspaceStart?.pending) workspaceStart.abandon(); if (keyboardMenu?.visible) keyboardMenu.close(); if (readingPopover?.visible) readingPopover.abandon() }
+    onReadingOrderChanged: { if (workspaceStart?.visible || workspaceStart?.pending) workspaceStart.abandon(); if (keyboardMenu?.visible) keyboardMenu.close(); if (readingPopover?.visible) readingPopover.abandon() }
+    onEffectiveGroupOrderChanged: { if (workspaceStart?.visible || workspaceStart?.pending) workspaceStart.abandon(); if (keyboardMenu?.visible) keyboardMenu.close(); if (readingPopover?.visible) readingPopover.abandon() }
     onOutputHiddenChanged: if (outputHidden) closeDockPopups()
     onOverflowingChanged: if (!overflowing) overflow.close()
-    onCanOpenPopupChanged: if (!canOpenPopup) { keyboardMenu?.close(); readingPopover?.abandon() }
+    onCanOpenPopupChanged: if (!canOpenPopup) { workspaceStart?.abandon(); keyboardMenu?.close(); readingPopover?.abandon() }
     onFullscreenHiddenChanged: if (fullscreenHidden) {
         keyboardMenu?.close()
         overflow.close()
