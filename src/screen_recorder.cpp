@@ -24,6 +24,7 @@ ScreenRecorder::ScreenRecorder(bool live, QObject *parent)
     m_memory.setProcessChannelMode(QProcess::SeparateChannels);
     m_memory.setStandardErrorFile(QProcess::nullDevice());
     connect(&m_memory, &QProcess::started, this, &ScreenRecorder::rememberingChanged);
+    connect(&m_memory, &QProcess::stateChanged, this, &ScreenRecorder::momentStateChanged);
     connect(&m_memory, &QProcess::finished, this, &ScreenRecorder::memoryEnded);
     connect(&m_memory, &QProcess::errorOccurred, this, [this](QProcess::ProcessError error) {
         if (error == QProcess::FailedToStart)
@@ -35,6 +36,7 @@ ScreenRecorder::ScreenRecorder(bool live, QObject *parent)
             if (!file.startsWith(u'/') || !QFileInfo::exists(file))
                 continue;
             m_saving = false;
+            Q_EMIT momentStateChanged();
             Q_EMIT momentSaved(QUrl::fromLocalFile(file));
         }
     });
@@ -106,9 +108,11 @@ void ScreenRecorder::remember(const QString &output, bool sound, bool microphone
 {
     static const QRegularExpression display(QStringLiteral("^[A-Za-z0-9-]{2,40}$"));
     QStringList wanted;
-    const auto place = folder();
-    if (available() && !place.isEmpty() && display.match(output).hasMatch())
-        wanted = memoryArguments(output, sound, microphone, seconds, place, m_fps, m_quality);
+    if (available() && display.match(output).hasMatch()) {
+        const auto place = folder();
+        if (!place.isEmpty())
+            wanted = memoryArguments(output, sound, microphone, seconds, place, m_fps, m_quality);
+    }
     if (wanted == m_wanted)
         return;
     m_wanted = wanted;
@@ -117,6 +121,7 @@ void ScreenRecorder::remember(const QString &output, bool sound, bool microphone
     else
         ::kill(pid_t(m_memory.processId()), SIGINT); // The next one begins once this has gone.
     Q_EMIT rememberingChanged();
+    Q_EMIT momentStateChanged();
 }
 
 void ScreenRecorder::beginMemory()
@@ -137,14 +142,20 @@ void ScreenRecorder::memoryEnded()
         beginMemory();
     }
     Q_EMIT rememberingChanged();
+    Q_EMIT momentStateChanged();
 }
 
 void ScreenRecorder::saveMoment()
 {
-    if (!remembering() || m_memory.state() != QProcess::Running || m_saving)
+    if (!momentReady() || m_saving)
         return;
     m_saving = true;
-    ::kill(pid_t(m_memory.processId()), SIGUSR1);
+    Q_EMIT momentStateChanged();
+    if (::kill(pid_t(m_memory.processId()), SIGUSR1) != 0) {
+        m_saving = false;
+        Q_EMIT momentStateChanged();
+        Q_EMIT momentFailed();
+    }
 }
 
 void ScreenRecorder::start(const QString &output, bool sound, bool microphone)

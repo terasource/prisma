@@ -1898,23 +1898,44 @@ Window {
     }
 
     // The last moments, kept in memory: during games, always or not at all.
-    readonly property bool momentWanted: PerformancePolicy.replayWanted(momentMode, gameMode, recorder?.available ?? false, presentationMode, mirror)
+    readonly property bool momentBlocked: safeMode || presentationMode || tools?.clipboardPrivate === true
+    readonly property bool momentWanted: !momentBlocked && PerformancePolicy.replayWanted(momentMode, gameMode, recorder?.available ?? false, presentationMode, mirror)
     readonly property string momentTarget: {
         const full = Array.from(layouts?.fullscreenOutputs ?? [])
         return gameMode && full.length && !full.includes(recordTarget) ? full[0] : recordTarget
     }
     readonly property bool remembering: recorder?.remembering ?? false
     readonly property string momentSetup: momentWanted ? [momentTarget, recordSound, recordMicrophone, momentSeconds].join("|") : ""
-    onMomentSetupChanged: momentSettle.restart()
+    property string momentAppliedSetup: ""
+    property string momentLastResult: ""
+    readonly property bool momentReady: momentWanted && momentAppliedSetup === momentSetup && (recorder?.momentReady ?? remembering)
+    readonly property bool momentSaving: recorder?.momentSaving === true
+    readonly property bool canSaveMoment: momentReady && !momentSaving
+    readonly property string momentStatus: momentBlocked ? Language.text("Özel veya güvenli modda kapalı")
+        : !recorder?.available ? Language.text("Kayıt aracı kullanılamıyor")
+        : momentMode === "off" ? Language.text("Son anı saklama kapalı")
+        : !momentWanted ? Language.text("Son an yalnız oyundayken saklanıyor")
+        : momentSaving ? Language.text("Son an kaydediliyor…")
+        : momentReady ? Language.text("Tampon bellekte kayıt yapıyor")
+        : momentLastResult || Language.text("Tampon hazır değil")
+    onMomentSetupChanged: {
+        momentLastResult = ""
+        if (!momentWanted && !mirror) {
+            momentSettle.stop()
+            recorder?.remember?.("", recordSound, recordMicrophone, momentSeconds)
+            momentAppliedSetup = ""
+        } else momentSettle.restart()
+    }
     // Displays and focus flicker for a moment while a game takes the screen.
     Timer {
         id: momentSettle
         running: true
         interval: 1500
-        onTriggered: if (!shell.mirror) shell.recorder?.remember?.(shell.momentWanted ? shell.momentTarget : "", shell.recordSound, shell.recordMicrophone, shell.momentSeconds)
+        onTriggered: if (!shell.mirror) { shell.recorder?.remember?.(shell.momentWanted ? shell.momentTarget : "", shell.recordSound, shell.recordMicrophone, shell.momentSeconds); shell.momentAppliedSetup = shell.momentSetup }
     }
     function saveMoment() {
-        if (remembering) { recorder.saveMoment(); return }
+        if (canSaveMoment) { momentLastResult = ""; recorder.saveMoment(); return }
+        if (momentBlocked || momentSaving) return
         flash("history", momentMode === "off" ? Language.text("Son anı saklama kapalı") : momentMode === "games"
             ? Language.text("Son an yalnız oyundayken saklanıyor") : Language.text("Kayıt yapılamadı"), -1, "#ffad9d", 4000, { urgent: true })
     }
@@ -1927,9 +1948,11 @@ Window {
             shell.flash("record", Language.text("Kayıt hazır"), -1, "#a5edc5", 9000, { target: "file", file: String(file), urgent: true, action: Language.text("Aç") })
         }
         function onMomentSaved(file) {
+            if (shell.momentBlocked || !shell.momentReady) return
+            shell.momentLastResult = Language.text("Son an kaydedildi")
             shell.flash("history", Language.text("Son %1 saniye kaydedildi").arg(shell.momentSeconds), -1, "#a5edc5", 7000, { target: "file", file: String(file), urgent: true, action: Language.text("Aç") })
         }
-        function onMomentFailed() { shell.flash("history", Language.text("Son an kaydedilemedi"), -1, "#ffad9d", 5000, { urgent: true }) }
+        function onMomentFailed() { if (shell.momentBlocked || !shell.momentWanted) return; shell.momentLastResult = Language.text("Son an kaydedilemedi"); shell.flash("history", Language.text("Son an kaydedilemedi"), -1, "#ffad9d", 5000, { urgent: true }) }
         function onFailed() { shell.flash("record", Language.text("Kayıt yapılamadı"), -1, "#ffad9d", 5000, { urgent: true }) }
     }
 
@@ -2078,7 +2101,7 @@ Window {
                 : [nativeShell ? 520 : 436, (nativeShell ? 348 : 280) + (nativeShell ? 0 : controlsDisplayRoom) + controlsPowerRoom],
         calendar: [360, 350], appearanceIntent: [428, 291], appearance: [568, 452], rules: [404, 425], profiles: [374, 314],
         sessions: [436, sessionHistory ? 394 : (promptActivities.some(row => row.agentFeed) ? 374 : 330)], widgets: [384, 283], widgetPacks: [436, 390],
-        sites: [436, 250], chat: [422, 395], studio: [440, 405], dashboard: Look.smoothPanels ? [366, 590] : [366, 476], overview: [436, 430], day: [388, 440], mixer: [388, 420], battery: [388, 392], notes: [400, 440], record: [436, 206 + 46 * Math.ceil(deckShown.length / 3)], downloads: [420, 452], tools: [436, 360], wallpapers: [470, 500],
+        sites: [436, 250], chat: [422, 395], studio: [440, 405], dashboard: Look.smoothPanels ? [366, 590] : [366, 476], overview: [436, 430], day: [388, 440], mixer: [388, 420], battery: [388, 392], notes: [400, 440], record: [436, 248 + 46 * Math.ceil(deckShown.length / 3)], downloads: [420, 452], tools: [436, 360], wallpapers: [470, 500],
         metrics: [392, 430], system: [492, 540], processes: [430, 360], project: [436, 440], icons: [450, 510], translate: [436, 330], tour: [436, 330],
         // The list keeps room for at least four rows whatever stands above it.
         tokens: [400, 118 + (promptActivity ? 58 : 0)

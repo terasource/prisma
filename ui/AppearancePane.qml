@@ -1433,9 +1433,29 @@ ColumnLayout {
                     Group {
                         title: Language.text("Son saniyeler")
                         Line {
+                            text: Language.text("Son anı kaydet")
+                            hint: appearance.panel.momentLastResult || appearance.panel.momentStatus
+                            PanelButton {
+                                objectName: "settingsMomentSave"
+                                Layout.preferredHeight: 30
+                                enabled: appearance.panel.canSaveMoment
+                                text: Language.text("Kaydet")
+                                onClicked: appearance.panel.saveMoment()
+                            }
+                        }
+                        Link {
+                            objectName: "settingsMomentShortcut"
+                            offered: typeof desktop.openShortcutSettings === "function"
+                            text: Language.text("Kısayolları değiştir")
+                            hint: Language.text("Son anı kaydet")
+                            symbol: "gear"
+                            onClicked: appearance.section = 8
+                        }
+                        Line {
                             text: Language.text("Son anı sakla")
                             hint: Language.text("Yalnız bellekte durur")
                             SegmentRow {
+                                enabled: appearance.panel.recorder?.available === true && !appearance.panel.momentBlocked
                                 Layout.preferredWidth: 200
                                 implicitHeight: 32
                                 color: Look.raised
@@ -1448,6 +1468,7 @@ ColumnLayout {
                             offered: appearance.panel.momentMode !== "off"
                             text: Language.text("Ne kadarı saklansın")
                             SegmentRow {
+                                enabled: appearance.panel.recorder?.available === true && !appearance.panel.momentBlocked
                                 Layout.preferredWidth: 200
                                 implicitHeight: 32
                                 color: Look.raised

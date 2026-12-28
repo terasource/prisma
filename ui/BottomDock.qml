@@ -1404,8 +1404,8 @@ Window {
             }
             Reading {
                 objectName: "dockMoment"
-                visible: dock.island.remembering === true && !dock.inPresentation
-                tip: Language.text("Son %1 saniyeyi kaydet").arg(dock.island.momentSeconds) + " (Meta+Shift+B)"
+                visible: dock.island.canSaveMoment === true && !dock.inPresentation
+                tip: Language.text("Son %1 saniyeyi kaydet").arg(dock.island.momentSeconds)
                 onClicked: dock.island.saveMoment()
                 contentItem: Row {
                     spacing: dock.px(5)
