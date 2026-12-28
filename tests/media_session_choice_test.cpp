@@ -4,6 +4,8 @@
 #include <QDBusPendingCallWatcher>
 #include <QDBusPendingReply>
 #include <QTest>
+#include <QTemporaryFile>
+#include <QUrl>
 
 class FakeEndpoint final : public QObject
 {
@@ -56,6 +58,67 @@ private Q_SLOTS:
         QCOMPARE(chooseMediaSession(browsers, {}, chromium), extension);
         QCOMPARE(chooseMediaSession(browsers, chromium, extension), chromium);
         QCOMPARE(mediaSourceRows(browsers).size(), 2);
+    }
+
+    void exactPausedCompanionLocalArtwork()
+    {
+        QTemporaryFile file;
+        QVERIFY(file.open());
+        QVERIFY(file.write("local fixture") > 0);
+        QVERIFY(file.flush());
+        const auto art = QUrl::fromLocalFile(file.fileName());
+        const auto chromium = mediaSessionId("org.mpris.MediaPlayer2.chromium.instance497311", ":1.12");
+        const auto extension = mediaSessionId("org.mpris.MediaPlayer2.plasma-browser-integration", ":1.13");
+        auto browser = state(false), donor = state(false);
+        browser["sourceId"] = chromium;
+        browser["title"] = "Example track - YouTube";
+        browser["coverTitle"] = "Example track - YouTube";
+        browser["coverLengthUs"] = qint64(215621000);
+        browser["artwork"] = QUrl();
+        browser["cover"] = QUrl();
+        donor["sourceId"] = extension;
+        donor["title"] = "Example track";
+        donor["coverTitle"] = "Example track";
+        donor["coverLengthUs"] = qint64(215621000);
+        donor["coverBrowserPid"] = 497311;
+        donor["address"] = "https://www.youtube.com/watch?v=VgIwbQw4X2o";
+        donor["artwork"] = art;
+        donor["trackPath"] = "/different/track";
+        donor["position"] = 12000;
+        donor["cover"] = art;
+        const QMap<QString, QVariantMap> players{{chromium, browser}, {extension, donor}};
+        QCOMPARE(chooseMediaSession(players, chromium, extension), chromium);
+        QCOMPARE(chooseMediaSession(players, {}, chromium), chromium);
+        const auto enriched = mediaWithLocalCover(players, chromium);
+        QCOMPARE(enriched.value("artwork").toUrl(), art);
+        QCOMPARE(enriched.value("cover").toUrl(), art);
+        QCOMPARE(enriched.value("sourceId"), browser.value("sourceId"));
+        QCOMPARE(enriched.value("trackPath"), browser.value("trackPath"));
+        QCOMPARE(enriched.value("position"), browser.value("position"));
+        QCOMPARE(enriched.value("playing"), browser.value("playing"));
+        QVERIFY(!enriched.contains("coverTitle"));
+        QVERIFY(!enriched.contains("coverLengthUs"));
+
+        const QVariantMap changes{{"coverBrowserPid", 497312},
+                 {"coverLengthUs", qint64(215621001)}, {"coverTitle", "Another track"},
+                 {"address", "https://example.com/not-youtube"}, {"playing", true},
+                 {"artwork", QUrl("https://example.com/image.png")}};
+        for (auto change = changes.cbegin(); change != changes.cend(); ++change) {
+            auto mismatched = players;
+            mismatched[extension][change.key()] = change.value();
+            QVERIFY2(mediaWithLocalCover(mismatched, chromium).value("cover").toUrl().isEmpty(),
+                     qPrintable(change.key()));
+        }
+        auto ambiguous = players;
+        ambiguous.insert(mediaSessionId("org.mpris.MediaPlayer2.plasma-browser-integration", ":1.14"), donor);
+        QVERIFY(mediaWithLocalCover(ambiguous, chromium).value("cover").toUrl().isEmpty());
+        auto existing = players;
+        existing[chromium]["artwork"] = art;
+        existing[chromium]["cover"] = art;
+        existing[extension]["artwork"] = QUrl();
+        QCOMPARE(mediaWithLocalCover(existing, chromium).value("cover").toUrl(), art);
+        QCOMPARE(mediaWithLocalCover(players, extension).value("trackPath"), donor.value("trackPath"));
+        QVERIFY(mediaWithLocalCover(players, "missing").isEmpty());
     }
 
     void capabilityAndUnknownTimeline()

@@ -23,6 +23,8 @@ QString mediaLine(const QString &text);
 QString mediaSessionId(const QString &service, const QString &owner);
 QString mediaSessionOwner(const QString &id);
 QString chooseMediaSession(const QMap<QString, QVariantMap> &players, const QString &explicitChoice, const QString &current);
+// Returns selected state with artwork-only enrichment from an exact companion.
+QVariantMap mediaWithLocalCover(const QMap<QString, QVariantMap> &players, const QString &selected);
 QVariantList mediaSourceRows(const QMap<QString, QVariantMap> &players);
 bool mediaCommandAllowed(const QVariantMap &media, const QString &command);
 std::optional<qint64> mediaSeekTarget(const QVariantMap &media, qint64 requested);

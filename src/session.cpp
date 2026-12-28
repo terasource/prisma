@@ -676,6 +676,14 @@ void PanelSession::refreshMedia()
                             {QStringLiteral("previous"), canControl && properties.value(QStringLiteral("CanGoPrevious")).toBool()},
                             {QStringLiteral("next"), canControl && properties.value(QStringLiteral("CanGoNext")).toBool()},
                         };
+                        // Keep bounded exact matching metadata only in this refresh batch;
+                        // published media omits these internal fields.
+                        const auto exactTitle = metadata.value(QStringLiteral("xesam:title")).toString();
+                        state.insert("coverTitle", exactTitle.size() <= 1000 ? exactTitle : QString());
+                        state.insert("coverLengthUs", durationOk && duration > 0 ? duration : 0);
+                        bool browserPidOk = false;
+                        const auto browserPid = metadata.value(QStringLiteral("kde:pid")).toLongLong(&browserPidOk);
+                        state.insert("coverBrowserPid", browserPidOk && browserPid > 0 ? browserPid : 0);
                         state.insert("sourceId", id);
                         // Seek is only advertised when both timeline and exact track are known.
                         state.insert("canSeek", mediaSeekTarget(state, 0).has_value());
@@ -694,7 +702,7 @@ void PanelSession::publishMedia(bool selectionChanged)
     const bool sourcesChanged = rows != m_mediaSources;
     m_mediaSources = rows;
     m_player = chooseMediaSession(m_mediaPlayers, m_selectedMediaSource, m_player);
-    const auto state = m_mediaPlayers.value(m_player);
+    const auto state = mediaWithLocalCover(m_mediaPlayers, m_player);
     if (m_media != state) {
         m_media = state;
         Q_EMIT mediaChanged();

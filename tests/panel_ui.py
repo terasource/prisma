@@ -13597,6 +13597,7 @@ class PanelTest(unittest.TestCase):
             self.assertTrue(stand.property("hasSourceMark"), (brand, app))
             mark = stand.findChild(QObject, "coverSourceMark")
             self.assertTrue(mark.property("known"), (brand, app))
+            self.assertLessEqual(mark.width(), stand.width() * .52, "one compact source mark, not a large second tile")
             if brand in ("youtube", "youtubemusic", "soundcloud", "twitch", "netflix"):
                 self.assertEqual(mark.property("brand"), brand)
             else:

@@ -4,6 +4,7 @@
 #include <QRegularExpression>
 #include <QUrl>
 #include <QHash>
+#include <QFileInfo>
 #include <limits>
 
 QString mediaBrand(const QString &address, const QString &title)
@@ -92,6 +93,66 @@ QString chooseMediaSession(const QMap<QString, QVariantMap> &players, const QStr
         if (it.value().value("playing").toBool())
             return preferIntegration(it.key());
     return players.contains(current) ? current : players.isEmpty() ? QString() : players.firstKey();
+}
+
+QVariantMap mediaWithLocalCover(const QMap<QString, QVariantMap> &players, const QString &selected)
+{
+    auto result = players.value(selected);
+    const auto title = result.take("coverTitle").toString();
+    const auto length = result.take("coverLengthUs");
+    result.remove("coverBrowserPid");
+    if (result.isEmpty() || !result.value("available").toBool())
+        return result;
+    const auto localArtwork = [](const QUrl &url) {
+        if (!url.isLocalFile()) return false;
+        const QFileInfo file(url.toLocalFile());
+        return file.isFile() && file.isReadable() && file.size() > 0 && file.size() <= 6 * 1024 * 1024;
+    };
+    if (localArtwork(result.value("artwork").toUrl()))
+        return result;
+
+    // Chromium and Plasma's browser companion expose the same video through
+    // separate sessions. Borrow only its local artwork, never the identity,
+    // playback state, timeline, URL, or command routing.
+    static const QRegularExpression chromium(QStringLiteral(
+        "^org\\.mpris\\.MediaPlayer2\\.chromium\\.instance([1-9][0-9]{0,9})$"));
+    const auto match = chromium.match(selected.section(u'|', 0, 0));
+    const auto suffix = QStringLiteral(" - YouTube");
+    bool lengthOk = false, pidOk = false;
+    const auto duration = length.toLongLong(&lengthOk);
+    const auto pid = match.captured(1).toLongLong(&pidOk);
+    if (!match.hasMatch() || mediaSessionOwner(selected).isEmpty() || !pidOk
+        || !lengthOk || duration <= 0 || title.size() <= suffix.size()
+        || title.size() > 1000 || !title.endsWith(suffix))
+        return result;
+    const auto canonical = title.chopped(suffix.size());
+    QUrl candidate;
+    int matches = 0;
+    for (auto it = players.cbegin(); it != players.cend(); ++it) {
+        if (!it.key().startsWith(u"org.mpris.MediaPlayer2.plasma-browser-integration|")
+            || mediaSessionOwner(it.key()).isEmpty())
+            continue;
+        const auto &donor = it.value();
+        bool donorPidOk = false, donorLengthOk = false;
+        const auto donorPid = donor.value("coverBrowserPid").toLongLong(&donorPidOk);
+        const auto donorLength = donor.value("coverLengthUs").toLongLong(&donorLengthOk);
+        const auto address = donor.value("address").toString();
+        if (!donor.value("available").toBool() || !donorPidOk || donorPid != pid
+            || !donorLengthOk || donorLength != duration
+            || donor.value("coverTitle").toString() != canonical
+            || donor.value("playing").toBool() != result.value("playing").toBool()
+            || mediaBrand(address, {}) != u"youtube" || mediaPicture(address).isEmpty())
+            continue;
+        ++matches;
+        const auto artwork = donor.value("artwork").toUrl();
+        if (localArtwork(artwork))
+            candidate = artwork;
+    }
+    if (matches == 1 && !candidate.isEmpty()) {
+        result.insert("artwork", candidate);
+        result.insert("cover", candidate);
+    }
+    return result;
 }
 
 QVariantList mediaSourceRows(const QMap<QString, QVariantMap> &players)
