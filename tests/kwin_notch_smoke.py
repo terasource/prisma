@@ -94,6 +94,8 @@ def isolated_run(root, binary, probe):
             expect("a click opens the island", page)
             moves.wait(timeout=15)
             expect("a clicked page stays open", page)
+            pointer("tap", "550", "3").wait(timeout=15)
+            expect("clicking blank header padding inside the page keeps it open", page)
             pointer("tap", "120", "400").wait(timeout=15)
             expect("a click in another window closes the page", hidden)
             # Whoever types keeps the keyboard when a page unfolds under the pointer, but Escape belongs to the page.

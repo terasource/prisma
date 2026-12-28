@@ -7995,6 +7995,26 @@ class PanelTest(unittest.TestCase):
         QTest.qWait(150)
         self.assertTrue(self.find_item("tabWords").isVisible(), "theme navigation remains the default")
 
+    def test_empty_notch_header_does_not_close_the_open_page(self):
+        self.window.setWidth(960)
+        self.window.setProperty("reducedMotion", True)
+        for look in ({"theme":"klasik"}, {"theme":"tayf"}, {"theme":"klasik","compactNavigation":True}):
+            self.window.setProperty("custom", json.dumps(look))
+            self.window.setProperty("mode", "overview")
+            QTest.qWait(150)
+            band = self.find_item("islandTabs")
+            self.assertTrue(band.isEnabled())
+            # Tayf's text buttons legitimately occupy the band's full height;
+            # its blank left margin remains the equivalent background target.
+            top = QPointF(10 if look["theme"] == "tayf" else band.width() / 2, 3)
+            for local in (top, QPointF(10, band.height() / 2 + 10)):
+                spot = band.mapToScene(local).toPoint()
+                QTest.mouseClick(self.window, Qt.LeftButton, Qt.NoModifier, spot)
+                QTest.qWait(50)
+                self.assertEqual(self.window.property("mode"), "overview", look)
+            self.click("notchTab-overview")
+            self.assertEqual(self.window.property("mode"), "", "the active tab remains an explicit close control")
+
     def test_band_of_tabs_switches_pages_and_folds_them(self):
         island = self.find_item("activityIsland")
         idle_height = island.height()
@@ -8013,8 +8033,10 @@ class PanelTest(unittest.TestCase):
         band = self.find_item("islandTabs")
         spot = band.mapToScene(QPointF(8, band.height() / 2 + 10)).toPoint()
         QTest.mouseClick(self.window, Qt.LeftButton, Qt.NoModifier, spot)
-        self.assertEqual(self.window.property("mode"), "", "the empty part of the band folds the page")
+        self.assertEqual(self.window.property("mode"), "calendar", "the empty part of the band is inside the page")
+        QTest.keyClick(self.window, Qt.Key_Escape)
         QTest.qWait(400)
+        self.assertEqual(self.window.property("mode"), "")
         self.assertEqual(island.height(), idle_height)
         self.window.setProperty("mode", "controls")
         QTest.qWait(300)

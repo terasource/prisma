@@ -14,8 +14,9 @@ Item {
     readonly property bool compactMode: Look.get("compactNavigation")
     // The icons share the band: the busy dot and the rounded ends stay free on both sides.
     readonly property real room: Math.min(30, (width - 58 - 11 - row.spacing * panel.shownTabs.length) / Math.max(1, panel.shownTabs.length - 1))
-    // The empty part of the band is the island's handle, as its header is while it is closed.
-    MouseArea { anchors.fill: parent; onClicked: nav.panel.mode = "" }
+    // The expanded band's blank padding is inside the visible surface. Absorb
+    // its clicks without closing it; the active tab remains the explicit toggle.
+    MouseArea { anchors.fill: parent }
     Rectangle {
         objectName: "islandBusyDot"
         x: 20
