@@ -129,7 +129,8 @@ Window {
     property bool resizing: false
     readonly property int headroom: resizing ? 22 + Math.round(46 * largestSize / 100) - trayHeight : 22
     // A frosted bar without its blur would be unreadable over a light window.
-    readonly property real solidity: Look.frosted && !Look.blurred ? Math.max(0.9, Look.get("dockOpacity") / 100) : Look.get("dockOpacity") / 100
+    readonly property real solidity: Look.liquidGlass ? Look.liquidOpacity(1 - Look.get("dockOpacity") / 100, tray.clear)
+        : Look.frosted && !Look.blurred ? Math.max(0.9, Look.get("dockOpacity") / 100) : Look.get("dockOpacity") / 100
     readonly property int smallestSize: 60
     readonly property int largestSize: 130
     readonly property int sideRoom: 22
@@ -959,13 +960,29 @@ Window {
             GradientStop { position: 1; color: Qt.alpha("#161618", surface.cover) }
         }
         // A rim below a clear bar would shine through it.
-        readonly property real cover: Look.get("dockOpacity") < 100 ? 0 : 1
-        GlassShadow { cornerRadius: surface.radius; floating: true; strength: Look.smoothPanels ? 0.45 : surface.cover * 0.85 }
+        readonly property real cover: Look.liquidGlass || Look.get("dockOpacity") < 100 ? 0 : 1
+        GlassShadow { cornerRadius: surface.radius; floating: true; strength: Look.liquidGlass ? 0 : Look.smoothPanels ? 0.45 : surface.cover * 0.85 }
         Rectangle {
             anchors.fill: parent
             anchors.margins: Look.smoothPanels ? 0 : 1
             radius: surface.radius - anchors.margins
             color: Qt.alpha(Look.ground, dock.solidity)
+            visible: !Look.liquidGlass
+        }
+        // The selected material follows the existing dock geometry, including
+        // custom lanes. Split lanes do not request unsupported blur regions.
+        Loader {
+            anchors.fill: parent
+            active: Look.liquidGlass
+            sourceComponent: GlassSurface {
+                objectName: "liquidDockMaterial"
+                radius: surface.radius
+                deep: true
+                tint: dock.accent
+                material: Object.assign({}, dock.island.glassMaterial, {
+                    transparency: 1 - dock.solidity, blurred: tray.clear
+                })
+            }
         }
         // Tayf: the spectrum along the straight part of the top edge. The shape of the bar is the user's in every theme.
         Rectangle {
@@ -984,7 +1001,7 @@ Window {
         }
         // Clear and blurred: the light edge of the glass, or the glowing one of a neon tube.
         Rectangle {
-            visible: Look.frosted || Look.neon
+            visible: !Look.liquidGlass && (Look.frosted || Look.neon)
             anchors.fill: parent
             radius: surface.radius
             color: "transparent"

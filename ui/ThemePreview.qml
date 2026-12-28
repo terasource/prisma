@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Shapes
 import "."
 import "Language.js" as Language
+import "Themes.js" as Themes
 
 // A tiny, read-only theme specimen. Never uses the currently worn theme's
 // shape, ink, accent or dial style; the data is the theme being advertised.
@@ -15,6 +16,7 @@ Rectangle {
     readonly property color accent: theme.bright || "#f0efea"
     readonly property color ink: Look.foregroundFor(theme.ground)
     readonly property bool glass: theme.cards === "glass"
+    readonly property bool liquid: Themes.isLiquid(theme)
     readonly property bool line: theme.cards === "line"
     readonly property bool cut: theme.cards === "cut"
     readonly property bool ring: theme.levels === "ring"
@@ -34,13 +36,13 @@ Rectangle {
             anchors.fill: parent
             visible: specimen.glass
             source: visible ? "assets/glass-sample-blur.png" : ""
-            opacity: 0.42
+            opacity: specimen.liquid ? 0.75 : 0.42
             fillMode: Image.PreserveAspectCrop
         }
         Rectangle {
             anchors.fill: parent
             visible: specimen.glass
-            opacity: 0.42
+            opacity: specimen.liquid ? 0.32 : 0.42
             color: specimen.theme.ground
         }
         // Miniature navigation is distinct in filled, dotted and text themes.
@@ -53,6 +55,16 @@ Rectangle {
             radius: specimen.glass ? height / 2 : 0
             border.width: specimen.glass ? 1 : 0
             border.color: specimen.theme.edge || "transparent"
+            Rectangle {
+                visible: specimen.liquid
+                anchors.fill: parent
+                radius: parent.radius
+                gradient: Gradient {
+                    GradientStop { position: 0; color: "#55ebf5ff" }
+                    GradientStop { position: 0.45; color: "#0cebf5ff" }
+                    GradientStop { position: 1; color: "#20000814" }
+                }
+            }
             Row {
                 anchors.centerIn: parent
                 spacing: 3

@@ -174,8 +174,21 @@ const list = [
         outer: 4, inner: 2, icons: { tab: "line" },
         settings: { pace: 145, dockOpacity: 100 },
         glass: { cornerRoundness: 50, glassTransparency: 0, shadowStrength: 0, glowStrength: 0, rimThickness: 0, rimTransparency: 100, rimColor: 0, blurBehind: 0, widgetSpacing: 6 }
+    }, {
+        id: "liquid", name: "Akışkan cam", about: "Derin yarı saydam cam, ince ışık çizgileri ve katmanlı yansımalar",
+        levels: "bar", cards: "glass", tabs: "fill", start: "own", figures: "bold", switcherLight: false, preset: -1,
+        ground: "#18222f", bright: "#c8e6ff", card: "#13ffffff", raised: "#24ffffff", chip: "#32ffffff", pressed: "#42ffffff",
+        quiet: "#dfe8f3", soft: "#edf4fa", faint: "#c5d3e1", edge: "#55deedff",
+        outer: 26, inner: 15,
+        icons: { tab: "line" },
+        settings: { pace: 110, dockOpacity: 76 },
+        glass: { cornerRoundness: 50, glassTransparency: 24, shadowStrength: 65, glowStrength: 0, rimThickness: 50,
+                 rimTransparency: 45, rimColor: 0, blurBehind: 1, widgetSpacing: 8 }
     }
 ]
+
+// A built-in optical material, not a custom theme-pack capability or layout.
+function isLiquid(theme) { return theme?.id === "liquid" }
 
 function find(id, extensions = []) { return list.find(theme => theme.id === id) ?? extensions.find(theme => theme.id === id) ?? list[0] }
 

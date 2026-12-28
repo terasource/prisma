@@ -66,6 +66,12 @@ QtObject {
     readonly property bool lined: theme.cards === "line"
     readonly property bool cut: theme.cards === "cut"
     readonly property bool frosted: theme.cards === "glass"
+    readonly property bool liquidGlass: Themes.isLiquid(theme)
+    // Readability is bounded even when a compositor cannot honor the blur
+    // request. Disabled motion/effects or unavailable blur use an opaque base.
+    function liquidOpacity(transparency, blur, simple = false) {
+        return motionOff || simple || !blur ? 1 : Math.max(0.76, 1 - Math.max(0, transparency))
+    }
     readonly property bool neon: theme.cards === "neon"
     readonly property bool filledTabs: theme.tabs === "fill"
     readonly property bool dottedTabs: theme.tabs === "dot"
@@ -116,7 +122,10 @@ QtObject {
     // How much of what lies behind shows through a surface that is a window of its own, and whether it is blurred.
     property real clearness: 0
     property bool blurred: false
-    function sheet(tone) { return frosted && blurred ? Qt.alpha(tone, 1 - clearness) : tone }
+    function sheet(tone) {
+        return liquidGlass ? Qt.alpha(tone, liquidOpacity(clearness, blurred))
+            : frosted && blurred ? Qt.alpha(tone, 1 - clearness) : tone
+    }
     // The start card is warm brown in the themes that say so; the others give it their own colours.
     readonly property var warmth: {
         const tile = stained ? panes.navy : slab

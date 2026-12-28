@@ -653,6 +653,7 @@ Window {
     readonly property var agentControl: typeof prizmaAgentControl === "undefined" ? null : prizmaAgentControl
     // Black panes are opaque until the glass is made clearly transparent; blurring behind them would only cost power.
     readonly property bool blurEnabled: !nativeShell && !lightAppearance && (glassPreferences.blurBehind ?? 1) > 0 && (glassPreferences.glassTransparency ?? 7) >= 15
+        && (!Look.liquidGlass || desktop.blurAvailable?.() === true)
     onBlurEnabledChanged: Qt.callLater(refreshRegions)
     readonly property bool presentationMode: tools?.presentationMode ?? false
     readonly property var presentationWidgets: preferences.presentationWidgets

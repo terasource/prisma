@@ -890,6 +890,13 @@ public:
         return true;
     }
 
+    // A blur request is not evidence that the compositor implements it.
+    // The liquid material uses an opaque fallback when support is absent.
+    Q_INVOKABLE bool blurAvailable() const
+    {
+        return m_native && KWindowEffects::isEffectAvailable(KWindowEffects::BlurBehind);
+    }
+
     // For windows beside the panel's own: the bar and the start card.
     Q_INVOKABLE void blurWindow(QObject *object, const QRectF &rectangle, qreal radius, bool wanted)
     {

@@ -555,6 +555,8 @@ const english = {
     "Kâğıt": "Paper",
     "Sıcak fildişi, mürekkep yazılar ve bakır vurgulu düz kartlar": "Warm ivory, ink lettering and flat copper-accented cards",
     "Piksel": "Pixel",
+    "Akışkan cam": "Liquid Glass",
+    "Derin yarı saydam cam, ince ışık çizgileri ve katmanlı yansımalar": "Deep translucent glass, fine highlights and layered reflections",
     "Piksel esintili · yeşil palet, keskin kartlar ve mat yüzeyler": "Pixel-inspired · green palette, sharp cards and matte surfaces",
     "Mevcut temel tema": "Current base theme",
     "Yeni tema": "New theme",

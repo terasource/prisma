@@ -25,6 +25,7 @@ Rectangle {
         NumberAnimation { duration: Look.time(220); easing.type: Easing.OutCubic }
     }
     readonly property bool simple: material?.simple ?? false
+    readonly property bool liquidMaterial: Look.liquidGlass && !simple && !Look.motionOff
     readonly property real transparency: material ? material.transparency : 0.07
     readonly property real shadowStrength: material ? material.shadow : 1
     readonly property real rimWidth: material?.rimWidth ?? 0.65
@@ -33,7 +34,7 @@ Rectangle {
     readonly property bool reflecting: pointer.hovered || emphasis > 0
     // Panes and rails are pure black; only the light on their edges has a colour.
     readonly property bool black: slim || deep
-    readonly property color body: black ? Look.ground : shade
+    readonly property color body: Look.liquidGlass || black ? Look.ground : shade
 
     radius: 24
     topLeftRadius: attached ? 0 : radius
@@ -78,6 +79,7 @@ Rectangle {
 
     function materialAlpha(base) {
         // Without the blur behind it, clear glass could not be read on.
+        if (Look.liquidGlass) return Look.liquidOpacity(transparency, material?.blurred ?? Look.blurred, simple)
         if (Look.frosted) return simple ? 1 : Look.blurred ? 1 - transparency : Math.max(0.9, 1 - transparency)
         if (transparency <= 0.07)
             return 1 - (1 - base) * transparency / 0.07
@@ -89,7 +91,7 @@ Rectangle {
     gradient: Gradient {
         GradientStop {
             position: 0
-            color: Qt.alpha(surface.panelWash ? Qt.tint(surface.body, Qt.alpha(Look.page === "search" ? "#ef7356" : "#8849ff", Look.light ? 0.09 : 0.15))
+            color: Qt.alpha(surface.liquidMaterial ? Qt.tint(surface.body, "#12c8e6ff") : surface.panelWash ? Qt.tint(surface.body, Qt.alpha(Look.page === "search" ? "#ef7356" : "#8849ff", Look.light ? 0.09 : 0.15))
                            : Qt.tint(surface.body, Qt.alpha(surface.tint, surface.black ? 0 : 0.09)),
                            surface.chipped ? 0 : surface.materialAlpha(surface.black ? 1 : 0.68))
         }
@@ -99,14 +101,14 @@ Rectangle {
         }
         GradientStop {
             position: 1
-            color: Qt.alpha(surface.panelWash ? Qt.tint(surface.body, Qt.alpha("#1d579e", Look.light ? 0.08 : 0.22))
+            color: Qt.alpha(surface.liquidMaterial ? Qt.darker(surface.body, 1.14) : surface.panelWash ? Qt.tint(surface.body, Qt.alpha("#1d579e", Look.light ? 0.08 : 0.22))
                            : Qt.darker(surface.body, Look.light ? 1.035 : 1.5), surface.chipped ? 0 : surface.materialAlpha(surface.black ? 1 : 0.88))
         }
     }
 
     GlassShadow {
         visible: !surface.chipped && (surface.slim || surface.deep) && strength > 0
-        strength: surface.shadowStrength
+        strength: Look.liquidGlass && Look.motionOff ? 0 : surface.shadowStrength
         cornerRadius: surface.radius
         attached: surface.attached
         floating: surface.deep || surface.polished
@@ -128,7 +130,7 @@ Rectangle {
     // Light from above, then the rim. Both are plain items so they always match the surface.
     Rectangle {
         anchors.fill: parent
-        visible: !surface.simple && !surface.black
+        visible: !surface.liquidMaterial && !surface.simple && !surface.black
         radius: surface.radius
         topLeftRadius: surface.topLeftRadius
         topRightRadius: surface.topLeftRadius
@@ -140,7 +142,7 @@ Rectangle {
     }
     Rectangle {
         anchors.fill: parent
-        visible: !surface.chipped && !surface.simple && surface.rimWidth > 0 && surface.rimOpacity > 0
+        visible: !surface.liquidMaterial && !surface.chipped && !surface.simple && surface.rimWidth > 0 && surface.rimOpacity > 0
         radius: surface.radius
         topLeftRadius: surface.topLeftRadius
         topRightRadius: surface.topLeftRadius
@@ -149,6 +151,68 @@ Rectangle {
         border.pixelAligned: false
         border.color: Qt.tint(Qt.alpha(surface.rimColor, surface.rimOpacity * 0.7),
                               Qt.alpha(surface.glowColor, Math.min(0.32, 0.12 * surface.glow * surface.aura)))
+    }
+    // Static optical layers, clipped by matching rounded geometry. No texture
+    // sampling, timer, shader, refraction or wallpaper access is implied.
+    Loader {
+        anchors.fill: parent
+        active: surface.liquidMaterial
+        sourceComponent: Item {
+            Rectangle {
+                anchors.fill: parent
+                anchors.margins: 1
+                radius: Math.max(0, surface.radius - 1)
+                topLeftRadius: surface.attached ? 0 : radius
+                topRightRadius: topLeftRadius
+                gradient: Gradient {
+                    GradientStop { position: 0; color: "#24ebf5ff" }
+                    GradientStop { position: 0.18; color: "#0aebf5ff" }
+                    GradientStop { position: 0.52; color: "transparent" }
+                    GradientStop { position: 0.82; color: "#08000814" }
+                    GradientStop { position: 1; color: "#20000814" }
+                }
+            }
+            Rectangle {
+                anchors.fill: parent
+                radius: surface.radius
+                topLeftRadius: surface.topLeftRadius
+                topRightRadius: surface.topLeftRadius
+                color: "transparent"
+                visible: surface.rimWidth > 0 && surface.rimOpacity > 0
+                border.width: surface.rimWidth
+                border.pixelAligned: false
+                border.color: Qt.alpha(surface.rimColor, Math.min(0.65, surface.rimOpacity * 0.8))
+            }
+            Rectangle {
+                anchors.fill: parent
+                anchors.margins: 2
+                radius: Math.max(0, surface.radius - 2)
+                topLeftRadius: surface.attached ? 0 : radius
+                topRightRadius: topLeftRadius
+                color: "transparent"
+                visible: surface.rimWidth > 0 && surface.rimOpacity > 0
+                border.width: Math.min(0.65, surface.rimWidth)
+                border.pixelAligned: false
+                border.color: Qt.alpha("#ecf7ff", Math.min(0.22, surface.rimOpacity * 0.24))
+            }
+            Rectangle {
+                visible: surface.rimWidth > 0 && surface.rimOpacity > 0
+                opacity: Math.min(1, surface.rimOpacity * 2)
+                x: Math.max(2, surface.radius * 0.8)
+                y: surface.attached ? surface.height - 2 : 1
+                width: Math.max(0, parent.width - 2 * x)
+                height: 1.5
+                radius: height / 2
+                gradient: Gradient {
+                    orientation: Gradient.Horizontal
+                    GradientStop { position: 0; color: "transparent" }
+                    GradientStop { position: 0.2; color: "#45b7d9ff" }
+                    GradientStop { position: 0.48; color: "#a0f7fbff" }
+                    GradientStop { position: 0.76; color: "#38e8f7ff" }
+                    GradientStop { position: 1; color: "transparent" }
+                }
+            }
+        }
     }
     // A bright hairline where the light catches the edge: the top, or the bottom of an attached notch.
     Rectangle {

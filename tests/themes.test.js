@@ -177,3 +177,21 @@ test('Piksel round-trips only by explicit selection and does not become the defa
     assert.notEqual(formerly(undefined, pixel.glass), 'piksel')
     assert.match(readFileSync(resolve(ui, 'Look.qml'), 'utf8'), /theme:\s*"klasik"/)
 })
+
+test('Liquid Glass is opt-in, bounded and uses the existing visual-only theme serialization', () => {
+    const {isLiquid, fromCode} = new Function(source + '\nreturn {isLiquid, fromCode}')()
+    const liquid = find('liquid')
+    assert.ok(isLiquid(liquid))
+    assert.equal(isLiquid(find('buzlu')), false)
+    assert.equal(liquid.cards, 'glass')
+    assert.equal(liquid.glass.blurBehind, 1)
+    assert.equal(liquid.glass.glowStrength, 0)
+    assert.ok(liquid.glass.glassTransparency <= 24)
+    assert.equal(list[0].id, 'klasik')
+    const decoded = fromCode('Prizma/1 ' + JSON.stringify({
+        base:'liquid', preset:liquid.preset, values:liquid.glass,
+        look:{pace:liquid.settings.pace,dockTop:true,layoutProfile:'forbidden'}
+    }))
+    assert.equal(decoded.base, 'liquid')
+    assert.deepEqual(decoded.look, {pace:liquid.settings.pace})
+})
