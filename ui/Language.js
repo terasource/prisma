@@ -1190,6 +1190,8 @@ const english = {
     "Başlata sabitle": "Pin to Start",
     "Bellek": "Memory",
     "Bildirim açılamadı.": "Could not open notification.",
+    "Bildirim merkezi": "Notification center",
+    "Yalnızca Prisma bildirimleri · Sistem bildirimleri desteklenmiyor": "Prisma notices only · System notifications are unsupported",
     "Bildirim geçmişi": "Notification history",
     "Bildirimler": "Notifications",
     "Bilgisayarı kapat": "Shut down",

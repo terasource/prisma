@@ -1004,7 +1004,7 @@ PanelWidgetSurface {
             anchors.verticalCenterOffset: island.showsSeek ? -4 : 0
             width: 23
             height: 22
-            visible: !island.panel.presentationMode && !island.flashed && !island.showsPrompt && !island.showsCapture && !!island.panel.promptNotifications
+            visible: !island.panel.presentationMode && !island.flashed && !island.showsPrompt && !island.showsCapture && (!!island.panel.promptNotifications || island.panel.rightHistoryAvailable && !!island.panel.alertFeed)
             iconOnly: true
             iconSize: 12
             text: Language.text("Bildirim geçmişi")

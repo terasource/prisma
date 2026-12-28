@@ -694,6 +694,21 @@ Window {
     property bool centerTokenPane: false
     property bool notchTabSelected: false
     property bool sessionHistory: nativeShell
+    // KDE has a full-width transparent rail surface with a tracked input
+    // mask. Keep history in a distinct edge card, not in the island.
+    // Native Linux's hub stores Prisma's own local events, but does not
+    // promise a compositor-wide notification provider.
+    readonly property bool localOnlyHistory: nativeShell && Qt.platform.os === "linux"
+        && !!nativeHub && alertFeed === nativeHub && nativeHub.canListen !== true
+    readonly property bool rightHistoryAvailable: !islandOnly && (!nativeShell || localOnlyHistory)
+    readonly property bool rightHistoryOpened: rightHistoryAvailable && mode === "sessions" && sessionHistory
+    function toggleNotificationCenter() {
+        if (presentationMode) return
+        if (rightHistoryOpened) { mode = ""; return }
+        sessionHistory = true
+        openedByPush = false
+        mode = "sessions"
+    }
     property string metricsSource: ""
     property string tokenScope: ""
     property string statusText: ""
@@ -1045,7 +1060,7 @@ Window {
     property bool pushArmed: true
     property double noticeUntil: 0
     readonly property bool notched: covered && !wingsShown
-    readonly property bool islandShown: islandOnly || !notched || peeking || noticeUntil > 0 || !!flashed || approvalId !== "" || popover.opened
+    readonly property bool islandShown: islandOnly || !notched || peeking || noticeUntil > 0 || !!flashed || approvalId !== "" || popover.opened && !popover.sideHistory
     onCoveredChanged: if (!covered) { peeking = false; openedByPush = false; noticeUntil = 0 }
 
     HoverHandler { id: tracker }
@@ -1055,7 +1070,10 @@ Window {
     readonly property string pointerZone: layouts?.pointerZone ?? ""
     readonly property bool pointerGone: pointerZone !== "" && pointerZone !== "notch:" + outputName
         && (pointerZone !== "page:" + outputName || !popover.opened && !activityGlass.showsTrackCard)
-    readonly property bool nearIsland: !pointerGone && (atEdge || onLip || (tracker.hovered && islandShown
+    readonly property bool nearNotificationCenter: rightHistoryOpened && tracker.hovered
+        && tracker.point.position.x >= notificationCenter.x && tracker.point.position.x <= notificationCenter.x + notificationCenter.width
+        && tracker.point.position.y >= notificationCenter.y && tracker.point.position.y <= notificationCenter.y + notificationCenter.height
+    readonly property bool nearIsland: nearNotificationCenter || !pointerGone && (atEdge || onLip || (tracker.hovered && islandShown
         && Math.abs(tracker.point.position.x - width / 2) <= activityGlass.width / 2 + 6
         && tracker.point.position.y <= rail.y + activityGlass.y + activityGlass.height + 6))
     onAtEdgeChanged: if (!atEdge) pushArmed = true
@@ -1078,7 +1096,7 @@ Window {
             hadFocus = true
             desktop.shareKeyboard?.()
         }
-        else if (mode !== "" && (!tracker.hovered || pointerGone))
+        else if (mode !== "" && !nearNotificationCenter && (!tracker.hovered || pointerGone))
             mode = ""
     }
     // A page can be open while another program has the keyboard: opened by leaning on the edge, or because that
@@ -2798,6 +2816,8 @@ Window {
             if (wingsShown && widget.visible)
                 surfaces.push(widget)
         }
+        if (notificationCenter.visible && notificationCenter.enabled)
+            surfaces.push(notificationCenter)
         const regions = surfaces.map(surface => {
             const point = surface.mapToItem(null, 0, 0)
             const end = surface.mapToItem(null, surface.width, surface.height)
@@ -2939,31 +2959,98 @@ Window {
     Shortcut { sequence: "Ctrl+Q"; onActivated: shell.requestQuit() }
     Timer { objectName: "panelClockTimer"; running: true; repeat: true; interval: 500; onTriggered: shell.tick() }
 
+    GlassSurface {
+        id: notificationCenter
+        objectName: "notificationCenterSurface"
+        z: 4
+        visible: popover.sideHistory && (popover.opened || popover.reveal > 0) && !shell.presentationMode
+        enabled: shell.rightHistoryOpened && !shell.presentationMode
+        width: Math.min(444 * Look.get("pageSize") / 100, shell.width - 20)
+        height: Math.max(0, Math.min(620, shell.height - y - 14))
+        x: shell.width - width - 10 + (1 - popover.reveal) * 8
+        y: rail.y + rail.height + 10
+        opacity: popover.reveal
+        deep: true
+        material: shell.glassMaterial
+        tint: shell.accent
+        radius: shell.glassRadius(13, 20)
+        onXChanged: Qt.callLater(shell.refreshRegions)
+        onYChanged: Qt.callLater(shell.refreshRegions)
+        onWidthChanged: Qt.callLater(shell.refreshRegions)
+        onHeightChanged: Qt.callLater(shell.refreshRegions)
+        onVisibleChanged: Qt.callLater(shell.refreshRegions)
+        onEnabledChanged: Qt.callLater(shell.refreshRegions)
+        onRadiusChanged: Qt.callLater(shell.refreshRegions)
+        ColumnLayout {
+            id: notificationHeader
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.top: parent.top
+            anchors.margins: 12
+            spacing: 4
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: Look.gap
+                Text {
+                    text: Language.text("Bildirim merkezi")
+                    color: shell.ink
+                    font { family: shell.typeface; pixelSize: Look.type(16); weight: Font.DemiBold }
+                    Layout.fillWidth: true
+                    elide: Text.ElideRight
+                }
+                PanelButton {
+                    objectName: "notificationCenterClose"
+                    text: Language.text("Kapat")
+                    symbol: "close"
+                    iconOnly: true
+                    Layout.preferredWidth: 30
+                    Layout.preferredHeight: 30
+                    accent: shell.accent
+                    onClicked: shell.mode = ""
+                }
+            }
+            Text {
+                objectName: "notificationCenterLocalOnly"
+                Layout.fillWidth: true
+                visible: shell.localOnlyHistory
+                text: Language.text("Yalnızca Prisma bildirimleri · Sistem bildirimleri desteklenmiyor")
+                color: shell.muted
+                wrapMode: Text.WordWrap
+                font { family: shell.typeface; pixelSize: Look.captionSize }
+            }
+        }
+    }
+
     Item {
         id: popover
         objectName: "popoverSurface"
+        readonly property bool sideHistory: shell.rightHistoryAvailable && displayMode === "sessions" && shell.sessionHistory
         readonly property bool opened: !!shell.paneSizes[shell.mode]
         property string displayMode: ""
         property real reveal: opened ? 1 : 0
-        readonly property real pageWidth: Math.min((shell.paneSizes[displayMode]?.[0] ?? 0) * Look.get("pageSize") / 100 + 44, shell.width - 16)
-        readonly property real pageHeight: Math.min((shell.paneSizes[displayMode]?.[1] ?? 0) * Look.get("pageSize") / 100,
+        readonly property real pageWidth: sideHistory ? notificationCenter.width : Math.min((shell.paneSizes[displayMode]?.[0] ?? 0) * Look.get("pageSize") / 100 + 44, shell.width - 16)
+        readonly property real pageHeight: sideHistory ? Math.max(0, notificationCenter.height - notificationHeader.height - 20) : Math.min((shell.paneSizes[displayMode]?.[1] ?? 0) * Look.get("pageSize") / 100,
             Math.max(0, shell.height - rail.y - rail.height - 23))
         readonly property real radius: shell.glassRadius(13, 20)
-        // Every page unfolds from the island, in the middle of the display.
-        parent: activityGlass
+        // History uses the edge card; other pages unfold from the island.
+        parent: sideHistory ? notificationCenter : activityGlass
         z: 1
         visible: opened || reveal > 0
         enabled: opened
-        width: activityGlass.width
-        height: Math.max(0, activityGlass.height - activityGlass.compactHeight)
+        width: sideHistory ? notificationCenter.width : activityGlass.width
+        height: sideHistory ? pageHeight : Math.max(0, activityGlass.height - activityGlass.compactHeight)
         clip: true
-        opacity: reveal
+        opacity: sideHistory ? 1 : reveal
         Behavior on reveal {
+            enabled: !shell.motionDisabled
             NumberAnimation { duration: shell.motionDisabled ? 0 : Look.time(275); easing.type: Easing.BezierSpline; easing.bezierCurve: [0.32, 0, 0.18, 1, 1, 1] }
         }
-        onRevealChanged: if (visible) Qt.callLater(shell.refreshRegions)
-        onVisibleChanged: if (!visible && !opened) { displayMode = ""; Look.page = "" }
-        y: activityGlass.compactHeight
+        onRevealChanged: {
+            if (!opened && reveal <= 0) { displayMode = ""; Look.page = "" }
+            Qt.callLater(shell.refreshRegions)
+        }
+        onVisibleChanged: Qt.callLater(shell.refreshRegions)
+        y: sideHistory ? notificationHeader.height + 20 : activityGlass.compactHeight
         onXChanged: if (visible) Qt.callLater(shell.refreshRegions)
         onHeightChanged: if (visible) Qt.callLater(shell.refreshRegions)
 
@@ -3168,7 +3255,7 @@ Window {
             objectName: "appsGlass"
             visible: shell.wings > 0
             // Under an open page of clear glass they would show through.
-            opacity: Look.frosted && shell.mode ? 0 : shell.wings
+            opacity: Look.frosted && shell.mode && !shell.rightHistoryOpened ? 0 : shell.wings
             transform: Translate { y: -40 * (1 - shell.wings) }
             width: rail.wingWidth + (shell.width >= 800 ? 22 : 0)
             height: 28
@@ -3288,7 +3375,7 @@ Window {
         ActivityIsland {
             id: activityGlass
             z: 1
-            expanded: popover.opened
+            expanded: popover.opened && !popover.sideHistory
             expandedWidth: popover.pageWidth
             expandedHeight: compactHeight + popover.pageHeight
             panel: shell
@@ -3309,9 +3396,10 @@ Window {
             objectName: "systemGlass"
             visible: shell.wings > 0
             // Under an open page of clear glass they would show through.
-            opacity: Look.frosted && shell.mode ? 0 : shell.wings
+            opacity: Look.frosted && shell.mode && !shell.rightHistoryOpened ? 0 : shell.wings
             transform: Translate { y: -40 * (1 - shell.wings) }
-            readonly property int buttonSize: Math.min(rail.controlSize, Math.max(16, Math.floor((width - 14) / 5)))
+            readonly property bool showNotificationButton: shell.rightHistoryAvailable && !shell.presentationMode && width >= 112
+            readonly property int buttonSize: Math.min(rail.controlSize, Math.max(16, Math.floor((width - 16) / (showNotificationButton ? 6 : 5))))
             width: rail.wingWidth
             height: appsGlass.height
             material: shell.glassMaterial
@@ -3385,6 +3473,20 @@ Window {
                     Layout.preferredWidth: systemGlass.buttonSize
                     Layout.preferredHeight: 24
                     onClicked: shell.toggle("calendar")
+                }
+                PanelButton {
+                    soft: true
+                    objectName: "notificationCenterButton"
+                    visible: systemGlass.showNotificationButton
+                    text: Language.text("Bildirim merkezi")
+                    symbol: "bell"
+                    iconOnly: true
+                    iconSize: 13
+                    accent: shell.accent
+                    selected: shell.rightHistoryOpened
+                    Layout.preferredWidth: systemGlass.buttonSize
+                    Layout.preferredHeight: 24
+                    onClicked: shell.toggleNotificationCenter()
                 }
                 PanelButton {
                     soft: true
