@@ -182,7 +182,7 @@ qt_add_resources(prizma-preview integration PREFIX "/integration" BASE "integrat
     FILES integration/blender/prizma_render.py)
 qt_add_resources(prizma-preview addons PREFIX "/integration" BASE "integration"
     FILES integration/godot/plugin.cfg integration/godot/plugin.gd
-        integration/switcher/metadata.json integration/switcher/contents/ui/main.qml)
+        integration/switcher/metadata.json integration/switcher/contents/ui/main.qml integration/switcher/contents/ui/carousel.qml)
 
 qt_add_resources(prizma-preview wallpaper PREFIX "/integration" BASE "integration" FILES ${LIVE_WALLPAPER})
 
@@ -403,7 +403,7 @@ if(BUILD_TESTING)
         src/dictation.cpp src/disk_space.cpp src/app_removal.cpp src/app_match.cpp src/window_icons.cpp src/time_limits.cpp src/sensors.cpp)
     qt_add_resources(live-sources-test test_addons PREFIX "/integration" BASE "integration"
         FILES integration/godot/plugin.cfg integration/godot/plugin.gd
-            integration/switcher/metadata.json integration/switcher/contents/ui/main.qml)
+            integration/switcher/metadata.json integration/switcher/contents/ui/main.qml integration/switcher/contents/ui/carousel.qml)
     qt_add_resources(live-sources-test test_wallpaper PREFIX "/integration" BASE "integration" FILES ${LIVE_WALLPAPER})
     target_include_directories(live-sources-test PRIVATE src)
     target_link_libraries(live-sources-test PRIVATE Qt6::Quick LayerShellQt::Interface KF6::GuiAddons KF6::Archive KF6::IconThemes KF6::ConfigCore Qt6::Concurrent Qt6::Sql Qt6::Gui Qt6::Network Qt6::DBus PkgConfig::GIO)

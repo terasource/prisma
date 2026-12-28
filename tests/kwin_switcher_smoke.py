@@ -1,7 +1,9 @@
 """Hold Alt+Tab in private Wayland and see Prizma's window switcher choose a window.
 
 Usage: python tests/kwin_switcher_smoke.py /path/to/session-route-probe
+Set PRIZMA_SWITCHER_CAROUSEL_CHECK=1 to test the centered carousel geometry too.
 """
+import json
 import os
 import re
 from pathlib import Path
@@ -49,12 +51,73 @@ QImage(b"".join(data), int(found["width"]), int(found["height"]), int(found["str
 ALT, TAB, RIGHT = "56", "15", "106"
 
 
+def assert_carousel(picture, last=False):
+    # The private fixture draws three distinct solid colors. At the output's
+    # vertical midpoint the selected blue thumbnail must be centered, with
+    # shorter green/magenta runs on either side. The default top grid cannot
+    # satisfy this check, and the exposed blue window behind it cannot fake
+    # all three neighboring thumbnails.
+    from PySide6.QtGui import QImage
+    frame = QImage(str(picture))
+    if frame.isNull():
+        raise AssertionError("carousel screenshot is unavailable")
+    y = frame.height() // 2
+    colors = {"green": (32, 128, 80), "blue": (32, 96, 176), "magenta": (176, 48, 96)}
+
+    def longest(target):
+        runs = []
+        start = None
+        for x in range(frame.width() + 1):
+            if x < frame.width():
+                color = frame.pixelColor(x, y)
+                sample = (color.red(), color.green(), color.blue())
+                matched = all(abs(a - b) <= 18 for a, b in zip(sample, target))
+            else:
+                matched = False
+            if matched and start is None:
+                start = x
+            elif not matched and start is not None:
+                runs.append((start, x))
+                start = None
+        return max(runs, key=lambda run: run[1] - run[0], default=(0, 0))
+
+    runs = {key: longest(target) for key, target in colors.items()}
+    width = lambda run: run[1] - run[0]
+    selected = runs["magenta" if last else "blue"]
+    center = (selected[0] + selected[1]) / 2
+    if last:
+        left = runs["green"]
+        ok = (width(left) >= 100 and width(selected) > 1.1 * width(left)
+              and left[1] < selected[0])
+    else:
+        left, right = runs["green"], runs["magenta"]
+        ok = (width(left) >= 100 and width(right) >= 100
+              and width(selected) > 1.1 * max(width(left), width(right))
+              and left[1] < selected[0] < selected[1] < right[0])
+    if not ok or abs(center - frame.width() / 2) > 15:
+        raise AssertionError(f"expected centered larger thumbnail and visible neighbors: {last=} {runs=}")
+
+
 def isolated_run(root, probe):
     os.environ["KWIN_WAYLAND_NO_PERMISSION_CHECKS"] = "1"
     os.environ["KWIN_SCREENSHOT_NO_PERMISSION_CHECKS"] = "1"
+    # This fixture needs no desktop portal. Avoid an orphan document FUSE
+    # mount racing deletion of the isolated runtime directory at bus shutdown.
+    os.environ["QT_NO_XDG_DESKTOP_PORTAL"] = "1"
     shutil.copytree(SKIN, root / "data/kwin/tabbox/prizma")
-    if look := os.environ.get("PRIZMA_SWITCHER_LOOK"):  # A theme, as Look.switcher writes it.
-        drawing = root / "data/kwin/tabbox/prizma/contents/ui/main.qml"
+    drawing = root / "data/kwin/tabbox/prizma/contents/ui/main.qml"
+    look = os.environ.get("PRIZMA_SWITCHER_LOOK")
+    carousel = os.environ.get("PRIZMA_SWITCHER_CAROUSEL_CHECK") == "1"
+    if carousel:
+        default = re.search(r"(?m)^    readonly property var look: \((.+)\)$", drawing.read_text())
+        parsed = json.loads(look or default.group(1))
+        parsed["carousel"] = True
+        look = json.dumps(parsed)
+    if look:  # A theme, as Look.switcher writes it.
+        # Same explicit boolean dispatch as WindowSwitcher::drawing; the
+        # production default main.qml is not changed by the alternate.
+        if json.loads(look).get("carousel") is True:
+            shutil.copyfile(SKIN / "contents/ui/carousel.qml", drawing)
         drawing.write_text(re.sub(r"(?m)^    readonly property var look: .*$", lambda _: f"    readonly property var look: ({look})", drawing.read_text()))
     (root / "config/kwinrc").write_text("[TabBox]\nLayoutName=prizma\n")
     log = root / "kwin.log"
@@ -79,14 +142,27 @@ def isolated_run(root, probe):
 
             holding = keys("key", ALT, "1", "key", TAB, "1", "key", TAB, "0", "wait", "3500", "0", "key", ALT, "0")
             processes.append(holding)
-            if picture := os.environ.get("PRIZMA_SWITCHER_CAPTURE"):
+            picture = os.environ.get("PRIZMA_SWITCHER_CAPTURE") or (root / "carousel.png" if carousel else None)
+            if picture:
                 time.sleep(2.6)
-                subprocess.run([sys.executable, "-c", CAPTURE, picture], env=env, timeout=10)
+                subprocess.run([sys.executable, "-c", CAPTURE, str(picture)], env=env, timeout=10, check=True)
+                if carousel:
+                    assert_carousel(picture)
             holding.wait(timeout=20)
             wait_for("Alt+Tab did not go to the previous window", lambda: active() == "iki", timeout=4)
             # The list is now: iki, uc, bir. Tab stands on uc; the arrow moves on to bir.
-            keys("key", ALT, "1", "key", TAB, "1", "key", TAB, "0", "wait", "900", "0", "key", RIGHT, "1", "key", RIGHT, "0",
-                 "wait", "300", "0", "key", ALT, "0").wait(timeout=20)
+            final = keys("key", ALT, "1", "key", TAB, "1", "key", TAB, "0", "wait", "900", "0", "key", RIGHT, "1", "key", RIGHT, "0",
+                         "wait", "3500" if carousel else "300", "0", "key", ALT, "0")
+            processes.append(final)
+            if carousel:
+                endpoint = root / "carousel-last.png"
+                time.sleep(2.6)
+                subprocess.run([sys.executable, "-c", CAPTURE, str(endpoint)], env=env, timeout=10, check=True)
+                assert_carousel(endpoint, last=True)
+                if os.environ.get("PRIZMA_SWITCHER_CAPTURE"):
+                    target = Path(os.environ["PRIZMA_SWITCHER_CAPTURE"])
+                    shutil.copyfile(endpoint, target.with_name(target.stem + "-last.png"))
+            final.wait(timeout=20)
             wait_for("the arrow did not move the choice", lambda: active() == "bir", timeout=4)
         problems = [line for line in log.read_text(errors="replace").splitlines()
                     if "tabbox" in line.lower() or "prizma/contents" in line or "switcher" in line.lower()]

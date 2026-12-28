@@ -202,6 +202,13 @@ int main(int argc, char *argv[])
         check(layout() != plain && dressed.open(QIODevice::ReadOnly) && dressed.readAll().contains(R"(look: ({"ground":"#123456","tones":["#222222"]}))")
                   && !QFile::exists(shelf + plain), "Alt+Tab wears the theme under a new name");
         check(WindowSwitcher(true).enabled() && WindowSwitcher::drawing("}); Qt.quit(); ({") == WindowSwitcher::drawing({}), "only data gets into the drawing");
+        QFile defaultSwitcher(QStringLiteral(":/integration/switcher/contents/ui/main.qml"));
+        check(defaultSwitcher.open(QIODevice::ReadOnly) && WindowSwitcher::drawing({}) == defaultSwitcher.readAll(),
+              "default switcher drawing is exactly the old resource");
+        check(!WindowSwitcher::drawing(R"({"carousel":false})").contains("readonly property bool carousel:")
+                && !WindowSwitcher::drawing(R"({"carousel":"true"})").contains("readonly property bool carousel:")
+                && WindowSwitcher::drawing(R"({"carousel":true})").contains("readonly property bool carousel:"),
+              "only a literal true selects the carousel resource");
         switcher.dress({});
         switcher.setEnabled(false);
         check(layout() == "compact", "the earlier switcher comes back");

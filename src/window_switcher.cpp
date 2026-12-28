@@ -54,6 +54,17 @@ QByteArray WindowSwitcher::drawing(const QByteArray &look)
     const auto given = QJsonDocument::fromJson(look);
     if (look.size() > 4096 || !given.isObject() || given.object().isEmpty())
         return content;
+    // Keep the installed default drawing and its digest unchanged. Only a
+    // deliberate literal boolean selects the alternate KWin layout.
+    const auto carousel = given.object().value(QStringLiteral("carousel"));
+    if (carousel.isBool() && carousel.toBool()) {
+        QFile alternate(QStringLiteral(":/integration/switcher/contents/ui/carousel.qml"));
+        if (alternate.open(QIODevice::ReadOnly)) {
+            const auto drawing = alternate.readAll();
+            if (!drawing.isEmpty())
+                content = drawing;
+        }
+    }
     const QByteArray mark("    readonly property var look: (");
     const auto start = content.indexOf(mark);
     const auto end = content.indexOf('\n', start);
