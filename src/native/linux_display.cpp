@@ -98,7 +98,7 @@ QDBusMessage call(const QDBusConnection &bus, const QString &service, const QStr
     message.setArguments(args);
     return bus.call(message, QDBus::Block, 250);
 }
-struct Session { QString owner, path; };
+struct Session { QString owner, path, type; };
 std::optional<Session> activeSession()
 {
     const auto bus = QDBusConnection::systemBus();
@@ -124,7 +124,7 @@ std::optional<Session> activeSession()
         || remote.metaType().id() != QMetaType::Bool || remote.toBool()
         || locked.metaType().id() != QMetaType::Bool || locked.toBool() || seat != u"seat0"
         || (type != u"wayland" && type != u"x11")) return {};
-    return Session{owner.value(), session.value().path()};
+    return Session{owner.value(), session.value().path(), type};
 }
 
 // The socket transport is independent of the compositor window-control socket.
@@ -137,7 +137,7 @@ bool privateDirectory(const QString &path)
         && ::lstat(QFile::encodeName(path).constData(), &st) == 0 && S_ISDIR(st.st_mode)
         && st.st_uid == ::getuid() && !(st.st_mode & 0022);
 }
-QString sunsetSocket()
+QString sunsetSocket(QString *sessionEpoch = nullptr)
 {
     const auto runtime = qEnvironmentVariable("XDG_RUNTIME_DIR");
     const auto instance = qEnvironmentVariable("HYPRLAND_INSTANCE_SIGNATURE");
@@ -152,36 +152,62 @@ QString sunsetSocket()
     struct stat st{};
     if (::lstat(QFile::encodeName(lock).constData(), &st) || !S_ISREG(st.st_mode)
         || st.st_uid != ::getuid() || (st.st_mode & 0022) || st.st_size <= 0 || st.st_size > 256) return {};
-    const auto lines = fileValue(lock, 256).split('\n');
+    // Pin the lock file and exact compositor process lifetime, not just the
+    // textual signature. The caller also probes the authenticated compositor.
+    const int lockFd = ::open(QFile::encodeName(lock).constData(), O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK);
+    if (lockFd < 0) return {};
+    struct stat opened{};
+    char buffer[257]{};
+    const bool exact = !::fstat(lockFd, &opened) && opened.st_dev == st.st_dev && opened.st_ino == st.st_ino
+        && opened.st_size == st.st_size;
+    const auto n = exact ? ::read(lockFd, buffer, sizeof(buffer)) : -1;
+    ::close(lockFd);
+    if (n != st.st_size) return {};
+    const auto lines = QByteArray(buffer, n).trimmed().split('\n');
     if (lines.size() != 2 || !number(lines.first(), 2147483647) || QString::fromUtf8(lines.last()) != display) return {};
+    const auto process = identity("/proc/" + QString::fromLatin1(lines.first()));
+    const auto lockIdentity = identity(lock);
+    if (process.isEmpty() || lockIdentity.isEmpty()) return {};
+    if (sessionEpoch) *sessionEpoch = opaque(process + '|' + lockIdentity + '|' + display);
     const auto socket = dir + "/.hyprsunset.sock";
     if (::lstat(QFile::encodeName(socket).constData(), &st) || !S_ISSOCK(st.st_mode) || st.st_uid != ::getuid()) return {};
     return socket;
 }
-QString verifiedVersion(const QString &executable)
+QString executableStamp(const QString &path)
+{
+    struct stat info{};
+    if (::stat(QFile::encodeName(path).constData(), &info) || !S_ISREG(info.st_mode)
+        || info.st_uid != 0 || (info.st_mode & 0022)) return {};
+    return QString::number(qulonglong(info.st_dev)) + ':' + QString::number(qulonglong(info.st_ino))
+        + ':' + QString::number(qlonglong(info.st_size))
+        + ':' + QString::number(qlonglong(info.st_mtim.tv_sec)) + ':' + QString::number(qlonglong(info.st_mtim.tv_nsec))
+        + ':' + QString::number(qlonglong(info.st_ctim.tv_sec)) + ':' + QString::number(qlonglong(info.st_ctim.tv_nsec));
+}
+QString verifiedVersion(const QString &executable, const QString &binary)
 {
     // v0.4.0 is the first reviewed IPC generation with side-effect-free
     // "identity get"; older versions interpreted that command as a setter!
     static QMutex mutex;
     static QString cachedIdentity, cachedVersion;
     QMutexLocker lock(&mutex);
-    const auto binary = identity(executable);
+    if (binary.isEmpty() || executableStamp(executable) != binary) return {};
     if (cachedIdentity == binary) return cachedVersion;
     QProcess proc;
     proc.start(executable, {"--version"});
     if (!proc.waitForFinished(200)) { proc.kill(); proc.waitForFinished(50); return {}; }
     if (proc.exitStatus() != QProcess::NormalExit || proc.exitCode() != 0) return {};
     const auto output = QString::fromUtf8(proc.readAllStandardOutput()).trimmed();
-    static const QRegularExpression reviewed(QStringLiteral("^hyprsunset v0\\.4\\.[0-9]{1,3}$"));
+    if (executableStamp(executable) != binary) return {};
     cachedIdentity = binary;
-    cachedVersion = reviewed.match(output).hasMatch() ? output : QString();
+    // Exact upstream v0.4.0 source was audited; future versions require review.
+    cachedVersion = output == u"hyprsunset v0.4.0" ? output : QString();
     return cachedVersion;
 }
 class Sunset {
 public:
     Sunset()
     {
-        path = sunsetSocket();
+        path = sunsetSocket(&sessionEpoch);
         if (path.isEmpty()) return;
         socketIdentity = identity(path);
         if (socketIdentity.isEmpty()) return;
@@ -191,19 +217,27 @@ public:
         socklen_t size = sizeof(peer);
         if (::getsockopt(int(socket.socketDescriptor()), SOL_SOCKET, SO_PEERCRED, &peer, &size)
             || size != sizeof(peer) || peer.uid != ::getuid() || peer.pid <= 0) return;
-        const auto exe = QFileInfo("/proc/" + QString::number(peer.pid) + "/exe").canonicalFilePath();
+        const auto peerPath = "/proc/" + QString::number(peer.pid);
+        const auto peerExe = peerPath + "/exe";
+        const auto exe = QFileInfo(peerExe).canonicalFilePath();
         // Only use a normal package-installed binary; a user-owned shim must
         // not be run to claim a protocol version or receive display commands.
-        struct stat st{};
-        if (exe != u"/usr/bin/hyprsunset" || ::stat(QFile::encodeName(exe).constData(), &st)
-            || !S_ISREG(st.st_mode) || st.st_uid != 0 || (st.st_mode & 0022)) return;
-        const auto version = verifiedVersion(exe);
-        if (version.isEmpty() || sunsetSocket() != path || identity(path) != socketIdentity) return;
-        id = opaque(socketIdentity + '|' + identity(exe) + '|' + QString::number(peer.pid) + '|' + version);
+        const auto binary = executableStamp(exe);
+        const auto peerProcess = identity(peerPath);
+        if (exe != u"/usr/bin/hyprsunset" || binary.isEmpty() || executableStamp(peerExe) != binary
+            || peerProcess.isEmpty()) return;
+        const auto version = verifiedVersion(exe, binary);
+        QString currentEpoch;
+        if (version.isEmpty() || sunsetSocket(&currentEpoch) != path || currentEpoch != sessionEpoch
+            || identity(path) != socketIdentity || identity(peerPath) != peerProcess
+            || executableStamp(peerExe) != binary) return;
+        id = opaque(socketIdentity + '|' + sessionEpoch + '|' + peerProcess + '|' + binary + '|' + version);
     }
     QByteArray request(const QByteArray &command)
     {
-        if (id.isEmpty() || sunsetSocket() != path || identity(path) != socketIdentity || socket.state() != QLocalSocket::ConnectedState
+        QString currentEpoch;
+        if (id.isEmpty() || sunsetSocket(&currentEpoch) != path || currentEpoch != sessionEpoch
+            || identity(path) != socketIdentity || socket.state() != QLocalSocket::ConnectedState
             || socket.bytesAvailable() || socket.write(command) != command.size()) return {};
         socket.flush();
         if (socket.bytesToWrite() && !socket.waitForBytesWritten(150)) return {};
@@ -214,7 +248,7 @@ public:
         return reply.size() <= 64 ? reply.trimmed() : QByteArray();
     }
     QLocalSocket socket;
-    QString id, path, socketIdentity;
+    QString id, path, socketIdentity, sessionEpoch;
 };
 }
 
@@ -281,11 +315,15 @@ bool setBrightness(const QVariantMap &expected)
 }
 QVariantMap nightState()
 {
+    const auto session = activeSession();
+    if (!session || session->type != u"wayland") return {};
     Sunset connection;
     return Detail::readNight(connection.id, [&](const QByteArray &command) { return connection.request(command); });
 }
 QVariantMap setNight(const QVariantMap &expected, bool enabled, int warmth)
 {
+    const auto session = activeSession();
+    if (!session || session->type != u"wayland") return {};
     Sunset connection;
     return Detail::applyNight(expected, connection.id, enabled, warmth,
         [&](const QByteArray &command) { return connection.request(command); });
