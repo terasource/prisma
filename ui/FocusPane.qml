@@ -89,7 +89,7 @@ ColumnLayout {
     }
     PanelCard {
         Layout.fillWidth: true
-        Layout.preferredHeight: 117
+        Layout.preferredHeight: activity.watch ? 117 : 151
         radius: Look.controlRadius
         light: activity.running || activity.panel.timerFinished ? 0.8 : 0
 
@@ -140,6 +140,7 @@ ColumnLayout {
                     delegate: Button {
                         id: option
                         required property int modelData
+                        objectName: "focusPreset" + modelData
                         Layout.fillWidth: true
                         Layout.preferredHeight: 25
                         hoverEnabled: true
@@ -159,6 +160,46 @@ ColumnLayout {
                             font { family: activity.panel.typeface; pixelSize: Look.bodySize; weight: Font.Medium }
                         }
                     }
+                }
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                visible: !activity.watch
+                spacing: 6
+                Text {
+                    Layout.fillWidth: true
+                    text: Language.text("Özel süre")
+                    color: activity.panel.muted
+                    font { family: activity.panel.typeface; pixelSize: Look.captionSize }
+                }
+                PanelTextField {
+                    id: customMinutes
+                    objectName: "focusCustomMinutes"
+                    Layout.preferredWidth: 96
+                    Layout.preferredHeight: 28
+                    enabled: !activity.running
+                    placeholderText: Language.text("1–180 dk")
+                    Accessible.name: Language.text("Özel süre (1–180 dakika)")
+                    inputMethodHints: Qt.ImhDigitsOnly
+                    maximumLength: 3
+                    validator: IntValidator { bottom: 1; top: 180 }
+                    readonly property bool validMinutes: acceptableInput && /^[0-9]{1,3}$/.test(text)
+                        && Number(text) >= 1 && Number(text) <= 180
+                    function applyDuration() {
+                        if (!activity.watch && !activity.running && validMinutes) {
+                            activity.panel.selectTime(Number(text))
+                            clear()
+                        }
+                    }
+                    onAccepted: applyDuration()
+                }
+                PanelButton {
+                    objectName: "focusCustomApply"
+                    Layout.preferredHeight: 28
+                    text: Language.text("Uygula")
+                    enabled: customMinutes.enabled && customMinutes.validMinutes
+                    accent: activity.panel.accent
+                    onClicked: customMinutes.applyDuration()
                 }
             }
         }
