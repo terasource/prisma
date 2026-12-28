@@ -16,6 +16,10 @@ const profiles = Object.freeze([
     }) }),
     Object.freeze({ id: "refract", name: "Sağ pano", detail: "Sağda dikey pano, bölümlü bar ve küçük ikonlar.", defaults: Object.freeze({
         dockGap: 2, dockIcon: 25, dockBottom: 8, dockIslands: true, dockReadingSide: "right", compactNavigation: true, pageSize: 100, homeDashboard: true
+    }) }),
+    Object.freeze({ id: "clone", name: "Notch düzeni", detail: "Tam ikon sırası, kompakt ada ve ayrı bar grupları.", defaults: Object.freeze({
+        dockGap: 2, dockIcon: 30, dockBottom: 5, dockIslands: true, dockReadingSide: "right", dockPlace: "centre",
+        compactNavigation: false, pageSize: 100, homeDashboard: false, controlsLevelStyle: "bars"
     }) })
 ])
 function valid(id) { return typeof id === "string" && profiles.some(profile => profile.id === id) }

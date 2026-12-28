@@ -2141,7 +2141,7 @@ Window {
     readonly property string controlsLevelStyle: Look.get("controlsLevelStyle")
     readonly property bool controlsRingLevels: controlsLevelStyle === "rings"
         || controlsLevelStyle === "theme" && Look.dialLevels
-    readonly property bool controlsSmoothLayout: Look.smoothPanels && !controlsRingLevels
+    readonly property bool controlsSmoothLayout: Look.smoothPanels && !Look.cloneLayout && !controlsRingLevels
     readonly property int controlsPowerRoom: (session.devices?.powerProfiles?.length ?? 0) ? 40 : 0
     readonly property int controlsDisplayRoom: (session.devices?.brightnessDisplays?.length ?? 0) > 1 ? 39 : 0
     readonly property var paneSizes: ({

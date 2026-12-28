@@ -3,6 +3,8 @@
 const english = {
     "Sağ pano": "Right dashboard",
     "Sağda dikey pano, bölümlü bar ve küçük ikonlar.": "Vertical right dashboard, segmented dock and small icons.",
+    "Notch düzeni": "Notch layout",
+    "Tam ikon sırası, kompakt ada ve ayrı bar grupları.": "Full icon row, compact island and separate dock groups.",
     "Yerleşim seçenekleri": "Layout options",
     "Tema renkleri ve cam görünümü değişmez.": "Theme colors and glass appearance stay unchanged.",
     "Mevcut tema ve yerleşim ayarları.": "Existing theme and layout settings.",

@@ -12,9 +12,11 @@ QtObject {
     property string layoutProfile: Layouts.fallback
     readonly property string layoutId: Layouts.normalized(layoutProfile)
     readonly property bool workspaceLayout: layoutId === "workspace"
+    readonly property bool cloneLayout: layoutId === "clone"
+    readonly property bool wordNavigation: lined && !cloneLayout
     readonly property bool refractLayout: layoutId === "refract"
     readonly property bool compactLayout: layoutId === "compact"
-    readonly property bool segmentedDockLayout: layoutId === Layouts.fallback ? smoothPanels : layoutId === "smooth" || refractLayout
+    readonly property bool segmentedDockLayout: layoutId === Layouts.fallback ? smoothPanels : layoutId === "smooth" || refractLayout || cloneLayout
     readonly property bool dashboardExpanded: layoutId === Layouts.fallback ? smoothPanels : workspaceLayout || refractLayout
     function layoutControls(key) { return Layouts.controls(key) }
     readonly property var usual: ({

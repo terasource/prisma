@@ -7,7 +7,7 @@ const source = readFileSync(resolve(root, 'ui/LayoutProfiles.js'), 'utf8').repla
 const {profiles, fallback, value, valid, normalized, controls} = new Function(source + '\nreturn {profiles,fallback,value,valid,normalized,controls}')()
 
 test('layout choices are bounded identifiers and invalid storage falls back, not a new preset', () => {
-    assert.deepEqual(profiles.map(row => row.id), ['default', 'compact', 'workspace', 'smooth', 'refract'])
+    assert.deepEqual(profiles.map(row => row.id), ['default', 'compact', 'workspace', 'smooth', 'refract', 'clone'])
     for (const id of [undefined, null, '', [], {}, '__proto__', '../compact', 'workspace ', 'x'.repeat(8000)]) {
         assert.equal(valid(id), false)
         assert.equal(normalized(id), fallback)
@@ -25,7 +25,7 @@ test('layout profiles only control structural defaults, not theme/material or pe
             assert.equal(controls(key), true)
             if (ranges[key]) assert.ok(Number.isInteger(val) && val >= ranges[key][0] && val <= ranges[key][1])
             else if (booleans.includes(key)) assert.equal(typeof val, 'boolean')
-            else assert.equal(key === 'dockReadingSide' && val === 'right', true)
+            else assert.ok((key === 'dockReadingSide' && val === 'right') || (key === 'dockPlace' && val === 'centre') || (key === 'controlsLevelStyle' && val === 'bars'))
         }
     }
     for (const key of ['theme','accent','ground','pace','dockOpacity','dockTop','dockSize','dockOutputProfileStore','constructor','__proto__']) {
@@ -39,4 +39,9 @@ test('layout profiles only control structural defaults, not theme/material or pe
     assert.equal(value('smooth','homeDashboard'),false)
     assert.equal(value('refract','dockIslands'),true)
     assert.equal(value('refract','homeDashboard'),true)
+    assert.equal(value('clone','dockIslands'),true)
+    assert.equal(value('clone','compactNavigation'),false)
+    assert.equal(value('clone','homeDashboard'),false)
+    assert.equal(value('clone','dockPlace'),'centre')
+    assert.equal(value('clone','controlsLevelStyle'),'bars')
 })

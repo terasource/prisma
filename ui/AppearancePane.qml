@@ -367,7 +367,8 @@ ColumnLayout {
                                     readonly property string profileId: modelData.id
                                     readonly property bool chosen: appearance.panel.effectiveLayoutProfile === profileId
                                     readonly property bool side: profileId === "refract"
-                                    readonly property bool split: profileId === "smooth" || side
+                                    readonly property bool clone: profileId === "clone"
+                                    readonly property bool split: profileId === "smooth" || side || clone
                                     readonly property bool wide: profileId === "workspace"
                                     readonly property bool condensed: profileId === "compact"
                                     objectName: "layout-" + profileId
@@ -409,18 +410,25 @@ ColumnLayout {
                                                 id: miniaturePanel
                                                 x: layoutTile.side ? parent.width-width-3 : (parent.width-width)/2
                                                 y: 8
-                                                width: parent.width * (layoutTile.side ? .38 : layoutTile.wide ? .73 : layoutTile.condensed ? .46 : .58)
+                                                width: parent.width * (layoutTile.clone ? .70 : layoutTile.side ? .38 : layoutTile.wide ? .73 : layoutTile.condensed ? .46 : .58)
                                                 height: parent.height * (layoutTile.side ? .56 : layoutTile.wide ? .59 : layoutTile.condensed ? .42 : .49)
                                                 radius: 4; color: Look.raised
                                                 Rectangle {
+                                                    visible: !layoutTile.clone
                                                     x: 3; y: 3; width: parent.width - 6; height: 3; radius: 1.5
                                                     color: Qt.alpha(appearance.panel.accent, .76)
+                                                }
+                                                Row {
+                                                    visible: layoutTile.clone
+                                                    anchors.horizontalCenter: parent.horizontalCenter
+                                                    y: 3; spacing: 1
+                                                    Repeater { model: 9; Rectangle { width: 3; height: 3; radius: 1; color: Look.quiet } }
                                                 }
                                                 GridLayout {
                                                     anchors { fill: parent; topMargin: 8; leftMargin: 3; rightMargin: 3; bottomMargin: 3 }
                                                     columns: layoutTile.side ? 1 : 2; columnSpacing: 2; rowSpacing: 2
                                                     Repeater {
-                                                        model: layoutTile.wide || layoutTile.side ? 4 : 2
+                                                        model: layoutTile.wide || layoutTile.side || layoutTile.clone ? 4 : 2
                                                         Rectangle { Layout.fillWidth: true; Layout.fillHeight: true; radius: 2; color: Look.chip }
                                                     }
                                                 }

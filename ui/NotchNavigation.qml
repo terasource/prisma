@@ -39,7 +39,7 @@ Item {
     }
     // Tayf writes the tabs out. They seldom all fit, so the row slides and keeps the open one in view; the settings stay put.
     Loader {
-        active: Look.lined && !nav.compactMode
+        active: Look.wordNavigation && !nav.compactMode
         visible: active
         anchors { fill: parent; leftMargin: 34; rightMargin: 18 }
         sourceComponent: Item {
@@ -122,7 +122,7 @@ Item {
         y: 9
         spacing: nav.tight ? 0 : 3
         Repeater {
-            model: Look.lined || nav.compactMode ? [] : nav.panel.shownTabs
+            model: Look.wordNavigation || nav.compactMode ? [] : nav.panel.shownTabs
             delegate: Item {
                 id: tab
                 required property var modelData
