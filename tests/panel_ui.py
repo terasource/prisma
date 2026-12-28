@@ -8519,6 +8519,116 @@ class PanelTest(unittest.TestCase):
             dock.close()
             dock.deleteLater()
 
+    def test_refract_clock_opens_tall_local_dashboard(self):
+        privacy = ScreenPrivacyBoundary()
+        self.engine.rootContext().setContextProperty("notchTools", privacy)
+        class TaskPlanner(PlannerBoundary):
+            def __init__(self):
+                super().__init__()
+                self.work = [{"id":"mock-task","title":"Review fixture","completed":False},
+                             {"id":"mock-task-2","title":"Call team","completed":False}]
+                self.completed = []
+            tasks = Property("QVariantList", lambda self: self.work, notify=PlannerBoundary.tasksChanged)
+            @Slot(str, bool)
+            def setCompleted(self, identifier, completed):
+                self.completed.append((identifier, completed))
+                self.work = [dict(row, completed=completed) if row["id"] == identifier else row for row in self.work]
+                self.tasksChanged.emit()
+        planner = TaskPlanner()
+        self.engine.rootContext().setContextProperty("prizmaPlanner", planner)
+        self.session.readings = dict(self.session.readings, diskTotal=1024**3*500, diskFree=1024**3*199)
+        self.session.metricsChanged.emit()
+        previous = self.window.property("layoutProfile")
+        hidden = self.window.property("dockHiddenParts")
+        self.window.setProperty("layoutProfile", "refract")
+        self.window.setProperty("reducedMotion", True)
+        component = QQmlComponent(self.engine, QUrl.fromLocalFile(
+            str(Path(__file__).resolve().parents[1] / "ui/BottomDock.qml")))
+        dock = component.createWithInitialProperties({"island": self.window})
+        self.assertIsNotNone(dock, component.errorString())
+        try:
+            dock.setProperty("availableWidth", 1560)
+            dock.show()
+            QTest.qWait(150)
+            clock = dock.findChild(QObject, "dockClock")
+            self.assertTrue(clock.isVisible())
+            QTest.mouseClick(dock, Qt.LeftButton, Qt.NoModifier,
+                             clock.mapToScene(QPointF(clock.width()/2, clock.height()/2)).toPoint())
+            QTest.qWait(180)
+            popup = dock.findChild(QObject, "dockReadingPopover")
+            self.assertTrue(popup.property("visible"))
+            self.assertEqual(popup.property("page"), "dashboard")
+            self.assertEqual(self.window.property("mode"), "")
+            self.assertIs(popup.property("anchorItem"), clock)
+            self.assertGreater(popup.property("height"), 450)
+            screen = dock.screen().geometry()
+            point = clock.mapToScene(popup.property("anchorOffset"))
+            self.assertGreaterEqual(dock.x()+point.x(), screen.x()-1)
+            self.assertLessEqual(dock.x()+point.x()+popup.property("width"), screen.right()+2)
+            self.assertGreaterEqual(dock.y()+point.y(), screen.y()-1)
+            self.assertLessEqual(dock.y()+point.y()+popup.property("height"), screen.bottom()+2)
+            def find(parent, name):
+                if parent.objectName() == name: return parent
+                for child in parent.childItems():
+                    got = find(child, name)
+                    if got is not None: return got
+                return None
+            def click(name):
+                # Avoid wrapping transient QML delegate subclasses in PySide.
+                action = self.engine.evaluate("""(function visit(item, name) {
+                    if (item.objectName === name && item.visible) { item.click(); return true }
+                    for (const child of item.children) if (visit(child, name)) return true
+                    return false
+                })""")
+                self.assertTrue(action.call([self.engine.newQObject(popup.property("contentItem")), name]).toBool(), name)
+                QTest.qWait(100)
+            self.assertIsNotNone(find(popup.property("contentItem"), "homeDashboard"))
+            if folder := os.environ.get("PRIZMA_UI_CAPTURES"):
+                popup.property("contentItem").window().grabWindow().save(f"{folder}/refract-dashboard.png")
+            click("refractDashboardStartFocus")
+            self.assertTrue(self.window.property("timerRunning"))
+            self.window.toggleTimer()
+            anchor = popup.property("anchorOffset")
+            height = popup.property("height")
+            click("dockReadingTab-focus")
+            self.assertEqual(popup.property("page"), "focus")
+            self.assertIs(popup.property("anchorItem"), clock)
+            self.assertEqual(popup.property("anchorOffset"), anchor)
+            self.assertEqual(popup.property("height"), height)
+            click("dockReadingTab-calendar")
+            self.assertEqual(popup.property("page"), "calendar")
+            click("dockReadingTab-dashboard")
+            self.assertEqual(popup.property("page"), "dashboard")
+            click("refractDashboardFocus")
+            self.assertEqual(popup.property("page"), "focus")
+            self.assertEqual(self.window.property("mode"), "")
+            click("dockReadingTab-dashboard")
+            QTest.keyClick(popup.property("contentItem").window(), Qt.Key_Escape)
+            QTest.qWait(120)
+            self.assertFalse(popup.property("visible"))
+            QTest.mouseClick(dock, Qt.LeftButton, Qt.NoModifier,
+                             clock.mapToScene(QPointF(clock.width()/2, clock.height()/2)).toPoint())
+            QTest.qWait(180)
+            self.assertTrue(popup.property("visible"))
+            self.window.setDockPart("clock", False)
+            QTest.qWait(120)
+            self.assertFalse(popup.property("visible"))
+            self.window.setDockPart("clock", True)
+            QTest.qWait(150)
+            self.assertFalse(popup.property("visible"))
+            QTest.mouseClick(dock, Qt.LeftButton, Qt.NoModifier,
+                             clock.mapToScene(QPointF(clock.width()/2, clock.height()/2)).toPoint())
+            QTest.qWait(180)
+            self.assertTrue(popup.property("visible"))
+            privacy.presenting = True; privacy.changed.emit()
+            QTest.qWait(120)
+            self.assertFalse(popup.property("visible"))
+            self.assertEqual(self.window.property("mode"), "")
+        finally:
+            self.window.setProperty("layoutProfile", previous)
+            self.window.setProperty("dockHiddenParts", hidden)
+            dock.close(); dock.deleteLater()
+
     def test_dock_readings_open_local_panels_and_keep_notch_closed(self):
         studio = StudioBoundary()
         self.engine.rootContext().setContextProperty("prizmaDeviceStudio", studio)
