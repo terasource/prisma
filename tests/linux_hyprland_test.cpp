@@ -10,6 +10,9 @@
 #include <QDebug>
 
 #include <atomic>
+#include <cstdio>
+#include <cstdlib>
+#include <sys/stat.h>
 #include <mutex>
 #include <thread>
 #include <poll.h>
@@ -17,7 +20,7 @@
 #include <sys/un.h>
 #include <unistd.h>
 
-#define CHECK(x) do { if (!(x)) qFatal("Line %d failed: %s", __LINE__, #x); } while (false)
+#define CHECK(x) do { if (!(x)) { std::fprintf(stderr, "Line %d failed: %s\n", __LINE__, #x); std::abort(); } } while (false)
 
 struct Server {
     QTemporaryDir root;
@@ -30,12 +33,17 @@ struct Server {
     void lockFile(int pid) {
         QFile f(folder + "/hyprland.lock");
         CHECK(f.open(QIODevice::WriteOnly | QIODevice::Truncate));
+        CHECK(f.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner));
         CHECK(f.write(QByteArray::number(pid) + "\nwayland-test\n") > 0);
     }
     Server() {
         CHECK(root.isValid());
         folder = root.path() + "/hypr/test_instance";
         CHECK(QDir().mkpath(folder));
+        // Only the test fixture owns these directories; do not depend on the
+        // user's umask, relax production checks, or change global umask.
+        CHECK(::chmod(QFile::encodeName(root.path() + "/hypr").constData(),0700) == 0);
+        CHECK(::chmod(QFile::encodeName(folder).constData(),0700) == 0);
         qputenv("XDG_RUNTIME_DIR",root.path().toUtf8());
         qputenv("HYPRLAND_INSTANCE_SIGNATURE","test_instance");
         qputenv("WAYLAND_DISPLAY","wayland-test");
@@ -162,9 +170,38 @@ int main(int argc,char **argv)
     CHECK(!LinuxHyprland::windowAction(newestRow,"close"));
     CHECK(server.dispatches == 3);
     server.set("j/clients","[" + named + "]");
+    // Version-pinned patch must accept the same workspace schema and dispatch,
+    // but must refuse an old row after an instance version change.
+    server.set("j/version",R"({"version":"0.57.2"})");
+    CHECK(LinuxHyprland::available());
+    const auto patch = LinuxHyprland::windows();
+    CHECK(patch.backendReady);
+    CHECK(patch.rows.size() == 1);
+    const auto patchRow = patch.rows.first().toMap();
+    CHECK(patchRow.value("hyprVersion").toString() == "0.57.2");
+    CHECK(patchRow.value("isCurrent").toBool());
+    CHECK(!LinuxHyprland::windowAction(newestRow,"focus"));
+    CHECK(LinuxHyprland::windowAction(patchRow,"focus"));
+    CHECK(server.dispatches == 4);
+    server.set("j/clients","[" + reused + "]");
+    CHECK(!LinuxHyprland::windowAction(patchRow,"focus"));
+    CHECK(!LinuxHyprland::windowAction(patchRow,"close"));
+    CHECK(server.dispatches == 4);
+    server.set("j/version",R"({"version":"0.57.3"})");
+    CHECK(!LinuxHyprland::available());
+    CHECK(!LinuxHyprland::windows().backendReady);
+    server.set("j/version",R"({"version":"0.57.2"})");
+    server.set("j/clients","[" + named + "]");
     server.lockFile(getpid()+1);
     CHECK(!LinuxHyprland::available());
     server.lockFile(getpid());
+    CHECK(::chmod(QFile::encodeName(server.folder).constData(),0777) == 0);
+    CHECK(!LinuxHyprland::available());
+    CHECK(::chmod(QFile::encodeName(server.folder).constData(),0700) == 0);
+    CHECK(::chmod(QFile::encodeName(server.folder + "/hyprland.lock").constData(),0666) == 0);
+    CHECK(!LinuxHyprland::available());
+    server.lockFile(getpid());
+    CHECK(LinuxHyprland::available());
     qputenv("HYPRLAND_INSTANCE_SIGNATURE","../test_instance");
     CHECK(!LinuxHyprland::available());
     qInfo("Hyprland synthetic IPC: versions, named workspace, exact focus, stale identity, duplicate rows, unknown version, peer PID and traversal PASS");

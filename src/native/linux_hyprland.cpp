@@ -138,12 +138,17 @@ QJsonDocument json(const Endpoint &ep, const QByteArray &cmd, const QElapsedTime
     return reply ? QJsonDocument::fromJson(*reply) : QJsonDocument{};
 }
 
+bool stableSelectorVersion(const QString &v)
+{
+    return v == "0.57.1" || v == "0.57.2";
+}
+
 QString version(const Endpoint &ep, const QElapsedTimer &timer)
 {
     const auto doc = json(ep, "j/version", timer);
     const auto v = doc.object().value("version").toString();
     // Only source-inspected protocol generations. Unknown builds/versions remain unsupported.
-    return matches(v, "^0\\.(51\\.0|54\\.0|57\\.1)$") ? v : QString{};
+    return (v == "0.51.0" || v == "0.54.0" || stableSelectorVersion(v)) ? v : QString{};
 }
 
 bool integer(const QJsonObject &obj, const QString &key, int &out)
@@ -179,7 +184,7 @@ bool workspace(const QJsonObject &obj, const QString &key, const QString &v, QSt
     const auto w = obj.value(key);
     QString name;
     if (!w.isObject() || !string(w.toObject(), "name", name)) return false;
-    if (v == "0.57.1") {
+    if (stableSelectorVersion(v)) {
         // Newer Hyprland uses addressable names; numbered IDs are optional.
         QString type;
         return string(w.toObject(), "address", identity, 255)
@@ -343,8 +348,8 @@ bool windowAction(const QVariantMap &row, const QString &operation, const QStrin
         const auto address = fresh.value("hyprAddress").toString();
         if (!matches(address,"^0x[1-9a-f][0-9a-f]{0,15}$")) return false;
         QByteArray command;
-        if (v == "0.57.1") {
-            // The upstream v0.57.1 exactWindowSelectors integration test uses
+        if (stableSelectorVersion(v)) {
+            // The upstream v0.57.1 and v0.57.2 exactWindowSelectors integration test uses
             // this literal stable-id focus dispatcher. No title, class or arbitrary
             // Lua/selector text is interpolated.
             const auto stableId = fresh.value("hyprStableId").toString();

@@ -39,17 +39,21 @@ shortcuts, Plasma or system settings are changed automatically.
 
 Live mode checks the actual Qt Wayland transport, an unambiguous
 Hyprland desktop/session declaration, a compositor layer-shell v4+ registry
-global, and a same-user, verified local Hyprland IPC endpoint. Initial source-inspected IPC versions are **0.51.0, 0.54.0 and 0.57.1**; other versions fall back to the sample until their schema is verified. Check with `hyprctl version`. The experimental
+global, and a same-user, verified local Hyprland IPC endpoint. Initial source-inspected IPC versions are **0.51.0, 0.54.0, 0.57.1 and 0.57.2**; other versions fall back to the sample until their schema is verified. Check with `hyprctl version`. The experimental
 UI places the top island and dock using layer-shell with zero exclusive zone
 and only asks for keyboard focus on deliberate input. Window identity/outputs
 come from bounded IPC reads; actions use per-row capabilities and verify the
-same window again immediately before focus. Hyprland 0.57.1 dispatches via its stable ID selector; 0.51/0.54 use a freshly verified address (no destructive actions enabled). Close, minimize, moving/tile apply
+same window again immediately before focus. Hyprland 0.57.1/0.57.2 dispatch via the stable ID selector; 0.51/0.54 use a freshly verified address (no destructive actions enabled). Close, minimize, moving/tile apply
 and monitor-memory automation are not enabled by this slice. Unsupported
 capabilities are omitted rather than returning synthetic results. MPRIS,
 WirePlumber (if present), local app launch and selected common Qt tools reuse
 the cross-platform UI. KDE-only capture, tray, layout restore, global hotkeys,
 wallpaper and notifications integration are not ported.
 
+The version-pinned upstream [0.57.2 IPC formatter](https://github.com/hyprwm/Hyprland/blob/v0.57.2/src/ipc/s1/Commands.cpp),
+[local socket](https://github.com/hyprwm/Hyprland/blob/v0.57.2/src/ipc/s1/Unix.cpp)
+and [exact window selector test](https://github.com/hyprwm/Hyprland/blob/v0.57.2/hyprtester/src/tests/main/window.cpp)
+confirm the named workspace and stable ID protocol. No other patch versions are implicitly enabled.
 Synthetic protocol, native QML and isolated startup tests are not real
 Hyprland compositor validation. Ask a tester to report their Hyprland version,
 Wayland session, ordinary app focus and output placement; keep existing
