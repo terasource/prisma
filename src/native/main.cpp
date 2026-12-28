@@ -185,6 +185,10 @@ int runTry(QApplication &app, bool island, bool checkPreview)
 int main(int argc, char **argv)
 {
     QElapsedTimer startupClock; startupClock.start();
+#ifdef PRIZMA_LINUX_SHELL
+    // Capture before Qt/libwayland may consume and unset the inherited fd.
+    const bool inheritedWaylandSocket = qEnvironmentVariableIsSet("WAYLAND_SOCKET");
+#endif
     QApplication app(argc, argv);
     app.setOrganizationName("Prizma"); // Stable settings identity.
     app.setApplicationDisplayName("Prisma");
@@ -206,7 +210,7 @@ int main(int argc, char **argv)
     const bool benchmarking = parser.isSet(performanceScenario);
     const bool check = parser.isSet(checks) || benchmarking;
 #ifdef PRIZMA_LINUX_SHELL
-    const bool liveLinux = !check && !parser.isSet(trial) && LinuxShell::selectHost();
+    const bool liveLinux = !check && !parser.isSet(trial) && LinuxShell::selectHost(inheritedWaylandSocket);
     const bool qtOnlyLinux = !liveLinux;
 #elif defined(Q_OS_LINUX)
     constexpr bool qtOnlyLinux = true;

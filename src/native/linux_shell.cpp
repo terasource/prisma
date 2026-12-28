@@ -31,8 +31,10 @@ void global(void *data, wl_registry *, uint32_t, const char *iface, uint32_t ver
 void remove(void *, wl_registry *, uint32_t) {}
 void finished(void *data, wl_callback *, uint32_t) { static_cast<RegistryProbe *>(data)->done = true; }
 
-bool layerShellAvailable()
+bool layerShellAvailable(bool inheritedWaylandSocket)
 {
+    if (!LinuxHostPolicy::independentWaylandProbeAllowed(inheritedWaylandSocket,
+            qEnvironmentVariableIsSet("WAYLAND_SOCKET"))) return false;
     auto *display = wl_display_connect(nullptr);
     if (!display) return false;
     auto *registry = wl_display_get_registry(display);
@@ -75,18 +77,21 @@ bool layerShellAvailable()
 
 namespace LinuxShell {
 Host host() { return selected; }
-bool selectHost()
+bool selectHost(bool inheritedWaylandSocket)
 {
     const auto qpa = QGuiApplication::platformName();
     const auto desktop = qEnvironmentVariable("XDG_CURRENT_DESKTOP");
     const auto session = qEnvironmentVariable("XDG_SESSION_TYPE").trimmed().toLower();
-    const auto candidate = LinuxHostPolicy::additionalHost(qpa, desktop, session, true, true, true, true);
+    const bool independentWaylandConnection = LinuxHostPolicy::independentWaylandProbeAllowed(
+        inheritedWaylandSocket, qEnvironmentVariableIsSet("WAYLAND_SOCKET"));
+    const auto candidate = LinuxHostPolicy::additionalHost(qpa, desktop, session, true, true, true,
+        true, independentWaylandConnection);
     switch (candidate) {
     case Host::Hyprland:
-        if (layerShellAvailable() && LinuxHyprland::available()) selected = candidate;
+        if (layerShellAvailable(inheritedWaylandSocket) && LinuxHyprland::available()) selected = candidate;
         break;
     case Host::Sway:
-        if (layerShellAvailable() && LinuxSway::available()) selected = candidate;
+        if (layerShellAvailable(inheritedWaylandSocket) && LinuxSway::available()) selected = candidate;
         break;
     case Host::X11:
         if (LinuxX11::available()) selected = candidate;

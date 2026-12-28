@@ -53,8 +53,15 @@ inline const char *description(Host host)
 // Additional backends are explicit and independent of the KDE host.
 // A compositor identity without the matching protocol is not sufficient.
 enum class ExtraHost { Unsupported, Hyprland, Sway, X11 };
+inline bool independentWaylandProbeAllowed(bool inheritedSocket, bool currentSocket)
+{
+    // libwayland consumes WAYLAND_SOCKET during connection. A later probe
+    // cannot prove it has the same display as Qt if an inherited fd was used.
+    return !inheritedSocket && !currentSocket;
+}
 inline ExtraHost additionalHost(const QString &qpa, const QString &desktop, const QString &sessionType,
-                                bool layerShell, bool hyprland, bool sway, bool ewmh)
+                                bool layerShell, bool hyprland, bool sway, bool ewmh,
+                                bool independentWaylandConnection = true)
 {
     QSet<QString> identities;
     for (const auto &token : desktop.toLower().split(u':', Qt::SkipEmptyParts)) {
@@ -69,7 +76,7 @@ inline ExtraHost additionalHost(const QString &qpa, const QString &desktop, cons
     }
     if (identities.size() != 1) return ExtraHost::Unsupported;
     const auto name = *identities.cbegin();
-    if (wayland(qpa) && sessionType == u"wayland" && layerShell) {
+    if (wayland(qpa) && sessionType == u"wayland" && layerShell && independentWaylandConnection) {
         if (name == u"hyprland" && hyprland) return ExtraHost::Hyprland;
         if (name == u"sway" && sway) return ExtraHost::Sway;
     }

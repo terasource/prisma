@@ -69,6 +69,19 @@ private Q_SLOTS:
         QCOMPARE(additionalHost("xcb", "XFCE", "x11", false, false, false, false), ExtraHost::Unsupported);
         QCOMPARE(additionalHost("offscreen", "Hyprland", "wayland", true, true, false, false), ExtraHost::Unsupported);
     }
+    void inheritedWaylandSocketDisablesIndependentProbe()
+    {
+        using namespace LinuxHostPolicy;
+        // The environment may be consumed by Qt before host selection. Both
+        // startup-captured and currently-present flags must prohibit the probe.
+        QVERIFY(independentWaylandProbeAllowed(false, false));
+        QVERIFY(!independentWaylandProbeAllowed(true, false));
+        QVERIFY(!independentWaylandProbeAllowed(false, true));
+        QVERIFY(!independentWaylandProbeAllowed(true, true));
+        QCOMPARE(additionalHost("wayland", "Hyprland", "wayland", true, true, false, false, false), ExtraHost::Unsupported);
+        QCOMPARE(additionalHost("wayland", "Sway", "wayland", true, false, true, false, false), ExtraHost::Unsupported);
+        QCOMPARE(additionalHost("xcb", "XFCE", "x11", false, false, false, true, false), ExtraHost::X11);
+    }
     void qtOnlyLinuxDoesNotStartNormalHost()
     {
         using namespace LinuxHostPolicy;
