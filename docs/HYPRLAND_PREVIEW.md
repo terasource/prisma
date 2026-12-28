@@ -15,6 +15,14 @@ distribution packages for these libraries if missing. Optional WirePlumber
 `wpctl` enables audio controls. No KDE Plasma session, KWin or Plasma panel
 bridge is required by this target.
 
+Arch/CachyOS runtime dependencies (install only if missing):
+```sh
+sudo pacman -S --needed qt6-base qt6-declarative qt6-multimedia qt6-multimedia-ffmpeg qt6-svg qt6-wayland layer-shell-qt glib2 wayland libpulse
+```
+For an Actions artifact, extract its ZIP into a normal directory, then
+`chmod +x prisma-linux-shell` and run `./prisma-linux-shell` from your Hyprland terminal.
+Check `sha256sum -c SHA256SUMS` first. No installer is run by the artifact.
+
 ```sh
 cmake -S . -B build-linux-shell -G Ninja -DPRIZMA_LINUX_SHELL=ON -DBUILD_TESTING=ON
 cmake --build build-linux-shell --parallel 2

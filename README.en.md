@@ -1,5 +1,7 @@
 # Prisma
 
+> **Experimental Hyprland host:** [build and preview instructions](docs/HYPRLAND_PREVIEW.md). The KDE host remains separate. Real compositor acceptance is pending.
+
 Default search shortcut: **Meta + Shift + K**; Ctrl+Space stays available to other apps. Existing KDE bindings are preserved. Legacy package, executable and settings identifiers remain `Prizma`/`prizma` for compatibility.
 
 A compact desktop companion for windows, workspaces, media and daily utilities. Built with Qt Quick/QML and C++, with a shared design system and platform-specific backends.

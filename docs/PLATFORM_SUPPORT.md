@@ -48,3 +48,5 @@ For testing without altering a live desktop, see the
 [contributor guide](../CONTRIBUTING.md) and [try guide](TRY_GUIDE.md).
 Signing, distribution, license and real removal verification remain
 [release gates](RELEASE_CHECKLIST.md).
+
+The optional separate Linux shell target now has a Hyprland integration preview; see [the separate host guide](HYPRLAND_PREVIEW.md). The KDE packaging and the Qt-only trial retain their original scopes.
