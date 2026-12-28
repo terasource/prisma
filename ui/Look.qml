@@ -1,6 +1,7 @@
 pragma Singleton
 import QtQuick
 import "Themes.js" as Themes
+import "LayoutProfiles.js" as Layouts
 
 // Every colour, size and delay that can be changed, with its usual value. The settings write into "values";
 // everything else asks here.
@@ -8,6 +9,14 @@ QtObject {
     id: look
     property var values: ({})
     property var extensions: []
+    property string layoutProfile: Layouts.fallback
+    readonly property string layoutId: Layouts.normalized(layoutProfile)
+    readonly property bool workspaceLayout: layoutId === "workspace"
+    readonly property bool refractLayout: layoutId === "refract"
+    readonly property bool compactLayout: layoutId === "compact"
+    readonly property bool segmentedDockLayout: layoutId === Layouts.fallback ? smoothPanels : layoutId === "smooth" || refractLayout
+    readonly property bool dashboardExpanded: layoutId === Layouts.fallback ? smoothPanels : workspaceLayout || refractLayout
+    function layoutControls(key) { return Layouts.controls(key) }
     readonly property var usual: ({
         theme: "klasik", githubUser: "", islandAlerts: false, homeDashboard: false, themeIcons: true, wallpaperAccent: false, accent: "", ground: "", family: "", textSize: 100, pace: 100, motionPreset: "personal", controlsLevelStyle: "theme",
         clock12: false, clockSeconds: false, idle: "clock", trackRest: 60, pageSize: 100, peekDelay: 110, leaveDelay: 420, messages: 100, lip: true, lipWidth: 124,
@@ -38,6 +47,8 @@ QtObject {
     }
     // What a setting is while the user has not touched it.
     function standard(key) {
+        const structural = Layouts.value(layoutId, key)
+        if (structural !== undefined) return structural
         if (key === "dockIslands" && (smoothPanels || pebbles || theme.id === "morufuk")) return true
         if (key === "homeDashboard" && smoothPanels) return true
         return key in theme.settings ? theme.settings[key] : usual[key]
@@ -46,7 +57,7 @@ QtObject {
     function list(key) { return String(get(key)).split(",").filter(Boolean) }
 
     function hex(text) { return /^#[0-9a-f]{6}$/i.test(text) ? text : "" }
-    // The theme that is worn, in full. What the user changed on top of it wins: values, then theme, then the usual.
+    // Visual tokens: manual values win, then layout defaults, then theme and usual values.
     readonly property var theme: Themes.find(get("theme"), extensions)
     readonly property bool smoothPanels: theme.id === "inci" || theme.id === "gece"
     readonly property bool dialLevels: theme.levels === "ring"

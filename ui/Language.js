@@ -1,6 +1,20 @@
 .pragma library
 
 const english = {
+    "Sağ pano": "Right dashboard",
+    "Sağda dikey pano, bölümlü bar ve küçük ikonlar.": "Vertical right dashboard, segmented dock and small icons.",
+    "Yerleşim seçenekleri": "Layout options",
+    "Tema renkleri ve cam görünümü değişmez.": "Theme colors and glass appearance stay unchanged.",
+    "Mevcut tema ve yerleşim ayarları.": "Existing theme and layout settings.",
+    "Kompakt şerit": "Compact rail",
+    "Kısa bar, kapsül gezinme, küçük ada.": "Short dock, capsule navigation, compact island.",
+    "Çalışma alanı": "Workspace",
+    "Geniş başlatıcı ve ayrıntılı günlük pano.": "Wide launcher and detailed daily dashboard.",
+    "Yüzen adalar": "Floating islands",
+    "Ayrı bar grupları ve kapsül gezinme.": "Separate dock groups and capsule navigation.",
+    "Elle seçtiğin ayrıntılar korunur.": "Your manual refinements are preserved.",
+    "Yerleşim varsayılanlarına dön": "Use layout defaults",
+    "Yalnız yerleşim ayrıntılarını sıfırlar; tema ve ekrana özel ayarlar kalır.": "Resets layout refinements only; theme and display-specific settings stay.",
     "Video indir": "Download video",
     "Dosyalar": "Files",
     "Video bağlantısı": "Video link",

@@ -52,7 +52,7 @@ ColumnLayout {
         if (xhr) { xhr.abort(); githubStatus = "error" }
     }
     Timer { id: timeout; interval: 12000; onTriggered: home.cancelActivity() }
-    spacing: Look.smoothPanels ? Look.gap : 6
+    spacing: Look.dashboardExpanded ? Look.gap : 6
     function timestamp(ms) {
         const t = Math.floor(Math.max(0, ms || 0) / 1000)
         return Math.floor(t / 60) + ":" + String(t % 60).padStart(2, "0")
@@ -79,9 +79,9 @@ ColumnLayout {
         playing: home.media.playing === true
         Layout.fillWidth: true
         Layout.minimumWidth: 40
-        slim: Look.smoothPanels
+        slim: Look.dashboardExpanded
         accent: Look.smoothPanels ? (Look.light ? "#985429" : "#e5b78b") : home.panel.accent
-        showsWhenDisabled: Look.smoothPanels && home.panel.mediaProgress >= 0
+        showsWhenDisabled: Look.dashboardExpanded && home.panel.mediaProgress >= 0
         enabled: seekReady && home.panel.mediaProgress >= 0
         from: 0; to: 1; follows: Math.max(0, home.panel.mediaProgress)
         live: false
@@ -106,7 +106,7 @@ ColumnLayout {
             LabelText { color: Look.quiet; text: Language.locale().toString(home.panel.clock, "dddd, d MMMM") }
         }
         LabelText { text: home.panel.timeText(); font { pixelSize: Look.type(21); weight: Font.DemiBold } }
-        Key { visible: Look.smoothPanels; iconOnly: true; symbol: "grid"; text: Language.text("Sekmeler"); onClicked: home.panel.showPanelTabs = !home.panel.showPanelTabs }
+        Key { visible: Look.dashboardExpanded; iconOnly: true; symbol: "grid"; text: Language.text("Sekmeler"); onClicked: home.panel.showPanelTabs = !home.panel.showPanelTabs }
         Key {
             objectName: "dashboardStash"
             visible: home.panel.tools?.stashAvailable === true && !home.panel.safeMode
@@ -119,8 +119,8 @@ ColumnLayout {
     PanelCard {
         Layout.fillWidth: true
         id: player
-        readonly property real artSize: Look.smoothPanels ? Math.min(104, Math.max(68, Math.floor(width / 14) * Look.unit)) : 60
-        Layout.preferredHeight: Look.smoothPanels ? artSize + 2 * Look.gap : 78
+        readonly property real artSize: Look.dashboardExpanded ? Math.min(104, Math.max(68, Math.floor(width / 14) * Look.unit)) : 60
+        Layout.preferredHeight: Look.dashboardExpanded ? artSize + 2 * Look.gap : 78
         gradient: Look.smoothPanels ? albumTint : null
         Gradient {
             id: albumTint
@@ -147,13 +147,13 @@ ColumnLayout {
             ColumnLayout {
                 Layout.fillWidth: true
                 spacing: 0
-                LabelText { Layout.fillWidth: true; text: home.media.title || Language.text("Medya"); font.pixelSize: Look.type(Look.smoothPanels ? 16 : 12); font.weight: Font.Bold }
+                LabelText { Layout.fillWidth: true; text: home.media.title || Language.text("Medya"); font.pixelSize: Look.type(Look.dashboardExpanded ? 16 : 12); font.weight: Font.Bold }
                 LabelText { Layout.fillWidth: true; text: home.media.artist || home.media.player || ""; color: Look.quiet; font.pixelSize: Look.type(10) }
-                Seek { visible: Look.smoothPanels; Layout.preferredHeight: 16 }
+                Seek { visible: Look.dashboardExpanded; Layout.preferredHeight: 16 }
                 RowLayout {
                     Layout.fillWidth: true
                     LabelText {
-                        visible: Look.smoothPanels
+                        visible: Look.dashboardExpanded
                         Layout.fillWidth: true
                         font.pixelSize: Look.type(10)
                         color: Look.soft
@@ -178,26 +178,26 @@ ColumnLayout {
                         }
                     }
                     LabelText {
-                        visible: Look.smoothPanels
+                        visible: Look.dashboardExpanded
                         Layout.fillWidth: true
                         font.pixelSize: Look.type(10)
                         color: Look.soft
                         horizontalAlignment: Text.AlignRight
                         text: home.timestamp(home.media.duration)
                     }
-                    Seek { visible: !Look.smoothPanels }
+                    Seek { visible: !Look.dashboardExpanded }
                 }
             }
         }
     }
     Rectangle {
         Layout.fillWidth: true
-        Layout.preferredHeight: Look.smoothPanels ? 38 : 28
+        Layout.preferredHeight: Look.dashboardExpanded ? 38 : 28
         color: Look.smoothPanels ? Look.card : "transparent"
         radius: 12
         RowLayout {
             anchors.fill: parent
-            anchors.margins: Look.smoothPanels ? 5 : 0
+            anchors.margins: Look.dashboardExpanded ? 5 : 0
             Key {
                 Layout.fillWidth: true
                 text: home.panel.timerRunning ? home.panel.timerText : Language.text("Odak")
@@ -210,7 +210,7 @@ ColumnLayout {
                 Key {
                     required property int modelData
                     objectName: "homeTimer" + modelData
-                    text: Look.smoothPanels && modelData === 25 ? Language.text("Odak") + " 25" : modelData + Language.text(" dk")
+                    text: Look.dashboardExpanded && modelData === 25 ? Language.text("Odak") + " 25" : modelData + Language.text(" dk")
                     selected: modelData === 25
                     enabled: !home.panel.timerRunning
                     onClicked: home.focusFor(modelData)
@@ -307,11 +307,11 @@ ColumnLayout {
     }
     RowLayout {
         Layout.fillWidth: true
-        LabelText { Layout.fillWidth: true; text: Look.smoothPanels ? Language.locale().toString(home.panel.clock, "MMMM yyyy") : Language.text("Takvim"); font.weight: Font.Bold }
+        LabelText { Layout.fillWidth: true; text: Look.dashboardExpanded ? Language.locale().toString(home.panel.clock, "MMMM yyyy") : Language.text("Takvim"); font.weight: Font.Bold }
         Key { iconOnly: true; symbol: "calendar"; text: Language.text("Takvim"); onClicked: home.panel.toggle("calendar", true) }
     }
     RowLayout {
-        visible: Look.smoothPanels
+        visible: Look.dashboardExpanded
         Layout.fillWidth: true
         Repeater {
             model: 7
@@ -348,7 +348,7 @@ ColumnLayout {
         }
     }
     Repeater {
-        model: home.agenda.slice(0, Look.smoothPanels ? 3 : 2)
+        model: home.agenda.slice(0, Look.dashboardExpanded ? 3 : 2)
         Key {
             required property var modelData
             Layout.fillWidth: true
@@ -356,12 +356,12 @@ ColumnLayout {
             id: appointment
             contentItem: LabelText {
                 text: appointment.text
-                leftPadding: Look.smoothPanels ? 12 : 0
+                leftPadding: Look.dashboardExpanded ? 12 : 0
                 verticalAlignment: Text.AlignVCenter
-                horizontalAlignment: Look.smoothPanels ? Text.AlignLeft : Text.AlignHCenter
+                horizontalAlignment: Look.dashboardExpanded ? Text.AlignLeft : Text.AlignHCenter
                 font.pixelSize: Look.captionSize
                 Rectangle {
-                    visible: Look.smoothPanels
+                    visible: Look.dashboardExpanded
                     anchors.verticalCenter: parent.verticalCenter
                     width: 3; height: 16; radius: 1.5
                     color: Look.bright

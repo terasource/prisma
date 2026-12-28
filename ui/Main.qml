@@ -12,6 +12,7 @@ import "PreferenceData.js" as PreferenceData
 import "WorkspaceRules.js" as WorkspaceRules
 import "Tones.js" as Tones
 import "Themes.js" as Themes
+import "LayoutProfiles.js" as Layouts
 import "AppearanceIntent.js" as AppearanceIntent
 import "DockOutputProfiles.js" as DockOutputProfiles
 import "DesktopOrganizer.js" as Organizer
@@ -39,7 +40,7 @@ Window {
     property var primary: null
     readonly property bool mirror: primary !== null
     readonly property var sharedKeys: ["language", "supportReminders", "autoCool", "reducedMotion", "lowEffects", "gameLightEffects", "dockOnAllOutputs", "slimWhenMaximized",
-        "softwareRendering", "rememberTab", "clearedHistoryAt", "notchMode", "notchOnAllOutputs", "coverGlow", "dockGrouping", "dockMagnify", "dockStatus", "dockSize", "dockOutputProfileStore", "dockHiddenParts", "dockAddedParts", "lyricsShown", "lyricsInIsland", "dockLimitSource", "dockBadges", "systemWarnings", "dockAutoHide", "dockAlwaysHide", "dockMinimize", "recordSound", "recordMicrophone", "recordOutput", "momentMode", "momentSeconds", "dockFolders", "custom",
+        "softwareRendering", "rememberTab", "clearedHistoryAt", "notchMode", "notchOnAllOutputs", "coverGlow", "dockGrouping", "dockMagnify", "dockStatus", "dockSize", "dockOutputProfileStore", "dockHiddenParts", "dockAddedParts", "lyricsShown", "lyricsInIsland", "dockLimitSource", "dockBadges", "systemWarnings", "dockAutoHide", "dockAlwaysHide", "dockMinimize", "recordSound", "recordMicrophone", "recordOutput", "momentMode", "momentSeconds", "dockFolders", "custom", "layoutProfile",
         "reserveTop", "focusQuietEnabled", "completionPopups", "completionQuietHours", "focusApprovals", "focusCompletions", "focusBuildFailures",
         "focusObsStatus", "favoriteEmojiStore", "suggestOnSecondMonitor", "monitorSuggestionProfile", "adaptOnDisconnect", "dockProjectPins",
         "suggestContextBattery", "suggestContextFocus", "suggestContextGame", "suggestContextLate",
@@ -97,6 +98,7 @@ Window {
         property int momentSeconds: 30
         property var dockFolders: []
         property string custom: "{}"
+        property string layoutProfile: Layouts.fallback
         property bool dockMinimize: true
         property bool softwareRendering: false
         property bool lowEffects: false
@@ -990,9 +992,27 @@ Window {
     property alias dockFolders: preferences.dockFolders
     // What was changed of the values in Look.qml, as JSON; all else keeps its usual value.
     property alias custom: preferences.custom
+    property alias layoutProfile: preferences.layoutProfile
+    readonly property string effectiveLayoutProfile: safeMode ? Layouts.fallback : Layouts.normalized(layoutProfile)
+    readonly property bool layoutSelectionAllowed: !safeMode && !presentationMode && tools?.clipboardPrivate !== true
+    readonly property bool layoutOverridesPresent: Object.keys(customized).some(key => Layouts.controls(key))
+    function selectLayout(id) {
+        if (!layoutSelectionAllowed || !Layouts.valid(id)) return false
+        layoutProfile = id
+        return true
+    }
+    // A separate explicit action, never performed by selecting a preset.
+    function resetLayoutOverrides() {
+        if (!layoutSelectionAllowed || !layoutOverridesPresent) return false
+        const next = Object.assign({}, customized)
+        for (const key of Object.keys(next)) if (Layouts.controls(key)) delete next[key]
+        custom = JSON.stringify(next)
+        return true
+    }
     readonly property var customized: PreferenceData.readOverrides(custom, Look.usual, Look.bounds)
     Binding { target: Look; property: "motionOff"; value: shell.motionDisabled; when: !shell.mirror }
     Binding { target: Look; property: "extensions"; value: shell.safeMode ? [] : shell.communityThemes; when: !shell.mirror }
+    Binding { target: Look; property: "layoutProfile"; value: shell.effectiveLayoutProfile; when: !shell.mirror }
     Binding { target: Look; property: "values"; value: shell.safeMode ? ({}) : shell.customized; when: !shell.mirror }
     Binding { target: Look; property: "wallpaperTone"; value: shell.safeMode ? "" : String(shell.wallpaper.themeAccent ?? ""); when: !shell.mirror }
     Binding { target: Look; property: "roundness"; value: shell.cornerRoundness; when: !shell.mirror }
@@ -1003,9 +1023,9 @@ Window {
         const changed = Object.assign({}, customized)
         // Choosing the old whole-side control explicitly restores the legacy arrangement.
         if (key === "dockReadingSide") delete changed.dockGroupOrder
-        const themeDefault = key === "dockIslands" || key === "homeDashboard"
+        const keepExplicit = Layouts.controls(key)
         const normalized = value === undefined ? undefined : PreferenceData.normalizedValue(key, Look.sound(key, value), Look.usual, Look.bounds)
-        if (normalized === undefined || (!themeDefault && normalized === Look.standard(key))) delete changed[key]
+        if (normalized === undefined || (!keepExplicit && normalized === Look.standard(key))) delete changed[key]
         else changed[key] = normalized
         custom = JSON.stringify(changed)
     }

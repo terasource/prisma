@@ -2,6 +2,7 @@ import QtQuick
 import "."
 import "Language.js" as Language
 import "Themes.js" as Themes
+import "LayoutProfiles.js" as Layouts
 import "Tones.js" as Tones
 import "SettingsSearch.js" as SettingsSearch
 import "DockReadings.js" as DockReadings
@@ -56,7 +57,8 @@ ColumnLayout {
         if (!searchAllowed) return []
         // Only statically labelled controls derived from the actual settings tree.
         // Never read hint/words, text editors, option values or arbitrary child text.
-        const entries = [searchEntry(0, Language.text("Temalar"), Language.text("Tema"), themeGallery, true),
+        const entries = [searchEntry(0, Language.text("Yerleşim seçenekleri"), Language.text("Görünüm"), layoutGallery, appearance.panel.layoutSelectionAllowed),
+            searchEntry(0, Language.text("Temalar"), Language.text("Tema"), themeGallery, true),
             searchEntry(0, Language.text("Topluluk temaları"), Language.text("Tema"), themePacks, true),
             searchEntry(0, Language.text("Köşe, cam, gölge ve kenar ayarları"), Language.text("Cam"), fineButton, true)]
         for (const part of Array.from(body.children)) {
@@ -338,6 +340,131 @@ ColumnLayout {
                     visible: appearance.section === 0 && appearance.query === ""
                     Layout.fillWidth: true
                     spacing: Look.gap
+                    ColumnLayout {
+                        id: layoutGallery
+                        objectName: "layoutGallery"
+                        visible: !appearance.trial
+                        enabled: appearance.panel.layoutSelectionAllowed
+                        Layout.fillWidth: true
+                        spacing: Look.gap
+                        RowLayout {
+                            Layout.fillWidth: true
+                            Text { Layout.fillWidth: true; text: Language.text("Yerleşim seçenekleri"); color: Look.ink; font { family: Look.family; pixelSize: Look.type(15); weight: Font.DemiBold } }
+                            Text { text: Language.text(Layouts.find(appearance.panel.effectiveLayoutProfile).name); color: appearance.panel.accent; font { family: Look.family; pixelSize: Look.captionSize } }
+                        }
+                        Text { Layout.fillWidth: true; text: Language.text("Tema renkleri ve cam görünümü değişmez."); color: Look.quiet; font { family: Look.family; pixelSize: Look.captionSize } wrapMode: Text.WordWrap }
+                        GridLayout {
+                            Layout.fillWidth: true
+                            columns: width >= 290 ? 3 : 2
+                            uniformCellWidths: true
+                            columnSpacing: Look.gap
+                            rowSpacing: Look.gap
+                            Repeater {
+                                model: Layouts.profiles
+                                Button {
+                                    id: layoutTile
+                                    required property var modelData
+                                    readonly property string profileId: modelData.id
+                                    readonly property bool chosen: appearance.panel.effectiveLayoutProfile === profileId
+                                    readonly property bool side: profileId === "refract"
+                                    readonly property bool split: profileId === "smooth" || side
+                                    readonly property bool wide: profileId === "workspace"
+                                    readonly property bool condensed: profileId === "compact"
+                                    objectName: "layout-" + profileId
+                                    Layout.fillWidth: true
+                                    Layout.minimumWidth: 0
+                                    Layout.preferredWidth: 90
+                                    Layout.preferredHeight: 76
+                                    padding: 5
+                                    hoverEnabled: true
+                                    Accessible.name: Language.text(modelData.name) + ". " + Language.text(modelData.detail)
+                                    Accessible.checkable: true
+                                    Accessible.checked: chosen
+                                    HoverHandler { cursorShape: Qt.PointingHandCursor }
+                                    PanelToolTip { parent: layoutTile; visible: layoutTile.hovered; text: Language.text(layoutTile.modelData.detail) }
+                                    onClicked: appearance.panel.selectLayout(profileId)
+                                    background: Rectangle {
+                                        radius: Look.corner(9)
+                                        color: layoutTile.hovered ? Look.raised : Look.slab
+                                        border { width: layoutTile.chosen || layoutTile.visualFocus ? 2 : 1; color: layoutTile.chosen || layoutTile.visualFocus ? appearance.panel.accent : Look.hairline }
+                                    }
+                                    contentItem: ColumnLayout {
+                                        spacing: 2
+                                        Rectangle {
+                                            id: thumbnail
+                                            Layout.fillWidth: true
+                                            Layout.fillHeight: true
+                                            radius: Look.corner(6)
+                                            color: Look.ground
+                                            border { width: 1; color: Look.hairline }
+                                            clip: true
+                                            // Schematic, not a wallpaper/theme preview. Position and grouping
+                                            // differ while every thumbnail uses the current palette.
+                                            Rectangle {
+                                                anchors.horizontalCenter: parent.horizontalCenter
+                                                y: 2; width: parent.width * (layoutTile.condensed ? .32 : .43); height: 4; radius: 2
+                                                color: Look.quiet
+                                            }
+                                            Rectangle {
+                                                id: miniaturePanel
+                                                x: layoutTile.side ? parent.width-width-3 : (parent.width-width)/2
+                                                y: 8
+                                                width: parent.width * (layoutTile.side ? .38 : layoutTile.wide ? .73 : layoutTile.condensed ? .46 : .58)
+                                                height: parent.height * (layoutTile.side ? .56 : layoutTile.wide ? .59 : layoutTile.condensed ? .42 : .49)
+                                                radius: 4; color: Look.raised
+                                                Rectangle {
+                                                    x: 3; y: 3; width: parent.width - 6; height: 3; radius: 1.5
+                                                    color: Qt.alpha(appearance.panel.accent, .76)
+                                                }
+                                                GridLayout {
+                                                    anchors { fill: parent; topMargin: 8; leftMargin: 3; rightMargin: 3; bottomMargin: 3 }
+                                                    columns: layoutTile.side ? 1 : 2; columnSpacing: 2; rowSpacing: 2
+                                                    Repeater {
+                                                        model: layoutTile.wide || layoutTile.side ? 4 : 2
+                                                        Rectangle { Layout.fillWidth: true; Layout.fillHeight: true; radius: 2; color: Look.chip }
+                                                    }
+                                                }
+                                            }
+                                            Row {
+                                                anchors.horizontalCenter: parent.horizontalCenter
+                                                anchors.bottom: parent.bottom; anchors.bottomMargin: 3
+                                                spacing: 3
+                                                Rectangle {
+                                                    width: thumbnail.width * (layoutTile.split ? .49 : layoutTile.condensed ? .55 : layoutTile.wide ? .82 : .69)
+                                                    height: layoutTile.condensed ? 6 : 7; radius: 3; color: Look.chip
+                                                    Row {
+                                                        anchors.centerIn: parent; spacing: 2
+                                                        Repeater { model: layoutTile.condensed ? 4 : 6; Rectangle { width: 3; height: 3; radius: 1; color: Look.quiet } }
+                                                    }
+                                                }
+                                                Rectangle { visible: layoutTile.split; width: thumbnail.width * .23; height: 7; radius: 3; color: Look.chip }
+                                            }
+                                        }
+                                        Text { Layout.fillWidth: true; horizontalAlignment: Text.AlignHCenter; text: Language.text(layoutTile.modelData.name); color: layoutTile.chosen ? appearance.panel.accent : Look.ink; font { family: Look.family; pixelSize: Look.captionSize; weight: Font.Medium } elide: Text.ElideRight }
+                                    }
+                                }
+                            }
+                        }
+                        RowLayout {
+                            visible: appearance.panel.layoutOverridesPresent
+                            Layout.fillWidth: true
+                            Text { Layout.fillWidth: true; text: Language.text("Elle seçtiğin ayrıntılar korunur."); color: Look.quiet; font { family: Look.family; pixelSize: Look.captionSize } wrapMode: Text.WordWrap }
+                            PanelButton {
+                                objectName: "layoutDefaultsReset"
+                                text: Language.text("Yerleşim varsayılanlarına dön")
+                                tipText: Language.text("Yalnız yerleşim ayrıntılarını sıfırlar; tema ve ekrana özel ayarlar kalır.")
+                                symbol: "refresh"; tipEnabled: true
+                                onClicked: appearance.panel.resetLayoutOverrides()
+                            }
+                        }
+                    }
+                    Text {
+                        visible: !appearance.trial
+                        Layout.fillWidth: true
+                        text: Language.text("Temalar")
+                        color: Look.ink
+                        font { family: Look.family; pixelSize: Look.type(15); weight: Font.DemiBold }
+                    }
                     GridLayout {
                         id: themeGallery
                         visible: !appearance.trial
