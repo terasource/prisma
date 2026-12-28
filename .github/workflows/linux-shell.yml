@@ -1,0 +1,56 @@
+name: Experimental Linux shell
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'src/native/**'
+      - 'src/linux_host_policy.h'
+      - 'ui/**'
+      - 'tests/linux_*'
+      - 'CMakeLists.txt'
+      - '.github/workflows/linux-shell.yml'
+  pull_request:
+    paths:
+      - 'src/native/**'
+      - 'src/linux_host_policy.h'
+      - 'ui/**'
+      - 'tests/linux_*'
+      - 'CMakeLists.txt'
+      - '.github/workflows/linux-shell.yml'
+permissions:
+  contents: read
+concurrency:
+  group: linux-shell-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  shell:
+    runs-on: ubuntu-24.04
+    container: archlinux:base-devel
+    timeout-minutes: 30
+    steps:
+      - name: Install build dependencies in ephemeral runner
+        run: |
+          pacman -Syu --noconfirm --needed git cmake ninja pkgconf python dbus ttf-dejavu glib2 wayland \
+            qt6-base qt6-declarative qt6-multimedia qt6-multimedia-ffmpeg qt6-svg qt6-wayland layer-shell-qt libpulse
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Build independent Linux shell
+        run: |
+          cmake -S . -B build-linux-shell -G Ninja -DPRIZMA_LINUX_SHELL=ON -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON -DPRIZMA_STASH_PDF=OFF
+          cmake --build build-linux-shell --parallel 2
+          ctest --test-dir build-linux-shell --no-tests=error --output-on-failure
+      - name: Stage verified preview (not a published release)
+        run: |
+          mkdir -p output
+          cp build-linux-shell/prisma-linux-shell output/
+          cp docs/HYPRLAND_PREVIEW.md output/README.md
+          git rev-parse HEAD > output/SOURCE-COMMIT
+          (cd output && sha256sum prisma-linux-shell README.md SOURCE-COMMIT > SHA256SUMS)
+          QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software output/prisma-linux-shell --try --check-try
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: Prisma-Hyprland-Linux-x86_64-preview
+          path: output/
+          if-no-files-found: error
