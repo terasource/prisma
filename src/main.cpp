@@ -18,6 +18,7 @@
 #include "file_suggestions.h"
 #include "organizer_folder_listing.h"
 #include "session.h"
+#include "keyboard_layout.h"
 #include "token_usage.h"
 #include "prompt_notifications.h"
 #include "wallpaper_palette.h"
@@ -1460,6 +1461,7 @@ int main(int argc, char *argv[])
     QObject::connect(&app, &QCoreApplication::aboutToQuit, &agentControl, &PanelAgentControl::disable);
     WallpaperPalette wallpaper;
     PanelSession session(!rendering);
+    KeyboardLayouts keyboardLayouts(desktopSession && !rendering && !liveProbe && !safeMode);
     const auto memoryAppsPrivacy = [&] {
         session.setMemoryAppsBlocked(!desktopSession || liveProbe || safeMode || tools.clipboardPrivate() || tools.presentationMode());
     };
@@ -1593,6 +1595,7 @@ int main(int argc, char *argv[])
     engine.rootContext()->setContextProperty("prizmaOrganizerFolderListing", organizerFolderListing.get());
     engine.rootContext()->setContextProperty(QStringLiteral("prizmaWallpaper"), &wallpaper);
     engine.rootContext()->setContextProperty(QStringLiteral("prizmaSession"), &session);
+    engine.rootContext()->setContextProperty(QStringLiteral("prizmaKeyboard"), &keyboardLayouts);
     engine.rootContext()->setContextProperty(QStringLiteral("prizmaTokens"), &tokens);
     engine.rootContext()->setContextProperty(QStringLiteral("prizmaLayouts"), &profiles);
     WindowIcons windowIcons(desktopSession ? QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + QStringLiteral("/window-icons") : QString());

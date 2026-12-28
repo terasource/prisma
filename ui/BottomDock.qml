@@ -140,7 +140,7 @@ Window {
         : Array.from(prizmaLayouts.dockOutputs ?? []).includes(screen.name + (place === "left" ? ":left" : place === "right" ? ":right" : "")))
     property bool summoned: false
     readonly property bool occupied: resizing || pressing || dragFrom >= 0 || readingDrag !== "" || projectMenu.visible || projectChoices.visible
-        || trayPopup.visible || overflow.visible || quick.visible || readingMenu.visible || partMenu.visible || preview.visible || folder.visible || folderMenu.visible || readingPopover.visible
+        || keyboardMenu.visible || trayPopup.visible || overflow.visible || quick.visible || readingMenu.visible || partMenu.visible || preview.visible || folder.visible || folderMenu.visible || readingPopover.visible
     readonly property bool tucked: (island.dockAlwaysHide === true || inTheWay) && !summoned && !occupied
     readonly property bool pointed: edge.hovered || trayHover.hovered || fileOver.containsDrag
     readonly property bool keepOpen: pointed || occupied
@@ -183,6 +183,7 @@ Window {
     readonly property int leftTail: !statusLaneShown ? 0 : customGroups ? groupLanes.left.width : readingsFirst ? legacyTail : 0
     readonly property int rightTail: !statusLaneShown ? 0 : customGroups ? groupLanes.right.width : readingsFirst ? 0 : legacyTail
     onStatusLaneShownChanged: if (!statusLaneShown) {
+        keyboardMenu?.close()
         trayPopup?.close()
         readingMenu?.close()
         readingPopover?.abandon()
@@ -254,7 +255,12 @@ Window {
         traySource.activate(id)
         return true
     }
-    readonly property int systemRoom: (hiddenParts.includes("sound") ? 0 : 37) + (hiddenParts.includes("battery") ? 0 : 88)
+    readonly property var keyboardSource: typeof prizmaKeyboard === "undefined" ? null : prizmaKeyboard
+    readonly property var keyboardState: keyboardSource?.state ?? ({})
+    readonly property bool showsKeyboard: showsStatus && !inPresentation && !island.safeMode
+        && keyboardState.available === true && !hiddenParts.includes("keyboard") && spare >= 54
+    readonly property int keyboardRoom: showsKeyboard ? 54 : 0
+    readonly property int systemRoom: keyboardRoom + (hiddenParts.includes("sound") ? 0 : 37) + (hiddenParts.includes("battery") ? 0 : 88)
     readonly property bool showsSystem: systemRoom > 0 && spare >= systemRoom + trayRoom
     readonly property bool showsLimits: limitRoom > 0 && spare >= systemRoom + limitRoom + trayRoom
     // What was asked for by name comes before what is merely nice to have.
@@ -349,7 +355,7 @@ Window {
     property double menuClosedAt: 0
     // The press that closes a menu must not also activate the icon beneath it.
     function dismissingMenu() {
-        return trayPopup.visible || projectMenu.visible || overflow.visible || quick.visible || readingMenu.visible || partMenu.visible || folder.visible || folderMenu.visible || readingPopover.visible || Date.now() - menuClosedAt < 100
+        return keyboardMenu.visible || trayPopup.visible || projectMenu.visible || overflow.visible || quick.visible || readingMenu.visible || partMenu.visible || folder.visible || folderMenu.visible || readingPopover.visible || Date.now() - menuClosedAt < 100
     }
     property int dragFrom: -1
     property int dragTo: -1
@@ -1463,6 +1469,30 @@ Window {
                     spacing: dock.px(5)
                     Item { anchors.verticalCenter: parent.verticalCenter; width: dock.px(17); height: width; SymbolIcon { anchors.fill: parent; name: "history"; ink: "#ff9f0a" } }
                     ReadingText { anchors.verticalCenter: parent.verticalCenter; text: Language.text("%1 sn").arg(dock.island.momentSeconds) }
+                }
+            }
+            Reading {
+                id: keyboardReading
+                objectName: "dockKeyboardLayout"
+                part: "keyboard"
+                visible: dock.showsKeyboard
+                tip: (Qt.uiLanguage === "en" ? "Keyboard layout: " : "Klavye düzeni: ") + (dock.keyboardState.name ?? "")
+                Accessible.name: tip
+                onVisibleChanged: if (!visible) keyboardMenu.close()
+                onClicked: {
+                    if (keyboardMenu.visible) { keyboardMenu.close(); return }
+                    if (!dock.canOpenPopup || !dock.statusLaneShown || dock.keyboardState.busy === true) return
+                    keyboardMenu.rows = Array.from(dock.keyboardState.rows ?? [])
+                    keyboardMenu.revision = dock.keyboardState.revision ?? ""
+                    keyboardMenu.active = dock.keyboardState.active ?? -1
+                    const offset = dock.readingPopupOffset(keyboardReading, keyboardMenu.width, keyboardMenu.height, 0)
+                    keyboardMenu.popup(keyboardReading, offset.x, offset.y)
+                }
+                contentItem: ReadingText {
+                    objectName: "dockKeyboardCode"
+                    text: dock.keyboardState.code ?? ""
+                    horizontalAlignment: Text.AlignHCenter
+                    verticalAlignment: Text.AlignVCenter
                 }
             }
             Reading {
@@ -2849,6 +2879,52 @@ Window {
         }
     }
     component Appear: Transition { NumberAnimation { property: "opacity"; from: 0; to: 1; duration: dock.island.motionDisabled ? 0 : Look.time(130); easing.type: Easing.OutCubic } }
+    Menu {
+        id: keyboardMenu
+        objectName: "dockKeyboardMenu"
+        property var rows: []
+        property string revision: ""
+        property int active: -1
+        width: dock.px(220)
+        height: Math.min(implicitHeight, dock.screen.height)
+        padding: 5
+        Component.onCompleted: if (dock.floatingMenus) keyboardMenu.popupType = Popup.Window
+        onClosed: { dock.menuClosedAt = Date.now(); dock.tipsBlocked = false }
+        background: Rectangle { color: Look.ground; radius: Look.outer(11); border.color: "#40ffffff" }
+        Instantiator {
+            model: keyboardMenu.rows
+            delegate: EntryAction {
+                required property var modelData
+                objectName: "dockKeyboardChoice-" + modelData.index
+                text: modelData.code + " · " + modelData.name
+                checkable: true
+                checked: modelData.index === keyboardMenu.active
+                onTriggered: {
+                    if (modelData.index !== keyboardMenu.active && dock.canOpenPopup && dock.showsKeyboard
+                            && keyboardMenu.revision === dock.keyboardState.revision
+                            && dock.keyboardSource?.select(keyboardMenu.revision, modelData.index) !== true)
+                        dock.island.flash("close", Qt.uiLanguage === "en" ? "Keyboard layout could not be changed" : "Klavye düzeni değiştirilemedi", -1, "#ffad9d", 3500)
+                }
+            }
+            onObjectAdded: (index, object) => keyboardMenu.insertItem(index, object)
+            onObjectRemoved: (index, object) => keyboardMenu.removeItem(object)
+        }
+        EntryAction {
+            visible: dock.keyboardSource !== null && typeof desktop.systemSettingsCommands === "function"
+                && Array.from(desktop.systemSettingsCommands()).some(row => row.id === "system:keyboard" || row.id === "keyboard")
+            text: Qt.uiLanguage === "en" ? "Keyboard settings" : "Klavye ayarları"
+            onTriggered: desktop.openSystemSettings("keyboard")
+        }
+    }
+    onKeyboardStateChanged: if (keyboardMenu.visible && keyboardMenu.revision !== keyboardState.revision) keyboardMenu.close()
+    Connections {
+        target: dock.keyboardSource
+        ignoreUnknownSignals: true
+        function onActionFailed() {
+            if (dock.showsKeyboard)
+                dock.island.flash("close", Qt.uiLanguage === "en" ? "Keyboard layout could not be changed" : "Klavye düzeni değiştirilemedi", -1, "#ffad9d", 3500)
+        }
+    }
     // For the readings on the right: take one away, or change how it looks.
     Menu {
         id: readingMenu
@@ -3074,10 +3150,11 @@ Window {
             onTriggered: dock.closeEntry(projectMenu.windowIds)
         }
     }
-    onInPresentationChanged: if (inPresentation) { projectMenu.close(); quick.close(); folder.close(); readingPopover.abandon() }
+    onInPresentationChanged: if (inPresentation) { keyboardMenu.close(); projectMenu.close(); quick.close(); folder.close(); readingPopover.abandon() }
     // Native popup windows cannot follow the dock to the opposite edge.
     // Close only this dock's surfaces; the next opening gets the new anchor.
     function closeDockPopups() {
+        keyboardMenu?.close()
         trayPopup?.close()
         readingPopover?.abandon()
         readingMenu?.close()
@@ -3091,16 +3168,17 @@ Window {
         preview?.dismiss()
     }
     onAtTopChanged: closeDockPopups()
-    onScreenChanged: if (readingPopover?.visible) readingPopover.abandon()
-    onWidthChanged: if (readingPopover?.visible) readingPopover.abandon()
-    onXChanged: if (readingPopover?.visible) readingPopover.abandon()
-    onYChanged: if (readingPopover?.visible) readingPopover.abandon()
-    onReadingOrderChanged: if (readingPopover?.visible) readingPopover.abandon()
-    onEffectiveGroupOrderChanged: if (readingPopover?.visible) readingPopover.abandon()
+    onScreenChanged: { if (keyboardMenu?.visible) keyboardMenu.close(); if (readingPopover?.visible) readingPopover.abandon() }
+    onWidthChanged: { if (keyboardMenu?.visible) keyboardMenu.close(); if (readingPopover?.visible) readingPopover.abandon() }
+    onXChanged: { if (keyboardMenu?.visible) keyboardMenu.close(); if (readingPopover?.visible) readingPopover.abandon() }
+    onYChanged: { if (keyboardMenu?.visible) keyboardMenu.close(); if (readingPopover?.visible) readingPopover.abandon() }
+    onReadingOrderChanged: { if (keyboardMenu?.visible) keyboardMenu.close(); if (readingPopover?.visible) readingPopover.abandon() }
+    onEffectiveGroupOrderChanged: { if (keyboardMenu?.visible) keyboardMenu.close(); if (readingPopover?.visible) readingPopover.abandon() }
     onOutputHiddenChanged: if (outputHidden) closeDockPopups()
     onOverflowingChanged: if (!overflowing) overflow.close()
-    onCanOpenPopupChanged: if (!canOpenPopup) readingPopover?.abandon()
+    onCanOpenPopupChanged: if (!canOpenPopup) { keyboardMenu?.close(); readingPopover?.abandon() }
     onFullscreenHiddenChanged: if (fullscreenHidden) {
+        keyboardMenu?.close()
         overflow.close()
         quick.close()
         folder.close()

@@ -2238,6 +2238,52 @@ class PanelTest(unittest.TestCase):
         self.component = component
         return dock
 
+    def test_dock_keyboard_layout_is_capability_gated_and_uses_exact_choice(self):
+        class Keyboard(QObject):
+            changed = Signal()
+            def __init__(self):
+                super().__init__()
+                self.calls = []
+                self.snapshot = {"available": True, "active": 0, "revision": "12", "code": "TR", "name": "Turkish",
+                                 "busy": False, "rows": [{"index": 0, "code": "TR", "name": "Turkish"},
+                                                         {"index": 1, "code": "US", "name": "English (US)"}]}
+            state = Property("QVariantMap", lambda self: self.snapshot, notify=changed)
+            @Slot(str, int, result=bool)
+            def select(self, revision, index):
+                self.calls.append((revision, index))
+                return True
+        source = Keyboard()
+        self.engine.rootContext().setContextProperty("prizmaKeyboard", source)
+        dock = self.dock_window()
+        dock.setProperty("availableWidth", 1920)
+        dock.show()
+        QTest.qWait(150)
+        def item(name):
+            found = dock.findChild(QObject, name)
+            self.assertIsNotNone(found, name)
+            return found
+        reading = item("dockKeyboardLayout")
+        self.assertTrue(reading.property("visible"))
+        self.assertEqual(item("dockKeyboardCode").property("text"), "TR")
+        point = reading.mapToScene(QPointF(reading.width()/2, reading.height()/2)).toPoint()
+        QTest.mouseClick(dock, Qt.LeftButton, Qt.NoModifier, point)
+        QTest.qWait(120)
+        menu = item("dockKeyboardMenu")
+        self.assertTrue(menu.property("visible"))
+        # Exercise the real QML menu's choice handler with the captured revision.
+        choice = item("dockKeyboardChoice-1")
+        self.assertTrue(QMetaObject.invokeMethod(choice, "triggered"))
+        self.assertEqual(source.calls, [("12", 1)])
+        source.snapshot = dict(source.snapshot, active=1, code="US", name="English (US)", revision="13")
+        source.changed.emit()
+        QTest.qWait(80)
+        self.assertEqual(item("dockKeyboardCode").property("text"), "US")
+        self.assertFalse(menu.property("visible"))
+        source.snapshot = {"available": False}
+        source.changed.emit()
+        QTest.qWait(80)
+        self.assertFalse(reading.property("visible"))
+
     def test_dock_groups_windows_under_one_icon_and_steps_through_them(self):
         self.layouts.extra_windows = [
             {"id": "tab-1", "app": "browser", "title": "Bir", "output": "DP-1", "active": True},

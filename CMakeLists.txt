@@ -70,6 +70,7 @@ qt_add_executable(prizma-preview
     src/planner.cpp src/planner.h src/planner_ics.cpp src/planner_ics.h
     src/island_chat.cpp src/island_chat.h
     src/main.cpp src/output_meter.cpp src/output_meter.h src/session.cpp src/session.h
+    src/keyboard_layout.cpp src/keyboard_layout.h
     src/layout_profiles.cpp src/layout_profiles.h
     src/app_launcher.cpp src/app_launcher.h
     src/browser_sessions.cpp src/browser_sessions.h
@@ -331,6 +332,10 @@ if(BUILD_TESTING)
         target_compile_definitions(clipboard-privacy-test PRIVATE QT_NO_KEYWORDS)
         target_link_libraries(clipboard-privacy-test PRIVATE Qt6::Test Qt6::Gui Qt6::DBus Qt6::Sql Qt6::WaylandClient KF6::GuiAddons PkgConfig::WAYLAND_CLIENT)
         add_test(NAME clipboard-privacy COMMAND ${DBUS_RUN_SESSION} -- $<TARGET_FILE:clipboard-privacy-test>)
+        add_executable(keyboard-layout-test tests/keyboard_layout_test.cpp src/keyboard_layout.cpp src/keyboard_layout.h)
+        target_include_directories(keyboard-layout-test PRIVATE src)
+        target_link_libraries(keyboard-layout-test PRIVATE Qt6::Test Qt6::DBus)
+        add_test(NAME keyboard-layout COMMAND ${DBUS_RUN_SESSION} -- $<TARGET_FILE:keyboard-layout-test>)
         add_executable(display-controls-test tests/display_controls_test.cpp src/session.cpp src/media_source.cpp
             src/system_readings.cpp src/quick_actions.cpp)
         target_include_directories(display-controls-test PRIVATE src)

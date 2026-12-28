@@ -496,7 +496,9 @@ Window {
             typeof prizmaTray !== "undefined" && prizmaTray.dockSupported === true
                 ? [["tray", Language.text("Bildirim alanı"), "apps"]] : []).concat(
                 dayLog?.available === true && !nativeShell ? [["screenTime", Language.text("Ekran süresi"), "timer"]] : []).concat(
-                homeVolume ? [["diskSpace", Language.text("Disk alanı"), "folder"]] : [])
+                homeVolume ? [["diskSpace", Language.text("Disk alanı"), "folder"]] : []).concat(
+                typeof prizmaKeyboard !== "undefined" && prizmaKeyboard.state?.available === true
+                    ? [["keyboard", Qt.uiLanguage === "en" ? "Keyboard layout" : "Klavye düzeni", "gear"]] : [])
     readonly property var dockHidden: {
         const added = dockAddedParts.split(",")
         const parts = dockHiddenParts.split(",").concat(dockExtras.filter(part => !added.includes(part))).filter(Boolean)
