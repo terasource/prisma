@@ -19,6 +19,7 @@
 #include <fcntl.h>
 #include <unistd.h>
 #include <optional>
+#include <algorithm>
 
 namespace LinuxDisplay {
 namespace {
@@ -203,6 +204,143 @@ QString verifiedVersion(const QString &executable, const QString &binary)
     cachedVersion = output == u"hyprsunset v0.4.0" ? output : QString();
     return cachedVersion;
 }
+
+struct DdcRoute {
+    QString name, id;
+    unsigned bus = 0;
+    QByteArray baseEdid;
+};
+
+// An exact, checksummed DRM EDID is required. File sizes of sysfs EDID
+// attributes can be zero despite readable bytes; never infer from stat size.
+QByteArray readEdid(const QString &path)
+{
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly)) return {};
+    const auto bytes = file.read(513);
+    if (bytes.size() < 128 || bytes.size() > 512 || bytes.size() % 128
+        || bytes.left(8) != QByteArray::fromHex("00ffffffffffff00")
+        || uchar(bytes.at(126)) != bytes.size() / 128 - 1) return {};
+    for (qsizetype offset = 0; offset < bytes.size(); offset += 128) {
+        unsigned sum = 0;
+        for (qsizetype i = offset; i < offset + 128; ++i) sum += uchar(bytes.at(i));
+        if (sum % 256) return {};
+    }
+    return bytes;
+}
+
+QList<DdcRoute> ddcRoutes(const QString &root, const Detail::DdcDevice &device)
+{
+    if (!device) return {};
+    const QDir drm(root + "/drm");
+    static const QRegularExpression connectorPattern(QStringLiteral("^card[0-9]+-(DP|HDMI-A|HDMI-B|DVI-D|DVI-I|VGA)-[0-9]+$"));
+    static const QRegularExpression busPattern(QStringLiteral("^i2c-([0-9]{1,6})$"));
+    QHash<unsigned, int> busCounts;
+    QHash<QByteArray, int> edidCounts;
+    QList<DdcRoute> candidates;
+    for (const auto &name : drm.entryList(QDir::Dirs | QDir::NoDotAndDotDot)) {
+        const auto connector = drm.filePath(name);
+        if (fileValue(connector + "/status") != "connected") continue;
+        const auto edid = readEdid(connector + "/edid");
+        if (!edid.isEmpty()) ++edidCounts[edid.left(128)];
+        const QFileInfo link(connector + "/ddc");
+        if (!link.isSymLink()) continue;
+        const auto target = link.canonicalFilePath();
+        const auto match = busPattern.match(QFileInfo(target).fileName());
+        if (!match.hasMatch() || !QFileInfo(target).isDir() || (root == classRoot && !target.startsWith(u"/sys/devices/")))
+            continue;
+        bool valid = false;
+        const auto bus = match.captured(1).toUInt(&valid);
+        if (!valid) continue;
+        // Include non-eligible (internal/MST) outputs when counting ambiguity.
+        ++busCounts[bus];
+        if (!connectorPattern.match(name).hasMatch() || edid.isEmpty()) continue;
+        const auto connectorId = identity(connector);
+        const auto busId = identity(target);
+        const auto devId = device(bus);
+        if (connectorId.isEmpty() || busId.isEmpty() || devId.isEmpty()) continue;
+        candidates.append({name, opaque(connectorId + '|' + busId + '|' + devId + '|'
+            + QString::fromLatin1(edid.toHex())), bus, edid.left(128)});
+    }
+    candidates.removeIf([&](const DdcRoute &route) {
+        return busCounts.value(route.bus) != 1 || edidCounts.value(route.baseEdid) != 1;
+    });
+    return candidates;
+}
+struct DdcLevel { unsigned value, maximum; };
+QStringList ddcSelector(const DdcRoute &route)
+{
+    // Both conditions must match (official ddcutil >=2.2.4 behavior).
+    // Never use display number or a guessed bus. The base EDID is only passed
+    // to the local native CLI, not published to QML, logs or settings.
+    return {"--noconfig", "--bus", QString::number(route.bus), "--edid", QString::fromLatin1(route.baseEdid.toHex())};
+}
+std::optional<DdcLevel> readDdc(const DdcRoute &route, const Detail::DdcRequest &request)
+{
+    if (!request) return {};
+    auto args = ddcSelector(route);
+    args << "--terse" << "getvcp" << "10";
+    const auto result = request(args);
+    if (!result || result->size() > 128) return {};
+    static const QRegularExpression format(QStringLiteral("^VCP 10 C ([0-9]{1,5}) ([0-9]{1,5})$"));
+    const auto match = format.match(QString::fromLatin1(result->trimmed()));
+    if (!match.hasMatch()) return {};
+    const auto maximum = number(match.captured(2).toLatin1(), 65535);
+    const auto value = number(match.captured(1).toLatin1(), 65535);
+    if (!maximum || *maximum < 2 || !value || *value > *maximum) return {};
+    return DdcLevel{*value, *maximum};
+}
+QString ddcId(const DdcRoute &route, const DdcLevel &level)
+{
+    return opaque(route.id + '|' + QString::number(level.maximum));
+}
+
+QString ddcDevice(unsigned bus)
+{
+    const auto path = QStringLiteral("/dev/i2c-") + QString::number(bus);
+    const auto encoded = QFile::encodeName(path);
+    struct stat st{};
+    if (::lstat(encoded.constData(), &st) || !S_ISCHR(st.st_mode) || ::access(encoded.constData(), R_OK | W_OK))
+        return {};
+    return identity(path) + ':' + QString::number(qulonglong(st.st_rdev));
+}
+
+const QString ddcBinary = QStringLiteral("/usr/bin/ddcutil");
+std::optional<QByteArray> runDdc(const QStringList &args, int timeout, const QString &reviewed = {})
+{
+    const auto before = executableStamp(ddcBinary);
+    if (before.isEmpty() || (!reviewed.isEmpty() && before != reviewed)) return {};
+    QProcess process;
+    auto env = QProcessEnvironment::systemEnvironment();
+    env.insert("LC_ALL", "C");
+    process.setProcessEnvironment(env);
+    process.setStandardErrorFile(QProcess::nullDevice());
+    process.start(ddcBinary, args, QIODevice::ReadOnly);
+    if (!process.waitForFinished(timeout)) { process.kill(); process.waitForFinished(50); return {}; }
+    if (process.exitStatus() != QProcess::NormalExit || process.exitCode() || executableStamp(ddcBinary) != before)
+        return {};
+    const auto output = process.readAllStandardOutput();
+    return output.size() <= 4096 ? std::optional<QByteArray>(output.trimmed()) : std::nullopt;
+}
+QString reviewedDdc()
+{
+    static QMutex mutex;
+    static QString stamp;
+    static bool supported = false;
+    const auto binary = executableStamp(ddcBinary);
+    if (binary.isEmpty()) return {};
+    QMutexLocker lock(&mutex);
+    if (stamp == binary) return supported ? binary : QString();
+    const auto result = runDdc({"--noconfig", "--version"}, 300, binary);
+    if (!result) return {};
+    const auto line = result->split('\n').value(0).trimmed();
+    // Dual selectors first became conjunctive in v2.2.4. These release
+    // generations are documented; unknown binary versions are not guessed.
+    supported = line == "ddcutil 2.2.4" || line == "ddcutil 3.0.2";
+    stamp = binary;
+    return supported ? binary : QString();
+}
+
 class Sunset {
 public:
     Sunset()
@@ -271,6 +409,51 @@ bool applyBacklight(const QString &root, const QVariantMap &expected, const Back
     return writer(found->name, raw);
 }
 
+
+QVariantList ddcDisplays(const QString &root, const DdcDevice &device, const DdcRequest &request)
+{
+    QVariantList result;
+    // Limit work per visible refresh. No detect scan, USB probing or guessed
+    // I2C candidates. Ambiguous routes never get a device command.
+    const auto routes = ddcRoutes(root, device);
+    for (const auto &route : routes.mid(0, 2)) {
+        const auto level = readDdc(route, request);
+        if (!level) continue;
+        const auto fresh = ddcRoutes(root, device);
+        if (std::none_of(fresh.cbegin(), fresh.cend(), [&](const DdcRoute &item) { return item.id == route.id; }))
+            continue;
+        result.append(QVariantMap{{"id", ddcId(route, *level)}, {"ddcRoute", route.id},
+            {"label", route.name}, {"method", QStringLiteral("DDC/CI")},
+            {"value", int((quint64(level->value) * 100 + level->maximum / 2) / level->maximum)}});
+    }
+    return result;
+}
+bool applyDdc(const QString &root, const QVariantMap &expected, const DdcDevice &device, const DdcRequest &request)
+{
+    bool valid = false;
+    const auto desired = expected.value("value").toInt(&valid);
+    if (!valid || desired < 1 || desired > 100 || !request) return false;
+    const auto expectedRoute = expected.value("ddcRoute").toString();
+    const auto routes = ddcRoutes(root, device);
+    const auto match = std::find_if(routes.cbegin(), routes.cend(), [&](const DdcRoute &item) { return item.id == expectedRoute; });
+    if (match == routes.cend()) return false;
+    const auto route = *match;
+    const auto level = readDdc(route, request);
+    if (!level || expected.value("id").toString() != ddcId(route, *level)) return false;
+    const auto fresh = ddcRoutes(root, device);
+    if (std::none_of(fresh.cbegin(), fresh.cend(), [&](const DdcRoute &item) { return item.id == route.id; }))
+        return false;
+    const auto raw = unsigned(qMax<quint64>(1, (quint64(desired) * level->maximum + 50) / 100));
+    auto args = ddcSelector(route);
+    args << "--verify" << "setvcp" << "10" << QString::number(raw);
+    // A write acknowledgment is not proof: reread the same exact monitor.
+    if (!request(args)) return false;
+    const auto confirmed = readDdc(route, request);
+    const auto finalRoutes = ddcRoutes(root, device);
+    return confirmed && confirmed->maximum == level->maximum && confirmed->value == raw
+        && std::any_of(finalRoutes.cbegin(), finalRoutes.cend(), [&](const DdcRoute &item) { return item.id == route.id; });
+}
+
 QVariantMap readNight(const QString &identity, const NightRequest &request)
 {
     if (identity.isEmpty() || !request) return {};
@@ -300,12 +483,34 @@ QVariantMap applyNight(const QVariantMap &expected, const QString &identity, boo
 QVariantList displays()
 {
     if (!activeSession()) return {};
-    return Detail::backlights(classRoot);
+    auto rows = Detail::backlights(classRoot);
+    const auto ddc = reviewedDdc();
+    if (!ddc.isEmpty()) rows.append(Detail::ddcDisplays(classRoot, ddcDevice,
+        [ddc](const QStringList &args) { return runDdc(args, 1100, ddc); }));
+    return rows;
 }
 bool setBrightness(const QVariantMap &expected)
 {
     const auto session = activeSession();
     if (!session) return false;
+    if (expected.value("method").toString() == u"DDC/CI") {
+        const auto ddc = reviewedDdc();
+        if (ddc.isEmpty()) return false;
+        return Detail::applyDdc(classRoot, expected, ddcDevice, [session, ddc, expected](const QStringList &args) {
+            if (args.contains("setvcp")) {
+                const auto current = activeSession();
+                if (!current || current->owner != session->owner || current->path != session->path)
+                    return std::optional<QByteArray>();
+                const auto routes = ddcRoutes(classRoot, ddcDevice);
+                const auto id = expected.value("ddcRoute").toString();
+                if (std::none_of(routes.cbegin(), routes.cend(), [&](const DdcRoute &route) {
+                    return route.id == id && args.value(args.indexOf("--bus") + 1) == QString::number(route.bus)
+                        && args.value(args.indexOf("--edid") + 1) == QString::fromLatin1(route.baseEdid.toHex());
+                })) return std::optional<QByteArray>();
+            }
+            return runDdc(args, 1400, ddc);
+        });
+    }
     return Detail::applyBacklight(classRoot, expected, [&](const QString &name, unsigned raw) {
         const auto message = call(QDBusConnection::systemBus(), session->owner, session->path,
             sessionInterface, "SetBrightness", {QStringLiteral("backlight"), name, raw});
@@ -326,6 +531,13 @@ QVariantMap setNight(const QVariantMap &expected, bool enabled, int warmth)
     if (!session || session->type != u"wayland") return {};
     Sunset connection;
     return Detail::applyNight(expected, connection.id, enabled, warmth,
-        [&](const QByteArray &command) { return connection.request(command); });
+        [&](const QByteArray &command) {
+            if (command == "identity" || command.startsWith("temperature ")) {
+                const auto current = activeSession();
+                if (!current || current->type != u"wayland" || current->owner != session->owner || current->path != session->path)
+                    return QByteArray();
+            }
+            return connection.request(command);
+        });
 }
 }

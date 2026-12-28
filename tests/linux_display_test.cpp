@@ -59,6 +59,97 @@ private Q_SLOTS:
         QVERIFY(!LinuxDisplay::Detail::applyBacklight(root.path(), row, writer));
         QCOMPARE(count, 1);
     }
+    void externalDdcRequiresExactBusAndEdidAndReadback() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const auto drm = root.path() + "/drm";
+        const auto monitor = drm + "/card1-DP-1";
+        const auto i2c = root.path() + "/devices/i2c-7";
+        QDir().mkpath(monitor);
+        QDir().mkpath(i2c);
+        put(monitor + "/status", "connected\n");
+        QVERIFY(QFile::link(i2c, monitor + "/ddc"));
+        QByteArray edid(128, 0);
+        edid.replace(0, 8, QByteArray::fromHex("00ffffffffffff00"));
+        edid[8] = 3; edid[9] = 4;
+        int sum = 0;
+        for (int i = 0; i < 127; ++i) sum += uchar(edid[i]);
+        edid[127] = char(-sum);
+        put(monitor + "/edid", edid);
+        const auto device = [](unsigned bus) { return bus == 7 ? QStringLiteral("fake-char-device") : QString(); };
+        QList<QStringList> commands;
+        unsigned maximum = 200, current = 80;
+        bool confirm = true;
+        const auto request = [&](const QStringList &args) -> std::optional<QByteArray> {
+            commands.append(args);
+            if (!args.contains("--noconfig") || args.value(args.indexOf("--bus") + 1) != "7"
+                || args.value(args.indexOf("--edid") + 1) != QString::fromLatin1(edid.toHex())) return {};
+            if (args.contains("getvcp")) return QByteArray("VCP 10 C ") + QByteArray::number(current) + ' ' + QByteArray::number(maximum);
+            if (args.contains("setvcp") && args.contains("--verify")) {
+                if (confirm) current = args.last().toUInt();
+                return QByteArray();
+            }
+            return {};
+        };
+        const auto rows = LinuxDisplay::Detail::ddcDisplays(root.path(), device, request);
+        QCOMPARE(rows.size(), 1);
+        auto row = rows.first().toMap();
+        QCOMPARE(row.value("value").toInt(), 40);
+        QCOMPARE(row.value("method").toString(), "DDC/CI");
+        QVERIFY(!row.contains("edid"));
+        QCOMPARE(commands.size(), 1);
+        row["value"] = 55;
+        QVERIFY(LinuxDisplay::Detail::applyDdc(root.path(), row, device, request));
+        QCOMPARE(current, 110u);
+        const auto write = commands.at(2);
+        QCOMPARE(write.last(), "110");
+        commands.clear();
+        maximum = 100;
+        QVERIFY(!LinuxDisplay::Detail::applyDdc(root.path(), row, device, request));
+        QCOMPARE(commands.size(), 1); // wrong range or readback
+        maximum = 200;
+        current = 80;
+        confirm = false;
+        QVERIFY(!LinuxDisplay::Detail::applyDdc(root.path(), row, device, request));
+        commands.clear();
+        // The EDID is changed while the known connector/bus remains.
+        auto altered = edid;
+        altered[8] = 4; altered[127] = char(uchar(altered[127]) - 1);
+        put(monitor + "/edid", altered);
+        QVERIFY(!LinuxDisplay::Detail::applyDdc(root.path(), row, device, request));
+        QVERIFY(commands.isEmpty());
+        put(monitor + "/edid", edid);
+        // Two connected outputs using the same DDC bus are ambiguous.
+        const auto duplicate = drm + "/card1-DP-2";
+        QDir().mkpath(duplicate);
+        put(duplicate + "/status", "connected\n");
+        put(duplicate + "/edid", edid);
+        QVERIFY(QFile::link(i2c, duplicate + "/ddc"));
+        QVERIFY(LinuxDisplay::Detail::ddcDisplays(root.path(), device, request).isEmpty());
+        QVERIFY(commands.isEmpty());
+        // Identical EDID across separate buses is also ambiguous, even if
+        // both char devices would otherwise be accessible.
+        QVERIFY(QFile::remove(duplicate + "/ddc"));
+        const auto otherI2c = root.path() + "/devices/i2c-8";
+        QDir().mkpath(otherI2c);
+        QVERIFY(QFile::link(otherI2c, duplicate + "/ddc"));
+        const auto both = [](unsigned bus) { return "device-" + QString::number(bus); };
+        QVERIFY(LinuxDisplay::Detail::ddcDisplays(root.path(), both, request).isEmpty());
+        QVERIFY(commands.isEmpty());
+        put(duplicate + "/status", "disconnected\n");
+        // Permission denied must not call the CLI at all.
+        const auto denied = [](unsigned) { return QString(); };
+        QVERIFY(LinuxDisplay::Detail::ddcDisplays(root.path(), denied, request).isEmpty());
+        QVERIFY(commands.isEmpty());
+        auto bad = edid; bad[127] = char(uchar(bad[127]) + 1);
+        put(monitor + "/edid", bad);
+        QVERIFY(LinuxDisplay::Detail::ddcDisplays(root.path(), device, request).isEmpty());
+        QVERIFY(commands.isEmpty());
+        put(monitor + "/edid", edid);
+        QVERIFY(QDir().rename(monitor, drm + "/card1-DP-1-2")); // ambiguous MST
+        QVERIFY(LinuxDisplay::Detail::ddcDisplays(root.path(), device, request).isEmpty());
+        QVERIFY(commands.isEmpty());
+    }
     void nightStateMustBeExactAndReadBack() {
         QStringList commands;
         bool identity = true;
