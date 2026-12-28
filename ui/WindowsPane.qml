@@ -649,7 +649,7 @@ ColumnLayout {
             if (!selected || pane.selectedIndex < 0) return
             if (event.key === Qt.Key_Delete && !event.modifiers && typeof pane.api.closeWindow === "function") {
                 event.accepted = true
-                if (!event.isAutoRepeat && pane.api.available && !pane.api.busy)
+                if (!event.isAutoRepeat && pane.api.available && !pane.api.busy && selected.canClose !== false)
                     pane.api.closeWindow(selected.id, pane.panel.outputName)
                 return
             }
@@ -691,7 +691,7 @@ ColumnLayout {
                 model: pane.actionWindow ? [
                     ...(typeof pane.api.focusWindowGroup === "function"
                         ? [{ kind: "group", id: pane.actionWindow.id, label: "" }] : []),
-                    ...(typeof pane.api.moveWindow === "function"
+                    ...(typeof pane.api.moveWindow === "function" && pane.actionWindow.canMove !== false
                         ? pane.moveTargets(pane.actionWindow, pane.outputs, pane.desktops) : [])
                 ] : []
                 ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }

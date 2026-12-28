@@ -18,6 +18,9 @@
 #include "theme_pack_files.h"
 #include "startup_recovery.h"
 #include "linux_host_policy.h"
+#ifdef PRIZMA_LINUX_SHELL
+#include "linux_shell.h"
+#endif
 #include "panel_performance_scenario.h"
 #include "release_updates.h"
 #include "remote_theme_catalog.h"
@@ -95,6 +98,13 @@ private Q_SLOTS:
             dock->QObject::setParent(this);
             dock->setScreen(screen);
             m_docks[screen] = dock;
+#ifdef PRIZMA_LINUX_SHELL
+            if (LinuxShell::host() != LinuxHostPolicy::ExtraHost::Unsupported) {
+                LinuxShell::configureSurface(dock, true);
+                connect(dock, SIGNAL(atTopChanged()), this, SLOT(sync()));
+                connect(dock, SIGNAL(placeChanged()), this, SLOT(sync()));
+            }
+#endif
             connect(dock, SIGNAL(fullscreenHiddenChanged()), this, SLOT(sync()));
             connect(dock, SIGNAL(outputHiddenChanged()), this, SLOT(sync()));
             connect(dock, SIGNAL(inputAreaChanged()), this, SLOT(sync()));
@@ -105,6 +115,9 @@ private Q_SLOTS:
     void sync()
     {
         for (auto *dock : std::as_const(m_docks)) {
+#ifdef PRIZMA_LINUX_SHELL
+            LinuxShell::updateSurface(dock, true);
+#endif
             dock->setMask(dock->property("inputArea").toRectF().toAlignedRect());
             dock->setVisible(!dock->property("fullscreenHidden").toBool() && !dock->property("outputHidden").toBool());
         }
@@ -192,7 +205,10 @@ int main(int argc, char **argv)
     parser.process(app);
     const bool benchmarking = parser.isSet(performanceScenario);
     const bool check = parser.isSet(checks) || benchmarking;
-#ifdef Q_OS_LINUX
+#ifdef PRIZMA_LINUX_SHELL
+    const bool liveLinux = !check && !parser.isSet(trial) && LinuxShell::selectHost();
+    const bool qtOnlyLinux = !liveLinux;
+#elif defined(Q_OS_LINUX)
     constexpr bool qtOnlyLinux = true;
 #else
     constexpr bool qtOnlyLinux = false;
@@ -215,8 +231,12 @@ int main(int argc, char **argv)
         return 2;
     }
     if (qtOnlyLinux && trying && !parser.isSet(trial))
-        qInfo() << "Qt-only Linux: visual trial only; no desktop integration or saved settings.";
+        qInfo() << "Linux: no verified supported live host; visual trial only, no desktop integration or saved settings.";
+#ifdef PRIZMA_LINUX_SHELL
+    app.setApplicationName(check ? "PrizmaTest" : trying ? "PrizmaTry" : "PrismaLinuxShell");
+#else
     app.setApplicationName(check ? "PrizmaTest" : trying ? "PrizmaTry" : "Prizma");
+#endif
     app.setQuitOnLastWindowClosed(false);
     QQuickStyle::setStyle("Basic");
     QQuickWindow::setDefaultAlphaBuffer(true);

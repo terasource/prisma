@@ -52,6 +52,23 @@ private Q_SLOTS:
         QCOMPARE(QString::fromLatin1(description(kdeHost("wayland", "KDE:GNOME:some-secret-label", true, true))),
                  QStringLiteral("desktop identity explicitly conflicts with KDE"));
     }
+    void supportedExperimentalShellsRequireProtocolAndHostProof()
+    {
+        using namespace LinuxHostPolicy;
+        QCOMPARE(additionalHost("wayland", "Hyprland", "wayland", true, true, false, false), ExtraHost::Hyprland);
+        QCOMPARE(additionalHost("wayland-egl", "Sway", "wayland", true, false, true, false), ExtraHost::Sway);
+        QCOMPARE(additionalHost("xcb", "XFCE", "x11", false, false, false, true), ExtraHost::X11);
+        QCOMPARE(additionalHost("xcb", "X-Cinnamon", "x11", false, false, false, true), ExtraHost::X11);
+        QCOMPARE(additionalHost("xcb", "ubuntu:GNOME", "x11", false, false, false, true), ExtraHost::X11);
+        QCOMPARE(additionalHost("wayland", "GNOME", "wayland", true, true, true, true), ExtraHost::Unsupported);
+        QCOMPARE(additionalHost("wayland", "Hyprland:KDE", "wayland", true, true, false, false), ExtraHost::Unsupported);
+        QCOMPARE(additionalHost("wayland", "Sway:Hyprland", "wayland", true, true, true, false), ExtraHost::Unsupported);
+        QCOMPARE(additionalHost("wayland", "Hyprland", "wayland", false, true, false, false), ExtraHost::Unsupported);
+        QCOMPARE(additionalHost("wayland", "Hyprland", "wayland", true, false, false, false), ExtraHost::Unsupported);
+        QCOMPARE(additionalHost("xcb", "XFCE", "wayland", false, false, false, true), ExtraHost::Unsupported);
+        QCOMPARE(additionalHost("xcb", "XFCE", "x11", false, false, false, false), ExtraHost::Unsupported);
+        QCOMPARE(additionalHost("offscreen", "Hyprland", "wayland", true, true, false, false), ExtraHost::Unsupported);
+    }
     void qtOnlyLinuxDoesNotStartNormalHost()
     {
         using namespace LinuxHostPolicy;

@@ -33,7 +33,11 @@ set(panel_files
 # On Linux the optional Qt-only build exercises both native window layouts
 # without requiring a Windows or macOS desktop.
 option(PRIZMA_NATIVE_PREVIEW "Build the Qt-only platform host on Linux for testing" OFF)
-if(APPLE OR WIN32 OR PRIZMA_NATIVE_PREVIEW)
+option(PRIZMA_LINUX_SHELL "Build the experimental non-KDE Linux shell host" OFF)
+if(PRIZMA_LINUX_SHELL AND (NOT CMAKE_SYSTEM_NAME STREQUAL "Linux" OR PRIZMA_NATIVE_PREVIEW))
+    message(FATAL_ERROR "PRIZMA_LINUX_SHELL requires Linux and is separate from PRIZMA_NATIVE_PREVIEW")
+endif()
+if(APPLE OR WIN32 OR PRIZMA_NATIVE_PREVIEW OR PRIZMA_LINUX_SHELL)
     include(src/native/platform.cmake)
     return()
 endif()

@@ -498,6 +498,7 @@ Window {
     }
 
     function closeEntry(ids) {
+        ids = ids.filter(id => openWindows.find(win => win.id === id)?.canClose !== false)
         if (ids.length > 1) prizmaLayouts.closeWindows(ids, screen.name)
         else if (ids.length) prizmaLayouts.closeWindow(ids[0], screen.name)
     }
@@ -697,7 +698,7 @@ Window {
     function activate(entry) {
         if (entryWindows(entry).length) {
             const group = entryWindows(entry)
-            if (island.dockMinimize !== false && group.length === 1 && isActive(group[0]) && !group[0].minimized)
+            if (island.dockMinimize !== false && group.length === 1 && group[0].canMinimize !== false && isActive(group[0]) && !group[0].minimized)
                 prizmaLayouts.minimizeWindow(group[0].id, screen.name)
             else
                 cycle(entry, 1)
@@ -2722,7 +2723,7 @@ Window {
         Item {
             implicitWidth: 196
             implicitHeight: visible ? 40 : 0
-            visible: projectMenu.windowIds.length > 0
+            visible: projectMenu.windowIds.length > 0 && projectMenu.targetWindow?.canMove !== false
             Row {
                 anchors.centerIn: parent
                 spacing: 6
@@ -2779,7 +2780,7 @@ Window {
             }
         }
         Instantiator {
-            model: projectMenu.windowIds.length > 0 ? Array.from(desktop.panelOutputs ?? []).filter(name => name !== projectMenu.windowOutput) : []
+            model: projectMenu.windowIds.length > 0 && projectMenu.targetWindow?.canMove !== false ? Array.from(desktop.panelOutputs ?? []).filter(name => name !== projectMenu.windowOutput) : []
             delegate: EntryAction {
                 required property string modelData
                 objectName: "dockMove-" + modelData
@@ -2792,7 +2793,7 @@ Window {
         EntryAction {
             id: closeAction
             objectName: "dockCloseAction"
-            visible: projectMenu.windowIds.length > 0
+            visible: projectMenu.windowIds.length > 0 && projectMenu.windowIds.every(id => dock.openWindows.find(win => win.id === id)?.canClose !== false)
             text: projectMenu.windowIds.length > 1 ? Language.text("%1 pencereyi kapat").arg(projectMenu.windowIds.length)
                 : Language.text("Pencereyi kapat")
             onTriggered: dock.closeEntry(projectMenu.windowIds)

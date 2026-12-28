@@ -1,6 +1,7 @@
 #pragma once
 #include <QString>
 #include <QStringList>
+#include <QSet>
 
 // Pure startup policy, intentionally independent of compositor and DBus APIs.
 namespace LinuxHostPolicy {
@@ -47,6 +48,35 @@ inline const char *description(Host host)
     case Host::OtherDesktop: return "desktop identity explicitly conflicts with KDE";
     }
     return "unsupported Linux host";
+}
+
+// Additional backends are explicit and independent of the KDE host.
+// A compositor identity without the matching protocol is not sufficient.
+enum class ExtraHost { Unsupported, Hyprland, Sway, X11 };
+inline ExtraHost additionalHost(const QString &qpa, const QString &desktop, const QString &sessionType,
+                                bool layerShell, bool hyprland, bool sway, bool ewmh)
+{
+    QSet<QString> identities;
+    for (const auto &token : desktop.toLower().split(u':', Qt::SkipEmptyParts)) {
+        const auto name = token.trimmed();
+        if (name == u"hyprland" || name == u"sway" || name == u"gnome" || name == u"xfce")
+            identities.insert(name);
+        else if (name == u"cinnamon" || name == u"x-cinnamon") identities.insert(QStringLiteral("cinnamon"));
+        else if (name == u"kde" || name == u"plasma") identities.insert(QStringLiteral("kde"));
+        else if (name == u"mate" || name == u"cosmic" || name == u"lxqt" || name == u"budgie"
+                 || name == u"niri" || name == u"weston" || name == u"wayfire")
+            identities.insert(name);
+    }
+    if (identities.size() != 1) return ExtraHost::Unsupported;
+    const auto name = *identities.cbegin();
+    if (wayland(qpa) && sessionType == u"wayland" && layerShell) {
+        if (name == u"hyprland" && hyprland) return ExtraHost::Hyprland;
+        if (name == u"sway" && sway) return ExtraHost::Sway;
+    }
+    if (qpa == u"xcb" && sessionType == u"x11" && ewmh
+        && (name == u"gnome" || name == u"xfce" || name == u"cinnamon"))
+        return ExtraHost::X11;
+    return ExtraHost::Unsupported;
 }
 
 enum class PortableLaunch { Native, Preview, Check, Invalid };

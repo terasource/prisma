@@ -25,6 +25,7 @@ class NativeDesktop final : public QObject
     Q_PROPERTY(QStringList fullscreenOutputs READ fullscreenOutputs NOTIFY windowsChanged)
     Q_PROPERTY(QStringList dockOutputs READ dockOutputs NOTIFY windowsChanged)
     Q_PROPERTY(bool rememberScreens READ rememberScreens WRITE setRememberScreens NOTIFY rememberScreensChanged)
+    Q_PROPERTY(bool rememberScreensSupported READ rememberScreensSupported CONSTANT)
     Q_PROPERTY(bool available READ available CONSTANT)
     Q_PROPERTY(bool showDesktopSupported READ showDesktopSupported NOTIFY windowsChanged)
     Q_PROPERTY(bool showDesktopPending READ showDesktopPending NOTIFY showDesktopPendingChanged)
@@ -38,7 +39,14 @@ public:
     bool nativeShell() const { return true; }
     bool tilePresetPreviewOnly() const { return !m_island; }
     bool islandOnly() const { return m_island; }
-    bool rememberScreens() const { return m_memory.enabled(); }
+    bool rememberScreensSupported() const {
+#ifdef PRIZMA_LINUX_SHELL
+        return false;
+#else
+        return !m_island;
+#endif
+    }
+    bool rememberScreens() const { return rememberScreensSupported() && m_memory.enabled(); }
     void setRememberScreens(bool enabled);
     bool available() const { return !m_island; }
     bool busy() const { return false; }
@@ -103,6 +111,8 @@ private:
     QHash<QString, QVariantMap> m_tracked;
     bool m_initialWindows = true;
     bool m_desktopPending = false;
+    bool m_pollingWindows = false;
+    void publishWindows(Platform::Windows next);
     void rememberWindows(const QVariantList &windows);
     void place();
     void action(const QString &id, const QString &kind, const QString &target = {});
@@ -172,6 +182,8 @@ private:
     bool m_radioBusy = false;
     int m_radioRevision = 0;
     void refreshAudioAndPower();
+    void applyAudioAndPower(QVariantMap metrics);
+    bool m_linuxAudioReading = false, m_linuxAudioAgain = false;
     void refreshMedia(const QString &command = {}, qint64 position = 0);
     void flushBrightness();
     bool m_testing, m_sending = false, m_reading = false;

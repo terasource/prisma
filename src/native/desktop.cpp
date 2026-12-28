@@ -4,8 +4,14 @@
 #include "tile_preset.h"
 #include "system_settings_routes.h"
 #include "glass_preferences.h"
+#ifdef PRIZMA_LINUX_SHELL
+#include "linux_shell.h"
+#include "linux_session.h"
+#include <gio/gdesktopappinfo.h>
+#endif
 
 #include <QClipboard>
+#include <algorithm>
 #include <QDesktopServices>
 #include <QDirIterator>
 #include <QFileInfo>
@@ -29,6 +35,24 @@ QVariantMap app(const QString &id, const QString &label)
 QVariantList installedApps()
 {
     QMap<QString, QVariantMap> items;
+#ifdef PRIZMA_LINUX_SHELL
+    GList *applications = g_app_info_get_all();
+    for (auto *node = applications; node && items.size() < 4096; node = node->next) {
+        auto *info = G_APP_INFO(node->data);
+        if (!G_IS_DESKTOP_APP_INFO(info) || !g_app_info_should_show(info)) continue;
+        const auto id = QString::fromUtf8(g_app_info_get_id(info));
+        if (id.isEmpty() || !id.endsWith(u".desktop")) continue;
+        auto entry = app(id, QString::fromUtf8(g_app_info_get_display_name(info)));
+        auto *icon = g_app_info_get_icon(info);
+        if (icon && G_IS_THEMED_ICON(icon)) {
+            const auto names = g_themed_icon_get_names(G_THEMED_ICON(icon));
+            if (names && names[0]) entry["icon"] = QString::fromLatin1(QUrl::toPercentEncoding(QString::fromUtf8(names[0])));
+        }
+        entry["wmClass"] = QString::fromUtf8(g_desktop_app_info_get_startup_wm_class(G_DESKTOP_APP_INFO(info)));
+        items.insert(id, entry);
+    }
+    g_list_free_full(applications, g_object_unref);
+#else
     for (const auto &root : QStandardPaths::standardLocations(QStandardPaths::ApplicationsLocation)) {
         QDirIterator it(root, {"*.lnk"}, QDir::Files, QDirIterator::Subdirectories);
         while (it.hasNext()) {
@@ -41,6 +65,7 @@ QVariantList installedApps()
             items.insert(name.toCaseFolded(), entry);
         }
     }
+    #endif
     QVariantList result;
     for (const auto &entry : std::as_const(items)) result.append(entry);
     return result;
@@ -97,8 +122,13 @@ void NativeDesktop::attach(QQuickWindow *window)
     window->setFlag(Qt::WindowDoesNotAcceptFocus, false);
     window->setMask(QRegion(-20, -20, 1, 1));
     place();
+#ifdef PRIZMA_LINUX_SHELL
+    if (!m_testing) Platform::configure(window);
+    window->show();
+#else
     window->show();
     if (!m_testing) Platform::configure(window);
+#endif
     place();
     QMetaObject::invokeMethod(window, "refreshRegions");
 }
@@ -112,7 +142,10 @@ void NativeDesktop::place()
     m_window->setScreen(target);
     const auto rect = target->geometry();
     const int inset = m_testing ? 0 : Platform::topInset(m_window);
-    m_window->setGeometry(rect.x(), rect.y() + inset, rect.width(), qMin(700, rect.height() - inset - 10));
+    m_window->setGeometry(rect.x(), rect.y() + inset, rect.width(), qMax(1, qMin(700, rect.height() - inset - 10)));
+#ifdef PRIZMA_LINUX_SHELL
+    if (!m_testing && m_window->isVisible()) LinuxShell::updateSurface(m_window, false);
+#endif
 }
 
 void NativeDesktop::updateSurfaces(const QVariantList &surfaces)
@@ -133,7 +166,11 @@ void NativeDesktop::updateSurfaces(const QVariantList &surfaces)
 
 void NativeDesktop::setKeyboardWanted(bool wanted)
 {
+#ifdef PRIZMA_LINUX_SHELL
+    if (m_window && !m_testing) LinuxShell::setKeyboardWanted(m_window, wanted);
+#else
     if (m_window && wanted && !m_testing) Platform::activate(m_window);
+#endif
 }
 void NativeDesktop::quitPanel() { qGuiApp->quit(); }
 int NativeDesktop::appearance() const { return qBound(-1, m_settings.value("panel/appearance", 3).toInt(), 3); }
@@ -170,14 +207,25 @@ QVariantMap NativeDesktop::windowApp(const QString &id, const QString &name) con
     for (const auto &item : m_apps) {
         const auto entry = item.toMap();
         if (!entry.value("id").toString().compare(id, Qt::CaseInsensitive)) return entry;
+#ifdef PRIZMA_LINUX_SHELL
+        if (!entry.value("wmClass").toString().isEmpty()
+            && !entry.value("wmClass").toString().compare(id, Qt::CaseInsensitive)) return entry;
+        if (!id.endsWith(u".desktop") && !entry.value("id").toString().compare(id + u".desktop", Qt::CaseInsensitive)) return entry;
+#endif
     }
     return app(id, name.isEmpty() ? QFileInfo(id).completeBaseName() : name);
 }
 QVariantList NativeDesktop::favorites() const
 {
     QVariantList result;
-    for (const auto &id : m_settings.value("dock/pins").toStringList())
+    for (const auto &id : m_settings.value("dock/pins").toStringList()) {
+#ifdef PRIZMA_LINUX_SHELL
+        for (const auto &entry : m_apps)
+            if (entry.toMap().value("id") == id) { result.append(entry); break; }
+#else
         if (QFileInfo::exists(id)) result.append(windowApp(id, {}));
+#endif
+    }
     return result;
 }
 void NativeDesktop::setLauncherPinned(const QString &id, bool pinned)
@@ -199,9 +247,18 @@ bool NativeDesktop::launch(const QString &id)
     if (id == "systemsettings.desktop") return QDesktopServices::openUrl(QUrl("ms-settings:"));
     if (id == "sound") return QDesktopServices::openUrl(QUrl("ms-settings:sound"));
 #endif
+#ifdef PRIZMA_LINUX_SHELL
+    if (std::none_of(m_apps.cbegin(), m_apps.cend(), [&id](const QVariant &entry) { return entry.toMap().value("id") == id; })) return false;
+    auto *info = g_desktop_app_info_new(id.toUtf8().constData());
+    if (!info) return false;
+    const bool ok = g_app_info_launch(G_APP_INFO(info), nullptr, nullptr, nullptr);
+    g_object_unref(info);
+    return ok;
+#else
     if (!id.endsWith(".exe", Qt::CaseInsensitive) || !QFileInfo(id).isAbsolute()) return false;
     const auto path = windowApp(id, {}).value("shortcut", id).toString();
     return QDesktopServices::openUrl(QUrl::fromLocalFile(path));
+#endif
 }
 QVariantList NativeDesktop::systemSettingsCommands() const
 {
@@ -232,11 +289,24 @@ bool NativeDesktop::openSystemSettings(const QString &id) const
 }
 bool NativeDesktop::openWith(const QString &id, const QList<QUrl> &urls)
 {
+#ifdef PRIZMA_LINUX_SHELL
+    if (m_testing || urls.isEmpty() || urls.size() > 64 || std::none_of(m_apps.cbegin(), m_apps.cend(),
+        [&id](const QVariant &entry) { return entry.toMap().value("id") == id; })) return false;
+    auto *info = g_desktop_app_info_new(id.toUtf8().constData());
+    if (!info) return false;
+    GList *files = nullptr;
+    for (const auto &url : urls) if (url.isLocalFile()) files = g_list_append(files, g_file_new_for_uri(url.toEncoded().constData()));
+    const bool ok = files && g_app_info_launch(G_APP_INFO(info), files, nullptr, nullptr);
+    g_list_free_full(files, g_object_unref);
+    g_object_unref(info);
+    return ok;
+#else
     if (m_testing || !id.endsWith(".exe", Qt::CaseInsensitive) || !QFileInfo(id).isAbsolute()) return false;
     QStringList files;
     for (const auto &url : urls)
         if (url.isLocalFile()) files.append(QDir::toNativeSeparators(url.toLocalFile()));
     return !files.isEmpty() && QProcess::startDetached(id, files);
+#endif
 }
 
 QVariantMap NativeDesktop::windowMenu() const
@@ -262,7 +332,7 @@ QVariantMap NativeDesktop::previewTilePreset(const QString &preset, const QStrin
 
 void NativeDesktop::setRememberScreens(bool enabled)
 {
-    if (enabled == rememberScreens() || m_island || m_testing) return;
+    if (enabled == rememberScreens() || !rememberScreensSupported() || m_testing) return;
     m_memory.setEnabled(enabled);
     m_initialWindows = true;
     m_tracked.clear();
@@ -316,7 +386,22 @@ void NativeDesktop::rememberWindows(const QVariantList &windows)
 void NativeDesktop::refreshWindows(const QString &)
 {
     if (m_testing || m_island) return;
-    const auto next = Platform::windows();
+#ifdef PRIZMA_LINUX_SHELL
+    if (m_pollingWindows) return;
+    m_pollingWindows = true;
+    auto *watcher = new QFutureWatcher<Platform::Windows>(this);
+    connect(watcher, &QFutureWatcherBase::finished, this, [this, watcher] {
+        m_pollingWindows = false;
+        publishWindows(watcher->result());
+        watcher->deleteLater();
+    });
+    watcher->setFuture(QtConcurrent::run(Platform::windows));
+#else
+    publishWindows(Platform::windows());
+#endif
+}
+void NativeDesktop::publishWindows(Platform::Windows next)
+{
     if (rememberScreens()) rememberWindows(next.rows);
     if (next.rows == m_windows.rows && next.active == m_windows.active && next.fullscreen == m_windows.fullscreen
         && next.covered == m_windows.covered && next.dock == m_windows.dock) return;
@@ -420,7 +505,23 @@ NativeSession::~NativeSession()
 void NativeSession::copy(const QString &text) { if (!m_testing) QGuiApplication::clipboard()->setText(text); }
 void NativeSession::refreshAudioAndPower()
 {
-    auto metrics = Platform::readings();
+#ifdef PRIZMA_LINUX_SHELL
+    if (m_linuxAudioReading) { m_linuxAudioAgain = true; return; }
+    m_linuxAudioReading = true;
+    auto *watcher = new QFutureWatcher<QVariantMap>(this);
+    connect(watcher, &QFutureWatcherBase::finished, this, [this, watcher] {
+        m_linuxAudioReading = false;
+        applyAudioAndPower(watcher->result());
+        watcher->deleteLater();
+        if (std::exchange(m_linuxAudioAgain, false)) refreshAudioAndPower();
+    });
+    watcher->setFuture(QtConcurrent::run(Platform::readings));
+#else
+    applyAudioAndPower(Platform::readings());
+#endif
+}
+void NativeSession::applyAudioAndPower(QVariantMap metrics)
+{
     const auto muted = metrics.take("micMuted");
     if (m_devices.value("micMuted") != muted || !m_devices.contains("micReady")) {
         m_devices["micReady"] = muted.isValid();
@@ -465,7 +566,11 @@ void NativeSession::toggleDevice(const QString &device)
     const bool wanted = !m_devices.value("micMuted").toBool();
     const bool success = Platform::setMicMuted(wanted);
     refreshAudioAndPower();
+#ifdef PRIZMA_LINUX_SHELL
+    if (!success)
+#else
     if (!success || !m_devices.value("micReady").toBool() || m_devices.value("micMuted").toBool() != wanted)
+#endif
         Q_EMIT actionFailed(tr("Microphone state could not be changed."));
 }
 
@@ -494,7 +599,14 @@ void NativeSession::refreshMedia(const QString &command, qint64 position)
         watcher->deleteLater();
         if (m_media != info) { m_media = info; Q_EMIT mediaChanged(); }
     });
+#ifdef PRIZMA_LINUX_SHELL
+    const auto expected = m_media;
+    watcher->setFuture(QtConcurrent::run(&m_player, [expected, command, position] {
+        return command.isEmpty() ? LinuxSession::media() : LinuxSession::mediaFor(expected, command, position);
+    }));
+#else
     watcher->setFuture(QtConcurrent::run(&m_player, [command, position] { return Platform::media(command, position); }));
+#endif
 }
 void NativeSession::refreshDevices()
 {

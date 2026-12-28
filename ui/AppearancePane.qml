@@ -1187,6 +1187,7 @@ ColumnLayout {
                         Toggle {
                             objectName: "rememberScreens"
                             offered: !appearance.panel.islandOnly && appearance.panel.layouts?.rememberScreens !== undefined
+                                && appearance.panel.layouts?.rememberScreensSupported !== false
                             text: Language.text("Son ekranı hatırla")
                             hint: Language.text("Uygulamaları kapandıkları ekranda aç")
                             checked: appearance.panel.layouts?.rememberScreens ?? false
