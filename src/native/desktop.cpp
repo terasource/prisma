@@ -86,7 +86,11 @@ NativeDesktop::NativeDesktop(bool island, bool testing) : m_island(island), m_te
         watcher->setFuture(QtConcurrent::run(installedApps));
         auto *timer = new QTimer(this);
         connect(timer, &QTimer::timeout, this, [this] { refreshWindows(); });
+#ifdef PRIZMA_LINUX_SHELL
+        timer->start(1250);
+#else
         timer->start(650);
+#endif
         refreshWindows();
     }
     auto changed = [this] { place(); Q_EMIT panelOutputsChanged(); };
@@ -403,7 +407,7 @@ void NativeDesktop::refreshWindows(const QString &)
 void NativeDesktop::publishWindows(Platform::Windows next)
 {
     if (rememberScreens()) rememberWindows(next.rows);
-    if (next.rows == m_windows.rows && next.active == m_windows.active && next.fullscreen == m_windows.fullscreen
+    if (next.backendReady == m_windows.backendReady && next.rows == m_windows.rows && next.active == m_windows.active && next.fullscreen == m_windows.fullscreen
         && next.covered == m_windows.covered && next.dock == m_windows.dock) return;
     m_windows = next;
     Q_EMIT windowsChanged();

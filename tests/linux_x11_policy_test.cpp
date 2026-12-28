@@ -29,7 +29,7 @@ int main(int argc, char **argv)
         invalid[key] = "changed";
         if (exactIdentity(invalid,identity)) return 7;
     }
-    if (LinuxX11::available() || !LinuxX11::windows().rows.isEmpty()
+    if (LinuxX11::available() || LinuxX11::windows().backendReady || !LinuxX11::windows().rows.isEmpty()
         || LinuxX11::windowAction({{"id","1"}},"focus")) return 4;
     fprintf(stderr, "X11 session, output, capability, identity, and offscreen rejection checks passed\n");
 }

@@ -172,7 +172,7 @@ ColumnLayout {
     }
     function openWindowActions(window) {
         const at = window ? resultIndex(window.id) : -1
-        if (!api.available || api.busy || at < 0) return
+        if (!api.available || api.busy || at < 0 || (window.canMove === false && typeof api.focusWindowGroup !== "function")) return
         selectIndex(at)
         actionWindowId = window.id
         actionFingerprint = currentActionFingerprint()
@@ -187,7 +187,7 @@ ColumnLayout {
         return true
     }
     function activateWindow(id) {
-        if (api.available && !api.busy && resultIndex(id) >= 0) api.focusWindow(id, panel.outputName)
+        if (api.available && !api.busy && resultIndex(id) >= 0 && liveWindow(id)?.canFocus !== false) api.focusWindow(id, panel.outputName)
     }
     function activateIndex(index) {
         if (selectIndex(index)) activateWindow(selectedWindowId)

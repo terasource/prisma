@@ -215,6 +215,7 @@ bool readSnapshot(Connection &connection, Snapshot &snapshot)
     const auto tree = connection.request(GetTree);
     if (!tree.isObject() || tree.object().value("type").toString() != u"root" || !snapshot.visit(tree.object())) return false;
     snapshot.windows.fullscreen.removeDuplicates();
+    snapshot.windows.backendReady = true;
     return true;
 }
 }

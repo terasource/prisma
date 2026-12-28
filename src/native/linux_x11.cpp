@@ -260,6 +260,7 @@ Platform::Windows windows()
     }
     xcb_flush(b->c);
     result.covered.removeDuplicates(); result.dock.removeDuplicates();
+    result.backendReady = b->connected();
     return result;
 }
 

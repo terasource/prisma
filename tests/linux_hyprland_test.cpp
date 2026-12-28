@@ -91,6 +91,7 @@ int main(int argc,char **argv)
     server.set("dispatch focuswindow address:0xabcd","ok");
     CHECK(LinuxHyprland::available());
     const auto windows = LinuxHyprland::windows();
+    CHECK(windows.backendReady);
     CHECK(windows.rows.size() == 1);
     CHECK(windows.active == "0xabcd");
     CHECK(windows.fullscreen == QStringList{"DP-1"});
@@ -108,6 +109,7 @@ int main(int argc,char **argv)
     CHECK(!LinuxHyprland::windowAction(row,"focus"));
     CHECK(server.dispatches == 1);
     server.set("j/clients","[" + client + "," + client + "]");
+    CHECK(!LinuxHyprland::windows().backendReady);
     CHECK(LinuxHyprland::windows().rows.isEmpty());
     server.set("j/clients","[" + client + "]");
     server.set("j/version",R"({"version":"0.99.0"})");

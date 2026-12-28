@@ -58,12 +58,12 @@ struct Server {
 int main(int argc,char **argv) {
     QCoreApplication app(argc,argv); QTemporaryDir dir; CHECK(dir.isValid()); auto path=QFile::encodeName(dir.filePath("sway.sock")); Server server(path);
     qputenv("XDG_CURRENT_DESKTOP","Sway"); qputenv("XDG_SESSION_TYPE","wayland"); qputenv("WAYLAND_DISPLAY","wayland-test"); qputenv("SWAYSOCK",path);
-    CHECK(LinuxSway::available()); auto w=LinuxSway::windows(); CHECK(w.rows.size()==3); CHECK(w.active==w.rows.first().toMap().value("id").toString()); CHECK(w.fullscreen==QStringList{"DP-1"});
+    CHECK(LinuxSway::available()); auto w=LinuxSway::windows(); CHECK(w.backendReady); CHECK(w.rows.size()==3); CHECK(w.active==w.rows.first().toMap().value("id").toString()); CHECK(w.fullscreen==QStringList{"DP-1"});
     auto r=w.rows.first().toMap(); CHECK(r.value("swayNodeId")=="42"); CHECK(r.value("canFocus").toBool() && r.value("canClose").toBool()); CHECK(!r.value("canMove").toBool() && !r.value("canMinimize").toBool()); CHECK(r.value("desktopId")=="org.example.Terminal"); CHECK(r.value("isCurrent").toBool()); CHECK(!w.rows.last().toMap().value("isCurrent").toBool());
     CHECK(LinuxSway::windowAction(r,"focus")); CHECK(LinuxSway::windowAction(r,"close")); CHECK(LinuxSway::windowAction(r,"exists")); CHECK(server.commands==2);
     auto forged=r; forged["id"]="42] focus; exec injected"; CHECK(!LinuxSway::windowAction(forged,"focus")); forged=r; forged["swayNodeId"]="42] kill; exec injected"; CHECK(!LinuxSway::windowAction(forged,"focus")); forged=r; forged["swayEpoch"]="stale"; CHECK(!LinuxSway::windowAction(forged,"focus")); forged=r; forged["pid"]=88; CHECK(!LinuxSway::windowAction(forged,"focus")); CHECK(!LinuxSway::windowAction(r,"move","DP-2"));
     server.mode=2; CHECK(!LinuxSway::windowAction(r,"focus")); server.mode=3; CHECK(!LinuxSway::windowAction(r,"close"));
-    server.mode=5; CHECK(!LinuxSway::windowAction(r,"focus")); server.mode=1; CHECK(LinuxSway::windows().rows.isEmpty()); CHECK(!LinuxSway::windowAction(r,"focus")); server.mode=4; CHECK(LinuxSway::windows().rows.isEmpty());
+    server.mode=5; CHECK(!LinuxSway::windowAction(r,"focus")); server.mode=1; CHECK(!LinuxSway::windows().backendReady); CHECK(LinuxSway::windows().rows.isEmpty()); CHECK(!LinuxSway::windowAction(r,"focus")); server.mode=4; CHECK(LinuxSway::windows().rows.isEmpty());
     server.mode=6; CHECK(LinuxSway::windows().rows.isEmpty());
     server.mode=0;
     // Replace the socket at a different inode, despite identical data and PID.

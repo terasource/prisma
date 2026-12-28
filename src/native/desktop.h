@@ -26,11 +26,11 @@ class NativeDesktop final : public QObject
     Q_PROPERTY(QStringList dockOutputs READ dockOutputs NOTIFY windowsChanged)
     Q_PROPERTY(bool rememberScreens READ rememberScreens WRITE setRememberScreens NOTIFY rememberScreensChanged)
     Q_PROPERTY(bool rememberScreensSupported READ rememberScreensSupported CONSTANT)
-    Q_PROPERTY(bool available READ available CONSTANT)
+    Q_PROPERTY(bool available READ available NOTIFY windowsChanged)
     Q_PROPERTY(bool showDesktopSupported READ showDesktopSupported NOTIFY windowsChanged)
     Q_PROPERTY(bool showDesktopPending READ showDesktopPending NOTIFY showDesktopPendingChanged)
     Q_PROPERTY(bool busy READ busy CONSTANT)
-    Q_PROPERTY(QString windowStatus READ windowStatus CONSTANT)
+    Q_PROPERTY(QString windowStatus READ windowStatus NOTIFY windowsChanged)
     Q_PROPERTY(QVariantMap sessionActions READ sessionActions CONSTANT)
 
 public:
@@ -48,11 +48,23 @@ public:
     }
     bool rememberScreens() const { return rememberScreensSupported() && m_memory.enabled(); }
     void setRememberScreens(bool enabled);
-    bool available() const { return !m_island; }
+    bool available() const {
+#ifdef PRIZMA_LINUX_SHELL
+        return !m_island && (m_testing || m_windows.backendReady);
+#else
+        return !m_island;
+#endif
+    }
     bool busy() const { return false; }
     bool showDesktopSupported() const { return !m_testing && !m_island && Platform::showDesktopSupported(); }
     bool showDesktopPending() const { return m_desktopPending; }
-    QString windowStatus() const { return {}; }
+    QString windowStatus() const {
+#ifdef PRIZMA_LINUX_SHELL
+        if (!m_island && !m_testing && !m_windows.backendReady)
+            return tr("Compositor window connection is unavailable; the window list is not current.");
+#endif
+        return {};
+    }
     QVariantMap sessionActions() const { return {{"canReboot", false}, {"canShutdown", false}, {"canSuspend", false}}; }
     QString accountName() const;
     QStringList panelOutputs() const;

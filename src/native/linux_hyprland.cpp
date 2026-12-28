@@ -290,6 +290,7 @@ std::optional<Platform::Windows> snapshot(const Endpoint &ep, const QString &v, 
     result.fullscreen.removeDuplicates();
     result.covered.removeDuplicates();
     result.dock.removeDuplicates();
+    result.backendReady = true;
     return result;
 }
 

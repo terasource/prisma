@@ -9,6 +9,7 @@ struct Windows {
     QVariantList rows;
     QString active;
     QStringList covered, fullscreen, dock;
+    bool backendReady = false; // Additional Linux host: a verified snapshot, including empty lists.
 };
 void prepare();
 bool loginSupported();

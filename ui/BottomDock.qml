@@ -424,7 +424,7 @@ Window {
 
     // Step through a program's windows, starting from the one in front.
     function cycle(entry, step) {
-        const group = entryWindows(entry)
+        const group = entryWindows(entry).filter(win => win.canFocus !== false)
         if (!group.length) return
         const current = group.findIndex(isActive)
         const next = current < 0 ? 0 : (current + step + group.length) % group.length
