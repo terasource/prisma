@@ -13567,10 +13567,35 @@ class PanelTest(unittest.TestCase):
         QTest.qWait(300)
         self.assertEqual(self.find_item("batteryDetail").property("value"), 76)
 
+    def test_music_preferences_are_in_settings_not_player(self):
+        class Sources(SessionBoundary):
+            mediaSources = Property("QVariantList", lambda self: [{"id": "a", "label": "Alpha"}, {"id": "b", "label": "Beta"}], constant=True)
+            selectedMediaSource = Property(str, lambda self: "", constant=True)
+            @Slot(str, result=bool)
+            def selectMediaSource(self, identifier):
+                return True
+        session = Sources()
+        session.play(sourceId="a", title="Music", duration=180000, position=10000)
+        self.engine.rootContext().setContextProperty("prizmaSession", session)
+        self.window.setProperty("mode", "activity")
+        QTest.qWait(420)
+        player = self.find_item("mediaPlayerPane")
+        self.assertIsNone(player.findChild(QObject, "mediaSourcePicker"))
+        self.assertIsNone(player.findChild(QObject, "coverBackdropToggle"))
+        sizes = self.window.property("paneSizes").toVariant()
+        self.assertEqual(sizes["activity"][1], 188)
+        self.window.openSettings(1)
+        QTest.qWait(400)
+        self.assertTrue(self.find_item("mediaSourcePicker").isVisible())
+        self.assertTrue(self.find_item("coverBackdropSetting").isVisible())
+
     def test_media_source_picker_contrast_matches_cover_surface_and_theme(self):
         class Sources(SessionBoundary):
             mediaSources = Property("QVariantList", lambda self: [{"id": "a", "label": "Alpha"}, {"id": "b", "label": "Beta"}], constant=True)
             selectedMediaSource = Property(str, lambda self: "", constant=True)
+            @Slot(str, result=bool)
+            def selectMediaSource(self, identifier):
+                return True
 
         def composite(top, bottom):
             share = top.alphaF()
@@ -13590,7 +13615,7 @@ class PanelTest(unittest.TestCase):
         session.play(sourceId="a", title="Cover source", duration=180000, position=10000)
         self.engine.rootContext().setContextProperty("prizmaSession", session)
         self.window.setProperty("reducedMotion", True)
-        self.window.setProperty("mode", "activity")
+        self.window.openSettings(1)
         QTest.qWait(180)
         picker = self.find_item("mediaSourcePicker")
         for theme, ground in (("inci", "#f2f1fb"), ("paper", "#f7f2e6"), ("hale", "#101215"), ("gece", "#100f22"), ("aurora", "#0b2026")):
@@ -13598,7 +13623,7 @@ class PanelTest(unittest.TestCase):
             for cover in (True, False):
                 self.window.setProperty("coverBackdrop", cover)
                 QTest.qWait(80)
-                surface = QColor("#17191f" if cover else ground)
+                surface = QColor(ground)
                 fill = composite(picker.property("background").property("color"), surface)
                 self.assertGreaterEqual(contrast(picker.property("contentItem").property("color"), fill), 4.5, (theme, cover, "closed"))
                 popup = next(child for child in picker.findChildren(QObject) if child.metaObject().className().startswith("Popup_QMLTYPE_"))
@@ -13620,7 +13645,7 @@ class PanelTest(unittest.TestCase):
                     bg = composite(option.property("background").property("color"), popup_bg)
                     self.assertGreaterEqual(contrast(option.property("contentItem").property("color"), bg), 4.5, (theme, cover, "popup"))
                 if theme in ("inci", "aurora") and cover:
-                    self.capture("media-source-" + theme + "-cover")
+                    self.capture("media-settings-source-" + theme)
                 QMetaObject.invokeMethod(popup, "close")
                 QTest.qWait(50)
 
@@ -13663,7 +13688,7 @@ class PanelTest(unittest.TestCase):
                 self.routed.append((identifier, track, position))
         session = Sources()
         self.engine.rootContext().setContextProperty("prizmaSession", session)
-        self.window.setProperty("mode", "activity")
+        self.window.openSettings(1)
         QTest.qWait(450)
         picker = self.find_item("mediaSourcePicker")
         self.assertTrue(picker.isVisible())
@@ -13671,6 +13696,8 @@ class PanelTest(unittest.TestCase):
         QMetaObject.invokeMethod(picker, "activated", Q_ARG(int, 2))
         QTest.qWait(150)
         self.assertEqual(session.picks, ["b"])
+        self.window.setProperty("mode", "activity")
+        QTest.qWait(400)
         self.assertEqual(self.find_item("mediaTitle").property("text"), "Beta track")
         self.assertFalse(self.find_item("mediaSeek").isVisible(), "unknown timeline stays unavailable")
         self.click("mediaToggle")
@@ -13681,11 +13708,17 @@ class PanelTest(unittest.TestCase):
         session.metricsChanged.emit()
         session.sourcesChanged.emit()
         QTest.qWait(120)
-        self.assertTrue(picker.isVisible(), "disconnected lock retains source picker")
         self.assertFalse(self.find_item("mediaToggle").isVisible(), "no other player silently becomes actionable")
+        self.window.openSettings(1)
+        QTest.qWait(400)
+        picker = self.find_item("mediaSourcePicker")
+        self.assertTrue(picker.isVisible(), "disconnected lock retains source picker in settings")
+        self.assertEqual(picker.property("currentIndex"), -1)
         QMetaObject.invokeMethod(picker, "activated", Q_ARG(int, 0))
         QTest.qWait(150)
         self.assertEqual(session.picks, ["b", ""])
+        self.window.setProperty("mode", "activity")
+        QTest.qWait(400)
         self.assertEqual(self.find_item("mediaTitle").property("text"), "Alpha track")
         self.click("mediaToggle")
         self.assertEqual(session.routed[-1], ("a", "PlayPause"))
@@ -13801,7 +13834,12 @@ class PanelTest(unittest.TestCase):
         self.window.setProperty("flashed", None)
         QTest.qWait(300)
         self.capture("media-cover-light")
-        self.click("coverBackdropToggle")
+        self.window.openSettings(1)
+        QTest.qWait(400)
+        self.click("coverBackdropSetting")
+        self.window.setProperty("mode", "activity")
+        QTest.qWait(400)
+        title = self.find_item("mediaTitle")
         self.assertEqual(title.property("color"), QColor("#f5f5f7"))
         self.assertEqual(self.find_item("mediaSeekWave").property("ink"), QColor("#f5f5f7"))
         self.assertTrue(self.find_item("mediaCoverBackdrop").property("active"))

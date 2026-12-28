@@ -919,10 +919,33 @@ ColumnLayout {
                     }
                     Group {
                         title: Language.text("Müzik ve ses")
+                        Line {
+                            id: sourceSetting
+                            text: Language.text("Medya kaynağı")
+                            offered: !appearance.panel.presentationMode && typeof appearance.panel.session.selectMediaSource === "function"
+                            readonly property var sources: offered ? Array.from(appearance.panel.session.mediaSources ?? []) : []
+                            readonly property string selectedSource: offered ? String(appearance.panel.session.selectedMediaSource ?? "") : ""
+                            readonly property bool missingSource: !!selectedSource && !sources.some(row => row.id === selectedSource)
+                            PanelComboBox {
+                                id: sourcePicker
+                                objectName: "mediaSourcePicker"
+                                Layout.preferredWidth: 190
+                                model: [{id: "", label: Language.text("Otomatik kaynak")}].concat(sourceSetting.sources)
+                                textRole: "label"; valueRole: "id"
+                                currentIndex: sourceSetting.missingSource ? -1 : sourceSetting.selectedSource ? sourceSetting.sources.findIndex(row => row.id === sourceSetting.selectedSource) + 1 : 0
+                                displayText: sourceSetting.missingSource ? Language.text("Seçili oynatıcı ayrıldı") : currentText
+                                Accessible.name: Language.text("Medya kaynağı")
+                                onActivated: index => {
+                                    const chosen = sourcePicker.model[index]
+                                    if (chosen && sourceSetting.offered && !appearance.trial)
+                                        appearance.panel.session.selectMediaSource(chosen.id)
+                                }
+                            }
+                        }
                         Toggle { objectName: "replaceOsdChoice"; offered: !!appearance.panel.osd; text: Language.text("Ses ve parlaklık KDE kutusu yerine adada"); checked: appearance.panel.osd?.replacesDesktop ?? false; onToggled: appearance.panel.osd.replacesDesktop = checked }
                         Slide { key: "trackRest"; text: Language.text("Şarkı kartları arasında bekleme"); unit: Language.text(" sn"); step: 10; hint: Language.text("Yeni şarkı bu süre dolmadan kart açmaz") }
                         Toggle { text: Language.text("Işıma çalan şarkının kapağına uysun"); checked: appearance.panel.coverGlow; onToggled: appearance.panel.coverGlow = checked }
-                        Toggle { text: Language.text("Müzik sayfasında kapak renkleri"); checked: appearance.panel.coverBackdrop; onToggled: appearance.panel.coverBackdrop = checked }
+                        Toggle { objectName: "coverBackdropSetting"; text: Language.text("Müzik sayfasında kapak renkleri"); checked: appearance.panel.coverBackdrop; onToggled: appearance.panel.coverBackdrop = checked }
                         Toggle { offered: !!appearance.panel.lyrics; text: Language.text("Müzik sayfasında şarkı sözleri"); hint: Language.text("Şarkı adı ve sanatçı lrclib.net’e sorulur"); checked: appearance.panel.lyricsShown; onToggled: appearance.panel.lyricsShown = checked }
                         Toggle { objectName: "lyricsIslandChoice"; offered: !!appearance.panel.lyrics; text: Language.text("Söylenen satır adada görünsün"); checked: appearance.panel.lyricsInIsland; onToggled: appearance.panel.lyricsInIsland = checked }
                     }

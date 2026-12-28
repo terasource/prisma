@@ -15,9 +15,8 @@ Item {
     readonly property bool present: media.available === true
     readonly property var sources: !panel.presentationMode ? Array.from(panel.session.mediaSources ?? []) : []
     readonly property string selectedSource: String(panel.session.selectedMediaSource ?? "")
-    readonly property bool sourceChoice: panel.mediaSourceChoice === true
-    readonly property bool missingSource: sourceChoice && !!selectedSource && !sources.some(row => row.id === selectedSource)
-    readonly property real playerRoom: height - (sourceChoice ? 34 : 0)
+    readonly property bool missingSource: !panel.presentationMode && !!selectedSource && !sources.some(row => row.id === selectedSource)
+    readonly property real playerRoom: height
     readonly property bool coverLit: panel.coverBackdrop && present
     readonly property color primaryInk: coverLit ? "#f5f5f7" : Look.ink
     readonly property color secondaryInk: coverLit ? "#d7dae3" : Look.soft
@@ -92,40 +91,11 @@ Item {
         visible: !activity.present
         symbol: "music"
         title: Language.text(activity.missingSource ? "Seçili oynatıcı ayrıldı" : "Şu an bir şey çalmıyor")
-        hint: Language.text(activity.missingSource ? "Otomatik veya başka bir kaynak seç" : "Bir uygulamada oynatmayı başlat")
+        hint: Language.text(activity.missingSource ? "Kaynağı Ayarlar → Ada → Müzik ve ses bölümünden değiştir" : "Bir uygulamada oynatmayı başlat")
     }
 
-    RowLayout {
-        id: sourceLine
-        objectName: "mediaSourceLine"
-        anchors { left: parent.left; right: parent.right; top: parent.top }
-        height: 28
-        visible: activity.sourceChoice
-        spacing: Look.unit
-        SymbolIcon { name: "music"; ink: activity.secondaryInk; Layout.preferredWidth: 15; Layout.preferredHeight: 15 }
-        PanelComboBox {
-            id: sourcePicker
-            objectName: "mediaSourcePicker"
-            Layout.fillWidth: true
-            Layout.preferredHeight: 28
-            darkBackdrop: activity.coverLit
-            ink: activity.primaryInk
-            accent: activity.progressInk
-            model: [{id: "", label: Language.text("Otomatik kaynak")}].concat(activity.sources)
-            textRole: "label"; valueRole: "id"
-            currentIndex: activity.missingSource ? -1 : activity.selectedSource ? activity.sources.findIndex(row => row.id === activity.selectedSource) + 1 : 0
-            displayText: activity.missingSource ? Language.text("Seçili oynatıcı ayrıldı") : currentText
-            Accessible.name: Language.text("Medya kaynağı")
-            onActivated: index => {
-                const chosen = sourcePicker.model[index]
-                if (chosen && !activity.panel.presentationMode)
-                    activity.panel.session.selectMediaSource(chosen.id)
-            }
-        }
-    }
     ColumnLayout {
         anchors { left: parent.left; right: parent.right; top: parent.top }
-        anchors.topMargin: activity.sourceChoice ? 34 : 0
         height: activity.showLyrics ? activity.playerRoom : implicitHeight
         visible: activity.present
         spacing: activity.compact ? Look.unit : Look.gap
@@ -233,15 +203,7 @@ Item {
                         symbol: "text"
                         onClicked: activity.panel.lyricsShown = !activity.panel.lyricsShown
                     }
-                    Transport {
-                        objectName: "coverBackdropToggle"
-                        targetSize: 28
-                        iconSize: 15
-                        selected: activity.panel.coverBackdrop
-                        text: selected ? Language.text("Kapak renklerini kapat") : Language.text("Kapak renklerini aç")
-                        symbol: "appearance"
-                        onClicked: activity.panel.coverBackdrop = !activity.panel.coverBackdrop
-                    }
+
                 }
             }
         }

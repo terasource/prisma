@@ -293,6 +293,7 @@ const english = {
     "Otomatik kaynak": "Automatic source",
     "Seçili oynatıcı ayrıldı": "Selected player disconnected",
     "Otomatik veya başka bir kaynak seç": "Choose Automatic or another source",
+    "Kaynağı Ayarlar → Ada → Müzik ve ses bölümünden değiştir": "Change the source in Settings → Island → Music and sound",
     "Kontrol listesi": "Checklist",
     "Kontrol listesi kullanılamıyor.": "Checklist unavailable.",
     "Henüz alt görev yok.": "No checklist items yet.",
