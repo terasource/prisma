@@ -32,17 +32,17 @@ build-linux-shell/prisma-linux-shell
 
 The safe visual sample is always available with `--try`. Without a verified
 live host, normal launch opens the visual sample instead of pretending to be a
-desktop backend. The independent settings identity is PrismaLinuxShell/Prizma.
+desktop backend. The independent settings identity is Prizma/PrismaLinuxShell.
 No login entries, compositor config, existing Waybar/panels, global keyboard
 shortcuts, Plasma or system settings are changed automatically.
 
 Live mode checks the actual Qt Wayland transport, an unambiguous
 Hyprland desktop/session declaration, a compositor layer-shell v4+ registry
-global, and a same-user, verified local Hyprland IPC endpoint. The experimental
+global, and a same-user, verified local Hyprland IPC endpoint. Initial source-inspected IPC versions are **0.51.0, 0.54.0 and 0.57.1**; other versions fall back to the sample until their schema is verified. Check with `hyprctl version`. The experimental
 UI places the top island and dock using layer-shell with zero exclusive zone
 and only asks for keyboard focus on deliberate input. Window identity/outputs
 come from bounded IPC reads; actions use per-row capabilities and verify the
-same window again immediately before focus. Close, minimize, moving/tile apply
+same window again immediately before focus. Hyprland 0.57.1 dispatches via its stable ID selector; 0.51/0.54 use a freshly verified address (no destructive actions enabled). Close, minimize, moving/tile apply
 and monitor-memory automation are not enabled by this slice. Unsupported
 capabilities are omitted rather than returning synthetic results. MPRIS,
 WirePlumber (if present), local app launch and selected common Qt tools reuse

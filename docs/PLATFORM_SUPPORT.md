@@ -19,10 +19,10 @@ to emulate the missing integration or show fictitious data.
 | Local session MCP/agent preview control | Explicit, session-scoped KDE opt-in; supported actions only | Unavailable | Unavailable | No listener or live control |
 | Native startup recovery | KDE recovery and isolated fixtures | Preview startup recovery | Preview startup recovery | Visual-only trial without persistent preferences |
 
-Linux's full host requires Qt's actual Wayland backend and an existing
-KWin session service. X11, GNOME, Hyprland/Sway and other unsupported
-compositors are not live-integration targets; use the Qt-only visual trial
-instead. See [Linux host boundary](LINUX_HOST_SUPPORT.md).
+The full KDE host requires Qt's actual Wayland backend and an existing
+KWin session service. Separate experimental Hyprland support is documented
+in [Hyprland preview](HYPRLAND_PREVIEW.md); Sway, GNOME and X11 are not yet
+live integration targets. See [Linux host boundary](LINUX_HOST_SUPPORT.md).
 
 For live availability, use Settings → General → **Capabilities** or the
 integration diagnostic summary. Missing capability, no permission, stale
@@ -48,5 +48,3 @@ For testing without altering a live desktop, see the
 [contributor guide](../CONTRIBUTING.md) and [try guide](TRY_GUIDE.md).
 Signing, distribution, license and real removal verification remain
 [release gates](RELEASE_CHECKLIST.md).
-
-The optional separate Linux shell target now has a Hyprland integration preview; see [the separate host guide](HYPRLAND_PREVIEW.md). The KDE packaging and the Qt-only trial retain their original scopes.
