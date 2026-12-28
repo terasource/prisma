@@ -1004,6 +1004,15 @@ ColumnLayout {
                                 }
                             }
                         }
+                        Link {
+                            objectName: "resetNavigationOrder"
+                            offered: !appearance.panel.safeMode && !appearance.panel.presentationMode
+                                && (appearance.panel.customized.tabOrder !== undefined || appearance.panel.customized.tabsHidden !== undefined)
+                            text: Language.text("Varsayılan düzen")
+                            hint: Language.text("Yalnızca sekme sırası ve görünürlüğü")
+                            symbol: "refresh"
+                            onClicked: appearance.panel.resetNavigationOrder()
+                        }
                     }
                     Group {
                         title: Language.text("Saat ve sakin hal")

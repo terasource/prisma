@@ -7907,6 +7907,33 @@ class PanelTest(unittest.TestCase):
             QTest.qWait(60)
         self.window.setProperty("reducedMotion", False)
 
+    def test_default_navigation_prioritizes_everyday_pages_without_losing_tabs(self):
+        self.window.setProperty("custom", "{}")
+        QTest.qWait(50)
+        tabs = self.window.property("shownTabs").toVariant()
+        modes = [row["mode"] for row in tabs]
+        self.assertEqual(modes[:5], ["overview", "activity", "sessions", "controls", "tools"])
+        self.assertEqual(modes[-1], "appearance")
+        self.assertEqual(len(modes), len(set(modes)))
+        self.assertNotEqual(next(row["glyph"] for row in tabs if row["mode"] == "overview"),
+                            next(row["glyph"] for row in tabs if row["mode"] == "dashboard"))
+        self.window.setProperty("custom", '{"tabOrder":"notes,activity,overview","tabsHidden":"sites"}')
+        QTest.qWait(50)
+        modes = [row["mode"] for row in self.window.property("shownTabs").toVariant()]
+        self.assertEqual(modes[:3], ["notes", "activity", "overview"])
+        self.assertNotIn("sites", modes)
+        self.window.setProperty("custom", '{"theme":"inci","tabOrder":"notes,activity,overview","tabsHidden":"sites","compactNavigation":true}')
+        self.window.openSettings(1)
+        QTest.qWait(400)
+        self.click("resetNavigationOrder")
+        self.assertEqual(self.look("theme"), "inci")
+        self.assertTrue(self.look("compactNavigation"))
+        self.assertIsNone(self.look("tabOrder"))
+        self.assertIsNone(self.look("tabsHidden"))
+        modes = [row["mode"] for row in self.window.property("shownTabs").toVariant()]
+        self.assertEqual(modes[:5], ["overview", "activity", "sessions", "controls", "tools"])
+        self.assertIn("sites", modes)
+
     def test_compact_navigation_preserves_tab_order_current_visibility_and_keyboard(self):
         self.window.setProperty("custom", '{"tabOrder":"notes,overview,controls,activity,record,phone,call","tabsHidden":"sites"}')
         self.window.setProperty("mode", "appearance")

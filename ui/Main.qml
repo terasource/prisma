@@ -557,21 +557,22 @@ Window {
         { spot: "projects", name: Language.text("Projeler"), symbol: "layouts" },
         { spot: "memory", name: Language.text("Bellek"), symbol: "memory" }, { spot: "apps", name: Language.text("Uygulamalar"), symbol: "apps" }]
     readonly property var allTabs: [
+                // Daily actions first; specialized tools follow. User order still wins.
+                {mode: "overview", name: Language.text("Bugün"), brief: Language.text("Bugün"), glyph: "grid"},
                 {mode: "activity", name: Language.text("Müzik"), brief: Language.text("Müzik"), glyph: "music"},
-                {mode: "sites", name: Language.text("Siteler"), brief: Language.text("Siteler"), glyph: "globe"},
                 {mode: "sessions", name: Language.text("Oturumlar ve bildirimler"), brief: Language.text("Oturumlar"), glyph: "bell"},
+                {mode: "controls", name: Language.text("Hızlı ayarlar"), brief: Language.text("Hızlı"), glyph: "sliders"},
                 {mode: "tools", name: Language.text("Dosya rafı"), brief: Language.text("Raf"), glyph: "folder"},
                 {mode: "clipboard", name: Language.text("Pano geçmişi"), brief: Language.text("Pano"), glyph: "clipboard"},
-                {mode: "overview", name: Language.text("Bugün"), brief: Language.text("Bugün"), glyph: "grid"},
                 {mode: "notes", name: Language.text("Notlar"), brief: Language.text("Notlar"), glyph: "note"},
-                {mode: "controls", name: Language.text("Hızlı ayarlar"), brief: Language.text("Hızlı"), glyph: "sliders"},
+                {mode: "sites", name: Language.text("Siteler"), brief: Language.text("Siteler"), glyph: "globe"},
                 {mode: "system", name: Language.text("Sistem"), brief: Language.text("Sistem"), glyph: "heat"},
                 {mode: "record", name: Language.text("Yakalama ve kısayollar"), brief: Language.text("Yakala"), glyph: "dots"},
                 {mode: "phone", name: Language.text("Telefon"), brief: Language.text("Telefon"), glyph: "phone"},
                 {mode: "call", name: Language.text("Görüşme"), brief: Language.text("Görüşme"), glyph: "headphones"}
     ]
     .filter(tab => !shell.nativeShell || ["activity", "sessions", "tools", "clipboard", "overview", "notes", "controls"].includes(tab.mode))
-    .concat([{mode: "dashboard", name: Language.text("Ana sayfa"), glyph: "grid"}])
+    .concat([{mode: "dashboard", name: Language.text("Ana sayfa"), glyph: "layouts"}])
     .concat(shell.nativeShell ? [
         {mode: "calendar", name: Language.text("Takvim"), glyph: "calendar"},
         {mode: "focus", name: Language.text("Odak"), glyph: "timer"},
@@ -988,6 +989,13 @@ Window {
         const normalized = value === undefined ? undefined : PreferenceData.normalizedValue(key, Look.sound(key, value), Look.usual, Look.bounds)
         if (normalized === undefined || (!themeDefault && normalized === Look.standard(key))) delete changed[key]
         else changed[key] = normalized
+        custom = JSON.stringify(changed)
+    }
+    function resetNavigationOrder() {
+        if (safeMode || presentationMode || mirror) return
+        const changed = Object.assign({}, customized)
+        delete changed.tabOrder
+        delete changed.tabsHidden
         custom = JSON.stringify(changed)
     }
     function customizeEntry(key, entry, listed) {

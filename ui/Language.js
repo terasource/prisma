@@ -1533,6 +1533,7 @@ const english = {
     "Uykuya al": "Sleep",
     "Uykuya alınsın mı?": "Put computer to sleep?",
     "Varsayılan düzen": "Default layout",
+    "Yalnızca sekme sırası ve görünürlüğü": "Tab order and visibility only",
     "Varsayılan ekran": "Default screen",
     "Vazgeç": "Cancel",
     "Web adresi": "Web address",
