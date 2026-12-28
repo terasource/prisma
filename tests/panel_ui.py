@@ -14981,6 +14981,7 @@ class PanelTest(unittest.TestCase):
         pane = self.find_item("calendarPane")
         self.assertEqual(pane.property("selectedDay"), today.day())
         self.assertTrue(self.find_item("calendarMonthView").property("wide"))
+        self.assertLess(self.find_item("calendarSelectedColumn").x(), self.find_item("calendarMonthGrid").x())
         self.click("calendarDay-" + str(wanted))
         self.assertEqual(pane.property("page"), "month")
         self.assertEqual(pane.property("selectedDay"), wanted)
@@ -15030,6 +15031,35 @@ class PanelTest(unittest.TestCase):
         self.assertFalse(self.find_item("calendarMonthView").property("wide"))
         self.click("calendarDay-" + str(tomorrow.day()))
         self.assertEqual(pane.property("page"), "day")
+
+    def test_calendar_refract_swaps_columns_but_not_the_week_order(self):
+        if self.window.metaObject().indexOfProperty("layoutProfile") < 0:
+            self.skipTest("Layout preset integration not present in this isolated checkout")
+        previous = self.window.property("layoutProfile")
+        try:
+            self.window.setWidth(720)
+            self.window.setProperty("layoutProfile", "refract")
+            self.window.setProperty("mode", "calendar")
+            QTest.qWait(350)
+            view = self.find_item("calendarMonthView")
+            self.assertTrue(view.property("wide"))
+            self.assertTrue(view.property("reversed"))
+            self.assertGreater(self.find_item("calendarSelectedColumn").x(), self.find_item("calendarMonthGrid").x())
+            first = 8 - self.find_item("calendarPane").property("firstDay")
+            self.assertLess(self.find_item("calendarDay-" + str(first)).x(),
+                            self.find_item("calendarDay-" + str(first + 1)).x())
+            self.window.setWidth(360)
+            QTest.qWait(150)
+            self.assertFalse(view.property("wide"))
+            self.assertFalse(view.property("reversed"))
+            self.window.setWidth(720)
+            self.window.setProperty("layoutProfile", "default")
+            QTest.qWait(150)
+            self.assertTrue(view.property("wide"))
+            self.assertFalse(view.property("reversed"))
+            self.assertLess(self.find_item("calendarSelectedColumn").x(), self.find_item("calendarMonthGrid").x())
+        finally:
+            self.window.setProperty("layoutProfile", previous)
 
     def test_calendar_can_advance_to_the_next_month(self):
         self.click("calendarButton")

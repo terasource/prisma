@@ -15,6 +15,8 @@ GridLayout {
     required property var calendar
     readonly property var panel: calendar.panel
     readonly property bool wide: width >= 470
+    // Refract only swaps the two columns, never the direction of the week.
+    readonly property bool reversed: wide && Look.refractLayout === true
     readonly property date selected: new Date(panel.calendarYear, panel.calendarMonth, calendar.selectedDay)
     readonly property bool selectedToday: calendar.currentMonth && calendar.selectedDay === panel.clock.getDate()
     readonly property int relativeDay: Math.round((new Date(selected).setHours(0,0,0,0)
@@ -55,8 +57,9 @@ GridLayout {
 
     ColumnLayout {
         id: selectedColumn
+        objectName: "calendarSelectedColumn"
         Layout.row: month.wide ? 0 : 1
-        Layout.column: 0
+        Layout.column: month.reversed ? 1 : 0
         Layout.fillWidth: !month.wide
         Layout.fillHeight: month.wide
         Layout.preferredWidth: month.wide ? Math.max(186, Math.min(228, month.width * 0.40)) : month.width
@@ -205,8 +208,9 @@ GridLayout {
     }
 
     ColumnLayout {
+        objectName: "calendarMonthGrid"
         Layout.row: 0
-        Layout.column: month.wide ? 1 : 0
+        Layout.column: month.wide && !month.reversed ? 1 : 0
         Layout.fillWidth: true; Layout.fillHeight: true
         Layout.minimumWidth: 0
         spacing: 4
