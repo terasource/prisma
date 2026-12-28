@@ -1,6 +1,24 @@
 .pragma library
 
 const english = {
+    "Video indir": "Download video",
+    "Dosyalar": "Files",
+    "Video bağlantısı": "Video link",
+    "Doğrudan video dosyası bağlantısı kullan. Paylaşım sayfaları desteklenmez.": "Use a direct video file link. Sharing pages are not supported.",
+    "Hedef: İndirilenler · En fazla 512 MB": "Destination: Downloads · Up to 512 MB",
+    "İndirme hakkım var": "I have permission to download",
+    "Korunan müzik içermiyor.": "Contains no protected music.",
+    "Doğrudan HTTPS MP4 veya WebM bağlantısı gerekli.": "A direct HTTPS MP4 or WebM link is required.",
+    "Geçerli video yanıtı alınamadı.": "No valid video response.",
+    "Video boyutu bilinmiyor veya 512 MB sınırını aşıyor.": "Video size is unknown or exceeds 512 MB.",
+    "Video kaydedilemedi.": "Could not save video.",
+    "Bu isimde bir dosya zaten var.": "A file with this name already exists.",
+    "İndirme zaman aşımına uğradı.": "Download timed out.",
+    "İndirme iznini onayla.": "Confirm permission to download.",
+    "Video indiriliyor…": "Downloading video…",
+    "Video İndirilenler klasörüne kaydedildi.": "Video saved to Downloads.",
+    "İndirme iptal edildi.": "Download cancelled.",
+
     "CPU ölçümü kullanılamıyor · RAM: yerleşik bellek": "CPU measurement unavailable · RAM: resident memory",
     "Konum, boyut ve görünümü sıfırla; gizli gruplar değişmez.": "Reset position, size and view; hidden groups stay hidden.",
     "Grubu panodan gizle": "Hide group from board",

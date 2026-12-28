@@ -27,6 +27,7 @@ qt_add_executable(prizma-preview WIN32 MACOSX_BUNDLE
     src/shot_editor.cpp src/shot_editor.h src/notch_tools.cpp src/notes.cpp src/planner.cpp src/planner_ics.cpp src/island_chat.cpp src/recent_folder.cpp
     src/usage_limits.cpp src/limit_feed_transport.cpp src/limit_feed_transport.h src/theme_pack_files.h src/token_usage.cpp src/token_counts.cpp src/prompt_activity.cpp
     src/gemini_sessions.cpp src/cover_art.cpp src/exchange_rates.cpp)
+prizma_video_download_sources(prizma-preview)
 prizma_release_sources(prizma-preview)
 prizma_catalog_sources(prizma-preview)
 prizma_file_suggestions_sources(prizma-preview)
@@ -103,6 +104,7 @@ if(BUILD_TESTING)
     target_include_directories(shot-portable-test PRIVATE src)
     target_compile_definitions(shot-portable-test PRIVATE PRIZMA_PORTABLE_SHOTS QT_NO_KEYWORDS PRIZMA_TEST_UI_DIR="${CMAKE_CURRENT_SOURCE_DIR}/ui")
     find_package(Qt6 REQUIRED COMPONENTS Test)
+    prizma_video_download_tests()
     if(WIN32)
         add_executable(windows-process-monitor-test tests/windows_process_monitor_test.cpp src/process_monitor.cpp src/process_monitor.h
             src/native/windows_process_monitor.cpp src/native/windows_process_monitor.h src/native/windows_process_scope.h)

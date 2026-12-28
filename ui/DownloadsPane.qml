@@ -11,6 +11,10 @@ ColumnLayout {
     required property var panel
     property var dismiss: () => { panel.mode = "" }
     readonly property var source: panel.downloads
+    readonly property var videoSource: panel.videoDownload ?? null
+    readonly property bool videoAvailable: videoSource?.available === true
+    property bool showVideo: false
+    onVideoAvailableChanged: if (!videoAvailable) showVideo = false
     spacing: 9
     Component.onCompleted: if (source) ViewPresence.acquire(source, "watching")
     Component.onDestruction: if (source) ViewPresence.release(source, "watching")
@@ -27,6 +31,18 @@ ColumnLayout {
         title: Language.text("İndirilenler")
         Layout.fillWidth: true
         PanelButton {
+            objectName: "downloadsVideoTab"
+            Layout.preferredHeight: 27
+            visible: page.videoAvailable
+            selected: page.showVideo
+            hasIndicator: page.videoSource?.busy === true
+            text: page.showVideo ? Language.text("Dosyalar") : Language.text("Video indir")
+            symbol: page.showVideo ? "folder" : "download"
+            iconSize: 13
+            accent: page.panel.accent
+            onClicked: page.showVideo = !page.showVideo
+        }
+        PanelButton {
             objectName: "downloadsFolder"
             Layout.preferredHeight: 27
             text: Language.text("Klasörü aç")
@@ -37,7 +53,16 @@ ColumnLayout {
         }
     }
 
+    Loader {
+        Layout.fillWidth: true
+        Layout.fillHeight: true
+        active: page.showVideo && page.videoAvailable
+        visible: active
+        sourceComponent: VideoDownloadPane { panel: page.panel; source: page.videoSource }
+    }
+
     Item {
+        visible: !page.showVideo
         Layout.fillWidth: true
         Layout.fillHeight: true
         GridView {
@@ -139,6 +164,7 @@ ColumnLayout {
         }
     }
     Text {
+        visible: !page.showVideo
         Layout.fillWidth: true
         elide: Text.ElideRight
         text: page.panel.statusText || Language.text("Dosyayı sürükleyip bir pencereye ya da alt bar ikonuna bırakabilirsin.")

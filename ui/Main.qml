@@ -980,6 +980,7 @@ Window {
     property alias dockAutoHide: preferences.dockAutoHide
     property alias dockAlwaysHide: preferences.dockAlwaysHide
     readonly property var downloads: typeof prizmaDownloads === "undefined" ? null : prizmaDownloads
+    readonly property var videoDownload: typeof prizmaVideoDownload === "undefined" ? null : prizmaVideoDownload
     property alias recordSound: preferences.recordSound
     property alias recordMicrophone: preferences.recordMicrophone
     property alias recordOutput: preferences.recordOutput

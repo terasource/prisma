@@ -13,6 +13,7 @@
 #include "notes.h"
 #include "planner.h"
 #include "recent_folder.h"
+#include "video_download.h"
 #include "token_usage.h"
 #include "usage_limits.h"
 #include "theme_pack_files.h"
@@ -353,6 +354,15 @@ int main(int argc, char **argv)
     IslandChat chat;
     Notes notes(check ? QString() : QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + "/notes.json");
     RecentFolder downloads(check ? QString() : QStandardPaths::writableLocation(QStandardPaths::DownloadLocation));
+#if defined(Q_OS_WIN) || defined(Q_OS_MACOS) || defined(PRIZMA_LINUX_SHELL)
+    constexpr bool realVideoHost = true;
+#else
+    constexpr bool realVideoHost = false;
+#endif
+    VideoDownload videoDownload(QStandardPaths::writableLocation(QStandardPaths::DownloadLocation), realVideoHost && !check && !safeMode && !trying);
+    const auto videoPrivacy = [&] { videoDownload.setBlocked(tools.clipboardPrivate() || tools.presentationMode()); };
+    QObject::connect(&tools, &NotchTools::clipboardPrivacyChanged, &videoDownload, videoPrivacy);
+    videoPrivacy();
     TokenUsage tokens(!check, false);
     UsageLimits limits(!check);
     ThemePackFiles themePackFiles;
@@ -398,6 +408,7 @@ int main(int argc, char **argv)
     ctx->setContextProperty("prizmaChat", &chat);
     ctx->setContextProperty("prizmaNotes", &notes);
     ctx->setContextProperty("prizmaDownloads", &downloads);
+    ctx->setContextProperty("prizmaVideoDownload", &videoDownload);
     ctx->setContextProperty("prizmaTokens", &tokens);
     ctx->setContextProperty("prizmaLimits", &limits);
     ctx->setContextProperty("prizmaThemePackFiles", &themePackFiles);

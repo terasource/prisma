@@ -5966,6 +5966,100 @@ class PanelTest(unittest.TestCase):
             dock.close()
             dock.deleteLater()
 
+    def test_video_download_is_opt_in_and_keeps_downloads_default(self):
+        class Downloads(QObject):
+            changed = Signal()
+            entries = Property("QVariantList", lambda self: [], notify=changed)
+            watching = Property(bool, lambda self: True, lambda self, value: None, notify=changed)
+        class Video(QObject):
+            changed = Signal()
+            active = False
+            allowed = True
+            calls = []
+            available = Property(bool, lambda self: self.allowed, notify=changed)
+            busy = Property(bool, lambda self: self.active, notify=changed)
+            progress = Property(float, lambda self: 0.4, notify=changed)
+            status = Property(str, lambda self: "Video indiriliyor…" if self.active else "", notify=changed)
+            @Slot(str, bool, result=bool)
+            def start(self, url, authorized):
+                self.calls.append((url, authorized))
+                self.active = True
+                self.changed.emit()
+                return True
+            @Slot()
+            def cancel(self):
+                self.active = False
+                self.changed.emit()
+        downloads, video = Downloads(), Video()
+        self.engine.rootContext().setContextProperty("prizmaDownloads", downloads)
+        self.engine.rootContext().setContextProperty("prizmaVideoDownload", video)
+        self.window.setProperty("mode", "downloads")
+        QTest.qWait(250)
+        self.assertTrue(self.find_item("downloadsGrid").isVisible())
+        self.click("downloadsVideoTab")
+        self.assertFalse(self.find_item("downloadsGrid").isVisible())
+        self.capture("video-download-form")
+        field = self.find_item("videoDownloadUrl")
+        self.app.clipboard().setText("https://example.com/clip.mp4")
+        self.click("videoDownloadPaste")
+        self.assertEqual(field.property("text"), "https://example.com/clip.mp4")
+        self.app.clipboard().clear()
+        self.assertFalse(self.find_item("videoDownloadStart").isEnabled())
+        self.assertEqual(video.calls, [])
+        self.click("videoDownloadConsent")
+        self.click("videoDownloadStart")
+        self.assertEqual(video.calls, [("https://example.com/clip.mp4", True)])
+        self.assertTrue(video.active)
+        self.assertEqual(field.property("text"), "")
+        self.capture("video-download-progress")
+        self.click("videoDownloadCancel")
+        self.assertFalse(video.active)
+        video.allowed = False
+        video.changed.emit()
+        QTest.qWait(100)
+        self.assertTrue(self.find_item("downloadsGrid").isVisible())
+        self.assertFalse(self.find_item("downloadsVideoTab").isVisible())
+
+        # Exercise the real dock entry point too: no notch mode change,
+        # the form stays inside the dock-anchored popup.
+        self.window.setProperty("mode", "")
+        video.allowed = True
+        video.changed.emit()
+        hidden = self.window.property("dockHiddenParts")
+        self.window.setDockPart("downloads", True)
+        component = QQmlComponent(self.engine, QUrl.fromLocalFile(
+            str(Path(__file__).resolve().parents[1] / "ui/BottomDock.qml")))
+        dock = component.createWithInitialProperties({"island": self.window})
+        self.assertIsNotNone(dock, component.errorString())
+        try:
+            dock.setProperty("availableWidth", 1560)
+            dock.show()
+            QTest.qWait(250)
+            trigger = dock.findChild(QObject, "dockDownloads")
+            self.assertTrue(trigger.isVisible())
+            QTest.mouseClick(dock, Qt.LeftButton, Qt.NoModifier,
+                             trigger.mapToScene(QPointF(trigger.width()/2, trigger.height()/2)).toPoint())
+            QTest.qWait(250)
+            popup = dock.findChild(QObject, "dockReadingPopover")
+            self.assertTrue(popup.property("visible"))
+            self.assertEqual(popup.property("page"), "downloads")
+            self.assertEqual(self.window.property("mode"), "")
+            action = popup.findChild(QObject, "downloadsVideoTab")
+            self.assertIsNotNone(action)
+            QTest.mouseClick(action.window(), Qt.LeftButton, Qt.NoModifier,
+                             action.mapToScene(QPointF(action.width()/2, action.height()/2)).toPoint())
+            QTest.qWait(200)
+            form = popup.findChild(QObject, "videoDownloadUrl")
+            self.assertIsNotNone(form)
+            self.assertTrue(form.isVisible())
+            self.assertEqual(self.window.property("mode"), "")
+            if folder := os.environ.get("PRIZMA_UI_CAPTURES"):
+                form.window().grabWindow().save(f"{folder}/dock-video-download.png")
+        finally:
+            self.window.setProperty("dockHiddenParts", hidden)
+            dock.close()
+            dock.deleteLater()
+
     def test_downloads_open_and_go_to_the_trash(self):
         class Downloads(QObject):
             entriesChanged = Signal()

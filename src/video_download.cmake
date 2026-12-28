@@ -1,0 +1,13 @@
+function(prizma_video_download_sources target)
+    target_sources(${target} PRIVATE src/video_download.cpp src/video_download.h)
+endfunction()
+
+function(prizma_video_download_tests)
+    find_package(Qt6 REQUIRED COMPONENTS Test Network)
+    add_executable(video-download-test tests/video_download_test.cpp src/video_download.cpp src/video_download.h)
+    target_include_directories(video-download-test PRIVATE src)
+    target_compile_features(video-download-test PRIVATE cxx_std_20)
+    target_compile_definitions(video-download-test PRIVATE QT_NO_KEYWORDS)
+    target_link_libraries(video-download-test PRIVATE Qt6::Core Qt6::Network Qt6::Test)
+    add_test(NAME video-download COMMAND video-download-test)
+endfunction()

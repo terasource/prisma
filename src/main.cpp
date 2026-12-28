@@ -72,6 +72,7 @@
 #include "screen_tools.h"
 #include "screen_recorder.h"
 #include "recent_folder.h"
+#include "video_download.h"
 #include "backup.h"
 
 #include <sessionmanagement.h>
@@ -1499,6 +1500,10 @@ int main(int argc, char *argv[])
     screenPrivacy();
     ScreenRecorder recorder(desktopSession && !liveProbe);
     RecentFolder downloads(desktopSession && !liveProbe ? QStandardPaths::writableLocation(QStandardPaths::DownloadLocation) : QString());
+    VideoDownload videoDownload(QStandardPaths::writableLocation(QStandardPaths::DownloadLocation), desktopSession && !rendering && !liveProbe && !safeMode);
+    const auto videoPrivacy = [&] { videoDownload.setBlocked(tools.clipboardPrivate() || tools.presentationMode()); };
+    QObject::connect(&tools, &NotchTools::clipboardPrivacyChanged, &videoDownload, videoPrivacy);
+    videoPrivacy();
     Notes notes(desktopSession && !liveProbe
         ? QDir(QStandardPaths::writableLocation(QStandardPaths::AppDataLocation)).filePath(QStringLiteral("notes.json")) : QString());
     QObject::connect(&profiles, &LayoutProfiles::fullscreenChanged, &game, [&] { game.setFullscreenApp(profiles.fullscreenApp()); });
@@ -1569,6 +1574,7 @@ int main(int argc, char *argv[])
     engine.rootContext()->setContextProperty("prizmaProcesses", &processes);
     engine.rootContext()->setContextProperty("prizmaRecorder", &recorder);
     engine.rootContext()->setContextProperty("prizmaDownloads", &downloads);
+    engine.rootContext()->setContextProperty("prizmaVideoDownload", &videoDownload);
     engine.rootContext()->setContextProperty("prizmaBackup", desktopSession && !liveProbe ? &backup : nullptr);
     engine.rootContext()->setContextProperty("prizmaApprovals", &approvals);
     engine.rootContext()->setContextProperty("prizmaProject", &project);
