@@ -101,8 +101,8 @@ ColumnLayout {
         const checks = panel.overview?.integrationChecks ?? ({})
         return [
             {name: "KWin", status: kwinReady ? Language.text("Bağlı") : Language.text("Kullanılamıyor"),
-                detail: kwinReady ? Language.text("Prizma pencere düzeni köprüsü hazır.")
-                    : Language.text("KWin servisi veya Prizma köprüsü hazır değil.")},
+                detail: kwinReady ? Language.text("Prisma pencere düzeni köprüsü hazır.")
+                    : Language.text("KWin servisi veya Prisma köprüsü hazır değil.")},
             {name: "OBS", status: obsReady ? Language.text("Bağlı") : Language.text("Hazır değil"),
                 detail: studio?.obsState || Language.text("OBS WebSocket durumu alınamadı.")},
             {name: "Chrome / Chromium", status: browserHostLabel(checks.chromiumHost),
@@ -112,8 +112,8 @@ ColumnLayout {
             {name: "Kate", status: checks.kateConnection === "connected" ? Language.text("Bağlı")
                     : checks.kateConnection === "no-editor" ? Language.text("Kate açık değil")
                     : Language.text("Canlı bağlantı doğrulanmadı"),
-                detail: checks.kateConnection === "connected" ? Language.text("Prizma eklentisi D-Bus’ta yanıt verdi.")
-                    : checks.kateConnection === "no-response" ? Language.text("Açık Kate örneğinde Prizma eklentisi yanıt vermedi.")
+                detail: checks.kateConnection === "connected" ? Language.text("Prisma eklentisi D-Bus’ta yanıt verdi.")
+                    : checks.kateConnection === "no-response" ? Language.text("Açık Kate örneğinde Prisma eklentisi yanıt vermedi.")
                     : checks.kate === true ? Language.text("Standart konumda eklenti dosyası bulundu.")
                     : checks.kate === false ? Language.text("Kontrol edilen standart konumlarda eklenti dosyası yok.")
                     : Language.text("Kurulum henüz kontrol edilmedi.")}

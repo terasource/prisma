@@ -1,6 +1,6 @@
 [Desktop Entry]
 Type=Application
-Name=Prizma
+Name=Prisma
 Exec="@CMAKE_INSTALL_FULL_BINDIR@/prizma-preview"
 Icon=preferences-system-windows
 GenericName=Desktop panel

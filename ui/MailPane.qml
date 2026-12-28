@@ -143,7 +143,7 @@ ColumnLayout {
                         }
                         PanelButton {
                             objectName: "mailDismiss"
-                            text: Language.text("Prizma'dan kaldır"); symbol: "close"; iconOnly: true
+                            text: Language.text("Prisma'dan kaldır"); symbol: "close"; iconOnly: true
                             enabled: !pane.blocked
                             Layout.preferredWidth: 30; Layout.preferredHeight: 30
                             onClicked: pane.dismissNotice(row.modelData.key)

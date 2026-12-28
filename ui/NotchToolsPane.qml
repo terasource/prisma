@@ -547,7 +547,7 @@ ColumnLayout {
                 Layout.fillWidth: true
                 wrapMode: Text.WordWrap
                 visible: !!pane.tools && (pane.tools.clipboardPrivate || pane.tools.presentationMode)
-                text: Language.text("Prizma geçmişi temizlendi ve yeni kopyalar kaydedilmiyor. Sistem panosu değişmez.")
+                text: Language.text("Prisma geçmişi temizlendi ve yeni kopyalar kaydedilmiyor. Sistem panosu değişmez.")
             }
             RowLayout {
                 Layout.fillWidth: true

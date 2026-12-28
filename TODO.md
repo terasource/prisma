@@ -1,4 +1,4 @@
-# Prizma — ana geliştirme listesi
+# Prisma — ana geliştirme listesi
 
 Güncelleme: 27 Aralık 2026, 20:15 · Başlangıç durumu `df8f0cc` (46 yerel commit, önceki `c37a943` üzerine).
 
@@ -7,6 +7,8 @@ Güncelleme: 27 Aralık 2026, 20:15 · Başlangıç durumu `df8f0cc` (46 yerel c
 Bu dosya **tek sıralı iş listesi**; ayrıntılar [SOZLESME](docs/SOZLESME.md), [referans karşılaştırması](docs/REFERANS_PARITE.md), [ilk 30 özellik kaydı](FEATURES.md) ve ilgili modül belgelerinde. Yeni görev bu listede kimlik alır; tamamlandığında commit/test ve kalan sınır yazılır. Bir özelliğin kodunun bulunması, gerçek platformda çalıştığı anlamına gelmez.
 
 ## Aktif kontrol noktası ve sonraki sıra
+
+- **28 Aralık, kısayol ve marka:** Alp oyunda Ctrl+Space kullanamadı; KGlobalAccel sahibi `prizma-command-palette` olarak canlı doğrulandı. Yalnız bu kullanıcı kısayolu boş Meta+Shift+K ile değiştirildi, Ctrl+Space kaydı kalktı; Alp çalıştığını doğruladı. Yeni kaynak varsayılanı aynı kombinasyon; QML iç kısayolu oyun modunda da kapalı. Mevcut KDE özel kısayolları korunur, eski kurulumda kayıtlı Ctrl+Space ise Sistem Ayarları üzerinden değiştirilebilir. Kullanıcıya görünen marka Prisma olarak düzeltiliyor; QSettings, D-Bus, KGlobalAccel ID, dosya/yedek formatı ve mevcut ikili yolları uyumluluk için korunur. Red/green gerçek QML testinde eski Ctrl+Space aramayı açıyordu, yeni kod açmıyor; Meta+Shift+K ve oyun modu PASS. 4 hedefli Qt, 10 source, 233 JS, 14 release PASS. Yerel tam derleme yapılmadı; hosted CI doğrulaması bekliyor.
 
 - **`005c956` işlevsel anlık görüntüsü:** 161/161 JS, 36/36 KDE CTest, 13/13 Qt-only native CTest, 223/223 Qt UI senaryosu (221 ana koşu, 2 özel koşuda geçti), 7 kaynak kontrolü, 5 hedefli Qt, bağımsız Today 3/3, native ayar izolasyonu, staged Linux 15 dosyalı manifest ve helper runtime. Son UI turunda 0 hata. Önceki `9abf423/5dbdb63` tam kanonik doğrulamasında 11/11 özel KWin ve PDF ON/OFF; `4a1c7e3` özel KWin yerleşim/rota tekrar geçti. Yeni son iki dilim KWin işlem mantığını değiştirmez.
 - **14:40 ek geliştirme:** 8 yeni yerel ürün dilimi: katkı rehberi, Today sürükle, okunmamış AI, takvim çakışması, görev export, disk widget, dört dock grubu, tema/widget erişilebilirlik. Birleşik 178/178 JS, 8/8 kaynak; 7+6+3+3+8 hedefli gerçek QML (bazı regresyonlar tekrar), hata yok. Önceki Arch arşivi eski feature checkpointindendir; mevcut `75ad759` kaynak için incremental KDE 36/36, Qt-only native 13/13 CTest ve ikili derlemeleri geçti; sabit `75ad759` kaynak klonunda 229/229 gerçek Qt senaryosu geçti (227 ana koşu, iki özel named ekran ve capture ayrı).

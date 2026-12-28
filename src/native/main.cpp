@@ -173,9 +173,10 @@ int main(int argc, char **argv)
 {
     QElapsedTimer startupClock; startupClock.start();
     QApplication app(argc, argv);
-    app.setOrganizationName("Prizma");
+    app.setOrganizationName("Prizma"); // Stable settings identity.
+    app.setApplicationDisplayName("Prisma");
     QCommandLineParser parser;
-    parser.setApplicationDescription("Prizma native panel and non-invasive visual preview");
+    parser.setApplicationDescription("Prisma native panel and non-invasive visual preview");
     parser.addHelpOption();
     const QCommandLineOption trial("try", "Open a visual-only sandbox with sample data; no desktop services or saved settings.");
     const QCommandLineOption tryCheck("check-try", "Exercise the sandbox and exit (requires --try).");

@@ -26,7 +26,7 @@ import QtQuick.Layouts
 Window {
     id: shell
     visible: false
-    title: "Prizma"
+    title: "Prisma"
     readonly property var nativeHub: typeof prizmaNative === "undefined" ? null : prizmaNative
     readonly property bool nativeShell: desktop.nativeShell === true
     readonly property bool islandOnly: desktop.islandOnly === true
@@ -467,7 +467,7 @@ Window {
         if (!supportShownAt || supportShownAt > now) { supportShownAt = now; return false }
         if (now - supportShownAt < 24 * 3600000 || mode !== "" || flashed || hasActivePrompt || inCall || recording) return false
         supportShownAt = now
-        flash("heart", Language.text("Prizma işine yarıyorsa bize destek ol!"), -1, "#ff9db5", 8000, { target: "support" })
+        flash("heart", Language.text("Prisma işine yarıyorsa bize destek ol!"), -1, "#ff9db5", 8000, { target: "support" })
         return true
     }
     Timer { interval: 600000; repeat: true; running: !shell.mirror && shell.supportReminders; onTriggered: shell.remindSupport(Date.now()) }
@@ -2901,7 +2901,7 @@ Window {
     Shortcut { sequence: "Escape"; onActivated: if (shell.mode !== "appearance" || !pane.item?.clearSearch?.()) {
         shell.cancelCodeRead(); shell.mode = ""
     } }
-    Shortcut { enabled: !shell.islandOnly; sequence: "Ctrl+Space"; onActivated: shell.toggle("search") }
+    Shortcut { enabled: !shell.islandOnly && !shell.gameMode; sequence: "Meta+Shift+K"; onActivated: shell.toggle("search") }
     Shortcut { sequence: "Ctrl+Q"; onActivated: shell.requestQuit() }
     Timer { objectName: "panelClockTimer"; running: true; repeat: true; interval: 500; onTriggered: shell.tick() }
 
@@ -3355,7 +3355,7 @@ Window {
                 PanelButton {
                     soft: true
                     objectName: "quitPanelButton"
-                    text: Language.text("Prizma’yı kapat")
+                    text: Language.text("Prisma’yı kapat")
                     symbol: "power"
                     iconOnly: true
                     iconSize: 13

@@ -126,7 +126,7 @@ ColumnLayout {
         backups.chosen = found.valid ? file : ""
         backups.message = found.valid ? Language.text("%1 tarihli yedek: %2 not, %3 profil. Şimdiki ayarların önce ayrıca yedeklenir.")
             .arg(Language.locale().toString(new Date(found.created), "d MMMM yyyy HH:mm")).arg(found.notes).arg(found.profiles)
-            : Language.text("Bu dosya bir Prizma yedeği değil.")
+            : Language.text("Bu dosya bir Prisma yedeği değil.")
     }
     function trialPreset(values) {
         return panel.presets.find(entry => entry.id === values.preset) ?? panel.appearance
@@ -1316,7 +1316,7 @@ ColumnLayout {
                         }
                         Link { offered: !!appearance.panel.disk; text: Language.text("Disk temizliği"); hint: Language.text("Büyük dosyalar, eski indirilenler, çöp"); symbol: "trash"; onClicked: appearance.panel.toggle("disk", true) }
                         Link { offered: appearance.panel.updates?.available === true; text: Language.text("Güncellemeler"); hint: Language.text("%1 güncelleme bekliyor").arg(appearance.panel.updates?.count ?? 0); symbol: "refresh"; onClicked: appearance.panel.toggle("updates", true) }
-                        Link { offered: appearance.panel.nativeShell; text: Language.text("Prizma'dan çık"); symbol: "power"; onClicked: appearance.panel.requestQuit() }
+                        Link { offered: appearance.panel.nativeShell; text: Language.text("Prisma'dan çık"); symbol: "power"; onClicked: appearance.panel.requestQuit() }
                         Link { objectName: "showTour"; offered: !appearance.panel.nativeShell; text: Language.text("Tanıtımı göster"); symbol: "spark"; onClicked: appearance.panel.mode = "tour" }
                     }
                 }
@@ -1365,7 +1365,7 @@ ColumnLayout {
                             objectName: "switcherChoice"
                             readonly property var source: typeof prizmaSwitcher === "undefined" ? null : prizmaSwitcher
                             offered: !!source
-                            text: Language.text("Alt+Tab Prizma görünümünde")
+                            text: Language.text("Alt+Tab Prisma görünümünde")
                             hint: Language.text("Pencereler canlı önizlemeyle görünür")
                             checked: source?.enabled ?? false
                             onToggled: source.enabled = checked
@@ -1568,8 +1568,8 @@ ColumnLayout {
                     index: 9
                     Group {
                         title: Language.text("Bize destek ol!")
-                        Link { objectName: "supportDonate"; offered: appearance.panel.donateUrl !== ""; text: Language.text("Bağış yap"); hint: Language.text("Prizma ücretsiz, bağışla gelişiyor"); symbol: "heart"; onClicked: Qt.openUrlExternally(appearance.panel.donateUrl) }
-                        Link { objectName: "supportStar"; text: Language.text("GitHub'da yıldız ver"); hint: Language.text("Ücretsiz, başkalarının Prizma'yı bulmasını sağlar"); symbol: "spark"; onClicked: Qt.openUrlExternally(appearance.panel.projectUrl) }
+                        Link { objectName: "supportDonate"; offered: appearance.panel.donateUrl !== ""; text: Language.text("Bağış yap"); hint: Language.text("Prisma ücretsiz, bağışla gelişiyor"); symbol: "heart"; onClicked: Qt.openUrlExternally(appearance.panel.donateUrl) }
+                        Link { objectName: "supportStar"; text: Language.text("GitHub'da yıldız ver"); hint: Language.text("Ücretsiz, başkalarının Prisma'yı bulmasını sağlar"); symbol: "spark"; onClicked: Qt.openUrlExternally(appearance.panel.projectUrl) }
                         Link { objectName: "supportReport"; text: Language.text("Hata bildir ya da fikir öner"); symbol: "text"; onClicked: Qt.openUrlExternally(appearance.panel.projectUrl + "/issues") }
                     }
                     Group {
@@ -1584,7 +1584,7 @@ ColumnLayout {
                         Link {
                             objectName: "shortcutRefresh"
                             text: Language.text("Kısayol listesini yenile")
-                            hint: Language.text("Yalnızca Prizma kayıtları; sistem geneli denetlenmez.")
+                            hint: Language.text("Yalnızca Prisma kayıtları; sistem geneli denetlenmez.")
                             symbol: "refresh"
                             onClicked: appearance.refreshShortcuts()
                         }
@@ -1633,7 +1633,7 @@ ColumnLayout {
         }
         FileDialog {
             id: backupDialog
-            title: Language.text("Prizma yedeğini seç")
+            title: Language.text("Prisma yedeğini seç")
             fileMode: FileDialog.OpenFile
             nameFilters: ["JSON (*.json)"]
             onAccepted: appearance.considerBackup(selectedFile)

@@ -10,7 +10,7 @@ Window {
     property rect area
     signal chosen(rect area)
     signal cancelled()
-    title: "Prizma"
+    title: "Prisma"
     color: "transparent"
     flags: framing ? Qt.FramelessWindowHint | Qt.Tool | Qt.WindowTransparentForInput | Qt.WindowDoesNotAcceptFocus : Qt.FramelessWindowHint | Qt.Tool
     width: Screen.width; height: Screen.height

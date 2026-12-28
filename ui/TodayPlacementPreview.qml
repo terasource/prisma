@@ -71,7 +71,7 @@ Rectangle {
             }
             Text {
                 Layout.fillWidth: true
-                text: "Prizma"; color: Look.quiet
+                text: "Prisma"; color: Look.quiet
                 font { family: Look.family; pixelSize: Look.type(9); weight: Font.Medium }
             }
             Rectangle { Layout.preferredWidth: 13; Layout.preferredHeight: 3; radius: 1; color: Look.faint }

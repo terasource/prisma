@@ -15,7 +15,7 @@ Window {
     id: board
     objectName: "desktopOrganizerBoard"
     required property var panel
-    title: Language.text("Masa grupları") + " · Prizma"
+    title: Language.text("Masa grupları") + " · Prisma"
     visible: false
     flags: Qt.Window
     modality: Qt.NonModal

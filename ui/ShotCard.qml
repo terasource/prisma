@@ -12,7 +12,7 @@ Window {
     readonly property color accent: panel.accent
     readonly property color glowTone: panel.glowTone
     readonly property real glow: 0
-    title: "Prizma"
+    title: "Prisma"
     color: "transparent"
     flags: Qt.FramelessWindowHint | Qt.Tool | Qt.WindowStaysOnTopHint | Qt.WindowDoesNotAcceptFocus
     width: 238; height: 188

@@ -36,7 +36,7 @@ ApplicationWindow {
     function openOrganizerReference(groupId, kind, ref) { explanation(); return false }
     onClosing: sampleBoard.close()
     readonly property bool turkish: Qt.locale().name.startsWith("tr")
-    title: "Prizma · " + label("Güvenli önizleme", "Safe preview")
+    title: "Prisma · " + label("Güvenli önizleme", "Safe preview")
     visible: true
     width: Math.min(Screen.desktopAvailableWidth, 760)
     height: Math.min(Screen.desktopAvailableHeight, 810)
@@ -119,7 +119,7 @@ ApplicationWindow {
             bluetoothOn: view.demoBluetooth, micReady: true, micMuted: view.demoMicMuted,
             brightnessDisplays: [{ id: "demo-screen", label: view.label("Örnek ekran", "Sample display"), value: view.demoBrightness }] })
         readonly property var media: ({ available: true, title: view.label("Örnek parça", "Sample track"),
-            artist: "Prizma Preview", duration: 180000, position: view.demoPosition,
+            artist: "Prisma Preview", duration: 180000, position: view.demoPosition,
             playing: view.demoPlaying, pausable: true, playable: true, previous: true, next: true, canSeek: true })
         function refreshDevices() {}
         function setVolume(value) { view.demoVolume = Math.max(0, Math.min(100, Math.round(value))) }
@@ -156,7 +156,7 @@ ApplicationWindow {
                 PrismMark { Layout.preferredWidth: 34; Layout.preferredHeight: 34; tint: view.accent }
                 ColumnLayout {
                     Layout.fillWidth: true; spacing: Look.unit
-                    Text { Layout.fillWidth: true; text: view.label("Prizma · Güvenli deneme", "Prizma · Safe trial"); color: Look.ink; font { family: Look.family; pixelSize: Look.type(22); weight: Font.DemiBold }
+                    Text { Layout.fillWidth: true; text: view.label("Prisma · Güvenli deneme", "Prisma · Safe trial"); color: Look.ink; font { family: Look.family; pixelSize: Look.type(22); weight: Font.DemiBold }
                         elide: Text.ElideRight }
                     Text { Layout.fillWidth: true; text: view.label("Yalnızca örnek veriler. Gerçek masaüstüne dokunulmaz.", "Sample data only. The real desktop is untouched."); color: Look.quiet; font { family: Look.family; pixelSize: Look.bodySize }
                         wrapMode: Text.WordWrap }

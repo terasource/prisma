@@ -576,7 +576,7 @@ ColumnLayout {
                 selected: calendar.sourceFilter === modelData.id
                 accent: calendar.panel.accent
                 Accessible.description: modelData.id === "ics" ? Language.text("İçe aktarılmış takvim kayıtları")
-                    : modelData.id === "local" ? Language.text("Prizma yerel kayıtları") : Language.text("Tüm takvim kayıtları")
+                    : modelData.id === "local" ? Language.text("Prisma yerel kayıtları") : Language.text("Tüm takvim kayıtları")
                 onClicked: if (!calendar.tasksPrivate) calendar.sourceFilter = modelData.id
             }
         }

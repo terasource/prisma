@@ -53,6 +53,24 @@ class SourceIntegrityTest(unittest.TestCase):
         self.assertIn('FILES ${panel_files}', native)
         self.assertIn('FILES ui/NativeTry.qml', native)
 
+    def test_command_palette_default_does_not_reserve_ctrl_space(self):
+        kde = (ROOT / "src/main.cpp").read_text()
+        main = (ROOT / "ui/Main.qml").read_text()
+        tour = (ROOT / "ui/TourPane.qml").read_text()
+        self.assertIn("KGlobalAccel::setGlobalShortcut(palette, QKeySequence(Qt::META | Qt::SHIFT | Qt::Key_K))", kde)
+        self.assertRegex(main, r'Shortcut\s*\{[^}]*!shell\.gameMode[^}]*sequence: "Meta\+Shift\+K"[^}]*shell\.toggle\("search"\)')
+        self.assertNotIn('"Ctrl+Space"', tour)
+        self.assertIn('"Meta+Shift+K"', tour)
+
+    def test_prisma_display_name_preserves_existing_settings_identity(self):
+        for filename in ("src/main.cpp", "src/native/main.cpp"):
+            source = (ROOT / filename).read_text()
+            self.assertRegex(source, r'setApplicationDisplayName\((?:QStringLiteral\()?"Prisma"')
+            self.assertRegex(source, r'setOrganizationName\((?:QStringLiteral\()?"Prizma"')
+        self.assertIn('title: "Prisma"', (ROOT / "ui/Main.qml").read_text())
+        self.assertIn("Name=Prisma\n", (ROOT / "integration/prizma-preview.desktop.in").read_text())
+        self.assertIn('"Prizma/2 "', (ROOT / "ui/ThemePacks.js").read_text())
+
     def test_local_mcp_packaging_contract(self):
         cmake = (ROOT / "CMakeLists.txt").read_text()
         self.assertRegex(cmake, r'install\(PROGRAMS scripts/local-agent-mcp\.js DESTINATION \$\{CMAKE_INSTALL_BINDIR\} RENAME prizma-local-mcp\)')

@@ -357,7 +357,7 @@ Temiz derlemede 11 CTest, 28 JavaScript, 43 Qt arayüz ve 6 Python testi (88 top
 
 ## Başlat paneli, uygulama ikonu, kompakt ayarlar: 25 Aralık
 
-- **Başlat** hızlı paneli açar; yanındaki dokuz kareli ikon uygulama ve arama menüsünü (Ctrl+Space ile aynı). Sunum modunda Başlat arama menüsünü açar.
+- **Başlat** hızlı paneli açar; yanındaki dokuz kareli ikon uygulama ve arama menüsünü (Meta+Shift+K ile aynı). Sunum modunda Başlat arama menüsünü açar.
 - **Alt+Tab** önizlemeleri kartı kenar boşluğu bırakmadan doldurur; oranı uymayan pencerenin taşan kısmı kesilir.
 - **Ayarlar** daha küçük: renkler nokta, seçenekler sağda anahtarlı tek satır; köşe, cam, gölge ve kenar ayarları katlı durur. Arayüzde “Dock” yerine “Alt bar” yazar.
 - Pil sınırda bekletilirken “Fişe takılı” yazar.

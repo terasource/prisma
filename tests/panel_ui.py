@@ -13923,6 +13923,25 @@ class PanelTest(unittest.TestCase):
         self.click("nextMonth")
         self.assertEqual(self.window.property("calendarMonth"), (original + 1) % 12)
 
+    def test_palette_shortcut_leaves_ctrl_space_free_and_respects_game_mode(self):
+        game = GameBoundary()
+        self.engine.rootContext().setContextProperty("prizmaGame", game)
+        self.window.setProperty("mode", "")
+        self.window.requestActivate()
+        QTest.qWait(150)
+        QTest.keyClick(self.window, Qt.Key_Space, Qt.ControlModifier)
+        QTest.qWait(100)
+        self.assertEqual(self.window.property("mode"), "", "Ctrl+Space must be free")
+        QTest.keyClick(self.window, Qt.Key_K, Qt.MetaModifier | Qt.ShiftModifier)
+        QTest.qWait(100)
+        self.assertEqual(self.window.property("mode"), "search")
+        self.window.setProperty("mode", "")
+        game.set_manual(True)
+        QTest.qWait(100)
+        QTest.keyClick(self.window, Qt.Key_K, Qt.MetaModifier | Qt.ShiftModifier)
+        QTest.qWait(100)
+        self.assertEqual(self.window.property("mode"), "", "game mode must suppress the local shortcut")
+
     def test_shortcut_report_shows_reported_duplicates_alternatives_unassigned_and_refresh(self):
         self.desktop.shortcut_report = [
             {"id":"command-palette","keys":"Ctrl+Space","sequences":["Ctrl+Space","Meta+K"]},

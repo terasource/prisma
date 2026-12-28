@@ -44,7 +44,7 @@ ColumnLayout {
                 Layout.fillWidth: true
                 Text {
                     Layout.fillWidth: true
-                    text: "Prizma · " + (page.releases?.currentVersion || Language.text("Geliştirme sürümü"))
+                    text: "Prisma · " + (page.releases?.currentVersion || Language.text("Geliştirme sürümü"))
                     textFormat: Text.PlainText; elide: Text.ElideRight
                     color: page.panel.ink
                     font { family: page.panel.typeface; pixelSize: Look.bodySize; weight: Font.DemiBold }

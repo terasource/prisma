@@ -7,7 +7,7 @@ import QtQuick.Window
 Window {
     id: overlay
     required property var snap
-    title: "Prizma"
+    title: "Prisma"
     color: "transparent"
     flags: Qt.FramelessWindowHint | Qt.Tool | Qt.WindowTransparentForInput | Qt.WindowDoesNotAcceptFocus
     width: Screen.width; height: Screen.height

@@ -1282,7 +1282,8 @@ int main(int argc, char *argv[])
     else
         qputenv("QT_SCALE_FACTOR", inheritedScale);
     usePrizmaTheme(app);
-    app.setApplicationName(QStringLiteral("Prizma"));
+    app.setApplicationName(QStringLiteral("Prizma")); // Stable settings and KDE shortcut component ID.
+    app.setApplicationDisplayName(QStringLiteral("Prisma"));
     app.setOrganizationName(QStringLiteral("Prizma"));
     app.setDesktopFileName(QStringLiteral("prizma-preview"));
     QStringList iconPaths = QIcon::themeSearchPaths();
@@ -1698,7 +1699,7 @@ int main(int argc, char *argv[])
             bindings->setObjectName(QStringLiteral("shortcutBindings"));
             auto *palette = new QAction(QCoreApplication::translate("Prizma", "Prizma komut paleti"), bindings);
             palette->setObjectName(QStringLiteral("prizma-command-palette"));
-            if (!liveProbe && KGlobalAccel::setGlobalShortcut(palette, QKeySequence(Qt::CTRL | Qt::Key_Space)))
+            if (!liveProbe && KGlobalAccel::setGlobalShortcut(palette, QKeySequence(Qt::META | Qt::SHIFT | Qt::Key_K)))
                 QObject::connect(palette, &QAction::triggered, &desktop, &Desktop::openPaletteShortcut);
             auto *clips = new QAction(QCoreApplication::translate("Prizma", "Prizma pano geçmişi"), bindings);
             clips->setObjectName(QStringLiteral("prizma-clipboard-history"));

@@ -20,12 +20,12 @@ Item {
     readonly property bool privateTools: !canConfigure || panel.tools?.clipboardPrivate === true
     readonly property var themeOptions: ["klasik", "inci", "gece", "hale"].map(id => Themes.find(id))
     readonly property var steps: [
-        { symbol: "spark", title: "Prizma’ya hoş geldin", subtitle: "Günün, araçların ve düzenin tek yerde." },
+        { symbol: "spark", title: "Prisma’ya hoş geldin", subtitle: "Günün, araçların ve düzenin tek yerde." },
         { symbol: "appearance", title: "Görünümünü seç", subtitle: "Temayı incele. Uygulamadan önce hiçbir şey değişmez." },
         { symbol: "grid", title: "Gezinme düzenin", subtitle: "Yalnızca adanın sekme görünümünü seç." },
         { symbol: "search", title: "Her şeyi tek yerden bul", subtitle: "Arama ve mevcut kısayollar sana zaman kazandırır." },
         { symbol: "sliders", title: "İsteğe bağlı özellikler", subtitle: "Bu bilgisayardaki mevcut desteği keşfet." },
-        { symbol: "check", title: "Hazırsın", subtitle: "Prizma’yı istediğin zaman yeniden düzenleyebilirsin." }
+        { symbol: "check", title: "Hazırsın", subtitle: "Prisma’yı istediğin zaman yeniden düzenleyebilirsin." }
     ]
     readonly property var current: steps[step]
     readonly property var keyRows: {
@@ -33,7 +33,7 @@ Item {
         const labels = ["Arama", "Pano geçmişi", "Notlar", "Alan yakala ve düzenle"]
         const host = Array.from(desktop.shortcuts?.() ?? [])
         return ids.map((id, index) => {
-            const keys = host.find(row => row.id === id)?.keys ?? (id === "command-palette" && !panel.islandOnly ? "Ctrl+Space" : "")
+            const keys = host.find(row => row.id === id)?.keys ?? (id === "command-palette" && !panel.islandOnly && !panel.gameMode ? "Meta+Shift+K" : "")
             return { keys, label: labels[index] }
         }).filter(row => row.keys)
     }
@@ -261,7 +261,7 @@ Item {
             Feature {
                 symbol: "appearance"; heading: Language.text("Kendi düzenin")
                 detail: Language.text(tour.panel.islandOnly ? "Sistemin Dock'u korunuyor."
-                    : "Prizma'nın kendi barı; sistem kabuğu değiştirilmez.")
+                    : "Prisma'nın kendi barı; sistem kabuğu değiştirilmez.")
             }
         }
     }

@@ -525,7 +525,7 @@ ColumnLayout {
 
             Text {
                 Layout.fillWidth: true
-                text: pane.panel.apiTokens ? Language.text("Kuruluş raporu için yönetici anahtarını Prizma’nın ortamına ekle.")
+                text: pane.panel.apiTokens ? Language.text("Kuruluş raporu için yönetici anahtarını Prisma’nın ortamına ekle.")
                     : pane.projectView && pane.projectQuery ? Language.text("Eşleşen sonuç yok.")
                     : pane.api && pane.api.refreshing ? Language.text("Yerel kullanım okunuyor…")
                     : Language.text("Bugün için Codex veya Claude Code token kaydı bulunamadı.")

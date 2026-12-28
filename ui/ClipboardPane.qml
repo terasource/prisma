@@ -134,7 +134,7 @@ ColumnLayout {
             visible: !!page.panel.tools
             enabled: !page.blocked
             iconOnly: true; symbol: "history"
-            text: Language.text(page.panel.tools?.clipboardEnabled ? "Prizma oturum geçmişini kapat" : "Prizma oturum geçmişini aç")
+            text: Language.text(page.panel.tools?.clipboardEnabled ? "Prisma oturum geçmişini kapat" : "Prisma oturum geçmişini aç")
             selected: page.panel.tools?.clipboardEnabled === true
             Layout.preferredWidth: Look.controlHeight
             Layout.preferredHeight: Look.controlHeight
@@ -323,7 +323,7 @@ ColumnLayout {
                     visible: page.portable && row.highlighted
                     enabled: !page.blocked && page.source?.clipboardEnabled === true
                     iconOnly: true; iconSize: 13; symbol: "trash"
-                    text: Language.text("Yalnızca Prizma geçmişinden kaldır")
+                    text: Language.text("Yalnızca Prisma geçmişinden kaldır")
                     focusPolicy: Qt.NoFocus
                     onClicked: page.remove(row.modelData)
                 }

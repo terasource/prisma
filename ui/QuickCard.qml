@@ -258,7 +258,7 @@ Rectangle {
                 Layout.fillWidth: true
                 Layout.leftMargin: 4
                 spacing: 0
-                Words { Layout.fillWidth: true; text: desktop.accountName || "Prizma"; font.pixelSize: Look.type(14); font.weight: Font.Bold }
+                Words { Layout.fillWidth: true; text: desktop.accountName || "Prisma"; font.pixelSize: Look.type(14); font.weight: Font.Bold }
                 Words { Layout.fillWidth: true; text: Language.locale().toString(card.panel.clock, "d MMM dddd"); font.pixelSize: Look.captionSize; font.weight: Font.Medium; color: Look.warm("#b8a797") }
             }
             Round { objectName: "quickQuiet"; text: Language.text("Oyun modu"); symbol: on ? "bell-off" : "gamepad"; on: card.panel.gameMode; enabled: !!card.panel.game; onClicked: card.panel.game.manual = !card.panel.game.manual }

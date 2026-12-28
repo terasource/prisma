@@ -403,7 +403,7 @@ ColumnLayout {
 
     FileDialog {
         id: importDialog
-        title: Language.text("Taşınabilir Prizma profilini seç")
+        title: Language.text("Taşınabilir Prisma profilini seç")
         fileMode: FileDialog.OpenFile
         nameFilters: ["JSON (*.json)"]
         onAccepted: {

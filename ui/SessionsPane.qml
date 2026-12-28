@@ -466,7 +466,7 @@ ColumnLayout {
                             symbol: "check"
                             text: Language.text("Okundu işaretle")
                             Accessible.name: text
-                            tipText: Language.text("Yalnızca Prizma'da bu AI yanıtını okundu işaretle.")
+                            tipText: Language.text("Yalnızca Prisma'da bu AI yanıtını okundu işaretle.")
                             onClicked: pane.panel.markHistoryRead([row.modelData])
                         }
                         PanelButton {
@@ -479,7 +479,7 @@ ColumnLayout {
                             symbol: row.deferred ? "back" : "timer"
                             text: Language.text(row.deferred ? "Şimdi göster" : "10 dk ertele")
                             Accessible.name: text
-                            tipText: Language.text(row.deferred ? "Şimdi göster" : "Yalnız Prizma geçmişinden 10 dk ertele")
+                            tipText: Language.text(row.deferred ? "Şimdi göster" : "Yalnız Prisma geçmişinden 10 dk ertele")
                             onClicked: pane.panel.changeHistorySnooze(row.modelData, !!row.deferred)
                         }
                         PanelButton {

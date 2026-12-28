@@ -171,7 +171,7 @@ PanelCard {
             title: Language.text(direction === "import" ? "Tema dosyasını seç" : "Tema dosyasını kaydet")
             fileMode: direction === "import" ? FileDialog.OpenFile : FileDialog.SaveFile
             defaultSuffix: direction === "export" ? "prizmatheme" : ""
-            nameFilters: direction === "import" ? ["Prizma (*.prizmatheme *.json)"] : ["Prizma (*.prizmatheme)", "JSON (*.json)"]
+            nameFilters: direction === "import" ? ["Prisma (*.prizmatheme *.json)"] : ["Prisma (*.prizmatheme)", "JSON (*.json)"]
             onAccepted: packs.acceptFilePicker(dialog, selectedFile)
             onRejected: if (packs.activeFilePicker === dialog) packs.closeFilePicker()
         }

@@ -13,7 +13,7 @@ import QtQuick.Window
 Window {
     id: dock
     required property var island
-    title: "Prizma Dock"
+    title: "Prisma Dock"
     color: "transparent"
     flags: Qt.FramelessWindowHint | Qt.Tool | Qt.WindowStaysOnTopHint
     // Read by the shared controls through their window.

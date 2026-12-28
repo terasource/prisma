@@ -34,7 +34,7 @@ ColumnLayout {
         : kind === "steam" ? Language.text("Steam açılır ve oyunu silmek için sana bir kez daha sorar.")
         : kind === "shortcut" ? (plan.program ? Language.text("Program dosyası ve kısayolu çöpe gider. Çöpten geri alabilirsin.")
             : Language.text("Bu yalnız bir kısayol. Çöpe gider, açtığı program bilgisayarda kalır."))
-        : plan.why === "prizma" ? Language.text("Prizma kendini buradan kaldıramaz.")
+        : plan.why === "prizma" ? Language.text("Prisma kendini buradan kaldıramaz.")
         : plan.why === "needed" ? Language.text("Kaldırılamaz, şunlar ona ihtiyaç duyuyor: %1").arg(names(plan.neededBy, 6))
         : plan.why === "system" ? Language.text("Bu sistemde paketleri kaldırmak desteklenmiyor. Yazılım merkezini kullan.")
         : plan.why === "unowned" ? Language.text("Hangi pakete ait olduğu bulunamadı, bu yüzden kaldırılamaz.")

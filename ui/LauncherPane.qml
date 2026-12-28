@@ -1172,7 +1172,7 @@ ColumnLayout {
             PanelButton {
                 objectName: "launcherQuit"
                 visible: !launcher.confirmingSleep
-                text: Language.text("Prizma'dan çık")
+                text: Language.text("Prisma'dan çık")
                 glyph: "application-exit"
                 iconOnly: true
                 Layout.preferredWidth: 32

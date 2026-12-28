@@ -1,4 +1,6 @@
-# Prizma
+# Prisma
+
+Varsayılan arama kısayolu **Meta (Windows) + Shift + K**; Ctrl+Space oyun ve uygulamalara bırakılır. Mevcut KDE kısayol tercihleri korunur. Önceki paket, çalıştırılabilir dosya, ayar ve entegrasyon kimlikleri uyumluluk için `Prizma`/`prizma` olarak kalır.
 
 [English overview and interface screenshots](README.en.md) · [Yeni arayüz görselleri ve sentetik test kaynakları](docs/VISUAL_GALLERY.md)
 

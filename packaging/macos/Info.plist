@@ -4,17 +4,18 @@
 <dict>
     <key>CFBundleExecutable</key><string>${MACOSX_BUNDLE_EXECUTABLE_NAME}</string>
     <key>CFBundleIdentifier</key><string>app.prizma.island</string>
-    <key>CFBundleName</key><string>Prizma</string>
+    <key>CFBundleName</key><string>Prisma</string>
+    <key>CFBundleDisplayName</key><string>Prisma</string>
     <key>CFBundlePackageType</key><string>APPL</string>
     <key>CFBundleVersion</key><string>205</string>
     <key>CFBundleShortVersionString</key><string>0.2.5</string>
     <key>LSUIElement</key><true/>
     <key>NSHighResolutionCapable</key><true/>
     <key>NSBluetoothAlwaysUsageDescription</key>
-    <string>Prizma checks the Bluetooth switch and changes it when you press the Bluetooth button.</string>
+    <string>Prisma checks the Bluetooth switch and changes it when you press the Bluetooth button.</string>
     <key>NSAudioCaptureUsageDescription</key>
-    <string>Prizma measures playback levels for the waveform and adjusts app volume locally. No audio is saved.</string>
+    <string>Prisma measures playback levels for the waveform and adjusts app volume locally. No audio is saved.</string>
     <key>NSAppleEventsUsageDescription</key>
-    <string>Prizma uses Music and Spotify to show the current track and control playback from the island.</string>
+    <string>Prisma uses Music and Spotify to show the current track and control playback from the island.</string>
 </dict>
 </plist>
