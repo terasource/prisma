@@ -10,7 +10,7 @@ disables another desktop panel.
 | Environment | First live preview | Available actions |
 | --- | --- | --- |
 | KDE Plasma Wayland | Established separate KDE package | Existing KDE capabilities |
-| Hyprland Wayland | Layer-shell top island and dock, validated IPC | window list, active window, fullscreen state, version-verified focus |
+| Hyprland Wayland | Layer-shell top island and dock, validated IPC | window list, active window, fullscreen state, version-verified focus; optional audited hyprsunset night light |
 | Sway Wayland | Layer-shell top island and dock, validated i3 IPC | window list, focus, close, fullscreen state |
 | XFCE X11 | Qt floating island/dock, verified EWMH | window list, focus/minimize/close only if advertised |
 | Cinnamon X11 | same EWMH backend | same capability limits |
@@ -23,7 +23,34 @@ X11, and actual shared Qt check modes have been exercised. XFCE, Cinnamon and
 GNOME Xorg share one protocol implementation. No real GNOME Wayland extension,
 window-manager bypass, global hotkey installation, physical output hotplug,
 or automatic layout moves are included. Custom startup configuration is
-neither changed nor installed. In X11 the window manager ultimately accepts or
+neither changed nor installed. Hyprland 0.57.2 is now explicitly reviewed,
+in addition to the earlier supported versions. An inherited WAYLAND_SOCKET
+disables independent layer-shell probing; no attempt is made to consume a
+foreign connection.
+
+The shared dock uses trigger-anchored compact popovers; system notification
+capture is not provided by these extra hosts, so the right-side history shows
+only Prisma's real local history with a visible limitation. The separate
+--try example contains labeled fixtures only. Physical popup placement and
+keyboard focus still require compositor/device tests.
+
+## Display controls
+
+The independent Linux host never uses a screen-covering dimming/tint window.
+Hardware brightness is exposed only for an unambiguous connected internal
+panel and kernel backlight in the active unlocked local logind seat, or an
+exact supported DRM connector/DDC route. Optional `ddcutil` package versions
+2.2.4 and 3.0.2 are source-reviewed; it must already be installed and the
+specific device accessible. Direct connector/bus and valid unique EDID must
+match; no scan, permission bypass, unknown MST route, or inferred monitor.
+Unverified outputs remain unavailable. Changes require explicit UI input
+and readback.
+
+Only Hyprland with a running, identity-verified hyprsunset v0.4.0 daemon
+supports the night-light control here; Prisma does not launch a daemon,
+install packages, or apply a gamma-overlay workaround. Sway and X11 night
+light remain unavailable. No physical display write is claimed by the
+synthetic tests. KDE's established implementation remains separate. In X11 the window manager ultimately accepts or
 rejects EWMH requests; XWayland in a Wayland session is deliberately rejected.
 
 ## Build and run
