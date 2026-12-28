@@ -1161,8 +1161,11 @@ Window {
     }
     Timer {
         // Still pressed against the edge: open the page the island would open on a click.
+        // Music already occupies a compact, actionable preview. A hover must not
+        // immediately replace it with a second music page; wait for a click.
         interval: 520
         running: shell.notched && shell.peeking && shell.atEdge && shell.pushArmed && shell.mode === ""
+            && !activityGlass.showsTrackCard && !activityGlass.showsMusic
         onTriggered: {
             shell.pushArmed = false
             shell.openedByPush = true // First, so the page never takes the keyboard from the user's typing.
@@ -2009,7 +2012,9 @@ Window {
         if (!isMusic(session.media ?? {})) return
         // After one card there is a rest: skipping through songs or a feed is not worth a card each time.
         const rested = Math.abs(Date.now() - lastCardAt) >= Look.get("trackRest") * 1000
-        if (track !== lastTrack && rested && (lastTrack || Date.now() - startedAt > 8000) && mode !== "activity") {
+        // Keep the current page's navigation stable; new-song cards belong only
+        // to the compact island, not to a page the user is already using.
+        if (track !== lastTrack && rested && (lastTrack || Date.now() - startedAt > 8000) && mode === "") {
             lastCardAt = Date.now()
             flash("disc", track, -1, "", 6000, { target: "music", brand: session.media.brand ?? "", app: session.media.app ?? "" })
         }

@@ -214,7 +214,9 @@ PanelWidgetSurface {
         }
         if (showsTrackCard) {
             panel.flashed = null
-            panel.toggle("activity", true)
+            // The preview already plays music; its body opens the same chosen
+            // landing page as the ordinary header, rather than forcing Music.
+            panel.openIdleIsland()
             return
         }
         if (panel.flashed?.target === "history") {
