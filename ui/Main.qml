@@ -2133,7 +2133,7 @@ Window {
             : controlsSmoothLayout
                 ? [338, (nativeShell ? 532 : 458) + controlsPowerRoom + controlsDisplayRoom]
                 : [nativeShell ? 520 : 436, (nativeShell ? 348 : 280) + (nativeShell ? 0 : controlsDisplayRoom) + controlsPowerRoom],
-        calendar: [360, 350], appearanceIntent: [428, 291], appearance: [568, 452], rules: [404, 425], profiles: [374, 314],
+        calendar: [540, 350], appearanceIntent: [428, 291], appearance: [568, 452], rules: [404, 425], profiles: [374, 314],
         sessions: [436, sessionHistory ? 394 : (promptActivities.some(row => row.agentFeed) ? 374 : 330)], widgets: [384, 283], widgetPacks: [436, 390],
         sites: [436, 250], chat: [422, 395], studio: [440, 405], dashboard: Look.smoothPanels ? [366, 590] : [366, 476], overview: [436, 430], day: [388, 440], mixer: [388, 420], battery: [388, 392], notes: [400, 440], record: [436, 248 + 46 * Math.ceil(deckShown.length / 3)], downloads: [420, 452], tools: [436, 360], wallpapers: [470, 500],
         metrics: [392, 430], system: [492, 540], processes: [430, 360], project: [436, 440], icons: [450, 510], translate: [436, 330], tour: [436, 330],

@@ -985,6 +985,11 @@ class PanelTest(unittest.TestCase):
         QTest.mouseClick(self.window, Qt.LeftButton, Qt.NoModifier, QPoint(round(pos.x()), round(pos.y())))
         QTest.qWait(120)
 
+    def open_calendar_day(self, day):
+        self.click("calendarDay-" + str(day))
+        if self.find_item("calendarPane").property("page") == "month":
+            self.click("calendarOpenSelectedDay")
+
     def test_attention_prioritizes_approval_and_failure_over_new_completions(self):
         now = QDateTime.currentMSecsSinceEpoch()
         jobs = NotificationsBoundary([
@@ -7582,7 +7587,7 @@ class PanelTest(unittest.TestCase):
         QTest.qWait(350)
         self.assertTrue(self.find_item("calendarDot-8").isVisible())
         self.assertTrue(self.find_item("calendarDot-9").isVisible())
-        self.click("calendarDay-9")
+        self.open_calendar_day(9)
         self.assertEqual(self.find_item("calendarEntries").property("count"),6)
         self.assertIn("3",self.find_item("calendarConflictSummary").property("text"))
         self.assertTrue(self.find_item("calendarConflictSummary").isVisible())
@@ -7629,7 +7634,7 @@ class PanelTest(unittest.TestCase):
         self.assertEqual(pane.property("sourceFilter"), "local")
         self.assertTrue(self.find_item("calendarDot-" + str(day)).isVisible())
         self.assertFalse(self.find_item("calendarDot-" + str(day+1)).isVisible())
-        self.click("calendarDay-" + str(day))
+        self.open_calendar_day(day)
         self.assertEqual(self.find_item("calendarEntries").property("count"), 1)
         self.click("calendarSourceIcs")
         self.assertEqual(self.find_item("calendarEntries").property("count"), 2)
@@ -7637,7 +7642,7 @@ class PanelTest(unittest.TestCase):
         self.click("plannerMonth")
         self.assertTrue(self.find_item("calendarDot-" + str(day+1)).isVisible())
         self.capture("calendar-source-filter")
-        self.click("calendarDay-" + str(day + 1))
+        self.open_calendar_day(day + 1)
         self.assertEqual(self.find_item("calendarEntries").property("count"), 1)
         self.click("calendarSourceLocal")
         self.assertEqual(self.find_item("calendarEntries").property("count"), 0)
@@ -7728,7 +7733,7 @@ class PanelTest(unittest.TestCase):
         self.assertEqual(planner.applied,["label-review"])
         self.assertEqual(planner.rows[-1]["calendarLabel"],"School")
         original = [dict(row) for row in planner.rows]
-        self.click("calendarDay-" + str(day.day()))
+        self.open_calendar_day(day.day())
         self.assertEqual(self.find_item("calendarEntries").property("count"),4)
         self.assertEqual(self.find_item("calendarEventLabel2").property("text"),"Work")
         self.click("calendarSourceIcs")
@@ -7758,7 +7763,7 @@ class PanelTest(unittest.TestCase):
         other_day = int(other["date"][-2:])
         self.assertFalse(self.find_item("calendarDot-"+str(other_day)).isVisible())
         self.assertTrue(self.find_item("calendarDot-"+str(day.day())).isVisible())
-        self.click("calendarDay-"+str(day.day()))
+        self.open_calendar_day(day.day())
         planner.rows = [dict(row) for row in original]
         planner.eventsChanged.emit()
         self.click("calendarSourceLocal")
@@ -7815,7 +7820,7 @@ class PanelTest(unittest.TestCase):
         self.assertEqual(self.find_item("calendarImportStatus").property("text"), "1 etkinlik içe aktarıldı")
         self.assertIsNone(self.window.property("flashed"))
         self.assertIsNone(self.window.property("nextEvent"))
-        self.click("calendarDay-" + str(QDateTime.currentDateTime().date().day()))
+        self.open_calendar_day(QDateTime.currentDateTime().date().day())
         QTest.qWait(80)
         def walk(item):
             for child in item.childItems():
@@ -7868,7 +7873,7 @@ class PanelTest(unittest.TestCase):
             {"id":"ics","title":"Imported","date":day,"time":"12:00","sourceKind":"ics"},
             {"id":"reminder","title":"Reminder","date":day,"time":"13:00","sourceKind":"local","kind":"reminder"}]
         planner.eventsChanged.emit()
-        self.click("calendarDay-8")
+        self.open_calendar_day(8)
         self.assertTrue(self.find_item("calendarEventEditor0").isVisible())
         self.assertTrue(self.find_item("calendarEventEditor1").isVisible())
         self.assertFalse(self.find_item("calendarEventEditor2").isVisible())
@@ -7943,7 +7948,7 @@ class PanelTest(unittest.TestCase):
         self.window.setWidth(360)
         self.window.setProperty("mode","calendar")
         QTest.qWait(350)
-        self.click("calendarDay-8")
+        self.open_calendar_day(8)
         end=self.find_item("plannerEndTime")
         title=self.find_item("plannerTitle")
         self.assertTrue(end.isVisible())
@@ -8503,6 +8508,8 @@ class PanelTest(unittest.TestCase):
                 self.assertFalse(popup.property("visible"), "Escape closes a dock-local popup")
 
             clock = open_page("dockClock", "calendar")
+            self.assertTrue(within(clock, "calendarMonthView").property("wide"))
+            self.assertIsNotNone(within(clock, "calendarSelectedNumber"))
             click_in(clock, "dockReadingTab-focus")
             self.assertEqual(clock.property("page"), "focus")
             self.assertIsNotNone(within(clock, "countdownMode"))
@@ -14944,6 +14951,85 @@ class PanelTest(unittest.TestCase):
     def test_panel_can_be_closed_from_the_rail(self):
         self.click("quitPanelButton")
         self.assertEqual(self.desktop.quit_count, 1)
+
+    def test_calendar_month_summary_selects_without_opening_editor_and_commits_reviewed_reminder(self):
+        class RemindersPlanner(PlannerBoundary):
+            def __init__(self):
+                super().__init__()
+                self.reminders = []
+
+            @Slot(float, str, result=bool)
+            def addReminder(self, at, title):
+                self.reminders.append((at, title))
+                when = QDateTime.fromMSecsSinceEpoch(int(at))
+                self.rows += [{"id": "reviewed", "title": title, "kind": "reminder",
+                               "at": at, "date": when.toString("yyyy-MM-dd"),
+                               "time": when.toString("HH:mm")}]
+                self.eventsChanged.emit()
+                return True
+
+        planner = RemindersPlanner()
+        today = QDateTime.currentDateTime().date()
+        wanted = 8 if today.day() != 8 else 9
+        date = today.addDays(wanted - today.day())
+        planner.rows = [{"id": "present", "title": "Calendar fixture", "date": date.toString("yyyy-MM-dd"),
+                         "time": "13:00", "sourceKind": "local"}]
+        self.engine.rootContext().setContextProperty("prizmaPlanner", planner)
+        self.window.setWidth(720)
+        self.window.setProperty("mode", "calendar")
+        QTest.qWait(350)
+        pane = self.find_item("calendarPane")
+        self.assertEqual(pane.property("selectedDay"), today.day())
+        self.assertTrue(self.find_item("calendarMonthView").property("wide"))
+        self.click("calendarDay-" + str(wanted))
+        self.assertEqual(pane.property("page"), "month")
+        self.assertEqual(pane.property("selectedDay"), wanted)
+        self.assertEqual(self.find_item("calendarSelectedNumber").property("text"), str(wanted))
+        self.assertTrue(self.find_item("calendarDay-" + str(today.day())).property("today"))
+        self.assertTrue(self.find_item("calendarDay-" + str(wanted)).property("selected"))
+        self.assertTrue(self.find_item("calendarDot-" + str(wanted)).isVisible())
+        self.assertEqual(self.find_item("calendarSummaryTitle0").property("text"), "Calendar fixture")
+        self.click("calendarOpenSelectedDay")
+        self.assertEqual(pane.property("page"), "day")
+        self.assertEqual(self.find_item("calendarEntries").property("count"), 1)
+        self.click("plannerMonth")
+
+        quick = self.find_item("calendarQuickReminder")
+        quick.setProperty("text", "not a time")
+        quick.forceActiveFocus()
+        QTest.keyClick(self.window, Qt.Key_Return)
+        self.assertEqual(planner.reminders, [])
+        self.assertFalse(self.find_item("calendarReminderConfirm").property("enabled"))
+        quick.setProperty("text", "yarın 09:30 toplantı")
+        QTest.qWait(80)
+        self.assertTrue(self.find_item("calendarReminderConfirm").property("enabled"))
+        self.assertIn("09:30", self.find_item("calendarReminderPreview").property("text"))
+        self.assertEqual(planner.reminders, [], "Preview must never save")
+        quick.forceActiveFocus()
+        QTest.keyClick(self.window, Qt.Key_Return)
+        QTest.qWait(100)
+        self.assertEqual(len(planner.reminders), 1)
+        self.assertEqual(planner.reminders[0][1], "toplantı")
+        tomorrow = today.addDays(1)
+        self.assertEqual(pane.property("selectedDate"), tomorrow.toString("yyyy-MM-dd"))
+        self.assertEqual(quick.property("text"), "")
+        self.assertTrue(self.find_item("calendarDot-" + str(tomorrow.day())).isVisible())
+        self.capture("calendar-two-column")
+
+        quick.setProperty("text", "yarın 10:00 private")
+        self.engine.rootContext().setContextProperty("prizmaSafeMode", True)
+        QTest.qWait(100)
+        self.assertEqual(quick.property("text"), "")
+        self.assertFalse(quick.isVisible())
+        self.engine.rootContext().setContextProperty("prizmaSafeMode", False)
+        QTest.qWait(100)
+        self.assertEqual(quick.property("text"), "")
+        self.assertEqual(len(planner.reminders), 1)
+        self.window.setWidth(360)
+        QTest.qWait(100)
+        self.assertFalse(self.find_item("calendarMonthView").property("wide"))
+        self.click("calendarDay-" + str(tomorrow.day()))
+        self.assertEqual(pane.property("page"), "day")
 
     def test_calendar_can_advance_to_the_next_month(self):
         self.click("calendarButton")

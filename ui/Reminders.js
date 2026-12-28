@@ -63,15 +63,19 @@ function parse(source, nowMs) {
     return found(at.getTime(), index + 1)
 }
 
-// Calendar input also accepts the event title before a trailing time and day.
+// Calendar input also accepts a title followed by an explicit day/time,
+// in either order: "Dentist at 3 pm tomorrow" or "Call mum tomorrow 6pm".
 function appointment(source, nowMs) {
     const input = String(source ?? "").trim()
-    const trailing = /^(.+?)\s+(?:at\s+)?(\d{1,2})(?::([0-5]\d))?\s*(am|pm)?\s+(today|tomorrow|bugün|yarın|sunday|monday|tuesday|wednesday|thursday|friday|saturday)$/i.exec(input)
-    if (!trailing) return parse(input, nowMs)
-    let hour = Number(trailing[2])
-    if (trailing[4]) {
+    const timeFirst = /^(.+?)\s+(?:at\s+)?(\d{1,2})(?::([0-5]\d))?\s*(am|pm)?\s+(today|tomorrow|bugün|yarın|sunday|monday|tuesday|wednesday|thursday|friday|saturday)$/i.exec(input)
+    const dayFirst = !timeFirst && /^(.+?)\s+(today|tomorrow|bugün|yarın|sunday|monday|tuesday|wednesday|thursday|friday|saturday)\s+(?:(?:at|saat)\s+)?(\d{1,2})(?::([0-5]\d))?\s*(am|pm)?$/i.exec(input)
+    if (!timeFirst && !dayFirst) return parse(input, nowMs)
+    const [title, rawHour, minute, meridiem, day] = timeFirst
+        ? timeFirst.slice(1) : [dayFirst[1], dayFirst[3], dayFirst[4], dayFirst[5], dayFirst[2]]
+    let hour = Number(rawHour)
+    if (meridiem) {
         if (hour < 1 || hour > 12) return null
-        hour = hour % 12 + (trailing[4].toLowerCase() === "pm" ? 12 : 0)
-    } else if (hour > 23 || !trailing[3]) return null
-    return parse(trailing[5] + " " + hour + ":" + (trailing[3] || "00") + " " + trailing[1], nowMs)
+        hour = hour % 12 + (meridiem.toLowerCase() === "pm" ? 12 : 0)
+    } else if (hour > 23 || !minute) return null
+    return parse(day + " " + hour + ":" + (minute || "00") + " " + title, nowMs)
 }

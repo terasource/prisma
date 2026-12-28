@@ -2030,9 +2030,9 @@ Window {
         function sizeForGroup() {
             const sizes = dock.island.paneSizes
             const targetWidth = group === "system" ? Math.max(388, sizes.controls[0])
-                : group === "time" ? 400 : (sizes[group]?.[0] ?? 400)
+                : group === "time" ? Math.max(400, sizes.calendar[0]) : (sizes[group]?.[0] ?? 400)
             const targetHeight = group === "system" ? Math.min(420, Math.max(340, sizes.controls[1]))
-                : group === "time" ? 350 : group === "activity" ? 188 : (sizes[group]?.[1] ?? 420)
+                : group === "time" ? Math.max(350, sizes.calendar[1]) : group === "activity" ? 188 : (sizes[group]?.[1] ?? 420)
             width = Math.max(1, Math.min(dock.screen.width - 16, targetWidth + 24))
             height = Math.max(1, Math.min(dock.screen.height - dock.trayHeight - dock.topInset - dock.bottomGap - 32, targetHeight + 56))
         }

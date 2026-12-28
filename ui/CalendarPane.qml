@@ -416,10 +416,23 @@ ColumnLayout {
         if (eventEditReview?.token) planner?.cancelLocalEventEdit(eventEditReview.token)
     }
     property int selectedDay: 1
-    Component.onCompleted: if (panel.dashboardDay) { selectedDay = panel.dashboardDay; panel.dashboardDay = 0; changePage("day") }
+    Component.onCompleted: {
+        selectedDay = currentMonth ? panel.clock.getDate() : 1
+        if (panel.dashboardDay) {
+            selectedDay = Math.min(days, Math.max(1, panel.dashboardDay))
+            panel.dashboardDay = 0
+            changePage("day")
+        }
+    }
     readonly property string selectedDate: dateKey(selectedDay)
     readonly property int firstDay: (new Date(panel.calendarYear, panel.calendarMonth, 1).getDay() + 6) % 7
     readonly property int days: new Date(panel.calendarYear, panel.calendarMonth + 1, 0).getDate()
+    onDaysChanged: selectedDay = Math.max(1, Math.min(days, selectedDay))
+    function showDate(date) {
+        panel.calendarYear = date.getFullYear()
+        panel.calendarMonth = date.getMonth()
+        selectedDay = Math.min(days, Math.max(1, date.getDate()))
+    }
     readonly property bool currentMonth: panel.calendarMonth === panel.clock.getMonth()
         && panel.calendarYear === panel.clock.getFullYear()
     property string sourceFilter: "all"
@@ -595,96 +608,11 @@ ColumnLayout {
         accent: calendar.panel.accent
         onActivated: index => calendar.setLabelFilter(model[index].id)
     }
-    RowLayout {
-        visible: calendar.page === "month" && !calendar.importPreview
-        Layout.fillWidth: true
-        Text {
-            Layout.fillWidth: true
-            text: Language.locale().toString(new Date(calendar.panel.calendarYear, calendar.panel.calendarMonth, 1), "MMMM yyyy")
-            color: calendar.panel.ink
-            font { family: calendar.panel.typeface; pixelSize: Look.type(15); weight: Font.DemiBold }
-        }
-        PanelButton {
-            Layout.preferredHeight: 30; Layout.preferredWidth: 32
-            text: Language.text("Önceki ay"); glyph: "go-previous"; iconOnly: true
-            onClicked: calendar.panel.changeMonth(-1)
-        }
-        PanelButton {
-            objectName: "nextMonth"
-            Layout.preferredHeight: 30; Layout.preferredWidth: 32
-            text: Language.text("Sonraki ay"); glyph: "go-next"; iconOnly: true
-            onClicked: calendar.panel.changeMonth(1)
-        }
-    }
-    GridLayout {
-        visible: calendar.page === "month" && !calendar.importPreview
+    CalendarMonthView {
+        calendar: calendar
         Layout.fillWidth: true
         Layout.fillHeight: true
-        columns: 7
-        columnSpacing: 3
-        rowSpacing: 3
-        Repeater {
-            model: [Language.text("Pt"), Language.text("Sa"), Language.text("Ça"), Language.text("Pe"), Language.text("Cu"), Language.text("Ct"), Language.text("Pa")]
-            delegate: Text {
-                required property string modelData
-                Layout.fillWidth: true
-                Layout.preferredWidth: 32
-                Layout.preferredHeight: 16
-                text: modelData
-                color: calendar.panel.muted
-                horizontalAlignment: Text.AlignHCenter
-                font { family: calendar.panel.typeface; pixelSize: Look.captionSize; weight: Font.Medium }
-            }
-        }
-        Repeater {
-            model: 42
-            delegate: Button {
-                id: cell
-                required property int index
-                readonly property int day: index - calendar.firstDay + 1
-                readonly property bool activeDay: day >= 1 && day <= calendar.days
-                readonly property bool today: calendar.currentMonth && day === calendar.panel.clock.getDate()
-                objectName: activeDay ? "calendarDay-" + day : ""
-                Layout.fillWidth: true
-                Layout.fillHeight: true
-                Layout.preferredWidth: 32
-                Layout.preferredHeight: 22
-                enabled: activeDay
-                padding: 0
-                text: activeDay ? String(day) : ""
-                Accessible.name: activeDay ? Language.locale().toString(
-                    new Date(calendar.panel.calendarYear, calendar.panel.calendarMonth, day), "d MMMM yyyy") : ""
-                background: Rectangle {
-                    radius: Look.corner(7)
-                    color: cell.today ? calendar.panel.accent : cell.hovered || cell.activeFocus ? "#33e8dfff"
-                        : cell.activeDay ? "#10e8dfff" : "transparent"
-                    Halo {
-                        tone: calendar.panel.glowTone
-                        cornerRadius: Look.corner(7)
-                        strength: cell.today ? 1.1 * calendar.panel.glow : 0
-                        spread: 7
-                    }
-                    Rectangle {
-                        objectName: cell.activeDay ? "calendarDot-" + cell.day : ""
-                        anchors { bottom: parent.bottom; bottomMargin: 1; horizontalCenter: parent.horizontalCenter }
-                        visible: cell.activeDay && calendar.eventDates.has(calendar.dateKey(cell.day))
-                        width: 4; height: 3; radius: 2
-                        color: cell.today ? "#171322" : calendar.panel.accent
-                    }
-                }
-                contentItem: Text {
-                    horizontalAlignment: Text.AlignHCenter
-                    verticalAlignment: Text.AlignVCenter
-                    text: cell.text
-                    color: cell.today ? "#171322" : calendar.panel.ink
-                    font { family: calendar.panel.typeface; pixelSize: Look.bodySize; weight: cell.today ? Font.Bold : Font.Medium }
-                }
-                onClicked: {
-                    calendar.selectedDay = day
-                    calendar.changePage("day")
-                }
-            }
-        }
+        visible: calendar.page === "month" && !calendar.importPreview
     }
 
     RowLayout {

@@ -42,3 +42,17 @@ test('appointments preserve the title and handle noon, midnight and invalid hour
     }
     assert.equal(context.appointment('Dentist 25 pm tomorrow', now), null)
 })
+
+test('calendar title followed by day and time is parsed without changing the title', () => {
+    for (const [source, hour, minute, title] of [
+        ['Call mum tomorrow 6pm', 18, 0, 'Call mum'],
+        ['toplantı yarın 09:30', 9, 30, 'toplantı'],
+        ['Study tomorrow at 12 am', 0, 0, 'Study'],
+    ]) {
+        const result = context.appointment(source, now)
+        assert.equal(result?.at, at(2026, 11, 26, hour, minute))
+        assert.equal(result.text, title)
+    }
+    assert.equal(context.appointment('Call mum tomorrow 25:00', now), null)
+    assert.equal(context.appointment('Call mum tomorrow 6', now), null)
+})

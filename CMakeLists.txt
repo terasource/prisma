@@ -21,6 +21,7 @@ function(prizma_stash_pdf target)
 endfunction()
 
 set(panel_files
+        ui/CalendarMonthView.qml
         ui/ViewPresence.js
         ui/qmldir ui/Look.qml ui/DeviceStudioPane.qml ui/PhoneShortcuts.qml ui/SitesPane.qml ui/IslandChatPane.qml
         ui/Language.js ui/ProfilePalette.js ui/IslandAttention.js ui/AgentObservation.js ui/SettingsSearch.js ui/AgentCommandPolicy.js ui/NoticePrivacy.js ui/PreferenceData.js ui/CapabilityStatus.js ui/PerformancePolicy.js ui/NotificationFilters.js ui/CompletionQuietHours.qml ui/WorkspaceRules.js ui/WorkspaceRulesPane.qml ui/ContextSuggestions.qml ui/Main.qml ui/PanelWidgetSurface.qml ui/RailWidget.qml ui/CompactCheckBox.qml ui/PanelComboBox.qml ui/PanelToolTip.qml ui/Halo.qml ui/GlowMath.js ui/PanelCard.qml ui/CutCorner.qml ui/GlowBar.qml ui/PanelSlider.qml ui/MediaSeekSlider.qml ui/PanelTextField.qml ui/PanelSwitch.qml ui/EditorMenu.qml ui/PanelMenu.qml ui/PanelMenuItem.qml ui/IconBadge.qml ui/EmptyState.qml ui/WaveBars.qml ui/PointerLight.qml ui/ApprovalPane.qml ui/ClipboardPane.qml ui/DayPane.qml ui/AppIcon.qml ui/ListFade.qml ui/MixerPane.qml ui/BatteryPane.qml ui/NotesPane.qml ui/NotesSearch.js ui/RecordPane.qml ui/DownloadsPane.qml ui/VideoDownloadPane.qml ui/Reminders.js ui/AppBadge.qml ui/QuickAnswers.js
