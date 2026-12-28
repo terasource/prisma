@@ -103,9 +103,9 @@ Bu dosya **tek sıralı iş listesi**; ayrıntılar [SOZLESME](docs/SOZLESME.md)
 - [ ] **P1-22 — Alt bar klavye düzeni (KOD).** KDE üzerinde doğrulanmış gerçek yapılandırılmış giriş düzeni kodu/isim, tıklayınca geçerli seçenekler ve mevcut seçim. Yalnız kullanıcı tıklaması, aynı DBus owner/epoch ve indeks yeniden doğrulama; başka platformda destek yoksa gizle, global kısayol çalma yok. Düzen ayarları ayrı; çalışır halde fiziksel seçim kullanıcı kabulü bekliyor.
 
 - [ ] **P1-23 — PixelPerch esintili takvim ve üst saat/tarih (KISMİ).** Seçili gün/agenda + ay ızgarası, exact hatırlatma önizlemesi, dar ekran eski editör; notch kapalıyken saat ve kısa tarih, dikkat/medya önceliği. [Yerleşim yönü](docs/LAYOUT_DIRECTIONS.md).
-- [ ] **P1-24 — Temadan bağımsız layout seçici (KISMİ).** Klasik, Kompakt, Workspace (PixelPerch), Smooth (ayrık adalar), Refract (dar/uzun dashboard); eski ayarlar, per-output, accent ve safe mode korunur. Her yerleşim kendi kullanım düzenini değiştirir; temayı silmez.
+- [ ] **P1-24 — Temadan bağımsız layout seçici (KISMİ).** Klasik, Notch düzeni (clone.zip), Kompakt, Workspace (PixelPerch), Smooth (ayrık adalar), Refract (dar/uzun dashboard); eski ayarlar, per-output, accent ve safe mode korunur. Her yerleşim kendi kullanım düzenini değiştirir; temayı silmez.
 - [ ] **P1-25 — Liquid Glass malzeme (KISMİ).** İsteğe bağlı ayrı görünüm; doğrulanabilir blur, okunabilir tint/rim, hareket/hafif/safe fallback. Ekran üstünde gerçek optik kırınım iddiası yok; ölçüm ve platform kabulü ayrı.
-- [ ] **P1-26 — Referans Alt+Tab ve medya layout varyantları (AÇIK).** Merkez büyük canlı pencere kartı, komşu önizlemeler ve dikey medya; kaynak kimliği ve mevcut kısayol sahipliği; gerçek donanım ve performans ölçümü. [Referans haritası](docs/LAYOUT_DIRECTIONS.md).
+- [ ] **P1-26 — Referans Alt+Tab ve medya layout varyantları (KISMİ).** Workspace seçeneğinde KDE opt-in ayrı carousel çizimi, orta/kenar özel KWin testi PASS; varsayılan çizim byte-identical. Diğer platformlar ve dikey medya açık; kaynak kimliği ve mevcut kısayol sahipliği; gerçek donanım ve performans ölçümü. [Referans haritası](docs/LAYOUT_DIRECTIONS.md).
 
 ## P2 — yetenekler ve günlük araçlar
 

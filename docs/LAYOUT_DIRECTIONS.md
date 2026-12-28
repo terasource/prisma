@@ -22,7 +22,7 @@ kaynak kodu kopyalanmaz; referans alınan şey işlev ve düzen fikridir.
 ## Ayrım
 
 - **Yerleşim**: bileşen grupları, konum, boyut, panel hiyerarşisi ve yoğunluk.
-  Default/Klasik eski kullanıcı davranışını korur; seçilen diğer seçenekler
+  Default/Klasik eski kullanıcı davranışını korur; Notch düzeni arşivdeki klasik ada yapısını açıkça seçer; diğer seçenekler
   temanın renk ve malzeme seçimini değiştirmez.
 - **Tema/malzeme**: renk paleti, yazı, kenar, gölge, yüzey ve hareket dili.
   Liquid Glass yalnız desteklenen blur / sınırlı parlak kenar katmanları;
@@ -34,7 +34,7 @@ kaynak kodu kopyalanmaz; referans alınan şey işlev ve düzen fikridir.
 
 ## Sonraki görsel dilimler
 
-1. Gerçek pencere listesi üzerinde seçilebilir merkez kart + komşu önizlemeler:
+1. **Kısmi:** Workspace seçildiğinde KDE KWin opt-in merkez kart + komşu canlı önizlemeler (ayrı resource, varsayılan çizim byte-identical; özel KWin testi geçti). Diğer hostlar için:
    grafik maliyetini, klavye sırasını, exact window ID'yi ve küçük ekranı test et.
    KDE KWin renderer zaten canlı pencere önizlemesi sunuyor; Windows/macOS ve
    diğer compositor'larda destek doğrulanmadan sistem kısayolunu değiştirme.
@@ -46,3 +46,9 @@ kaynak kodu kopyalanmaz; referans alınan şey işlev ve düzen fikridir.
 4. Gerçek sistem görünmeden başka uygulamanın UI'sını/şifresini okumak veya
    compositor'ı değiştirmek yok. Layout seçici ve bütün yüzeyler test edilebilir,
    fiziksel ekran kabulü ayrı.
+
+## Uygulanan seçenekler
+
+- Klasik (mevcut ayarları korur), Notch düzeni (arşivdeki ikon sırası ve kompakt overview), Kompakt şerit, Çalışma alanı (PixelPerch), Yüzen adalar (Smooth), Sağ pano (Refract). Önizleme kartları aynı seçili renk temasını kullanır. Workspace başlatıcı gerçek dock anchor üzerinden açılır; Refract saat tıklaması dashboard/focus/takvim aile popup’ına gider.
+- Takvim seçili gün/agenda ve ay ızgarası, açık hatırlatma önizlemesi; Refract geniş görünümde yalnız kolon sırası ters. Üst saat/tarih ortak locale ve saat ayarlarından.
+- Akışkan cam ayrı, isteğe bağlı malzeme; KDE desteği yoksa veya hafif modda okunabilir opak düşüş. Ekran kartlarının fiziksel ve tüm DPI kabulü hâlâ ayrıca yapılmalıdır.
