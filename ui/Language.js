@@ -1863,6 +1863,7 @@ const english = {
     "Son sekme": "Last tab",
     "Sabitlenenler": "Pinned",
     "Grubu kapat": "Fold group",
+    "Bildirim geçmişine dön": "Back to notification history",
     "Grubu aç": "Unfold group",
     "Popüler": "Top",
     "Yeni": "New",

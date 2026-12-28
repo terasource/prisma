@@ -18,7 +18,8 @@ ColumnLayout {
         .filter(row => row.at > panel.clearedHistoryAt)
         .sort((a, b) => b.at - a.at)
     // Notices of one program share a row; the newest speaks for them until the group is opened.
-    property var unfolded: []
+    property string openedGroup: ""
+    readonly property bool drilling: showingHistory && openedGroup !== ""
     property string category: "all"
     readonly property var snoozes: panel.activeHistorySnoozes ?? []
     readonly property int snoozedCount: snoozes.length
@@ -27,7 +28,7 @@ ColumnLayout {
         search.text, category, unreadReplies, seenBefore)
     readonly property var matchingUnread: filteredHistory.filter(row => unreadReplies.some(entry => NotificationFilters.sameNotice(row, entry)))
     readonly property bool filtering: category !== "all" || search.text.trim() !== ""
-    function resetFilter() { search.clear(); category = "all"; unfolded = [] }
+    function resetFilter() { search.clear(); category = "all"; openedGroup = "" }
     Connections {
         target: pane.panel
         function onPresentationModeChanged() { if (pane.panel.presentationMode) pane.resetFilter() }
@@ -35,31 +36,38 @@ ColumnLayout {
         function onSnoozeBlockedChanged() { if (pane.panel.snoozeBlocked && ["snoozed","unread"].includes(pane.category)) pane.resetFilter() }
     }
     property double seenBefore: -1
+    function groupKey(row) {
+        return row.desktop ? "d:" + row.source : category === "unread" ? "a:" + row.source : ""
+    }
+    // A detail view contains only the already-filtered records of the source.
+    // Never infer a new action/receipt from a display label or group count.
+    readonly property var drillRows: drilling ? filteredHistory.filter(row => groupKey(row) === openedGroup) : []
+    onDrillRowsChanged: if (drilling && drillRows.length === 0) closeGroup()
+    function openGroup(key) {
+        if (!showingHistory || panel.presentationMode || !key
+                || filteredHistory.filter(row => groupKey(row) === key).length < 2) return
+        openedGroup = key
+        rows.positionViewAtBeginning()
+        groupBack.forceActiveFocus()
+    }
+    function closeGroup() {
+        openedGroup = ""
+        rows.positionViewAtBeginning()
+    }
+    Keys.onEscapePressed: event => {
+        if (drilling) { closeGroup(); event.accepted = true }
+        else event.accepted = false
+    }
     readonly property var grouped: {
-        const rows = [], groups = new Map(), emitted = new Set()
-        const groupKey = row => row.desktop ? "d:" + row.source : category === "unread" ? "a:" + row.source : ""
-        // Collect only already-filtered, exact records. Expanding inserts the
-        // matching members beside their newest row instead of scattering older
-        // notices throughout the chronological history.
-        for (const row of filteredHistory) {
-            const key = groupKey(row)
-            if (!key) continue
-            if (!groups.has(key)) groups.set(key, [])
-            groups.get(key).push(row)
-        }
+        if (drilling) return drillRows.map(row => Object.assign({}, row, {expandedGroup: true}))
+        const rows = [], groups = new Map()
         for (const row of filteredHistory) {
             const key = groupKey(row)
             if (!key) { rows.push(row); continue }
-            if (emitted.has(key)) continue
-            emitted.add(key)
-            const members = groups.get(key)
-            const expanded = members.length > 1 && unfolded.includes(key)
-            if (expanded) {
-                members.forEach((member, index) => rows.push(Object.assign({}, member,
-                    {group: key, head: index === 0, expandedGroup: true, more: index === 0 ? members.length - 1 : 0})))
-            } else {
-                rows.push(Object.assign({}, row, {group: key, more: members.length - 1, head: false}))
-            }
+            if (groups.has(key)) { groups.get(key).more++; continue }
+            const entry = Object.assign({}, row, {group: key, more: 0})
+            groups.set(key, entry)
+            rows.push(entry)
         }
         return rows
     }
@@ -178,6 +186,7 @@ ColumnLayout {
     }
 
     RowLayout {
+        visible: !pane.drilling
         Layout.fillWidth: true
         spacing: 5
 
@@ -210,6 +219,44 @@ ColumnLayout {
             Layout.preferredWidth: 30
             Layout.preferredHeight: 30
             onClicked: pane.panel.toggle("tokens", true)
+        }
+    }
+
+    RowLayout {
+        objectName: "noticeGroupHeader"
+        visible: pane.drilling
+        Layout.fillWidth: true
+        spacing: Look.gap
+        PanelButton {
+            id: groupBack
+            objectName: "noticeGroupBack"
+            text: Language.text("Geri")
+            Accessible.name: Language.text("Bildirim geçmişine dön")
+            symbol: "back"
+            Layout.preferredWidth: implicitWidth
+            Layout.preferredHeight: 32
+            onClicked: pane.closeGroup()
+        }
+        ColumnLayout {
+            Layout.fillWidth: true
+            spacing: 2
+            Text {
+                objectName: "noticeGroupTitle"
+                Layout.fillWidth: true
+                text: pane.drillRows[0]?.source ?? ""
+                textFormat: Text.PlainText
+                elide: Text.ElideRight
+                color: pane.panel.ink
+                font { family: pane.panel.typeface; pixelSize: Look.type(14); weight: Font.DemiBold }
+                Accessible.name: text
+            }
+            Text {
+                objectName: "noticeGroupCount"
+                Layout.fillWidth: true
+                text: pane.drillRows.length + Language.text(" bildirim")
+                color: Look.quiet
+                font { family: pane.panel.typeface; pixelSize: Look.captionSize }
+            }
         }
     }
 
@@ -251,7 +298,7 @@ ColumnLayout {
     }
 
     RowLayout {
-        visible: pane.showingHistory && !pane.panel.presentationMode
+        visible: pane.showingHistory && !pane.drilling && !pane.panel.presentationMode
         Layout.fillWidth: true
         spacing: Look.gap
         PanelTextField {
@@ -262,7 +309,7 @@ ColumnLayout {
             maximumLength: 96
             placeholderText: Language.text("Bildirimlerde ara")
             Accessible.name: placeholderText
-            onTextChanged: { pane.unfolded = []; rows.positionViewAtBeginning() }
+            onTextChanged: { pane.openedGroup = ""; rows.positionViewAtBeginning() }
             Keys.onEscapePressed: event => { if (text !== "") { clear(); event.accepted = true } else event.accepted = false }
         }
         PanelButton {
@@ -273,7 +320,7 @@ ColumnLayout {
         }
     }
     SegmentRow {
-        visible: pane.showingHistory && !pane.panel.presentationMode
+        visible: pane.showingHistory && !pane.drilling && !pane.panel.presentationMode
         Layout.fillWidth: true
         Layout.preferredHeight: Look.controlHeight
         options: [{value:"all",name:"noticeFilter-all",label:Language.text("Tümü")},
@@ -283,11 +330,11 @@ ColumnLayout {
             {value:"recent",name:"noticeFilter-recent",label:Language.text("Yeni")}]
             .concat(pane.panel.snoozeBlocked === false ? [{value:"unread",name:"noticeFilter-unread",label:Language.text("Okunmadı") + (pane.unreadReplies.length ? " " + pane.unreadReplies.length : "")}] : [])
         chosen: pane.category
-        onPicked: value => { pane.category = value; pane.unfolded = []; rows.positionViewAtBeginning() }
+        onPicked: value => { pane.category = value; pane.openedGroup = ""; rows.positionViewAtBeginning() }
     }
 
     RowLayout {
-        visible: pane.showingHistory && pane.panel.snoozeBlocked === false && pane.category === "unread"
+        visible: pane.showingHistory && !pane.drilling && pane.panel.snoozeBlocked === false && pane.category === "unread"
         Layout.fillWidth: true
         spacing: Look.gap
         Text {
@@ -313,7 +360,7 @@ ColumnLayout {
         objectName: "windowsNotices"
         Layout.fillWidth: true
         Layout.preferredHeight: 28
-        visible: pane.showingHistory && pane.panel.nativeHub?.canListen === true
+        visible: pane.showingHistory && !pane.drilling && pane.panel.nativeHub?.canListen === true
         enabled: !pane.panel.nativeHub?.requesting
         selected: pane.panel.nativeHub?.listening === true
         text: selected ? Language.text("Windows bildirimlerini kapat") : Language.text("Windows bildirimlerini göster")
@@ -373,10 +420,11 @@ ColumnLayout {
             HoverHandler { cursorShape: row.actionable ? Qt.PointingHandCursor : Qt.ArrowCursor }
             ToolTip {
                 id: detailsTip
-                visible: row.hovered && text.length > 0
+                visible: row.hovered && !groupButton.hovered && text.length > 0
                 delay: 550
                 text: row.desktop ? [row.modelData.summary, row.status].filter(Boolean).join("\n") : row.modelData.agentFeed ? row.observation : (row.modelData.cwd ?? "")
                 contentItem: Text { text: detailsTip.text; textFormat: Text.PlainText; color: pane.panel.ink; wrapMode: Text.Wrap }
+                background: Rectangle { color: Look.ground; radius: Look.corner(7); border.color: Look.quiet }
                 width: Math.min(implicitWidth, 320)
             }
 
@@ -474,7 +522,7 @@ ColumnLayout {
                     }
                     RowLayout {
                         Layout.alignment: Qt.AlignRight
-                        visible: row.completion || row.unread || (row.modelData.more ?? 0) > 0 || row.modelData.head === true
+                        visible: row.completion || row.unread || (row.modelData.more ?? 0) > 0
                         spacing: 2
                         PanelButton {
                             objectName: row.unread ? "noticeMarkRead" : ""
@@ -502,16 +550,17 @@ ColumnLayout {
                             onClicked: pane.panel.changeHistorySnooze(row.modelData, !!row.deferred)
                         }
                         PanelButton {
+                            id: groupButton
                             objectName: "noticeGroup"
-                            visible: (row.modelData.more ?? 0) > 0 || row.modelData.head === true
+                            visible: (row.modelData.more ?? 0) > 0
                             Layout.preferredWidth: Math.max(28, implicitWidth - 10)
                             Layout.preferredHeight: 23
                             ground: Look.chip
                             fontSize: 11
-                            text: (row.modelData.head ? "−" : "+") + (row.modelData.more ?? 0)
+                            text: "+" + (row.modelData.more ?? 0)
                             tipEnabled: false
-                            Accessible.name: Language.text(row.modelData.head ? "Grubu kapat" : "Grubu aç") + " · " + (row.modelData.more ?? 0)
-                            onClicked: pane.unfolded = row.modelData.head ? pane.unfolded.filter(key => key !== row.modelData.group) : pane.unfolded.concat([row.modelData.group])
+                            Accessible.name: Language.text("Grubu aç") + " · " + row.modelData.source + " · " + (row.modelData.more ?? 0)
+                            onClicked: pane.openGroup(row.modelData.group)
                         }
                     }
                 }
@@ -533,7 +582,7 @@ ColumnLayout {
     }
 
     RowLayout {
-        visible: pane.showingHistory && (pane.history.length > 0 || pane.category === "snoozed")
+        visible: pane.showingHistory && !pane.drilling && (pane.history.length > 0 || pane.category === "snoozed")
         Layout.alignment: Qt.AlignHCenter
         spacing: Look.inset
         Text { text: (pane.filtering || pane.snoozedCount ? pane.filteredHistory.length + "/" : "") + pane.history.length + Language.text(" bildirim"); color: Look.quiet; font { family: pane.panel.typeface; pixelSize: Look.captionSize; weight: Font.Medium } }
@@ -542,7 +591,7 @@ ColumnLayout {
             visible: pane.panel.snoozeBlocked === false && (pane.snoozedCount > 0 || pane.category === "snoozed")
             Layout.preferredHeight: 26; selected: pane.category === "snoozed"; fontSize: 11
             text: Language.text("Ertelenen %1").arg(pane.snoozedCount)
-            onClicked: { pane.category = pane.category === "snoozed" ? "all" : "snoozed"; pane.unfolded = []; rows.positionViewAtBeginning() }
+            onClicked: { pane.category = pane.category === "snoozed" ? "all" : "snoozed"; pane.openedGroup = ""; rows.positionViewAtBeginning() }
         }
         PanelButton { Layout.preferredHeight: 26; quiet: true; fontSize: 11; text: Language.text("Tüm geçmişi temizle"); onClicked: { pane.panel.clearedHistoryAt = Date.now(); pane.panel.nativeHub?.clear() } }
     }

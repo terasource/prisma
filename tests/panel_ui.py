@@ -13116,6 +13116,8 @@ class PanelTest(unittest.TestCase):
                 {"desktop": True, "id": 4, "at": now-4000, "source": "Mail", "summary": "Oldest", "body": "Third", "actionable": False},
             ], constant=True)
         feed=Feed()
+        privacy=ScreenPrivacyBoundary()
+        self.engine.rootContext().setContextProperty("notchTools",privacy)
         self.engine.rootContext().setContextProperty("prizmaDesktopFeed",feed)
         self.window.setProperty("clearedHistoryAt",0)
         self.window.setProperty("sessionHistory",True)
@@ -13124,16 +13126,47 @@ class PanelTest(unittest.TestCase):
         listing=self.find_item("notificationHistoryList")
         self.assertEqual(listing.property("count"),2)
         self.click("noticeGroup")
-        self.assertEqual(listing.property("count"),4)
-        self.assertEqual(self.find_item("noticeGroup").property("text"),"−2")
+        self.assertEqual(listing.property("count"),3)
+        self.assertEqual(self.find_item("noticeGroupTitle").property("text"),"Mail")
+        self.assertIn("3",self.find_item("noticeGroupCount").property("text"))
+        self.assertTrue(self.find_item("noticeGroupBack").isVisible())
+        self.assertFalse(any(child.isVisible() for child in listing.findChildren(QQuickItem,"noticeGroup")))
         pane=self.find_item("sessionsPane")
         expanded=pane.property("grouped").toVariant()
-        self.assertEqual([entry["id"] for entry in expanded],[1,3,4,2])
-        self.assertEqual([entry["body"] for entry in expanded],["First","Second","Third","Other"])
-        self.assertEqual([entry["at"] for entry in expanded],[now-1000,now-3000,now-4000,now-2000])
+        self.assertEqual([entry["id"] for entry in expanded],[1,3,4])
+        self.assertEqual([entry["body"] for entry in expanded],["First","Second","Third"])
+        self.assertEqual([entry["at"] for entry in expanded],[now-1000,now-3000,now-4000])
         self.assertTrue(all(entry["actionable"] is False for entry in expanded))
-        self.click("noticeGroup")
+        self.click("noticeGroupBack")
         self.assertEqual(listing.property("count"),2)
+        self.assertFalse(self.find_item("noticeGroupBack").isVisible())
+        search=self.find_item("notificationSearch")
+        search.setProperty("text","est")
+        QTest.qWait(120)
+        self.assertEqual(listing.property("count"),1)
+        self.click("noticeGroup")
+        self.assertEqual([entry["id"] for entry in pane.property("grouped").toVariant()],[1,4])
+        self.assertFalse(search.isVisible())
+        self.click("noticeGroupBack")
+        self.assertEqual(search.property("text"),"est")
+        self.assertEqual(listing.property("count"),1)
+        self.click("noticeGroup")
+        privacy.presenting=True
+        privacy.changed.emit()
+        QTest.qWait(150)
+        # The host may dismiss the entire pane when privacy begins; no
+        # stale group objects or strings should survive reopening.
+        if self.window.property("mode") == "sessions":
+            self.assertFalse(self.find_item("sessionsPane").property("drilling"))
+            self.assertEqual(self.find_item("notificationHistoryList").property("count"),0)
+        else:
+            self.assertEqual(self.window.property("mode"),"")
+        privacy.presenting=False
+        privacy.changed.emit()
+        self.window.setProperty("mode","sessions")
+        QTest.qWait(300)
+        self.assertFalse(self.find_item("sessionsPane").property("drilling"))
+        self.assertEqual(self.find_item("notificationHistoryList").property("count"),2)
         self.assertEqual(self.window.property("clearedHistoryAt"),0)
 
     def test_notification_search_filters_before_grouping_and_never_clears_history(self):
@@ -13424,8 +13457,11 @@ class PanelTest(unittest.TestCase):
         self.assertEqual(listing.property("count"),2,"two providers, Codex collapsed")
         self.assertEqual(self.find_item("noticeGroup").property("text"),"+1")
         self.click("noticeGroup")
-        self.assertEqual(listing.property("count"),3)
+        self.assertEqual(listing.property("count"),2)
+        self.assertEqual(self.find_item("noticeGroupTitle").property("text"),"Codex")
         self.click("noticeMarkRead")
+        self.assertEqual(listing.property("count"),1)
+        self.click("noticeGroupBack")
         self.assertEqual(listing.property("count"),2)
         self.assertEqual(len(notices.past),4)
         self.assertEqual(notices.opened,[])
@@ -13480,7 +13516,8 @@ class PanelTest(unittest.TestCase):
         if folder := os.environ.get("PRIZMA_UI_CAPTURES"):
             self.window.grabWindow().save(f"{folder}/notices.png")
         self.click("noticeGroup")
-        self.assertEqual(rows.property("count"), 4)
+        self.assertEqual(rows.property("count"), 3)
+        self.assertEqual(self.find_item("noticeGroupTitle").property("text"),"Spectacle")
 
     def test_settings_search_clears_when_privacy_begins(self):
         class SearchPrivacy(QObject):
