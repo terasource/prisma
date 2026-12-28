@@ -1519,6 +1519,79 @@ class PanelTest(unittest.TestCase):
         self.assertFalse(surface.isVisible())
         self.assertEqual((island.width(), island.height()), compact)
 
+    def test_workspace_launcher_uses_real_sources_and_keeps_search_and_privacy(self):
+        class Library(QObject):
+            changed = Signal()
+            opened = []
+            recentFiles = Property("QVariantList", lambda self: [{"path":"/fixture/report.pdf","name":"Report.pdf","detail":"Documents","icon":"application-pdf"}], notify=changed)
+            sites = Property("QVariantList", lambda self: [{"name":"Project wiki","url":"https://example.test","detail":"Pinned"}], notify=changed)
+            @Slot()
+            def refreshRecentFiles(self): pass
+            @Slot(str, result=bool)
+            def openRecentFile(self, path):
+                self.opened.append(("file", path)); return True
+            @Slot(int, result=bool)
+            def openSite(self, index):
+                self.opened.append(("site", index)); return True
+        class Privacy(QObject):
+            changed = Signal()
+            private = False
+            clipboardPrivate = Property(bool, lambda self: self.private, notify=changed)
+            presentationMode = Property(bool, lambda self: False, constant=True)
+        library, privacy = Library(), Privacy()
+        self.engine.rootContext().setContextProperty("prizmaWorkspaceLibrary", library)
+        self.engine.rootContext().setContextProperty("notchTools", privacy)
+        original = self.window.property("layoutProfile")
+        self.window.setProperty("layoutProfile", "workspace")
+        self.session.play(previous=True, next=True, playable=True, pausable=True)
+        self.window.setProperty("mode", "search")
+        QTest.qWait(420)
+        def named(name):
+            return self.find_item(name)
+        self.assertTrue(named("launcherWorkspaceHeader").isVisible())
+        self.assertTrue(named("launcherWorkspaceClock").isVisible())
+        self.assertTrue(named("launcherWorkspaceMedia").isVisible())
+        self.assertEqual(named("launcherWorkspaceTrack").property("text"), "Audio fixture")
+        self.assertTrue(named("launcherRecentFile").isVisible())
+        self.assertTrue(named("launcherPinnedSite").isVisible())
+        self.assertGreater(named("launcherRecentShelf").x(), named("launcherPinnedShelf").x())
+        # A screenshot is optional, only written into a caller-selected scratch path.
+        screenshot = os.environ.get("PRISMA_WORKSPACE_TEST_SCREENSHOT")
+        if screenshot:
+            self.assertTrue(self.window.grabWindow().save(screenshot))
+        self.click("launcherWorkspaceMedia-PlayPause")
+        self.assertEqual(self.session.media_requests, ["PlayPause"])
+        self.session.play(available=False)
+        QTest.qWait(80)
+        self.assertFalse(named("launcherWorkspaceMedia").isVisible())
+        self.session.play(available=True)
+        privacy.private = True
+        privacy.changed.emit()
+        QTest.qWait(100)
+        self.assertFalse(named("launcherWorkspaceMedia").isVisible())
+        self.assertFalse(any(row.objectName() == "launcherRecentFile" and row.isVisible()
+            for row in self.window.findChildren(QQuickItem)))
+        privacy.private = False
+        privacy.changed.emit()
+        QTest.qWait(100)
+        self.assertTrue(named("launcherWorkspaceMedia").isVisible())
+        self.click("launcherRecentFile")
+        self.assertEqual(library.opened, [("file", "/fixture/report.pdf")])
+        QTest.qWait(300)
+        self.window.setProperty("mode", "search")
+        QTest.qWait(350)
+        query = named("commandQuery")
+        query.setProperty("text", "konsole")
+        QTest.qWait(70)
+        self.assertFalse(named("launcherWorkspaceHeader").isVisible())
+        QTest.keyClick(self.window, Qt.Key_Return)
+        self.assertEqual(self.desktop.launched, ["terminal.desktop"])
+        self.window.setProperty("layoutProfile", "default")
+        self.window.setProperty("mode", "search")
+        QTest.qWait(350)
+        self.assertFalse(named("launcherWorkspaceHeader").isVisible())
+        self.window.setProperty("layoutProfile", original)
+
     def test_launch_search_accepts_typed_text_from_the_keyboard(self):
         self.click("launchButton", "Başlat")
         self.assertEqual(self.window.property("mode"), "search")

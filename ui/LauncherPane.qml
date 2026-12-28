@@ -52,6 +52,22 @@ ColumnLayout {
     readonly property var answer: presentation || profileQueryMode ? null : Answers.answer(query.text, rates?.rates, panel.language)
     readonly property var results: localUnitMode ? withExtras([], answer, []) : withExtras(buildResults(query.text), answer, localFilesAllowed && fileQuery.trim().length >= 3 ? files?.results ?? [] : [])
     readonly property bool searching: query.text.trim() !== ""
+    readonly property bool workspaceHome: Look.workspaceLayout === true && width >= 550
+        && !presentation && !panel.safeMode
+    readonly property bool workspacePrivate: panel.tools?.clipboardPrivate === true || panel.tools?.presentationMode === true
+    readonly property var workspaceMedia: workspaceHome && !workspacePrivate && panel.mode === "search" && !searching
+        && page === "home" ? panel.session?.media ?? ({}) : ({})
+    readonly property bool workspaceMediaReady: workspaceMedia.available === true
+    function workspaceTransport(action) {
+        if (!workspaceHome || workspacePrivate || !workspaceMediaReady || panel.mode !== "search" || searching || page !== "home") return
+        const allowed = action === "Previous" ? workspaceMedia.previous === true
+            : action === "Next" ? workspaceMedia.next === true
+            : action === "PlayPause" && (workspaceMedia.playing ? workspaceMedia.pausable === true : workspaceMedia.playable === true)
+        if (!allowed) return
+        if (typeof panel.session.mediaCommandFor === "function")
+            panel.session.mediaCommandFor(String(workspaceMedia.sourceId ?? ""), action)
+        else panel.session.mediaCommand(action)
+    }
     // Read by the lists below, so that they follow an installed or removed program.
     readonly property int appsRevision: desktop.appsRevision ?? 0
     readonly property var systemCommands: appsRevision >= 0 && typeof desktop.systemSettingsCommands === "function"
@@ -142,7 +158,7 @@ ColumnLayout {
     }
 
     function siteResults() {
-        return presentation ? [] : Array.from(savedSites, (site, index) => ({
+        return presentation || (workspaceHome && workspacePrivate) ? [] : Array.from(savedSites, (site, index) => ({
             action: "site", siteIndex: index, name: site.name, detail: site.detail, icon: "globe"
         }))
     }
@@ -494,12 +510,14 @@ ColumnLayout {
             panel.mode = "sessions"
             break
         case "file":
+            if (!localFilesAllowed) break
             if (library?.openRecentFile(selection.path))
                 panel.mode = ""
             else
                 panel.report(Language.text("Dosya açılamadı."))
             break
         case "site":
+            if (presentation || (workspaceHome && workspacePrivate)) break
             if (library?.openSite(selection.siteIndex))
                 panel.mode = ""
             else
@@ -582,7 +600,7 @@ ColumnLayout {
         Layout.preferredHeight: Look.smoothPanels ? 38 : 45
         leftPadding: 38
         rightPadding: 82
-        placeholderText: Look.smoothPanels ? Language.text("Uygulama, dosya veya web’de ara") : Language.text("Uygulama, dosya, 12*8, 100 dolar kaç tl…")
+        placeholderText: launcher.workspaceHome || Look.smoothPanels ? Language.text("Uygulama, dosya veya web’de ara") : Language.text("Uygulama, dosya, 12*8, 100 dolar kaç tl…")
         Accessible.name: Language.text("Uygulama veya komut ara")
         Accessible.description: Language.text("Örnek: birim 5 km -> m")
         placeholderTextColor: launcher.panel.muted
@@ -648,7 +666,7 @@ ColumnLayout {
 
     ShelfHint {
         Layout.fillWidth: true
-        visible: !launcher.presentation && !launcher.searching && launcher.page === "home"
+        visible: !launcher.workspaceHome && !launcher.presentation && !launcher.searching && launcher.page === "home"
         text: Language.text("Yerel dönüşüm · birim 5 km -> m")
     }
 
@@ -666,116 +684,269 @@ ColumnLayout {
             spacing: Look.smoothPanels ? Look.gap : 13
 
             RowLayout {
+                objectName: "launcherWorkspaceHeader"
+                visible: launcher.workspaceHome
                 Layout.fillWidth: true
-                ShelfLabel { text: Language.text("Sabitlenenler"); color: launcher.panel.muted; Layout.fillWidth: true }
-                PanelButton {
-                    visible: !Look.smoothPanels
-                    objectName: "launcherAllApps"
-                    text: Language.text("Tüm uygulamalar")
-                    quiet: true
-                    iconInk: launcher.panel.muted
-                    Layout.preferredHeight: 28
-                    onClicked: launcher.navigate("apps")
-                }
-            }
-
-            GridLayout {
-                id: pinnedGrid
-                Layout.fillWidth: true
-                columns: Math.max(2, Math.min(6, Math.floor((home.availableWidth + 4) / 73)))
-                uniformCellWidths: true
-                columnSpacing: Look.unit
-                rowSpacing: Look.smoothPanels ? Look.unit : 2
-
-                Repeater {
-                    id: pinnedTiles
-                    model: launcher.pinnedApps
-                    delegate: AppTile { objectName: "launcherPinnedApp" }
-                }
-                Repeater {
-                    model: Look.smoothPanels && pinnedTiles.count ? Math.max(0, pinnedGrid.columns - pinnedTiles.count) : 0
-                    Item { Layout.fillWidth: true; Layout.preferredWidth: 0 }
-                }
-            }
-
-            Repeater {
-                model: [
-                    {page: "files", name: Language.text("Son dosyalar"), glyph: "folder", entries: launcher.fileResults().slice(0, Look.smoothPanels ? 2 : 6)},
-                    {page: "sites", name: Language.text("Sabitlenen siteler"), glyph: "globe", entries: launcher.siteResults().slice(0, 4)}
-                ]
-                delegate: ColumnLayout {
-                    id: section
-                    visible: !Look.smoothPanels || modelData.entries.length > 0
-                    required property var modelData
+                spacing: Look.gap
+                PanelCard {
+                    objectName: "launcherWorkspaceClock"
                     Layout.fillWidth: true
-                    spacing: Look.unit
-
-                    PanelButton {
-                        objectName: section.modelData.page === "sites" ? "launcherSites" : "launcherFiles"
-                        text: section.modelData.name
-                        symbol: Look.smoothPanels ? "" : section.modelData.glyph
-                        iconInk: Tones.of(symbol)
-                        iconSize: 15
-                        quiet: true
-                        Layout.leftMargin: -10
-                        Layout.preferredHeight: 28
-                        onClicked: launcher.navigate(section.modelData.page)
+                    Layout.preferredWidth: 0
+                    Layout.preferredHeight: 120
+                    lit: true
+                    stain: "blue"
+                    ColumnLayout {
+                        anchors.fill: parent
+                        anchors.margins: Look.inset
+                        spacing: Look.unit
+                        ShelfLabel {
+                            Layout.fillWidth: true
+                            text: Qt.uiLanguage === "en" ? "Your workspace" : "Çalışma alanın"
+                            color: launcher.panel.muted
+                        }
+                        Text {
+                            Layout.fillWidth: true
+                            text: launcher.panel.timeText()
+                            textFormat: Text.PlainText
+                            elide: Text.ElideRight
+                            color: launcher.panel.ink
+                            font { family: launcher.panel.typeface; pixelSize: Look.type(37); weight: Font.Light; features: ({ "tnum": 1 }) }
+                        }
+                        ShelfLabel {
+                            Layout.fillWidth: true
+                            text: Language.locale().toString(launcher.panel.clock, "dddd, d MMMM yyyy")
+                            font.pixelSize: Look.captionSize
+                            color: launcher.panel.muted
+                        }
                     }
-
-                    GridLayout {
-                        Layout.fillWidth: true
-                        columns: home.availableWidth < 350 ? 1 : 2
-                        uniformCellWidths: true
-                        columnSpacing: Look.inset
-                        rowSpacing: 3
-                        Repeater {
-                            model: section.modelData.entries
-                            delegate: ItemDelegate {
-                                id: shortcut
-                                required property var modelData
-                                objectName: modelData.action === "site" ? "launcherPinnedSite" : "launcherRecentFile"
+                }
+                PanelCard {
+                    objectName: "launcherWorkspaceMedia"
+                    visible: launcher.workspaceMediaReady
+                    Layout.preferredWidth: Math.max(200, Math.round(home.availableWidth * 0.36))
+                    Layout.preferredHeight: 120
+                    stain: "plum"
+                    RowLayout {
+                        anchors.fill: parent
+                        anchors.margins: Look.inset
+                        spacing: Look.gap
+                        Item {
+                            Layout.preferredWidth: 50
+                            Layout.preferredHeight: 50
+                            Image {
+                                id: workspaceCover
+                                anchors.fill: parent
+                                source: launcher.workspaceMediaReady ? launcher.panel.cover?.image?.toString() || (launcher.workspaceMedia.artwork ?? "") : ""
+                                asynchronous: true
+                                fillMode: Image.PreserveAspectCrop
+                                sourceSize: Qt.size(128, 128)
+                                visible: status === Image.Ready
+                            }
+                            CoverStandIn {
+                                anchors.fill: parent
+                                visible: !workspaceCover.visible
+                                media: launcher.workspaceMedia
+                            }
+                        }
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            Layout.minimumWidth: 0
+                            spacing: 3
+                            ShelfLabel {
+                                objectName: "launcherWorkspaceTrack"
                                 Layout.fillWidth: true
-                                Layout.preferredWidth: 0
-                                Layout.preferredHeight: Look.smoothPanels ? 33 : 41
-                                // The style's own padding is taller than the row.
-                                padding: 0
-                                leftPadding: Look.gap
-                                rightPadding: Look.gap
-                                text: modelData.name
-                                Accessible.name: text
-                                onClicked: launcher.activate(modelData)
-                                background: Rectangle {
-                                    radius: Look.corner(13)
-                                    color: shortcut.hovered || shortcut.visualFocus ? Look.raised : Look.smoothPanels ? "transparent" : "#141416"
+                                text: launcher.workspaceMedia.title ?? launcher.workspaceMedia.player ?? Language.text("Medya")
+                                textFormat: Text.PlainText
+                                maximumLineCount: 1
+                            }
+                            ShelfLabel {
+                                Layout.fillWidth: true
+                                text: launcher.workspaceMedia.artist ?? launcher.workspaceMedia.album ?? ""
+                                textFormat: Text.PlainText
+                                font.pixelSize: Look.captionSize
+                                color: launcher.panel.muted
+                            }
+                            RowLayout {
+                                spacing: 2
+                                Repeater {
+                                    model: [{ action: "Previous", symbol: "rewind", name: Language.text("Önceki parça"), enabled: launcher.workspaceMedia.previous === true },
+                                        { action: "PlayPause", symbol: launcher.workspaceMedia.playing ? "pause-filled" : "play-filled",
+                                            name: Language.text(launcher.workspaceMedia.playing ? "Duraklat" : "Oynat"),
+                                            enabled: launcher.workspaceMedia.playing ? launcher.workspaceMedia.pausable === true : launcher.workspaceMedia.playable === true },
+                                        { action: "Next", symbol: "fast-forward", name: Language.text("Sonraki parça"), enabled: launcher.workspaceMedia.next === true }]
+                                    delegate: PanelButton {
+                                        required property var modelData
+                                        objectName: "launcherWorkspaceMedia-" + modelData.action
+                                        text: modelData.name
+                                        symbol: modelData.symbol
+                                        enabled: modelData.enabled
+                                        iconOnly: true
+                                        selected: modelData.action === "PlayPause"
+                                        accent: launcher.panel.accent
+                                        Layout.preferredWidth: 29
+                                        Layout.preferredHeight: 28
+                                        onClicked: launcher.workspaceTransport(modelData.action)
+                                    }
                                 }
-                                contentItem: RowLayout {
-                                    spacing: 9
-                                    Image {
-                                        visible: !!shortcut.modelData.fileIcon
-                                        Layout.preferredWidth: 23
-                                        Layout.preferredHeight: 23
-                                        sourceSize: Qt.size(48, 48)
-                                        source: visible ? "image://desktop-icons/app/" + shortcut.modelData.fileIcon : ""
-                                    }
-                                    SymbolIcon {
-                                        visible: !shortcut.modelData.fileIcon
-                                        Layout.preferredWidth: 17
-                                        Layout.preferredHeight: 17
-                                        name: shortcut.modelData.action === "site" ? "globe" : "editor"
-                                        ink: Tones.of(name)
-                                    }
-                                    ColumnLayout {
-                                        Layout.fillWidth: true
-                                        spacing: 1
-                                        ShelfLabel { Layout.fillWidth: true; Layout.minimumWidth: 0; text: shortcut.text; font.pixelSize: Look.bodySize }
-                                        Text {
+                            }
+                        }
+                    }
+                }
+            }
+            GridLayout {
+                objectName: "launcherWorkspaceShelves"
+                Layout.fillWidth: true
+                columns: launcher.workspaceHome ? 2 : 1
+                columnSpacing: Look.gap
+                rowSpacing: Look.smoothPanels ? Look.gap : 13
+                Item {
+                    objectName: "launcherPinnedShelf"
+                    Layout.fillWidth: true
+                    Layout.preferredWidth: launcher.workspaceHome ? Math.round(home.availableWidth * 0.64) - Look.gap : 0
+                    Layout.alignment: Qt.AlignTop
+                    Layout.fillHeight: launcher.workspaceHome
+                    implicitHeight: pinColumn.implicitHeight + (launcher.workspaceHome ? Look.inset * 2 : 0)
+                    PanelCard { anchors.fill: parent; visible: launcher.workspaceHome }
+                    ColumnLayout {
+                        id: pinColumn
+                        anchors { left: parent.left; right: parent.right; top: parent.top; margins: launcher.workspaceHome ? Look.inset : 0 }
+                        spacing: Look.smoothPanels || launcher.workspaceHome ? Look.gap : 13
+                        RowLayout {
+                            Layout.fillWidth: true
+                            ShelfLabel { text: Language.text("Sabitlenenler"); color: launcher.panel.muted; Layout.fillWidth: true }
+                            PanelButton {
+                                visible: launcher.workspaceHome || !Look.smoothPanels
+                                objectName: "launcherAllApps"
+                                text: Language.text("Tüm uygulamalar")
+                                quiet: true
+                                iconInk: launcher.panel.muted
+                                Layout.preferredHeight: 28
+                                onClicked: launcher.navigate("apps")
+                            }
+                        }
+
+                        GridLayout {
+                            id: pinnedGrid
+                            Layout.fillWidth: true
+                            columns: Math.max(2, Math.min(6, Math.floor((width + 4) / 73)))
+                            uniformCellWidths: true
+                            columnSpacing: Look.unit
+                            rowSpacing: Look.smoothPanels ? Look.unit : 2
+
+                            Repeater {
+                                id: pinnedTiles
+                                model: launcher.pinnedApps
+                                delegate: AppTile { objectName: "launcherPinnedApp" }
+                            }
+                            Repeater {
+                                model: (Look.smoothPanels || launcher.workspaceHome) && pinnedTiles.count ? Math.max(0, pinnedGrid.columns - pinnedTiles.count) : 0
+                                Item { Layout.fillWidth: true; Layout.preferredWidth: 0 }
+                            }
+                        }
+
+                    }
+                }
+                Item {
+                    objectName: "launcherRecentShelf"
+                    Layout.fillWidth: true
+                    Layout.preferredWidth: launcher.workspaceHome ? Math.round(home.availableWidth * 0.36) : 0
+                    Layout.alignment: Qt.AlignTop
+                    Layout.fillHeight: launcher.workspaceHome
+                    implicitHeight: recentColumn.implicitHeight + (launcher.workspaceHome ? Look.inset * 2 : 0)
+                    PanelCard { anchors.fill: parent; visible: launcher.workspaceHome }
+                    ColumnLayout {
+                        id: recentColumn
+                        anchors { left: parent.left; right: parent.right; top: parent.top; margins: launcher.workspaceHome ? Look.inset : 0 }
+                        spacing: Look.smoothPanels || launcher.workspaceHome ? Look.gap : 13
+                        Repeater {
+                            model: [
+                                {page: "files", name: Language.text("Son dosyalar"), glyph: "folder", entries: launcher.fileResults().slice(0, launcher.workspaceHome ? 4 : Look.smoothPanels ? 2 : 6)},
+                                {page: "sites", name: Language.text("Sabitlenen siteler"), glyph: "globe", entries: launcher.workspaceHome && launcher.workspacePrivate ? [] : launcher.siteResults().slice(0, 4)}
+                            ]
+                            delegate: ColumnLayout {
+                                id: section
+                                visible: launcher.workspaceHome || !Look.smoothPanels || modelData.entries.length > 0
+                                required property var modelData
+                                Layout.fillWidth: true
+                                spacing: Look.unit
+
+                                PanelButton {
+                                    objectName: section.modelData.page === "sites" ? "launcherSites" : "launcherFiles"
+                                    text: section.modelData.name
+                                    symbol: launcher.workspaceHome || !Look.smoothPanels ? section.modelData.glyph : ""
+                                    iconInk: Tones.of(symbol)
+                                    iconSize: 15
+                                    quiet: true
+                                    Layout.leftMargin: -10
+                                    Layout.preferredHeight: 28
+                                    enabled: !(launcher.workspaceHome && launcher.workspacePrivate)
+                                    onClicked: launcher.navigate(section.modelData.page)
+                                }
+
+                                ShelfHint {
+                                    Layout.fillWidth: true
+                                    visible: launcher.workspaceHome && section.modelData.entries.length === 0
+                                    text: launcher.workspacePrivate ? (Qt.uiLanguage === "en" ? "Hidden in private mode" : "Özel modda gizli")
+                                        : (section.modelData.page === "files" ? (Qt.uiLanguage === "en" ? "No recent files" : "Son dosya yok")
+                                            : (Qt.uiLanguage === "en" ? "No pinned sites" : "Sabitlenen site yok"))
+                                }
+                                GridLayout {
+                                    Layout.fillWidth: true
+                                    columns: launcher.workspaceHome || home.availableWidth < 350 ? 1 : 2
+                                    uniformCellWidths: true
+                                    columnSpacing: Look.inset
+                                    rowSpacing: 3
+                                    Repeater {
+                                        model: section.modelData.entries
+                                        delegate: ItemDelegate {
+                                            id: shortcut
+                                            required property var modelData
+                                            objectName: modelData.action === "site" ? "launcherPinnedSite" : "launcherRecentFile"
                                             Layout.fillWidth: true
-                                            Layout.minimumWidth: 0
-                                            visible: !Look.smoothPanels
-                                            text: shortcut.modelData.detail ?? ""
-                                            color: launcher.panel.muted
-                                            elide: shortcut.modelData.action === "file" ? Text.ElideLeft : Text.ElideRight
-                                            font { family: launcher.panel.typeface; pixelSize: Look.type(10) }
+                                            Layout.preferredWidth: 0
+                                            Layout.preferredHeight: launcher.workspaceHome ? 36 : Look.smoothPanels ? 33 : 41
+                                            // The style's own padding is taller than the row.
+                                            padding: 0
+                                            leftPadding: Look.gap
+                                            rightPadding: Look.gap
+                                            text: modelData.name
+                                            Accessible.name: text
+                                            onClicked: launcher.activate(modelData)
+                                            background: Rectangle {
+                                                radius: Look.corner(13)
+                                                color: shortcut.hovered || shortcut.visualFocus ? Look.raised : Look.smoothPanels ? "transparent" : "#141416"
+                                            }
+                                            contentItem: RowLayout {
+                                                spacing: 9
+                                                Image {
+                                                    visible: !!shortcut.modelData.fileIcon
+                                                    Layout.preferredWidth: 23
+                                                    Layout.preferredHeight: 23
+                                                    sourceSize: Qt.size(48, 48)
+                                                    source: visible ? "image://desktop-icons/app/" + shortcut.modelData.fileIcon : ""
+                                                }
+                                                SymbolIcon {
+                                                    visible: !shortcut.modelData.fileIcon
+                                                    Layout.preferredWidth: 17
+                                                    Layout.preferredHeight: 17
+                                                    name: shortcut.modelData.action === "site" ? "globe" : "editor"
+                                                    ink: Tones.of(name)
+                                                }
+                                                ColumnLayout {
+                                                    Layout.fillWidth: true
+                                                    spacing: 1
+                                                    ShelfLabel { Layout.fillWidth: true; Layout.minimumWidth: 0; text: shortcut.text; font.pixelSize: Look.bodySize }
+                                                    Text {
+                                                        Layout.fillWidth: true
+                                                        Layout.minimumWidth: 0
+                                                        visible: !launcher.workspaceHome && !Look.smoothPanels
+                                                        text: shortcut.modelData.detail ?? ""
+                                                        color: launcher.panel.muted
+                                                        elide: shortcut.modelData.action === "file" ? Text.ElideLeft : Text.ElideRight
+                                                        font { family: launcher.panel.typeface; pixelSize: Look.type(10) }
+                                                    }
+                                                }
+                                            }
                                         }
                                     }
                                 }
@@ -785,7 +956,7 @@ ColumnLayout {
                 }
             }
             RowLayout {
-                visible: Look.smoothPanels
+                visible: Look.smoothPanels && !launcher.workspaceHome
                 Layout.fillWidth: true
                 ShelfLabel { text: Language.text("Tüm uygulamalar"); Layout.fillWidth: true }
                 PanelButton {
@@ -805,7 +976,7 @@ ColumnLayout {
                 }
             }
             GridLayout {
-                visible: Look.smoothPanels
+                visible: Look.smoothPanels && !launcher.workspaceHome
                 Layout.fillWidth: true
                 columns: pinnedGrid.columns
                 uniformCellWidths: true
@@ -813,7 +984,7 @@ ColumnLayout {
                 rowSpacing: Look.smoothPanels ? Look.unit : 2
                 Repeater {
                     id: gridTiles
-                    model: Look.smoothPanels && home.visible
+                    model: Look.smoothPanels && !launcher.workspaceHome && home.visible
                         ? launcher.unhidden(typeof desktop.allApps === "function" ? desktop.allApps() : desktop.search("")).slice(0, pinnedGrid.columns * 2) : []
                     delegate: AppTile { objectName: "launcherGridApp" }
                 }
