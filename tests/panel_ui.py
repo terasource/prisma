@@ -14611,6 +14611,65 @@ class PanelTest(unittest.TestCase):
         self.click("tokensFromControls")
         self.assertEqual(self.window.property("mode"), "tokens")
 
+    def test_notch_clock_action_reservations_survive_hidden_rail_without_binding_loops(self):
+        from PySide6.QtCore import qInstallMessageHandler
+        messages = []
+        previous = qInstallMessageHandler(lambda _type, _context, message: messages.append(message))
+        history = NotificationsBoundary([], [])
+        class Recording(QObject):
+            recording = Property(bool, lambda self: True, constant=True)
+            startedAt = Property("qlonglong", lambda self: started, constant=True)
+        started = QDateTime.currentMSecsSinceEpoch() - 65000
+        recording = Recording()
+        try:
+            self.window.setProperty("reducedMotion", False)
+            self.window.setProperty("notchMode", True)
+            self.window.setProperty("slimWhenMaximized", False)
+            self.window.setProperty("custom", '{"clock12":true,"clockSeconds":true,"textSize":120}')
+            self.session.play(playing=False)
+            self.session.headset_closed = True
+            self.session.headsetChanged.emit()
+            self.engine.rootContext().setContextProperty("prizmaPromptNotifications", history)
+            self.engine.rootContext().setContextProperty("prizmaRecorder", recording)
+            self.window.setWidth(460)
+            self.window.setProperty("mode", "")
+            QTest.mouseMove(self.window, QPoint(20, 100))
+            QTest.qWait(400)
+            island = self.find_item("activityIsland")
+            primary = self.find_item("activityButton")
+            clock = self.find_item("islandClockTime")
+            record = self.find_item("islandRecording")
+            mic = self.find_item("islandMicButton")
+            hist = self.find_item("islandHistoryButton")
+            self.assertTrue(record.isVisible() and mic.isVisible() and hist.isVisible())
+            expected = island.property("compactWidth") - 28 - 27 - record.width() - 4
+            self.assertAlmostEqual(primary.width(), expected, delta=1)
+            before = (island.property("compactWidth"), island.property("clockInIdleHeader"), primary.width())
+            self.layouts.covered = [self.window.property("outputName")]
+            self.layouts.coveredOutputsChanged.emit()
+            self.window.setProperty("peeking", False)
+            self.window.setProperty("noticeUntil", 0)
+            QTest.qWait(450)
+            self.assertFalse(clock.isVisible())
+            self.assertEqual((island.property("compactWidth"), island.property("clockInIdleHeader"), primary.width()), before)
+            self.window.setProperty("peeking", True)
+            QTest.qWait(350)
+            self.assertTrue(clock.isVisible() and record.isVisible() and mic.isVisible() and hist.isVisible())
+            self.assertEqual((island.property("compactWidth"), island.property("clockInIdleHeader"), primary.width()), before)
+            self.layouts.covered = []
+            self.layouts.coveredOutputsChanged.emit()
+            now = QDateTime.currentMSecsSinceEpoch()
+            active = NotificationsBoundary([{"source":"Codex", "session":"fixture", "active":True, "phase":"tools", "started":now-1000, "updated":now}], [])
+            self.engine.rootContext().setContextProperty("prizmaPromptNotifications", active)
+            self.window.setWidth(960)
+            QTest.qWait(350)
+            self.assertTrue(self.find_item("islandFocusButton").isVisible())
+            self.assertFalse(hist.isVisible())
+            self.assertAlmostEqual(primary.width(), island.property("compactWidth") - 32 - 27 - record.width() - 4, delta=1)
+        finally:
+            qInstallMessageHandler(previous)
+        self.assertFalse([m for m in messages if "Binding loop detected" in m and ("ActivityIsland" in m or "clockInIdleHeader" in m)], messages)
+
     def test_notch_clock_date_uses_locale_and_keeps_idle_click_and_priority_format(self):
         self.window.setProperty("reducedMotion", True)
         self.session.play(playing=False)

@@ -89,18 +89,32 @@ PanelWidgetSurface {
     readonly property int clockGap: 6
     readonly property int clockPadding: 8
     readonly property int minimumClockWidth: Math.ceil(clockTimeWidth.advanceWidth) + clockGap + Math.ceil(clockNumericWidth.advanceWidth) + 6
+    // Reserve from requested actions, never a child item's effective
+    // visibility or anchored width. A hidden/animating island inherits
+    // visible=false through its children; using that here feeds the
+    // header height back into the island's hide/show binding.
+    readonly property bool focusWanted: showsPrompt && !flashed && compactWidth >= 145
+    readonly property bool historyWanted: !panel.presentationMode && !flashed && !showsPrompt && !showsCapture
+        && (!!panel.promptNotifications || panel.rightHistoryAvailable && !!panel.alertFeed)
+    readonly property bool microphoneWanted: (voiceStreams.length > 0 || (panel.session.headsetMuted ?? false)) && !flashed
+    readonly property bool recordingWanted: panel.recording && !flashed
+    readonly property bool flashActionWanted: !!flashRow.shown.action && !panel.overlaid
+    readonly property real recordingWidth: recordClock.implicitWidth + 28
+    readonly property real reservedActionWidth: (focusWanted ? 32 : historyWanted ? 28 : 0)
+        + (microphoneWanted ? 27 : 0) + (recordingWanted ? recordingWidth + 4 : 0)
+    readonly property real primaryRoom: Math.max(0, compactWidth - reservedActionWidth)
     // If the existing record/history/microphone buttons leave too little
     // horizontal room, give the clock a separate full-width row.
-    readonly property bool clockInIdleHeader: !expanded && quietHeader && primary.width >= minimumClockWidth
+    readonly property bool clockInIdleHeader: !expanded && quietHeader && primaryRoom >= minimumClockWidth
     readonly property real clockPreferredWidth: Math.ceil(clockTimeWidth.advanceWidth) + clockGap + Math.ceil(clockDateWidth.advanceWidth)
         + 2 * clockPadding + (!expanded && quietHeader && panel.quietExtra ? clockGap + Math.ceil(clockExtraWidth.advanceWidth) : 0)
     readonly property real preferredWidth: Math.max(clockPreferredWidth, showsTrackCard ? 336 : flashed ? (flashed.value >= 0 && !flashed.text ? 210
-            : Math.max(190, Math.min(330, flashText.implicitWidth + (flashed.value >= 0 ? 150 : 54) + (flashAction.visible ? flashAction.width + 8 : 0))))
-        : Math.max(contentWidth, hardwareNotice ? 180 : 0) + (micButton.visible ? 27 : 0) + (recordButton.visible ? recordButton.width + 4 : 0))
+            : Math.max(190, Math.min(330, flashText.implicitWidth + (flashed.value >= 0 ? 150 : 54) + (flashActionWanted ? flashAction.implicitWidth + 8 : 0))))
+        : Math.max(contentWidth, hardwareNotice ? 180 : 0) + (microphoneWanted ? 27 : 0) + (recordingWanted ? recordingWidth + 4 : 0))
     readonly property real contentWidth: showsPrompt
         ? (panel.narrow ? 218 : panel.width < 880 ? 248 : 288) + (otherActive > 0 ? 28 : 0)
         : (showsCapture ? 229 : showsJob ? 236 : showsMusic ? (panel.width < 1000 ? 158 : panel.lyricsInIsland && panel.lyricsTimed ? 340 : 256) : showsMicrophone ? 180 : panel.songPlaying && !panel.timerRunning ? (panel.narrow ? 106 : 146)
-            : panel.timerRunning || panel.timerFinished ? 108 : Math.max(98, clockPreferredWidth)) + (historyButton.visible ? 29 : 0)
+            : panel.timerRunning || panel.timerFinished ? 108 : Math.max(98, clockPreferredWidth)) + (historyWanted ? 29 : 0)
 
     TextMetrics { id: clockTimeWidth; text: island.panel.timeText(); font: clockTime.font }
     TextMetrics { id: clockDateWidth; text: island.panel.preferredDateText; font: clockDate.font }
@@ -297,7 +311,7 @@ PanelWidgetSurface {
         visible: island.clockAllowed
         x: island.clockInIdleHeader ? Math.max(0, compactHeader.x) : 0
         width: island.clockInIdleHeader
-            ? Math.max(0, Math.min(primary.width, island.width - (compactHeader.width - primary.width))) : island.width
+            ? Math.max(0, Math.min(island.primaryRoom, island.width - island.reservedActionWidth)) : island.width
         height: island.clockInIdleHeader ? island.baseHeaderHeight : island.clockBandHeight
         // Fixed time font and tabular digits; shorten the date, not the
         // status/action or the user's time format, when the screen narrows.
@@ -382,7 +396,7 @@ PanelWidgetSurface {
             id: primary
             objectName: "activityButton"
             anchors.fill: parent
-            anchors.rightMargin: (focusButton.visible ? 32 : historyButton.visible ? 28 : 0) + (micButton.visible ? 27 : 0) + (recordButton.visible ? recordButton.width + 4 : 0)
+            anchors.rightMargin: island.reservedActionWidth
             // A message that leads somewhere stays clickable.
             opacity: island.flashed || island.voiceNotice ? 0 : 1
             Behavior on opacity { NumberAnimation { duration: Look.time(110) } }
@@ -750,7 +764,7 @@ PanelWidgetSurface {
             anchors.verticalCenter: parent.verticalCenter
             width: 25
             height: 25
-            visible: island.showsPrompt && !island.flashed && island.compactWidth >= 145
+            visible: island.focusWanted
             iconOnly: true
             iconSize: 13
             text: island.panel.timerRunning || island.panel.focusSessionStarted ? Language.text("Odak sayacı") : Language.text("Kronometre")
@@ -771,13 +785,13 @@ PanelWidgetSurface {
         Button {
             id: recordButton
             objectName: "islandRecording"
-            anchors.right: micButton.visible ? micButton.left : focusButton.visible ? focusButton.left : historyButton.visible ? historyButton.left : parent.right
+            anchors.right: island.microphoneWanted ? micButton.left : island.focusWanted ? focusButton.left : island.historyWanted ? historyButton.left : parent.right
             anchors.rightMargin: 4
             anchors.verticalCenter: parent.verticalCenter
             anchors.verticalCenterOffset: island.showsSeek ? -4 : 0
-            width: recordClock.implicitWidth + 28
+            width: island.recordingWidth
             height: 22
-            visible: island.panel.recording && !island.flashed
+            visible: island.recordingWanted
             padding: 0
             hoverEnabled: true
             focusPolicy: Qt.TabFocus
@@ -808,13 +822,13 @@ PanelWidgetSurface {
             id: micButton
             readonly property bool headsetClosed: island.panel.session.headsetMuted ?? false
             objectName: "islandMicButton"
-            anchors.right: focusButton.visible ? focusButton.left : historyButton.visible ? historyButton.left : parent.right
+            anchors.right: island.focusWanted ? focusButton.left : island.historyWanted ? historyButton.left : parent.right
             anchors.rightMargin: 3
             anchors.verticalCenter: parent.verticalCenter
             anchors.verticalCenterOffset: island.showsSeek ? -4 : 0
             width: 24
             height: 24
-            visible: (island.voiceStreams.length > 0 || headsetClosed) && !island.flashed
+            visible: island.microphoneWanted
             iconOnly: true
             iconSize: 13
             text: headsetClosed ? Language.text("Kulaklık mikrofonu kapalı") : island.voiceStreams.map(stream => stream.name).join(", ") + " · " + island.voiceStatus + " · "
@@ -866,7 +880,7 @@ PanelWidgetSurface {
             }
             Rectangle {
                 id: flashAction
-                visible: !!flashRow.shown.action && !island.panel.overlaid
+                visible: island.flashActionWanted
                 implicitWidth: flashActionText.implicitWidth + 18
                 implicitHeight: 20
                 radius: Look.corner(10)
@@ -1093,7 +1107,7 @@ PanelWidgetSurface {
             anchors.verticalCenterOffset: island.showsSeek ? -4 : 0
             width: 23
             height: 22
-            visible: !island.panel.presentationMode && !island.flashed && !island.showsPrompt && !island.showsCapture && (!!island.panel.promptNotifications || island.panel.rightHistoryAvailable && !!island.panel.alertFeed)
+            visible: island.historyWanted
             iconOnly: true
             iconSize: 12
             text: Language.text("Bildirim geçmişi")
