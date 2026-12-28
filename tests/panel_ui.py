@@ -5025,17 +5025,20 @@ class PanelTest(unittest.TestCase):
 
     def test_waveform_follows_playback_and_motion_preference(self):
         class Meter(QObject):
-            changed = Signal()
-            levels = Property("QVariantList", lambda self: self.samples, notify=changed)
+            levelsChanged = Signal()
+            levels = Property("QVariantList", lambda self: self.samples, notify=levelsChanged)
             samples = []
             @Slot(QObject, bool)
             def listen(self, view, active):
                 if view.objectName() == "mediaSeekWave":
                     self.active = active
+                    if not active:
+                        self.samples = []  # Mirrors the final OutputMeter.detach() clearing levels.
+                        self.levelsChanged.emit()
         meter = Meter()
         self.engine.rootContext().setContextProperty("prizmaOutputMeter", meter)
         self.window.setProperty("reducedMotion", False)
-        self.session.play(duration=200000, position=50000, canSeek=True, playing=True)
+        self.session.play(sourceId="player", trackPath="track1", duration=200000, position=50000, canSeek=True, playing=True)
         self.window.setProperty("mode", "activity")
         QTest.qWait(450)
         wave = self.find_item("mediaSeekWave")
@@ -5046,18 +5049,57 @@ class PanelTest(unittest.TestCase):
         self.assertTrue(bars)
         self.assertFalse(bars[-1].isVisible())
         meter.samples = [0.2, 0.95]
-        meter.changed.emit()
+        meter.levelsChanged.emit()
         QTest.qWait(100)
         self.assertGreater(bars[-1].height(), 3 * bars[-2].height())
         self.assertAlmostEqual(bars[-1].height(), wave.height() * 0.95, delta=1)
-        meter.samples = []
-        meter.changed.emit()
-        QTest.qWait(60)
-        self.assertFalse(bars[-1].isVisible())
+        before = [bar.height() for bar in bars]
+        progress = wave.property("progress")
         self.session.play(playing=False)
-        QTest.qWait(100)
+        QTest.qWait(200)
         self.assertFalse(wave.property("animating"))
         self.assertFalse(meter.active)
+        self.assertTrue(bars[-1].isVisible(), "pausing preserves the measured waveform")
+        self.assertEqual([bar.height() for bar in bars], before)
+        self.assertEqual(wave.property("progress"), progress)
+        meter.samples = [0.95, 0.1]  # Other sources may still update the shared meter.
+        meter.levelsChanged.emit()
+        QTest.qWait(100)
+        self.assertEqual([bar.height() for bar in bars], before)
+        meter.samples = []
+        meter.levelsChanged.emit()
+        self.session.play(playing=True)
+        QTest.qWait(100)
+        self.assertTrue(meter.active)
+        self.assertTrue(bars[-1].isVisible(), "resume does not flash a flat line while waiting for fresh peaks")
+        self.assertEqual([bar.height() for bar in bars], before)
+        meter.samples = [0.8, 0.4]
+        meter.levelsChanged.emit()
+        QTest.qWait(100)
+        self.assertLess(bars[-1].height(), bars[-2].height())
+        meter.samples = []
+        meter.levelsChanged.emit()
+        QTest.qWait(60)
+        self.assertFalse(bars[-1].isVisible(), "a silent live meter still displays the honest flat fallback")
+        meter.samples = [0.3, 0.8]
+        meter.levelsChanged.emit()
+        QTest.qWait(80)
+        self.session.play(playing=False)
+        QTest.qWait(100)
+        self.assertTrue(bars[-1].isVisible())
+        self.session.play(trackPath="track2", playing=False)
+        QTest.qWait(100)
+        self.assertFalse(bars[-1].isVisible(), "another paused track never inherits the old waveform")
+        self.session.play(trackPath="", title="Metadata only A", playing=True)
+        meter.samples = [0.4, 0.9]
+        meter.levelsChanged.emit()
+        QTest.qWait(100)
+        self.session.play(playing=False)
+        QTest.qWait(100)
+        self.assertTrue(bars[-1].isVisible())
+        self.session.play(title="Metadata only B", playing=False)
+        QTest.qWait(100)
+        self.assertFalse(bars[-1].isVisible(), "same player with no track path still detects a different title")
         self.session.play(playing=True)
         self.window.setProperty("reducedMotion", True)
         QTest.qWait(100)

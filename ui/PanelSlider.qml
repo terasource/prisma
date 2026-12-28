@@ -15,6 +15,7 @@ Slider {
     // A hairline whose handle appears only under the pointer.
     property bool slim: false
     property bool waveform: false
+    property string waveformIdentity: ""
     property bool playing: false
     signal chosen(real target)
     property real picked: -1
@@ -41,6 +42,7 @@ Slider {
             tone: slider.accent
             ink: slider.ink
             progress: slider.visualPosition
+            sampleIdentity: slider.waveformIdentity
         }
     }
     background: GlowBar {

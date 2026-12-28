@@ -13,6 +13,7 @@ PanelSlider {
     readonly property string trackPath: String(media.trackPath ?? "")
     readonly property string identity: sourceId || trackPath ? sourceId + "\n" + trackPath
         : [media.app, media.player, media.title, media.artist].join("\n")
+    waveformIdentity: trackPath ? identity : JSON.stringify([identity, media.title, media.artist])
     readonly property var timelineDuration: media.duration
     readonly property bool seekReady: interactionAllowed && media.available === true && media.canSeek === true
         && Number.isFinite(timelineDuration) && timelineDuration > 0 && Number.isFinite(media.position) && media.position >= 0

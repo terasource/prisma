@@ -14,10 +14,30 @@ Item {
     readonly property real pitch: width / count
     readonly property bool animating: visible && running && width > 0 && height > 0
         && !Look.motionOff && (Window.window?.visible ?? false)
-    readonly property var levels: animating && meter ? meter.levels : []
-    function subscribe() { if (meter) meter.listen(wave, animating) }
+    // Keep the displayed output peaks for a paused seek bar. The final
+    // listener detaches and clears the shared meter; that is not new audio.
+    // Compact activity glyphs and reduced motion still use their flat state.
+    property string sampleIdentity: ""
+    property var storedLevels: []
+    readonly property var levels: animating || (!compact && !Look.motionOff && visible) ? storedLevels : []
+    function rememberLevels() {
+        storedLevels = Array.from(meter?.levels ?? []).slice(-48)
+    }
+    function subscribe() {
+        if (!meter) return
+        if (animating && !storedLevels.length) rememberLevels()
+        meter.listen(wave, animating)
+    }
+    onSampleIdentityChanged: storedLevels = []
     onAnimatingChanged: subscribe()
     Component.onCompleted: subscribe()
+    Connections {
+        target: wave.meter
+        enabled: wave.animating
+        function onLevelsChanged() {
+            if (wave.animating) wave.rememberLevels()
+        }
+    }
     function amplitude(index) {
         return levels[levels.length - count + index] ?? 0
     }
