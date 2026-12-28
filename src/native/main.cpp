@@ -462,6 +462,12 @@ int main(int argc, char **argv)
             || NativeSession::brightnessStep(-1, {}) != 1
             || NativeSession::brightnessStep(200, {}) != 100)
             fail("Unexpected hardware brightness step");
+#ifdef PRIZMA_LINUX_SHELL
+        comfort.setBrightness(35);
+        comfort.toggleNightLight();
+        comfort.setWarmth(100);
+        if (!comfort.valid() || comfort.softwareDimmer()) fail("Portable Linux must not create display tint layers");
+#else
         comfort.setBrightness(35);
         if (!comfort.valid()) fail("Invalid dimming layer");
         comfort.toggleNightLight();
@@ -471,6 +477,7 @@ int main(int argc, char **argv)
         if (!comfort.valid()) fail("Dimming lost after disabling warm filter");
         comfort.setBrightness(100);
         if (!comfort.valid()) fail("Display tint did not close");
+#endif
         hub.post("Timer", "Finished", "focus");
         if (hub.history().size() != 1 || !hub.history().first().toMap().value("actionable").toBool())
             fail("Notification history is unavailable");

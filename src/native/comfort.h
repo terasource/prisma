@@ -5,6 +5,72 @@
 #include <QScreen>
 #include <QSettings>
 
+#ifdef PRIZMA_LINUX_SHELL
+#include "linux_display.h"
+#include "linux_shell.h"
+#include "linux_hyprland.h"
+#include <QFutureWatcher>
+#include <QtConcurrentRun>
+
+// Portable Linux never substitutes a click-through overlay for hardware
+// brightness or compositor night light. NativeSession owns real brightness.
+class Comfort final : public QObject
+{
+    Q_OBJECT
+    Q_PROPERTY(bool nightAvailable READ available NOTIFY changed)
+    Q_PROPERTY(bool nightLight READ enabled NOTIFY changed)
+    Q_PROPERTY(int warmth READ warmth WRITE setWarmth NOTIFY changed)
+    Q_PROPERTY(bool softwareDimmer READ softwareDimmer CONSTANT)
+    Q_PROPERTY(QVariantMap devices READ devices NOTIFY devicesChanged)
+    Q_PROPERTY(bool awake READ awake WRITE setAwake NOTIFY changed)
+public:
+    explicit Comfort(bool testing) : m_testing(testing) {}
+    bool softwareDimmer() const { return false; }
+    bool available() const { return !m_busy && m_state.value("available").toBool(); }
+    bool enabled() const { return m_state.value("enabled").toBool(); }
+    bool awake() const { return false; }
+    int warmth() const { return m_state.value("warmth", 45).toInt(); }
+    QVariantMap devices() const { return {}; }
+    void setAwake(bool) {}
+    void setWarmth(int value) {
+        if (available() && enabled() && value != warmth())
+            run(true, true, qBound(1, value, 100));
+    }
+    Q_INVOKABLE void refresh() { run(false, false, 45); }
+    Q_INVOKABLE void toggleNightLight() {
+        if (available()) run(true, !enabled(), warmth());
+    }
+    Q_INVOKABLE void setBrightness(int, const QString & = {}) {}
+    bool valid() const { return devices().isEmpty() && !available() && !enabled(); }
+Q_SIGNALS:
+    void changed();
+    void devicesChanged();
+private:
+    void run(bool writing, bool enabled, int warmth) {
+        if (m_testing || m_busy || LinuxShell::host() != LinuxHostPolicy::ExtraHost::Hyprland) return;
+        m_busy = true;
+        Q_EMIT changed();
+        const auto expected = m_state;
+        auto *watcher = new QFutureWatcher<QVariantMap>(this);
+        connect(watcher, &QFutureWatcherBase::finished, this, [this, watcher] {
+            m_busy = false;
+            m_state = watcher->result();
+            watcher->deleteLater();
+            Q_EMIT changed();
+        });
+        watcher->setFuture(QtConcurrent::run([expected, writing, enabled, warmth] {
+            if (!LinuxHyprland::available()) return QVariantMap();
+            if (!writing) return LinuxDisplay::nightState();
+            const auto result = LinuxDisplay::setNight(expected, enabled, warmth);
+            // A stale review or failed command must not leave an optimistic
+            // toggle. Refresh the observed native state, without retrying.
+            return result.isEmpty() ? LinuxDisplay::nightState() : result;
+        }));
+    }
+    QVariantMap m_state;
+    bool m_testing = false, m_busy = false;
+};
+#else
 // A separate tint per output leaves the system colour profile and schedule intact.
 class Comfort final : public QObject
 {
@@ -144,3 +210,5 @@ private:
     bool m_testing, m_enabled = false, m_awake = false;
     int m_warmth = 45;
 };
+
+#endif

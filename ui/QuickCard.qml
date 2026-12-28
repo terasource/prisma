@@ -35,7 +35,7 @@ Rectangle {
     function shows(section) { return !hiddenSections.includes(section) }
     function showSection(section, shown) { const rest = hiddenSections.filter(entry => entry !== section); panel.quickHidden = (shown ? rest : rest.concat([section])).join(",") }
     function begin() { detail = ""; editing = false; tray?.refresh(); actions?.refresh() }
-    Timer { interval: 4500; running: card.visible && card.panel.nativeShell; repeat: true; onTriggered: card.session.refreshDevices() }
+    Timer { interval: 4500; running: card.visible && card.panel.nativeShell; repeat: true; onTriggered: { card.session.refreshDevices(); card.actions?.refresh() } }
     function rest() { detail = ""; editing = false }
     function openDetail(name) {
         detail = name
@@ -295,11 +295,11 @@ Rectangle {
             Column {
                 width: parent.width
                 spacing: Look.unit
-                BrightnessTarget { id: display; objectName: "quickBrightnessTarget"; width: parent.width; session: card.session; dimmer: card.panel.nativeShell ? card.actions : null }
+                BrightnessTarget { id: display; objectName: "quickBrightnessTarget"; width: parent.width; session: card.session; dimmer: card.panel.nativeShell && card.actions?.softwareDimmer !== false ? card.actions : null; strictHardware: card.actions?.softwareDimmer === false }
                 Level {
                     width: parent.width
                     fill: card.stage(4)
-                    commitOnRelease: !card.panel.nativeShell
+                    commitOnRelease: !card.panel.nativeShell || display.strictHardware
                     name: "quickBrightness"; label: display.controlName
                     symbol: "sun"; tone: "#e2f56b"; least: 1
                     enabled: display.reading >= 0
@@ -396,7 +396,7 @@ Rectangle {
                 spacing: 7
                 Small { objectName: "quickMic"; visible: !card.panel.nativeShell || card.devices.micReady === true; text: Language.text("Mikrofon"); symbol: on ? "mic-muted" : "microphone"; enabled: card.devices.micReady === true; on: card.devices.micMuted === true; onClicked: card.session.toggleDevice("microphone") }
                 Small { objectName: "quickSnip"; visible: !card.panel.nativeShell; text: Language.text("Alan seç"); symbol: "scan"; enabled: card.panel.tools?.captureAvailable === true; onClicked: card.leave(() => card.panel.tools.captureScreenshot(true)) }
-                Small { objectName: "quickNight"; text: card.panel.nativeShell ? Language.text("Sıcak filtre") : Language.text("Gece"); symbol: "night"; on: card.actions?.nightLight ?? false; enabled: card.actions?.nightAvailable === true; onClicked: card.actions.toggleNightLight() }
+                Small { objectName: "quickNight"; text: card.panel.nativeShell && card.actions?.softwareDimmer !== false ? Language.text("Sıcak filtre") : Language.text("Gece"); symbol: "night"; on: card.actions?.nightLight ?? false; enabled: card.actions?.nightAvailable === true; onClicked: card.actions.toggleNightLight() }
                 Small { objectName: "quickAwake"; text: Language.text("Uyanık"); symbol: "cup"; on: card.actions?.awake ?? false; enabled: !!card.actions; onClicked: card.actions.awake = !card.actions.awake }
                 Small { objectName: "quickOutput"; text: card.panel.nativeShell ? Language.text("Mikser") : Language.text("Çıkış"); symbol: "headphones"; onClicked: card.leave(() => card.panel.toggle("mixer", true)) }
             }

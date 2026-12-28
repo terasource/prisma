@@ -13877,6 +13877,40 @@ class PanelTest(unittest.TestCase):
         finally:
             target.deleteLater()
 
+    def test_portable_linux_brightness_never_retargets_removed_output(self):
+        class Hardware(QObject):
+            changed = Signal()
+            rows = [{"id": "original", "label": "Panel", "value": 40}]
+            writes = []
+            devices = Property("QVariantMap", lambda self: {"brightnessDisplays": self.rows}, notify=changed)
+
+            @Slot(int, str)
+            def setBrightness(self, value, output):
+                self.writes.append((value, output))
+
+        hardware = Hardware()
+        component = QQmlComponent(self.engine, QUrl.fromLocalFile(
+            str(Path(__file__).resolve().parents[1] / "ui/BrightnessTarget.qml")))
+        target = component.createWithInitialProperties({"session": hardware, "strictHardware": True})
+        self.assertIsNotNone(target, component.errorString())
+        try:
+            QTest.qWait(30)
+            self.assertEqual(target.property("count"), 1)
+            self.assertEqual(target.property("reading"), 40)
+            target.adjust(50)
+            self.assertEqual(hardware.writes, [(50, "original")])
+            hardware.rows = [{"id": "replacement", "label": "Panel", "value": 80}]
+            hardware.changed.emit()
+            QTest.qWait(30)
+            self.assertEqual(target.property("reading"), -1)
+            target.adjust(60)
+            self.assertEqual(hardware.writes, [(50, "original")])
+            target.setProperty("chosen", "replacement")
+            target.adjust(65)
+            self.assertEqual(hardware.writes, [(50, "original"), (65, "replacement")])
+        finally:
+            target.deleteLater()
+
     def test_displays_and_night_light_are_adjusted_in_place(self):
         class ScreenSession(SessionBoundary):
             writes = []

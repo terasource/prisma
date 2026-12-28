@@ -5,6 +5,7 @@
 #include "linux_sway.h"
 #include "linux_x11.h"
 #include "linux_session.h"
+#include "linux_display.h"
 
 #include <LayerShellQt/Window>
 #include <QGuiApplication>
@@ -189,8 +190,8 @@ QVariantMap readings() { return LinuxSession::readings(); }
 QVariantMap media(const QString &command, qint64 position) { return LinuxSession::media(command, position); }
 VolumeHook watchVolume(VolumeHook) { return {}; }
 void setVolume(int percent, bool muted) { LinuxSession::setVolume(percent, muted); }
-QVariantList displays() { return {}; }
-bool setBrightness(const QVariantMap &) { return false; }
+QVariantList displays() { return selected == Host::Unsupported ? QVariantList() : LinuxDisplay::displays(); }
+bool setBrightness(const QVariantMap &row) { return selected != Host::Unsupported && LinuxDisplay::setBrightness(row); }
 Work radioJob(const QString &, bool) { return [] { return QVariantMap{}; }; }
 QVariantMap mixer(const QVariantMap &) { return {}; }
 QStringList microphoneApps() { return {}; }

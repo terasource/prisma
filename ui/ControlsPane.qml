@@ -28,7 +28,7 @@ ColumnLayout {
     }
     readonly property var actions: typeof prizmaQuick === "undefined" ? null : prizmaQuick
     Component.onCompleted: { refreshDevices(); actions?.refresh() }
-    Timer { interval: 4500; running: controls.visible; repeat: true; onTriggered: controls.refreshDevices() }
+    Timer { interval: 4500; running: controls.visible; repeat: true; onTriggered: { controls.refreshDevices(); controls.actions?.refresh() } }
 
     // A switch as a tile: its round symbol and its ground take a colour of their own while it is on.
     component Tile: Button {
@@ -89,7 +89,8 @@ ColumnLayout {
         objectName: "brightnessTarget"
         Layout.fillWidth: true
         session: controls.panel.session
-        dimmer: controls.panel.nativeShell ? controls.actions : null
+        dimmer: controls.panel.nativeShell && controls.actions?.softwareDimmer !== false ? controls.actions : null
+        strictHardware: controls.actions?.softwareDimmer === false
     }
     GridLayout {
         columns: controls.ringLayout ? 2 : controls.compactLayout ? 1 : 3
@@ -104,7 +105,7 @@ ColumnLayout {
             Layout.column: 0
             dialStyle: controls.ringLayout
             horizontalBar: controls.compactLayout
-            commitOnRelease: !controls.panel.nativeShell
+            commitOnRelease: !controls.panel.nativeShell || display.strictHardware
             visible: !controls.panel.nativeShell || display.reading >= 0
             Layout.preferredWidth: 64
             Layout.fillWidth: controls.compactLayout || controls.ringLayout
@@ -166,7 +167,7 @@ ColumnLayout {
                 onClicked: controls.panel.session.toggleDevice("bluetooth")
             }
             Tile {
-                text: controls.panel.nativeShell ? Language.text("Sıcak filtre") : Language.text("Gece Işığı")
+                text: controls.panel.nativeShell && controls.actions?.softwareDimmer !== false ? Language.text("Sıcak filtre") : Language.text("Gece Işığı")
                 glyph: "night"
                 objectName: "nightLightToggle"
                 hue: "#ff9f0a"
@@ -247,7 +248,8 @@ ColumnLayout {
             accent: "#ff9f0a"
             Accessible.name: Language.text("Sıcaklık")
             value: controls.actions?.warmth ?? 45
-            onMoved: controls.actions.warmth = value
+            onMoved: if (controls.actions?.softwareDimmer !== false) controls.actions.warmth = value
+            onChosen: target => { if (controls.actions?.softwareDimmer === false) controls.actions.warmth = Math.round(target) }
         }
     }
 
