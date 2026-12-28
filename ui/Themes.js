@@ -165,6 +165,15 @@ const list = [
         outer: 13, inner: 7, icons: { tab: "line" },
         settings: { pace: 105, dockOpacity: 100 },
         glass: { cornerRoundness: 42, glassTransparency: 0, shadowStrength: 22, glowStrength: 0, rimThickness: 16, rimTransparency: 72, rimColor: 0, blurBehind: 0, widgetSpacing: 9 }
+    }, {
+        // Optional retro display palette: flat block shapes, not imported pixel art or a font override.
+        id: "piksel", name: "Piksel", about: "Piksel esintili · yeşil palet, keskin kartlar ve mat yüzeyler",
+        levels: "bar", cards: "solid", tabs: "fill", start: "own", figures: "bold", switcherLight: false, preset: -1,
+        ground: "#111b1a", bright: "#d3e78c", card: "#253532", raised: "#354744", chip: "#41534c", pressed: "#506456",
+        quiet: "#b9ccc2", soft: "#dae4ca", faint: "#a5b8ac", edge: "",
+        outer: 4, inner: 2, icons: { tab: "line" },
+        settings: { pace: 145, dockOpacity: 100 },
+        glass: { cornerRoundness: 50, glassTransparency: 0, shadowStrength: 0, glowStrength: 0, rimThickness: 0, rimTransparency: 100, rimColor: 0, blurBehind: 0, widgetSpacing: 6 }
     }
 ]
 

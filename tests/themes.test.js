@@ -145,3 +145,35 @@ test('three additional coherent presets cover high contrast, aurora glass and wa
     assert.ok(light(parse(paper.ground).rgb) > .75)
     assert.equal(paper.glass.blurBehind,0)
 })
+
+test('Piksel is an explicit, matte retro-inspired theme with no ambient effect burden', () => {
+    const pixel = find('piksel')
+    assert.equal(pixel.id, 'piksel')
+    assert.equal(pixel.cards, 'solid')
+    assert.equal(pixel.tabs, 'fill')
+    assert.ok(pixel.outer > 0 && pixel.outer <= 4 && pixel.inner <= 2)
+    for (const key of ['glassTransparency', 'shadowStrength', 'glowStrength', 'blurBehind'])
+        assert.equal(pixel.glass[key], 0, key)
+    const language = readFileSync(resolve(ui, 'Language.js'), 'utf8')
+    assert.ok(language.includes('"Piksel": "Pixel"'))
+    assert.ok(language.includes('"' + pixel.about + '":'))
+})
+
+test('Piksel round-trips only by explicit selection and does not become the default', () => {
+    const {fromCode, storedOwnThemes} = new Function(source + '\nreturn {fromCode, storedOwnThemes}')()
+    const pixel = find('piksel')
+    const code = 'Prizma/1 ' + JSON.stringify({
+        base:'piksel', preset:-1, values:pixel.glass,
+        look:{pace:pixel.settings.pace, dockGap:16, family:'Forced font'}
+    })
+    const restored = fromCode(code)
+    assert.ok(restored)
+    assert.equal(restored.base, 'piksel')
+    assert.deepEqual(restored.look, {pace:pixel.settings.pace})
+    assert.deepEqual(storedOwnThemes(JSON.stringify([{name:'Retro', ...restored}]))[0].look, restored.look)
+    assert.equal(list[0].id, 'klasik')
+    assert.equal(find('').id, 'klasik')
+    assert.equal(find('unknown').id, 'klasik')
+    assert.notEqual(formerly(undefined, pixel.glass), 'piksel')
+    assert.match(readFileSync(resolve(ui, 'Look.qml'), 'utf8'), /theme:\s*"klasik"/)
+})

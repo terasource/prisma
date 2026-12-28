@@ -522,6 +522,8 @@ const english = {
     "Kuzey ışıkları · petrol cam, camgöbeği halkalar ve sakin hareket": "Northern lights · deep teal glass, cyan rings and calm motion",
     "Kâğıt": "Paper",
     "Sıcak fildişi, mürekkep yazılar ve bakır vurgulu düz kartlar": "Warm ivory, ink lettering and flat copper-accented cards",
+    "Piksel": "Pixel",
+    "Piksel esintili · yeşil palet, keskin kartlar ve mat yüzeyler": "Pixel-inspired · green palette, sharp cards and matte surfaces",
     "Mevcut temel tema": "Current base theme",
     "Yeni tema": "New theme",
     "Örnek yapı · kişisel ayarlar değişmez.": "Structural examples · personal settings stay unchanged.",

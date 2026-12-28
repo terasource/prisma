@@ -66,6 +66,9 @@ Tema ile tasarım ayrı şeyler değildir. Hepsi `ui/Themes.js` içindedir, Ayar
 | **Monokrom** | siyaha yakın | ince çizgi, yüksek kontrast | dolgu | 12 / 6 | siyah | hızlı |
 | **Aurora** | koyu petrol | düşük ışımalı cam, halkalar | nokta | 28 / 16 | petrol cam | sakin |
 | **Kâğıt** | sıcak fildişi | mat kâğıt, bakır | yazı | 13 / 7 | açık mat | akıcı |
+| **Piksel** | koyu yeşil | mat, keskin kenarlı, retro yeşil vurgu | dolgu | 4 / 2 | opak koyu yeşil | hızlı |
+
+**Varsayılan Klasik değişmez.** Piksel, yalnız açık tema seçimiyle kullanılan piksel esintili bir renk ve biçim presetidir; özgün sprite, özel piksel fontu veya yeni çizim sistemi içermez. Kullanıcının yazı tipi, erişilebilirlik, hareket azaltma ve dock biçimi tercihleri korunur.
 
 ### Bir tema neyi belirler
 
