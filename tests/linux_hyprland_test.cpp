@@ -63,7 +63,7 @@ struct Server {
                         const QByteArray command(buf,n);
                         QByteArray response;
                         { std::lock_guard lock(mutex); response = responses.value(command); }
-                        if (command.startsWith("dispatch ")) ++dispatches;
+                        if (command.startsWith("dispatch ") || command.startsWith("/dispatch ")) ++dispatches;
                         if (!response.isEmpty()) send(client,response.constData(),response.size(),MSG_NOSIGNAL);
                     }
                 }
@@ -119,8 +119,17 @@ int main(int argc,char **argv)
     server.set("j/activewindow",stable);
     const auto modern = LinuxHyprland::windows();
     CHECK(modern.rows.size() == 1);
-    CHECK(!modern.rows.first().toMap().value("canFocus").toBool());
-    CHECK(!LinuxHyprland::windowAction(modern.rows.first().toMap(),"focus"));
+    const auto modernRow = modern.rows.first().toMap();
+    CHECK(modernRow.value("canFocus").toBool());
+    CHECK(modernRow.value("id").toString() != row.value("id").toString());
+    CHECK(modern.active == modernRow.value("id").toString());
+    CHECK(LinuxHyprland::windowAction(modernRow,"focus"));
+    CHECK(server.dispatches == 2);
+    QByteArray replaced = stable; replaced.replace("1234","5678");
+    server.set("j/clients","[" + replaced + "]");
+    CHECK(!LinuxHyprland::windowAction(modernRow,"focus"));
+    CHECK(LinuxHyprland::windows().rows.first().toMap().value("id") != modernRow.value("id"));
+    CHECK(server.dispatches == 2);
     server.set("j/version",R"({"version":"0.57.1"})");
     QByteArray named = stable; named.replace(R"("id":1,"name":"1")",R"("address":"name:work","type":"named","name":"work")");
     QByteArray monitorNamed = monitor; monitorNamed.replace(R"("id":1,"name":"1")",R"("address":"name:work","type":"named","name":"work")");
@@ -131,8 +140,26 @@ int main(int argc,char **argv)
     const auto newest = LinuxHyprland::windows();
     CHECK(newest.rows.size() == 1);
     CHECK(newest.rows.first().toMap().value("isCurrent").toBool());
-    CHECK(!LinuxHyprland::windowAction(newest.rows.first().toMap(),"focus"));
-    CHECK(server.dispatches == 1);
+    const auto newestRow = newest.rows.first().toMap();
+    CHECK(newestRow.value("canFocus").toBool());
+    server.set("/dispatch hl.dsp.focus({ window = 'stableid:1234' })","ok");
+    CHECK(LinuxHyprland::windowAction(newestRow,"focus"));
+    CHECK(server.dispatches == 3);
+    auto spoof = newestRow;
+    spoof["hyprStableId"] = "1234' }); hl.dsp.exec_cmd('bad";
+    CHECK(!LinuxHyprland::windowAction(spoof,"focus"));
+    QByteArray poisoned = named;
+    poisoned.replace("1234","1234';bad");
+    server.set("j/clients","[" + poisoned + "]");
+    CHECK(LinuxHyprland::windows().rows.isEmpty());
+    CHECK(!LinuxHyprland::windowAction(newestRow,"focus"));
+    QByteArray reused = named;
+    reused.replace("1234","5678");
+    server.set("j/clients","[" + reused + "]");
+    CHECK(!LinuxHyprland::windowAction(newestRow,"focus"));
+    CHECK(!LinuxHyprland::windowAction(newestRow,"close"));
+    CHECK(server.dispatches == 3);
+    server.set("j/clients","[" + named + "]");
     server.lockFile(getpid()+1);
     CHECK(!LinuxHyprland::available());
     server.lockFile(getpid());

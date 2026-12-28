@@ -214,16 +214,19 @@ std::optional<QVariantMap> client(const QJsonObject &c, const Endpoint &ep, cons
         fullscreen < 0 || fullscreen > 3 || !boolean(c,"mapped",mapped) ||
         !boolean(c,"hidden",hidden) || !boolean(c,"pinned",pinned)) return {};
     if (v != "0.51.0" && (!string(c,"stableId",stable,16) ||
-        !matches(stable,"^[0-9a-f]{1,16}$"))) return {};
+        !matches(stable,"^[1-9a-f][0-9a-f]{0,15}$"))) return {};
     const auto m = monitors.constFind(monitorId);
     if (!mapped || hidden || pid == ::getpid() || m == monitors.cend() || m->disabled) return QVariantMap{};
     const bool current = pinned || (!workspaceId.isEmpty() && workspaceId == m->active) ||
         (!m->special.isEmpty() && workspaceId == m->special);
-    // Legacy focus requires a fresh exact row and address selector. Close is intentionally
-    // disabled: the old protocol cannot perform an atomic compare-and-dispatch.
-    const bool focus = v == "0.51.0" && pid > 0 && !app.isEmpty();
+    // Focus is the only mutation. 0.51/0.54 use a fresh address-verified row;
+    // 0.57 additionally matches the compositor's stable ID during dispatch.
+    // Close remains disabled, including when a legacy address can be reused.
+    const bool focus = pid > 0 && !app.isEmpty();
+    const auto id = stable.isEmpty() ? address :
+        QString("hypr:%1:%2:%3").arg(ep.instance, QString::number(ep.pid), stable);
     return QVariantMap{
-        {"id", address}, {"pid",pid}, {"title",title}, {"app",app},
+        {"id", id}, {"hyprAddress", address}, {"pid",pid}, {"title",title}, {"app",app},
         {"desktopId",desktopId(app)}, {"output",m->name}, {"mainWindow",true},
         {"isCurrent",current}, {"active",false}, {"minimized",false},
         {"fullscreen",bool(fullscreen & 2)}, {"maximized",bool(fullscreen & 1)},
@@ -275,7 +278,7 @@ std::optional<Platform::Windows> snapshot(const Endpoint &ep, const QString &v, 
         auto r = *row;
         const bool active = *activeRow == r;
         r["active"] = active;
-        if (active) result.active = address;
+        if (active) result.active = r.value("id").toString();
         if (r.value("isCurrent").toBool() && r.value("fullscreen").toBool()) {
             const auto output = r.value("output").toString();
             result.fullscreen.append(output);
@@ -292,7 +295,7 @@ std::optional<Platform::Windows> snapshot(const Endpoint &ep, const QString &v, 
 
 bool sameIdentity(const QVariantMap &a, const QVariantMap &b)
 {
-    for (const auto &key : {"id","pid","app","title","hyprInstance","hyprPid","hyprVersion",
+    for (const auto &key : {"id","hyprAddress","pid","app","title","hyprInstance","hyprPid","hyprVersion",
                             "hyprStableId","hyprInitialClass","hyprInitialTitle"})
         if (!a.contains(key) || a.value(key) != b.value(key)) return false;
     return true;
@@ -336,9 +339,21 @@ bool windowAction(const QVariantMap &row, const QString &operation, const QStrin
         if (!sameIdentity(row,fresh)) continue;
         if (operation == "exists") return true;
         if (!fresh.value("canFocus").toBool() || !row.value("canFocus").toBool()) return false;
-        const auto address = fresh.value("id").toString();
+        const auto address = fresh.value("hyprAddress").toString();
         if (!matches(address,"^0x[1-9a-f][0-9a-f]{0,15}$")) return false;
-        const auto response = request(*ep,"dispatch focuswindow address:" + address.toLatin1(),timer);
+        QByteArray command;
+        if (v == "0.57.1") {
+            // The upstream v0.57.1 exactWindowSelectors integration test uses
+            // this literal stable-id focus dispatcher. No title, class or arbitrary
+            // Lua/selector text is interpolated.
+            const auto stableId = fresh.value("hyprStableId").toString();
+            if (!matches(stableId,"^[1-9a-f][0-9a-f]{0,15}$")) return false;
+            command = "/dispatch hl.dsp.focus({ window = 'stableid:" + stableId.toLatin1() + "' })";
+        } else if (v == "0.51.0" || v == "0.54.0") {
+            // Version-pinned legacy dispatcher accepts only this exact address.
+            command = "dispatch focuswindow address:" + address.toLatin1();
+        } else return false;
+        const auto response = request(*ep, command, timer);
         return response && response->trimmed() == "ok";
     }
     return false;
