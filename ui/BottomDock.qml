@@ -81,6 +81,22 @@ Window {
     readonly property bool atTop: (visualProfile.edge ?? (Look.get("dockTop") ? "top" : "bottom")) === "top"
     readonly property int topInset: atTop ? 48 : 0
     function popupY(anchor, size, margin) { return atTop ? (anchor?.height ?? trayHeight) + margin : -size - margin }
+    // Dock position and Screen geometry are in the same logical coordinate
+    // space, including negative/staggered output origins. Return an offset
+    // relative to the actual trigger; the native popup anchor is mapped from
+    // that same trigger into the dock surface, not from a remote clock item.
+    function readingPopupOffset(anchor, menuWidth, menuHeight, localX) {
+        const origin = anchor.mapToItem(null, 0, 0)
+        const left = screen.virtualX - dock.x
+        const top = screen.virtualY - dock.y
+        const right = left + screen.width
+        const bottom = top + screen.height
+        const desiredX = origin.x + (localX ?? 0)
+        const desiredY = origin.y + popupY(anchor, menuHeight, 8)
+        return Qt.point(Math.max(left, Math.min(desiredX, right - menuWidth)) - origin.x,
+                        Math.max(top, Math.min(desiredY, bottom - menuHeight)) - origin.y)
+    }
+
     // While the dividing line is dragged the window keeps one height with room for the largest size. The pointer
     // is reported relative to the window, so a window that grew along would make the size tremble.
     property bool resizing: false
@@ -269,8 +285,9 @@ Window {
         if (DockReadings.defaultOrder.includes(part) && event.modifiers === Qt.ShiftModifier && (event.key === Qt.Key_Left || event.key === Qt.Key_Right)) {
             moveReading(part, readingNeighbour(part, event.key === Qt.Key_Left ? -1 : 1))
             event.accepted = true
-        } else if (part && (event.key === Qt.Key_Menu || (event.key === Qt.Key_F10 && event.modifiers === Qt.ShiftModifier))) {
-            openReadingMenu(anchor, part, anchor.spot ?? "")
+        } else if (event.key === Qt.Key_Menu || (event.key === Qt.Key_F10 && event.modifiers === Qt.ShiftModifier)) {
+            if (part) openReadingMenu(anchor, part, anchor.spot ?? "")
+            else openPartMenu(anchor)
             event.accepted = true
         }
     }
@@ -441,13 +458,16 @@ Window {
         readingMenu.spot = spot
         readingMenu.anchor = anchor
         tipsBlocked = true
-        readingMenu.popup(anchor, 0, dock.popupY(anchor, readingMenu.implicitHeight, 8))
+        const offset = readingMenu.anchorOffset
+        readingMenu.popup(anchor, offset.x, offset.y)
     }
-    function openPartMenu(anchor) {
+    function openPartMenu(anchor, localX) {
         if (!canOpenPopup || inPresentation || !anchor?.visible) return
         partMenu.anchor = anchor
+        partMenu.triggerX = localX ?? 0
         tipsBlocked = true
-        partMenu.popup(anchor, 0, dock.popupY(anchor, partMenu.implicitHeight, 8))
+        const offset = partMenu.anchorOffset
+        partMenu.popup(anchor, offset.x, offset.y)
     }
     function chosenIcon(app) { return island.iconChoices?.["app:" + plainId(app.id)]?.picture || island.packIcon(island.appIconPack ?? "", [app.icon, plainId(app.id)]) || ownIcon(app.icon) }
     function plainId(id) { return String(id ?? "").toLowerCase().replace(/\.desktop$/, "") }
@@ -767,8 +787,11 @@ Window {
         MouseArea {
             anchors.fill: parent
             acceptedButtons: Qt.RightButton
-            enabled: reading.part !== ""
-            onPressed: { dock.tipsBlocked = true; Qt.callLater(dock.openReadingMenu, reading, reading.part, reading.spot) }
+            onPressed: {
+                dock.tipsBlocked = true
+                if (reading.part) Qt.callLater(dock.openReadingMenu, reading, reading.part, reading.spot)
+                else Qt.callLater(dock.openPartMenu, reading)
+            }
         }
         anchors.verticalCenter: parent?.verticalCenter
         padding: 0
@@ -994,7 +1017,7 @@ Window {
             objectName: "dockGround"
             anchors.fill: parent
             acceptedButtons: Qt.RightButton
-            onPressed: { dock.tipsBlocked = true; Qt.callLater(dock.openPartMenu, dock.statusLaneShown && clockButton.visible ? clockButton : launcherButton) }
+            onPressed: mouse => { dock.tipsBlocked = true; Qt.callLater(dock.openPartMenu, tray, mouse.x) }
         }
         // Where the pointer is along the row, for icons to grow around it.
         readonly property bool waving: dock.magnifies && trayHover.hovered && dock.dragFrom < 0 && dock.readingDrag === ""
@@ -2560,9 +2583,11 @@ Window {
     Menu {
         id: readingMenu
         objectName: "dockReadingMenu"
+        height: Math.min(implicitHeight, dock.screen.height)
         property string part
         property string spot
         property Item anchor
+        readonly property point anchorOffset: anchor ? dock.readingPopupOffset(anchor, width, height, 0) : Qt.point(0, 0)
         // Detached Popup.Window menus do not close when their anchor is hidden.
         // Release the dock's occupied state rather than leaving an orphan menu.
         Connections {
@@ -2576,7 +2601,7 @@ Window {
         Component.onCompleted: if (dock.floatingMenus) readingMenu.popupType = Popup.Window
         onClosed: { dock.menuClosedAt = Date.now(); dock.tipsBlocked = false }
         background: Rectangle {
-            function popupPlace() { return readingMenu.parent.mapToItem(null, 0, dock.popupY(readingMenu.parent, readingMenu.implicitHeight, 8)) }
+            function popupPlace() { return readingMenu.anchor?.mapToItem(null, readingMenu.anchorOffset.x, readingMenu.anchorOffset.y) }
             implicitWidth: 206; color: Look.ground; radius: Look.outer(11); border.color: "#40ffffff"
         }
         EntryAction {
@@ -2621,7 +2646,10 @@ Window {
     Menu {
         id: partMenu
         objectName: "dockPartMenu"
+        height: Math.min(implicitHeight, dock.screen.height)
         property Item anchor
+        property real triggerX: 0
+        readonly property point anchorOffset: anchor ? dock.readingPopupOffset(anchor, width, height, triggerX) : Qt.point(0, 0)
         Connections {
             target: partMenu.anchor
             function onVisibleChanged() {
@@ -2633,7 +2661,7 @@ Window {
         Component.onCompleted: if (dock.floatingMenus) partMenu.popupType = Popup.Window
         onClosed: { dock.menuClosedAt = Date.now(); dock.tipsBlocked = false }
         background: Rectangle {
-            function popupPlace() { return partMenu.parent.mapToItem(null, 0, dock.popupY(partMenu.parent, partMenu.implicitHeight, 8)) }
+            function popupPlace() { return partMenu.anchor?.mapToItem(null, partMenu.anchorOffset.x, partMenu.anchorOffset.y) }
             implicitWidth: 206; color: Look.ground; radius: Look.outer(11); border.color: "#40ffffff"
         }
         EntryAction {
