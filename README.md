@@ -1,6 +1,6 @@
 # Prisma
 
-> **Hyprland için ayrı deneysel Linux hostu:** [derleme ve deneme kılavuzu](docs/HYPRLAND_PREVIEW.md). KDE sürümü değişmeden kalır. Gerçek Hyprland oturumunda kabul testi henüz yapılmadı.
+> **Ayrı deneysel Linux hostu:** [Hyprland/Sway Wayland, XFCE/Cinnamon/GNOME Xorg kılavuzu](docs/LINUX_SHELL_PREVIEW.md). KDE sürümü değişmeden kalır; ek masaüstlerinde gerçek oturum kabul testi henüz yapılmadı.
 
 Varsayılan arama kısayolu **Meta (Windows) + Shift + K**; Ctrl+Space oyun ve uygulamalara bırakılır. Mevcut KDE kısayol tercihleri korunur. Önceki paket, çalıştırılabilir dosya, ayar ve entegrasyon kimlikleri uyumluluk için `Prizma`/`prizma` olarak kalır.
 

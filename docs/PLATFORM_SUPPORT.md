@@ -20,9 +20,9 @@ to emulate the missing integration or show fictitious data.
 | Native startup recovery | KDE recovery and isolated fixtures | Preview startup recovery | Preview startup recovery | Visual-only trial without persistent preferences |
 
 The full KDE host requires Qt's actual Wayland backend and an existing
-KWin session service. Separate experimental Hyprland support is documented
-in [Hyprland preview](HYPRLAND_PREVIEW.md); Sway, GNOME and X11 are not yet
-live integration targets. See [Linux host boundary](LINUX_HOST_SUPPORT.md).
+KWin session service. Separate experimental Hyprland/Sway Wayland and XFCE/Cinnamon/GNOME Xorg support is
+documented in [Linux shell preview](LINUX_SHELL_PREVIEW.md). GNOME Wayland remains
+visual-only; actual compositor/hardware acceptance is pending for all additional hosts. See [Linux host boundary](LINUX_HOST_SUPPORT.md).
 
 For live availability, use Settings → General → **Capabilities** or the
 integration diagnostic summary. Missing capability, no permission, stale

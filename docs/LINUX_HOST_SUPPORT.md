@@ -28,9 +28,9 @@ No compositor is installed, modified, or selected by the guard. A valid
 startup policy is not hardware or full compositor parity certification.
 A D-Bus owner alone does not prove the Wayland display and bus owner are
 the very same compositor (for example, nested/shared sessions); the
-explicit desktop veto is not an adversarial isolation mechanism. Outside this KDE target, the separate [Hyprland preview](HYPRLAND_PREVIEW.md)
-implements an experimental non-KDE live host. GNOME/X11 integration is not yet
-implemented; no compositor APIs are
+explicit desktop veto is not an adversarial isolation mechanism. Outside this KDE target, the separate [Linux shell preview](LINUX_SHELL_PREVIEW.md)
+implements experimental non-KDE live hosts: Hyprland/Sway Wayland and
+XFCE/Cinnamon/GNOME Xorg. GNOME Wayland remains visual-only; no APIs are
 activated to manufacture a capability. Do not add a same-process PID
 assumption without validating compositor/socket-activation and nested
 launcher behavior.

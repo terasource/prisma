@@ -2,6 +2,8 @@
 #include "platform.h"
 #include "hub.h"
 #include "linux_hyprland.h"
+#include "linux_sway.h"
+#include "linux_x11.h"
 #include "linux_session.h"
 
 #include <LayerShellQt/Window>
@@ -84,7 +86,11 @@ bool selectHost()
         if (layerShellAvailable() && LinuxHyprland::available()) selected = candidate;
         break;
     case Host::Sway:
-    case Host::X11: break; // Integrated in subsequent backend slices.
+        if (layerShellAvailable() && LinuxSway::available()) selected = candidate;
+        break;
+    case Host::X11:
+        if (LinuxX11::available()) selected = candidate;
+        break;
     case Host::Unsupported: break;
     }
     return selected != Host::Unsupported;
@@ -155,6 +161,8 @@ Windows windows()
 {
     switch (selected) {
     case Host::Hyprland: return LinuxHyprland::windows();
+    case Host::Sway: return LinuxSway::windows();
+    case Host::X11: return LinuxX11::windows();
     default: return {};
     }
 }
@@ -167,6 +175,8 @@ bool windowAction(const QVariantMap &window, const QString &operation, const QSt
     if (key && !window.value(QLatin1String(key)).toBool()) return false;
     switch (selected) {
     case Host::Hyprland: return LinuxHyprland::windowAction(window, operation, target);
+    case Host::Sway: return LinuxSway::windowAction(window, operation, target);
+    case Host::X11: return LinuxX11::windowAction(window, operation, target);
     default: return false;
     }
 }

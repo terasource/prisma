@@ -1,6 +1,6 @@
 # Prisma
 
-> **Experimental Hyprland host:** [build and preview instructions](docs/HYPRLAND_PREVIEW.md). The KDE host remains separate. Real compositor acceptance is pending.
+> **Experimental Linux shell host:** [Hyprland/Sway Wayland, XFCE/Cinnamon/GNOME Xorg instructions](docs/LINUX_SHELL_PREVIEW.md). The KDE host remains separate. Real compositor acceptance is pending.
 
 Default search shortcut: **Meta + Shift + K**; Ctrl+Space stays available to other apps. Existing KDE bindings are preserved. Legacy package, executable and settings identifiers remain `Prizma`/`prizma` for compatibility.
 

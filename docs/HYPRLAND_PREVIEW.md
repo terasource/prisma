@@ -3,8 +3,9 @@
 This is an independent Qt Quick host, not a flag that enables KDE services under
 a different compositor. The established KDE Plasma/Wayland target and package
 remain unchanged. The first experimental host is Hyprland on **native Wayland**.
-Sway and X11 desktop backends are subsequent integration slices; GNOME Wayland
-requires a different integration path and currently opens only a visual trial.
+The additional [Sway and X11 desktop backends](LINUX_SHELL_PREVIEW.md) share
+this executable; GNOME Wayland requires a different integration path and currently
+opens only a visual trial.
 
 ## Build in a separate directory
 
@@ -17,7 +18,7 @@ bridge is required by this target.
 
 Arch/CachyOS runtime dependencies (install only if missing):
 ```sh
-sudo pacman -S --needed qt6-base qt6-declarative qt6-multimedia qt6-multimedia-ffmpeg qt6-svg qt6-wayland layer-shell-qt glib2 wayland libpulse
+sudo pacman -S --needed qt6-base qt6-declarative qt6-multimedia qt6-multimedia-ffmpeg qt6-svg qt6-wayland layer-shell-qt glib2 wayland libpulse libx11 libxcb
 ```
 For an Actions artifact, extract its ZIP into a normal directory, then
 `chmod +x prisma-linux-shell` and run `./prisma-linux-shell` from your Hyprland terminal.
