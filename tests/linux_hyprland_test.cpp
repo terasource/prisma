@@ -1,0 +1,142 @@
+#include "../src/native/linux_hyprland.h"
+#include <QCoreApplication>
+#include <QElapsedTimer>
+#include <QDir>
+#include <QFile>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QJsonArray>
+#include <QTemporaryDir>
+#include <QDebug>
+
+#include <atomic>
+#include <mutex>
+#include <thread>
+#include <poll.h>
+#include <sys/socket.h>
+#include <sys/un.h>
+#include <unistd.h>
+
+#define CHECK(x) do { if (!(x)) qFatal("Line %d failed: %s", __LINE__, #x); } while (false)
+
+struct Server {
+    QTemporaryDir root;
+    int fd;
+    std::jthread thread;
+    std::mutex mutex;
+    QHash<QByteArray,QByteArray> responses;
+    std::atomic<int> dispatches{0};
+    QString folder;
+    void lockFile(int pid) {
+        QFile f(folder + "/hyprland.lock");
+        CHECK(f.open(QIODevice::WriteOnly | QIODevice::Truncate));
+        CHECK(f.write(QByteArray::number(pid) + "\nwayland-test\n") > 0);
+    }
+    Server() {
+        CHECK(root.isValid());
+        folder = root.path() + "/hypr/test_instance";
+        CHECK(QDir().mkpath(folder));
+        qputenv("XDG_RUNTIME_DIR",root.path().toUtf8());
+        qputenv("HYPRLAND_INSTANCE_SIGNATURE","test_instance");
+        qputenv("WAYLAND_DISPLAY","wayland-test");
+        lockFile(getpid());
+        fd = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
+        CHECK(fd >= 0);
+        sockaddr_un addr{};
+        addr.sun_family = AF_UNIX;
+        const QByteArray path = QFile::encodeName(folder + "/.socket.sock");
+        CHECK(path.size() < qsizetype(sizeof(addr.sun_path)));
+        std::copy(path.begin(),path.end(),addr.sun_path);
+        CHECK(bind(fd,reinterpret_cast<sockaddr *>(&addr),sizeof(addr)) == 0);
+        CHECK(listen(fd,8) == 0);
+        thread = std::jthread([&](std::stop_token stop){
+            while (!stop.stop_requested()) {
+                pollfd p{fd,POLLIN,0};
+                if (poll(&p,1,15) <= 0) continue;
+                const int client = accept(fd,nullptr,nullptr);
+                if (client < 0) continue;
+                pollfd q{client,POLLIN,0};
+                if (poll(&q,1,100) > 0) {
+                    char buf[256];
+                    const int n = recv(client,buf,sizeof(buf),0);
+                    if (n > 0) {
+                        const QByteArray command(buf,n);
+                        QByteArray response;
+                        { std::lock_guard lock(mutex); response = responses.value(command); }
+                        if (command.startsWith("dispatch ")) ++dispatches;
+                        if (!response.isEmpty()) send(client,response.constData(),response.size(),MSG_NOSIGNAL);
+                    }
+                }
+                close(client);
+            }
+        });
+    }
+    ~Server() { thread.request_stop(); thread.join(); close(fd); }
+    void set(const QByteArray &command, const QByteArray &reply) {
+        std::lock_guard lock(mutex);
+        responses.insert(command,reply);
+    }
+};
+
+int main(int argc,char **argv)
+{
+    QCoreApplication app(argc,argv);
+    Server server;
+    const QByteArray monitor = R"([{"id":0,"name":"DP-1","activeWorkspace":{"id":1,"name":"1"},"specialWorkspace":{"id":0,"name":""},"disabled":false}])";
+    const QByteArray client = R"({"address":"0xabcd","mapped":true,"hidden":false,"pinned":false,"workspace":{"id":1,"name":"1"},"monitor":0,"class":"org.kde.kate","title":"Document","initialClass":"org.kde.kate","initialTitle":"Kate","pid":424242,"fullscreen":2})";
+    server.set("j/version",R"({"version":"0.51.0"})");
+    server.set("j/monitors",monitor);
+    server.set("j/clients","[" + client + "]");
+    server.set("j/activewindow",client);
+    server.set("dispatch focuswindow address:0xabcd","ok");
+    CHECK(LinuxHyprland::available());
+    const auto windows = LinuxHyprland::windows();
+    CHECK(windows.rows.size() == 1);
+    CHECK(windows.active == "0xabcd");
+    CHECK(windows.fullscreen == QStringList{"DP-1"});
+    const auto row = windows.rows.first().toMap();
+    CHECK(row.value("canFocus").toBool());
+    CHECK(!row.value("canClose").toBool());
+    CHECK(LinuxHyprland::windowAction(row,"focus"));
+    CHECK(server.dispatches == 1);
+    CHECK(!LinuxHyprland::windowAction(row,"close"));
+    CHECK(!LinuxHyprland::windowAction(row,"minimize"));
+    auto stale = row; stale["pid"] = 3;
+    CHECK(!LinuxHyprland::windowAction(stale,"focus"));
+    QByteArray changed = client; changed.replace("Document","Other document");
+    server.set("j/clients","[" + changed + "]");
+    CHECK(!LinuxHyprland::windowAction(row,"focus"));
+    CHECK(server.dispatches == 1);
+    server.set("j/clients","[" + client + "," + client + "]");
+    CHECK(LinuxHyprland::windows().rows.isEmpty());
+    server.set("j/clients","[" + client + "]");
+    server.set("j/version",R"({"version":"0.99.0"})");
+    CHECK(!LinuxHyprland::available());
+    CHECK(LinuxHyprland::windows().rows.isEmpty());
+    server.set("j/version",R"({"version":"0.54.0"})");
+    QByteArray stable = client; stable.chop(1); stable += R"(,"stableId":"1234"})";
+    server.set("j/clients","[" + stable + "]");
+    server.set("j/activewindow",stable);
+    const auto modern = LinuxHyprland::windows();
+    CHECK(modern.rows.size() == 1);
+    CHECK(!modern.rows.first().toMap().value("canFocus").toBool());
+    CHECK(!LinuxHyprland::windowAction(modern.rows.first().toMap(),"focus"));
+    server.set("j/version",R"({"version":"0.57.1"})");
+    QByteArray named = stable; named.replace(R"("id":1,"name":"1")",R"("address":"name:work","type":"named","name":"work")");
+    QByteArray monitorNamed = monitor; monitorNamed.replace(R"("id":1,"name":"1")",R"("address":"name:work","type":"named","name":"work")");
+    monitorNamed.replace(R"("id":0,"name":"")",R"("address":"","type":"","name":"")");
+    server.set("j/monitors",monitorNamed);
+    server.set("j/clients","[" + named + "]");
+    server.set("j/activewindow",named);
+    const auto newest = LinuxHyprland::windows();
+    CHECK(newest.rows.size() == 1);
+    CHECK(newest.rows.first().toMap().value("isCurrent").toBool());
+    CHECK(!LinuxHyprland::windowAction(newest.rows.first().toMap(),"focus"));
+    CHECK(server.dispatches == 1);
+    server.lockFile(getpid()+1);
+    CHECK(!LinuxHyprland::available());
+    server.lockFile(getpid());
+    qputenv("HYPRLAND_INSTANCE_SIGNATURE","../test_instance");
+    CHECK(!LinuxHyprland::available());
+    qInfo("Hyprland synthetic IPC: versions, named workspace, exact focus, stale identity, duplicate rows, unknown version, peer PID and traversal PASS");
+}
