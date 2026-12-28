@@ -34,7 +34,7 @@ ApplicationWindow {
     function openSampleBoard() { sampleBoard.show(); sampleBoard.raise(); sampleBoard.requestActivate() }
     function closeSampleBoard() { sampleBoard.close() }
     function openOrganizerReference(groupId, kind, ref) { explanation(); return false }
-    onClosing: sampleBoard.close()
+    onClosing: { tryDockPopup.close(); sampleBoard.close() }
     readonly property bool turkish: Qt.locale().name.startsWith("tr")
     title: "Prisma · " + label("Güvenli önizleme", "Safe preview")
     visible: true
@@ -99,7 +99,7 @@ ApplicationWindow {
     function resetDemo() {
         demoVolume = 62; demoBrightness = 78; demoWifi = true; demoBluetooth = false
         demoMicMuted = false; demoMuted = false; demoPlaying = true; demoPosition = 44000
-        statusText = ""; mode = "controls"
+        tryDockPopup.close(); statusText = ""; mode = "controls"
         organizerLayout = ""; organizerTodaySide = "right"; organizerTodayCards = ""; organizerTodayOrder = ""; organizerTodayDensity = ""
     }
 
@@ -137,8 +137,177 @@ ApplicationWindow {
         function seekMedia(value) { view.demoPosition = Math.max(0, Math.min(180000, value)) }
     }
 
+    // A single local popup serves all dock triggers. It belongs to the ordinary
+    // visual trial window, never an OS panel/layer or desktop service.
+    component TrialDockButton: PanelButton {
+        id: trigger
+        required property string page
+        iconOnly: true
+        selected: tryDockPopup.visible && tryDockPopup.anchorButton === trigger
+        onClicked: tryDockPopup.showAt(trigger, trigger.page)
+    }
+
+    Popup {
+        id: tryDockPopup
+        objectName: "tryDockPopup"
+        popupType: Popup.Item
+        property Item anchorButton: null
+        property string page: ""
+        property bool above: true
+        property real popupX: 0
+        property real popupY: 0
+        readonly property int motionDuration: Look.time(160)
+        readonly property int margin: Math.max(8, Look.gap)
+        readonly property int bodyHeight: page === "activity" ? 192 : page === "controls" ? 170 : page === "notifications" ? 130 : 100
+        parent: anchorButton ?? view.contentItem
+        x: popupX
+        y: popupY
+        padding: Look.inset
+        margins: margin
+        modal: false
+        focus: true
+        closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutsideParent
+        transformOrigin: above ? Popup.Bottom : Popup.Top
+        function showAt(trigger, requestedPage) {
+            if (view.islandOnly || !trigger.visible || !["start", "files", "activity", "controls", "notifications"].includes(requestedPage)) return
+            if (opened && anchorButton === trigger && page === requestedPage) { close(); return }
+            const overlay = Overlay.overlay
+            if (!overlay) return
+            const point = trigger.mapToItem(overlay, 0, 0)
+            if (point.x < 0 || point.y < 0 || point.x + trigger.width > overlay.width || point.y + trigger.height > overlay.height) return
+            anchorButton = trigger
+            page = requestedPage
+            view.statusText = ""
+            const spaceAbove = point.y - 2 * margin
+            const spaceBelow = overlay.height - point.y - trigger.height - 2 * margin
+            above = spaceAbove >= spaceBelow
+            const room = Math.floor(Math.max(spaceAbove, spaceBelow))
+            if (room < 100) { close(); return }
+            width = Math.min(overlay.width - 2 * margin, page === "activity" ? 390 : page === "controls" ? 340 : 290)
+            height = Math.min(room, bodyHeight + 2 * padding + popupHeader.implicitHeight + Look.gap)
+            const left = Math.max(margin, Math.min(overlay.width - width - margin,
+                point.x + trigger.width / 2 - width / 2))
+            popupX = left - point.x
+            popupY = above ? -height - margin : trigger.height + margin
+            open()
+        }
+        // Scrolling/resizing may move the trigger without changing its own x/y.
+        // Dismiss instead of retaining stale desktop-looking coordinates.
+        Connections { target: scroll.contentItem; function onContentYChanged() { tryDockPopup.close() } }
+        Connections { target: view; function onWidthChanged() { tryDockPopup.close() } function onHeightChanged() { tryDockPopup.close() } function onIslandOnlyChanged() { tryDockPopup.close() } }
+        onClosed: { page = ""; view.statusText = "" }
+        enter: Transition {
+            ParallelAnimation {
+                NumberAnimation { property: "opacity"; from: 0; to: 1; duration: tryDockPopup.motionDuration; easing.type: Easing.OutCubic }
+                NumberAnimation { property: "scale"; from: view.motionDisabled ? 1 : 0.96; to: 1; duration: tryDockPopup.motionDuration; easing.type: Easing.OutCubic }
+            }
+        }
+        exit: Transition {
+            ParallelAnimation {
+                NumberAnimation { property: "opacity"; to: 0; duration: Look.time(110); easing.type: Easing.InCubic }
+                NumberAnimation { property: "scale"; to: view.motionDisabled ? 1 : 0.96; duration: Look.time(110); easing.type: Easing.InCubic }
+            }
+        }
+        background: GlassSurface { shade: Look.ground; tint: view.accent; deep: true; polished: true; material: view.material; radius: Look.outer(18) }
+        contentItem: ColumnLayout {
+            spacing: Look.gap
+            RowLayout {
+                id: popupHeader
+                Layout.fillWidth: true
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    spacing: 2
+                    Text { Layout.fillWidth: true; text: ({start: view.label("Başlat", "Start"), files: view.label("Dosyalar", "Files"), activity: view.label("Medya", "Media"), controls: view.label("Hızlı ayarlar", "Quick settings"), notifications: view.label("Bildirimler", "Notifications")})[tryDockPopup.page] ?? ""; color: Look.ink; elide: Text.ElideRight; font { family: Look.family; pixelSize: Look.type(16); weight: Font.DemiBold } }
+                    Text { Layout.fillWidth: true; text: view.label("Örnek veriler · Güvenli deneme", "Sample data · Safe trial"); color: Look.quiet; elide: Text.ElideRight; font { family: Look.family; pixelSize: Look.bodySize } }
+                }
+                PanelButton { iconOnly: true; symbol: "close"; text: view.label("Kapat", "Close"); onClicked: tryDockPopup.close() }
+            }
+            ScrollView {
+                id: popupScroll
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                contentWidth: availableWidth
+                contentHeight: body.implicitHeight
+                clip: true
+                ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+                Loader {
+                    id: body
+                    objectName: "tryDockBody"
+                    width: popupScroll.availableWidth
+                    active: tryDockPopup.visible && tryDockPopup.page !== ""
+                    sourceComponent: tryDockPopup.page === "activity" ? mediaPage : tryDockPopup.page === "controls" ? controlsPage
+                        : tryDockPopup.page === "notifications" ? noticesPage : sampleListPage
+                }
+            }
+        }
+    }
+
+    Component {
+        id: mediaPage
+        ActivityPane { panel: view; implicitHeight: 192; height: implicitHeight }
+    }
+    Component {
+        id: controlsPage
+        ColumnLayout {
+            spacing: Look.gap
+            Text { text: view.label("Ses", "Volume") + " · " + view.demoVolume + "%"; color: Look.ink; font { family: Look.family; pixelSize: Look.bodySize } }
+            PanelSlider { objectName: "tryDockVolume"; Layout.fillWidth: true; from: 0; to: 100; follows: view.demoVolume; onChosen: value => fixture.setVolume(value) }
+            Text { text: view.label("Ekran parlaklığı", "Display brightness") + " · " + view.demoBrightness + "%"; color: Look.ink; font { family: Look.family; pixelSize: Look.bodySize } }
+            PanelSlider { objectName: "tryDockBrightness"; Layout.fillWidth: true; from: 1; to: 100; follows: view.demoBrightness; onChosen: value => fixture.setBrightness(value, "demo-screen") }
+            RowLayout {
+                Layout.fillWidth: true
+                PanelButton { Layout.fillWidth: true; text: "Wi-Fi"; selected: view.demoWifi; onClicked: fixture.toggleDevice("wifi") }
+                PanelButton { Layout.fillWidth: true; text: "Bluetooth"; selected: view.demoBluetooth; onClicked: fixture.toggleDevice("bluetooth") }
+            }
+        }
+    }
+    Component {
+        id: noticesPage
+        ColumnLayout {
+            spacing: Look.gap
+            Repeater {
+                model: [{ title: view.label("Örnek görev tamamlandı", "Sample task completed"), detail: view.label("Örnek görevler", "Sample tasks") },
+                    { title: view.label("Örnek toplantı yaklaşıyor", "Sample meeting soon"), detail: view.label("Örnek takvim", "Sample calendar") }]
+                PanelCard {
+                    id: noticeCard
+                    required property var modelData
+                    objectName: "trySampleNotification"
+                    Layout.fillWidth: true
+                    implicitHeight: 54
+                    RowLayout {
+                        anchors.fill: parent; anchors.margins: Look.gap
+                        SymbolIcon { Layout.preferredWidth: 18; Layout.preferredHeight: 18; name: "bell"; ink: view.accent }
+                        ColumnLayout {
+                            Layout.fillWidth: true; spacing: 2
+                            Text { Layout.fillWidth: true; text: noticeCard.modelData.title; color: Look.ink; elide: Text.ElideRight; font { family: Look.family; pixelSize: Look.bodySize; weight: Font.DemiBold } }
+                            Text { Layout.fillWidth: true; text: noticeCard.modelData.detail; color: Look.quiet; elide: Text.ElideRight; font { family: Look.family; pixelSize: Look.bodySize } }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    Component {
+        id: sampleListPage
+        ColumnLayout {
+            spacing: Look.gap
+            Repeater {
+                model: tryDockPopup.page === "files" ? ["Report.pdf", "Ideas.md"] : [view.label("Örnek editör", "Sample editor"), view.label("Örnek tarayıcı", "Sample browser")]
+                PanelButton {
+                    required property string modelData
+                    Layout.fillWidth: true
+                    text: modelData
+                    symbol: tryDockPopup.page === "files" ? "folder" : "search"
+                    onClicked: view.explanation()
+                }
+            }
+            Text { Layout.fillWidth: true; visible: view.statusText !== ""; text: view.statusText; color: Look.quiet; wrapMode: Text.WordWrap; font { family: Look.family; pixelSize: Look.bodySize } }
+        }
+    }
+
     ScrollView {
         id: scroll
+        objectName: "tryScroll"
         anchors.fill: parent
         padding: 2 * Look.inset
         contentWidth: availableWidth
@@ -223,6 +392,7 @@ ApplicationWindow {
                 }
                 GlassSurface {
                     id: trialDock
+                    objectName: "tryDock"
                     visible: !view.islandOnly
                     anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom; bottomMargin: 24 }
                     width: Math.min(parent.width - 2 * Look.inset, dockRow.implicitWidth + 2 * Look.inset)
@@ -231,11 +401,12 @@ ApplicationWindow {
                         id: dockRow
                         anchors.centerIn: parent
                         spacing: Look.gap
-                        PanelButton { iconOnly: true; symbol: "search"; text: view.label("Örnek başlat", "Sample start"); onClicked: view.explanation() }
-                        PanelButton { iconOnly: true; symbol: "folder"; text: view.label("Örnek dosyalar", "Sample files"); onClicked: view.explanation() }
-                        PanelButton { iconOnly: true; symbol: "music"; text: view.label("Örnek medya", "Sample media"); onClicked: view.toggle("activity") }
-                        PanelButton { iconOnly: true; symbol: "sliders"; text: view.label("Hızlı ayarlar", "Quick settings"); onClicked: view.toggle("controls") }
+                        TrialDockButton { objectName: "tryDockStart"; page: "start"; symbol: "search"; text: view.label("Örnek başlat", "Sample start") }
+                        TrialDockButton { objectName: "tryDockFiles"; page: "files"; symbol: "folder"; text: view.label("Örnek dosyalar", "Sample files") }
+                        TrialDockButton { objectName: "tryDockMedia"; page: "activity"; symbol: "music"; text: view.label("Örnek medya", "Sample media") }
+                        TrialDockButton { objectName: "tryDockControls"; page: "controls"; symbol: "sliders"; text: view.label("Hızlı ayarlar", "Quick settings") }
                         Text { color: Look.ink; text: "12:30"; font { family: Look.family; pixelSize: Look.bodySize; weight: Font.DemiBold } }
+                        TrialDockButton { objectName: "tryDockNotifications"; page: "notifications"; symbol: "bell"; text: view.label("Örnek bildirimler", "Sample notifications") }
                     }
                 }
             }
