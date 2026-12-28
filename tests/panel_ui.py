@@ -3729,6 +3729,29 @@ class PanelTest(unittest.TestCase):
         self.assertEqual(json.loads(self.window.property("themePackStore")), [])
         self.assertNotEqual(json.loads(self.window.property("custom")).get("theme"), "community.sunset")
 
+    def test_quick_controls_center_icon_or_caption_group(self):
+        for theme in ("klasik", "hale", "gece"):
+            self.window.setProperty("custom", json.dumps({"theme": theme}))
+            self.window.setProperty("mode", "controls")
+            QTest.qWait(400)
+            button = self.find_item("openMixer")
+            content = button.property("contentItem")
+            def descendants(item):
+                for child in item.childItems():
+                    yield child
+                    yield from descendants(child)
+            children = list(descendants(content))
+            glyph = next(child for child in children if child.property("name") == "sliders")
+            caption = next(child for child in children if child.property("text") == "Ses")
+            point = glyph.mapToItem(button, QPointF(glyph.width() / 2, glyph.height() / 2))
+            self.assertAlmostEqual(point.x(), button.width() / 2, delta=1)
+            if caption.isVisible():
+                top = glyph.mapToItem(button, QPointF(0, 0)).y()
+                bottom = caption.mapToItem(button, QPointF(0, caption.height())).y()
+                self.assertAlmostEqual((top + bottom) / 2, button.height() / 2, delta=1)
+            else:
+                self.assertAlmostEqual(point.y(), button.height() / 2, delta=1)
+
     def test_hale_theme_uses_ring_levels_without_changing_controls(self):
         self.window.setProperty("mode", "appearance")
         QTest.qWait(400)

@@ -276,24 +276,27 @@ ColumnLayout {
             HoverHandler { id: pointer; enabled: quick.reacts }
             scale: reacts && down ? 0.95 : 1
             Behavior on scale { enabled: quick.reacts; NumberAnimation { duration: Look.time(95) } }
-            contentItem: Column {
+            contentItem: Item {
                 transform: Translate { y: quick.lift }
-                spacing: Look.unit
-                topPadding: controls.compactLayout ? 6 : 2
-                SymbolIcon {
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    width: 16; height: 16
-                    name: quick.symbol
-                    ink: quick.selected ? quick.face : quick.iconInk
-                }
-                Text {
-                    visible: controls.compactLayout
+                Column {
+                    anchors.centerIn: parent
                     width: parent.width
-                    text: quick.caption
-                    horizontalAlignment: Text.AlignHCenter
-                    elide: Text.ElideRight
-                    color: quick.face
-                    font { family: Look.family; pixelSize: Look.type(10) }
+                    spacing: Look.unit
+                    SymbolIcon {
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        width: 16; height: 16
+                        name: quick.symbol
+                        ink: quick.selected ? quick.face : quick.iconInk
+                    }
+                    Text {
+                        visible: controls.compactLayout
+                        width: parent.width
+                        text: quick.caption
+                        horizontalAlignment: Text.AlignHCenter
+                        elide: Text.ElideRight
+                        color: quick.face
+                        font { family: Look.family; pixelSize: Look.type(10) }
+                    }
                 }
             }
             Layout.fillWidth: true
