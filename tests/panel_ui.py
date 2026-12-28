@@ -12754,6 +12754,36 @@ class PanelTest(unittest.TestCase):
         self.assertEqual(planner.rows[0]["title"], "çay")
         self.assertTrue(self.find_item("overviewMedia").isVisible())
 
+    def test_notification_group_expands_exact_rows_and_collapses(self):
+        now = QDateTime.currentMSecsSinceEpoch()
+        class Feed(QObject):
+            history = Property("QVariantList", lambda self: [
+                {"desktop": True, "id": 1, "at": now-1000, "source": "Mail", "summary": "Newest", "body": "First", "actionable": False},
+                {"desktop": True, "id": 2, "at": now-2000, "source": "Other", "summary": "Interleaved", "body": "Other", "actionable": False},
+                {"desktop": True, "id": 3, "at": now-3000, "source": "Mail", "summary": "Older", "body": "Second", "actionable": False},
+                {"desktop": True, "id": 4, "at": now-4000, "source": "Mail", "summary": "Oldest", "body": "Third", "actionable": False},
+            ], constant=True)
+        feed=Feed()
+        self.engine.rootContext().setContextProperty("prizmaDesktopFeed",feed)
+        self.window.setProperty("clearedHistoryAt",0)
+        self.window.setProperty("sessionHistory",True)
+        self.window.setProperty("mode","sessions")
+        QTest.qWait(400)
+        listing=self.find_item("notificationHistoryList")
+        self.assertEqual(listing.property("count"),2)
+        self.click("noticeGroup")
+        self.assertEqual(listing.property("count"),4)
+        self.assertEqual(self.find_item("noticeGroup").property("text"),"−2")
+        pane=self.find_item("sessionsPane")
+        expanded=pane.property("grouped").toVariant()
+        self.assertEqual([entry["id"] for entry in expanded],[1,3,4,2])
+        self.assertEqual([entry["body"] for entry in expanded],["First","Second","Third","Other"])
+        self.assertEqual([entry["at"] for entry in expanded],[now-1000,now-3000,now-4000,now-2000])
+        self.assertTrue(all(entry["actionable"] is False for entry in expanded))
+        self.click("noticeGroup")
+        self.assertEqual(listing.property("count"),2)
+        self.assertEqual(self.window.property("clearedHistoryAt"),0)
+
     def test_notification_search_filters_before_grouping_and_never_clears_history(self):
         now = QDateTime.currentMSecsSinceEpoch()
         class Feed(QObject):

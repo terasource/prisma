@@ -36,13 +36,30 @@ ColumnLayout {
     }
     property double seenBefore: -1
     readonly property var grouped: {
-        const rows = [], first = {}
+        const rows = [], groups = new Map(), emitted = new Set()
+        const groupKey = row => row.desktop ? "d:" + row.source : category === "unread" ? "a:" + row.source : ""
+        // Collect only already-filtered, exact records. Expanding inserts the
+        // matching members beside their newest row instead of scattering older
+        // notices throughout the chronological history.
         for (const row of filteredHistory) {
-            const key = row.desktop ? "d:" + row.source : category === "unread" ? "a:" + row.source : ""
-            if (!key || unfolded.includes(key)) { rows.push(key ? Object.assign({}, row, { group: key, head: !first[key] }) : row); if (key) first[key] = row; continue }
-            if (first[key]) { first[key].more++; continue }
-            first[key] = Object.assign({}, row, { group: key, more: 0 })
-            rows.push(first[key])
+            const key = groupKey(row)
+            if (!key) continue
+            if (!groups.has(key)) groups.set(key, [])
+            groups.get(key).push(row)
+        }
+        for (const row of filteredHistory) {
+            const key = groupKey(row)
+            if (!key) { rows.push(row); continue }
+            if (emitted.has(key)) continue
+            emitted.add(key)
+            const members = groups.get(key)
+            const expanded = members.length > 1 && unfolded.includes(key)
+            if (expanded) {
+                members.forEach((member, index) => rows.push(Object.assign({}, member,
+                    {group: key, head: index === 0, expandedGroup: true, more: index === 0 ? members.length - 1 : 0})))
+            } else {
+                rows.push(Object.assign({}, row, {group: key, more: members.length - 1, head: false}))
+            }
         }
         return rows
     }
@@ -347,7 +364,7 @@ ColumnLayout {
             readonly property date eventTime: new Date(modelData.at ?? 0)
             objectName: pane.showingHistory ? "notificationHistoryRow" : "promptSessionRow"
             width: Math.max(0, ListView.view.width - 7)
-            height: observation ? 77 : 58
+            height: observation ? 77 : modelData.expandedGroup ? 76 : 58
             padding: 10
             hoverEnabled: true
             focusPolicy: actionable ? Qt.StrongFocus : Qt.NoFocus
@@ -417,6 +434,8 @@ ColumnLayout {
                     Text {
                         Layout.fillWidth: true
                         text: [row.status, row.deferredLabel || row.progress, row.identity, row.modelData.agentFeed ? Language.text("Yalnızca durum") : ""].filter(Boolean).join(" · ")
+                        wrapMode: row.modelData.expandedGroup ? Text.Wrap : Text.NoWrap
+                        maximumLineCount: row.modelData.expandedGroup ? 2 : 1
                         textFormat: Text.PlainText
                         elide: Text.ElideRight
                         color: row.approval ? "#f2c583" : pane.panel.muted
@@ -489,9 +508,9 @@ ColumnLayout {
                             Layout.preferredHeight: 23
                             ground: Look.chip
                             fontSize: 11
-                            text: row.modelData.head ? "–" : "+" + (row.modelData.more ?? 0)
+                            text: (row.modelData.head ? "−" : "+") + (row.modelData.more ?? 0)
                             tipEnabled: false
-                            Accessible.name: row.modelData.head ? Language.text("Grubu kapat") : Language.text("Grubu aç")
+                            Accessible.name: Language.text(row.modelData.head ? "Grubu kapat" : "Grubu aç") + " · " + (row.modelData.more ?? 0)
                             onClicked: pane.unfolded = row.modelData.head ? pane.unfolded.filter(key => key !== row.modelData.group) : pane.unfolded.concat([row.modelData.group])
                         }
                     }
