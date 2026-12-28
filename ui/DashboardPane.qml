@@ -3,6 +3,7 @@ import QtQuick
 import "."
 import QtQuick.Controls
 import QtQuick.Layouts
+import QtQuick.Shapes
 import "Language.js" as Language
 import "Reminders.js" as Reminders
 
@@ -10,6 +11,10 @@ ColumnLayout {
     id: home
     objectName: "homeDashboard"
     required property var panel
+    // A dock-hosted dashboard shares the panel's real providers and timer.
+    // It routes supported destinations within the existing dock popup.
+    property bool dockHosted: false
+    property var navigate: (name, centered) => panel.toggle(name, centered)
     readonly property var media: panel.session.media ?? ({})
     readonly property bool localClipboard: panel.nativeShell || panel.tools?.clipboardEnabled === true
     readonly property var clips: localClipboard || panel.tools?.clipboardPrivate === true || panel.presentationMode ? null : panel.clips
@@ -17,7 +22,7 @@ ColumnLayout {
     readonly property var alerts: panel.visibleDesktopNotices ?? []
     readonly property var agenda: panel.plannerEvents.filter(e => panel.eventStart(e) >= panel.minute - 600000)
     readonly property var draft: Reminders.appointment(entry.text, panel.minute)
-    function openMail() { if (!panel.mailActivity.blocked) panel.toggle("mail", true) }
+    function openMail() { if (!panel.mailActivity.blocked) navigate("mail", true) }
     property int section: 1
     property var githubEvents: []
     property var request: null
@@ -59,7 +64,7 @@ ColumnLayout {
     }
     function focusFor(minutes) { panel.startFocusTimer(minutes) }
     onSectionChanged: {
-        if (section === 0) clips?.refresh?.()
+        if (!dockHosted && section === 0) clips?.refresh?.()
         else clips?.forget?.()
     }
     Component.onDestruction: { cancelActivity(); if (section === 0) clips?.forget?.() }
@@ -94,6 +99,11 @@ ColumnLayout {
     }
     RowLayout {
         Layout.fillWidth: true
+        LabelText {
+            visible: home.dockHosted
+            text: home.panel.timeText()
+            font { pixelSize: Look.type(25); weight: Font.Bold; features: ({ "tnum": 1 }) }
+        }
         ColumnLayout {
             Layout.fillWidth: true
             spacing: 1
@@ -101,24 +111,28 @@ ColumnLayout {
                 Layout.fillWidth: true
                 readonly property int hour: home.panel.clock.getHours()
                 text: Language.text(hour < 6 ? "İyi geceler" : hour < 12 ? "Günaydın" : hour < 18 ? "İyi günler" : "İyi akşamlar")
-                font { pixelSize: Look.type(17); weight: Font.Bold }
+                font { pixelSize: Look.type(home.dockHosted ? 12 : 17); weight: Font.Bold }
             }
-            LabelText { color: Look.quiet; text: Language.locale().toString(home.panel.clock, "dddd, d MMMM") }
+            LabelText { Layout.fillWidth: home.dockHosted; color: Look.quiet; font.pixelSize: home.dockHosted ? Look.type(10) : Look.bodySize; text: Language.locale().toString(home.panel.clock, "dddd, d MMMM") }
         }
-        LabelText { text: home.panel.timeText(); font { pixelSize: Look.type(21); weight: Font.DemiBold } }
-        Key { visible: Look.dashboardExpanded; iconOnly: true; symbol: "grid"; text: Language.text("Sekmeler"); onClicked: home.panel.showPanelTabs = !home.panel.showPanelTabs }
+        LabelText { visible: !home.dockHosted; text: home.panel.timeText(); font { pixelSize: Look.type(21); weight: Font.DemiBold } }
+        Key { visible: !home.dockHosted && Look.dashboardExpanded; iconOnly: true; symbol: "grid"; text: Language.text("Sekmeler"); onClicked: home.panel.showPanelTabs = !home.panel.showPanelTabs }
         Key {
             objectName: "dashboardStash"
             visible: home.panel.tools?.stashAvailable === true && !home.panel.safeMode
             iconOnly: true; symbol: "folder"; text: Language.text("Geçici raf")
             hasIndicator: (home.panel.tools?.stashEntries?.length ?? 0) > 0
-            onClicked: home.panel.toggle("stash", true)
+            onClicked: home.navigate("stash", true)
         }
-        Key { iconOnly: true; symbol: "gear"; text: Language.text("Ayarlar"); onClicked: home.panel.openSettings(0) }
+        Key { iconOnly: true; symbol: "gear"; text: Language.text("Ayarlar"); onClicked: {
+            if (home.dockHosted) { home.panel.settingsSection = 0; home.navigate("appearance", true) }
+            else home.panel.openSettings(0)
+        } }
     }
     PanelCard {
         Layout.fillWidth: true
         id: player
+        visible: !home.dockHosted || home.media.available === true
         readonly property real artSize: Look.dashboardExpanded ? Math.min(104, Math.max(68, Math.floor(width / 14) * Look.unit)) : 60
         Layout.preferredHeight: Look.dashboardExpanded ? artSize + 2 * Look.gap : 78
         gradient: Look.smoothPanels ? albumTint : null
@@ -190,7 +204,147 @@ ColumnLayout {
             }
         }
     }
+    RowLayout {
+        visible: home.dockHosted
+        Layout.fillWidth: true
+        spacing: Look.gap
+        PanelCard {
+            Layout.preferredWidth: 126
+            Layout.minimumWidth: 0
+            Layout.preferredHeight: 142
+            ColumnLayout {
+                anchors.fill: parent
+                anchors.margins: Look.gap
+                spacing: 3
+                LabelText { text: Language.text("Odak"); color: Look.quiet; font.pixelSize: Look.captionSize }
+                Item {
+                    id: focusRing
+                    Layout.alignment: Qt.AlignHCenter
+                    Layout.preferredWidth: 68
+                    Layout.preferredHeight: 68
+                    readonly property real fraction: Math.max(0, Math.min(1,
+                        home.panel.remainingSeconds / Math.max(1, home.panel.timerMinutes * 60)))
+                    Shape {
+                        anchors.fill: parent
+                        ShapePath {
+                            strokeColor: Look.chip; strokeWidth: 4; capStyle: ShapePath.RoundCap; fillColor: "transparent"
+                            PathAngleArc { centerX: 34; centerY: 34; radiusX: 30; radiusY: 30; startAngle: -90; sweepAngle: 359.9 }
+                        }
+                        ShapePath {
+                            strokeColor: home.panel.accent; strokeWidth: 4; capStyle: ShapePath.RoundCap; fillColor: "transparent"
+                            PathAngleArc { centerX: 34; centerY: 34; radiusX: 30; radiusY: 30; startAngle: -90; sweepAngle: Math.max(0.1, focusRing.fraction * 359.9) }
+                        }
+                    }
+                    LabelText {
+                        anchors.centerIn: parent
+                        text: home.panel.timerText
+                        font { pixelSize: Look.type(14); weight: Font.Bold; features: ({ "tnum": 1 }) }
+                    }
+                }
+                RowLayout {
+                    Layout.fillWidth: true
+                    Key {
+                        objectName: "refractDashboardFocus"
+                        Layout.fillWidth: true
+                        Layout.minimumWidth: 0
+                        iconOnly: true
+                        symbol: "timer"
+                        text: Language.text("Odak")
+                        onClicked: home.navigate("focus", true)
+                    }
+                    Key {
+                        objectName: "refractDashboardStartFocus"
+                        Layout.fillWidth: true
+                        Layout.minimumWidth: 0
+                        iconOnly: true
+                        symbol: "play"
+                        text: Language.text("Başlat")
+                        enabled: !home.panel.timerRunning
+                        onClicked: home.focusFor(home.panel.timerMinutes)
+                    }
+                }
+            }
+        }
+        PanelCard {
+            Layout.fillWidth: true
+            Layout.minimumWidth: 0
+            Layout.preferredHeight: 142
+            ColumnLayout {
+                anchors.fill: parent
+                anchors.margins: Look.gap
+                spacing: 4
+                RowLayout {
+                    Layout.fillWidth: true
+                    LabelText { Layout.fillWidth: true; text: Language.text("Görevler"); color: Look.quiet; font.pixelSize: Look.captionSize }
+                    LabelText { text: String(home.tasks.length); color: Look.quiet; font.pixelSize: Look.captionSize }
+                }
+                Repeater {
+                    model: home.dockHosted ? home.tasks.slice(0, 3) : []
+                    Key {
+                        required property var modelData
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: 24
+                        Layout.minimumWidth: 0
+                        quiet: true
+                        symbol: "check"
+                        text: String(modelData.title || modelData.text || "").slice(0, 120)
+                        onClicked: home.panel.planner.setCompleted(modelData.id, true)
+                    }
+                }
+                LabelText {
+                    visible: home.tasks.length === 0
+                    Layout.fillWidth: true
+                    text: Language.text("Henüz kayıt yok")
+                    color: Look.quiet
+                    font.pixelSize: Look.captionSize
+                }
+                Item { Layout.fillHeight: true }
+                Key {
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: 23
+                    text: Language.text("Yeni görev")
+                    symbol: "plus"
+                    onClicked: entry.forceActiveFocus()
+                }
+            }
+        }
+    }
+    RowLayout {
+        visible: home.dockHosted && metricRepeater.count > 0
+        Layout.fillWidth: true
+        spacing: Look.gap
+        Repeater {
+            id: metricRepeater
+            model: !home.dockHosted ? [] : [
+                { label: Language.text("Bellek"), value: home.panel.memoryPercent, text: home.panel.memoryPercent + "%", hue: "#a99bff" },
+                { label: Language.text("Disk") + " · " + Language.text("Kullanılabilir"), value: home.panel.homeVolume ? home.panel.homeVolume.free * 100 / home.panel.homeVolume.total : -1,
+                    text: home.panel.homeVolume ? Language.locale().formattedDataSize(home.panel.homeVolume.free, 1) : "", hue: "#62d999" },
+                { label: Language.text("İşlemci"), value: home.panel.cpuPercent, text: home.panel.cpuPercent + "%", hue: "#62b8e8" }
+            ].filter(row => Number.isFinite(row.value) && row.value >= 0 && row.value <= 100).slice(0, 2)
+            PanelCard {
+                id: metric
+                required property var modelData
+                Layout.fillWidth: true
+                Layout.minimumWidth: 0
+                Layout.preferredHeight: 58
+                ColumnLayout {
+                    anchors.fill: parent
+                    anchors.margins: Look.gap
+                    spacing: 2
+                    LabelText { Layout.fillWidth: true; text: metric.modelData.label; color: Look.quiet; font.pixelSize: Look.captionSize }
+                    LabelText { Layout.fillWidth: true; text: metric.modelData.text; font.pixelSize: Look.type(14); font.weight: Font.Bold }
+                    Rectangle {
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: 3
+                        radius: 1.5; color: Look.chip
+                        Rectangle { width: parent.width * metric.modelData.value / 100; height: parent.height; radius: parent.radius; color: metric.modelData.hue }
+                    }
+                }
+            }
+        }
+    }
     Rectangle {
+        visible: !home.dockHosted
         Layout.fillWidth: true
         Layout.preferredHeight: Look.dashboardExpanded ? 38 : 28
         color: Look.smoothPanels ? Look.card : "transparent"
@@ -203,7 +357,7 @@ ColumnLayout {
                 text: home.panel.timerRunning ? home.panel.timerText : Language.text("Odak")
                 quiet: Look.smoothPanels
                 symbol: "timer"
-                onClicked: home.panel.toggle("focus", true)
+                onClicked: home.navigate("focus", true)
             }
             Repeater {
                 model: [5, 15, 25]
@@ -219,6 +373,7 @@ ColumnLayout {
         }
     }
     Rectangle {
+        visible: !home.dockHosted
         Layout.fillWidth: true
         Layout.preferredHeight: 28
         radius: 9
@@ -248,7 +403,7 @@ ColumnLayout {
         }
     }
     RowLayout {
-        visible: home.section === 4
+        visible: !home.dockHosted && home.section === 4
         Layout.fillWidth: true
         PanelTextField {
             id: account
@@ -267,12 +422,13 @@ ColumnLayout {
     }
     ListView {
         id: items
+        visible: !home.dockHosted
         Layout.fillWidth: true
         Layout.fillHeight: true
         Layout.minimumHeight: 38
         clip: true
         spacing: 3
-        model: home.section === 0 ? (home.panel.tools?.clipboardPrivate === true || home.panel.presentationMode ? [] : home.localClipboard ? home.panel.tools?.clipboardEntries ?? [] : home.clips?.entries ?? []) : home.section === 1 ? home.tasks : home.section === 2 ? home.alerts : home.githubEvents
+        model: home.dockHosted ? [] : home.section === 0 ? (home.panel.tools?.clipboardPrivate === true || home.panel.presentationMode ? [] : home.localClipboard ? home.panel.tools?.clipboardEntries ?? [] : home.clips?.entries ?? []) : home.section === 1 ? home.tasks : home.section === 2 ? home.alerts : home.githubEvents
         delegate: PanelButton {
             required property var modelData
             width: items.width
@@ -292,7 +448,7 @@ ColumnLayout {
                 else if (home.section === 0) home.clips?.choose?.(modelData.index, false)
                 else if (home.section === 1) home.panel.planner.setCompleted(modelData.id, true)
                 else if (modelData.actionable) home.panel.openDesktopNotice(modelData)
-                else { home.panel.sessionHistory = true; home.panel.toggle("sessions", true) }
+                else { home.panel.sessionHistory = true; home.navigate("sessions", true) }
             }
         }
         LabelText {
@@ -307,11 +463,11 @@ ColumnLayout {
     }
     RowLayout {
         Layout.fillWidth: true
-        LabelText { Layout.fillWidth: true; text: Look.dashboardExpanded ? Language.locale().toString(home.panel.clock, "MMMM yyyy") : Language.text("Takvim"); font.weight: Font.Bold }
-        Key { iconOnly: true; symbol: "calendar"; text: Language.text("Takvim"); onClicked: home.panel.toggle("calendar", true) }
+        LabelText { Layout.fillWidth: true; text: Look.dashboardExpanded || home.dockHosted ? Language.locale().toString(home.panel.clock, "MMMM yyyy") : Language.text("Takvim"); font.weight: Font.Bold }
+        Key { iconOnly: true; symbol: "calendar"; text: Language.text("Takvim"); onClicked: home.navigate("calendar", true) }
     }
     RowLayout {
-        visible: Look.dashboardExpanded
+        visible: Look.dashboardExpanded || home.dockHosted
         Layout.fillWidth: true
         Repeater {
             model: 7
@@ -342,7 +498,7 @@ ColumnLayout {
                     home.panel.calendarYear = date.getFullYear()
                     home.panel.calendarMonth = date.getMonth()
                     home.panel.dashboardDay = date.getDate()
-                    home.panel.toggle("calendar", true)
+                    home.navigate("calendar", true)
                 }
             }
         }
@@ -368,9 +524,10 @@ ColumnLayout {
                 }
             }
             text: home.panel.momentText(home.panel.eventStart(modelData)) + " · " + modelData.title
-            onClicked: home.panel.toggle("calendar", true)
+            onClicked: home.navigate("calendar", true)
         }
     }
+    Item { visible: home.dockHosted; Layout.fillHeight: true; Layout.minimumHeight: 0 }
     LabelText {
         Layout.fillWidth: true
         visible: !!home.draft

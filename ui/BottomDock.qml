@@ -163,7 +163,7 @@ Window {
     readonly property bool showsStatus: island.dockStatus !== false
     readonly property bool readingsFirst: showsStatus && Look.get("dockReadingSide") === "left"
     readonly property int islandGap: showsStatus && Look.get("dockIslands") ? px(8) : 0
-    readonly property bool separateReadings: islandGap > 0 && Look.smoothPanels
+    readonly property bool separateReadings: islandGap > 0 && Look.segmentedDockLayout
     readonly property string effectiveGroupOrder: visualProfile.groupOrder ?? Look.get("dockGroupOrder")
     readonly property bool groupOverride: showsStatus && DockReadings.validGroupOrder(effectiveGroupOrder)
     readonly property var groupOrder: DockReadings.groupOrder(effectiveGroupOrder, Look.get("dockReadingSide"))
@@ -1945,7 +1945,7 @@ Window {
                 part: "clock"
                 visible: !dock.hiddenParts.includes("clock")
                 Accessible.name: timeText.text + ", " + dateText.text
-                onClicked: dock.openDockPage(clockButton, "calendar")
+                onClicked: dock.openDockPage(clockButton, Look.refractLayout ? "dashboard" : "calendar")
                 contentItem: Item {
                     implicitWidth: Math.max(timeText.implicitWidth, dateText.visible ? dateText.implicitWidth : 0)
                     Column {
@@ -1994,6 +1994,7 @@ Window {
             close()
         }
         readonly property var labels: ({
+            dashboard: [Language.text("Bugün"), "grid"],
             activity: [Language.text("Müzik"), "music"],
             calendar: [Language.text("Takvim"), "calendar"],
             focus: [Language.text("Odak"), "timer"],
@@ -2003,12 +2004,14 @@ Window {
             notes: [Language.text("Notlar"), "note"],
             downloads: [Language.text("İndirilenler"), "download"]
         })
-        readonly property var tabs: (group === "time" ? ["calendar", "focus"]
+        readonly property var tabs: (group === "refractTime" ? ["dashboard", "calendar", "focus"]
+            : group === "time" ? ["calendar", "focus"]
             : group === "system" ? ["mixer", "controls", "battery"] : [page])
             .filter(name => permitted(name))
         function permitted(name) {
             return Object.prototype.hasOwnProperty.call(labels, name)
                 && (!dock.inPresentation || dock.island.allowedInPresentation(name))
+                && (name !== "dashboard" || Look.refractLayout && !dock.island.safeMode)
                 && (name !== "activity" || dock.island.session.media?.available === true)
                 && (name !== "mixer" || dock.island.session.audioReady === true)
                 && (name !== "battery" || dock.island.batteryPercent >= 0)
@@ -2016,7 +2019,8 @@ Window {
                 && (name !== "downloads" || !!dock.island.downloads)
         }
         function groupFor(name) {
-            return ["calendar", "focus"].includes(name) ? "time"
+            return (Look.refractLayout && ["dashboard", "calendar", "focus"].includes(name)) ? "refractTime"
+                : ["calendar", "focus"].includes(name) ? "time"
                 : ["mixer", "battery", "controls"].includes(name) ? "system" : name
         }
         function selectPage(name) {
@@ -2037,7 +2041,11 @@ Window {
             dock.island.toggle(name, centered)
         }
         readonly property bool permittedPage: permitted(page)
-        readonly property point anchorOffset: anchorItem ? dock.readingPopupOffset(anchorItem, width, height, (anchorItem.width - width) / 2) : Qt.point(0, 0)
+        // The Refract dashboard aligns its right edge to the real clock
+        // trigger, then uses the same per-screen clamp as the other popovers.
+        property bool refractGeometry: false
+        readonly property point anchorOffset: anchorItem ? dock.readingPopupOffset(anchorItem, width, height,
+            refractGeometry ? anchorItem.width - width : (anchorItem.width - width) / 2) : Qt.point(0, 0)
         parent: anchorItem ?? launcherButton
         x: anchorOffset.x
         y: anchorOffset.y
@@ -2046,10 +2054,11 @@ Window {
         // display capabilities scroll the body rather than moving its window.
         function sizeForGroup() {
             const sizes = dock.island.paneSizes
+            refractGeometry = group === "refractTime"
             const targetWidth = group === "system" ? Math.max(388, sizes.controls[0])
-                : group === "time" ? Math.max(400, sizes.calendar[0]) : (sizes[group]?.[0] ?? 400)
+                : group === "refractTime" ? 366 : group === "time" ? Math.max(400, sizes.calendar[0]) : (sizes[group]?.[0] ?? 400)
             const targetHeight = group === "system" ? Math.min(420, Math.max(340, sizes.controls[1]))
-                : group === "time" ? Math.max(350, sizes.calendar[1]) : group === "activity" ? 188 : (sizes[group]?.[1] ?? 420)
+                : group === "refractTime" ? 520 : group === "time" ? Math.max(350, sizes.calendar[1]) : group === "activity" ? 188 : (sizes[group]?.[1] ?? 420)
             width = Math.max(1, Math.min(dock.screen.width - 16, targetWidth + 24))
             height = Math.max(1, Math.min(dock.screen.height - dock.trayHeight - dock.topInset - dock.bottomGap - 32, targetHeight + 56))
         }
@@ -2070,6 +2079,10 @@ Window {
             if (nextAnchor && nextPage) Qt.callLater(dock.openDockPage, nextAnchor, nextPage)
         }
         onPermittedPageChanged: if (!permittedPage && visible) abandon()
+        Connections {
+            target: Look
+            function onRefractLayoutChanged() { if (readingPopover.visible && readingPopover.refractGeometry) readingPopover.abandon() }
+        }
         Connections {
             target: readingPopover.anchorItem
             function onVisibleChanged() { if (!readingPopover.anchorItem?.visible) readingPopover.abandon() }
@@ -2154,12 +2167,13 @@ Window {
                     id: readingLoader
                     width: readingScroll.availableWidth
                     height: Math.max(readingScroll.availableHeight,
-                        readingPopover.page === "activity" ? 168 : (dock.island.paneSizes[readingPopover.page]?.[1] ?? 0) - 15)
+                        readingPopover.page === "dashboard" ? Math.max(490, item?.implicitHeight ?? 0) : readingPopover.page === "activity" ? 168 : (dock.island.paneSizes[readingPopover.page]?.[1] ?? 0) - 15)
                     // Normal dismissal fades the actual content; policy
                     // changes immediately remove it and revoke interactive views.
                     active: readingPopover.visible && !readingPopover.redacted && readingPopover.permittedPage
                     sourceComponent: {
                         switch (readingPopover.page) {
+                        case "dashboard": return dockDashboard
                         case "activity": return dockPlayer
                         case "calendar": return dockCalendar
                         case "focus": return dockFocus
@@ -2173,6 +2187,14 @@ Window {
                     }
                     onLoaded: readingScroll.contentItem.contentY = 0
                 }
+            }
+        }
+        Component {
+            id: dockDashboard
+            DashboardPane {
+                panel: dock.island
+                dockHosted: true
+                navigate: (name, centered) => readingPopover.navigate(name, centered)
             }
         }
         Component { id: dockPlayer; ActivityPane { panel: dock.island; compactPlayer: true } }
