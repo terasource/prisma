@@ -10,6 +10,19 @@ ColumnLayout {
     required property var panel
     readonly property bool watch: panel.showStopwatch
     readonly property bool running: watch ? panel.watchStarted > 0 : panel.timerRunning
+    readonly property bool durationEditable: !watch && !running
+    property bool editingDuration: false
+    onDurationEditableChanged: if (!durationEditable) editingDuration = false
+    // A draft only changes the timer on Enter, never on blur or outside click.
+    TapHandler {
+        enabled: activity.editingDuration
+        onTapped: point => {
+            if (!activity.editingDuration) return
+            const p = customMinutes.mapFromItem(activity, point.position.x, point.position.y)
+            if (p.x < 0 || p.y < 0 || p.x >= customMinutes.width || p.y >= customMinutes.height)
+                activity.editingDuration = false
+        }
+    }
     spacing: 9
     SectionHeading { panel: activity.panel; title: Language.text("Odak"); Layout.fillWidth: true }
     RowLayout {
@@ -89,7 +102,7 @@ ColumnLayout {
     }
     PanelCard {
         Layout.fillWidth: true
-        Layout.preferredHeight: activity.watch ? 117 : 151
+        Layout.preferredHeight: 117
         radius: Look.controlRadius
         light: activity.running || activity.panel.timerFinished ? 0.8 : 0
 
@@ -99,13 +112,82 @@ ColumnLayout {
             spacing: 6
             RowLayout {
                 Layout.fillWidth: true
-                Text {
+                Item {
                     Layout.fillWidth: true
-                    objectName: "focusReading"
-                    text: activity.watch ? activity.panel.watchText : activity.panel.timerText
-                    color: activity.panel.ink
-                    font { family: activity.panel.typeface; pixelSize: Look.type(33); weight: Font.DemiBold; letterSpacing: -1.7 }
-                    Accessible.name: activity.watch ? Language.text("Kronometre") + " " + text : activity.panel.timerFinished ? Language.text("Odak süresi doldu") : Language.text("Kalan süre ") + text
+                    Layout.preferredHeight: reading.implicitHeight
+                    Button {
+                        id: reading
+                        objectName: "focusReading"
+                        anchors.fill: parent
+                        padding: 0
+                        text: activity.watch ? activity.panel.watchText : activity.panel.timerText
+                        enabled: activity.durationEditable
+                        visible: !activity.editingDuration
+                        hoverEnabled: enabled
+                        Accessible.name: activity.watch ? Language.text("Kronometre") + " " + text
+                            : activity.durationEditable ? Language.text("Özel süre (1–180 dakika)") + " · " + text
+                            : activity.panel.timerFinished ? Language.text("Odak süresi doldu") : Language.text("Kalan süre ") + text
+                        Accessible.description: activity.durationEditable ? Language.text("Özel süre (1–180 dakika)") : ""
+                        background: Rectangle {
+                            radius: Look.smallRadius
+                            color: reading.hovered ? Qt.alpha(activity.panel.accent, 0.08) : "transparent"
+                            border.width: reading.visualFocus ? 1 : 0
+                            border.color: activity.panel.accent
+                        }
+                        contentItem: Text {
+                            text: reading.text
+                            color: activity.panel.ink
+                            verticalAlignment: Text.AlignVCenter
+                            font { family: activity.panel.typeface; pixelSize: Look.type(33); weight: Font.DemiBold; letterSpacing: -1.7 }
+                        }
+                        HoverHandler { cursorShape: reading.enabled ? Qt.PointingHandCursor : Qt.ArrowCursor }
+                        PanelToolTip { parent: reading; text: Language.text("Özel süre (1–180 dakika)"); visible: reading.enabled && reading.hovered && !reading.down }
+                        onClicked: {
+                            if (!activity.durationEditable) return
+                            customMinutes.text = String(activity.panel.timerMinutes)
+                            activity.editingDuration = true
+                            customMinutes.forceActiveFocus()
+                            customMinutes.selectAll()
+                        }
+                    }
+                    PanelTextField {
+                        id: customMinutes
+                        objectName: "focusCustomMinutes"
+                        anchors.fill: parent
+                        visible: activity.editingDuration
+                        enabled: activity.durationEditable
+                        leftPadding: 2
+                        rightPadding: minutesUnit.implicitWidth + Look.unit * 2
+                        font { family: activity.panel.typeface; pixelSize: Look.type(33); weight: Font.DemiBold; letterSpacing: -1.7 }
+                        placeholderText: "1–180"
+                        Accessible.name: Language.text("Özel süre (1–180 dakika)")
+                        inputMethodHints: Qt.ImhDigitsOnly
+                        maximumLength: 3
+                        validator: IntValidator { bottom: 1; top: 180 }
+                        readonly property bool validMinutes: acceptableInput && /^[0-9]{1,3}$/.test(text)
+                            && Number(text) >= 1 && Number(text) <= 180
+                        onActiveFocusChanged: if (!activeFocus) activity.editingDuration = false
+                        onAccepted: {
+                            if (!activity.durationEditable || !validMinutes) return
+                            activity.panel.selectTime(Number(text))
+                            activity.editingDuration = false
+                            reading.forceActiveFocus()
+                        }
+                        Keys.onShortcutOverride: event => { if (event.key === Qt.Key_Escape) event.accepted = true }
+                        Keys.onEscapePressed: event => {
+                            activity.editingDuration = false
+                            reading.forceActiveFocus()
+                            event.accepted = true
+                        }
+                    }
+                    Text {
+                        id: minutesUnit
+                        anchors { right: parent.right; verticalCenter: parent.verticalCenter; rightMargin: Look.unit }
+                        visible: activity.editingDuration
+                        text: Language.text(" dk")
+                        color: activity.panel.muted
+                        font { family: activity.panel.typeface; pixelSize: Look.captionSize }
+                    }
                 }
                 PanelButton {
                     objectName: "timerReset"
@@ -125,6 +207,7 @@ ColumnLayout {
                 }
             }
             GlowBar {
+                objectName: "focusProgress"
                 visible: !activity.watch
                 Layout.fillWidth: true
                 Layout.preferredHeight: 4
@@ -160,46 +243,6 @@ ColumnLayout {
                             font { family: activity.panel.typeface; pixelSize: Look.bodySize; weight: Font.Medium }
                         }
                     }
-                }
-            }
-            RowLayout {
-                Layout.fillWidth: true
-                visible: !activity.watch
-                spacing: 6
-                Text {
-                    Layout.fillWidth: true
-                    text: Language.text("Özel süre")
-                    color: activity.panel.muted
-                    font { family: activity.panel.typeface; pixelSize: Look.captionSize }
-                }
-                PanelTextField {
-                    id: customMinutes
-                    objectName: "focusCustomMinutes"
-                    Layout.preferredWidth: 96
-                    Layout.preferredHeight: 28
-                    enabled: !activity.running
-                    placeholderText: Language.text("1–180 dk")
-                    Accessible.name: Language.text("Özel süre (1–180 dakika)")
-                    inputMethodHints: Qt.ImhDigitsOnly
-                    maximumLength: 3
-                    validator: IntValidator { bottom: 1; top: 180 }
-                    readonly property bool validMinutes: acceptableInput && /^[0-9]{1,3}$/.test(text)
-                        && Number(text) >= 1 && Number(text) <= 180
-                    function applyDuration() {
-                        if (!activity.watch && !activity.running && validMinutes) {
-                            activity.panel.selectTime(Number(text))
-                            clear()
-                        }
-                    }
-                    onAccepted: applyDuration()
-                }
-                PanelButton {
-                    objectName: "focusCustomApply"
-                    Layout.preferredHeight: 28
-                    text: Language.text("Uygula")
-                    enabled: customMinutes.enabled && customMinutes.validMinutes
-                    accent: activity.panel.accent
-                    onClicked: customMinutes.applyDuration()
                 }
             }
         }
