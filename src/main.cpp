@@ -1692,6 +1692,25 @@ int main(int argc, char *argv[])
         // Destroying registered actions releases the grabs without erasing
         // user bindings. Recreate them with KGlobalAccel autoload on return.
         auto *owner = new QObject(&desktop);
+        // This one explicitly enabled replay action has its own lifetime.
+        // Keep every other global action released in a game; readiness excludes
+        // private/safe mode, stale buffer setup and a stopped replay process.
+        const auto syncMomentShortcut = [owner, &game, window, liveProbe] {
+            const bool wanted = !liveProbe && (!game.active() || window->property("momentReady").toBool());
+            auto *existing = owner->findChild<QAction *>(QStringLiteral("prizma-moment"), Qt::FindDirectChildrenOnly);
+            if (wanted == (existing != nullptr)) return;
+            if (!wanted) {
+                delete existing;
+                return;
+            }
+            auto *action = new QAction(QCoreApplication::translate("Prizma", "Prizma son anı kaydet"), owner);
+            action->setObjectName(QStringLiteral("prizma-moment"));
+            if (KGlobalAccel::setGlobalShortcut(action, QKeySequence(Qt::META | Qt::SHIFT | Qt::Key_B)))
+                QObject::connect(action, &QAction::triggered, window, [window, &game] {
+                    if (!game.active() || window->property("momentReady").toBool())
+                        QMetaObject::invokeMethod(window, "saveMoment");
+                });
+        };
         const auto syncShortcuts = [owner, &desktop, &game, window, liveProbe] {
             delete owner->findChild<QObject *>(QStringLiteral("shortcutBindings"), Qt::FindDirectChildrenOnly);
             if (game.active()) return;
@@ -1711,7 +1730,6 @@ int main(int argc, char *argv[])
                 {"prizma-copy-text", QT_TRANSLATE_NOOP("Prizma", "Prizma ekrandaki yazıyı kopyala"), "copyScreenText", Qt::Key_T},
                 {"prizma-notes", QT_TRANSLATE_NOOP("Prizma", "Prizma notlar"), "openNotes", Qt::Key_N},
                 {"prizma-record", QT_TRANSLATE_NOOP("Prizma", "Prizma ekran kaydı"), "toggleRecording", Qt::Key_R},
-                {"prizma-moment", QT_TRANSLATE_NOOP("Prizma", "Prizma son anı kaydet"), "saveMoment", Qt::Key_B},
                 {"prizma-emoji", QT_TRANSLATE_NOOP("Prizma", "Prizma emoji ve simgeler"), "openEmoji", Qt::Key_E},
                 {"prizma-game", QT_TRANSLATE_NOOP("Prizma", "Prizma oyun paneli"), "openGame", Qt::Key_G},
                 {"prizma-snip", QT_TRANSLATE_NOOP("Prizma", "Prizma alan yakala ve düzenle"), "snip", Qt::Key_X},
@@ -1728,6 +1746,15 @@ int main(int argc, char *argv[])
         };
         QObject::connect(&game, &GameMode::activeChanged, &desktop, syncShortcuts);
         syncShortcuts();
+        // Observe readiness, not canSaveMoment: a pending save must not
+        // unregister/re-register the grab. No readiness signal means no
+        // in-game exception can be enabled.
+        auto *momentObserver = new PropertyObserver(syncMomentShortcut, owner);
+        const auto readyConnection = QObject::connect(window, SIGNAL(momentReadyChanged()), momentObserver, SLOT(notify()));
+        if (readyConnection) {
+            QObject::connect(&game, &GameMode::activeChanged, owner, syncMomentShortcut);
+            syncMomentShortcut();
+        }
     }
     if (snapshotting && !benchmarking) {
         if (mode == u"island" || mode == u"island-claude" || mode == u"island-gemini") {

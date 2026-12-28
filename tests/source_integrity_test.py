@@ -62,6 +62,19 @@ class SourceIntegrityTest(unittest.TestCase):
         self.assertNotIn('"Ctrl+Space"', tour)
         self.assertIn('"Meta+Shift+K"', tour)
 
+    def test_game_replay_shortcut_has_a_separate_readiness_lifetime(self):
+        kde = (ROOT / "src/main.cpp").read_text()
+        self.assertIn('window->property("momentReady")', kde)
+        self.assertIn('SIGNAL(momentReadyChanged())', kde)
+        block = kde.split("const auto syncMomentShortcut", 1)[1].split("const auto syncShortcuts", 1)[0]
+        self.assertIn('game.active()', block)
+        self.assertIn('momentReady', block)
+        self.assertIn('Qt::Key_B', block)
+        self.assertIn('if (wanted == (existing != nullptr)) return;', block)
+        extras = kde.split('const auto syncShortcuts', 1)[1].split('syncShortcuts();', 1)[0]
+        self.assertIn('if (game.active()) return;', extras)
+        self.assertNotIn('"prizma-moment"', extras)
+
     def test_prisma_display_name_preserves_existing_settings_identity(self):
         for filename in ("src/main.cpp", "src/native/main.cpp"):
             source = (ROOT / filename).read_text()

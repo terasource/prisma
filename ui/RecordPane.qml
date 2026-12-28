@@ -26,6 +26,7 @@ ColumnLayout {
     Connections {
         target: page.panel
         function onGameModeChanged() { Qt.callLater(page.refreshMomentShortcut) }
+        function onMomentReadyChanged() { Qt.callLater(page.refreshMomentShortcut) }
         function onMomentBlockedChanged() { page.refreshMomentShortcut() }
     }
     Settings { id: quick; category: "capture"; property var apps: [] }
