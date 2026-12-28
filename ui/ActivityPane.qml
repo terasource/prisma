@@ -163,38 +163,52 @@ Item {
                     color: activity.secondaryInk
                     font { family: activity.panel.typeface; pixelSize: Look.captionSize; weight: Font.Medium }
                 }
-                RowLayout {
+                Item {
+                    id: transportRow
                     objectName: "mediaTransportRow"
                     Layout.fillWidth: true
                     Layout.minimumWidth: 0
-                    spacing: activity.compact ? 2 : Look.unit
-                    Transport {
-                        objectName: "mediaPrevious"
-                        enabled: activity.media.previous === true
-                        text: Language.text("Önceki parça")
-                        symbol: "rewind"
-                        onClicked: activity.command("Previous")
+                    Layout.preferredHeight: Math.max(playback.implicitHeight, lyricsButton.visible ? lyricsButton.implicitHeight : 0)
+                    RowLayout {
+                        id: playback
+                        spacing: activity.compact ? 2 : Look.unit
+                        readonly property real available: Math.max(0, transportRow.width - (lyricsButton.visible ? lyricsButton.width + spacing : 0))
+                        width: Math.min(implicitWidth, available)
+                        height: implicitHeight
+                        // Center the playback group in the full player, not just
+                        // the text column; clamp on compact pages to avoid art or lyrics.
+                        x: Math.max(0, Math.min(available - width, (transportRow.width - art.width - Look.inset - width) / 2))
+                        anchors.verticalCenter: parent.verticalCenter
+                        Transport {
+                            objectName: "mediaPrevious"
+                            enabled: activity.media.previous === true
+                            text: Language.text("Önceki parça")
+                            symbol: "rewind"
+                            onClicked: activity.command("Previous")
+                        }
+                        Transport {
+                            objectName: "mediaToggle"
+                            primary: true
+                            targetSize: activity.compact ? 32 : 40
+                            iconSize: activity.compact ? 20 : 25
+                            enabled: activity.media.playing ? activity.media.pausable === true : activity.media.playable === true
+                            text: activity.media.playing ? Language.text("Duraklat") : Language.text("Oynat")
+                            symbol: activity.media.playing ? "pause-filled" : "play-filled"
+                            onClicked: activity.command("PlayPause")
+                        }
+                        Transport {
+                            objectName: "mediaNext"
+                            enabled: activity.media.next === true
+                            text: Language.text("Sonraki parça")
+                            symbol: "fast-forward"
+                            onClicked: activity.command("Next")
+                        }
                     }
                     Transport {
-                        objectName: "mediaToggle"
-                        primary: true
-                        targetSize: activity.compact ? 32 : 40
-                        iconSize: activity.compact ? 20 : 25
-                        enabled: activity.media.playing ? activity.media.pausable === true : activity.media.playable === true
-                        text: activity.media.playing ? Language.text("Duraklat") : Language.text("Oynat")
-                        symbol: activity.media.playing ? "pause-filled" : "play-filled"
-                        onClicked: activity.command("PlayPause")
-                    }
-                    Transport {
-                        objectName: "mediaNext"
-                        enabled: activity.media.next === true
-                        text: Language.text("Sonraki parça")
-                        symbol: "fast-forward"
-                        onClicked: activity.command("Next")
-                    }
-                    Item { Layout.fillWidth: true; Layout.minimumWidth: 0 }
-                    Transport {
+                        id: lyricsButton
                         objectName: "lyricsToggle"
+                        anchors.right: parent.right
+                        anchors.verticalCenter: parent.verticalCenter
                         targetSize: 28
                         iconSize: 15
                         visible: !!activity.panel.lyrics && activity.panel.song
@@ -203,7 +217,6 @@ Item {
                         symbol: "text"
                         onClicked: activity.panel.lyricsShown = !activity.panel.lyricsShown
                     }
-
                 }
             }
         }

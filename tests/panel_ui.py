@@ -13954,6 +13954,21 @@ class PanelTest(unittest.TestCase):
         self.click("mediaMute")
         self.assertEqual(self.session.mute_requests, 1)
 
+    def test_media_transport_is_centered_in_player(self):
+        self.session.play(title="Track", artist="Artist", duration=180000, position=3000,
+                          playing=True, pausable=True, previous=True, next=True)
+        self.window.setProperty("mode", "activity")
+        QTest.qWait(450)
+        player = self.find_item("mediaPlayerPane")
+        toggle = self.find_item("mediaToggle")
+        center = toggle.mapToItem(player, QPointF(toggle.width()/2, toggle.height()/2))
+        self.assertAlmostEqual(center.x(), player.width()/2, delta=1.5)
+        previous = self.find_item("mediaPrevious")
+        following = self.find_item("mediaNext")
+        self.assertAlmostEqual(center.x() - previous.mapToItem(player,QPointF(previous.width()/2,0)).x(),
+                               following.mapToItem(player,QPointF(following.width()/2,0)).x() - center.x(), delta=1.5)
+        self.capture("media-center")
+
     def test_media_layout_and_unknown_position_do_not_fabricate_progress(self):
         self.window.setWidth(312)
         self.window.setProperty("custom", '{"theme":"hale","pageSize":90,"textSize":120}')
