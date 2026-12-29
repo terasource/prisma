@@ -94,8 +94,10 @@ ColumnLayout {
     onWorkspaceChoicesChanged: if (!workspaceChoices.some(item => item.key === sessionWorkspace)) sessionWorkspace = "all"
     onHasAgentRowsChanged: if (!hasAgentRows) resetAgentFilters()
     readonly property bool showingHistory: panel.sessionHistory
+    readonly property bool cloneHistory: panel.cloneReferenceDensity === true && showingHistory
+    readonly property bool showHistoryFilters: !cloneHistory || panel.cloneHistoryFiltersShown
     property string routeError: ""
-    spacing: Look.gap
+    spacing: cloneHistory ? 5 : Look.gap
 
     readonly property bool agentChooserAllowed: visible && !agentPrivate && !panel.safeMode
         && panel.mode === "sessions" && !showingHistory && notifications?.agentFeedSupported === true
@@ -186,18 +188,22 @@ ColumnLayout {
     }
 
     RowLayout {
-        visible: !pane.drilling
+        id: sessionToolbar
+        visible: !pane.drilling && !pane.cloneHistory
         Layout.fillWidth: true
         spacing: 5
 
         PanelButton {
             objectName: "sessionsTab"
+            parent: pane.cloneHistory ? historyFooter : sessionToolbar
+            iconOnly: pane.cloneHistory
             text: Language.text("Oturumlar")
             symbol: "terminal"
             accent: pane.panel.accent
             selected: !pane.showingHistory
-            Layout.fillWidth: true
-            Layout.preferredHeight: 30
+            Layout.fillWidth: !pane.cloneHistory
+            Layout.preferredWidth: pane.cloneHistory ? 25 : implicitWidth
+            Layout.preferredHeight: pane.cloneHistory ? 24 : 30
             onClicked: pane.selectHistory(false)
         }
         PanelButton {
@@ -212,12 +218,13 @@ ColumnLayout {
         }
         PanelButton {
             objectName: "sessionsUsageButton"
+            parent: pane.cloneHistory ? historyFooter : sessionToolbar
             text: Language.text("Model kullanımı")
             symbol: "tokens"
             iconOnly: true
             accent: pane.panel.accent
-            Layout.preferredWidth: 30
-            Layout.preferredHeight: 30
+            Layout.preferredWidth: pane.cloneHistory ? 25 : 30
+            Layout.preferredHeight: pane.cloneHistory ? 24 : 30
             onClicked: pane.panel.toggle("tokens", true)
         }
     }
@@ -298,7 +305,7 @@ ColumnLayout {
     }
 
     RowLayout {
-        visible: pane.showingHistory && !pane.drilling && !pane.panel.presentationMode
+        visible: pane.showingHistory && !pane.drilling && !pane.panel.presentationMode && pane.showHistoryFilters
         Layout.fillWidth: true
         spacing: Look.gap
         PanelTextField {
@@ -320,7 +327,7 @@ ColumnLayout {
         }
     }
     SegmentRow {
-        visible: pane.showingHistory && !pane.drilling && !pane.panel.presentationMode
+        visible: pane.showingHistory && !pane.drilling && !pane.panel.presentationMode && pane.showHistoryFilters
         Layout.fillWidth: true
         Layout.preferredHeight: Look.controlHeight
         options: [{value:"all",name:"noticeFilter-all",label:Language.text("Tümü")},
@@ -334,7 +341,7 @@ ColumnLayout {
     }
 
     RowLayout {
-        visible: pane.showingHistory && !pane.drilling && pane.panel.snoozeBlocked === false && pane.category === "unread"
+        visible: pane.showingHistory && !pane.drilling && pane.panel.snoozeBlocked === false && pane.category === "unread" && pane.showHistoryFilters
         Layout.fillWidth: true
         spacing: Look.gap
         Text {
@@ -360,7 +367,7 @@ ColumnLayout {
         objectName: "windowsNotices"
         Layout.fillWidth: true
         Layout.preferredHeight: 28
-        visible: pane.showingHistory && !pane.drilling && pane.panel.nativeHub?.canListen === true
+        visible: pane.showingHistory && !pane.drilling && pane.panel.nativeHub?.canListen === true && pane.showHistoryFilters
         enabled: !pane.panel.nativeHub?.requesting
         selected: pane.panel.nativeHub?.listening === true
         text: selected ? Language.text("Windows bildirimlerini kapat") : Language.text("Windows bildirimlerini göster")
@@ -374,6 +381,15 @@ ColumnLayout {
         color: pane.panel.muted
         wrapMode: Text.WordWrap
         font.pixelSize: Look.bodySize
+    }
+    Text {
+        objectName: "cloneNoticeLocalOnly"
+        Layout.fillWidth: true
+        visible: pane.cloneHistory && pane.panel.localOnlyHistory
+        text: Language.text("Yalnızca Prisma bildirimleri · Sistem bildirimleri desteklenmiyor")
+        color: Look.quiet
+        font.pixelSize: Look.captionSize
+        wrapMode: Text.WordWrap
     }
     ListView {
         id: rows
@@ -411,8 +427,8 @@ ColumnLayout {
             readonly property date eventTime: new Date(modelData.at ?? 0)
             objectName: pane.showingHistory ? "notificationHistoryRow" : "promptSessionRow"
             width: Math.max(0, ListView.view.width - 7)
-            height: observation ? 77 : modelData.expandedGroup ? 76 : 58
-            padding: 10
+            height: observation ? 77 : modelData.expandedGroup ? 76 : pane.cloneHistory ? 46 : 58
+            padding: pane.cloneHistory ? 6 : 10
             hoverEnabled: true
             focusPolicy: actionable ? Qt.StrongFocus : Qt.NoFocus
             Accessible.name: [modelData.source, desktop ? modelData.summary : project, status, identity, observation, observedElapsed ? Language.text("Son ölçülen süre") + " " + observedElapsed : ""].filter(Boolean).join(" · ")
@@ -429,7 +445,7 @@ ColumnLayout {
             }
 
             background: PanelCard {
-                radius: Look.corner(17)
+                radius: Look.corner(pane.cloneHistory ? 13 : 17)
                 accent: row.desktop ? pane.panel.glowTone : row.brand.color
                 lit: row.approval
                 hovered: row.actionable && row.hovered
@@ -439,8 +455,8 @@ ColumnLayout {
             contentItem: RowLayout {
                 spacing: Look.gap
                 Rectangle {
-                    Layout.preferredWidth: 38
-                    Layout.preferredHeight: 38
+                    Layout.preferredWidth: pane.cloneHistory ? 28 : 38
+                    Layout.preferredHeight: Layout.preferredWidth
                     radius: Look.controlRadius
                     readonly property color hue: row.desktop ? Tones.media("", "", row.modelData.source) : row.brand.color
                     color: appIcon.status === Image.Ready ? Look.raised : Qt.rgba(hue.r * 0.3 + 0.05, hue.g * 0.3 + 0.05, hue.b * 0.3 + 0.05, 1)
@@ -454,7 +470,7 @@ ColumnLayout {
                     }
                     Image {
                         id: appIcon
-                        anchors.centerIn: parent; width: 26; height: 26; sourceSize: Qt.size(78, 78)
+                        anchors.centerIn: parent; width: pane.cloneHistory ? 22 : 26; height: width; sourceSize: Qt.size(78, 78)
                         readonly property string found: row.desktop ? desktop.appIcon?.(row.modelData.source) || row.modelData.icon || "" : ""
                         source: found ? "image://desktop-icons/app/" + found : ""
                     }
@@ -470,14 +486,14 @@ ColumnLayout {
                 }
                 ColumnLayout {
                     Layout.fillWidth: true
-                    spacing: 3
+                    spacing: pane.cloneHistory ? 1 : 3
                     Text {
                         Layout.fillWidth: true
                         text: [row.desktop && appIcon.status === Image.Ready ? "" : row.modelData.source, row.desktop ? row.modelData.summary : row.project].filter(Boolean).join(" · ")
                         textFormat: Text.PlainText
                         elide: Text.ElideRight
                         color: pane.panel.ink
-                        font { family: pane.panel.typeface; pixelSize: Look.type(13); weight: Font.DemiBold }
+                        font { family: pane.panel.typeface; pixelSize: Look.type(pane.cloneHistory ? 12 : 13); weight: Font.DemiBold }
                     }
                     Text {
                         Layout.fillWidth: true
@@ -528,7 +544,7 @@ ColumnLayout {
                             objectName: row.unread ? "noticeMarkRead" : ""
                             visible: row.unread
                             Layout.preferredWidth: 28
-                            Layout.preferredHeight: 23
+                            Layout.preferredHeight: pane.cloneHistory ? 18 : 23
                             iconOnly: true
                             symbol: "check"
                             text: Language.text("Okundu işaretle")
@@ -541,7 +557,7 @@ ColumnLayout {
                             visible: row.completion
                             enabled: !!row.deferred || pane.snoozedCount < NotificationFilters.maxSnoozes
                             Layout.preferredWidth: 28
-                            Layout.preferredHeight: 23
+                            Layout.preferredHeight: pane.cloneHistory ? 18 : 23
                             iconOnly: true
                             symbol: row.deferred ? "back" : "timer"
                             text: Language.text(row.deferred ? "Şimdi göster" : "10 dk ertele")
@@ -554,7 +570,7 @@ ColumnLayout {
                             objectName: "noticeGroup"
                             visible: (row.modelData.more ?? 0) > 0
                             Layout.preferredWidth: Math.max(28, implicitWidth - 10)
-                            Layout.preferredHeight: 23
+                            Layout.preferredHeight: pane.cloneHistory ? 18 : 23
                             ground: Look.chip
                             fontSize: 11
                             text: "+" + (row.modelData.more ?? 0)
@@ -582,18 +598,32 @@ ColumnLayout {
     }
 
     RowLayout {
-        visible: pane.showingHistory && !pane.drilling && (pane.history.length > 0 || pane.category === "snoozed")
+        id: historyFooter
+        visible: pane.showingHistory && !pane.drilling && (pane.cloneHistory || pane.history.length > 0 || pane.category === "snoozed")
         Layout.alignment: Qt.AlignHCenter
-        spacing: Look.inset
-        Text { text: (pane.filtering || pane.snoozedCount ? pane.filteredHistory.length + "/" : "") + pane.history.length + Language.text(" bildirim"); color: Look.quiet; font { family: pane.panel.typeface; pixelSize: Look.captionSize; weight: Font.Medium } }
+        Layout.fillWidth: pane.cloneHistory
+        spacing: pane.cloneHistory ? 4 : Look.inset
+        Text { Layout.fillWidth: pane.cloneHistory; Layout.minimumWidth: 0; elide: Text.ElideRight; text: (pane.filtering || pane.snoozedCount ? pane.filteredHistory.length + "/" : "") + pane.history.length + Language.text(" bildirim"); color: Look.quiet; font { family: pane.panel.typeface; pixelSize: Look.captionSize; weight: Font.Medium } }
+        PanelButton {
+            objectName: "cloneNoticeFilters"
+            visible: pane.cloneHistory
+            Layout.preferredWidth: 25; Layout.preferredHeight: 24
+            iconOnly: true; symbol: "search"; text: Language.text("Bildirimlerde ara")
+            selected: pane.panel.cloneHistoryFiltersShown || pane.filtering
+            onClicked: {
+                pane.panel.cloneHistoryFiltersShown = !pane.panel.cloneHistoryFiltersShown
+                if (pane.panel.cloneHistoryFiltersShown) search.forceActiveFocus()
+            }
+        }
         PanelButton {
             objectName: "notificationSnoozedTab"
             visible: pane.panel.snoozeBlocked === false && (pane.snoozedCount > 0 || pane.category === "snoozed")
-            Layout.preferredHeight: 26; selected: pane.category === "snoozed"; fontSize: 11
+            Layout.preferredHeight: pane.cloneHistory ? 24 : 26; selected: pane.category === "snoozed"; fontSize: 11
+            iconOnly: pane.cloneHistory; symbol: pane.cloneHistory ? "timer" : ""
             text: Language.text("Ertelenen %1").arg(pane.snoozedCount)
             onClicked: { pane.category = pane.category === "snoozed" ? "all" : "snoozed"; pane.openedGroup = ""; rows.positionViewAtBeginning() }
         }
-        PanelButton { Layout.preferredHeight: 26; quiet: true; fontSize: 11; text: Language.text("Tüm geçmişi temizle"); onClicked: { pane.panel.clearedHistoryAt = Date.now(); pane.panel.nativeHub?.clear() } }
+        PanelButton { visible: !pane.cloneHistory || pane.history.length > 0; Layout.preferredHeight: pane.cloneHistory ? 24 : 26; quiet: true; fontSize: 11; text: Language.text("Tüm geçmişi temizle"); onClicked: { pane.panel.clearedHistoryAt = Date.now(); pane.panel.nativeHub?.clear() } }
     }
     Text {
         visible: text !== ""

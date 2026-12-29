@@ -28,7 +28,9 @@ ColumnLayout {
         code: { name: Language.text("Kod"), symbol: "terminal", tone: "#ff9f0a" }, path: { name: Language.text("Dosya"), symbol: "folder", tone: "#64d2ff" },
         color: { name: Language.text("Renk"), symbol: "dropper", tone: "#bf5af2" }, text: { name: Language.text("Metin"), symbol: "text", tone: Look.quiet }
     })
-    spacing: Look.gap
+    readonly property bool referenceCards: panel.cloneReferenceDensity === true
+    readonly property int fieldHeight: referenceCards ? 26 : Look.controlHeight
+    spacing: referenceCards ? 4 : Look.gap
     property bool ready: false
     Component.onCompleted: { ready = true; if (!blocked && !portable) source?.refresh?.() }
     Component.onDestruction: if (!portable) source?.forget?.()
@@ -94,7 +96,7 @@ ColumnLayout {
             objectName: "clipboardFilter"
             Layout.fillWidth: true
             Layout.minimumWidth: 44
-            Layout.preferredHeight: Look.controlHeight
+            Layout.preferredHeight: page.fieldHeight
             placeholderText: Language.text("Ara")
             Accessible.name: Language.text("Kopyaladıklarında ara")
             enabled: !page.blocked
@@ -136,16 +138,16 @@ ColumnLayout {
             iconOnly: true; symbol: "history"
             text: Language.text(page.panel.tools?.clipboardEnabled ? "Prisma oturum geçmişini kapat" : "Prisma oturum geçmişini aç")
             selected: page.panel.tools?.clipboardEnabled === true
-            Layout.preferredWidth: Look.controlHeight
-            Layout.preferredHeight: Look.controlHeight
+            Layout.preferredWidth: page.fieldHeight
+            Layout.preferredHeight: page.fieldHeight
             onClicked: page.panel.tools.setClipboardEnabled(!page.panel.tools.clipboardEnabled)
         }
         PanelButton {
             objectName: "clipboardReload"
             enabled: !page.blocked && (!page.portable || page.source?.clipboardEnabled === true)
             iconOnly: true; symbol: "refresh"; text: Language.text("Panoyu oku")
-            Layout.preferredWidth: Look.controlHeight
-            Layout.preferredHeight: Look.controlHeight
+            Layout.preferredWidth: page.fieldHeight
+            Layout.preferredHeight: page.fieldHeight
             onClicked: page.portable ? page.source?.collectClipboard?.() : page.source?.refresh?.()
         }
         PanelButton {
@@ -154,15 +156,15 @@ ColumnLayout {
             enabled: !page.panel.presentationMode
             iconOnly: true; symbol: "lock"; text: Language.text("Özel pano")
             selected: page.panel.tools?.clipboardPrivate === true
-            Layout.preferredWidth: Look.controlHeight
-            Layout.preferredHeight: Look.controlHeight
+            Layout.preferredWidth: page.fieldHeight
+            Layout.preferredHeight: page.fieldHeight
             onClicked: page.panel.tools.setClipboardPrivate(!page.panel.tools.clipboardPrivate)
         }
         PanelButton {
             visible: !!page.panel.tools
             iconOnly: true; symbol: "gear"; text: Language.text("Pano ayarları")
-            Layout.preferredWidth: Look.controlHeight
-            Layout.preferredHeight: Look.controlHeight
+            Layout.preferredWidth: page.fieldHeight
+            Layout.preferredHeight: page.fieldHeight
             onClicked: page.panel.toggle("clipboardSettings", true)
         }
     }
@@ -177,7 +179,7 @@ ColumnLayout {
                 Layout.fillWidth: true
                 Layout.preferredWidth: 1
                 Layout.minimumWidth: 0
-                Layout.preferredHeight: Look.controlHeight
+                Layout.preferredHeight: page.fieldHeight
                 fontSize: 11
                 text: modelData[1]
                 iconOnly: page.width < 340
@@ -201,7 +203,7 @@ ColumnLayout {
         Layout.minimumHeight: 120
         orientation: ListView.Horizontal
         clip: true
-        spacing: 9
+        spacing: page.referenceCards ? 7 : 9
         model: page.entries
         boundsBehavior: Flickable.StopAtBounds
         highlightMoveDuration: page.panel.motionDisabled ? 0 : 140
@@ -221,7 +223,7 @@ ColumnLayout {
             readonly property var style: page.kinds[modelData.kind] ?? page.kinds.text
             readonly property color tone: style.tone
             objectName: "clipboardRow" + index
-            width: 138
+            width: page.referenceCards ? Math.floor((ListView.view.width - 2 * ListView.view.spacing) / 3) : 138
             height: ListView.view.height
             padding: 0
             hoverEnabled: true
@@ -236,7 +238,7 @@ ColumnLayout {
                 Rectangle {
                     id: strip
                     anchors { left: parent.left; right: parent.right; top: parent.top }
-                    height: 27
+                    height: page.referenceCards ? 22 : 27
                     topLeftRadius: Look.cardRadius
                     topRightRadius: Look.cardRadius
                     color: Qt.rgba(row.tone.r * 0.32 + 0.03, row.tone.g * 0.32 + 0.03, row.tone.b * 0.32 + 0.03, 1)
@@ -284,7 +286,7 @@ ColumnLayout {
                 }
                 Text {
                     id: foot
-                    anchors { left: parent.left; right: parent.right; bottom: parent.bottom; leftMargin: 11; rightMargin: (row.highlighted ? (page.portable ? 86 : 31) : row.modelData.kept ? 60 : 9); bottomMargin: 8 }
+                    anchors { left: parent.left; right: parent.right; bottom: parent.bottom; leftMargin: 11; rightMargin: page.referenceCards ? 9 : (row.highlighted ? (page.portable ? 86 : 31) : row.modelData.kept ? 60 : 9); bottomMargin: 8 }
                     text: row.picture ? (page.portable ? row.modelData.title : row.modelData.width + " × " + row.modelData.height)
                         : row.modelData.fileCount > 0 ? Language.text("%1 dosya").arg(row.modelData.fileCount) : row.modelData.kind === "color" ? row.modelData.title
                         : row.modelData.lines > 1 ? Language.text("%1 satır").arg(row.modelData.lines) : Language.text("%1 karakter").arg(row.modelData.length ?? String(row.modelData.text ?? "").length)
@@ -293,7 +295,7 @@ ColumnLayout {
                     font { family: page.panel.typeface; pixelSize: Look.captionSize; weight: Font.Medium }
                 }
                 PanelButton {
-                    anchors { right: parent.right; bottom: parent.bottom; margins: 4 }
+                    anchors { right: parent.right; bottom: parent.bottom; margins: 4; bottomMargin: page.referenceCards ? 22 : 4 }
                     width: 25; height: 25
                     visible: row.highlighted
                     iconOnly: true
@@ -305,7 +307,7 @@ ColumnLayout {
                 }
                 PanelButton {
                     objectName: "clipboardPin" + row.index
-                    anchors { right: parent.right; rightMargin: 31; bottom: parent.bottom; bottomMargin: 4 }
+                    anchors { right: parent.right; rightMargin: 31; bottom: parent.bottom; bottomMargin: page.referenceCards ? 22 : 4 }
                     width: 25; height: 25
                     visible: page.portable && (row.highlighted || row.modelData.kept === true)
                     iconOnly: true; iconSize: 13; symbol: "pin"
@@ -318,7 +320,7 @@ ColumnLayout {
                 }
                 PanelButton {
                     objectName: "clipboardRemove" + row.index
-                    anchors { right: parent.right; rightMargin: 58; bottom: parent.bottom; bottomMargin: 4 }
+                    anchors { right: parent.right; rightMargin: 58; bottom: parent.bottom; bottomMargin: page.referenceCards ? 22 : 4 }
                     width: 25; height: 25
                     visible: page.portable && row.highlighted
                     enabled: !page.blocked && page.source?.clipboardEnabled === true
@@ -342,6 +344,7 @@ ColumnLayout {
     Text {
         Layout.fillWidth: true
         horizontalAlignment: Text.AlignHCenter
+        elide: Text.ElideRight
         text: page.blocked ? "" : page.portable ? Language.text("Enter kopyala · Ctrl+P sabitle · Ctrl+Del kaldır · Ctrl+Tab tür") : Language.text("Enter yapıştırır · Ctrl+Enter kopyalar · Ctrl+Tab tür")
         color: Look.quiet
         font { family: page.panel.typeface; pixelSize: Look.type(10); weight: Font.Medium }

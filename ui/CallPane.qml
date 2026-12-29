@@ -15,20 +15,21 @@ RowLayout {
     readonly property var listeners: Array.from(audio.apps ?? [])
     readonly property bool live: listeners.length > 0
     readonly property color tone: muted ? "#ff453a" : live ? "#30d158" : Look.quiet
-    spacing: 22
+    readonly property bool compactCall: panel.cloneReferenceDensity === true
+    spacing: compactCall ? 12 : 22
     Component.onCompleted: if (studio) studio.refreshAudio()
     Component.onDestruction: studio?.stopMeter()
 
     ColumnLayout {
-        Layout.preferredWidth: 128
-        Layout.maximumWidth: 128
+        Layout.preferredWidth: page.compactCall ? 110 : 128
+        Layout.maximumWidth: Layout.preferredWidth
         Layout.alignment: Qt.AlignVCenter
-        spacing: 9
+        spacing: page.compactCall ? 5 : 9
         Button {
             id: talk
             objectName: "callMute"
             Layout.alignment: Qt.AlignHCenter
-            Layout.preferredWidth: 104; Layout.preferredHeight: 104
+            Layout.preferredWidth: page.compactCall ? 84 : 104; Layout.preferredHeight: Layout.preferredWidth
             padding: 0
             hoverEnabled: true
             enabled: !!page.studio && page.audio.available === true
@@ -37,12 +38,12 @@ RowLayout {
             onClicked: page.studio.muteAudio(true)
             background: Item {
                 Rectangle { anchors.centerIn: parent; property real reach: page.studio?.measuring ? 14 * Math.min(1, (page.studio.level ?? 0) * 3) : page.live && !page.muted ? 6 : 0
-                    width: 88 + 2 * reach; height: width; radius: width / 2; color: Qt.alpha(page.tone, 0.2)
+                    width: (page.compactCall ? 64 : 88) + 2 * reach; height: width; radius: width / 2; color: Qt.alpha(page.tone, 0.2)
                     Behavior on reach { NumberAnimation { duration: Look.time(90) } } }
-                Rectangle { anchors.centerIn: parent; width: 88; height: 88; radius: 44; color: Qt.rgba(page.tone.r * 0.3, page.tone.g * 0.3, page.tone.b * 0.3, 1)
+                Rectangle { anchors.centerIn: parent; width: page.compactCall ? 64 : 88; height: width; radius: width / 2; color: Qt.rgba(page.tone.r * 0.3, page.tone.g * 0.3, page.tone.b * 0.3, 1)
                     border { width: 2.5; color: page.tone } }
             }
-            contentItem: Item { SymbolIcon { anchors.centerIn: parent; width: 34; height: 34; name: page.muted ? "mic-muted" : "microphone"; ink: "#ffffff" } }
+            contentItem: Item { SymbolIcon { anchors.centerIn: parent; width: page.compactCall ? 26 : 34; height: width; name: page.muted ? "mic-muted" : "microphone"; ink: "#ffffff" } }
         }
         Text {
             Layout.fillWidth: true
@@ -53,7 +54,7 @@ RowLayout {
         }
         Text {
             Layout.fillWidth: true
-            Layout.topMargin: -7
+            Layout.topMargin: page.compactCall ? -3 : -7
             horizontalAlignment: Text.AlignHCenter
             text: page.muted ? Language.text("Açmak için tıkla") : Language.text("Kapatmak için tıkla")
             color: Look.quiet
@@ -64,18 +65,18 @@ RowLayout {
     ColumnLayout {
         Layout.fillWidth: true
         Layout.alignment: Qt.AlignVCenter
-        spacing: Look.gap
+        spacing: page.compactCall ? 4 : Look.gap
         RowLayout {
             spacing: 10
             Text {
                 objectName: "callTime"
                 text: page.live && page.panel.callSince > 0 ? page.panel.spanText(page.panel.clock.getTime() - page.panel.callSince) : "0:00"
                 color: page.live ? "#ffffff" : "#5a5a5f"
-                font { family: page.panel.typeface; pixelSize: Look.type(29); weight: Look.heavy; features: ({ "tnum": 1 }) }
+                font { family: page.panel.typeface; pixelSize: Look.type(page.compactCall ? 26 : 29); weight: Look.heavy; features: ({ "tnum": 1 }) }
             }
             Rectangle {
                 visible: page.live
-                implicitWidth: liveText.implicitWidth + 28; implicitHeight: 22
+                implicitWidth: liveText.implicitWidth + 28; implicitHeight: page.compactCall ? 19 : 22
                 radius: Look.corner(11)
                 color: "#12351d"
                 Rectangle { x: 9; anchors.verticalCenter: parent.verticalCenter; width: 6; height: 6; radius: 3; color: "#30d158" }
@@ -88,13 +89,13 @@ RowLayout {
             textFormat: Text.PlainText
             elide: Text.ElideRight
             color: Look.soft
-            font { family: page.panel.typeface; pixelSize: Look.bodySize; weight: Font.Medium }
+            font { family: page.panel.typeface; pixelSize: page.compactCall ? Look.type(10) : Look.bodySize; weight: Font.Medium }
         }
         component Device: Rectangle {
             id: device
             required property bool input
             Layout.fillWidth: true
-            Layout.preferredHeight: 38
+            Layout.preferredHeight: page.compactCall ? 27 : 38
             radius: Look.corner(13)
             color: Look.card
             clip: true
@@ -110,7 +111,7 @@ RowLayout {
             PanelComboBox {
                 objectName: device.input ? "callInput" : "callOutput"
                 anchors { left: parent.left; leftMargin: 34; right: test.left; rightMargin: 4; verticalCenter: parent.verticalCenter }
-                height: 32
+                height: page.compactCall ? 24 : 32
                 flat: true
                 textRole: "label"; valueRole: "name"
                 model: (device.input ? page.audio.inputs : page.audio.outputs) ?? []
@@ -122,7 +123,7 @@ RowLayout {
                 id: test
                 objectName: device.input ? "callTestInput" : "callTestOutput"
                 anchors { right: parent.right; rightMargin: 5; verticalCenter: parent.verticalCenter }
-                height: 28
+                height: page.compactCall ? 22 : 28
                 fontSize: 11
                 text: device.input && page.studio?.measuring ? Language.text("Durdur") : Language.text("Dene")
                 selected: device.input && page.studio?.measuring === true
@@ -133,8 +134,8 @@ RowLayout {
         Device { input: true }
         RowLayout {
             spacing: 7
-            PanelButton { Layout.preferredHeight: 30; text: Language.text("Kamerayı dene"); symbol: "camera"; iconSize: 14; onClicked: page.panel.openStudio(1) }
-            PanelButton { Layout.preferredHeight: 30; text: Language.text("Ses karıştırıcısı"); symbol: "sliders"; iconSize: 14; onClicked: page.panel.toggle("mixer", true) }
+            PanelButton { objectName: "callCamera"; Layout.preferredHeight: page.compactCall ? 25 : 30; text: Language.text("Kamerayı dene"); symbol: "camera"; iconSize: 14; onClicked: page.panel.openStudio(1) }
+            PanelButton { objectName: "callMixer"; Layout.preferredHeight: page.compactCall ? 25 : 30; iconOnly: page.compactCall; text: Language.text("Ses karıştırıcısı"); symbol: "sliders"; iconSize: 14; onClicked: page.panel.toggle("mixer", true) }
         }
     }
 }

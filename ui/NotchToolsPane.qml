@@ -16,6 +16,7 @@ ColumnLayout {
     property int filterIndex: 0
     property int currentTab: 0
     property bool useProjectShelf: false
+    readonly property bool compactEmptyShelf: panel?.cloneEmptyShelf === true && panel?.mode === "tools" && currentTab === 0
     readonly property string projectShelfPath: panel?.layouts?.projectContext?.path ?? ""
     readonly property string activeShelfPath: useProjectShelf ? projectShelfPath : ""
     property int shelfRevision: 0
@@ -308,7 +309,17 @@ ColumnLayout {
             Layout.preferredHeight: 28
             fontSize: 11
             text: pane.currentTab === 1 ? Language.text("Dosya rafı") : Language.text("Kayıtlı parçalar")
-            onClicked: pane.currentTab = pane.currentTab === 1 ? 0 : 1
+            onClicked: {
+                if (pane.compactEmptyShelf) pane.panel.toggle("clipboardSettings", true)
+                else pane.currentTab = pane.currentTab === 1 ? 0 : 1
+            }
+        }
+        PanelButton {
+            objectName: "compactShelfPhone"
+            visible: pane.compactEmptyShelf && pane.tools?.phoneAvailable === true
+            iconOnly: true; symbol: "phone"; text: Language.text("Bağlı telefonlar")
+            Layout.preferredWidth: 28; Layout.preferredHeight: 28
+            onClicked: pane.panel.openStudio(3)
         }
         PanelButton {
             objectName: "shelfFileAdd"
@@ -336,7 +347,7 @@ ColumnLayout {
 
             RowLayout {
                 Layout.fillWidth: true
-                visible: !pane.tools?.presentationMode
+                visible: !pane.tools?.presentationMode && !pane.compactEmptyShelf
                 ToolButton {
                     text: Language.text("Genel raf")
                     onClicked: pane.useProjectShelf = false
@@ -429,6 +440,7 @@ ColumnLayout {
             }
 
             Item {
+                visible: !pane.compactEmptyShelf
                 Layout.fillWidth: true
                 Layout.fillHeight: true
 
@@ -490,7 +502,7 @@ ColumnLayout {
 
             ToolButton {
                 Layout.alignment: Qt.AlignRight
-                visible: !!pane.tools && pane.tools.phoneAvailable
+                visible: !!pane.tools && pane.tools.phoneAvailable && !pane.compactEmptyShelf
                 glyph: "kdeconnect"
                 text: Language.text("Bağlı telefonlar")
                 onClicked: pane.panel.openStudio(3)

@@ -25,6 +25,7 @@ ColumnLayout {
     readonly property var audio: studio?.audio ?? ({})
     property int tab: panel.studioTab
     property bool phoneOnly: false
+    readonly property bool clonePhoneIntro: phoneOnly && panel.cloneReferenceDensity === true
     readonly property bool live: panel.mode === (phoneOnly ? "phone" : "studio")
     readonly property bool phoneActive: !!studio && live && visible && tab === 3
         && !panel.safeMode && !panel.presentationMode && !panel.mirror && panel.tools?.clipboardPrivate !== true
@@ -281,20 +282,21 @@ ColumnLayout {
                     text: Language.text("Telefon entegrasyonu bu platformda kullanılamıyor.")
                 }
                 ColumnLayout {
+                    id: phoneIntro
                     objectName: "phoneIntro"
                     visible: page.phoneOnly && page.phoneActive && page.phoneRows.length === 0
                     Layout.fillWidth: true
-                    Layout.topMargin: 6
-                    Layout.bottomMargin: 10
-                    spacing: 7
-                    IconBadge { Layout.preferredWidth: 46; Layout.preferredHeight: 46; symbol: "phone" }
-                    LabelText { text: Language.text("Telefonun bu bilgisayarın kumandası"); font.pixelSize: Look.type(17); font.weight: Look.heavy }
+                    Layout.topMargin: page.clonePhoneIntro ? 4 : 6
+                    Layout.bottomMargin: page.clonePhoneIntro ? 6 : 10
+                    spacing: page.clonePhoneIntro ? 4 : 7
+                    IconBadge { visible: !page.clonePhoneIntro; Layout.preferredWidth: 46; Layout.preferredHeight: 46; symbol: "phone" }
+                    LabelText { text: Language.text("Telefonun bu bilgisayarın kumandası"); font.pixelSize: Look.type(page.clonePhoneIntro ? 14 : 17); font.weight: Look.heavy }
                     LabelText {
                         color: Look.soft
                         text: Language.text("Dokunmatik yüzey, müzik, sunum ve uygulama kısayolları telefonundan çalışır; dosyalar iki yöne de gider. Telefona ücretsiz KDE Connect’i kur, aynı Wi-Fi’ye bağlan ve aşağıdan eşleştir.")
                     }
                 }
-                LabelText { visible: page.phoneActive && text !== ""; text: page.phoneActive ? (page.studio?.phoneState ?? "") : "" }
+                LabelText { id: phoneStatus; visible: page.phoneActive && text !== ""; text: page.phoneActive ? (page.studio?.phoneState ?? "") : "" }
                 Repeater {
                     model: page.phoneRows
                     ColumnLayout {
@@ -355,7 +357,13 @@ ColumnLayout {
                         }
                     }
                 }
-                PanelButton { visible: page.phoneActive; text: Language.text("KDE Connect eşleştirme"); symbol: "phone"; onClicked: if (page.phoneActive) page.studio.openPhoneSettings() }
+                Item {
+                    visible: page.clonePhoneIntro && page.phoneActive && page.phoneRows.length === 0
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: Math.max(0, scroll.availableHeight - phoneIntro.implicitHeight - phonePair.implicitHeight
+                        - (phoneStatus.visible ? phoneStatus.implicitHeight + 7 : 0) - 28)
+                }
+                PanelButton { id: phonePair; objectName: "phonePair"; visible: page.phoneActive; text: Language.text("KDE Connect eşleştirme"); symbol: "phone"; onClicked: if (page.phoneActive) page.studio.openPhoneSettings() }
             }
             ColumnLayout {
                 visible: page.tab === 4

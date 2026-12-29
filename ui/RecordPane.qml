@@ -8,7 +8,7 @@ import QtQuick.Controls
 import QtQuick.Layouts
 
 // Capturing the screen, and six programs of one's own.
-ColumnLayout {
+Item {
     id: page
     required property var panel
     readonly property var recorder: panel.recorder
@@ -16,6 +16,7 @@ ColumnLayout {
     readonly property var outputs: Array.from(desktop.panelOutputs ?? [])
     readonly property bool running: recorder?.recording ?? false
     property int editing: -1
+    readonly property bool compactDeck: panel.cloneReferenceDensity === true
     property string momentShortcut: ""
     function refreshMomentShortcut() {
         if (page.panel.nativeShell || page.panel.momentBlocked) { momentShortcut = ""; return }
@@ -30,19 +31,48 @@ ColumnLayout {
         function onMomentBlockedChanged() { page.refreshMomentShortcut() }
     }
     Settings { id: quick; category: "capture"; property var apps: [] }
-    spacing: 9
+    implicitWidth: body.implicitWidth
+    implicitHeight: body.implicitHeight
+    Flickable {
+        id: scroll
+        objectName: "cloneRecordScroll"
+        anchors.fill: parent
+        visible: page.compactDeck
+        clip: true
+        contentWidth: width
+        contentHeight: body.height
+        boundsBehavior: Flickable.StopAtBounds
+        ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+    }
+    function revealControl(item) {
+        if (!compactDeck || !item.activeFocus) return
+        const y = item.mapToItem(body, 0, 0).y
+        if (y < scroll.contentY) scroll.contentY = y
+        else if (y + item.height > scroll.contentY + scroll.height)
+            scroll.contentY = Math.min(Math.max(0,scroll.contentHeight-scroll.height),y + item.height - scroll.height)
+    }
 
     component Wide: PanelButton {
+        id: action
         // Its name in the settings, where it can be taken away.
         required property string key
+        parent: page.compactDeck && !["shot", "snip", "record"].includes(key) ? additionalDeck : mainDeck
+        onActiveFocusChanged: page.revealControl(action)
         visible: page.panel.deckShown.includes(key)
         Layout.fillWidth: true
         Layout.preferredWidth: 100
-        Layout.preferredHeight: 38
+        Layout.preferredHeight: page.compactDeck ? 36 : 38
         iconSize: 17
         iconInk: Tones.of(symbol)
     }
+    ColumnLayout {
+        id: body
+        parent: page.compactDeck ? scroll.contentItem : page
+        width: page.width
+        height: page.compactDeck ? implicitHeight : page.height
+        spacing: page.compactDeck ? 8 : 9
     GridLayout {
+        id: mainDeck
         Layout.fillWidth: true
         columns: 3
         columnSpacing: Look.gap
@@ -81,6 +111,22 @@ ColumnLayout {
         Wide { key: "dictate"; objectName: "deckDictate"; text: Language.text("Konuş, yaz"); symbol: "microphone"; onClicked: page.panel.dictate() }
         Wide { key: "disk"; objectName: "deckDisk"; text: Language.text("Disk temizliği"); symbol: "trash"; enabled: !!page.panel.disk; onClicked: page.panel.toggle("disk", true) }
         Wide { key: "limits"; objectName: "deckLimits"; text: Language.text("Süre sınırları"); symbol: "timer"; enabled: !!page.panel.timeLimits; onClicked: page.panel.toggle("limits", true) }
+    }
+    ColumnLayout {
+        id: cloneSlotStrip
+        visible: page.compactDeck
+        Layout.fillWidth: true
+        spacing: 6
+    }
+    GridLayout {
+        id: additionalDeck
+        Layout.topMargin: page.compactDeck ? 10 : 0
+        Layout.fillWidth: true
+        visible: page.compactDeck
+        columns: 3
+        columnSpacing: Look.gap
+        rowSpacing: Look.gap
+        uniformCellWidths: true
     }
     RowLayout {
         Layout.fillWidth: true
@@ -210,6 +256,8 @@ ColumnLayout {
         }
     }
     RowLayout {
+        id: customSlots
+        parent: page.compactDeck ? cloneSlotStrip : body
         Layout.fillWidth: true
         visible: page.editing < 0
         spacing: 6
@@ -221,12 +269,12 @@ ColumnLayout {
                 readonly property var entry: Array.from(quick.apps ?? [])[index] ?? null
                 Layout.fillWidth: true
                 Layout.preferredWidth: 60
-                Layout.preferredHeight: 74
+                Layout.preferredHeight: page.compactDeck ? 60 : 74
                 Button {
                     id: key
                     objectName: "deckSlot" + slot.index
                     anchors.horizontalCenter: parent.horizontalCenter
-                    width: 52; height: 52
+                    width: Math.min(parent.width, page.compactDeck ? 43 : 52); height: width
                     padding: 0
                     hoverEnabled: true
                     Accessible.name: slot.entry?.name ?? Language.text("Uygulama ekle")
@@ -256,6 +304,7 @@ ColumnLayout {
         }
     }
     PanelComboBox {
+        parent: page.compactDeck ? cloneSlotStrip : body
         Layout.fillWidth: true
         visible: page.editing >= 0
         model: visible && typeof desktop.allApps === "function" ? [{ name: Language.text("Boş bırak") }, ...desktop.allApps()] : []
@@ -270,4 +319,5 @@ ColumnLayout {
         }
     }
     Item { Layout.fillHeight: true }
+    }
 }

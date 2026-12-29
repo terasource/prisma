@@ -701,6 +701,8 @@ Window {
     property bool centerTokenPane: false
     property bool notchTabSelected: false
     property bool sessionHistory: nativeShell
+    property bool cloneHistoryFiltersShown: false
+    onSessionHistoryChanged: cloneHistoryFiltersShown = false
     // KDE has a full-width transparent rail surface with a tracked input
     // mask. Keep history in a distinct edge card, not in the island.
     // Native Linux's hub stores Prisma's own local events, but does not
@@ -708,10 +710,10 @@ Window {
     readonly property bool localOnlyHistory: nativeShell && Qt.platform.os === "linux"
         && !!nativeHub && alertFeed === nativeHub && nativeHub.canListen !== true
     readonly property bool rightHistoryAvailable: !islandOnly && (!nativeShell || localOnlyHistory)
-    readonly property bool rightHistoryOpened: rightHistoryAvailable && mode === "sessions" && sessionHistory
+    readonly property bool rightHistoryOpened: rightHistoryAvailable && !Look.cloneLayout && mode === "sessions" && sessionHistory
     function toggleNotificationCenter() {
         if (presentationMode) return
-        if (rightHistoryOpened) { mode = ""; return }
+        if (mode === "sessions" && sessionHistory) { mode = ""; return }
         sessionHistory = true
         openedByPush = false
         mode = "sessions"
@@ -2278,21 +2280,23 @@ Window {
     // destinations but receive more vertical room rather than clipping.
     readonly property bool cloneReferenceDensity: Look.cloneLayout && shell.width >= 380
         && Look.get("textSize") <= 100 && Look.get("pageSize") >= 100
+    readonly property bool cloneEmptyShelf: cloneReferenceDensity && !!tools && !presentationMode
+        && !layouts?.projectContext?.path && (tools.shelfEntries?.length ?? 0) === 0
     readonly property var paneSizes: ({
         mail: [400, Math.min(420, Math.max(244, 170 + shell.mailActivity.rows.length * 70))],
         clipboardSettings: [470, 360],
         stash: [360, Math.min(350, Math.max(shell.tools?.stashPreview?.state === "ready" ? 330 : 216, 156 + (shell.tools?.stashEntries?.length ?? 0) * 52))],
         organizer: [460, 374], fileSuggestions: [460, 500], miniExplorer: [460, 390],
         search: shell.compactUnitConverter ? [420, 162] : Look.workspaceLayout === true && !shell.presentationMode && !shell.safeMode ? [700, 480] : Look.layoutId === "smooth" ? [594, 591] : Look.smoothStructure ? [514, 474] : [508, 535], windows: [650, Math.min(430, 200 + Math.ceil(Math.max(1, openWindowCount) / 3) * 123)],
-        activity: Look.cloneLayout ? [356, lyricsShown && song && !!lyrics ? 390 : cloneReferenceDensity ? 135 : 188] : [Look.workspaceLayout ? 626 : 436, lyricsShown && song && !!lyrics ? 390 : Look.workspaceLayout ? 240 : 188], emoji: [452, 420], code: [400, 440], disk: [450, 520], limits: [400, 420], updates: [420, 400], game: [470, 262 + 30 * Math.min(2, (studio?.audio?.players ?? []).length)], focus: [400, focusQuietEnabled ? 307 : 276], phone: [436, 330], call: [436, 214], approval: [420, 268], clipboard: [470, 280], controls: Look.refractLayout ? [354, (nativeShell ? 533 : 463) + controlsPowerRoom + controlsDisplayRoom - (controlsRingLevels ? 0 : 30)] : Look.cloneLayout && !controlsRingLevels ? [356, cloneReferenceDensity ? 174 + controlsDisplayRoom : 458 + controlsPowerRoom + controlsDisplayRoom] : controlsRingLevels
+        activity: Look.cloneLayout ? [356, lyricsShown && song && !!lyrics ? 390 : cloneReferenceDensity ? 135 : 188] : [Look.workspaceLayout ? 626 : 436, lyricsShown && song && !!lyrics ? 390 : Look.workspaceLayout ? 240 : 188], emoji: [452, 420], code: [400, 440], disk: [450, 520], limits: [400, 420], updates: [420, 400], game: [470, 262 + 30 * Math.min(2, (studio?.audio?.players ?? []).length)], focus: [400, focusQuietEnabled ? 307 : 276], phone: cloneReferenceDensity ? [356, 184] : [436, 330], call: cloneReferenceDensity ? [356, 156] : [436, 214], approval: [420, 268], clipboard: cloneReferenceDensity ? [356, 214] : [470, 280], controls: Look.refractLayout ? [354, (nativeShell ? 533 : 463) + controlsPowerRoom + controlsDisplayRoom - (controlsRingLevels ? 0 : 30)] : Look.cloneLayout && !controlsRingLevels ? [356, cloneReferenceDensity ? 174 + controlsDisplayRoom : 458 + controlsPowerRoom + controlsDisplayRoom] : controlsRingLevels
             ? [nativeShell ? 520 : 436, (nativeShell ? 424 : 360) + (nativeShell ? 0 : controlsDisplayRoom)
                 + controlsPowerRoom + (Look.smoothStructure ? 40 : 0)]
             : controlsSmoothLayout
                 ? [338, (nativeShell ? 532 : 458) + controlsPowerRoom + controlsDisplayRoom]
                 : [nativeShell ? 520 : 436, (nativeShell ? 348 : 280) + (nativeShell ? 0 : controlsDisplayRoom) + controlsPowerRoom],
         calendar: Look.workspaceLayout ? [626, shell.width < 560 ? 390 : 282] : [540, 350], appearanceIntent: [428, 291], appearance: [568, 452], rules: [404, 425], profiles: [374, 314],
-        sessions: [436, sessionHistory ? 394 : (promptActivities.some(row => row.agentFeed) ? 374 : 330)], widgets: [384, 283], widgetPacks: [436, 390],
-        sites: Look.cloneLayout ? [356, 200] : [436, 250], chat: [422, 395], studio: [440, 405], dashboard: Look.layoutId === "smooth" ? [411, 780] : [Look.workspaceLayout ? 626 : 540, Look.dashboardExpanded === true ? 590 : 476], overview: Look.cloneLayout && !presentationMode ? [356, cloneReferenceDensity && overviewShownCards.length === 4 ? 164 : 430] : [436, 430], day: [388, 440], mixer: [388, 420], battery: [388, 392], notes: [400, 440], record: [436, 248 + 46 * Math.ceil(deckShown.length / 3)], downloads: [420, 452], tools: [436, 360], wallpapers: [470, 500],
+        sessions: cloneReferenceDensity && sessionHistory ? [356, cloneHistoryFiltersShown ? 322 : 202] : [436, sessionHistory ? 394 : (promptActivities.some(row => row.agentFeed) ? 374 : 330)], widgets: [384, 283], widgetPacks: [436, 390],
+        sites: Look.cloneLayout ? [356, 200] : [436, 250], chat: [422, 395], studio: [440, 405], dashboard: Look.layoutId === "smooth" ? [411, 780] : [Look.workspaceLayout ? 626 : 540, Look.dashboardExpanded === true ? 590 : 476], overview: Look.cloneLayout && !presentationMode ? [356, cloneReferenceDensity && overviewShownCards.length === 4 ? 164 : 430] : [436, 430], day: [388, 440], mixer: [388, 420], battery: [388, 392], notes: [400, 440], record: cloneReferenceDensity ? [356, 128] : [436, 248 + 46 * Math.ceil(deckShown.length / 3)], downloads: [420, 452], tools: cloneEmptyShelf ? [356, 138] : [436, 360], wallpapers: [470, 500],
         metrics: [392, 430], system: [492, 540], processes: [430, 360], project: [436, 440], icons: [450, 510], translate: [436, 330], tour: [436, 330],
         // The list keeps room for at least four rows whatever stands above it.
         tokens: [400, 118 + (promptActivity ? 58 : 0)
@@ -3004,6 +3008,7 @@ Window {
     }
 
     onModeChanged: {
+        if (mode !== "sessions") cloneHistoryFiltersShown = false
         if (mode !== "code") codeText = ""
         if (mode !== "") { screenAction.stop(); cancelCodeRead() }
         if (mode === "code" && !screenToolsAllowed) { mode = ""; return }
@@ -3195,7 +3200,7 @@ Window {
     Item {
         id: popover
         objectName: "popoverSurface"
-        readonly property bool sideHistory: shell.rightHistoryAvailable && displayMode === "sessions" && shell.sessionHistory
+        readonly property bool sideHistory: shell.rightHistoryAvailable && !Look.cloneLayout && displayMode === "sessions" && shell.sessionHistory
         readonly property bool opened: !!shell.paneSizes[shell.mode]
         property string displayMode: ""
         property real reveal: opened ? 1 : 0
@@ -3237,10 +3242,10 @@ Window {
             parent: pageFrame
             anchors.fill: parent
             // Wide enough at the sides and below for the island's round corners.
-            anchors.leftMargin: Look.cloneLayout && ["overview", "activity", "controls", "sites"].includes(popover.displayMode) ? 16 : shell.width < 420 || (Look.smoothStructure && ["controls","dashboard","search"].includes(shell.mode)) ? 12 : 21
+            anchors.leftMargin: Look.cloneLayout && ["overview", "activity", "controls", "sites", "sessions", "clipboard", "tools", "phone", "call", "record"].includes(popover.displayMode) ? 16 : shell.width < 420 || (Look.smoothStructure && ["controls","dashboard","search"].includes(shell.mode)) ? 12 : 21
             anchors.rightMargin: anchors.leftMargin
             anchors.topMargin: 4
-            anchors.bottomMargin: Look.cloneLayout && ["overview", "activity", "controls", "sites"].includes(popover.displayMode) ? 7 : 19
+            anchors.bottomMargin: Look.cloneLayout && ["overview", "activity", "controls", "sites", "sessions", "clipboard", "tools", "phone", "call", "record"].includes(popover.displayMode) ? 7 : 19
             opacity: 1
             transform: Translate { id: paneEntrance }
             // Durations are selected at animation start. A live policy change must
@@ -3658,7 +3663,7 @@ Window {
                     iconOnly: true
                     iconSize: 13
                     accent: shell.accent
-                    selected: shell.rightHistoryOpened
+                    selected: shell.mode === "sessions" && shell.sessionHistory
                     Layout.preferredWidth: systemGlass.buttonSize
                     Layout.preferredHeight: 24
                     onClicked: shell.toggleNotificationCenter()
