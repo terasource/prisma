@@ -52,3 +52,19 @@ test('layout profiles only control structural defaults, not theme/material or pe
     assert.equal(value('clone','dockReadingOrder').split(',')[0], 'memory')
     assert.equal(value('clone','controlsLevelStyle'),'bars')
 })
+
+test('reference presets identify their source and real entry point independently of theme', () => {
+    const named = Object.fromEntries(profiles.map(profile => [profile.id, profile]))
+    const referenceNames = {workspace:'PixelPerch', smooth:'Smooth', refract:'Refract', clone:'Clone'}
+    for (const [id, ref] of Object.entries(referenceNames)) {
+        assert.equal(named[id].reference, ref)
+        assert.equal(typeof named[id].entryHint, 'string')
+        assert.ok(named[id].entryHint.length > 20)
+    }
+    assert.match(named.workspace.entryHint, /Prisma/)
+    assert.match(named.smooth.entryHint, /Prisma/)
+    assert.match(named.refract.entryHint, /saat/i)
+    assert.match(named.clone.entryHint, /üst ada/i)
+    assert.equal(named.default.reference ?? '', '')
+    assert.equal(named.compact.reference ?? '', '')
+})

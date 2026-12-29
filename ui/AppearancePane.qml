@@ -350,7 +350,7 @@ ColumnLayout {
                         RowLayout {
                             Layout.fillWidth: true
                             Text { Layout.fillWidth: true; text: Language.text("Yerleşim seçenekleri"); color: Look.ink; font { family: Look.family; pixelSize: Look.type(15); weight: Font.DemiBold } }
-                            Text { text: Language.text(Layouts.find(appearance.panel.effectiveLayoutProfile).name); color: appearance.panel.accent; font { family: Look.family; pixelSize: Look.captionSize } }
+                            Text { text: { const profile = Layouts.find(appearance.panel.effectiveLayoutProfile); return profile.reference || Language.text(profile.name) } color: appearance.panel.accent; font { family: Look.family; pixelSize: Look.captionSize } }
                         }
                         Text { Layout.fillWidth: true; text: Language.text("Tema renkleri ve cam görünümü değişmez."); color: Look.quiet; font { family: Look.family; pixelSize: Look.captionSize } wrapMode: Text.WordWrap }
                         Text {
@@ -358,6 +358,16 @@ ColumnLayout {
                             Layout.fillWidth: true
                             text: Language.text(Layouts.find(appearance.panel.effectiveLayoutProfile).detail)
                             color: Look.ink; font { family: Look.family; pixelSize: Look.captionSize }
+                            wrapMode: Text.WordWrap
+                        }
+                        Text {
+                            objectName: "layoutEntryHint"
+                            Layout.fillWidth: true
+                            readonly property string hint: Layouts.find(appearance.panel.effectiveLayoutProfile).entryHint ?? ""
+                            visible: hint !== ""
+                            text: Language.text("Nereden açılır?") + " " + Language.text(hint)
+                            color: appearance.panel.accent
+                            font { family: Look.family; pixelSize: Look.captionSize; weight: Font.Medium }
                             wrapMode: Text.WordWrap
                         }
                         Text {
@@ -396,10 +406,10 @@ ColumnLayout {
                                     Layout.fillWidth: true
                                     Layout.minimumWidth: 0
                                     Layout.preferredWidth: 90
-                                    Layout.preferredHeight: 76
+                                    Layout.preferredHeight: 91
                                     padding: 5
                                     hoverEnabled: true
-                                    Accessible.name: Language.text(modelData.name) + ". " + Language.text(modelData.detail)
+                                    Accessible.name: (modelData.reference ? modelData.reference + ". " : "") + Language.text(modelData.name) + ". " + Language.text(modelData.detail)
                                     Accessible.checkable: true
                                     Accessible.checked: chosen
                                     HoverHandler { cursorShape: Qt.PointingHandCursor }
@@ -469,7 +479,8 @@ ColumnLayout {
                                                 Rectangle { visible: layoutTile.split; width: thumbnail.width * .23; height: 7; radius: 3; color: Look.chip }
                                             }
                                         }
-                                        Text { Layout.fillWidth: true; horizontalAlignment: Text.AlignHCenter; text: Language.text(layoutTile.modelData.name); color: layoutTile.chosen ? appearance.panel.accent : Look.ink; font { family: Look.family; pixelSize: Look.captionSize; weight: Font.Medium } elide: Text.ElideRight }
+                                        Text { Layout.fillWidth: true; horizontalAlignment: Text.AlignHCenter; text: layoutTile.modelData.reference || Language.text(layoutTile.modelData.name); color: layoutTile.chosen ? appearance.panel.accent : Look.ink; font { family: Look.family; pixelSize: Look.captionSize; weight: Font.Medium } elide: Text.ElideRight }
+                                        Text { Layout.fillWidth: true; horizontalAlignment: Text.AlignHCenter; visible: !!layoutTile.modelData.reference; text: Language.text(layoutTile.modelData.name); color: Look.quiet; font { family: Look.family; pixelSize: Look.type(10) } elide: Text.ElideRight }
                                     }
                                 }
                             }

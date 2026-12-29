@@ -1,6 +1,11 @@
 .pragma library
 
 const english = {
+    "Prisma düğmesi: geniş Başlat. Üst ada: ana pano ve takvim.": "Prisma button: wide Start. Top island: home and calendar.",
+    "Prisma düğmesi: Başlat. Saat: dikey ana pano. Ses: hızlı ayarlar.": "Prisma button: Start. Clock: tall home. Sound: quick controls.",
+    "Prisma düğmesi: uygulama menüsü. Alt bardaki saat: sağ pano. Ses: halka kontrolleri.": "Prisma button: app menu. Dock clock: right dashboard. Sound: ring controls.",
+    "Üst ada: kompakt sekmeler, medya, sistem ve pano. Alt bar: durum adacıkları.": "Top island: compact tabs, media, system and clipboard. Dock: status islands.",
+    "Nereden açılır?": "Where to open it?",
     "Sağ pano": "Right dashboard",
     "Alt bardaki saatten dikey sağ pano ve bölümlü bar.": "Open the tall right dashboard from the dock clock.",
     "Notch düzeni": "Notch layout",
