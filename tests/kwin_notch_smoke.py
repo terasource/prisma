@@ -71,7 +71,9 @@ def isolated_run(root, binary, probe):
                 return left < 40 and right > 1060 and bottom < 90
 
             def hidden(left, top, right, bottom):
-                return left > 300 and right < 800 and top <= 0 and 18 <= bottom <= 26
+                # The private rail deliberately applies 1.5x scale (see the
+                # dock click fixture): 22–26 logical px becomes ~33–38.
+                return left > 300 and right < 800 and top <= 0 and 27 <= bottom <= 39
 
             def page(left, top, right, bottom):
                 return left > 150 and right < 950 and top <= 0 and bottom > 300
@@ -88,8 +90,8 @@ def isolated_run(root, binary, probe):
             expect("leaving folds it away", hidden)
             moves.wait(timeout=15)
             expect("the rest of the edge belongs to the window", hidden)
-            moves = pointer("hover", "550", "14", *away * 2)
-            expect("the visible lip brings the notch down", lambda left, top, right, bottom: 27 <= bottom < 90 and right < 800)
+            moves = pointer("hover", "550", "20", *away * 2)
+            expect("the visible lip brings the notch down", lambda left, top, right, bottom: 40 <= bottom < 90 and right < 800)
             expect("leaving the lip hides it again", hidden)
             moves.wait(timeout=15)
             moves = pointer("left", "550", "0", *away * 3)
