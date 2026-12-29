@@ -27,6 +27,7 @@ class LayoutProfiles final : public QObject, protected QDBusContext
     Q_PROPERTY(QString activeProfileMode READ activeProfileMode NOTIFY activeProfileChanged)
     Q_PROPERTY(QStringList fullscreenOutputs READ fullscreenOutputs NOTIFY fullscreenChanged)
     Q_PROPERTY(QString pointerZone READ pointerZone NOTIFY pointerZoneChanged)
+    Q_PROPERTY(QVariantMap pointerSnapshot READ pointerSnapshot NOTIFY pointerSnapshotChanged)
     Q_PROPERTY(QStringList dockOutputs READ dockOutputs NOTIFY dockOutputsChanged)
     Q_PROPERTY(QStringList coveredOutputs READ coveredOutputs NOTIFY coveredOutputsChanged)
     Q_PROPERTY(QString maximizedOutput READ maximizedOutput NOTIFY maximizedOutputChanged)
@@ -62,6 +63,7 @@ public:
     QString foregroundApp() const { return m_projectWindow.value("app").toString(); }
     QString foregroundTitle() const { return m_projectWindow.value("title").toString(); }
     QString pointerZone() const { return m_pointerZone; }
+    QVariantMap pointerSnapshot() const { return m_pointerSnapshot; }
     // Displays where a window reaches the place of the dock.
     QStringList dockOutputs() const { return m_showingDesktop ? QStringList() : m_dockOutputs; }
     QStringList coveredOutputs() const { return m_showingDesktop ? QStringList() : m_coveredOutputs; }
@@ -151,6 +153,7 @@ Q_SIGNALS:
     void coveredOutputsChanged();
     void dockOutputsChanged();
     void pointerZoneChanged();
+    void pointerSnapshotChanged();
     void fullscreenChanged();
     void availableChanged();
     void showDesktopPendingChanged();
@@ -219,10 +222,11 @@ private:
     bool m_showingDesktop = false;
     KWinDesktopToggle m_desktopToggle;
     QString m_pointerZone;
+    QVariantMap m_pointerSnapshot;
     QStringList m_fullscreenOutputs;
     QString m_fullscreenApp;
     void setFullscreen(const QStringList &outputs, const QString &app);
-    void setPointerZone(const QString &zone);
+    void setPointerZone(const QString &zone, const QVariantMap &snapshot = {});
     void setCoveredOutputs(const QStringList &outputs);
     QString m_path;
     QJsonArray m_profiles;

@@ -99,6 +99,7 @@
 #include <QIcon>
 #include <QPainter>
 #include <QPainterPath>
+#include <QMouseEvent>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
 #include <QQuickImageProvider>
@@ -329,6 +330,7 @@ public:
         m_window = window;
         if (!m_native)
             return;
+        window->installEventFilter(this);
         m_outputOrder = std::make_unique<OutputOrder>();
         if (auto *screen = preferredScreen())
             m_window->setScreen(screen);
@@ -347,6 +349,8 @@ public:
     {
         m_window = window;
         m_owner = owner;
+        if (m_native)
+            window->installEventFilter(this);
         if (owner->m_windowIcons)
             useWindowIcons(owner->m_windowIcons);
         connect(owner, &Desktop::launcherPinsChanged, this, &Desktop::launcherPinsChanged);
@@ -947,6 +951,20 @@ Q_SIGNALS:
     void appsChanged();
 
 private:
+    bool eventFilter(QObject *watched, QEvent *event) override
+    {
+        // Observe only this rail's actual native mouse event, and never
+        // consume it. Child handlers remain responsible for button actions.
+        if (watched == m_window && event->type() == QEvent::MouseButtonPress
+            && m_window->property("openedByPush").toBool()
+            && !m_window->property("mode").toString().isEmpty()) {
+            const auto *press = static_cast<QMouseEvent *>(event);
+            if (m_window->mask().contains(press->position().toPoint()))
+                QMetaObject::invokeMethod(m_window, "pinHoverPage", Qt::DirectConnection);
+        }
+        return QObject::eventFilter(watched, event);
+    }
+
     static QStringList blenderFolders()
     {
         const QDir root(QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation) + QStringLiteral("/blender"));

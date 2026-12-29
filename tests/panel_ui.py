@@ -42,9 +42,14 @@ class DesktopBoundary(QObject):
         self.widget_arrangements = {}
         self.quit_count = 0
         self.restart_requests = 0
+        self.keyboard_requests = []
         self.outputs = ["", "DP-2"]
         self.glass_preferences = {"cornerRoundness": 50, "glassTransparency": 7, "shadowStrength": 65,
                                   "rimThickness": 36, "rimTransparency": 68, "rimColor": 0}
+
+    @Slot(bool)
+    def setKeyboardWanted(self, wanted):
+        self.keyboard_requests.append(wanted)
 
     @Slot(str, result="QVariantList")
     def search(self, query):
@@ -272,6 +277,17 @@ class LayoutBoundary(QObject):
     fullscreenOutputs = Property("QStringList", lambda self: getattr(self, "fullscreen", []), notify=fullscreenOutputsChanged)
     dockOutputsChanged = Signal()
     dockOutputs = Property("QStringList", lambda self: getattr(self, "over_dock", []), notify=dockOutputsChanged)
+    pointerZoneChanged = Signal()
+    pointerZone = Property(str, lambda self: getattr(self, "pointer_zone", ""), notify=pointerZoneChanged)
+    pointerSnapshotChanged = Signal()
+    pointerSnapshot = Property("QVariantMap", lambda self: getattr(self, "pointer_snapshot", {}), notify=pointerSnapshotChanged)
+
+    def cursor_at(self, zone, output=None, x=None, y=None):
+        self.pointer_zone = zone
+        self.pointer_snapshot = {"output": output, "x": x, "y": y} if output is not None else {}
+        self.pointerZoneChanged.emit()
+        self.pointerSnapshotChanged.emit()
+
     activeProfileChanged = Signal()
     windowNavigationCompleted = Signal(str, bool)
     projectChanged = Signal()
@@ -11263,6 +11279,7 @@ class PanelTest(unittest.TestCase):
         clips = self.clips = Clips()
         self.engine.rootContext().setContextProperty("prizmaClips", clips)
         self.engine.rootContext().setContextProperty("prizmaDictation", source)
+        self.desktop.shortcut_report = [{"id": "dictate", "sequences": ["Meta+Shift+J"]}]
         QMetaObject.invokeMethod(self.window, "dictate")
         QTest.qWait(500)
         self.assertEqual(self.window.property("mode"), "appearance", "without a model the settings offer one")
@@ -11271,8 +11288,16 @@ class PanelTest(unittest.TestCase):
         self.assertEqual(source.calls, ["large"])
         QTest.qWait(80)
         self.capture("dictationfetch")
-        source.become("")
-        QTest.qWait(80)
+        from PySide6.QtCore import qInstallMessageHandler
+        errors = []
+        before = qInstallMessageHandler(lambda _kind, _ctx, text: errors.append(text))
+        try:
+            source.become("")
+            QTest.qWait(80)
+        finally:
+            qInstallMessageHandler(before)
+        self.assertFalse([text for text in errors if "TypeError" in text and "keyText" in text], errors)
+        self.assertIn("Meta+Shift+J", self.find_item("speechShortcutHint").property("text"))
         self.click("speechDrop-large")
         self.assertFalse(source.has)
         source.become("")
@@ -14801,6 +14826,34 @@ class PanelTest(unittest.TestCase):
         self.assertEqual(island.property("compactHeight"), 46)
         self.assertFalse(clock.isVisible() or date.isVisible())
         self.capture("normal-revealed-notch")
+
+    def test_notch_keeps_compositor_pointer_inside_after_qt_hover_is_lost(self):
+        self.window.setWidth(960)
+        self.window.setProperty("reducedMotion", True)
+        self.window.setProperty("notchMode", True)
+        self.session.play(playing=False)
+        QTest.mouseMove(self.window, QPoint(20, 100))
+        output = self.window.property("outputName")
+        self.layouts.covered = [output]
+        self.layouts.coveredOutputsChanged.emit()
+        self.window.setProperty("openedByPush", True)
+        self.window.setProperty("mode", "overview")
+        self.window.setProperty("peeking", True)
+        QTest.qWait(100)
+        screen_height = self.window.screen().geometry().height()
+        # The native mask was still unfolding when the pointer jumped in;
+        # the Qt HoverHandler has no current inside position yet.
+        self.layouts.cursor_at("page:" + output, output, 0.5, 150 / screen_height)
+        QTest.qWait(600)
+        self.assertTrue(self.window.property("nearIsland"))
+        self.assertEqual(self.window.property("mode"), "overview")
+        # The coarse zone still says page but the actual position is outside.
+        self.desktop.keyboard_requests.clear()
+        self.layouts.cursor_at("page:" + output, output, 0.98, 150 / screen_height)
+        QTest.qWait(650)
+        self.assertFalse(self.window.property("nearIsland"))
+        self.assertEqual(self.window.property("mode"), "")
+        self.assertNotIn(True, self.desktop.keyboard_requests, "auto-dismiss must never take keyboard focus, even for one frame")
 
     def test_hidden_clock_narrow_and_disabled_lip(self):
         self.window.setProperty("reducedMotion", True)

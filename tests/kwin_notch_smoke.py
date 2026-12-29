@@ -94,6 +94,26 @@ def isolated_run(root, binary, probe):
             expect("the idle clock lip opens the landing page directly", page)
             expect("leaving the lip hides it again", hidden)
             moves.wait(timeout=15)
+            # A real user does not wait 900 ms on the lip. Move into the
+            # landing while it is still unfolding, then rest on that content.
+            for dwell in ("170", "230", "320"):
+                moves = pointer("flick", "550", dwell, "wait", "5000", "0", *away * 2)
+                expect("fast hover into the unfolding page opens it (dwell " + dwell + " ms)", page)
+                time.sleep(3)
+                expect("stationary pointer inside the expanded page keeps it open", page)
+                expect("leaving the fast-hover page dismisses it", hidden)
+                moves.wait(timeout=18)
+            # A click on the open hover page changes it into an interactive
+            # page. Merely moving the mouse away must not close it then.
+            moves = pointer("hover", "550", "20", "glide", "550", "150",
+                            "tap", "550", "3", *away * 2, "wait", "4500", "0",
+                            "tap", "120", "400", "wait", "1500", "0")
+            expect("hover page opens before the click", page)
+            time.sleep(4)
+            # Keep the same synthetic seat alive until the deliberate outside click.
+            expect("clicked hover page is pinned until focus leaves", page)
+            expect("external click dismisses the pinned hover page", hidden)
+            moves.wait(timeout=18)
             moves = pointer("left", "550", "0", *away * 3)
             expect("a click opens the island", page)
             moves.wait(timeout=15)
@@ -141,6 +161,11 @@ def isolated_run(root, binary, probe):
         return 0
     except (AssertionError, OSError, RuntimeError, subprocess.SubprocessError) as exc:
         print(f"FAIL: {exc}\n{tail(log)[-1500:]}", file=sys.stderr)
+        if log.exists():
+            events = [line for line in log.read_text(errors="replace").splitlines()
+                      if any(mark in line for mark in ("set_keyboard_interactivity", "wl_keyboard@", "wl_keyboard#", "wl_pointer@", "wl_pointer#"))
+                      and any(mark in line for mark in (".enter(", ".leave(", ".button(", "set_keyboard_interactivity"))]
+            print("\n".join(events[-35:]), file=sys.stderr)
         return 1
     finally:
         for child in reversed(children):

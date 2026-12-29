@@ -1092,21 +1092,42 @@ Window {
     property double noticeUntil: 0
     readonly property bool notched: covered && !wingsShown
     readonly property bool islandShown: islandOnly || !notched || peeking || noticeUntil > 0 || !!flashed || approvalId !== "" || popover.opened && !popover.sideHistory
-    onCoveredChanged: if (!covered) { peeking = false; openedByPush = false; noticeUntil = 0 }
+    onCoveredChanged: if (!covered) { if (openedByPush) mode = ""; peeking = false; openedByPush = false; noticeUntil = 0 }
 
     HoverHandler { id: tracker }
     readonly property bool atEdge: tracker.hovered && tracker.point.position.y < 2
         && Math.abs(tracker.point.position.x - width / 2) <= (lip.wanted ? lip.width / 2 : Math.max(120, activityGlass.width / 2))
-    // KWin's own view of the pointer. Hover state alone can miss the moment it leaves.
+    // KWin's own view of the pointer. A moving input mask can lose the Qt
+    // enter event when the pointer arrives before the expanding pane.
     readonly property string pointerZone: layouts?.pointerZone ?? ""
     readonly property bool pointerGone: pointerZone !== "" && pointerZone !== "notch:" + outputName
         && (pointerZone !== "page:" + outputName || !popover.opened && !activityGlass.showsTrackCard)
+    readonly property var compositorPointer: layouts?.pointerSnapshot ?? ({})
+    readonly property bool compositorCursorKnown: typeof compositorPointer.output === "string"
+        && Number.isFinite(compositorPointer.x) && Number.isFinite(compositorPointer.y)
+    readonly property bool compositorOnOutput: compositorCursorKnown && compositorPointer.output === outputName
+    readonly property real compositorX: compositorOnOutput ? compositorPointer.x * shell.width : -1
+    readonly property real compositorY: compositorOnOutput ? compositorPointer.y * Screen.height : -1
+    readonly property int cursorTolerance: 12
+    function insideSurface(px, py, left, top, w, h, tolerance) {
+        return h > 0 && w > 0 && px >= left - tolerance && px <= left + w + tolerance
+            && py >= Math.max(0, top - tolerance) && py <= top + h + tolerance
+    }
     readonly property bool nearNotificationCenter: rightHistoryOpened && tracker.hovered
         && tracker.point.position.x >= notificationCenter.x && tracker.point.position.x <= notificationCenter.x + notificationCenter.width
         && tracker.point.position.y >= notificationCenter.y && tracker.point.position.y <= notificationCenter.y + notificationCenter.height
-    readonly property bool nearIsland: nearNotificationCenter || !pointerGone && (atEdge || onLip || (tracker.hovered && islandShown
-        && Math.abs(tracker.point.position.x - width / 2) <= activityGlass.width / 2 + 6
-        && tracker.point.position.y <= rail.y + activityGlass.y + activityGlass.height + 6))
+    readonly property bool localInsideIsland: tracker.hovered && islandShown
+        && insideSurface(tracker.point.position.x, tracker.point.position.y, activityGlass.x,
+                         rail.y + activityGlass.y, activityGlass.width, activityGlass.height, 6)
+    readonly property bool compositorInsideIsland: compositorOnOutput && (
+        islandShown && insideSurface(compositorX, compositorY, activityGlass.x,
+                                    rail.y + activityGlass.y, activityGlass.width, activityGlass.height, cursorTolerance)
+        || lip.visible && insideSurface(compositorX, compositorY, lip.x, Math.max(0, lip.y),
+                                        lip.width, lip.shownBottom - Math.max(0, lip.y), cursorTolerance))
+    // Compositor coordinates are authoritative when available; old/native
+    // hosts without them retain the local hover and coarse-zone fallback.
+    readonly property bool nearIsland: nearNotificationCenter
+        || (compositorCursorKnown ? compositorInsideIsland : !pointerGone && (atEdge || onLip || localInsideIsland))
     onAtEdgeChanged: if (!atEdge) pushArmed = true
     onNearIslandChanged: if (nearIsland) leaveTimer.stop(); else { pushArmed = true; leaveTimer.restart() }
     // Focus lost with the pointer elsewhere means the user clicked something else. While the pointer
@@ -1127,7 +1148,7 @@ Window {
             hadFocus = true
             desktop.shareKeyboard?.()
         }
-        else if (mode !== "" && !nearNotificationCenter && (!tracker.hovered || pointerGone))
+        else if (mode !== "" && !nearIsland)
             mode = ""
     }
     // A page can be open while another program has the keyboard: opened by leaning on the edge, or because that
@@ -1139,13 +1160,13 @@ Window {
     Timer { id: guardTimer; interval: 180; onTriggered: if (shell.strayed) desktop.guardEscape?.(true) }
     function escapePressed() {
         if (mode === "appearance" && pane.item?.clearSearch?.()) return
-        openedByPush = false; peeking = false; mode = ""
+        mode = ""; peeking = false; openedByPush = false
     }
     Timer {
         // A page that waits for its first focus gets longer; a busy KWin hands it over late.
         interval: shell.keyboardWanted && !shell.hadFocus ? 1600 : Math.max(300, Look.get("leaveDelay"))
         running: shell.strayed && !shell.nearIsland
-        onTriggered: shell.mode = ""
+        onTriggered: if (!shell.nearIsland) shell.mode = ""
     }
     Timer {
         // Still without focus: asked for once more. With it already: the exclusive hold is given up, or no click
@@ -1158,10 +1179,16 @@ Window {
         }
     }
     Timer { id: askAgain; interval: 70; onTriggered: if (shell.keyboardWanted && !shell.active) desktop.setKeyboardWanted?.(true) }
-    // A deliberate click keeps the page open until then, even after the pointer leaves.
+    // A deliberate click keeps the page open until focus leaves. The native
+    // window also calls this on an actual in-mask button press, so a child
+    // MouseArea consuming a click cannot leave a page in hover-only mode.
+    function pinHoverPage() {
+        pushArmed = false
+        if (openedByPush && mode !== "") openedByPush = false
+    }
     PointHandler {
         acceptedButtons: Qt.AllButtons
-        onActiveChanged: if (active) { shell.openedByPush = false; shell.pushArmed = false }
+        onActiveChanged: if (active) shell.pinHoverPage()
     }
     // Replace the hidden reveal lip (not the regular island) with a compact
     // time/date capsule. Its measured geometry also defines its input region.
@@ -1302,11 +1329,10 @@ Window {
         id: leaveTimer
         interval: Look.get("leaveDelay")
         onTriggered: {
+            // Mask/geometry updates can arrive in the same event-loop turn.
+            if (shell.nearIsland) return
             shell.peeking = false
-            if (shell.openedByPush) {
-                shell.openedByPush = false
-                shell.mode = ""
-            }
+            if (shell.openedByPush) shell.mode = ""
         }
     }
     // Brief messages take over the island's header: volume, brightness, devices and finished work.
@@ -2957,7 +2983,7 @@ Window {
         if (mode !== "appearanceIntent") appearanceIntentPlan = null
         showPanelTabs = false
         if (mode !== "search") typedAhead = ""
-        if (mode === "") hadFocus = false
+        if (mode === "") { hadFocus = false; openedByPush = false }
         if (rememberTab && ["activity","overview","sites","sessions","tools","calendar","controls","studio","chat","wallpapers"].includes(mode)) preferences.lastTab = mode
         if (paneSizes[mode]) {
             // A second click can reopen the same page while its exit animation is running.

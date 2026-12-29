@@ -227,24 +227,35 @@ constexpr auto projectObserver = R"JS(
     }
     survey();
 
-    // Which part of an output's top centre the pointer is in: its notch, an open page, or neither.
-    // Sent only when that changes, so the panel can tell when the pointer is really gone.
-    let zone = "";
+    // The compositor sees moves that Qt can miss while a surface input mask
+    // unfolds. Send a bounded, output-local cursor cell along with its zone.
+    // Normalized coordinates survive Qt/compositor scale differences. Only
+    // changed cells near possible panel geometry reach the local D-Bus;
+    // the remainder of the desktop generates a single "away" transition.
+    let pointerKey = "";
     function locate() {
         const pointer = workspace.cursorPos;
-        let next = "away";
+        let state = {zone: "away"}, key = "away";
+        const step = 16;
         for (const output of workspace.screens) {
             const area = output.geometry;
-            const x = Math.abs(pointer.x - area.x - area.width / 2);
-            const y = pointer.y - area.y;
-            if (y < 0 || y > 960 || x > Math.min(410, area.width / 2) || pointer.x < area.x)
+            const localX = pointer.x - area.x, localY = pointer.y - area.y;
+            const distance = Math.abs(localX - area.width / 2);
+            if (area.width <= 0 || area.height <= 0
+                || localX < 0 || localX >= area.width || localY < 0 || localY >= area.height
+                || distance > Math.min(1024, area.width / 2) || localY > 1400)
                 continue;
-            next = (y <= 84 && x <= 300 ? "notch:" : "page:") + output.name;
+            const zone = (localY <= 84 && distance <= 300 ? "notch:" : "page:") + output.name;
+            const cellX = Math.min(area.width, Math.round(localX / step) * step);
+            const cellY = Math.min(area.height, Math.round(localY / step) * step);
+            key = JSON.stringify([zone, cellX, cellY, area.width, area.height]);
+            state = {zone, output: output.name, x: cellX / area.width, y: cellY / area.height};
             break;
         }
-        if (next !== zone) {
-            zone = next;
-            callDBus(request.service, "/Prizma/Layouts", "app.prizma.Layouts", "pointerMoved", request.token, next);
+        if (key !== pointerKey) {
+            pointerKey = key;
+            callDBus(request.service, "/Prizma/Layouts", "app.prizma.Layouts", "pointerMoved",
+                request.token, JSON.stringify(state));
         }
     }
     if (workspace.cursorPosChanged && workspace.cursorPosChanged.connect) {
@@ -1584,18 +1595,45 @@ void LayoutProfiles::fullscreenWindows(const QString &token, const QString &json
     setFullscreen(state.value("outputs").toVariant().toStringList(), state.value("app").toString());
 }
 
-void LayoutProfiles::setPointerZone(const QString &zone)
+void LayoutProfiles::setPointerZone(const QString &zone, const QVariantMap &snapshot)
 {
-    if (zone != m_pointerZone) {
-        m_pointerZone = zone;
+    const bool zoneChanged = zone != m_pointerZone;
+    const bool snapshotChanged = snapshot != m_pointerSnapshot;
+    m_pointerZone = zone;
+    m_pointerSnapshot = snapshot;
+    if (snapshotChanged)
+        Q_EMIT pointerSnapshotChanged();
+    if (zoneChanged)
         Q_EMIT pointerZoneChanged();
-    }
 }
 
-void LayoutProfiles::pointerMoved(const QString &token, const QString &zone)
+void LayoutProfiles::pointerMoved(const QString &token, const QString &wire)
 {
-    if (!m_projectToken.isEmpty() && token == m_projectToken && calledFromDBus() && message().service() == m_kwinOwner)
+    if (m_projectToken.isEmpty() || token != m_projectToken || !calledFromDBus() || message().service() != m_kwinOwner
+        || wire.size() > 1024)
+        return;
+    // An older observer may still deliver a zone during an update. Do not
+    // pretend it contains an exact coordinate.
+    if (!wire.startsWith(u'{')) {
+        if (wire == u"away" || wire.startsWith(u"notch:") || wire.startsWith(u"page:"))
+            setPointerZone(wire);
+        return;
+    }
+    const auto row = QJsonDocument::fromJson(wire.toUtf8()).object();
+    const auto zone = row.value("zone").toString();
+    if (zone == u"away") {
         setPointerZone(zone);
+        return;
+    }
+    const auto output = row.value("output").toString();
+    const auto xValue = row.value("x"), yValue = row.value("y");
+    const auto x = xValue.toDouble(-1), y = yValue.toDouble(-1);
+    if (output.isEmpty() || output.size() > 128
+        || (zone != QStringLiteral("notch:") + output && zone != QStringLiteral("page:") + output)
+        || !xValue.isDouble() || !yValue.isDouble() || !std::isfinite(x) || !std::isfinite(y)
+        || x < 0 || x > 1 || y < 0 || y > 1)
+        return;
+    setPointerZone(zone, {{QStringLiteral("output"), output}, {QStringLiteral("x"), x}, {QStringLiteral("y"), y}});
 }
 
 void LayoutProfiles::windowsUnderRail(const QString &token, const QString &json)

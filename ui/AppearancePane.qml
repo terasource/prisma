@@ -22,7 +22,7 @@ ColumnLayout {
     property bool fine: false
     onSectionChanged: {
         scroller.contentItem.contentY = 0
-        if (section === 8) refreshShortcuts()
+        if (section === 6 || section === 8) refreshShortcuts()
     }
     // Search is a navigation index, not a second copy of live controls.
     readonly property bool searchAllowed: !trial && !panel.safeMode && !panel.presentationMode && panel.tools?.clipboardPrivate !== true
@@ -1686,6 +1686,7 @@ ColumnLayout {
                     Group {
                         title: Language.text("Konuşarak yazma")
                         Text {
+                            objectName: "speechShortcutHint"
                             readonly property bool wanted: appearance.fits(text)
                             visible: wanted
                             Layout.fillWidth: true
@@ -1693,7 +1694,7 @@ ColumnLayout {
                             Layout.bottomMargin: 6
                             wrapMode: Text.WordWrap
                             text: !appearance.speech?.available ? Language.text("Konuşma tanıma programı yok. whisper-cpp paketini kurarsan burası açılır.")
-                                : appearance.speech.ready ? Language.text("%1 ile başla, konuş, aynı kısayolla bitir. Söylediğin, yazdığın yere gelir. Ses bilgisayarından çıkmaz.").arg(appearance.keyText("dictate") || "Meta+Shift+" + Language.text("Boşluk"))
+                                : appearance.speech.ready ? Language.text("%1 ile başla, konuş, aynı kısayolla bitir. Söylediğin, yazdığın yere gelir. Ses bilgisayarından çıkmaz.").arg(appearance.shortcutText(appearance.shortcutReport["dictate"]?.sequences ?? []) || "Meta+Shift+" + Language.text("Boşluk"))
                                 : Language.text("İsteğe bağlı. Kullanmak için bir dil modeli indir. İndirmezsen hiçbir yerde görünmez.")
                             color: (Look.light ? Look.ink : "#d5d5d9")
                             lineHeight: 1.15
