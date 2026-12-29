@@ -11221,6 +11221,50 @@ class PanelTest(unittest.TestCase):
         self.assertEqual(self.desktop.launched, [])
         self.assertEqual(agent.calls, [])
 
+    def test_first_run_tour_never_takes_keyboard_from_fullscreen_or_safe_mode(self):
+        previous = self.window.property("tourSeen")
+        previous_fullscreen = getattr(self.layouts, "fullscreen", [])
+        try:
+            self.window.setProperty("tourSeen", False)
+            self.window.setProperty("mode", "")
+            for outputs in ([self.window.property("outputName")], ["DP-unrelated"]):
+                self.layouts.fullscreen = outputs
+                self.layouts.fullscreenOutputsChanged.emit()
+                QTest.qWait(50)
+                self.desktop.keyboard_requests.clear()
+                self.window.offerTour()
+                self.assertEqual(self.window.property("mode"), "", outputs)
+                self.assertFalse(self.window.property("tourSeen"), outputs)
+                self.assertFalse(self.window.property("keyboardWanted"), outputs)
+                self.assertNotIn(True, self.desktop.keyboard_requests, outputs)
+            self.layouts.fullscreen = []
+            self.layouts.fullscreenOutputsChanged.emit()
+            self.engine.rootContext().setContextProperty("prizmaSafeMode", True)
+            QTest.qWait(80)
+            self.desktop.keyboard_requests.clear()
+            self.window.offerTour()
+            self.assertEqual(self.window.property("mode"), "")
+            self.assertFalse(self.window.property("tourSeen"))
+            self.assertNotIn(True, self.desktop.keyboard_requests)
+            self.engine.rootContext().setContextProperty("prizmaSafeMode", False)
+            QTest.qWait(80)
+            # Blocking the one-shot offer does not rearm an unsolicited tour;
+            # the next otherwise eligible offer may still introduce the app.
+            self.assertEqual(self.window.property("mode"), "")
+            self.assertFalse(self.window.property("tourSeen"))
+            self.desktop.keyboard_requests.clear()
+            self.window.offerTour()
+            self.assertEqual(self.window.property("mode"), "tour")
+            self.assertTrue(self.window.property("tourSeen"))
+            self.assertTrue(self.window.property("keyboardWanted"))
+            self.assertIn(True, self.desktop.keyboard_requests)
+        finally:
+            self.window.setProperty("mode", "")
+            self.window.setProperty("tourSeen", previous)
+            self.layouts.fullscreen = previous_fullscreen
+            self.layouts.fullscreenOutputsChanged.emit()
+            self.engine.rootContext().setContextProperty("prizmaSafeMode", False)
+
     def test_tour_is_offered_once_and_ends(self):
         self.window.setProperty("tourSeen", False)
         self.window.offerTour()

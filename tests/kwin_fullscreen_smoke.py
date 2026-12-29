@@ -26,7 +26,8 @@ app.exec()
 
 def isolated_run(root, binary):
     log = root / "panel.log"
-    (root / "config/Prizma/Prizma.conf").write_text("[notch]\nnotchOnAllOutputs=false\n")
+    # Exercise fullscreen hide/return, not the independent first-run tour.
+    (root / "config/Prizma/Prizma.conf").write_text("[notch]\nnotchOnAllOutputs=false\ntourSeen=true\n")
     children = []
     try:
         with virtual_kwin(root, root / "kwin.log", socket="prizma-full-smoke") as client:

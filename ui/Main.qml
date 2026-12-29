@@ -1718,7 +1718,10 @@ Window {
         mode = "translate"
     }
     function offerTour() {
-        if (tourSeen || mode !== "" || presentationMode || gameMode) return
+        // A first-run offer is optional. Never grab focus over any
+        // fullscreen window (including unknown games on another output).
+        if (tourSeen || mode !== "" || presentationMode || gameMode || safeMode
+                || Array.from(layouts?.fullscreenOutputs ?? []).length > 0) return
         tourSeen = true
         mode = "tour"
     }
