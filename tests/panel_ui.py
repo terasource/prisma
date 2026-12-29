@@ -9142,6 +9142,116 @@ class PanelTest(unittest.TestCase):
             dock.deleteLater()
             self.window.setProperty("layoutProfile", original)
 
+    def test_smooth_reference_home_and_start_use_real_components(self):
+        class Library(QObject):
+            recentFiles = Property("QVariantList", lambda self: [{"path":"/fixture/report.pdf", "name":"Report.pdf", "detail":"Documents", "icon":"application-pdf"}], constant=True)
+            sites = Property("QVariantList", lambda self: [], constant=True)
+            @Slot()
+            def refreshRecentFiles(self): pass
+        privacy, files, clips, planner, library = ScreenPrivacyBoundary(), FilesBoundary(), ClipsBoundary(), PlannerBoundary(), Library()
+        for name, source in (("notchTools", privacy), ("prizmaFiles", files), ("prizmaClips", clips),
+                             ("prizmaPlanner", planner), ("prizmaWorkspaceLibrary", library)):
+            self.engine.rootContext().setContextProperty(name, source)
+        self.window.setProperty("custom", '{}')
+        self.window.setProperty("language", "en")
+        self.window.setProperty("layoutProfile", "smooth")
+        self.window.setProperty("reducedMotion", True)
+        self.session.play(duration=180000, position=45000, previous=True, next=True)
+        planner.plan(90, "Fixture review")
+        component = QQmlComponent(self.engine, QUrl.fromLocalFile(
+            str(Path(__file__).resolve().parents[1] / "ui/BottomDock.qml")))
+        dock = component.createWithInitialProperties({"island": self.window})
+        self.assertIsNotNone(dock, component.errorString())
+        try:
+            dock.setProperty("availableWidth", 1840)
+            dock.show()
+            QTest.qWait(160)
+            def click(item):
+                self.assertTrue(item.isVisible() and item.isEnabled())
+                QTest.mouseClick(item.window(), Qt.LeftButton, Qt.NoModifier,
+                    item.mapToScene(QPointF(item.width()/2, item.height()/2)).toPoint())
+                QTest.qWait(180)
+            def within(popup, name):
+                # QML delegates remain in QML to avoid transient PySide wrappers.
+                visitor = self.engine.evaluate("""(function visit(item, name) {
+                    if (item.objectName === name && item.visible) {
+                        const p = item.mapToItem(null, item.width/2, item.height/2)
+                        return {x:p.x, y:p.y, top:item.y, width:item.width, height:item.height,
+                                text:String(item.text ?? ""), count:item.count ?? -1, modelLength:item.model?.length ?? -1,
+                                activeFocus:item.activeFocus, enabled:item.enabled}
+                    }
+                    for (const child of item.children) { const found = visit(child, name); if (found) return found }
+                    return null
+                })""")
+                match = visitor.call([self.engine.newQObject(popup.property("contentItem")), name]).toVariant()
+                self.assertIsNotNone(match, name)
+                return match
+            def click_inside(popup, name):
+                item = within(popup, name)
+                self.assertTrue(item["enabled"], name)
+                QTest.mouseClick(popup.property("contentItem").window(), Qt.LeftButton, Qt.NoModifier,
+                                 QPoint(round(item["x"]), round(item["y"])))
+                QTest.qWait(160)
+            click(dock.findChild(QObject, "dockClock"))
+            popup = dock.findChild(QObject, "dockReadingPopover")
+            self.assertTrue(popup.property("visible"))
+            self.assertEqual(popup.property("page"), "dashboard")
+            self.assertEqual(self.window.property("mode"), "")
+            self.assertAlmostEqual(popup.property("width"), 455, delta=1)
+            self.assertGreater(popup.property("height"), 550)
+            within(popup, "homeDashboard")
+            media, timer, sections = within(popup, "homeMediaCard"), within(popup, "homeTimerStrip"), within(popup, "homeSectionStrip")
+            self.assertGreaterEqual(media["height"], 110)
+            self.assertLess(media["top"], timer["top"])
+            self.assertLess(timer["top"], sections["top"])
+            self.assertEqual(within(popup,"homeSections")["modelLength"], 3)
+            self.assertEqual(within(popup, "homeWeekHeader-0")["text"], "Mon")
+            within(popup, "homeEntry")
+            click_inside(popup, "homeSection0")
+            self.assertIn("refresh", clips.calls)
+            self.assertEqual(within(popup, "homeItems")["count"], 3)
+            if folder := os.environ.get("PRIZMA_UI_CAPTURES"):
+                self.assertTrue(popup.property("contentItem").window().grabWindow().save(f"{folder}/smooth-reference-home.png"))
+            click_inside(popup, "homeTimer5")
+            self.assertTrue(self.window.property("timerRunning"))
+            self.window.toggleTimer()
+            click_inside(popup, "dockReadingTab-calendar")
+            self.assertEqual(popup.property("page"), "calendar")
+            self.assertIn("forget", clips.calls)
+            privacy.private = True; privacy.changed.emit(); QTest.qWait(160)
+            self.assertFalse(popup.property("visible"))
+            privacy.private = False; privacy.changed.emit(); QTest.qWait(110)
+            self.assertFalse(popup.property("visible"))
+
+            click(dock.findChild(QObject, "dockStart"))
+            start = dock.findChild(QObject, "dockWorkspaceStart")
+            self.assertTrue(start.property("visible"))
+            self.assertEqual(self.window.property("mode"), "")
+            self.assertAlmostEqual(start.property("width"), 638, delta=1)
+            self.assertGreater(start.property("height"), 540)
+            query = within(start, "commandQuery")
+            self.assertTrue(query["activeFocus"])
+            within(start, "launcherPinnedApp")
+            within(start, "launcherRecentFile")
+            within(start, "launcherGridApp")
+            within(start, "launcherSmoothSettings")
+            self.assertGreaterEqual(query["height"], 46)
+            if folder := os.environ.get("PRIZMA_UI_CAPTURES"):
+                self.assertTrue(start.property("contentItem").window().grabWindow().save(f"{folder}/smooth-reference-start.png"))
+            for letter in "konsole": QTest.keyClick(start.property("contentItem").window(), letter)
+            self.assertEqual(within(start,"commandQuery")["text"], "konsole")
+            QTest.keyClick(start.property("contentItem").window(), Qt.Key_Return)
+            QTest.qWait(160)
+            self.assertEqual(self.desktop.launched, ["terminal.desktop"])
+            self.assertFalse(start.property("visible"))
+            click(dock.findChild(QObject, "dockStart"))
+            self.assertTrue(start.property("visible"))
+            self.window.selectLayout("workspace")
+            QTest.qWait(160)
+            self.assertFalse(start.property("visible"))
+        finally:
+            dock.close(); dock.deleteLater()
+
     def test_smooth_reference_structured_dock_and_controls(self):
         class SmoothSession(SessionBoundary):
             deviceChanged = Signal()

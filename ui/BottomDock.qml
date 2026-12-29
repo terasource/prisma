@@ -2017,7 +2017,7 @@ Window {
                 visible: !dock.hiddenParts.includes("clock")
                 Accessible.name: timeText.text + ", " + dateText.text
                 readonly property bool inlineDate: (Look.layoutId === "smooth" || Look.cloneLayout) && Look.get("dockDate")
-                onClicked: dock.openDockPage(clockButton, Look.refractLayout ? "dashboard" : "calendar")
+                onClicked: dock.openDockPage(clockButton, (Look.refractLayout || Look.layoutId === "smooth") ? "dashboard" : "calendar")
                 contentItem: Item {
                     implicitWidth: clockButton.inlineDate ? timeText.implicitWidth + dateText.implicitWidth + dock.px(7)
                         : Math.max(timeText.implicitWidth, dateText.visible ? dateText.implicitWidth : 0)
@@ -2081,14 +2081,16 @@ Window {
             notes: [Language.text("Notlar"), "note"],
             downloads: [Language.text("İndirilenler"), "download"]
         })
-        readonly property var tabs: (group === "refractTime" ? ["dashboard", "calendar", "focus"]
+        readonly property var tabs: (["refractTime", "smoothTime"].includes(group) ? ["dashboard", "calendar", "focus"]
             : group === "time" ? ["calendar", "focus"]
             : group === "system" ? ["mixer", "controls", "battery"] : [page])
             .filter(name => permitted(name))
         function permitted(name) {
             return Object.prototype.hasOwnProperty.call(labels, name)
                 && (!dock.inPresentation || dock.island.allowedInPresentation(name))
-                && (name !== "dashboard" || Look.refractLayout && !dock.island.safeMode)
+                && (name !== "dashboard" || (Look.refractLayout || Look.layoutId === "smooth") && !dock.island.safeMode)
+                && (!(Look.layoutId === "smooth" && ["dashboard", "calendar", "focus"].includes(name))
+                    || !dock.island.safeMode && dock.island.tools?.clipboardPrivate !== true && dock.island.tools?.presentationMode !== true)
                 && (name !== "activity" || dock.island.session.media?.available === true)
                 && (name !== "mixer" || dock.island.session.audioReady === true)
                 && (name !== "battery" || dock.island.batteryPercent >= 0)
@@ -2096,7 +2098,8 @@ Window {
                 && (name !== "downloads" || !!dock.island.downloads)
         }
         function groupFor(name) {
-            return (Look.refractLayout && ["dashboard", "calendar", "focus"].includes(name)) ? "refractTime"
+            return (Look.layoutId === "smooth" && ["dashboard", "calendar", "focus"].includes(name)) ? "smoothTime"
+                : (Look.refractLayout && ["dashboard", "calendar", "focus"].includes(name)) ? "refractTime"
                 : ["calendar", "focus"].includes(name) ? "time"
                 : ["mixer", "battery", "controls"].includes(name) ? "system" : name
         }
@@ -2125,6 +2128,7 @@ Window {
         // trigger, then uses the same per-screen clamp as the other popovers.
         property bool refractGeometry: false
         property bool smoothSystemGeometry: false
+        property bool smoothHomeGeometry: false
         readonly property point anchorOffset: anchorItem ? dock.readingPopupOffset(anchorItem, width, height,
             refractGeometry ? anchorItem.width - width : (anchorItem.width - width) / 2) : Qt.point(0, 0)
         parent: anchorItem ?? launcherButton
@@ -2137,10 +2141,11 @@ Window {
             const sizes = dock.island.paneSizes
             refractGeometry = Look.refractLayout && (group === "refractTime" || group === "system")
             smoothSystemGeometry = group === "system" && Look.layoutId === "smooth" && dock.island.controlsSmoothLayout
+            smoothHomeGeometry = group === "smoothTime"
             const wideCalendar = group === "refractTime" && page === "calendar"
-            const targetWidth = smoothSystemGeometry ? 360 : wideCalendar ? 610 : group === "system" ? (Look.refractLayout ? 354 : Math.max(388, sizes.controls[0]))
+            const targetWidth = smoothHomeGeometry ? 431 : smoothSystemGeometry ? 360 : wideCalendar ? 610 : group === "system" ? (Look.refractLayout ? 354 : Math.max(388, sizes.controls[0]))
                 : group === "refractTime" ? 366 : group === "time" ? Math.max(400, sizes.calendar[0]) : (sizes[group]?.[0] ?? 400)
-            const targetHeight = smoothSystemGeometry ? 402 : wideCalendar ? 400 : group === "system" ? (Look.refractLayout ? sizes.controls[1] : Math.min(420, Math.max(340, sizes.controls[1])))
+            const targetHeight = smoothHomeGeometry ? 739 : smoothSystemGeometry ? 402 : wideCalendar ? 400 : group === "system" ? (Look.refractLayout ? sizes.controls[1] : Math.min(420, Math.max(340, sizes.controls[1])))
                 : group === "refractTime" ? 560 : group === "time" ? Math.max(350, sizes.calendar[1]) : group === "activity" ? 188 : (sizes[group]?.[1] ?? 420)
             width = Math.max(1, Math.min(dock.screen.width - 16, targetWidth + 24))
             height = Math.max(1, Math.min(dock.screen.height - dock.trayHeight - dock.topInset - dock.bottomGap - 32, targetHeight + 56))
@@ -2168,7 +2173,7 @@ Window {
                 if (readingPopover.visible && ["system", "time", "refractTime"].includes(readingPopover.group))
                     readingPopover.abandon()
             }
-            function onLayoutIdChanged() { if (readingPopover.visible && readingPopover.smoothSystemGeometry) readingPopover.abandon() }
+            function onLayoutIdChanged() { if (readingPopover.visible && (readingPopover.smoothSystemGeometry || readingPopover.smoothHomeGeometry)) readingPopover.abandon() }
         }
         Connections {
             target: readingPopover.anchorItem
@@ -2451,23 +2456,24 @@ Window {
         }
     }
 
-    // Workspace Start uses the same launcher and sources as the notch, but
-    // its native popup is owned by the triggering dock on this output.
+    // Workspace and Smooth Start use the same launcher and sources as the
+    // notch, but the native popup is owned by the triggering dock on this output.
     Popup {
         id: workspaceStart
         objectName: "dockWorkspaceStart"
-        readonly property bool permitted: Look.workspaceLayout === true && dock.floatingMenus
+        readonly property bool permitted: (Look.workspaceLayout === true || Look.layoutId === "smooth") && dock.floatingMenus
             && dock.canOpenPopup && !dock.inPresentation && !dock.island.safeMode
             && dock.island.tools?.clipboardPrivate !== true && dock.island.tools?.presentationMode !== true
         property bool mounted: false
         property bool pending: false
-        readonly property point anchorOffset: dock.readingPopupOffset(launcherButton, width, height, -dock.px(26))
+        property string openingLayout: ""
+        readonly property point anchorOffset: dock.readingPopupOffset(launcherButton, width, height, openingLayout === "smooth" ? 0 : -dock.px(26))
         parent: launcherButton
         x: anchorOffset.x
         y: anchorOffset.y
-        width: Math.max(1, Math.min(dock.screen.width - 16, 726 * Look.get("pageSize") / 115))
-        height: Math.max(1, Math.min(dock.screen.height - dock.trayHeight - dock.topInset - dock.bottomGap - 32, 538 * Look.get("pageSize") / 115))
-        padding: 0
+        width: Math.max(1, Math.min(dock.screen.width - 16, openingLayout === "smooth" ? 638 * Look.get("pageSize") / 100 : 726 * Look.get("pageSize") / 115))
+        height: Math.max(1, Math.min(dock.screen.height - dock.trayHeight - dock.topInset - dock.bottomGap - 32, openingLayout === "smooth" ? 605 * Look.get("pageSize") / 100 : 538 * Look.get("pageSize") / 115))
+        padding: openingLayout === "smooth" ? Look.inset : 0
         focus: true
         closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
         Component.onCompleted: if (dock.floatingMenus) popupType = Popup.Window
@@ -2479,6 +2485,7 @@ Window {
             const previous = dock.island.workspaceDockLauncher
             if (previous && previous !== workspaceStart) previous.abandon()
             dock.island.workspaceDockLauncher = workspaceStart
+            workspaceStart.openingLayout = Look.layoutId
             workspaceStart.pending = true
             dock.island.mode = ""
             dock.island.statusText = ""
@@ -2486,7 +2493,7 @@ Window {
         }
         function finishOpen() {
             if (!workspaceStart.pending || dock.island.workspaceDockLauncher !== workspaceStart
-                || !permitted || dock.island.mode !== "" || dock.island.notchLauncherMounted
+                || !permitted || workspaceStart.openingLayout !== Look.layoutId || dock.island.mode !== "" || dock.island.notchLauncherMounted
                 || !launcherButton.visible || !launcherButton.enabled) return
             workspaceStart.pending = false
             dock.tipsBlocked = true
@@ -2510,6 +2517,13 @@ Window {
             dock.tipsBlocked = false
         }
         onPermittedChanged: if (!permitted && (visible || workspaceStart.pending)) abandon()
+        Connections {
+            target: Look
+            function onLayoutIdChanged() {
+                if ((workspaceStart.visible || workspaceStart.pending) && workspaceStart.openingLayout !== Look.layoutId)
+                    workspaceStart.abandon()
+            }
+        }
         Connections {
             target: dock.island
             function onModeChanged() { if (dock.island.mode !== "" && (workspaceStart.visible || workspaceStart.pending)) workspaceStart.abandon() }

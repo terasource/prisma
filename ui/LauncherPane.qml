@@ -96,6 +96,7 @@ ColumnLayout {
     readonly property bool workspaceHome: Look.workspaceLayout === true && width >= 550
         && !presentation && !panel.safeMode
     readonly property bool workspaceDockStart: workspaceHome && dockHosted
+    readonly property bool smoothStart: Look.layoutId === "smooth" && !presentation && !panel.safeMode
     readonly property bool workspacePrivate: panel.tools?.clipboardPrivate === true || panel.tools?.presentationMode === true
     readonly property var workspaceMedia: workspaceHome && !workspacePrivate && entryActive && !searching
         && page === "home" ? panel.session?.media ?? ({}) : ({})
@@ -593,7 +594,7 @@ ColumnLayout {
         Behavior on scale { NumberAnimation { duration: Look.time(115); easing.type: Easing.OutCubic } }
         Layout.fillWidth: true
         Layout.preferredWidth: 0
-        Layout.preferredHeight: Look.smoothStructure ? 69 : 76
+        Layout.preferredHeight: launcher.smoothStart ? 76 : Look.smoothStructure ? 69 : 76
         text: modelData.name
         Accessible.name: text
         hoverEnabled: true
@@ -614,8 +615,8 @@ ColumnLayout {
             spacing: 2
             AppIcon {
                 Layout.alignment: Qt.AlignHCenter
-                Layout.preferredWidth: Look.smoothStructure ? 34 : 42
-                Layout.preferredHeight: Look.smoothStructure ? 34 : 42
+                Layout.preferredWidth: launcher.smoothStart ? 42 : Look.smoothStructure ? 34 : 42
+                Layout.preferredHeight: launcher.smoothStart ? 42 : Look.smoothStructure ? 34 : 42
                 icon: pin.modelData.icon ?? ""
                 name: pin.text
             }
@@ -657,7 +658,7 @@ ColumnLayout {
         id: topQuery
         visible: launcher.plain && !launcher.workspaceDockStart
         Layout.fillWidth: true
-        Layout.preferredHeight: Look.smoothStructure ? 38 : 45
+        Layout.preferredHeight: launcher.smoothStart ? 48 : Look.smoothStructure ? 38 : 45
     }
     PanelTextField {
         id: query
@@ -699,7 +700,7 @@ ColumnLayout {
                 else launcher.library.startVoiceSearch()
             }
         }
-        background: Rectangle { radius: Look.corner(14); color: Look.smoothPanels || launcher.workspaceDockStart ? Qt.alpha(Look.ink, 0.09) : query.text ? Look.card : "transparent" }
+        background: Rectangle { radius: Look.corner(14); color: launcher.smoothStart || Look.smoothPanels || launcher.workspaceDockStart ? Qt.alpha(Look.ink, 0.09) : query.text ? Look.card : "transparent" }
         PanelButton {
             anchors.right: parent.right
             anchors.rightMargin: 4
@@ -734,7 +735,7 @@ ColumnLayout {
 
     ShelfHint {
         Layout.fillWidth: true
-        visible: !launcher.workspaceHome && !launcher.presentation && !launcher.searching && launcher.page === "home"
+        visible: !launcher.workspaceHome && !launcher.smoothStart && !launcher.presentation && !launcher.searching && launcher.page === "home"
         text: Language.text("Yerel dönüşüm · birim 5 km -> m")
     }
 
@@ -1334,7 +1335,7 @@ ColumnLayout {
         Layout.preferredHeight: 52
         visible: launcher.workspaceDockStart ? launcher.plain : !launcher.searching && launcher.page === "home"
         radius: Look.corner(18)
-        color: Look.smoothPanels ? "transparent" : Look.card
+        color: launcher.smoothStart || Look.smoothPanels ? "transparent" : Look.card
         RowLayout {
             anchors.fill: parent
             anchors.margins: 9
@@ -1349,9 +1350,9 @@ ColumnLayout {
                 HoverHandler { cursorShape: Qt.PointingHandCursor }
                 onClicked: launcher.panel.toggle("appearance", true)
                 background: Rectangle {
-                    radius: Look.smoothPanels ? width / 2 : Look.controlRadius
-                    gradient: Gradient { GradientStop { position: 0; color: Look.smoothPanels ? Look.bright : "#ffb36b" } GradientStop { position: 1; color: Look.smoothPanels ? Look.bright : "#e8734a" } }
-                    Text { anchors.centerIn: parent; text: (desktop.accountName ?? "").charAt(0).toLocaleUpperCase() || "P"; color: Look.smoothPanels ? Look.foregroundFor(Look.bright || launcher.panel.accent) : "#2a1208"; font { family: launcher.panel.typeface; pixelSize: Look.type(16); weight: Look.heavy } }
+                    radius: launcher.smoothStart || Look.smoothPanels ? width / 2 : Look.controlRadius
+                    gradient: Gradient { GradientStop { position: 0; color: launcher.smoothStart ? launcher.panel.accent : Look.smoothPanels ? Look.bright : "#ffb36b" } GradientStop { position: 1; color: launcher.smoothStart ? launcher.panel.accent : Look.smoothPanels ? Look.bright : "#e8734a" } }
+                    Text { anchors.centerIn: parent; text: (desktop.accountName ?? "").charAt(0).toLocaleUpperCase() || "P"; color: launcher.smoothStart || Look.smoothPanels ? Look.foregroundFor(launcher.panel.accent) : "#2a1208"; font { family: launcher.panel.typeface; pixelSize: Look.type(16); weight: Look.heavy } }
                 }
             }
             Item {
@@ -1367,6 +1368,16 @@ ColumnLayout {
                 Layout.fillWidth: true
                 Layout.minimumWidth: 0
                 text: launcher.confirmingSleep ? Language.text("Uykuya alınsın mı?") : (desktop.accountName ?? "")
+            }
+            PanelButton {
+                objectName: "launcherSmoothSettings"
+                visible: launcher.smoothStart && !launcher.confirmingSleep
+                text: Language.text("Ayarlar")
+                symbol: "gear"
+                iconOnly: true
+                Layout.preferredWidth: 32
+                Layout.preferredHeight: 32
+                onClicked: { launcher.closeLauncher(); launcher.panel.openSettings(0) }
             }
             PanelButton {
                 visible: !launcher.confirmingSleep

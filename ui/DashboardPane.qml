@@ -16,6 +16,18 @@ ColumnLayout {
     property bool dockHosted: false
     readonly property bool sideDashboard: dockHosted && Look.refractLayout
     property var navigate: (name, centered) => panel.toggle(name, centered)
+    // Smooth's tall, three-section home is shared by its dock and notch.
+    // Refract's smaller resource-card dashboard remains independent.
+    readonly property bool smoothHome: Look.layoutId === "smooth"
+    readonly property bool compactHosted: dockHosted && !smoothHome
+    readonly property bool fullHome: !compactHosted
+    readonly property bool expandedHome: Look.dashboardExpanded || smoothHome
+    property bool moreSections: false
+    function weekDay(index) {
+        const now = panel.clock
+        const offset = smoothHome ? (now.getDay() + 6) % 7 : 0
+        return new Date(now.getFullYear(), now.getMonth(), now.getDate() - offset + index)
+    }
     readonly property var media: panel.session.media ?? ({})
     readonly property bool localClipboard: panel.nativeShell || panel.tools?.clipboardEnabled === true
     readonly property var clips: localClipboard || panel.tools?.clipboardPrivate === true || panel.presentationMode ? null : panel.clips
@@ -58,17 +70,27 @@ ColumnLayout {
         if (xhr) { xhr.abort(); githubStatus = "error" }
     }
     Timer { id: timeout; interval: 12000; onTriggered: home.cancelActivity() }
-    spacing: Look.dashboardExpanded ? Look.gap : 6
+    spacing: home.expandedHome ? Look.gap : 6
     function timestamp(ms) {
         const t = Math.floor(Math.max(0, ms || 0) / 1000)
         return Math.floor(t / 60) + ":" + String(t % 60).padStart(2, "0")
     }
     function focusFor(minutes) { panel.startFocusTimer(minutes) }
-    onSectionChanged: {
-        if (!dockHosted && section === 0) clips?.refresh?.()
-        else clips?.forget?.()
+    readonly property bool clipboardActive: fullHome && section === 0 && (dockHosted ? visible : panel.mode === "dashboard")
+        && !panel.presentationMode && !panel.safeMode && panel.tools?.clipboardPrivate !== true
+    property var subscribedClips: null
+    function updateClipboardSubscription() {
+        const source = clipboardActive ? clips : null
+        if (source === subscribedClips) return
+        const old = subscribedClips
+        subscribedClips = source
+        old?.forget?.()
+        source?.refresh?.()
     }
-    Component.onDestruction: { cancelActivity(); if (section === 0) clips?.forget?.() }
+    onClipboardActiveChanged: updateClipboardSubscription()
+    onClipsChanged: updateClipboardSubscription()
+    Component.onCompleted: updateClipboardSubscription()
+    Component.onDestruction: { cancelActivity(); subscribedClips?.forget?.() }
     component LabelText: Text {
         color: Look.ink
         font { family: Look.family; pixelSize: Look.bodySize; weight: Font.Medium }
@@ -85,9 +107,9 @@ ColumnLayout {
         playing: home.media.playing === true
         Layout.fillWidth: true
         Layout.minimumWidth: 40
-        slim: Look.dashboardExpanded
+        slim: home.expandedHome
         accent: Look.smoothPanels ? (Look.light ? "#985429" : "#e5b78b") : home.panel.accent
-        showsWhenDisabled: Look.dashboardExpanded && home.panel.mediaProgress >= 0
+        showsWhenDisabled: home.expandedHome && home.panel.mediaProgress >= 0
         enabled: seekReady && home.panel.mediaProgress >= 0
         from: 0; to: 1; follows: Math.max(0, home.panel.mediaProgress)
         live: false
@@ -119,7 +141,7 @@ ColumnLayout {
     RowLayout {
         Layout.fillWidth: true
         LabelText {
-            visible: home.dockHosted
+            visible: home.compactHosted
             text: home.panel.timeText()
             font { pixelSize: Look.type(25); weight: Font.Bold; features: ({ "tnum": 1 }) }
         }
@@ -129,13 +151,15 @@ ColumnLayout {
             LabelText {
                 Layout.fillWidth: true
                 readonly property int hour: home.panel.clock.getHours()
-                text: Language.text(hour < 6 ? "İyi geceler" : hour < 12 ? "Günaydın" : hour < 18 ? "İyi günler" : "İyi akşamlar")
-                font { pixelSize: Look.type(home.dockHosted ? 12 : 17); weight: Font.Bold }
+                readonly property string greeting: Language.text(hour < 6 ? "İyi geceler" : hour < 12 ? "Günaydın" : hour < 18 ? "İyi günler" : "İyi akşamlar")
+                text: home.smoothHome && !home.panel.presentationMode && home.panel.tools?.clipboardPrivate !== true && desktop.accountName
+                    ? greeting + ", " + String(desktop.accountName).slice(0, 60) : greeting
+                font { pixelSize: Look.type(home.compactHosted ? 12 : 17); weight: Font.Bold }
             }
-            LabelText { Layout.fillWidth: home.dockHosted; color: Look.quiet; font.pixelSize: home.dockHosted ? Look.type(10) : Look.bodySize; text: Language.locale().toString(home.panel.clock, "dddd, d MMMM") }
+            LabelText { Layout.fillWidth: home.compactHosted; color: Look.quiet; font.pixelSize: home.compactHosted ? Look.type(10) : Look.bodySize; text: Language.locale().toString(home.panel.clock, "dddd, d MMMM") }
         }
-        LabelText { visible: !home.dockHosted; text: home.panel.timeText(); font { pixelSize: Look.type(21); weight: Font.DemiBold } }
-        Key { visible: !home.dockHosted && (Look.dashboardExpanded || Look.smoothStructure); iconOnly: true; symbol: "grid"; text: Language.text("Sekmeler"); onClicked: home.panel.showPanelTabs = !home.panel.showPanelTabs }
+        LabelText { objectName: "homeGreetingClock"; visible: !home.compactHosted; text: home.panel.timeText(); font { pixelSize: Look.type(home.smoothHome ? 28 : 21); weight: Font.DemiBold } }
+        Key { visible: !home.dockHosted && (home.expandedHome || Look.smoothStructure); iconOnly: true; symbol: "grid"; text: Language.text("Sekmeler"); onClicked: home.panel.showPanelTabs = !home.panel.showPanelTabs }
         Key {
             objectName: "dashboardStash"
             visible: home.panel.tools?.stashAvailable === true && !home.panel.safeMode
@@ -151,6 +175,13 @@ ColumnLayout {
             text: Language.text("Hızlı ayarlar")
             onClicked: home.navigate("controls", true)
         }
+        Key {
+            visible: home.smoothHome
+            iconOnly: true; symbol: "dots"; text: Language.text("Diğer işlemler")
+            selected: home.moreSections || home.section === 4
+            hasIndicator: !home.panel.mailActivity.blocked && home.panel.mailActivity.rows.length > 0
+            onClicked: home.moreSections = !home.moreSections
+        }
         Key { iconOnly: true; symbol: "gear"; text: Language.text("Ayarlar"); onClicked: {
             if (home.dockHosted) { home.panel.settingsSection = 0; home.navigate("appearance", true) }
             else home.panel.openSettings(0)
@@ -159,11 +190,12 @@ ColumnLayout {
     PanelCard {
         Layout.fillWidth: true
         id: player
-        objectName: home.sideDashboard ? "refractDashboardPlayer" : "homeDashboardPlayer"
-        visible: !home.dockHosted || home.media.available === true
-        readonly property real artSize: Look.dashboardExpanded ? Math.min(104, Math.max(68, Math.floor(width / 14) * Look.unit)) : 60
-        Layout.preferredHeight: home.sideDashboard ? 105 : Look.dashboardExpanded ? artSize + 2 * Look.gap : 78
-        gradient: Look.smoothPanels || home.sideDashboard ? albumTint : null
+        objectName: home.sideDashboard ? "refractDashboardPlayer" : "homeMediaCard"
+        visible: home.fullHome || home.media.available === true
+        readonly property real artSize: home.smoothHome ? Math.min(92, Math.max(52, Math.floor(width / 4.5)))
+            : home.expandedHome ? Math.min(104, Math.max(68, Math.floor(width / 14) * Look.unit)) : 60
+        Layout.preferredHeight: home.sideDashboard ? 105 : home.smoothHome ? artSize + 24 : home.expandedHome ? artSize + 2 * Look.gap : 78
+        gradient: home.smoothHome || Look.smoothPanels || home.sideDashboard ? albumTint : null
         Gradient {
             id: albumTint
             orientation: Gradient.Horizontal
@@ -245,13 +277,13 @@ ColumnLayout {
             ColumnLayout {
                 Layout.fillWidth: true
                 spacing: 0
-                LabelText { Layout.fillWidth: true; text: home.media.title || Language.text("Medya"); font.pixelSize: Look.type(Look.dashboardExpanded ? 16 : 12); font.weight: Font.Bold }
+                LabelText { Layout.fillWidth: true; text: home.media.title || Language.text("Medya"); font.pixelSize: Look.type(home.expandedHome ? 16 : 12); font.weight: Font.Bold }
                 LabelText { Layout.fillWidth: true; text: home.media.artist || home.media.player || ""; color: Look.quiet; font.pixelSize: Look.type(10) }
-                Seek { visible: Look.dashboardExpanded; Layout.preferredHeight: 16 }
+                Seek { visible: home.expandedHome; Layout.preferredHeight: 16 }
                 RowLayout {
                     Layout.fillWidth: true
                     LabelText {
-                        visible: Look.dashboardExpanded
+                        visible: home.expandedHome
                         Layout.fillWidth: true
                         font.pixelSize: Look.type(10)
                         color: Look.soft
@@ -266,7 +298,7 @@ ColumnLayout {
                         Key {
                             required property var modelData
                             Layout.preferredWidth: 28
-                            selected: Look.smoothPanels && modelData[0] === "PlayPause"
+                            selected: (home.smoothHome || Look.smoothPanels) && modelData[0] === "PlayPause"
                             accent: Look.light ? "#342a44" : "#ffffff"
                             iconOnly: true
                             symbol: modelData[1]
@@ -276,20 +308,20 @@ ColumnLayout {
                         }
                     }
                     LabelText {
-                        visible: Look.dashboardExpanded
+                        visible: home.expandedHome
                         Layout.fillWidth: true
                         font.pixelSize: Look.type(10)
                         color: Look.soft
                         horizontalAlignment: Text.AlignRight
                         text: home.timestamp(home.media.duration)
                     }
-                    Seek { visible: !Look.dashboardExpanded }
+                    Seek { visible: !home.expandedHome }
                 }
             }
         }
     }
     RowLayout {
-        visible: home.dockHosted
+        visible: home.compactHosted
         Layout.fillWidth: true
         spacing: Look.gap
         PanelCard {
@@ -372,7 +404,7 @@ ColumnLayout {
                     LabelText { text: String(home.tasks.length); color: Look.quiet; font.pixelSize: Look.captionSize }
                 }
                 Repeater {
-                    model: home.dockHosted ? home.tasks.slice(0, 3) : []
+                    model: home.compactHosted ? home.tasks.slice(0, 3) : []
                     Key {
                         id: taskButton
                         required property var modelData
@@ -411,12 +443,12 @@ ColumnLayout {
         }
     }
     RowLayout {
-        visible: home.dockHosted && metricRepeater.count > 0
+        visible: home.compactHosted && metricRepeater.count > 0
         Layout.fillWidth: true
         spacing: Look.gap
         Repeater {
             id: metricRepeater
-            model: !home.dockHosted ? [] : [
+            model: !home.compactHosted ? [] : [
                 { label: Language.text("Bellek"), value: home.panel.memoryPercent, text: home.panel.memoryPercent + "%", hue: "#a99bff" },
                 { label: Language.text("Disk") + " · " + Language.text("Kullanılabilir"), value: home.panel.homeVolume ? home.panel.homeVolume.free * 100 / home.panel.homeVolume.total : -1,
                     text: home.panel.homeVolume ? Language.locale().formattedDataSize(home.panel.homeVolume.free, 1) : "", hue: "#62d999" },
@@ -498,14 +530,15 @@ ColumnLayout {
         }
     }
     Rectangle {
-        visible: !home.dockHosted
+        objectName: "homeTimerStrip"
+        visible: home.fullHome
         Layout.fillWidth: true
-        Layout.preferredHeight: Look.dashboardExpanded ? 38 : 28
-        color: Look.smoothPanels ? Look.card : "transparent"
+        Layout.preferredHeight: home.smoothHome ? 52 : home.expandedHome ? 38 : 28
+        color: home.smoothHome || Look.smoothPanels ? Look.card : "transparent"
         radius: 12
         RowLayout {
             anchors.fill: parent
-            anchors.margins: Look.dashboardExpanded ? 5 : 0
+            anchors.margins: home.expandedHome ? 5 : 0
             Key {
                 Layout.fillWidth: true
                 text: home.panel.timerRunning ? home.panel.timerText : Language.text("Odak")
@@ -518,8 +551,9 @@ ColumnLayout {
                 Key {
                     required property int modelData
                     objectName: "homeTimer" + modelData
-                    text: Look.dashboardExpanded && modelData === 25 ? Language.text("Odak") + " 25" : modelData + Language.text(" dk")
+                    text: home.expandedHome && modelData === 25 ? Language.text("Odak") + " 25" : modelData + Language.text(" dk")
                     selected: modelData === 25
+                    accent: home.smoothHome ? home.panel.accent : (Look.bright || home.panel.accent)
                     enabled: !home.panel.timerRunning
                     onClicked: home.focusFor(modelData)
                 }
@@ -527,17 +561,20 @@ ColumnLayout {
         }
     }
     Rectangle {
-        visible: !home.dockHosted
+        objectName: "homeSectionStrip"
+        visible: home.fullHome
         Layout.fillWidth: true
-        Layout.preferredHeight: 28
+        Layout.preferredHeight: home.smoothHome ? 36 : 28
         radius: 9
-        color: Look.smoothPanels ? Look.card : "transparent"
+        color: home.smoothHome || Look.smoothPanels ? Look.card : "transparent"
         RowLayout {
             anchors.fill: parent
             spacing: 3
             Repeater {
                 objectName: "homeSections"
-                model: [Language.text("Pano"), Language.text("Görevler"), Language.text("Bildirimler"), Language.text("Posta"), "GitHub"]
+                model: home.smoothHome ? [Language.text("Pano"), Language.text("Görevler") + (home.tasks.length ? " " + home.tasks.length : ""),
+                    Language.text("Bildirimler") + (home.alerts.length ? " " + home.alerts.length : "")]
+                    : [Language.text("Pano"), Language.text("Görevler"), Language.text("Bildirimler"), Language.text("Posta"), "GitHub"]
                 Key {
                     required property int index
                     required property string modelData
@@ -547,8 +584,8 @@ ColumnLayout {
                     text: modelData
                     fontSize: 10
                     selected: home.section === index
-                    soft: Look.smoothPanels
-                    ground: Look.smoothPanels ? "transparent" : Look.card
+                    soft: home.smoothHome || Look.smoothPanels
+                    ground: home.smoothHome || Look.smoothPanels ? "transparent" : Look.card
                     enabled: index !== 3 || !home.panel.mailActivity.blocked
                     hasIndicator: index === 3 && home.panel.mailActivity.rows.length > 0
                     onClicked: index === 3 ? home.openMail() : home.section = index
@@ -557,7 +594,26 @@ ColumnLayout {
         }
     }
     RowLayout {
-        visible: !home.dockHosted && home.section === 4
+        visible: home.smoothHome && home.moreSections
+        Layout.fillWidth: true
+        Key {
+            Layout.fillWidth: true
+            text: Language.text("Posta")
+            symbol: "note"
+            enabled: !home.panel.mailActivity.blocked
+            hasIndicator: home.panel.mailActivity.rows.length > 0
+            onClicked: home.openMail()
+        }
+        Key {
+            Layout.fillWidth: true
+            text: "GitHub"
+            symbol: "terminal"
+            selected: home.section === 4
+            onClicked: { home.section = home.section === 4 ? 1 : 4; home.moreSections = false }
+        }
+    }
+    RowLayout {
+        visible: home.fullHome && home.section === 4
         Layout.fillWidth: true
         PanelTextField {
             id: account
@@ -576,25 +632,44 @@ ColumnLayout {
     }
     ListView {
         id: items
-        visible: !home.dockHosted
+        objectName: "homeItems"
+        visible: home.fullHome
         Layout.fillWidth: true
         Layout.fillHeight: true
         Layout.minimumHeight: 38
         clip: true
         spacing: 3
-        model: home.dockHosted ? [] : home.section === 0 ? (home.panel.tools?.clipboardPrivate === true || home.panel.presentationMode ? [] : home.localClipboard ? home.panel.tools?.clipboardEntries ?? [] : home.clips?.entries ?? []) : home.section === 1 ? home.tasks : home.section === 2 ? home.alerts : home.githubEvents
+        model: !home.fullHome ? [] : home.section === 0 ? (home.panel.tools?.clipboardPrivate === true || home.panel.presentationMode ? [] : home.localClipboard ? home.panel.tools?.clipboardEntries ?? [] : home.clips?.entries ?? []) : home.section === 1 ? home.tasks : home.section === 2 ? home.alerts : home.githubEvents
         delegate: PanelButton {
+            id: homeRow
             required property var modelData
             width: items.width
             clip: true
-            height: 30
+            height: home.smoothHome ? 42 : 30
             tipEnabled: false
             text: String(modelData.title || modelData.summary || modelData.text || Language.text("Resim")).slice(0, 120)
-            contentItem: LabelText {
-                leftPadding: 10
-                rightPadding: 10
-                verticalAlignment: Text.AlignVCenter
-                text: parent.text
+            contentItem: RowLayout {
+                spacing: home.smoothHome ? 9 : 0
+                Rectangle {
+                    visible: home.smoothHome
+                    Layout.leftMargin: 6
+                    Layout.preferredWidth: 28; Layout.preferredHeight: 28
+                    radius: Look.inset
+                    color: Look.chip
+                    SymbolIcon {
+                        anchors.centerIn: parent; width: 15; height: 15; ink: Look.ink
+                        name: home.section === 0 ? ({link:"link", image:"picture", color:"dropper", file:"folder"})[homeRow.modelData.kind] ?? "text"
+                            : home.section === 1 ? "check" : home.section === 2 ? "bell" : "terminal"
+                    }
+                }
+                LabelText {
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    leftPadding: home.smoothHome ? 0 : 10
+                    rightPadding: 10
+                    verticalAlignment: Text.AlignVCenter
+                    text: homeRow.text
+                }
             }
             onClicked: {
                 if (home.section === 4) Qt.openUrlExternally("https://github.com/" + modelData.repo)
@@ -617,11 +692,11 @@ ColumnLayout {
     }
     RowLayout {
         Layout.fillWidth: true
-        LabelText { Layout.fillWidth: true; text: Look.dashboardExpanded || home.dockHosted ? Language.locale().toString(home.panel.clock, "MMMM yyyy") : Language.text("Takvim"); font.weight: Font.Bold }
+        LabelText { Layout.fillWidth: true; text: home.expandedHome || home.dockHosted ? Language.locale().toString(home.panel.clock, "MMMM yyyy") : Language.text("Takvim"); font.weight: Font.Bold }
         Key { iconOnly: true; symbol: "calendar"; text: Language.text("Takvim"); onClicked: home.navigate("calendar", true) }
     }
     RowLayout {
-        visible: Look.dashboardExpanded || home.dockHosted
+        visible: home.expandedHome || home.dockHosted
         Layout.fillWidth: true
         Repeater {
             model: 7
@@ -632,7 +707,8 @@ ColumnLayout {
                 horizontalAlignment: Text.AlignHCenter
                 font.pixelSize: Look.type(10)
                 color: Look.quiet
-                text: Language.locale().toString(new Date(home.panel.clock.getTime() + index*86400000), "ddd")
+                objectName: "homeWeekHeader-" + index
+                text: Language.locale().toString(home.weekDay(index), "ddd")
             }
         }
     }
@@ -642,12 +718,15 @@ ColumnLayout {
             model: 7
             Key {
                 required property int index
-                readonly property date date: new Date(home.panel.clock.getFullYear(), home.panel.clock.getMonth(), home.panel.clock.getDate() + index)
+                objectName: "homeWeekDay-" + index
+                readonly property date date: home.weekDay(index)
                 Layout.fillWidth: true
                 Layout.preferredWidth: 1
                 text: String(date.getDate())
                 ground: Look.smoothPanels ? "transparent" : Look.card
-                selected: index === 0
+                accent: home.smoothHome ? home.panel.accent : (Look.bright || home.panel.accent)
+                selected: date.getFullYear() === home.panel.clock.getFullYear() && date.getMonth() === home.panel.clock.getMonth()
+                    && date.getDate() === home.panel.clock.getDate()
                 onClicked: {
                     home.panel.calendarYear = date.getFullYear()
                     home.panel.calendarMonth = date.getMonth()
@@ -658,7 +737,7 @@ ColumnLayout {
         }
     }
     Repeater {
-        model: home.agenda.slice(0, Look.dashboardExpanded ? 3 : 2)
+        model: home.agenda.slice(0, home.expandedHome ? 3 : 2)
         Key {
             required property var modelData
             Layout.fillWidth: true
@@ -666,22 +745,22 @@ ColumnLayout {
             id: appointment
             contentItem: LabelText {
                 text: appointment.text
-                leftPadding: Look.dashboardExpanded ? 12 : 0
+                leftPadding: home.expandedHome ? 12 : 0
                 verticalAlignment: Text.AlignVCenter
-                horizontalAlignment: Look.dashboardExpanded ? Text.AlignLeft : Text.AlignHCenter
+                horizontalAlignment: home.expandedHome ? Text.AlignLeft : Text.AlignHCenter
                 font.pixelSize: Look.captionSize
                 Rectangle {
-                    visible: Look.dashboardExpanded
+                    visible: home.expandedHome
                     anchors.verticalCenter: parent.verticalCenter
                     width: 3; height: 16; radius: 1.5
-                    color: Look.bright
+                    color: home.smoothHome ? home.panel.accent : Look.bright
                 }
             }
             text: home.panel.momentText(home.panel.eventStart(modelData)) + " · " + modelData.title
             onClicked: home.navigate("calendar", true)
         }
     }
-    Item { visible: home.dockHosted; Layout.fillHeight: true; Layout.minimumHeight: 0 }
+    Item { visible: home.compactHosted; Layout.fillHeight: true; Layout.minimumHeight: 0 }
     LabelText {
         Layout.fillWidth: true
         visible: !!home.draft
