@@ -14156,6 +14156,25 @@ class PanelTest(unittest.TestCase):
         self.assertEqual(live.worn, "")
 
     def test_quick_card_preserves_first_letter_while_covered_island_unfolds(self):
+        self.check_quick_card_typing("default")
+
+    def test_compact_quick_card_preserves_typed_keys(self):
+        self.check_quick_card_typing("compact")
+
+    def test_smooth_quick_card_preserves_typed_keys(self):
+        self.check_quick_card_typing("smooth")
+
+    def test_refract_quick_card_preserves_typed_keys(self):
+        self.check_quick_card_typing("refract")
+
+    def test_clone_quick_card_preserves_typed_keys(self):
+        self.check_quick_card_typing("clone")
+
+    def check_quick_card_typing(self, profile):
+        # Each preset has a fresh PanelTest engine and settings restoration.
+        # Workspace has its own dock-local launcher regression above.
+        self.worn.setdefault("notchMode", self.window.property("notchMode"))
+        self.window.setProperty("layoutProfile", profile)
         self.window.setProperty("notchMode", True)
         self.window.setProperty("reducedMotion", False)
         self.window.setProperty("custom", '{"pace":25}')
@@ -14196,6 +14215,7 @@ class PanelTest(unittest.TestCase):
             dock.close(); dock.deleteLater()
 
     def test_quick_card_escape_abandons_inactive_search_handoff(self):
+        self.worn.setdefault("notchMode", self.window.property("notchMode"))
         self.window.setProperty("notchMode", True)
         self.window.setProperty("reducedMotion", False)
         self.window.setProperty("custom", '{"pace":25}')
@@ -14235,6 +14255,7 @@ class PanelTest(unittest.TestCase):
             dock.close(); dock.deleteLater()
 
     def test_queued_search_keys_do_not_cross_privacy_transition(self):
+        self.worn.setdefault("notchMode", self.window.property("notchMode"))
         privacy, files = ScreenPrivacyBoundary(), FilesBoundary()
         self.engine.rootContext().setContextProperty("notchTools", privacy)
         self.engine.rootContext().setContextProperty("prizmaFiles", files)
