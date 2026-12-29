@@ -8241,6 +8241,33 @@ class PanelTest(unittest.TestCase):
             QTest.qWait(60)
         self.window.setProperty("reducedMotion", False)
 
+    def test_dashboard_calendar_share_width_and_calendar_is_reachable_in_kde_header(self):
+        self.window.setWidth(960)
+        self.window.setProperty("reducedMotion", True)
+        self.window.setProperty("custom", '{"theme":"klasik","compactNavigation":false}')
+        self.window.setProperty("mode", "overview")
+        QTest.qWait(150)
+        island = self.find_item("activityIsland")
+        overview_width = island.width()
+        home = self.find_item("notchTab-dashboard")
+        calendar = self.find_item("notchTab-calendar")
+        def click_tab(tab):
+            self.assertTrue(tab.isVisible() and tab.isEnabled())
+            QTest.mouseClick(self.window, Qt.LeftButton, Qt.NoModifier,
+                             tab.mapToScene(QPointF(tab.width()/2, tab.height()/2)).toPoint())
+        click_tab(home)
+        QTest.qWait(100)
+        self.assertEqual(self.window.property("mode"), "dashboard")
+        self.assertGreaterEqual(island.width(), overview_width, "Home must not shrink the normal notch")
+        home_width = island.width()
+        click_tab(calendar)
+        QTest.qWait(100)
+        self.assertEqual(self.window.property("mode"), "calendar")
+        self.assertAlmostEqual(island.width(), home_width, delta=1)
+        click_tab(home)
+        QTest.qWait(100)
+        self.assertAlmostEqual(island.width(), home_width, delta=1)
+
     def test_default_navigation_prioritizes_everyday_pages_without_losing_tabs(self):
         self.window.setProperty("custom", "{}")
         QTest.qWait(50)
@@ -8317,7 +8344,8 @@ class PanelTest(unittest.TestCase):
         self.window.customize("compactNavigation", False)
         QTest.qWait(100)
         self.assertTrue(self.find_item("notchTab-notes").isVisible())
-        self.assertIsNone(self.look("compactNavigation"))
+        # Layout-controlled values remain explicit when a user switches them off.
+        self.assertIs(self.look("compactNavigation"), False)
 
     def test_compact_navigation_mouse_short_page_cover_and_all_hidden(self):
         self.window.setWidth(312)
