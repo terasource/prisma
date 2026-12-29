@@ -14806,10 +14806,16 @@ class PanelTest(unittest.TestCase):
         self.check_quick_card_typing("compact")
 
     def test_smooth_dock_start_preserves_rapid_typed_keys_and_closes_private_search(self):
+        self.check_themed_dock_start_typing("smooth")
+
+    def test_refract_dock_start_preserves_rapid_typed_keys_and_closes_private_search(self):
+        self.check_themed_dock_start_typing("refract")
+
+    def check_themed_dock_start_typing(self, profile):
         privacy, files = ScreenPrivacyBoundary(), FilesBoundary()
         self.engine.rootContext().setContextProperty("notchTools", privacy)
         self.engine.rootContext().setContextProperty("prizmaFiles", files)
-        self.window.setProperty("layoutProfile", "smooth")
+        self.window.setProperty("layoutProfile", profile)
         self.window.setProperty("reducedMotion", False)
         self.window.setProperty("custom", '{"pace":25}')
         component = QQmlComponent(self.engine, QUrl.fromLocalFile(str(Path(__file__).resolve().parents[1] / "ui/BottomDock.qml")))
@@ -14845,7 +14851,7 @@ class PanelTest(unittest.TestCase):
                 self.assertFalse(self.window.property("keyboardWanted"))
                 query = within("commandQuery")
                 self.assertIsNotNone(query)
-                self.assertTrue(query.hasActiveFocus(), "visible Smooth Start must already accept typing")
+                self.assertTrue(query.hasActiveFocus(), "visible themed Start must already accept typing")
                 return query
             query = open_start()
             for letter in "konsole":
@@ -14876,9 +14882,6 @@ class PanelTest(unittest.TestCase):
         finally:
             dock.close()
             dock.deleteLater()
-
-    def test_refract_quick_card_preserves_typed_keys(self):
-        self.check_quick_card_typing("refract")
 
     def test_clone_quick_card_preserves_typed_keys(self):
         self.check_quick_card_typing("clone")
