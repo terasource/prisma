@@ -13987,6 +13987,45 @@ class PanelTest(unittest.TestCase):
         finally:
             dock.close(); dock.deleteLater()
 
+    def test_quick_card_escape_abandons_inactive_search_handoff(self):
+        self.window.setProperty("notchMode", True)
+        self.window.setProperty("reducedMotion", False)
+        self.window.setProperty("custom", '{"pace":25}')
+        self.session.play(playing=False)
+        self.window.setWidth(960)
+        QTest.mouseMove(self.window, QPoint(20, 100))
+        self.layouts.covered = [self.window.property("outputName")]
+        self.layouts.coveredOutputsChanged.emit()
+        QTest.qWait(1400)
+        self.assertFalse(self.find_item("activityIsland").isVisible())
+        component = QQmlComponent(self.engine, QUrl.fromLocalFile(str(Path(__file__).resolve().parents[1] / "ui/BottomDock.qml")))
+        dock = component.createWithInitialProperties({"island": self.window})
+        try:
+            dock.show()
+            QTest.qWait(150)
+            button = dock.findChild(QObject, "dockStart")
+            popup = dock.findChild(QObject, "dockQuickPopup")
+            QTest.mouseClick(dock, Qt.LeftButton, Qt.NoModifier,
+                             button.mapToScene(QPointF(button.width()/2, button.height()/2)).toPoint())
+            QTest.qWait(130)
+            keys = popup.property("contentItem").window()
+            QTest.keyClick(keys, "k")
+            self.assertTrue(self.window.property("searchHandoffPending"))
+            self.desktop.keyboard_requests.clear()
+            QTest.keyClick(keys, Qt.Key_Escape)
+            QTest.qWait(400)
+            self.assertFalse(popup.property("visible"))
+            self.assertEqual(self.window.property("mode"), "")
+            self.assertFalse(self.window.property("searchHandoffPending"))
+            self.assertEqual(self.window.property("typedAhead"), "")
+            self.assertNotIn(True, self.desktop.keyboard_requests,
+                             "cancelled handoff must not request the keyboard")
+            self.window.setProperty("mode", "search")
+            QTest.qWait(1500)
+            self.assertEqual(self.find_item("commandQuery").property("text"), "")
+        finally:
+            dock.close(); dock.deleteLater()
+
     def test_queued_search_keys_do_not_cross_privacy_transition(self):
         privacy, files = ScreenPrivacyBoundary(), FilesBoundary()
         self.engine.rootContext().setContextProperty("notchTools", privacy)
