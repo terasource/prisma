@@ -170,6 +170,141 @@ GridLayout {
             }
         }
         Item { visible: month.wide; Layout.fillHeight: true }
+    }
+
+    Rectangle {
+        id: monthCard
+        objectName: "calendarMonthGrid"
+        Layout.row: 0
+        Layout.column: month.wide && !month.reversed ? 1 : 0
+        Layout.fillWidth: true; Layout.fillHeight: true
+        Layout.minimumWidth: 0
+        color: month.reversed ? Look.card : "transparent"
+        radius: Look.cardRadius
+        readonly property int inset: month.reversed ? Look.gap : 0
+        implicitWidth: monthGrid.implicitWidth + inset * 2
+        implicitHeight: monthGrid.implicitHeight + inset * 2
+        ColumnLayout {
+            id: monthGrid
+            anchors.fill: parent
+            anchors.margins: monthCard.inset
+            spacing: 4
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 4
+                Text {
+                    Layout.fillWidth: true; Layout.minimumWidth: 0
+                    text: Language.locale().toString(new Date(month.panel.calendarYear, month.panel.calendarMonth, 1), "MMMM yyyy")
+                    color: Look.ink; elide: Text.ElideRight
+                    font { family: Look.family; pixelSize: Look.type(15); weight: Font.DemiBold }
+                }
+                PanelButton {
+                    objectName: "calendarWorkspaceExtras"
+                    visible: month.workspaceReference && !month.calendar.tasksPrivate
+                    Layout.preferredWidth: 28; Layout.preferredHeight: 28
+                    text: Language.text("Takvim seçenekleri")
+                    symbol: "dots"; iconOnly: true
+                    selected: month.calendar.workspaceExtras
+                    onClicked: month.calendar.workspaceExtras = !month.calendar.workspaceExtras
+                }
+                PanelButton {
+                    objectName: "calendarToday"
+                    visible: !month.selectedToday
+                    Layout.preferredHeight: 26
+                    text: Language.text("Bugün")
+                    onClicked: month.calendar.showDate(month.panel.clock)
+                }
+                PanelButton {
+                    objectName: "previousMonth"
+                    Layout.preferredHeight: 28; Layout.preferredWidth: 28
+                    text: Language.text("Önceki ay"); glyph: "go-previous"; iconOnly: true
+                    onClicked: month.panel.changeMonth(-1)
+                }
+                PanelButton {
+                    objectName: "nextMonth"
+                    Layout.preferredHeight: 28; Layout.preferredWidth: 28
+                    text: Language.text("Sonraki ay"); glyph: "go-next"; iconOnly: true
+                    onClicked: month.panel.changeMonth(1)
+                }
+            }
+            GridLayout {
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                columns: 7; columnSpacing: 3; rowSpacing: 3
+                Repeater {
+                    model: [Language.text("Pt"), Language.text("Sa"), Language.text("Ça"), Language.text("Pe"), Language.text("Cu"), Language.text("Ct"), Language.text("Pa")]
+                    delegate: Text {
+                        required property string modelData
+                        Layout.fillWidth: true
+                        Layout.preferredWidth: 27; Layout.preferredHeight: 16
+                        text: modelData
+                        color: Look.quiet; horizontalAlignment: Text.AlignHCenter
+                        font { family: Look.family; pixelSize: Look.captionSize; weight: Font.Medium }
+                    }
+                }
+                Repeater {
+                    model: 42
+                    delegate: Button {
+                        id: cell
+                        required property int index
+                        readonly property int day: index - month.calendar.firstDay + 1
+                        readonly property bool activeDay: day >= 1 && day <= month.calendar.days
+                        readonly property bool today: activeDay && month.calendar.currentMonth && day === month.panel.clock.getDate()
+                        readonly property bool selected: activeDay && day === month.calendar.selectedDay
+                        objectName: activeDay ? "calendarDay-" + day : ""
+                        Layout.fillWidth: true; Layout.fillHeight: true
+                        Layout.preferredWidth: 27; Layout.preferredHeight: 22
+                        enabled: activeDay; padding: 0; hoverEnabled: true
+                        text: activeDay ? String(day) : String(new Date(month.panel.calendarYear, month.panel.calendarMonth, day).getDate())
+                        Accessible.name: activeDay ? Language.locale().toString(new Date(month.panel.calendarYear, month.panel.calendarMonth, day), "d MMMM yyyy") : ""
+                        Accessible.selected: selected
+                        Accessible.description: today ? Language.text("Bugün") : ""
+                        background: Rectangle {
+                            width: month.workspaceReference ? Math.min(cell.width, cell.height) : cell.width
+                            height: cell.height
+                            x: (cell.width - width) / 2
+                            radius: month.workspaceReference && !Look.ownCorners ? height / 2 : Math.min(width / 2, Look.corner(9))
+                            color: cell.today ? month.panel.accent : cell.selected ? Qt.alpha(month.panel.accent, 0.18)
+                                : cell.hovered || cell.activeFocus ? Look.raised : "transparent"
+                            border.width: cell.visualFocus || cell.selected && !cell.today ? 1 : 0
+                            border.color: month.panel.accent
+                            Rectangle {
+                                objectName: cell.activeDay ? "calendarDot-" + cell.day : ""
+                                anchors { bottom: parent.bottom; bottomMargin: 1; horizontalCenter: parent.horizontalCenter }
+                                visible: cell.activeDay && month.calendar.eventDates.has(month.calendar.dateKey(cell.day))
+                                width: 4; height: 3; radius: 2
+                                color: cell.today ? Look.foregroundFor(month.panel.accent) : month.panel.accent
+                            }
+                        }
+                        contentItem: Text {
+                            horizontalAlignment: Text.AlignHCenter
+                            verticalAlignment: Text.AlignVCenter
+                            text: cell.text
+                            color: !cell.activeDay ? Qt.alpha(Look.quiet, 0.45)
+                                : cell.today ? Look.foregroundFor(month.panel.accent) : Look.ink
+                            font { family: Look.family; pixelSize: Look.bodySize; weight: cell.today || cell.selected ? Font.Bold : Font.Medium }
+                        }
+                        onClicked: {
+                            month.calendar.selectedDay = day
+                            if (!month.wide) month.calendar.changePage("day")
+                        }
+                        onDoubleClicked: if (month.wide && !month.calendar.tasksPrivate) {
+                            month.calendar.selectedDay = day
+                            month.calendar.changePage("day")
+                        }
+                    }
+                }
+            }
+        }
+    }
+    ColumnLayout {
+        // In the Refract calendar the month is its own card, including quick
+        // reminder entry. A single editor instance retains its draft
+        // while a small screen or another layout moves it back to the agenda.
+        parent: month.reversed ? monthGrid : selectedColumn
+        Layout.fillWidth: true
+        spacing: 2
+        visible: month.canRemind
         Text {
             id: preview
             objectName: "calendarReminderPreview"
@@ -211,121 +346,6 @@ GridLayout {
                 accent: month.panel.accent
                 enabled: month.canRemind && month.reminderReady
                 onClicked: month.submitReminder()
-            }
-        }
-    }
-
-    ColumnLayout {
-        objectName: "calendarMonthGrid"
-        Layout.row: 0
-        Layout.column: month.wide && !month.reversed ? 1 : 0
-        Layout.fillWidth: true; Layout.fillHeight: true
-        Layout.minimumWidth: 0
-        spacing: 4
-        RowLayout {
-            Layout.fillWidth: true
-            spacing: 4
-            Text {
-                Layout.fillWidth: true; Layout.minimumWidth: 0
-                text: Language.locale().toString(new Date(month.panel.calendarYear, month.panel.calendarMonth, 1), "MMMM yyyy")
-                color: Look.ink; elide: Text.ElideRight
-                font { family: Look.family; pixelSize: Look.type(15); weight: Font.DemiBold }
-            }
-            PanelButton {
-                objectName: "calendarWorkspaceExtras"
-                visible: month.workspaceReference && !month.calendar.tasksPrivate
-                Layout.preferredWidth: 28; Layout.preferredHeight: 28
-                text: Language.text("Takvim seçenekleri")
-                symbol: "dots"; iconOnly: true
-                selected: month.calendar.workspaceExtras
-                onClicked: month.calendar.workspaceExtras = !month.calendar.workspaceExtras
-            }
-            PanelButton {
-                objectName: "calendarToday"
-                visible: !month.selectedToday
-                Layout.preferredHeight: 26
-                text: Language.text("Bugün")
-                onClicked: month.calendar.showDate(month.panel.clock)
-            }
-            PanelButton {
-                objectName: "previousMonth"
-                Layout.preferredHeight: 28; Layout.preferredWidth: 28
-                text: Language.text("Önceki ay"); glyph: "go-previous"; iconOnly: true
-                onClicked: month.panel.changeMonth(-1)
-            }
-            PanelButton {
-                objectName: "nextMonth"
-                Layout.preferredHeight: 28; Layout.preferredWidth: 28
-                text: Language.text("Sonraki ay"); glyph: "go-next"; iconOnly: true
-                onClicked: month.panel.changeMonth(1)
-            }
-        }
-        GridLayout {
-            Layout.fillWidth: true
-            Layout.fillHeight: true
-            columns: 7; columnSpacing: 3; rowSpacing: 3
-            Repeater {
-                model: [Language.text("Pt"), Language.text("Sa"), Language.text("Ça"), Language.text("Pe"), Language.text("Cu"), Language.text("Ct"), Language.text("Pa")]
-                delegate: Text {
-                    required property string modelData
-                    Layout.fillWidth: true
-                    Layout.preferredWidth: 27; Layout.preferredHeight: 16
-                    text: modelData
-                    color: Look.quiet; horizontalAlignment: Text.AlignHCenter
-                    font { family: Look.family; pixelSize: Look.captionSize; weight: Font.Medium }
-                }
-            }
-            Repeater {
-                model: 42
-                delegate: Button {
-                    id: cell
-                    required property int index
-                    readonly property int day: index - month.calendar.firstDay + 1
-                    readonly property bool activeDay: day >= 1 && day <= month.calendar.days
-                    readonly property bool today: activeDay && month.calendar.currentMonth && day === month.panel.clock.getDate()
-                    readonly property bool selected: activeDay && day === month.calendar.selectedDay
-                    objectName: activeDay ? "calendarDay-" + day : ""
-                    Layout.fillWidth: true; Layout.fillHeight: true
-                    Layout.preferredWidth: 27; Layout.preferredHeight: 22
-                    enabled: activeDay; padding: 0; hoverEnabled: true
-                    text: activeDay ? String(day) : String(new Date(month.panel.calendarYear, month.panel.calendarMonth, day).getDate())
-                    Accessible.name: activeDay ? Language.locale().toString(new Date(month.panel.calendarYear, month.panel.calendarMonth, day), "d MMMM yyyy") : ""
-                    Accessible.selected: selected
-                    Accessible.description: today ? Language.text("Bugün") : ""
-                    background: Rectangle {
-                        width: month.workspaceReference ? Math.min(cell.width, cell.height) : cell.width
-                        height: cell.height
-                        x: (cell.width - width) / 2
-                        radius: month.workspaceReference && !Look.ownCorners ? height / 2 : Math.min(width / 2, Look.corner(9))
-                        color: cell.today ? month.panel.accent : cell.selected ? Qt.alpha(month.panel.accent, 0.18)
-                            : cell.hovered || cell.activeFocus ? Look.raised : "transparent"
-                        border.width: cell.visualFocus || cell.selected && !cell.today ? 1 : 0
-                        border.color: month.panel.accent
-                        Rectangle {
-                            objectName: cell.activeDay ? "calendarDot-" + cell.day : ""
-                            anchors { bottom: parent.bottom; bottomMargin: 1; horizontalCenter: parent.horizontalCenter }
-                            visible: cell.activeDay && month.calendar.eventDates.has(month.calendar.dateKey(cell.day))
-                            width: 4; height: 3; radius: 2
-                            color: cell.today ? Look.foregroundFor(month.panel.accent) : month.panel.accent
-                        }
-                    }
-                    contentItem: Text {
-                        horizontalAlignment: Text.AlignHCenter
-                        verticalAlignment: Text.AlignVCenter
-                        text: cell.text
-                        color: !cell.activeDay ? Qt.alpha(Look.quiet, 0.45)
-                            : cell.today ? Look.foregroundFor(month.panel.accent) : Look.ink
-                        font { family: Look.family; pixelSize: Look.bodySize; weight: cell.today || cell.selected ? Font.Bold : Font.Medium }
-                    }
-                    onClicked: {
-                        month.calendar.selectedDay = day
-                        if (!month.wide) month.calendar.changePage("day")
-                    }
-                    onDoubleClicked: if (month.wide && !month.calendar.tasksPrivate) {
-                        month.calendar.selectedDay = day
-                        month.calendar.changePage("day")
-                    }
-                }
             }
         }
     }

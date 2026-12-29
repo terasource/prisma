@@ -14,6 +14,7 @@ Item {
     property var dismiss: () => { panel.mode = "" }
     readonly property var deviceState: panel.session.devices ?? ({})
     readonly property bool ringLayout: panel.controlsRingLevels ?? Look.dialLevels
+    readonly property bool refractStructure: Look.refractLayout
     readonly property bool compactLayout: (panel.controlsSmoothLayout ?? (Look.smoothStructure && !ringLayout))
         || Look.cloneLayout && !ringLayout && (width < 320 || Look.get("textSize") > 100)
     // The explicit Smooth layout provides a dock-local 2×2 control header,
@@ -66,13 +67,15 @@ Item {
         id: tile
         property string glyph
         property string detail
+        property bool horizontalTile: controls.compactLayout
+        readonly property bool centeredTile: controls.refractStructure && !horizontalTile
         property bool active: false
         property color hue: "#0a84ff"
         readonly property bool secondaryStyle: controls.referenceLayout && parent === quickActionGrid
         Layout.fillWidth: true
         Layout.fillHeight: !secondaryStyle
         Layout.preferredWidth: secondaryStyle ? 40 : 90
-        Layout.preferredHeight: secondaryStyle ? 52 : -1
+        Layout.preferredHeight: secondaryStyle ? 52 : controls.refractStructure ? (horizontalTile ? 49 : 58) : -1
         Layout.minimumWidth: 0
         padding: 0
         hoverEnabled: true
@@ -93,27 +96,27 @@ Item {
         contentItem: Item {
             Rectangle {
                 id: disc
-                x: tile.secondaryStyle ? (parent.width - width) / 2 : controls.cloneLayout ? 7 : 9
-                y: tile.secondaryStyle ? 5 : controls.compactLayout ? (parent.height-height)/2 : controls.cloneLayout ? 5 : 8
+                x: (tile.secondaryStyle || tile.centeredTile) ? (parent.width - width) / 2 : controls.cloneLayout ? 7 : 9
+                y: tile.secondaryStyle ? 5 : tile.horizontalTile ? (parent.height-height)/2 : controls.refractStructure ? 7 : controls.cloneLayout ? 5 : 8
                 width: (tile.secondaryStyle || controls.cloneLayout) ? 22 : 26; height: width
                 radius: Look.round(13)
                 color: tile.secondaryStyle || Look.pebbles ? "transparent" : controls.referenceLayout && tile.active ? controls.panel.accent : Look.smoothPanels && tile.active ? Look.bright : tile.active ? tile.hue : Look.chip
                 SymbolIcon { anchors.centerIn: parent; width: 15; height: 15; name: tile.glyph; ink: tile.secondaryStyle ? (tile.active ? Look.foregroundFor(controls.panel.accent) : Look.ink) : Look.pebbles && tile.active ? "#101013" : tile.active ? Look.foregroundFor(disc.color) : Look.ink }
             }
             Column {
-                anchors { left: parent.left; right: parent.right; bottom: parent.bottom; leftMargin: tile.secondaryStyle ? 3 : controls.compactLayout ? 43 : 10; rightMargin: tile.secondaryStyle ? 3 : 6; bottomMargin: tile.secondaryStyle ? 5 : controls.compactLayout ? (parent.height-height)/2 : controls.cloneLayout ? 4 : 7 }
+                anchors { left: parent.left; right: parent.right; bottom: parent.bottom; leftMargin: (tile.secondaryStyle || tile.centeredTile) ? 3 : tile.horizontalTile ? 43 : 10; rightMargin: (tile.secondaryStyle || tile.centeredTile) ? 3 : 6; bottomMargin: tile.secondaryStyle ? 5 : tile.horizontalTile ? (parent.height-height)/2 : controls.cloneLayout ? 4 : 7 }
                 Text {
                     width: parent.width
                     text: tile.text
                     elide: Text.ElideRight
-                    horizontalAlignment: tile.secondaryStyle ? Text.AlignHCenter : Text.AlignLeft
+                    horizontalAlignment: tile.centeredTile || tile.secondaryStyle ? Text.AlignHCenter : Text.AlignLeft
                     color: tile.secondaryStyle && tile.active ? Look.foregroundFor(controls.panel.accent) : controls.referenceLayout ? Look.ink : Look.pebbles && tile.active ? "#101013" : Look.smoothPanels ? Look.ink : tile.active ? "#f5f5f7" : Look.ink
                     font { family: controls.panel.typeface; pixelSize: tile.secondaryStyle ? Look.type(10) : controls.cloneLayout ? Look.type(11) : Look.bodySize; weight: tile.secondaryStyle ? Font.Medium : Font.DemiBold }
                 }
                 Text {
                     width: parent.width
                     text: tile.detail
-                    visible: !tile.secondaryStyle
+                    visible: !tile.secondaryStyle && !tile.centeredTile
                     elide: Text.ElideRight
                     color: controls.referenceLayout ? Look.quiet : Look.pebbles && tile.active ? "#173b30" : Look.smoothPanels ? Look.quiet : tile.active ? "#c5c5ca" : Look.quiet
                     font { family: controls.panel.typeface; pixelSize: controls.cloneLayout ? Look.type(10) : Look.captionSize; weight: Font.Medium }
@@ -139,24 +142,26 @@ Item {
         strictHardware: controls.actions?.softwareDimmer === false
     }
     GridLayout {
-        columns: controls.ringLayout ? 2 : controls.compactLayout ? 1 : 3
+        columns: controls.refractStructure || controls.ringLayout ? 2 : controls.compactLayout ? 1 : 3
         Layout.fillWidth: true
-        Layout.preferredHeight: controls.cloneLayout ? 120 : controls.referenceLayout ? 218 : controls.ringLayout ? 278 : controls.compactLayout ? (controls.panel.nativeShell ? 322 : 260) : 166
+        Layout.preferredHeight: controls.refractStructure ? (controls.ringLayout ? 126 : 96) + 106 + (controls.panel.nativeShell ? 124 : 62) + 3 * Look.gap : controls.cloneLayout ? 120 : controls.referenceLayout ? 218 : controls.ringLayout ? 278 : controls.compactLayout ? (controls.panel.nativeShell ? 322 : 260) : 166
         Layout.fillHeight: false
         columnSpacing: controls.cloneLayout ? 8 : Look.gap; rowSpacing: controls.cloneLayout ? 8 : Look.gap
         LevelColumn {
             id: brightness
             objectName: "brightnessSlider"
-            Layout.row: controls.compactLayout ? 1 : 0
-            Layout.column: 0
+            Layout.row: controls.refractStructure ? (controls.ringLayout ? 0 : 1) : controls.compactLayout ? 1 : 0
+            Layout.column: controls.refractStructure && controls.ringLayout ? 1 : 0
+            Layout.columnSpan: controls.refractStructure && !controls.ringLayout ? 2 : 1
             dialStyle: controls.ringLayout
-            horizontalBar: controls.compactLayout
+            dialCaption: controls.refractStructure ? Language.text("Parlaklık") : ""
+            horizontalBar: controls.refractStructure && !controls.ringLayout || controls.compactLayout
             accentOverride: controls.referenceLayout ? controls.panel.accent : "transparent"
             commitOnRelease: !controls.panel.nativeShell || display.strictHardware
             visible: !controls.panel.nativeShell || display.reading >= 0
             Layout.preferredWidth: controls.cloneLayout ? 56 : 64
-            Layout.fillWidth: controls.compactLayout || controls.ringLayout
-            Layout.preferredHeight: controls.cloneLayout ? 120 : controls.ringLayout ? 104 : controls.compactLayout ? 34 : 166
+            Layout.fillWidth: controls.refractStructure || controls.compactLayout || controls.ringLayout
+            Layout.preferredHeight: controls.refractStructure ? (controls.ringLayout ? 126 : 48) : controls.cloneLayout ? 120 : controls.ringLayout ? 104 : controls.compactLayout ? 34 : 166
             Layout.fillHeight: true
             symbol: "sun"
             enabled: display.reading >= 0
@@ -170,14 +175,15 @@ Item {
         LevelColumn {
             objectName: "volumeSlider"
             dialStyle: controls.ringLayout
-            horizontalBar: controls.compactLayout
+            dialCaption: controls.refractStructure ? Language.text("Ses çıkışı") : ""
+            horizontalBar: controls.refractStructure && !controls.ringLayout || controls.compactLayout
             accentOverride: controls.referenceLayout ? controls.panel.accent : "transparent"
-            Layout.row: controls.compactLayout ? 2 : 0
-            Layout.column: controls.compactLayout || controls.ringLayout && !brightness.visible ? 0 : 1
-            Layout.columnSpan: controls.ringLayout && !brightness.visible ? 2 : 1
+            Layout.row: controls.refractStructure ? 0 : controls.compactLayout ? 2 : 0
+            Layout.column: controls.refractStructure || controls.compactLayout || controls.ringLayout && !brightness.visible ? 0 : 1
+            Layout.columnSpan: controls.refractStructure && !controls.ringLayout || controls.ringLayout && !brightness.visible ? 2 : 1
             Layout.preferredWidth: controls.cloneLayout ? 56 : 64
-            Layout.fillWidth: controls.compactLayout || controls.ringLayout
-            Layout.preferredHeight: controls.cloneLayout ? 120 : controls.ringLayout ? 104 : controls.compactLayout ? 34 : 166
+            Layout.fillWidth: controls.refractStructure || controls.compactLayout || controls.ringLayout
+            Layout.preferredHeight: controls.refractStructure ? (controls.ringLayout ? 126 : 48) : controls.cloneLayout ? 120 : controls.ringLayout ? 104 : controls.compactLayout ? 34 : 166
             Layout.fillHeight: true
             symbol: controls.panel.session.muted ? "muted" : "volume"
             enabled: controls.panel.session.audioReady === true
@@ -187,18 +193,20 @@ Item {
         }
         GridLayout {
             id: deviceTiles
-            Layout.row: controls.ringLayout ? 1 : 0
-            Layout.column: controls.compactLayout || controls.ringLayout ? 0 : 2
-            Layout.columnSpan: controls.ringLayout ? 2 : 1
-            Layout.preferredHeight: controls.cloneLayout ? 120 : controls.referenceLayout ? 128 : controls.compactLayout ? (controls.panel.nativeShell ? 236 : 174) : 166
+            Layout.row: controls.refractStructure ? (controls.ringLayout ? 1 : 2) : controls.ringLayout ? 1 : 0
+            Layout.column: controls.refractStructure || controls.compactLayout || controls.ringLayout ? 0 : 2
+            Layout.columnSpan: controls.refractStructure || controls.ringLayout ? 2 : 1
+            Layout.preferredHeight: controls.refractStructure ? 106 + (controls.panel.nativeShell ? 124 : 62) : controls.cloneLayout ? 120 : controls.referenceLayout ? 128 : controls.compactLayout ? (controls.panel.nativeShell ? 236 : 174) : 166
             Layout.fillWidth: true
             Layout.fillHeight: true
-            columns: controls.compactLayout ? 2 : controls.panel.nativeShell ? 4 : 3
+            columns: controls.refractStructure ? 4 : controls.compactLayout ? 2 : controls.panel.nativeShell ? 4 : 3
             columnSpacing: controls.cloneLayout ? 8 : Look.gap
             rowSpacing: controls.cloneLayout ? 8 : Look.gap
             uniformCellWidths: true
             Tile {
                 objectName: "wifiToggle"
+                Layout.columnSpan: controls.refractStructure ? 4 : 1
+                horizontalTile: controls.refractStructure || controls.compactLayout
                 text: "Wi-Fi"
                 glyph: "wifi"
                 enabled: controls.deviceState.wifiReady === true && !controls.deviceState.radioBusy
@@ -208,6 +216,8 @@ Item {
             }
             Tile {
                 objectName: "bluetoothToggle"
+                Layout.columnSpan: controls.refractStructure ? 4 : 1
+                horizontalTile: controls.refractStructure || controls.compactLayout
                 text: "Bluetooth"
                 glyph: "bluetooth"
                 enabled: controls.deviceState.bluetoothReady === true && !controls.deviceState.radioBusy
@@ -342,7 +352,7 @@ Item {
     // Less common things, small.
     GridLayout {
         id: quickActionGrid
-        columns: (controls.compactLayout || controls.cloneLayout) ? 4 : 12
+        columns: (controls.refractStructure || controls.compactLayout || controls.cloneLayout) ? 4 : 12
         Layout.fillWidth: true
         columnSpacing: controls.compactLayout ? Look.gap : 6; rowSpacing: Look.unit
         component Small: PanelButton {
@@ -369,7 +379,7 @@ Item {
                         ink: quick.selected ? quick.face : quick.iconInk
                     }
                     Text {
-                        visible: controls.compactLayout
+                        visible: controls.refractStructure || controls.compactLayout
                         width: parent.width
                         text: quick.caption
                         horizontalAlignment: Text.AlignHCenter
@@ -381,14 +391,14 @@ Item {
             }
             Layout.fillWidth: true
             Layout.preferredWidth: 40
-            Layout.preferredHeight: controls.compactLayout ? 52 : 34
+            Layout.preferredHeight: controls.refractStructure || controls.compactLayout ? 52 : 34
             iconOnly: true
             quiet: false
             iconSize: 16
             iconInk: controls.compactLayout ? Look.ink : Tones.of(symbol)
             background: Rectangle {
                 transform: Translate { y: quick.lift }
-                radius: controls.compactLayout ? Look.inset : height/2
+                radius: controls.refractStructure || controls.compactLayout ? Look.inset : height/2
                 Halo { tone: quick.hue; strength: quick.reacts && quick.hovered ? 0.8 : 0; cornerRadius: Look.inset; spread: Look.inset }
                 Loader {
                     anchors.fill: parent

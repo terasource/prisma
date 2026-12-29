@@ -43,6 +43,22 @@ function positions(order, entries, spacing) {
     })
 }
 
+// Refract has one media island and one visual surface for each contiguous
+// run of other readings. A user's explicit ordering can put status on both
+// sides of media; no reading is moved or covered merely to paint a surface.
+function statusSpans(order, entries, spacing) {
+    const spans = []
+    let current = null
+    for (const entry of positions(order, entries, spacing)) {
+        if (entry.id === "music") { current = null; continue }
+        if (!current) {
+            current = { x: entry.x, width: entry.width }
+            spans.push(current)
+        } else current.width = entry.x + entry.width - current.x
+    }
+    return spans
+}
+
 // The underlying Row still controls all widths and application overflow.
 // Translation changes only the position, never the width or allocation.
 function offsets(order, entries, spacing) {

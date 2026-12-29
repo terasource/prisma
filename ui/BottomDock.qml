@@ -165,6 +165,7 @@ Window {
     readonly property bool readingsFirst: showsStatus && Look.get("dockReadingSide") === "left"
     readonly property int islandGap: showsStatus && Look.get("dockIslands") ? px(8) : 0
     readonly property bool separateReadings: islandGap > 0 && Look.segmentedDockLayout
+    readonly property bool refractStatus: separateReadings && Look.refractLayout
     readonly property string effectiveGroupOrder: visualProfile.groupOrder ?? Look.get("dockGroupOrder")
     readonly property bool groupOverride: showsStatus && DockReadings.validGroupOrder(effectiveGroupOrder)
     readonly property var groupOrder: DockReadings.groupOrder(effectiveGroupOrder, Look.get("dockReadingSide"))
@@ -292,12 +293,12 @@ Window {
         && spare >= systemRoom + limitRoom + trayRoom + extraRoom + 125
     readonly property bool showsMemory: !hiddenParts.includes("memory") && !inPresentation && (island.memoryPercent ?? -1) >= 0
         && spare >= systemRoom + limitRoom + trayRoom + extraRoom + (showsWeather ? 125 : 0) + 100
-    readonly property bool showsSong: !hiddenParts.includes("music") && spare >= systemRoom + limitRoom + trayRoom + extraRoom + (showsWeather ? 125 : 0) + (showsMemory ? 100 : 0) + 140
+    readonly property bool showsSong: !hiddenParts.includes("music") && spare >= systemRoom + limitRoom + trayRoom + extraRoom + (showsWeather ? 125 : 0) + (showsMemory ? 100 : 0) + (Look.refractLayout ? 198 : 140)
     readonly property int entrySlots: Math.max(0, Math.floor((width - 14 - 2 * sideRoom - tailWidth - buttonWidth - leadWidth - groupGap) / buttonStride))
     // Popup.Window was added in Qt 6.8. Older Qt keeps the dock usable by scrolling.
     readonly property bool floatingMenus: typeof overflow.popupType !== "undefined"
     readonly property bool overflowing: floatingMenus && pins.length + windows.length > entrySlots
-    readonly property var readingOrder: DockReadings.normalized(Look.get("dockReadingOrder"))
+    readonly property var readingOrder: DockReadings.normalized(Look.get("dockReadingOrder") || (Look.refractLayout ? "music" : ""))
     readonly property var visibleReadings: DockReadings.visibleOrder(readingOrder, statusRow.readingEntries)
     property string readingDrag: ""
     property string readingDragTarget: ""
@@ -845,7 +846,7 @@ Window {
             button: reading; stain: Look.panes.plum; lit: dock.readingDrag === reading.part && reading.part !== ""
             radius: dock.separateReadings ? height / 2 : dock.px(10)
             Loader {
-                active: dock.separateReadings && reading.visible
+                active: dock.separateReadings && reading.visible && !(dock.refractStatus && reading.parent === statusCore && reading.canReorder)
                 anchors.centerIn: parent
                 width: parent.width
                 z: -1
@@ -970,7 +971,7 @@ Window {
     component DockSurface: Rectangle {
         id: surface
         height: dock.trayHeight
-        radius: Look.smoothStructure && !("dockRadius" in Look.values) ? height / 2 : dock.px(Look.get("dockRadius"))
+        radius: (Look.smoothStructure || Look.refractLayout) && !("dockRadius" in Look.values) ? height / 2 : dock.px(Look.get("dockRadius"))
         HoverHandler { id: overSurface; blocking: false }
         scale: Look.smoothPanels && overSurface.hovered && !dock.island.motionDisabled ? 1 + Math.min(0.02, 3 / Math.max(width, 1)) : 1
         Behavior on scale { NumberAnimation { duration: Look.time(155); easing.type: Easing.OutCubic } }
@@ -1460,6 +1461,24 @@ Window {
         }
     }
 
+    // A paint-only Refract status layer, behind (not inside) the measured
+    // Row. The same ordered positions drive controls and their shared ground.
+    Item {
+        objectName: "dockRefractStatusGroup"
+        visible: dock.refractStatus && dock.statusLaneShown
+        x: statusRow.x; y: statusRow.y
+        width: statusRow.width; height: statusRow.height
+        Repeater {
+            model: dock.refractStatus ? DockReadings.statusSpans(dock.presentedReadingOrder, statusRow.readingEntries, statusRow.spacing) : []
+            DockSurface {
+                required property var modelData
+                objectName: "dockRefractStatusSurface"
+                x: (dock.customGroups ? dock.groupTargets.status ?? statusCore.x : statusCore.x) + modelData.x
+                width: modelData.width
+            }
+        }
+    }
+
     // Time, date and the music, visible even while windows hide the rail at the top.
     Row {
         id: statusRow
@@ -1792,8 +1811,19 @@ Window {
                 // Not taken from the text inside: that one is never visible while this is hidden.
                 visible: dock.showsSong && music.visible
                 anchors.verticalCenter: parent.verticalCenter
-                width: dock.px(118); height: dock.px(30)
+                width: dock.px(Look.refractLayout ? 176 : 118); height: dock.px(30)
+                RowLayout {
+                    visible: Look.refractLayout
+                    anchors.fill: parent
+                    anchors.leftMargin: dock.px(5)
+                    anchors.rightMargin: dock.px(5)
+                    spacing: dock.px(4)
+                    ReadingText { Layout.fillWidth: true; Layout.minimumWidth: 0; text: music.media.title ?? "" }
+                    ReadingText { Layout.fillWidth: true; Layout.minimumWidth: 0; color: Look.light ? Look.quiet : "#a8a5ad"; font.weight: Font.Normal; text: music.media.artist || dock.island.mediaSource }
+                    SymbolIcon { Layout.preferredWidth: dock.px(14); Layout.preferredHeight: dock.px(14); name: music.media.playing ? "music" : "pause"; ink: dock.accent }
+                }
                 Column {
+                    visible: !Look.refractLayout
                     id: songText
                     objectName: "dockSong"
                     anchors.verticalCenter: parent.verticalCenter
@@ -1834,7 +1864,7 @@ Window {
                 readonly property var session: dock.island.session
                 visible: dock.showsSystem && !dock.hiddenParts.includes("sound") && session.audioReady === true
                 tip: Language.text("Ses") + " " + (session.muted ? Language.text("Kapalı").toLowerCase() : session.volume + "%")
-                onClicked: dock.openDockPage(sound, Look.layoutId === "smooth" ? "controls" : "mixer")
+                onClicked: dock.openDockPage(sound, (Look.layoutId === "smooth" || Look.refractLayout) ? "controls" : "mixer")
                 WheelHandler {
                     enabled: sound.session.audioReady === true
                     onWheel: event => sound.session.setVolume(Math.max(0, Math.min(100, sound.session.volume + (event.angleDelta.y > 0 ? 4 : -4))))
@@ -2080,8 +2110,11 @@ Window {
         function navigate(name, centered) {
             if (name === page) return
             if (permitted(name)) {
+                const reshape = Look.refractLayout && (page === "calendar" || name === "calendar"
+                    || group !== groupFor(name))
                 group = groupFor(name)
                 selectPage(name)
+                if (reshape) sizeForGroup()
                 return
             }
             close()
@@ -2102,12 +2135,13 @@ Window {
         // display capabilities scroll the body rather than moving its window.
         function sizeForGroup() {
             const sizes = dock.island.paneSizes
-            refractGeometry = group === "refractTime"
+            refractGeometry = Look.refractLayout && (group === "refractTime" || group === "system")
             smoothSystemGeometry = group === "system" && Look.layoutId === "smooth" && dock.island.controlsSmoothLayout
-            const targetWidth = smoothSystemGeometry ? 360 : group === "system" ? Math.max(388, sizes.controls[0])
+            const wideCalendar = group === "refractTime" && page === "calendar"
+            const targetWidth = smoothSystemGeometry ? 360 : wideCalendar ? 610 : group === "system" ? (Look.refractLayout ? 354 : Math.max(388, sizes.controls[0]))
                 : group === "refractTime" ? 366 : group === "time" ? Math.max(400, sizes.calendar[0]) : (sizes[group]?.[0] ?? 400)
-            const targetHeight = smoothSystemGeometry ? 402 : group === "system" ? Math.min(420, Math.max(340, sizes.controls[1]))
-                : group === "refractTime" ? 520 : group === "time" ? Math.max(350, sizes.calendar[1]) : group === "activity" ? 188 : (sizes[group]?.[1] ?? 420)
+            const targetHeight = smoothSystemGeometry ? 402 : wideCalendar ? 400 : group === "system" ? (Look.refractLayout ? sizes.controls[1] : Math.min(420, Math.max(340, sizes.controls[1])))
+                : group === "refractTime" ? 560 : group === "time" ? Math.max(350, sizes.calendar[1]) : group === "activity" ? 188 : (sizes[group]?.[1] ?? 420)
             width = Math.max(1, Math.min(dock.screen.width - 16, targetWidth + 24))
             height = Math.max(1, Math.min(dock.screen.height - dock.trayHeight - dock.topInset - dock.bottomGap - 32, targetHeight + 56))
         }
@@ -2130,7 +2164,10 @@ Window {
         onPermittedPageChanged: if (!permittedPage && visible) abandon()
         Connections {
             target: Look
-            function onRefractLayoutChanged() { if (readingPopover.visible && readingPopover.refractGeometry) readingPopover.abandon() }
+            function onRefractLayoutChanged() {
+                if (readingPopover.visible && ["system", "time", "refractTime"].includes(readingPopover.group))
+                    readingPopover.abandon()
+            }
             function onLayoutIdChanged() { if (readingPopover.visible && readingPopover.smoothSystemGeometry) readingPopover.abandon() }
         }
         Connections {
@@ -2207,6 +2244,7 @@ Window {
             }
             ScrollView {
                 id: readingScroll
+                objectName: "dockReadingScroll"
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 clip: true
@@ -2217,7 +2255,9 @@ Window {
                     id: readingLoader
                     width: readingScroll.availableWidth
                     height: Math.max(readingScroll.availableHeight,
-                        readingPopover.page === "dashboard" ? Math.max(490, item?.implicitHeight ?? 0) : readingPopover.page === "activity" ? 168 : (dock.island.paneSizes[readingPopover.page]?.[1] ?? 0) - 15)
+                        readingPopover.page === "dashboard" ? Math.max(490, item?.implicitHeight ?? 0) : readingPopover.page === "activity" ? 168
+                            : Look.refractLayout && readingPopover.page === "controls" ? Math.max(item?.implicitHeight ?? 0, (dock.island.paneSizes.controls?.[1] ?? 0) - 15)
+                            : (dock.island.paneSizes[readingPopover.page]?.[1] ?? 0) - 15)
                     // Normal dismissal fades the actual content; policy
                     // changes immediately remove it and revoke interactive views.
                     active: readingPopover.visible && !readingPopover.redacted && readingPopover.permittedPage

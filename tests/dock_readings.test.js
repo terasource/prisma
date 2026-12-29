@@ -3,7 +3,7 @@ const assert = require("node:assert/strict")
 const fs = require("node:fs")
 const path = require("node:path")
 const source = fs.readFileSync(path.resolve(__dirname, "../ui/DockReadings.js"), "utf8").replace(".pragma library", "")
-const { defaultOrder, normalized, moved, offsets, targetAt, groupOrder, moveGroup, groupLanes, groupTargets } = Function(source + "\nreturn {defaultOrder, normalized, moved, offsets, targetAt, groupOrder, moveGroup, groupLanes, groupTargets};")()
+const { defaultOrder, normalized, moved, offsets, targetAt, groupOrder, moveGroup, groupLanes, groupTargets, statusSpans } = Function(source + "\nreturn {defaultOrder, normalized, moved, offsets, targetAt, groupOrder, moveGroup, groupLanes, groupTargets, statusSpans};")()
 
 test("corrupt and old preferences preserve every known reading exactly once", () => {
     const list = normalized("sound,sound,unknown,music")
@@ -77,4 +77,19 @@ test("all 24 group permutations allocate non-overlapping lanes across missing gr
                 assert.ok(positions[lane.ids[i-1]]+widths[lane.ids[i-1]] < positions[lane.ids[i]])
         }
     }
+})
+
+
+test("Refract paints contiguous status groups without covering media or violating a custom order", () => {
+    const entries = [
+        {id:"memory", x:0, width:56, visible:true},
+        {id:"music", x:63, width:120, visible:true},
+        {id:"sound", x:190, width:32, visible:true},
+        {id:"battery", x:229, width:38, visible:true},
+        {id:"weather", x:274, width:42, visible:false}
+    ]
+    assert.deepEqual(statusSpans(normalized("music"),entries,7), [{x:127,width:140}])
+    assert.deepEqual(statusSpans(normalized("memory,music,sound,battery"),entries,7),
+        [{x:0,width:56},{x:190,width:77}])
+    assert.deepEqual(statusSpans(normalized("music"),entries.filter(row=>row.id === "music"),7),[])
 })

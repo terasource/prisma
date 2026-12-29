@@ -9,9 +9,10 @@ Item {
     required property real share
     required property bool available
     required property string symbol
+    property string caption: ""
     readonly property color accent: Look.bright || Look.ink
     readonly property color track: Look.chip
-    readonly property int diameter: Math.max(0, Math.min(72, height - 3 * Look.gap, width - 2 * Look.inset))
+    readonly property int diameter: Math.max(0, Math.min(caption ? 88 : 72, height - (caption ? 4 : 3) * Look.gap, width - 2 * Look.inset))
     Canvas {
         id: arc
         width: ring.diameter; height: width
@@ -42,9 +43,9 @@ Item {
         Text {
             anchors.centerIn: parent
             objectName: "levelRingReading"
-            text: ring.available ? Math.round(ring.share * 100) + "%" : "—"
+            text: ring.available ? Math.round(ring.share * 100) + (ring.caption ? "" : "%") : "—"
             color: Look.ink
-            font { family: Look.family; pixelSize: Look.headingSize; weight: Font.DemiBold; features: ({ "tnum": 1 }) }
+            font { family: Look.family; pixelSize: ring.caption ? Look.type(22) : Look.headingSize; weight: Font.DemiBold; features: ({ "tnum": 1 }) }
         }
         SymbolIcon {
             anchors.horizontalCenter: parent.horizontalCenter
@@ -52,7 +53,20 @@ Item {
             width: 14; height: 14; name: ring.symbol; ink: Look.quiet
         }
     }
+    Text {
+        visible: !!ring.caption
+        anchors.horizontalCenter: parent.horizontalCenter
+        anchors.bottom: parent.bottom
+        anchors.bottomMargin: Look.unit
+        width: parent.width - 2 * Look.unit
+        horizontalAlignment: Text.AlignHCenter
+        elide: Text.ElideRight
+        text: ring.caption
+        color: Look.quiet
+        font { family: Look.family; pixelSize: Look.captionSize; weight: Font.Medium }
+    }
     Rectangle {
+        visible: !ring.caption
         anchors { left: parent.left; right: parent.right; bottom: parent.bottom; margins: Look.inset }
         height: Look.unit; radius: height / 2; color: ring.track
         Rectangle { visible: ring.available; width: parent.width * ring.share; height: parent.height; radius: parent.radius; color: ring.accent }

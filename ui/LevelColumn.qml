@@ -6,6 +6,7 @@ import QtQuick.Controls
 LevelInput {
     id: level
     property string symbol: "volume"
+    property string dialCaption: ""
     property bool dialStyle: Look.dialLevels
     property bool horizontalBar: Look.smoothPanels && !dialStyle
     orientation: level.horizontalBar || dialStyle ? Qt.Horizontal : Qt.Vertical
@@ -25,7 +26,7 @@ LevelInput {
         Loader {
             anchors.fill: parent
             active: level.dialStyle
-            sourceComponent: LevelRing { share: level.share; symbol: level.symbol; available: level.enabled }
+            sourceComponent: LevelRing { share: level.share; symbol: level.symbol; available: level.enabled; caption: level.dialCaption }
         }
         Rectangle {
             visible: !level.dialStyle && level.horizontalBar

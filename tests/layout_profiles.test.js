@@ -25,7 +25,7 @@ test('layout profiles only control structural defaults, not theme/material or pe
             assert.equal(controls(key), true)
             if (ranges[key]) assert.ok(Number.isInteger(val) && val >= ranges[key][0] && val <= ranges[key][1])
             else if (booleans.includes(key)) assert.equal(typeof val, 'boolean')
-            else assert.ok((key === 'dockReadingSide' && ['left','right'].includes(val)) || (key === 'dockPlace' && val === 'centre') || (key === 'controlsLevelStyle' && val === 'bars')
+            else assert.ok((key === 'dockReadingSide' && ['left','right'].includes(val)) || (key === 'dockPlace' && val === 'centre') || (key === 'controlsLevelStyle' && ['rings','bars'].includes(val))
                 || (key === 'dockGroupOrder' && [...new Set(val.split(','))].sort().join(',') === 'apps,clock,status,tray')
                 || (['tabOrder','dockReadingOrder'].includes(key) && typeof val === 'string' && new Set(val.split(',')).size === val.split(',').length))
         }
@@ -42,6 +42,7 @@ test('layout profiles only control structural defaults, not theme/material or pe
     assert.equal(value('smooth','controlsLevelStyle'),'bars')
     assert.equal(value('refract','dockIslands'),true)
     assert.equal(value('refract','homeDashboard'),true)
+    assert.equal(value('refract','controlsLevelStyle'),'rings')
     assert.equal(value('clone','dockIslands'),true)
     assert.equal(value('clone','compactNavigation'),false)
     assert.equal(value('clone','homeDashboard'),false)

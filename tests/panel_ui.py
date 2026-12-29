@@ -3902,6 +3902,59 @@ class PanelTest(unittest.TestCase):
             else:
                 self.assertAlmostEqual(point.y(), button.height() / 2, delta=1)
 
+    def test_refract_controls_use_two_top_dials_and_full_width_device_rows(self):
+        class RadioSession(SessionBoundary):
+            changed = Signal()
+            devices = Property("QVariantMap", lambda self: {"brightness": 70, "wifiReady": True,
+                "wifiOn": True, "bluetoothReady": True, "bluetoothOn": False}, notify=changed)
+            def __init__(self):
+                super().__init__()
+                self.radio_requests = []
+            @Slot(str)
+            def toggleDevice(self, name):
+                self.radio_requests.append(name)
+
+        session = RadioSession()
+        self.engine.rootContext().setContextProperty("prizmaSession", session)
+        self.window.setProperty("layoutProfile", "refract")
+        self.window.setProperty("custom", '{"theme":"klasik"}')
+        self.window.setProperty("reducedMotion", True)
+        self.window.setWidth(1280)
+        self.window.setProperty("mode", "controls")
+        QTest.qWait(200)
+        volume = self.find_item("volumeSlider")
+        brightness = self.find_item("brightnessSlider")
+        wifi = self.find_item("wifiToggle")
+        bluetooth = self.find_item("bluetoothToggle")
+        def at(item):
+            return item.mapToScene(QPointF())
+        self.assertTrue(volume.property("dialStyle"))
+        self.assertTrue(brightness.property("dialStyle"))
+        self.assertLess(at(volume).x(), at(brightness).x())
+        self.assertAlmostEqual(at(volume).y(), at(brightness).y(), delta=2)
+        self.assertLess(at(volume).y() + volume.height(), at(wifi).y())
+        self.assertLess(at(wifi).y() + wifi.height(), at(bluetooth).y())
+        self.assertGreater(wifi.width(), volume.width() * 1.8)
+        self.assertAlmostEqual(wifi.width(), bluetooth.width(), delta=2)
+        self.click("wifiToggle")
+        self.click("bluetoothToggle")
+        self.assertEqual(session.radio_requests, ["wifi", "bluetooth"])
+        volume.forceActiveFocus()
+        QTest.keyClick(self.window, Qt.Key_Right)
+        self.assertEqual(session.volume_requests[-1], 64)
+        self.capture("refract-controls-reference")
+        self.window.customize("controlsLevelStyle", "bars")
+        QTest.qWait(200)
+        self.assertFalse(volume.property("dialStyle"))
+        self.assertTrue(volume.property("horizontalBar"))
+        self.assertGreater(at(brightness).y(), at(volume).y())
+        self.capture("refract-controls-bars-reference")
+        self.window.setProperty("layoutProfile", "default")
+        self.window.setProperty("custom", '{"theme":"klasik"}')
+        QTest.qWait(120)
+        self.assertFalse(volume.property("dialStyle"))
+        self.assertGreater(volume.height(), volume.width(), "classic still uses vertical level controls")
+
     def test_hale_theme_uses_ring_levels_without_changing_controls(self):
         self.window.setProperty("mode", "appearance")
         QTest.qWait(400)
@@ -8672,6 +8725,7 @@ class PanelTest(unittest.TestCase):
         planner = TaskPlanner()
         self.engine.rootContext().setContextProperty("prizmaPlanner", planner)
         self.session.readings = dict(self.session.readings, diskTotal=1024**3*500, diskFree=1024**3*199)
+        self.session.play(duration=180000, position=36000, canSeek=True, previous=True, next=True)
         self.session.metricsChanged.emit()
         previous = self.window.property("layoutProfile")
         hidden = self.window.property("dockHiddenParts")
@@ -8718,6 +8772,36 @@ class PanelTest(unittest.TestCase):
                 self.assertTrue(action.call([self.engine.newQObject(popup.property("contentItem")), name]).toBool(), name)
                 QTest.qWait(100)
             self.assertIsNotNone(find(popup.property("contentItem"), "homeDashboard"))
+            body = popup.property("contentItem")
+            inspect = self.engine.evaluate("""(function(root, name) {
+                function visit(item) {
+                    if (item.objectName === name) {
+                        return { visible: item.visible, x: item.mapToItem(null, 0, 0).x,
+                            width: item.width, wide: item.wide || false, reversed: item.reversed || false }
+                    }
+                    for (const child of item.children) {
+                        const result = visit(child)
+                        if (result) return result
+                    }
+                    return null
+                }
+                return visit(root)
+            })""")
+            def details(name):
+                return inspect.call([self.engine.newQObject(body), name]).toVariant()
+            player = details("refractDashboardPlayer")
+            focus = details("refractDashboardTimerCard")
+            tasks = details("refractDashboardTasksCard")
+            device = details("refractDashboardDeviceRow")
+            self.assertIsNotNone(player)
+            self.assertIsNotNone(focus)
+            self.assertIsNotNone(tasks)
+            self.assertIsNotNone(device)
+            self.assertTrue(player["visible"] and focus["visible"] and tasks["visible"] and device["visible"])
+            self.assertAlmostEqual(focus["width"], tasks["width"], delta=2)
+            self.assertLess(focus["x"], tasks["x"])
+            self.assertTrue(details("refractDashboardMetricRing")["visible"])
+            dashboard_width = popup.property("width")
             if folder := os.environ.get("PRIZMA_UI_CAPTURES"):
                 popup.property("contentItem").window().grabWindow().save(f"{folder}/refract-dashboard.png")
             click("refractDashboardStartFocus")
@@ -8732,7 +8816,16 @@ class PanelTest(unittest.TestCase):
             self.assertEqual(popup.property("height"), height)
             click("dockReadingTab-calendar")
             self.assertEqual(popup.property("page"), "calendar")
+            calendar = details("calendarMonthView")
+            self.assertGreater(popup.property("width"), dashboard_width)
+            self.assertTrue(calendar["wide"])
+            self.assertTrue(calendar["reversed"])
+            self.assertGreater(details("calendarSelectedColumn")["x"], details("calendarMonthGrid")["x"])
+            self.assertLess(details("calendarQuickReminder")["x"], details("calendarSelectedColumn")["x"], "Refract reminder footer belongs under the month")
+            if folder := os.environ.get("PRIZMA_UI_CAPTURES"):
+                popup.property("contentItem").window().grabWindow().save(f"{folder}/refract-calendar.png")
             click("dockReadingTab-dashboard")
+            self.assertEqual(popup.property("width"), dashboard_width)
             self.assertEqual(popup.property("page"), "dashboard")
             click("refractDashboardFocus")
             self.assertEqual(popup.property("page"), "focus")
@@ -8751,6 +8844,15 @@ class PanelTest(unittest.TestCase):
             self.window.setDockPart("clock", True)
             QTest.qWait(150)
             self.assertFalse(popup.property("visible"))
+            QTest.mouseClick(dock, Qt.LeftButton, Qt.NoModifier,
+                             clock.mapToScene(QPointF(clock.width()/2, clock.height()/2)).toPoint())
+            QTest.qWait(180)
+            self.assertTrue(popup.property("visible"))
+            self.window.setProperty("layoutProfile", "default")
+            QTest.qWait(150)
+            self.assertFalse(popup.property("visible"), "layout changes revoke a popup with stale geometry")
+            self.window.setProperty("layoutProfile", "refract")
+            QTest.qWait(150)
             QTest.mouseClick(dock, Qt.LeftButton, Qt.NoModifier,
                              clock.mapToScene(QPointF(clock.width()/2, clock.height()/2)).toPoint())
             QTest.qWait(180)
@@ -8835,6 +8937,112 @@ class PanelTest(unittest.TestCase):
         self.assertTrue(capsule.isVisible())
         self.assertIn("calendar", capsule.property("visibleModes").toVariant())
         self.assertLessEqual(self.find_item("activityIsland").width(), 320)
+
+    def test_refract_dock_routes_media_and_glow_controls_locally(self):
+        class RefractSession(SessionBoundary):
+            changed = Signal()
+            devices = Property("QVariantMap", lambda self: {"brightness": 70, "wifiReady": True,
+                "wifiOn": True, "bluetoothReady": True, "bluetoothOn": False}, notify=changed)
+        session = RefractSession()
+        session.play(duration=180000, position=36000, canSeek=True, previous=True, next=True)
+        self.engine.rootContext().setContextProperty("prizmaSession", session)
+        self.window.setProperty("custom", '{"theme":"klasik"}')
+        self.window.setProperty("layoutProfile", "refract")
+        self.window.setProperty("reducedMotion", True)
+        self.window.setProperty("dockStatus", True)
+        component = QQmlComponent(self.engine, QUrl.fromLocalFile(
+            str(Path(__file__).resolve().parents[1] / "ui/BottomDock.qml")))
+        dock = component.createWithInitialProperties({"island": self.window})
+        self.assertIsNotNone(dock, component.errorString())
+        try:
+            dock.show()
+            QTest.qWait(180)
+            screen = dock.screen().geometry()
+            dock.setProperty("availableWidth", max(350, screen.width() - 24))
+            QTest.qWait(150)
+            if not dock.findChild(QObject, "dockSound").isVisible():
+                # Tiny outputs can hide the sound reading. The dashboard
+                # exposes the same controls via its own accessible header.
+                trigger = dock.findChild(QObject, "dockClock")
+                QTest.mouseClick(dock, Qt.LeftButton, Qt.NoModifier,
+                                 trigger.mapToScene(QPointF(trigger.width()/2, trigger.height()/2)).toPoint())
+                QTest.qWait(200)
+                dashboard = dock.findChild(QObject, "dockReadingPopover")
+                self.assertEqual(dashboard.property("page"), "dashboard")
+                click_controls = self.engine.evaluate("""(function visit(item) {
+                    if (item.objectName === "refractDashboardControls") { item.click(); return true }
+                    for (const child of item.children) if (visit(child)) return true
+                    return false
+                })""")
+                self.assertTrue(click_controls.call([self.engine.newQObject(dashboard.property("contentItem"))]).toBool())
+            else:
+                trigger = dock.findChild(QObject, "dockSound")
+                QTest.mouseClick(dock, Qt.LeftButton, Qt.NoModifier, trigger.mapToScene(QPointF(trigger.width()/2, trigger.height()/2)).toPoint())
+            QTest.qWait(200)
+            popup = dock.findChild(QObject, "dockReadingPopover")
+            self.assertTrue(popup.property("visible"))
+            self.assertEqual(popup.property("page"), "controls")
+            self.assertEqual(self.window.property("mode"), "")
+            self.assertTrue(popup.property("refractGeometry"))
+            body = popup.property("contentItem")
+            check = self.engine.evaluate("""(function(root) {
+                function find(item, name) {
+                    if (item.objectName === name) return item
+                    for (const child of item.children) { const found = find(child, name); if (found) return found }
+                    return null
+                }
+                const volume = find(root, "volumeSlider"), brightness = find(root, "brightnessSlider")
+                const last = find(root, "systemSettingsControl"), scroll = find(root, "dockReadingScroll")
+                if (!volume || !brightness || !last || !scroll) return null
+                const scene = last.mapToItem(scroll.contentItem.contentItem, 0, 0)
+                const result = { dial: volume.dialStyle && brightness.dialStyle, end: scene.y + last.height,
+                    contentHeight: scroll.contentHeight, availableHeight: scroll.availableHeight }
+                scroll.contentItem.contentY = Math.max(0, scroll.contentHeight - scroll.availableHeight)
+                result.scrollY = scroll.contentItem.contentY
+                return result
+            })""").call([self.engine.newQObject(body)]).toVariant()
+            self.assertTrue(check["dial"])
+            self.assertGreaterEqual(check["contentHeight"] + 1, check["end"], "the last quick action fits in scrollable content")
+            if check["contentHeight"] > check["availableHeight"] + 1:
+                self.assertGreater(check["scrollY"], 0, "short screens can scroll to all actions")
+            self.assertLessEqual(popup.property("height"), screen.height())
+            self.assertLessEqual(popup.property("width"), screen.width())
+            # Capture initial view, not the bottom scrolled state.
+            self.engine.evaluate("""(function reset(item) {
+                if (item.objectName === "dockReadingScroll") { item.contentItem.contentY = 0; return true }
+                for (const child of item.children) if (reset(child)) return true
+                return false
+            })""").call([self.engine.newQObject(body)])
+            QTest.qWait(100)
+            if folder := os.environ.get("PRIZMA_UI_CAPTURES"):
+                body.window().grabWindow().save(f"{folder}/refract-dock-controls-{screen.width()}x{screen.height()}.png")
+            popup.close()
+            QTest.qWait(140)
+            if folder := os.environ.get("PRIZMA_UI_CAPTURES"):
+                dock.grabWindow().save(f"{folder}/refract-dock-{screen.width()}x{screen.height()}.png")
+            self.assertTrue(dock.property("refractStatus"))
+            if dock.findChild(QObject, "dockSound").isVisible():
+                span_width = self.engine.evaluate("""(function visit(item) {
+                    if (item.objectName === "dockRefractStatusSurface" && item.visible) return item.width
+                    for (const child of item.children) { const found = visit(child); if (found > 0) return found }
+                    return 0
+                })""").call([self.engine.newQObject(dock.contentItem())]).toNumber()
+                self.assertGreater(span_width, dock.findChild(QObject, "dockSound").width())
+            # Real cover and song actions remain distinct when both fit.
+            cover = dock.findChild(QObject, "dockMusic")
+            if cover.isVisible():
+                QTest.mouseClick(dock, Qt.LeftButton, Qt.NoModifier, cover.mapToScene(QPointF(cover.width()/2, cover.height()/2)).toPoint())
+                self.assertEqual(session.media_requests[-1], "PlayPause")
+            song = dock.findChild(QObject, "dockSong")
+            if song.isVisible():
+                QTest.mouseClick(dock, Qt.LeftButton, Qt.NoModifier, song.mapToScene(QPointF(song.width()/2, song.height()/2)).toPoint())
+                QTest.qWait(180)
+                self.assertTrue(popup.property("visible"))
+                self.assertEqual(popup.property("page"), "activity")
+                self.assertEqual(self.window.property("mode"), "")
+        finally:
+            dock.close()
+            dock.deleteLater()
 
     def test_workspace_dock_start_opens_local_launcher_and_revokes_private_search(self):
         privacy, files = ScreenPrivacyBoundary(), FilesBoundary()

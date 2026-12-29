@@ -14,6 +14,7 @@ ColumnLayout {
     // A dock-hosted dashboard shares the panel's real providers and timer.
     // It routes supported destinations within the existing dock popup.
     property bool dockHosted: false
+    readonly property bool sideDashboard: dockHosted && Look.refractLayout
     property var navigate: (name, centered) => panel.toggle(name, centered)
     readonly property var media: panel.session.media ?? ({})
     readonly property bool localClipboard: panel.nativeShell || panel.tools?.clipboardEnabled === true
@@ -97,6 +98,24 @@ ColumnLayout {
         fontSize: 11
         iconSize: 15
     }
+    component ReadingRing: Item {
+        id: readingRing
+        required property real fraction
+        required property color tone
+        property string glyph: ""
+        Shape {
+            anchors.fill: parent
+            ShapePath {
+                strokeColor: Look.chip; strokeWidth: 4; capStyle: ShapePath.RoundCap; fillColor: "transparent"
+                PathAngleArc { centerX: readingRing.width / 2; centerY: readingRing.height / 2; radiusX: Math.max(0, readingRing.width / 2 - 3); radiusY: radiusX; startAngle: -90; sweepAngle: 359.9 }
+            }
+            ShapePath {
+                strokeColor: readingRing.tone; strokeWidth: 4; capStyle: ShapePath.RoundCap; fillColor: "transparent"
+                PathAngleArc { centerX: readingRing.width / 2; centerY: readingRing.height / 2; radiusX: Math.max(0, readingRing.width / 2 - 3); radiusY: radiusX; startAngle: -90; sweepAngle: Math.max(0.1, Math.min(359.9, readingRing.fraction * 359.9)) }
+            }
+        }
+        SymbolIcon { visible: !!readingRing.glyph; anchors.centerIn: parent; width: parent.width * 0.47; height: width; name: readingRing.glyph; ink: Look.ink }
+    }
     RowLayout {
         Layout.fillWidth: true
         LabelText {
@@ -124,6 +143,14 @@ ColumnLayout {
             hasIndicator: (home.panel.tools?.stashEntries?.length ?? 0) > 0
             onClicked: home.navigate("stash", true)
         }
+        Key {
+            objectName: "refractDashboardControls"
+            visible: home.sideDashboard
+            iconOnly: true
+            symbol: "sliders"
+            text: Language.text("Hızlı ayarlar")
+            onClicked: home.navigate("controls", true)
+        }
         Key { iconOnly: true; symbol: "gear"; text: Language.text("Ayarlar"); onClicked: {
             if (home.dockHosted) { home.panel.settingsSection = 0; home.navigate("appearance", true) }
             else home.panel.openSettings(0)
@@ -132,17 +159,74 @@ ColumnLayout {
     PanelCard {
         Layout.fillWidth: true
         id: player
+        objectName: home.sideDashboard ? "refractDashboardPlayer" : "homeDashboardPlayer"
         visible: !home.dockHosted || home.media.available === true
         readonly property real artSize: Look.dashboardExpanded ? Math.min(104, Math.max(68, Math.floor(width / 14) * Look.unit)) : 60
-        Layout.preferredHeight: Look.dashboardExpanded ? artSize + 2 * Look.gap : 78
-        gradient: Look.smoothPanels ? albumTint : null
+        Layout.preferredHeight: home.sideDashboard ? 105 : Look.dashboardExpanded ? artSize + 2 * Look.gap : 78
+        gradient: Look.smoothPanels || home.sideDashboard ? albumTint : null
         Gradient {
             id: albumTint
             orientation: Gradient.Horizontal
             GradientStop { position: 0; color: Qt.tint(Look.ground, Qt.alpha(home.panel.coverColors[0], Look.light ? 0.12 : 0.58)) }
             GradientStop { position: 1; color: Qt.tint(Look.ground, Qt.alpha(home.panel.coverColors[2], Look.light ? 0.05 : 0.24)) }
         }
+        Loader {
+            anchors.fill: parent
+            anchors.margins: Look.gap
+            active: home.sideDashboard
+            sourceComponent: ColumnLayout {
+                spacing: 1
+                RowLayout {
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    spacing: Look.gap
+                    Item {
+                        Layout.preferredWidth: 58
+                        Layout.preferredHeight: 58
+                        Image {
+                            id: tileArt
+                            anchors.fill: parent
+                            source: home.panel.cover?.image?.toString() || home.media.artwork || ""
+                            sourceSize: Qt.size(116, 116)
+                            fillMode: Image.PreserveAspectCrop
+                        }
+                        CoverStandIn { anchors.fill: parent; visible: tileArt.status !== Image.Ready; media: home.media }
+                    }
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        Layout.minimumWidth: 0
+                        spacing: 2
+                        LabelText { Layout.fillWidth: true; text: home.media.title || Language.text("Medya"); font.weight: Font.Bold; font.pixelSize: Look.type(14) }
+                        LabelText { Layout.fillWidth: true; text: home.media.artist || home.media.player || ""; color: Look.quiet; font.pixelSize: Look.captionSize }
+                    }
+                    Repeater {
+                        model: [["Previous", "previous", home.media.previous, Language.text("Önceki parça")],
+                                ["PlayPause", home.media.playing ? "pause" : "play", home.media.playing ? home.media.pausable : home.media.playable, home.media.playing ? Language.text("Duraklat") : Language.text("Oynat")],
+                                ["Next", "next", home.media.next, Language.text("Sonraki parça")]]
+                        delegate: Key {
+                            required property var modelData
+                            Layout.preferredWidth: modelData[0] === "PlayPause" ? 38 : 24
+                            Layout.preferredHeight: Layout.preferredWidth
+                            iconOnly: true
+                            selected: modelData[0] === "PlayPause"
+                            accent: Look.ink
+                            symbol: modelData[1]
+                            text: modelData[3]
+                            enabled: !!modelData[2]
+                            onClicked: home.panel.session.mediaCommand(modelData[0])
+                        }
+                    }
+                }
+                Seek { Layout.preferredHeight: 12; waveform: false }
+                RowLayout {
+                    Layout.fillWidth: true
+                    LabelText { Layout.fillWidth: true; color: Look.quiet; font.pixelSize: Look.captionSize; text: home.panel.mediaProgress >= 0 && home.media.duration > 0 ? home.timestamp(home.panel.mediaProgress * home.media.duration) : "—" }
+                    LabelText { color: Look.quiet; font.pixelSize: Look.captionSize; text: home.panel.mediaProgress >= 0 && home.media.duration > 0 ? "-" + home.timestamp((1 - home.panel.mediaProgress) * home.media.duration) : "—" }
+                }
+            }
+        }
         RowLayout {
+            visible: !home.sideDashboard
             anchors.fill: parent
             anchors.margins: Look.gap
             spacing: Look.inset
@@ -209,66 +293,75 @@ ColumnLayout {
         Layout.fillWidth: true
         spacing: Look.gap
         PanelCard {
-            Layout.preferredWidth: 126
+            objectName: "refractDashboardTimerCard"
+            Layout.fillWidth: home.sideDashboard
+            Layout.preferredWidth: home.sideDashboard ? 1 : 126
             Layout.minimumWidth: 0
-            Layout.preferredHeight: 142
+            Layout.preferredHeight: home.sideDashboard ? 128 : 142
             ColumnLayout {
                 anchors.fill: parent
                 anchors.margins: Look.gap
                 spacing: 3
-                LabelText { text: Language.text("Odak"); color: Look.quiet; font.pixelSize: Look.captionSize }
+                RowLayout {
+                    Layout.fillWidth: true
+                    LabelText { Layout.fillWidth: true; text: Language.text("Odak"); color: Look.quiet; font.pixelSize: Look.captionSize }
+                    Key {
+                        objectName: "refractDashboardFocus"
+                        Layout.preferredHeight: 22
+                        Layout.preferredWidth: 24
+                        iconOnly: true
+                        symbol: "timer"
+                        text: Language.text("Odak")
+                        onClicked: home.navigate("focus", true)
+                    }
+                }
                 Item {
                     id: focusRing
                     Layout.alignment: Qt.AlignHCenter
-                    Layout.preferredWidth: 68
-                    Layout.preferredHeight: 68
+                    Layout.preferredWidth: home.sideDashboard ? 86 : 68
+                    Layout.preferredHeight: Layout.preferredWidth
                     readonly property real fraction: Math.max(0, Math.min(1,
                         home.panel.remainingSeconds / Math.max(1, home.panel.timerMinutes * 60)))
                     Shape {
                         anchors.fill: parent
                         ShapePath {
                             strokeColor: Look.chip; strokeWidth: 4; capStyle: ShapePath.RoundCap; fillColor: "transparent"
-                            PathAngleArc { centerX: 34; centerY: 34; radiusX: 30; radiusY: 30; startAngle: -90; sweepAngle: 359.9 }
+                            PathAngleArc { centerX: focusRing.width / 2; centerY: focusRing.height / 2; radiusX: centerX - 4; radiusY: radiusX; startAngle: -90; sweepAngle: 359.9 }
                         }
                         ShapePath {
                             strokeColor: home.panel.accent; strokeWidth: 4; capStyle: ShapePath.RoundCap; fillColor: "transparent"
-                            PathAngleArc { centerX: 34; centerY: 34; radiusX: 30; radiusY: 30; startAngle: -90; sweepAngle: Math.max(0.1, focusRing.fraction * 359.9) }
+                            PathAngleArc { centerX: focusRing.width / 2; centerY: focusRing.height / 2; radiusX: centerX - 4; radiusY: radiusX; startAngle: -90; sweepAngle: Math.max(0.1, focusRing.fraction * 359.9) }
                         }
                     }
                     LabelText {
                         anchors.centerIn: parent
+                        anchors.verticalCenterOffset: -9
                         text: home.panel.timerText
-                        font { pixelSize: Look.type(14); weight: Font.Bold; features: ({ "tnum": 1 }) }
+                        font { pixelSize: Look.type(home.sideDashboard ? 17 : 14); weight: Font.Bold; features: ({ "tnum": 1 }) }
                     }
                 }
-                RowLayout {
-                    Layout.fillWidth: true
-                    Key {
-                        objectName: "refractDashboardFocus"
-                        Layout.fillWidth: true
-                        Layout.minimumWidth: 0
-                        iconOnly: true
-                        symbol: "timer"
-                        text: Language.text("Odak")
-                        onClicked: home.navigate("focus", true)
-                    }
-                    Key {
-                        objectName: "refractDashboardStartFocus"
-                        Layout.fillWidth: true
-                        Layout.minimumWidth: 0
-                        iconOnly: true
-                        symbol: "play"
-                        text: Language.text("Başlat")
-                        enabled: !home.panel.timerRunning
-                        onClicked: home.focusFor(home.panel.timerMinutes)
-                    }
+                Key {
+                    parent: focusRing
+                    objectName: "refractDashboardStartFocus"
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    anchors.bottom: parent.bottom
+                    anchors.bottomMargin: 13
+                    width: 27; height: 27
+                    iconOnly: true
+                    selected: true
+                    symbol: "play"
+                    text: Language.text("Başlat")
+                    enabled: !home.panel.timerRunning
+                    onClicked: home.focusFor(home.panel.timerMinutes)
                 }
             }
         }
         PanelCard {
+            objectName: "refractDashboardTasksCard"
             Layout.fillWidth: true
+            Layout.preferredWidth: home.sideDashboard ? 1 : implicitWidth
             Layout.minimumWidth: 0
-            Layout.preferredHeight: 142
+            Layout.preferredHeight: home.sideDashboard ? 128 : 142
             ColumnLayout {
                 anchors.fill: parent
                 anchors.margins: Look.gap
@@ -281,13 +374,21 @@ ColumnLayout {
                 Repeater {
                     model: home.dockHosted ? home.tasks.slice(0, 3) : []
                     Key {
+                        id: taskButton
                         required property var modelData
                         Layout.fillWidth: true
                         Layout.preferredHeight: 24
                         Layout.minimumWidth: 0
                         quiet: true
-                        symbol: "check"
                         text: String(modelData.title || modelData.text || "").slice(0, 120)
+                        contentItem: RowLayout {
+                            spacing: Look.unit + 2
+                            Rectangle {
+                                Layout.preferredWidth: 14; Layout.preferredHeight: 14
+                                radius: 7; color: "transparent"; border.width: 1.5; border.color: Look.quiet
+                            }
+                            LabelText { Layout.fillWidth: true; text: taskButton.text; font.pixelSize: Look.captionSize }
+                        }
                         onClicked: home.panel.planner.setCompleted(modelData.id, true)
                     }
                 }
@@ -326,8 +427,29 @@ ColumnLayout {
                 required property var modelData
                 Layout.fillWidth: true
                 Layout.minimumWidth: 0
-                Layout.preferredHeight: 58
+                Layout.preferredHeight: home.sideDashboard ? 54 : 58
+                RowLayout {
+                    visible: home.sideDashboard
+                    anchors.fill: parent
+                    anchors.margins: Look.gap
+                    spacing: Look.gap
+                    ReadingRing {
+                        objectName: "refractDashboardMetricRing"
+                        Layout.preferredWidth: 35
+                        Layout.preferredHeight: 35
+                        fraction: metric.modelData.value / 100
+                        tone: metric.modelData.hue
+                    }
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        Layout.minimumWidth: 0
+                        spacing: 1
+                        LabelText { Layout.fillWidth: true; text: metric.modelData.text; font.weight: Font.Bold; font.pixelSize: Look.type(15) }
+                        LabelText { Layout.fillWidth: true; text: metric.modelData.label; color: Look.quiet; font.pixelSize: Look.captionSize }
+                    }
+                }
                 ColumnLayout {
+                    visible: !home.sideDashboard
                     anchors.fill: parent
                     anchors.margins: Look.gap
                     spacing: 2
@@ -338,6 +460,38 @@ ColumnLayout {
                         Layout.preferredHeight: 3
                         radius: 1.5; color: Look.chip
                         Rectangle { width: parent.width * metric.modelData.value / 100; height: parent.height; radius: parent.radius; color: metric.modelData.hue }
+                    }
+                }
+            }
+        }
+    }
+    PanelCard {
+        objectName: "refractDashboardDeviceRow"
+        visible: home.sideDashboard && deviceRows.count > 0
+        Layout.fillWidth: true
+        Layout.preferredHeight: 44
+        RowLayout {
+            anchors.fill: parent
+            anchors.margins: Look.gap
+            spacing: Look.gap
+            Repeater {
+                id: deviceRows
+                model: home.sideDashboard ? [
+                    { label: Language.text("Pil"), value: home.panel.batteryPercent, glyph: home.panel.charging ? "charging" : "battery", tone: "#62d999" },
+                    { label: Language.text("Ses çıkışı"), value: home.panel.session.audioReady === true ? home.panel.session.volume : -1,
+                      glyph: home.panel.session.muted ? "muted" : "volume", tone: home.panel.accent }
+                ].filter(row => Number.isFinite(row.value) && row.value >= 0 && row.value <= 100) : []
+                RowLayout {
+                    required property var modelData
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                    ReadingRing { Layout.preferredWidth: 30; Layout.preferredHeight: 30; fraction: modelData.value / 100; tone: modelData.tone; glyph: modelData.glyph }
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        Layout.minimumWidth: 0
+                        spacing: 1
+                        LabelText { Layout.fillWidth: true; text: modelData.label; font.weight: Font.Bold }
+                        LabelText { Layout.fillWidth: true; text: modelData.value + "%"; color: Look.quiet; font.pixelSize: Look.captionSize }
                     }
                 }
             }

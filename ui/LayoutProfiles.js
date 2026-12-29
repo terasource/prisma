@@ -17,7 +17,7 @@ const profiles = Object.freeze([
         controlsLevelStyle: "bars", dockGroupOrder: "status,clock,apps,tray", dockReadingOrder: "load,memory,weather,sound,battery,event,music,limits,network,heat,updates,downloads,notes,desktop,screenTime,diskSpace"
     }) }),
     Object.freeze({ id: "refract", name: "Sağ pano", detail: "Alt bardaki saatten dikey sağ pano ve bölümlü bar.", defaults: Object.freeze({
-        dockGap: 2, dockIcon: 25, dockBottom: 8, dockIslands: true, dockReadingSide: "right", compactNavigation: true, pageSize: 100, homeDashboard: true
+        dockGap: 2, dockIcon: 25, dockBottom: 8, dockIslands: true, dockReadingSide: "right", compactNavigation: true, pageSize: 100, homeDashboard: true, controlsLevelStyle: "rings"
     }) }),
     Object.freeze({ id: "clone", name: "Notch düzeni", detail: "Kompakt referans adası ve solda durum adacıkları.", defaults: Object.freeze({
         dockGap: 2, dockIcon: 30, dockBottom: 5, dockIslands: true, dockReadingSide: "left", dockPlace: "centre",
