@@ -268,6 +268,8 @@ class LayoutBoundary(QObject):
     showDesktopPending = Property(bool, lambda self: self.desktop_pending, notify=showDesktopPendingChanged)
     coveredOutputsChanged = Signal()
     coveredOutputs = Property("QStringList", lambda self: getattr(self, "covered", []), notify=coveredOutputsChanged)
+    fullscreenOutputsChanged = Signal()
+    fullscreenOutputs = Property("QStringList", lambda self: getattr(self, "fullscreen", []), notify=fullscreenOutputsChanged)
     dockOutputsChanged = Signal()
     dockOutputs = Property("QStringList", lambda self: getattr(self, "over_dock", []), notify=dockOutputsChanged)
     activeProfileChanged = Signal()
@@ -14746,6 +14748,26 @@ class PanelTest(unittest.TestCase):
         QTest.mouseMove(self.window, QPoint(self.window.width()//2, 1))
         QTest.qWait(200)
         self.assertTrue(self.find_item("activityIsland").isVisible())
+
+    def test_fullscreen_keeps_thin_lip_and_urgent_overlay_does_not_show_clock(self):
+        self.window.setProperty("reducedMotion", True)
+        self.window.setProperty("notchMode", True)
+        QTest.mouseMove(self.window, QPoint(20, 100))
+        self.layouts.covered = [self.window.property("outputName")]
+        self.layouts.coveredOutputsChanged.emit()
+        self.layouts.fullscreen = [self.window.property("outputName")]
+        self.layouts.fullscreenOutputsChanged.emit()
+        QTest.qWait(100)
+        lip = self.find_item("notchLip")
+        self.assertTrue(lip.isVisible())
+        self.assertEqual(lip.height(), 7)
+        self.assertFalse(self.find_item("notchLipTime").isVisible())
+        self.window.flash("heat", "Urgent fixture", -1, "#ffad9d", 1500, {"target":"system", "urgent":True})
+        QTest.qWait(100)
+        self.assertTrue(self.window.property("overlaid"))
+        self.assertFalse(lip.isVisible())
+        self.assertEqual(self.desktop.surfaces[0]["x"], -20)
+        self.assertTrue(self.desktop.surfaces[0]["inputOnly"])
 
     def test_visible_notch_keeps_previous_header_geometry(self):
         self.window.setProperty("reducedMotion", True)

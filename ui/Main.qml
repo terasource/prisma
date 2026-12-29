@@ -1164,16 +1164,19 @@ Window {
         id: lip
         objectName: "notchLip"
         readonly property bool shown: shell.notched && !shell.islandShown
-        readonly property bool wanted: shown && Look.get("lip")
+        readonly property bool wanted: shown && Look.get("lip") && !shell.overlaid
+        // A genuine fullscreen output retains its old unobtrusive sliver;
+        // a normal maximized desktop gets the clock/date capsule.
+        readonly property bool clockMode: !shell.fullscreenHere
         readonly property int padding: 8
         readonly property int gap: 6
         readonly property real shownWidth: Math.ceil(lipTimeWidth.advanceWidth) + gap + Math.ceil(lipDateWidth.advanceWidth) + 2 * padding
         readonly property real shownBottom: Math.max(0, Math.min(shell.height, y + height))
         x: Math.round((shell.width - width) / 2)
         y: wanted ? -1 : -height - 2
-        width: Math.min(shell.width, Math.max(Look.get("lipWidth"), shownWidth))
-        height: Math.max(22, Math.ceil(Math.max(lipTime.implicitHeight, lipDate.implicitHeight) + 8))
-        radius: Look.corner(9)
+        width: Math.min(shell.width, clockMode ? Math.max(Look.get("lipWidth"), shownWidth) : Look.get("lipWidth"))
+        height: clockMode ? Math.max(22, Math.ceil(Math.max(lipTime.implicitHeight, lipDate.implicitHeight) + 8)) : 7
+        radius: clockMode ? Look.corner(9) : 5
         topLeftRadius: 0
         topRightRadius: 0
         color: Look.ground
@@ -1186,6 +1189,7 @@ Window {
         Row {
             anchors.centerIn: parent
             spacing: lip.gap
+            visible: lip.clockMode
             Text {
                 id: lipTime
                 objectName: "notchLipTime"
@@ -1215,7 +1219,7 @@ Window {
             strength: shell.glow * (0.9 + activityGlass.glowBoost * 0.6)
             spread: 9
         }
-        visible: Look.get("lip") && y > -height - 1
+        visible: Look.get("lip") && !shell.overlaid && y > -height - 1
         Behavior on y { NumberAnimation { duration: shell.motionDisabled ? 0 : Look.time(170); easing.type: Easing.OutCubic } }
         onYChanged: Qt.callLater(shell.refreshRegions)
         onWidthChanged: Qt.callLater(shell.refreshRegions)
