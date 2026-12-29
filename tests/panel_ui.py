@@ -4975,12 +4975,17 @@ class PanelTest(unittest.TestCase):
         self.engine.rootContext().setContextProperty("prizmaRates", rates)
         files.rows = [{"path": "/fixture/never-open.txt", "name": "Fixture", "folder": False}]
         language = self.window.property("language")
+        previous_custom = self.window.property("custom")
         self.window.setProperty("language", "en")
         try:
             self.window.setProperty("mode", "search")
             QTest.qWait(350)
             query = self.window.findChild(QObject, "commandQuery")
             query.forceActiveFocus()
+            # The compact page must settle even with the slowest supported motion.
+            slow_motion = json.loads(previous_custom)
+            slow_motion.update({"motionPreset": "personal", "pace": 25})
+            self.window.setProperty("custom", json.dumps(slow_motion))
             query.setProperty("text", "unit 1 MB -> Mbit")
             QTest.qWait(380)
             launcher = query.parentItem()
@@ -4989,7 +4994,20 @@ class PanelTest(unittest.TestCase):
             self.assertIsNotNone(launcher)
             self.assertTrue(launcher.property("localUnitMode"))
             self.assertTrue(self.window.property("compactUnitConverter"))
-            self.assertLess(self.window.findChild(QObject, "popoverSurface").height(), 230)
+            surface = self.window.findChild(QObject, "popoverSurface")
+            target_height = surface.property("pageHeight")
+            self.assertGreater(target_height, 0)
+            self.assertLess(target_height, 230)
+            # The content is ready before the geometry morph finishes; wait for
+            # the visible surface to reach its actual compact layout, not for an
+            # arbitrary number of frames on a possibly slow CI worker.
+            for _ in range(80):
+                if abs(surface.height() - target_height) < 0.5:
+                    break
+                QTest.qWait(30)
+            self.assertAlmostEqual(surface.height(), target_height, delta=0.5)
+            self.assertLess(surface.height(), 230)
+            self.window.setProperty("custom", previous_custom)
             results = launcher.property("results").toVariant()
             self.assertEqual(len(results), 1)
             self.assertEqual(results[0]["name"], "8 Mbit")
@@ -5027,6 +5045,7 @@ class PanelTest(unittest.TestCase):
             self.assertEqual(launcher.property("results").toVariant()[0]["name"], "1.9685 in")
             self.capture("unit-conversion-result")
         finally:
+            self.window.setProperty("custom", previous_custom)
             self.window.setProperty("language", language)
 
     def test_game_mode_keeps_quiet_and_sums_up_afterwards(self):
