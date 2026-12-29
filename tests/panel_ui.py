@@ -13742,6 +13742,69 @@ class PanelTest(unittest.TestCase):
         self.assertEqual(live.effect, "off")
         self.assertEqual(live.worn, "")
 
+    def test_quick_card_preserves_first_letter_while_covered_island_unfolds(self):
+        self.window.setProperty("notchMode", True)
+        self.window.setProperty("reducedMotion", False)
+        self.window.setProperty("custom", '{"pace":25}')
+        self.session.play(playing=False)
+        self.window.setWidth(960)
+        QTest.mouseMove(self.window, QPoint(20, 100))
+        self.layouts.covered = [self.window.property("outputName")]
+        self.layouts.coveredOutputsChanged.emit()
+        QTest.qWait(1400)
+        self.assertFalse(self.find_item("activityIsland").isVisible())
+        component = QQmlComponent(self.engine, QUrl.fromLocalFile(str(Path(__file__).resolve().parents[1] / "ui/BottomDock.qml")))
+        dock = component.createWithInitialProperties({"island": self.window})
+        try:
+            dock.show()
+            QTest.qWait(150)
+            button = dock.findChild(QObject, "dockStart")
+            popup = dock.findChild(QObject, "dockQuickPopup")
+            QTest.mouseClick(dock, Qt.LeftButton, Qt.NoModifier,
+                             button.mapToScene(QPointF(button.width()/2, button.height()/2)).toPoint())
+            QTest.qWait(130)
+            self.assertTrue(popup.property("visible"))
+            QTest.keyClick(popup.property("contentItem").window(), "k")
+            QTest.qWait(1500)
+            self.assertEqual(self.window.property("mode"), "search")
+            query = self.find_item("commandQuery")
+            self.assertEqual(query.property("text"), "k")
+            self.window.requestActivate()  # The offscreen fixture has no compositor focus handover.
+            QTest.qWait(100)
+            self.assertTrue(query.hasActiveFocus())
+            QTest.keyClick(query.window(), "a")
+            self.assertEqual(query.property("text"), "ka")
+        finally:
+            dock.close(); dock.deleteLater()
+
+    def test_queued_search_keys_do_not_cross_privacy_transition(self):
+        privacy, files = ScreenPrivacyBoundary(), FilesBoundary()
+        self.engine.rootContext().setContextProperty("notchTools", privacy)
+        self.engine.rootContext().setContextProperty("prizmaFiles", files)
+        self.window.setProperty("notchMode", True)
+        self.window.setProperty("reducedMotion", False)
+        self.window.setProperty("custom", '{"pace":25}')
+        self.session.play(playing=False)
+        self.window.setWidth(960)
+        QTest.mouseMove(self.window, QPoint(20, 100))
+        self.layouts.covered = [self.window.property("outputName")]
+        self.layouts.coveredOutputsChanged.emit()
+        QTest.qWait(1400)
+        self.assertFalse(self.find_item("activityIsland").isVisible())
+        self.window.searchFor("k")
+        self.window.searchFor("a")
+        self.assertEqual(self.window.property("typedAhead"), "ka")
+        self.assertFalse(self.find_item("commandQuery").isVisible())
+        privacy.private = True
+        privacy.changed.emit()
+        privacy.private = False
+        privacy.changed.emit()
+        self.assertEqual(self.window.property("typedAhead"), "")
+        QTest.qWait(1500)
+        query = self.find_item("commandQuery")
+        self.assertEqual(query.property("text"), "")
+        self.assertNotIn("ka", files.asked)
+
     def test_quick_card_above_the_dock(self):
         class Tray(QObject):
             itemsChanged = Signal()

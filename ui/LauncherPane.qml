@@ -55,8 +55,9 @@ ColumnLayout {
             deviceStudio?.refreshAudio()
     }
     property bool confirmingSleep: false
-    readonly property bool localFilesAllowed: entryActive && !presentation && !panel.safeMode
+    readonly property bool fileScopeAllowed: !presentation && !panel.safeMode
         && panel.tools?.clipboardPrivate !== true && panel.tools?.presentationMode !== true && files?.blocked !== true
+    readonly property bool localFilesAllowed: entryActive && fileScopeAllowed
     readonly property var recentFiles: localFilesAllowed ? library?.recentFiles ?? [] : []
     readonly property var savedSites: library?.sites ?? []
     readonly property var files: typeof prizmaFiles === "undefined" ? null : prizmaFiles
@@ -71,13 +72,18 @@ ColumnLayout {
     readonly property bool onlyFiles: localFilesAllowed && fileQuery !== query.text && !localUnitMode && !profileQueryMode
     // Switching into/out of privacy never replays a query typed in the other mode.
     property bool fileScopeReady: false
+    // Revoke queued input even if the animated pane is not visible yet.
+    onFileScopeAllowedChanged: if (fileScopeReady && !dockHosted) panel.typedAhead = ""
     onLocalFilesAllowedChanged: if (fileScopeReady && query) {
         query.clear()
         if (localFilesAllowed && dockHosted) library?.refreshRecentFiles()
     }
-    onEntryActiveChanged: if (fileScopeReady && !entryActive) {
-        library?.cancelVoiceSearch?.()
-        files?.search("")
+    onEntryActiveChanged: if (fileScopeReady) {
+        if (entryActive && !dockHosted) Qt.callLater(takeTyped)
+        else if (!entryActive) {
+            library?.cancelVoiceSearch?.()
+            files?.search("")
+        }
     }
     onFileQueryChanged: {
         if (dockHosted && !hostedActive) return
@@ -158,10 +164,14 @@ ColumnLayout {
     property int editingSite: -1
     spacing: 9
 
-    Component.onCompleted: { fileScopeReady = true; if (localFilesAllowed) library?.refreshRecentFiles(); if (!dockHosted) { takeTyped(); panel.compactUnitConverter = localUnitMode } }
+    Component.onCompleted: { fileScopeReady = true; if (localFilesAllowed) library?.refreshRecentFiles(); if (!dockHosted) { Qt.callLater(takeTyped); panel.compactUnitConverter = localUnitMode } }
     readonly property string typedAhead: panel?.typedAhead ?? ""
     onTypedAheadChanged: if (!dockHosted) Qt.callLater(takeTyped)
     function takeTyped() {
+        // The loader can exist before the island's visibility animation has
+        // begun. Wait for its active file scope, whose initial transition
+        // clears the field, rather than consuming the first key prematurely.
+        if (!entryActive) return
         const letters = panel?.typedAhead ?? ""
         if (!letters) return
         panel.typedAhead = ""
