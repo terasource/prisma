@@ -94,8 +94,19 @@ def assert_carousel(picture, last=False):
         ok = (width(left) >= 100 and width(right) >= 100
               and width(selected) > 1.1 * max(width(left), width(right))
               and left[1] < selected[0] < selected[1] < right[0])
-    if not ok or abs(center - frame.width() / 2) > 15:
-        raise AssertionError(f"expected centered larger thumbnail and visible neighbors: {last=} {runs=}")
+    # PixelPerch's selected card spans about 42% of the screen.
+    # The screenshot measures the inner thumbnail, excluding its frame.
+    share = width(selected) / frame.width()
+    if not ok or abs(center - frame.width() / 2) > 15 or not 0.38 <= share <= 0.46:
+        raise AssertionError(f"expected centered larger thumbnail and visible neighbors: {last=} {share=} {runs=}")
+    if not last:
+        # The underlying blue window is visible but dimmed between the
+        # shorter adjacent card and the selected card's edge. It cannot
+        # masquerade as the live thumbnail.
+        sample = frame.pixelColor(int(frame.width() * 0.25), int(frame.height() * 0.28))
+        rgb = (sample.red(), sample.green(), sample.blue())
+        if not all(abs(a - b) <= 18 for a, b in zip(rgb, (15, 45, 82))):
+            raise AssertionError(f"expected dimmed desktop outside the card: {rgb=}")
 
 
 def isolated_run(root, probe):

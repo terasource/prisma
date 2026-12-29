@@ -35,10 +35,9 @@ KWin.TabBoxSwitcher {
                 readonly property int columns: count <= most ? Math.max(1, count) : Math.min(most, Math.ceil(count / Math.ceil(count / most)))
                 readonly property int rows: carousel ? 1 : Math.max(1, Math.ceil(count / columns))
                 readonly property int shownRows: Math.min(rows, Math.max(1, Math.floor((tabBox.screenGeometry.height * 0.86 - band - side) / grid.cellHeight)))
-                width: carousel ? Math.min(tabBox.screenGeometry.width * 0.94,
-                    Math.max(440, Math.min(3.3, Math.max(1, count)) * grid.cellWidth + 2 * side))
+                width: carousel ? tabBox.screenGeometry.width
                     : Math.max(440, columns * grid.cellWidth + 2 * side)
-                height: shownRows * grid.cellHeight + band + side - 4
+                height: carousel ? tabBox.screenGeometry.height : shownRows * grid.cellHeight + band + side - 4
                 // The strongest colour in the chosen program's icon lights the island, as a cover does on the music page.
                 property color hue: "#3a3a3d"
                 Behavior on hue { ColorAnimation { duration: 180 } }
@@ -56,14 +55,16 @@ KWin.TabBoxSwitcher {
 
                 Rectangle {
                     anchors.fill: parent
-                    topLeftRadius: sheet.carousel ? tabBox.look.outer : 0
-                    topRightRadius: topLeftRadius
-                    bottomLeftRadius: tabBox.look.outer; bottomRightRadius: tabBox.look.outer
-                    color: tabBox.look.ground
+                    topLeftRadius: 0
+                    topRightRadius: 0
+                    bottomLeftRadius: sheet.carousel ? 0 : tabBox.look.outer; bottomRightRadius: bottomLeftRadius
+                    // Dim only the target output while the existing KWin tabbox is open.
+                    // No independent overlay, shortcut or input handler is introduced.
+                    color: sheet.carousel ? "#88000000" : tabBox.look.ground
                 }
                 Shape {
                     anchors.fill: parent
-                    visible: tabBox.look.light
+                    visible: !sheet.carousel && tabBox.look.light
                     preferredRendererType: Shape.CurveRenderer
                     component Pool: ShapePath {
                         id: pool
@@ -94,6 +95,7 @@ KWin.TabBoxSwitcher {
                 Row {
                     anchors { left: parent.left; leftMargin: sheet.side + 8; top: parent.top }
                     height: sheet.band
+                    visible: !sheet.carousel
                     spacing: 12
                     Kirigami.Icon { anchors.verticalCenter: parent.verticalCenter; width: 30; height: 30; source: grid.currentItem?.model.icon ?? "" }
                     Text {
@@ -111,7 +113,7 @@ KWin.TabBoxSwitcher {
                     anchors { right: parent.right; rightMargin: sheet.side + 8 }
                     height: sheet.band
                     verticalAlignment: Text.AlignVCenter
-                    visible: grid.count > 0
+                    visible: !sheet.carousel && grid.count > 0
                     text: (grid.currentIndex + 1) + " / " + grid.count
                     color: tabBox.look.light ? "#c5c5ca" : tabBox.look.quiet
                     font { family: tabBox.look.family; pixelSize: 13; weight: Font.DemiBold; features: ({ "tnum": 1 }) }
@@ -120,17 +122,17 @@ KWin.TabBoxSwitcher {
                 GridView {
                     id: grid
                     x: (sheet.width - width) / 2
-                    y: sheet.band
-                    width: sheet.carousel ? Math.max(1, sheet.width - 2 * sheet.side) : sheet.columns * cellWidth
+                    y: sheet.carousel ? (sheet.height - height) / 2 : sheet.band
+                    width: sheet.carousel ? sheet.width : sheet.columns * cellWidth
                     height: sheet.shownRows * cellHeight
                     clip: true
                     focus: true
                     model: tabBox.model
                     currentIndex: tabBox.currentIndex
-                    cellWidth: sheet.carousel ? Math.max(180, Math.min(440, Math.round(tabBox.screenGeometry.width * 0.32))) : 262
+                    cellWidth: sheet.carousel ? Math.max(1, Math.round(tabBox.screenGeometry.width * 0.425)) : 262
                     cellHeight: pictureHeight + 68
-                    readonly property int pictureHeight: Math.round((sheet.carousel ? cellWidth - 24 : 238)
-                        * tabBox.screenGeometry.height / Math.max(1, tabBox.screenGeometry.width))
+                    readonly property int pictureHeight: Math.max(1, Math.round((sheet.carousel ? cellWidth - 24 : 238)
+                        * tabBox.screenGeometry.height / Math.max(1, tabBox.screenGeometry.width)))
                     // The same model and delegates are retained; strict highlight
                     // range makes even the first and last item land in the center.
                     flow: sheet.carousel ? GridView.FlowTopToBottom : GridView.FlowLeftToRight
@@ -152,11 +154,15 @@ KWin.TabBoxSwitcher {
                         readonly property string title: cut ? cut[1] : full
                         readonly property string program: model.minimized ? (sheet.turkish ? "Küçültülmüş" : "Minimized") : cut ? cut[2] : ""
                         readonly property color tone: tabBox.look.tones[index % tabBox.look.tones.length]
-                        readonly property color ground: chosen ? tabBox.look.chosen : containsMouse ? Qt.tint(tone, "#1affffff") : tone
-                        readonly property string edge: chosen ? tabBox.look.chosenEdge : tabBox.look.edges.length ? tabBox.look.edges[index % tabBox.look.edges.length] : ""
+                        readonly property color ground: chosen
+                            ? (sheet.carousel ? Qt.tint(tone, Qt.alpha(sheet.hue, 0.55)) : tabBox.look.chosen)
+                            : containsMouse ? Qt.tint(tone, "#1affffff") : tone
+                        readonly property string edge: chosen
+                            ? (sheet.carousel ? tabBox.look.chosenEdge || tabBox.look.chosen : tabBox.look.chosenEdge)
+                            : tabBox.look.edges.length ? tabBox.look.edges[index % tabBox.look.edges.length] : ""
                         width: grid.cellWidth
                         height: grid.cellHeight
-                        scale: sheet.carousel && !chosen ? 0.80 : 1
+                        scale: sheet.carousel && !chosen ? 0.72 : 1
                         transformOrigin: Item.Center
                         hoverEnabled: true
                         Accessible.name: full
@@ -167,7 +173,7 @@ KWin.TabBoxSwitcher {
                         Rectangle { id: card; anchors.fill: parent; anchors.margins: 5; radius: tabBox.look.inner; color: cell.ground }
                         Item {
                             id: picture
-                            anchors { left: card.left; right: card.right; top: card.top; margins: 7 }
+                            anchors { left: card.left; right: card.right; top: card.top; margins: 7; topMargin: sheet.carousel ? 48 : 7 }
                             height: grid.pictureHeight
                             clip: true
                             Rectangle { anchors.fill: parent; color: cell.chosen ? Qt.darker(cell.ground, 1.12) : "#0c0c0e" }
@@ -186,7 +192,7 @@ KWin.TabBoxSwitcher {
                         }
                         Kirigami.Icon {
                             id: badge
-                            anchors { left: card.left; leftMargin: 12; bottom: card.bottom; bottomMargin: 10 }
+                            anchors { left: card.left; leftMargin: 12; top: sheet.carousel ? card.top : undefined; topMargin: 10; bottom: sheet.carousel ? undefined : card.bottom; bottomMargin: 10 }
                             width: 30; height: 30
                             source: cell.model.icon
                         }
@@ -197,7 +203,7 @@ KWin.TabBoxSwitcher {
                                 text: cell.title
                                 textFormat: Text.PlainText
                                 elide: Text.ElideRight
-                                color: cell.chosen ? tabBox.look.chosenInk : "#f5f5f7"
+                                color: cell.chosen && !sheet.carousel ? tabBox.look.chosenInk : "#f5f5f7"
                                 font { family: tabBox.look.family; pixelSize: 13; weight: Font.DemiBold }
                             }
                             Text {
@@ -206,7 +212,7 @@ KWin.TabBoxSwitcher {
                                 text: cell.program
                                 textFormat: Text.PlainText
                                 elide: Text.ElideRight
-                                color: cell.chosen ? Qt.alpha(tabBox.look.chosenInk, 0.72) : tabBox.look.quiet
+                                color: cell.chosen && !sheet.carousel ? Qt.alpha(tabBox.look.chosenInk, 0.72) : tabBox.look.quiet
                                 font { family: tabBox.look.family; pixelSize: 11; weight: Font.Medium }
                             }
                         }
@@ -232,7 +238,7 @@ KWin.TabBoxSwitcher {
                             Rectangle { width: 19.8; height: 19.8; x: 4.1; y: 4.1; rotation: 45; antialiasing: true; color: tabBox.look.ground }
                         }
                         Rectangle {
-                            anchors { right: card.right; top: card.top; margins: 12 }
+                            anchors { right: card.right; top: sheet.carousel ? picture.top : card.top; margins: 12 }
                             width: 24; height: 24
                             radius: Math.min(12, tabBox.look.inner)
                             visible: cell.model.closeable && typeof tabBox.model.close !== "undefined" && (cell.containsMouse || shut.containsMouse)
