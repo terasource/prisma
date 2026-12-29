@@ -10634,6 +10634,158 @@ class PanelTest(unittest.TestCase):
             dock.close()
             dock.deleteLater()
 
+    def test_all_layouts_keep_launcher_and_overflow_inside_narrow_dock(self):
+        self.layouts.extra_windows = [
+            {"id": f"narrow-{i}", "app": f"narrow-{i}", "title": f"Window {i}", "output": "DP-1"}
+            for i in range(12)
+        ]
+        previous_status = self.window.property("dockStatus")
+        previous_size = self.window.property("dockSize")
+        self.window.setProperty("dockStatus", True)
+        self.window.setProperty("dockSize", 100)
+        self.window.setProperty("reducedMotion", True)
+        component = QQmlComponent(self.engine, QUrl.fromLocalFile(
+            str(Path(__file__).resolve().parents[1] / "ui/BottomDock.qml")))
+        dock = component.createWithInitialProperties({"island": self.window})
+        self.assertIsNotNone(dock, component.errorString())
+        try:
+            dock.show()
+            dock.requestActivate()
+            QTest.qWait(100)
+            start = dock.findChild(QObject, "dockStart")
+            overflow = dock.findChild(QObject, "dockOverflowButton")
+            status = dock.findChild(QObject, "dockStatus")
+            def bounds(item):
+                return (item.mapToScene(QPointF()).x(), item.mapToScene(QPointF(item.width(), item.height())).x())
+            for custom in ('{}', '{"dockGap":4,"dockIcon":31,"dockBottom":4,"dockReadingSide":"left","dockIslands":true}'):
+                self.window.setProperty("custom", custom)
+                for layout in ("default", "compact", "workspace", "smooth", "refract", "clone"):
+                    self.assertTrue(self.window.selectLayout(layout))
+                    for available in (200, 400, 1540):
+                        dock.setProperty("availableWidth", available)
+                        QTest.qWait(90)
+                        detail = f"{layout}, {available}px, {custom}"
+                        for item in (start, overflow):
+                            if item is overflow and not dock.property("overflowing"):
+                                continue
+                            self.assertTrue(item.isVisible() and item.isEnabled(), detail)
+                            left, right = bounds(item)
+                            input_area = dock.property("inputArea")
+                            self.assertGreaterEqual(left, input_area.left() - 1, detail)
+                            self.assertLessEqual(right, input_area.right() + 1, detail)
+                        if available == 200:
+                            self.assertTrue(dock.property("overflowing"), detail)
+                            self.assertFalse(dock.property("statusLaneShown"), detail)
+                            self.assertFalse(status.isEnabled(), detail)
+                            self.assertEqual(status.opacity(), 0, detail)
+                            self.assertEqual(dock.property("tailWidth"), 0, detail)
+                        if available == 1540:
+                            self.assertTrue(dock.property("statusLaneShown"), detail)
+                        self.assertEqual(self.window.property("custom"), custom, detail)
+            # Narrow fallback must preserve real keyboard access and selection.
+            self.window.setProperty("custom", "{}")
+            self.window.selectLayout("clone")
+            dock.setProperty("availableWidth", 200)
+            QTest.qWait(120)
+            dock.requestActivate()
+            overflow.forceActiveFocus()
+            QTest.keyClick(dock, Qt.Key_Return)
+            QTest.qWait(160)
+            popup = dock.findChild(QObject, "dockOverflowPopup")
+            entries = dock.findChild(QObject, "dockOverflowItems")
+            self.assertTrue(popup.property("visible"))
+            self.assertTrue(entries.hasActiveFocus())
+            before = entries.property("currentIndex")
+            QTest.keyClick(entries.window(), Qt.Key_Down)
+            self.assertNotEqual(entries.property("currentIndex"), before)
+            QTest.keyClick(entries.window(), Qt.Key_Escape)
+            QTest.qWait(150)
+            self.assertFalse(popup.property("visible"))
+            self.assertTrue(overflow.hasActiveFocus())
+            self.assertEqual(self.layouts.navigation, [])
+        finally:
+            dock.close()
+            dock.deleteLater()
+            self.window.setProperty("dockStatus", previous_status)
+            self.window.setProperty("dockSize", previous_size)
+
+    def test_layout_switch_revokes_dock_popup_even_when_anchor_geometry_is_unchanged(self):
+        original = self.window.property("custom")
+        previous_status = self.window.property("dockStatus")
+        self.window.setProperty("dockStatus", True)
+        self.window.setProperty("reducedMotion", True)
+        # Same physical anchor in Default, Compact and Clone. Geometry signals
+        # cannot implement the layout identity/lifecycle contract on their own.
+        self.window.setProperty("custom", '{"dockGap":2,"dockIcon":30,"dockBottom":8,"dockIslands":false,"dockReadingSide":"right","dockPlace":"centre","dockDate":false,"dockGroupOrder":"apps,status,clock,tray","dockReadingOrder":"memory,weather,battery,sound,music","pageSize":100}')
+        component = QQmlComponent(self.engine, QUrl.fromLocalFile(
+            str(Path(__file__).resolve().parents[1] / "ui/BottomDock.qml")))
+        dock = component.createWithInitialProperties({"island": self.window})
+        self.assertIsNotNone(dock, component.errorString())
+        try:
+            dock.setProperty("availableWidth", 1540)
+            dock.show()
+            QTest.qWait(150)
+            clock = dock.findChild(QObject, "dockClock")
+            sound = dock.findChild(QObject, "dockSound")
+            popup = dock.findChild(QObject, "dockReadingPopover")
+            def clock_open():
+                QTest.mouseClick(dock, Qt.LeftButton, Qt.NoModifier,
+                                 clock.mapToScene(QPointF(clock.width()/2, clock.height()/2)).toPoint())
+                QTest.qWait(180)
+                self.assertTrue(popup.property("visible"))
+                self.assertEqual(popup.property("page"), "calendar")
+            for first, second in (("default", "clone"), ("clone", "compact"), ("compact", "default")):
+                self.window.selectLayout(first)
+                QTest.qWait(180)
+                clock_open()
+                before = (dock.width(), dock.x(), dock.y())
+                self.assertTrue(self.window.selectLayout(second))
+                QTest.qWait(180)
+                self.assertEqual((dock.width(), dock.x(), dock.y()), before)
+                self.assertFalse(popup.property("visible"), first + " → " + second)
+                self.assertTrue(popup.property("redacted"))
+            # A different status trigger can queue a new native popup while
+            # the current one closes. A layout switch invalidates that queued
+            # action even when the old and new anchor geometry match.
+            clock_open()
+            handoff = self.engine.evaluate("""(function(dock, sound, island) {
+                dock.openDockPage(sound, "mixer")
+                island.selectLayout("clone")
+            })""")
+            handoff.call([self.engine.newQObject(dock), self.engine.newQObject(sound), self.engine.newQObject(self.window)])
+            QTest.qWait(250)
+            self.assertFalse(popup.property("visible"), "queued popup must not cross layout identity")
+            self.assertEqual(popup.property("pendingPage"), "")
+            # Start's output action uses the same native popup handoff. A
+            # layout change in that turn must revoke the deferred mixer too.
+            self.window.selectLayout("default")
+            QTest.qWait(180)
+            start = dock.findChild(QObject, "dockStart")
+            quick = dock.findChild(QObject, "dockQuickPopup")
+            QMetaObject.invokeMethod(start, "click")
+            QTest.qWait(200)
+            self.assertTrue(quick.property("visible"))
+            output_and_switch = self.engine.evaluate("""(function(root, island) {
+                function visit(item) {
+                    if (item.objectName === "quickOutput") { item.click(); return true }
+                    for (const child of item.children) if (visit(child)) return true
+                    return false
+                }
+                const clicked = visit(root)
+                island.selectLayout("clone")
+                return clicked
+            })""")
+            self.assertTrue(output_and_switch.call([self.engine.newQObject(quick.property("contentItem")),
+                                                     self.engine.newQObject(self.window)]).toBool())
+            QTest.qWait(250)
+            self.assertFalse(quick.property("visible"))
+            self.assertFalse(popup.property("visible"), "old Start action must not reopen the mixer on another layout")
+        finally:
+            dock.close()
+            dock.deleteLater()
+            self.window.setProperty("custom", original)
+            self.window.setProperty("dockStatus", previous_status)
+
     def test_dock_status_readings_reorder_persist_and_keep_media_together(self):
         from PySide6.QtCore import QCoreApplication, QEvent
         from PySide6.QtGui import QMouseEvent

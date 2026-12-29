@@ -115,6 +115,7 @@ Window {
         // reopening it on release. Different readings are still actionable.
         if (readingPopover.lastAnchor === anchor && Date.now() - readingPopover.closedAt < 100)
             return
+        readingPopover.routeGeneration++
         island.mode = ""
         island.statusText = ""
         readingPopover.anchorItem = anchor
@@ -123,6 +124,15 @@ Window {
         readingPopover.sizeForGroup()
         tipsBlocked = true
         readingPopover.open()
+    }
+
+    // Capture the native route identity before deferring the open to the
+    // next event turn. Layout/policy revocation or another open cancels it.
+    function openDockPageLater(anchor, page) {
+        const generation = readingPopover.routeGeneration
+        Qt.callLater(() => {
+            if (generation === readingPopover.routeGeneration) dock.openDockPage(anchor, page)
+        })
     }
 
     // While the dividing line is dragged the window keeps one height with room for the largest size. The pointer
@@ -182,13 +192,14 @@ Window {
     readonly property int legacyTail: showsStatus ? Math.ceil(statusRow.implicitWidth) + px(11) + 3 + islandGap : 0
     // If neither the custom arrangement nor the legacy tail fits, reserve
     // the launcher/overflow and hide the tail without altering its preference.
-    readonly property bool statusLaneShown: showsStatus && (!groupOverride || customGroups || legacyTail + minimumAppsRoom <= availableWidth)
+    readonly property bool statusLaneShown: showsStatus && (customGroups || legacyTail + minimumAppsRoom <= availableWidth)
     readonly property int leftTail: !statusLaneShown ? 0 : customGroups ? groupLanes.left.width : readingsFirst ? legacyTail : 0
     readonly property int rightTail: !statusLaneShown ? 0 : customGroups ? groupLanes.right.width : readingsFirst ? 0 : legacyTail
     onStatusLaneShownChanged: if (!statusLaneShown) {
         keyboardMenu?.close()
         trayPopup?.close()
         readingMenu?.close()
+        partMenu?.close()
         readingPopover?.abandon()
     }
     readonly property int tailWidth: leftTail + rightTail
@@ -346,8 +357,13 @@ Window {
     }
     // Room for the line between pinned applications and open windows.
     readonly property var projects: inPresentation ? [] : prizmaLayouts.profiles ?? []
-    readonly property bool showsApps: Look.get("dockApps")
-    readonly property bool showsProjects: projects.length > 0 && Look.get("dockProjects")
+    // Start can always search apps/projects itself. Defer the redundant
+    // leading shortcuts on very narrow outputs before sacrificing either
+    // Start or access to the entries in the overflow.
+    readonly property int leadBudget: availableWidth - 14 - 2 * sideRoom - buttonWidth - groupGap - leadGap
+        - (pins.length + windows.length > 0 ? buttonStride : 0)
+    readonly property bool showsProjects: projects.length > 0 && Look.get("dockProjects") && leadBudget >= buttonStride
+    readonly property bool showsApps: Look.get("dockApps") && leadBudget >= buttonStride * (showsProjects ? 2 : 1)
     readonly property int leadWidth: (showsApps ? buttonStride : 0) + (showsProjects ? buttonStride : 0) + leadGap
     readonly property int leadGap: px(11)
     readonly property int groupGap: pins.length > 0 && windows.length > 0 ? px(11) : 0
@@ -501,7 +517,7 @@ Window {
         readingMenu.popup(anchor, offset.x, offset.y)
     }
     function openPartMenu(anchor, localX) {
-        if (!canOpenPopup || inPresentation || !anchor?.visible) return
+        if (!canOpenPopup || inPresentation || !anchor?.visible || !anchor.enabled) return
         partMenu.anchor = anchor
         partMenu.triggerX = localX ?? 0
         tipsBlocked = true
@@ -2064,7 +2080,11 @@ Window {
         property string pendingPage: ""
         property Item lastAnchor: null
         property double closedAt: 0
+        // A deferred native popup handoff must not outlive its layout or
+        // another explicit open/abandon operation.
+        property int routeGeneration: 0
         function abandon() {
+            routeGeneration++
             pendingAnchor = null
             pendingPage = ""
             redacted = true
@@ -2164,17 +2184,9 @@ Window {
             const nextPage = pendingPage
             pendingAnchor = null
             pendingPage = ""
-            if (nextAnchor && nextPage) Qt.callLater(dock.openDockPage, nextAnchor, nextPage)
+            if (nextAnchor && nextPage) dock.openDockPageLater(nextAnchor, nextPage)
         }
         onPermittedPageChanged: if (!permittedPage && visible) abandon()
-        Connections {
-            target: Look
-            function onRefractLayoutChanged() {
-                if (readingPopover.visible && ["system", "time", "refractTime"].includes(readingPopover.group))
-                    readingPopover.abandon()
-            }
-            function onLayoutIdChanged() { if (readingPopover.visible && (readingPopover.smoothSystemGeometry || readingPopover.smoothHomeGeometry)) readingPopover.abandon() }
-        }
         Connections {
             target: readingPopover.anchorItem
             function onVisibleChanged() { if (!readingPopover.anchorItem?.visible) readingPopover.abandon() }
@@ -2518,13 +2530,6 @@ Window {
         }
         onPermittedChanged: if (!permitted && (visible || workspaceStart.pending)) abandon()
         Connections {
-            target: Look
-            function onLayoutIdChanged() {
-                if ((workspaceStart.visible || workspaceStart.pending) && workspaceStart.openingLayout !== Look.layoutId)
-                    workspaceStart.abandon()
-            }
-        }
-        Connections {
             target: dock.island
             function onModeChanged() { if (dock.island.mode !== "" && (workspaceStart.visible || workspaceStart.pending)) workspaceStart.abandon() }
             function onNotchLauncherMountedChanged() {
@@ -2575,7 +2580,7 @@ Window {
             if (handing && dock.island.searchHandoffPending) dock.island.mode = ""
             dock.menuClosedAt = Date.now()
             quickCard.rest()
-            if (openingMixer) Qt.callLater(dock.openDockPage, launcherButton, "mixer")
+            if (openingMixer) dock.openDockPageLater(launcherButton, "mixer")
             openingMixer = false
         }
         enter: Transition { NumberAnimation { target: quickCard; property: "reveal"; from: 0; to: 1; duration: dock.island.motionDisabled ? 0 : Look.time(380); easing.type: Easing.OutCubic } }
@@ -3401,12 +3406,19 @@ Window {
         readingMenu?.close()
         partMenu?.close()
         overflow?.close()
+        if (quick) quick.openingMixer = false
         quick?.close()
         folder?.close()
         folderMenu?.close()
         projectChoices?.close()
         projectMenu?.close()
         preview?.dismiss()
+    }
+    Connections {
+        target: Look
+        // A structural change invalidates popup routes even if explicit
+        // preferences leave the exact native dock geometry unchanged.
+        function onLayoutIdChanged() { dock.closeDockPopups() }
     }
     onAtTopChanged: closeDockPopups()
     onScreenChanged: { if (workspaceStart?.visible || workspaceStart?.pending) workspaceStart.abandon(); if (keyboardMenu?.visible) keyboardMenu.close(); if (readingPopover?.visible) readingPopover.abandon() }
