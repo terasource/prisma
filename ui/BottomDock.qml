@@ -2541,10 +2541,15 @@ Window {
             function onVisibleChanged() { if (!launcherButton.visible) workspaceStart.abandon() }
             function onEnabledChanged() { if (!launcherButton.enabled) workspaceStart.abandon() }
         }
-        // Distinct start cards, not one opaque outer slab. The Wayland
-        // PopupPlacement hook needs the same surface-local anchor as the
-        // other dock popovers, including when Qt scales the native output.
-        background: Item {
+        // Workspace has separate floating cards; Smooth has one readable
+        // themed sheet. Popup.Window does not request independent backdrop
+        // blur, so use the theme's opaque ground even for frosted themes.
+        // Keep the Wayland surface-local placement hook for both layouts.
+        background: Rectangle {
+            readonly property bool smoothSheet: workspaceStart.openingLayout === "smooth"
+            color: smoothSheet ? Look.ground : "transparent"
+            radius: smoothSheet ? Look.outer(18) : 0
+            border { width: smoothSheet ? 1 : 0; color: Look.hairline }
             function popupPlace() { return launcherButton.mapToItem(null, workspaceStart.anchorOffset.x, workspaceStart.anchorOffset.y) }
         }
         contentItem: Loader {

@@ -9227,6 +9227,45 @@ class PanelTest(unittest.TestCase):
             dock.close()
             dock.deleteLater()
 
+    def test_smooth_start_backdrop_follows_theme_and_workspace_remains_transparent(self):
+        self.window.setProperty("reducedMotion", True)
+        privacy = ScreenPrivacyBoundary()
+        self.engine.rootContext().setContextProperty("notchTools", privacy)
+        component = QQmlComponent(self.engine, QUrl.fromLocalFile(
+            str(Path(__file__).resolve().parents[1] / "ui/BottomDock.qml")))
+        dock = component.createWithInitialProperties({"island": self.window})
+        self.assertIsNotNone(dock, component.errorString())
+        try:
+            dock.show()
+            QTest.qWait(150)
+            for theme, expected in (("klasik", "#000000"), ("inci", "#f2f1fb")):
+                self.window.setProperty("custom", json.dumps({"theme": theme}))
+                for profile in ("smooth", "workspace"):
+                    self.assertTrue(self.window.selectLayout(profile))
+                    QTest.qWait(160)
+                    anchor = dock.findChild(QObject, "dockStart")
+                    popup = dock.findChild(QObject, "dockWorkspaceStart")
+                    QTest.mouseClick(dock, Qt.LeftButton, Qt.NoModifier,
+                        anchor.mapToScene(QPointF(anchor.width()/2, anchor.height()/2)).toPoint())
+                    QTest.qWait(160)
+                    self.assertTrue(popup.property("visible"), (theme, profile))
+                    backdrop = popup.property("background")
+                    self.assertTrue(backdrop.isVisible())
+                    color = backdrop.property("color")
+                    self.assertIsInstance(color, QColor, "Start needs an explicit material backdrop")
+                    if profile == "smooth":
+                        # Popup.Window has no independent backdrop blur.
+                        # Keep the selected theme readable over any window.
+                        self.assertEqual(color.alpha(), 255)
+                        self.assertEqual(color.name(), expected)
+                    else:
+                        self.assertEqual(color.alpha(), 0, "Workspace keeps its separate floating cards")
+                    self.assertGreaterEqual(backdrop.metaObject().indexOfMethod("popupPlace()"), 0)
+                    popup.close()
+                    QTest.qWait(150)
+        finally:
+            dock.close(); dock.deleteLater()
+
     def test_reference_start_supplies_surface_local_anchor_for_both_edges(self):
         self.window.setProperty("custom", "{}")
         self.window.setProperty("reducedMotion", True)
