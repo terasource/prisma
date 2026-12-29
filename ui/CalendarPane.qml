@@ -28,6 +28,8 @@ ColumnLayout {
     readonly property var planner: typeof prizmaPlanner === "undefined" ? null : prizmaPlanner
     Connections { target: calendar.panel; function onOpenTasksRequested() { calendar.changePage("tasks") } }
     property string page: "month"
+    readonly property bool workspaceMonth: Look.workspaceLayout && page === "month" && width >= 470 && !importPreview
+    property bool workspaceExtras: false
     readonly property bool tasksPrivate: panel.presentationMode === true || panel.safeMode === true
         || panel.tools?.presentationMode === true || panel.tools?.clipboardPrivate === true
     readonly property bool checklistCapable: typeof planner?.addChecklistItem === "function"
@@ -562,6 +564,7 @@ ColumnLayout {
 
 
     RowLayout {
+        visible: !calendar.workspaceMonth
         Layout.fillWidth: true
         SectionHeading {
             Layout.fillWidth: true
@@ -573,6 +576,7 @@ ColumnLayout {
     }
     RowLayout {
         visible: calendar.page !== "tasks" && !calendar.tasksPrivate && !calendar.importPreview
+            && (!calendar.workspaceMonth || calendar.workspaceExtras || calendar.sourceFilter !== "all")
         Layout.fillWidth: true
         spacing: Look.unit
         Repeater {
@@ -1468,6 +1472,7 @@ ColumnLayout {
         font { family: calendar.panel.typeface; pixelSize: Look.captionSize }
     }
     RowLayout {
+        visible: !calendar.workspaceMonth || calendar.workspaceExtras
         Layout.fillWidth: true
         PanelButton {
             visible: calendar.page !== "month"

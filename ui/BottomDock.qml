@@ -70,9 +70,10 @@ Window {
     function type(size) { return Math.max(8, Math.round(size * unit)) }
     readonly property var hiddenParts: island.dockHidden ?? []
     readonly property int buttonWidth: px(Math.max(42, Look.get("dockIcon") + 10))
-    readonly property int buttonHeight: px(38)
+    readonly property int buttonHeight: px(Look.workspaceLayout ? 46 : 38)
     // The tray floats inside a larger window that leaves room for its glow and for growing icons.
-    readonly property int trayHeight: px(46)
+    readonly property int baseTrayHeight: Look.workspaceLayout ? 66 : 46
+    readonly property int trayHeight: px(baseTrayHeight)
     readonly property int bottomGap: Look.get("dockBottom")
     readonly property int iconRoom: visualProfile.gap
     readonly property int iconPixels: px(Look.get("dockIcon"))
@@ -127,7 +128,7 @@ Window {
     // While the dividing line is dragged the window keeps one height with room for the largest size. The pointer
     // is reported relative to the window, so a window that grew along would make the size tremble.
     property bool resizing: false
-    readonly property int headroom: resizing ? 22 + Math.round(46 * largestSize / 100) - trayHeight : 22
+    readonly property int headroom: resizing ? 22 + Math.round(baseTrayHeight * largestSize / 100) - trayHeight : 22
     // A frosted bar without its blur would be unreadable over a light window.
     readonly property real solidity: Look.liquidGlass ? Look.liquidOpacity(1 - Look.get("dockOpacity") / 100, tray.clear)
         : Look.frosted && !Look.blurred ? Math.max(0.9, Look.get("dockOpacity") / 100) : Look.get("dockOpacity") / 100
@@ -364,7 +365,9 @@ Window {
     property int dragOver: -1
     property bool folding: false
     Timer { id: resting; onTriggered: if (dock.dragFrom >= 0 && dock.dragOver >= 0) { dock.folding = true; dock.dragged(dock.dragOffset) } }
-    width: Math.min(availableWidth, preferredWidth)
+    // Workspace uses a long single bar; retain the normal content-width bar in all other layouts.
+    readonly property int workspaceDockWidth: Math.round((availableWidth + 24) * 0.86) + 2 * sideRoom
+    width: Math.min(availableWidth, Look.workspaceLayout ? Math.max(preferredWidth, workspaceDockWidth) : preferredWidth)
     height: topInset + headroom + trayExtent
     x: screen.virtualX + (place === "left" ? 0 : place === "right" ? screen.width - width : (screen.width - width) / 2)
     // Qt's desktopAvailableHeight spans the virtual desktop. Bound that
@@ -1099,7 +1102,7 @@ Window {
             }
             Row {
                 id: strip
-                x: Math.max(0, (stripViewport.width - implicitWidth - dock.splitOffset) / 2)
+                x: Look.workspaceLayout ? 0 : Math.max(0, (stripViewport.width - implicitWidth - dock.splitOffset) / 2)
                 y: (stripViewport.height - implicitHeight) / 2
                 spacing: dock.iconRoom
                 PanelButton {
@@ -2375,13 +2378,13 @@ Window {
             && dock.island.tools?.clipboardPrivate !== true && dock.island.tools?.presentationMode !== true
         property bool mounted: false
         property bool pending: false
-        readonly property point anchorOffset: dock.readingPopupOffset(launcherButton, width, height, 0)
+        readonly property point anchorOffset: dock.readingPopupOffset(launcherButton, width, height, -dock.px(26))
         parent: launcherButton
         x: anchorOffset.x
         y: anchorOffset.y
-        width: Math.max(1, Math.min(dock.screen.width - 16, 724 * Look.get("pageSize") / 100))
-        height: Math.max(1, Math.min(dock.screen.height - dock.trayHeight - dock.topInset - dock.bottomGap - 32, 510 * Look.get("pageSize") / 100))
-        padding: Look.inset
+        width: Math.max(1, Math.min(dock.screen.width - 16, 726 * Look.get("pageSize") / 115))
+        height: Math.max(1, Math.min(dock.screen.height - dock.trayHeight - dock.topInset - dock.bottomGap - 32, 538 * Look.get("pageSize") / 115))
+        padding: 0
         focus: true
         closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
         Component.onCompleted: if (dock.floatingMenus) popupType = Popup.Window
@@ -2436,11 +2439,8 @@ Window {
             function onVisibleChanged() { if (!launcherButton.visible) workspaceStart.abandon() }
             function onEnabledChanged() { if (!launcherButton.enabled) workspaceStart.abandon() }
         }
-        background: Rectangle {
-            color: Look.ground
-            radius: Look.outer(18)
-            border.color: Look.hairline
-        }
+        // Distinct start cards, not one opaque outer slab.
+        background: Item {}
         contentItem: Loader {
             id: workspaceLoader
             active: workspaceStart.mounted && workspaceStart.permitted

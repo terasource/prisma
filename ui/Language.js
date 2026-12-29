@@ -1554,6 +1554,7 @@ const english = {
     "Sıfırla": "Reset",
     "Sırayı veya tarafı değiştirmek için widget’ı sürükle.": "Drag a widget to reorder it or switch sides.",
     "Sürükle veya Tab ile seç; sıra için ↑↓, taraf için ←→.": "Drag or select with Tab; ↑↓ to reorder, ←→ to switch sides.",
+    "Takvim seçenekleri": "Calendar options",
     "Takvim": "Calendar",
     "Takvim uygulaması açılamadı.": "Could not open calendar app.",
     "Takvim uygulamasında aç": "Open in calendar app",

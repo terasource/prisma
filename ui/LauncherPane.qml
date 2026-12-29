@@ -95,6 +95,7 @@ ColumnLayout {
     readonly property bool searching: query.text.trim() !== ""
     readonly property bool workspaceHome: Look.workspaceLayout === true && width >= 550
         && !presentation && !panel.safeMode
+    readonly property bool workspaceDockStart: workspaceHome && dockHosted
     readonly property bool workspacePrivate: panel.tools?.clipboardPrivate === true || panel.tools?.presentationMode === true
     readonly property var workspaceMedia: workspaceHome && !workspacePrivate && entryActive && !searching
         && page === "home" ? panel.session?.media ?? ({}) : ({})
@@ -645,12 +646,21 @@ ColumnLayout {
 
 
 
+    // Only the dock-hosted Start composition places its existing field in
+    // the footer. Its parent does not change during typing or result updates.
+    // All other search hosts retain the original top position.
+    Item {
+        id: topQuery
+        visible: launcher.plain && !launcher.workspaceDockStart
+        Layout.fillWidth: true
+        Layout.preferredHeight: Look.smoothStructure ? 38 : 45
+    }
     PanelTextField {
         id: query
         objectName: "commandQuery"
         visible: launcher.plain
-        Layout.fillWidth: true
-        Layout.preferredHeight: Look.smoothStructure ? 38 : 45
+        parent: launcher.workspaceDockStart ? dockFooterQuery : topQuery
+        anchors.fill: parent
         leftPadding: 38
         rightPadding: 82
         placeholderText: launcher.workspaceHome || Look.smoothStructure ? Language.text("Uygulama, dosya veya web’de ara") : Language.text("Uygulama, dosya, 12*8, 100 dolar kaç tl…")
@@ -685,7 +695,7 @@ ColumnLayout {
                 else launcher.library.startVoiceSearch()
             }
         }
-        background: Rectangle { radius: Look.corner(14); color: Look.smoothPanels ? Qt.alpha(Look.ink, 0.09) : query.text ? Look.card : "transparent" }
+        background: Rectangle { radius: Look.corner(14); color: Look.smoothPanels || launcher.workspaceDockStart ? Qt.alpha(Look.ink, 0.09) : query.text ? Look.card : "transparent" }
         PanelButton {
             anchors.right: parent.right
             anchors.rightMargin: 4
@@ -735,6 +745,9 @@ ColumnLayout {
 
         ColumnLayout {
             width: home.availableWidth
+            // The dock Start view holds its two shelves to the footer even
+            // when the user has only a few pins or no recent entries.
+            height: launcher.workspaceDockStart ? Math.max(home.availableHeight, implicitHeight) : implicitHeight
             spacing: Look.smoothStructure ? Look.gap : 13
 
             RowLayout {
@@ -746,7 +759,7 @@ ColumnLayout {
                     objectName: "launcherWorkspaceClock"
                     Layout.fillWidth: true
                     Layout.preferredWidth: 0
-                    Layout.preferredHeight: 120
+                    Layout.preferredHeight: launcher.workspaceDockStart ? 140 : 120
                     lit: true
                     stain: "blue"
                     ColumnLayout {
@@ -755,7 +768,8 @@ ColumnLayout {
                         spacing: Look.unit
                         ShelfLabel {
                             Layout.fillWidth: true
-                            text: Qt.uiLanguage === "en" ? "Your workspace" : "Çalışma alanın"
+                            readonly property int hour: launcher.panel.clock.getHours()
+                            text: Language.text(hour < 6 ? "İyi geceler" : hour < 12 ? "Günaydın" : hour < 18 ? "İyi günler" : "İyi akşamlar")
                             color: launcher.panel.muted
                         }
                         Text {
@@ -778,7 +792,7 @@ ColumnLayout {
                     objectName: "launcherWorkspaceMedia"
                     visible: launcher.workspaceMediaReady
                     Layout.preferredWidth: Math.max(200, Math.round(home.availableWidth * 0.36))
-                    Layout.preferredHeight: 120
+                    Layout.preferredHeight: launcher.workspaceDockStart ? 140 : 120
                     stain: "plum"
                     RowLayout {
                         anchors.fill: parent
@@ -850,6 +864,7 @@ ColumnLayout {
             GridLayout {
                 objectName: "launcherWorkspaceShelves"
                 Layout.fillWidth: true
+                Layout.fillHeight: launcher.workspaceDockStart
                 columns: launcher.workspaceHome ? 2 : 1
                 columnSpacing: Look.gap
                 rowSpacing: Look.smoothStructure ? Look.gap : 13
@@ -882,7 +897,7 @@ ColumnLayout {
                         GridLayout {
                             id: pinnedGrid
                             Layout.fillWidth: true
-                            columns: Math.max(2, Math.min(6, Math.floor((width + 4) / 73)))
+                            columns: Math.max(2, Math.min(launcher.workspaceHome ? 5 : 6, Math.floor((width + 4) / 73)))
                             uniformCellWidths: true
                             columnSpacing: Look.unit
                             rowSpacing: Look.smoothStructure ? Look.unit : 2
@@ -1310,9 +1325,10 @@ ColumnLayout {
         font { family: launcher.panel.typeface; pixelSize: Look.bodySize }
     }
     Rectangle {
+        objectName: "launcherFooter"
         Layout.fillWidth: true
         Layout.preferredHeight: 52
-        visible: !launcher.searching && launcher.page === "home"
+        visible: launcher.workspaceDockStart ? launcher.plain : !launcher.searching && launcher.page === "home"
         radius: Look.corner(18)
         color: Look.smoothPanels ? "transparent" : Look.card
         RowLayout {
@@ -1334,7 +1350,16 @@ ColumnLayout {
                     Text { anchors.centerIn: parent; text: (desktop.accountName ?? "").charAt(0).toLocaleUpperCase() || "P"; color: Look.smoothPanels ? Look.foregroundFor(Look.bright || launcher.panel.accent) : "#2a1208"; font { family: launcher.panel.typeface; pixelSize: Look.type(16); weight: Look.heavy } }
                 }
             }
+            Item {
+                id: dockFooterQuery
+                objectName: "workspaceFooterSearch"
+                visible: launcher.workspaceDockStart && launcher.plain
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                Layout.minimumWidth: 100
+            }
             ShelfLabel {
+                visible: !launcher.workspaceDockStart
                 Layout.fillWidth: true
                 Layout.minimumWidth: 0
                 text: launcher.confirmingSleep ? Language.text("Uykuya alınsın mı?") : (desktop.accountName ?? "")

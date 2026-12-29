@@ -11,9 +11,12 @@ Item {
     property color ink: Look.ink
     property color quietInk: Look.faint
     readonly property bool tight: width < 420
-    readonly property bool compactMode: Look.get("compactNavigation")
+    // Workspace keeps every command reachable when reference-width icons no longer fit.
+    readonly property bool compactMode: Look.get("compactNavigation") || (Look.workspaceLayout && width < 500)
     // The icons share the band: the busy dot and the rounded ends stay free on both sides.
-    readonly property real room: Math.min(30, (width - 58 - 11 - row.spacing * panel.shownTabs.length) / Math.max(1, panel.shownTabs.length - 1))
+    readonly property bool workspaceBand: Look.workspaceLayout && width >= 680
+    readonly property real room: Math.min(workspaceBand ? 36 : 30, (width - 58 - 11 - row.spacing * panel.shownTabs.length) / Math.max(1, panel.shownTabs.length - 1))
+    readonly property int glyphSize: workspaceBand ? 20 : 17
     // The expanded band's blank padding is inside the visible surface. Absorb
     // its clicks without closing it; the active tab remains the explicit toggle.
     MouseArea { anchors.fill: parent }
@@ -120,7 +123,7 @@ Item {
         id: row
         anchors.horizontalCenter: parent.horizontalCenter
         y: 9
-        spacing: nav.tight ? 0 : 3
+        spacing: nav.tight ? 0 : nav.workspaceBand ? 4 : 3
         Repeater {
             model: Look.wordNavigation || nav.compactMode ? [] : nav.panel.shownTabs
             delegate: Item {
@@ -145,12 +148,12 @@ Item {
                     visible: !tab.divider
                     iconOnly: true
                     plain: true
-                    iconSize: 17
+                    iconSize: nav.glyphSize
                     text: tab.modelData.name
                     Glyph {
                         objectName: "notchGlyph-" + tab.modelData.mode
                         anchors.centerIn: parent
-                        width: 17; height: 17
+                        width: nav.glyphSize; height: width
                         opacity: parent.enabled ? 1 : 0.38
                         panel: nav.panel
                         spot: "tab-" + tab.modelData.mode

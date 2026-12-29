@@ -2279,15 +2279,15 @@ Window {
         stash: [360, Math.min(350, Math.max(shell.tools?.stashPreview?.state === "ready" ? 330 : 216, 156 + (shell.tools?.stashEntries?.length ?? 0) * 52))],
         organizer: [460, 374], fileSuggestions: [460, 500], miniExplorer: [460, 390],
         search: shell.compactUnitConverter ? [420, 162] : Look.workspaceLayout === true && !shell.presentationMode && !shell.safeMode ? [700, 480] : Look.smoothStructure ? [514, 474] : [508, 535], windows: [650, Math.min(430, 200 + Math.ceil(Math.max(1, openWindowCount) / 3) * 123)],
-        activity: [436, lyricsShown && song && !!lyrics ? 390 : 188], emoji: [452, 420], code: [400, 440], disk: [450, 520], limits: [400, 420], updates: [420, 400], game: [470, 262 + 30 * Math.min(2, (studio?.audio?.players ?? []).length)], focus: [400, focusQuietEnabled ? 307 : 276], phone: [436, 330], call: [436, 214], approval: [420, 268], clipboard: [470, 280], controls: controlsRingLevels
+        activity: [Look.workspaceLayout ? 626 : 436, lyricsShown && song && !!lyrics ? 390 : Look.workspaceLayout ? 240 : 188], emoji: [452, 420], code: [400, 440], disk: [450, 520], limits: [400, 420], updates: [420, 400], game: [470, 262 + 30 * Math.min(2, (studio?.audio?.players ?? []).length)], focus: [400, focusQuietEnabled ? 307 : 276], phone: [436, 330], call: [436, 214], approval: [420, 268], clipboard: [470, 280], controls: controlsRingLevels
             ? [nativeShell ? 520 : 436, (nativeShell ? 424 : 360) + (nativeShell ? 0 : controlsDisplayRoom)
                 + controlsPowerRoom + (Look.smoothStructure ? 40 : 0)]
             : controlsSmoothLayout
                 ? [338, (nativeShell ? 532 : 458) + controlsPowerRoom + controlsDisplayRoom]
                 : [nativeShell ? 520 : 436, (nativeShell ? 348 : 280) + (nativeShell ? 0 : controlsDisplayRoom) + controlsPowerRoom],
-        calendar: [540, 350], appearanceIntent: [428, 291], appearance: [568, 452], rules: [404, 425], profiles: [374, 314],
+        calendar: Look.workspaceLayout ? [626, shell.width < 560 ? 390 : 282] : [540, 350], appearanceIntent: [428, 291], appearance: [568, 452], rules: [404, 425], profiles: [374, 314],
         sessions: [436, sessionHistory ? 394 : (promptActivities.some(row => row.agentFeed) ? 374 : 330)], widgets: [384, 283], widgetPacks: [436, 390],
-        sites: [436, 250], chat: [422, 395], studio: [440, 405], dashboard: [540, Look.dashboardExpanded === true ? 590 : 476], overview: [436, 430], day: [388, 440], mixer: [388, 420], battery: [388, 392], notes: [400, 440], record: [436, 248 + 46 * Math.ceil(deckShown.length / 3)], downloads: [420, 452], tools: [436, 360], wallpapers: [470, 500],
+        sites: [436, 250], chat: [422, 395], studio: [440, 405], dashboard: [Look.workspaceLayout ? 626 : 540, Look.dashboardExpanded === true ? 590 : 476], overview: [436, 430], day: [388, 440], mixer: [388, 420], battery: [388, 392], notes: [400, 440], record: [436, 248 + 46 * Math.ceil(deckShown.length / 3)], downloads: [420, 452], tools: [436, 360], wallpapers: [470, 500],
         metrics: [392, 430], system: [492, 540], processes: [430, 360], project: [436, 440], icons: [450, 510], translate: [436, 330], tour: [436, 330],
         // The list keeps room for at least four rows whatever stands above it.
         tokens: [400, 118 + (promptActivity ? 58 : 0)

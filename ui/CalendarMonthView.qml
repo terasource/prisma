@@ -15,6 +15,13 @@ GridLayout {
     required property var calendar
     readonly property var panel: calendar.panel
     readonly property bool wide: width >= 470
+    readonly property bool workspaceReference: wide && Look.workspaceLayout
+    // ISO-8601 week, computed in UTC calendar coordinates to avoid DST jumps.
+    function weekNumber(date) {
+        const day = new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()))
+        day.setUTCDate(day.getUTCDate() + 4 - (day.getUTCDay() || 7))
+        return Math.ceil((((day.getTime() - Date.UTC(day.getUTCFullYear(), 0, 1)) / 86400000) + 1) / 7)
+    }
     // Refract only swaps the two columns, never the direction of the week.
     readonly property bool reversed: wide && Look.refractLayout === true
     readonly property date selected: new Date(panel.calendarYear, panel.calendarMonth, calendar.selectedDay)
@@ -62,7 +69,7 @@ GridLayout {
         Layout.column: month.reversed ? 1 : 0
         Layout.fillWidth: !month.wide
         Layout.fillHeight: month.wide
-        Layout.preferredWidth: month.wide ? Math.max(186, Math.min(228, month.width * 0.40)) : month.width
+        Layout.preferredWidth: month.wide ? Math.max(186, Math.min(month.workspaceReference ? 296 : 228, month.width * 0.40)) : month.width
         Layout.minimumWidth: month.wide ? 180 : 0
         spacing: Look.unit
 
@@ -74,7 +81,7 @@ GridLayout {
                 objectName: "calendarSelectedNumber"
                 text: String(month.calendar.selectedDay)
                 color: Look.ink
-                font { family: Look.family; pixelSize: Look.type(43); weight: Font.DemiBold; letterSpacing: -1.6 }
+                font { family: Look.family; pixelSize: Look.type(month.workspaceReference ? 60 : 43); weight: Font.DemiBold; letterSpacing: -1.6 }
             }
             ColumnLayout {
                 Layout.fillWidth: true
@@ -88,7 +95,7 @@ GridLayout {
                 }
                 Text {
                     Layout.fillWidth: true
-                    text: month.selectedToday ? Language.text("Bugün")
+                    text: month.selectedToday ? Language.text("Bugün") + (month.workspaceReference ? " · W" + month.weekNumber(month.selected) : "")
                         : (month.relativeDay === 1 ? Language.text("Yarın") + " · " : month.relativeDay === -1 ? Language.text("Dün") + " · " : "")
                             + Language.locale().toString(month.selected, "d MMM")
                     color: Look.quiet; elide: Text.ElideRight
@@ -152,8 +159,9 @@ GridLayout {
             }
             PanelButton {
                 objectName: "calendarOpenSelectedDay"
-                Layout.fillWidth: true
-                Layout.preferredHeight: 28
+                Layout.fillWidth: !month.workspaceReference
+                Layout.preferredHeight: month.workspaceReference ? 24 : 28
+                quiet: month.workspaceReference
                 symbol: "calendar"
                 text: Language.text("Günü aç")
                 accent: month.panel.accent
@@ -224,6 +232,15 @@ GridLayout {
                 font { family: Look.family; pixelSize: Look.type(15); weight: Font.DemiBold }
             }
             PanelButton {
+                objectName: "calendarWorkspaceExtras"
+                visible: month.workspaceReference && !month.calendar.tasksPrivate
+                Layout.preferredWidth: 28; Layout.preferredHeight: 28
+                text: Language.text("Takvim seçenekleri")
+                symbol: "dots"; iconOnly: true
+                selected: month.calendar.workspaceExtras
+                onClicked: month.calendar.workspaceExtras = !month.calendar.workspaceExtras
+            }
+            PanelButton {
                 objectName: "calendarToday"
                 visible: !month.selectedToday
                 Layout.preferredHeight: 26
@@ -276,7 +293,10 @@ GridLayout {
                     Accessible.selected: selected
                     Accessible.description: today ? Language.text("Bugün") : ""
                     background: Rectangle {
-                        radius: Math.min(width / 2, Look.corner(9))
+                        width: month.workspaceReference ? Math.min(cell.width, cell.height) : cell.width
+                        height: cell.height
+                        x: (cell.width - width) / 2
+                        radius: month.workspaceReference && !Look.ownCorners ? height / 2 : Math.min(width / 2, Look.corner(9))
                         color: cell.today ? month.panel.accent : cell.selected ? Qt.alpha(month.panel.accent, 0.18)
                             : cell.hovered || cell.activeFocus ? Look.raised : "transparent"
                         border.width: cell.visualFocus || cell.selected && !cell.today ? 1 : 0

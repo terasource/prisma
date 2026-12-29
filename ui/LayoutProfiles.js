@@ -9,7 +9,8 @@ const profiles = Object.freeze([
         dockGap: 1, dockIcon: 26, dockBottom: 4, dockIslands: false, compactNavigation: true, pageSize: 90, homeDashboard: false
     }) }),
     Object.freeze({ id: "workspace", name: "Çalışma alanı", detail: "Başlat düğmesinde geniş çalışma alanı ve günlük pano.", defaults: Object.freeze({
-        dockGap: 5, dockIcon: 34, dockBottom: 10, dockIslands: false, compactNavigation: false, pageSize: 115, homeDashboard: true
+        dockGap: 5, dockIcon: 34, dockBottom: 10, dockIslands: false, compactNavigation: false, pageSize: 115, homeDashboard: true,
+        tabOrder: "activity,sites,phone,calendar,overview,notes,dashboard,record,controls,tools,system,call,clipboard,sessions"
     }) }),
     Object.freeze({ id: "smooth", name: "Yüzen adalar", detail: "Kapsül gezinme, kompakt kontroller ve ayrı bar adaları.", defaults: Object.freeze({
         dockGap: 3, dockIcon: 29, dockBottom: 12, dockIslands: true, compactNavigation: true, pageSize: 100, homeDashboard: true, controlsLevelStyle: "bars"
