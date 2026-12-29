@@ -685,6 +685,28 @@ Window {
         if (mode) { mode = ""; return }
         toggle(presentationMode ? "tools" : Look.get("homeDashboard") ? "dashboard" : (rememberTab && paneSizes[preferences.lastTab] ? preferences.lastTab : openMusic && session.media?.available ? "activity" : "overview"), true)
     }
+    // Passive expansion is navigation only. In particular, the compact
+    // header's click handler can copy an error/code, open a capture or
+    // invoke external actions; a dwell must never dispatch those actions.
+    function openActivityHover() {
+        if (mode !== "") return
+        pushArmed = false
+        openedByPush = true
+        peeking = true
+        if (activityGlass.showsTrackCard) flashed = null
+        if (activityGlass.timerAttention || !activityGlass.showsPrompt
+                && (timerRunning || timerFinished || watchStarted > 0 && !activityGlass.showsMusic)) {
+            // Show the timer without consuming its finished-review state.
+            showStopwatch = !timerRunning && !focusSessionStarted && !timerFinished
+            toggle("focus", true)
+        } else if (activityGlass.showsPrompt) {
+            sessionHistory = false
+            toggle("sessions")
+        } else {
+            openIdleIsland()
+        }
+        openedByPush = mode !== ""
+    }
     signal openTasksRequested()
     property int studioTab: 0
     function openStudio(tab) { studioTab = tab; notchTabSelected = true; mode = "studio" }
@@ -1320,39 +1342,26 @@ Window {
         }
     }
     Timer {
-        // Still pressed against the edge: open the page the island would open on a click.
-        // Media has a separate, longer dwell below so its compact preview
-        // is available first.
+        // Retain the shorter idle reveal on the old two-pixel edge. A real
+        // activity is offered a compact preview first, even on this edge.
         interval: 520
         running: shell.notched && shell.peeking && shell.atEdge && shell.pushArmed && shell.mode === ""
-            && (!lip.clockMode || !Look.get("lip"))
-            && !activityGlass.showsTrackCard && !activityGlass.showsMusic
-        onTriggered: {
-            shell.pushArmed = false
-            shell.openedByPush = true // First, so the page never takes the keyboard from the user's typing.
-            if (activityGlass.showsCapture || activityGlass.showsMicrophone) shell.openIdleIsland()
-            else activityGlass.activate()
-            shell.openedByPush = shell.mode !== ""
-        }
+            && (!lip.clockMode || !Look.get("lip")) && activityGlass.idleForHover
+        onTriggered: shell.openActivityHover()
     }
-    // A brief media hover reveals the compact controls. A deliberate longer
-    // dwell opens the chosen landing, even when the pointer rests below the
-    // topmost two pixels. Do not invoke a click action (clipboard, recorder,
-    // external app, media controls, etc.) or take the active app's keyboard.
+    // Any real activity gets the same deliberate dwell on a visible rail
+    // or on a notch preview. On the ordinary idle rail a shorter delay is
+    // enough; transient pointer crossings still do not open a page. The
+    // covered idle clock/sliver retains its direct reveal above.
+    // Hover never dispatches click actions or seizes the keyboard.
     Timer {
-        id: mediaHoverDwell
-        interval: 1500
-        running: shell.notched && shell.islandShown && shell.nearIsland && shell.pushArmed
+        id: activityHoverDwell
+        interval: activityGlass.idleForHover ? Math.max(220, Look.get("peekDelay")) : 1500
+        readonly property bool allowed: shell.islandShown && shell.nearIsland && shell.pushArmed
             && shell.mode === "" && !shell.gameMode && !shell.approvalId && !shell.rightHistoryOpened
-            && !shell.presentationMode && (activityGlass.showsTrackCard || activityGlass.showsMusic && !shell.flashed)
-        onTriggered: {
-            shell.pushArmed = false
-            shell.openedByPush = true
-            shell.peeking = true
-            if (activityGlass.showsTrackCard) shell.flashed = null
-            shell.openIdleIsland()
-            shell.openedByPush = shell.mode !== ""
-        }
+            && !shell.presentationMode && !shell.overlaid && (!activityGlass.idleForHover || !shell.notched)
+        running: allowed
+        onTriggered: if (allowed) shell.openActivityHover()
     }
     Timer {
         id: leaveTimer

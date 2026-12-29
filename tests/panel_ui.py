@@ -5438,6 +5438,212 @@ class PanelTest(unittest.TestCase):
         finally:
             for name, value in before.items(): self.window.setProperty(name, value)
 
+    def test_visible_idle_rail_opens_directly_but_a_pointer_pass_does_not(self):
+        self.session.play(available=False, playing=False, title="", artist="")
+        before = {name: self.window.property(name) for name in ("openMusic", "rememberTab", "notchMode", "reducedMotion", "custom")}
+        try:
+            for name, value in (("openMusic", False), ("rememberTab", False), ("notchMode", True),
+                                ("reducedMotion", True), ("custom", '{"homeDashboard":false}')):
+                self.window.setProperty(name, value)
+            self.window.setProperty("mode", "")
+            self.window.setProperty("flashed", None)
+            island = self.find_item("activityIsland")
+            away = QPoint(20, 100)
+            QTest.mouseMove(self.window, away)
+            QTest.qWait(120)
+            self.assertFalse(self.window.property("covered"))
+            self.assertTrue(island.property("idleForHover"))
+            target = island.mapToScene(QPointF(island.width()/2, island.height()/2)).toPoint()
+            self.desktop.keyboard_requests.clear()
+            QTest.mouseMove(self.window, target)
+            QTest.qWait(70)
+            QTest.mouseMove(self.window, away)
+            QTest.qWait(450)
+            self.assertEqual(self.window.property("mode"), "", "crossing the idle header does not open it")
+            QTest.mouseMove(self.window, target)
+            QTest.qWait(550)
+            self.assertEqual(self.window.property("mode"), "overview", "idle rail needs no long activity preview")
+            self.assertTrue(self.window.property("openedByPush"))
+            self.assertFalse(self.window.property("keyboardWanted"))
+            self.assertNotIn(True, self.desktop.keyboard_requests)
+            QTest.mouseMove(self.window, away)
+            QTest.qWait(800)
+            self.assertEqual(self.window.property("mode"), "")
+        finally:
+            self.window.setProperty("mode", "")
+            for name, value in before.items(): self.window.setProperty(name, value)
+
+    def test_long_obs_hover_opens_landing_on_normal_rail_and_hidden_notch(self):
+        studio = StudioBoundary()
+        studio.state = {"apps": ["OBS"], "streams": [{"index": 8, "name": "OBS", "muted": False}]}
+        self.engine.rootContext().setContextProperty("prizmaDeviceStudio", studio)
+        self.session.play(available=False, playing=False, title="", artist="")
+        before = {name: self.window.property(name) for name in ("openMusic", "rememberTab", "notchMode", "reducedMotion", "custom")}
+        try:
+            for name, value in (("openMusic", False), ("rememberTab", False), ("notchMode", True),
+                                ("reducedMotion", True), ("custom", '{"homeDashboard":false}')):
+                self.window.setProperty(name, value)
+            self.window.setProperty("mode", "")
+            self.window.setProperty("flashed", None)
+            island = self.find_item("activityIsland")
+            for covered in (False, True):
+                QTest.mouseMove(self.window, QPoint(20, 100))
+                self.layouts.covered = [self.window.property("outputName")] if covered else []
+                self.layouts.coveredOutputsChanged.emit()
+                QTest.qWait(350)
+                self.assertTrue(island.property("showsMicrophone"), "OBS fixture must be the visible activity")
+                self.assertEqual(self.window.property("covered"), covered)
+                self.desktop.keyboard_requests.clear()
+                pos = QPoint(self.window.width() // 2, 14) if covered else island.mapToScene(QPointF(island.width()/2, island.height()/2)).toPoint()
+                QTest.mouseMove(self.window, pos)
+                QTest.qWait(350)
+                self.assertTrue(self.window.property("nearIsland"), covered)
+                self.assertTrue(self.window.property("islandShown"), covered)
+                self.assertEqual(self.window.property("mode"), "", "brief hover remains compact")
+                QTest.qWait(1800)
+                self.assertEqual(self.window.property("mode"), "overview", f"OBS dwell, covered={covered}")
+                self.assertTrue(self.window.property("openedByPush"))
+                self.assertFalse(self.window.property("keyboardWanted"))
+                self.assertNotIn(True, self.desktop.keyboard_requests)
+                self.assertEqual(studio.muted, [], "opening must not press the mic control")
+                QTest.mouseMove(self.window, QPoint(self.window.width() // 2, 100))
+                QTest.qWait(650)
+                self.assertEqual(self.window.property("mode"), "overview")
+                QTest.mouseMove(self.window, QPoint(20, 100))
+                QTest.qWait(800)
+                self.assertEqual(self.window.property("mode"), "", "leave closes a hover-only page")
+        finally:
+            self.window.setProperty("mode", "")
+            self.layouts.covered = []
+            self.layouts.coveredOutputsChanged.emit()
+            for name, value in before.items(): self.window.setProperty(name, value)
+
+    def test_non_media_activity_hover_opens_safe_destinations_without_actions(self):
+        now = QDateTime.currentMSecsSinceEpoch()
+        notifications = NotificationsBoundary([
+            {"source":"Codex", "session":"fixture", "project":"Fixture", "active":True,
+             "phase":"tools", "started":now-2000, "updated":now}], [])
+        jobs = JobsBoundary()
+        class Recorder(QObject):
+            recordingChanged = Signal()
+            saved = Signal(str)
+            failed = Signal(str)
+            began = 0
+            calls = []
+            available = Property(bool, lambda self: True, constant=True)
+            recording = Property(bool, lambda self: self.began > 0, notify=recordingChanged)
+            startedAt = Property("qlonglong", lambda self: self.began, notify=recordingChanged)
+            @Slot()
+            def stop(self):
+                self.calls.append("stop")
+        recorder = Recorder()
+        self.session.play(available=False, playing=False, title="", artist="")
+        context = self.engine.rootContext()
+        context.setContextProperty("prizmaRecorder", recorder)
+        context.setContextProperty("prizmaJobs", jobs)
+        before = {name: self.window.property(name) for name in ("openMusic", "rememberTab", "notchMode", "reducedMotion", "custom", "sessionHistory")}
+        try:
+            for name, value in (("openMusic", False), ("rememberTab", False), ("notchMode", True),
+                                ("reducedMotion", True), ("custom", '{"homeDashboard":false}')):
+                self.window.setProperty(name, value)
+            self.window.setProperty("mode", "")
+            self.window.setProperty("flashed", None)
+            island = self.find_item("activityIsland")
+            def dwell(expect, activity):
+                QTest.mouseMove(self.window, QPoint(20, 100))
+                QTest.qWait(120)
+                self.desktop.keyboard_requests.clear()
+                pos = island.mapToScene(QPointF(island.width()/2, island.height()/2)).toPoint()
+                QTest.mouseMove(self.window, pos)
+                if activity == "capture":
+                    # Closing the detached thumbnail can lose an offscreen Qt
+                    # enter event. Use the real KWin fallback's coordinates.
+                    output = self.window.property("outputName")
+                    self.layouts.cursor_at("notch:" + output, output, pos.x()/self.window.width(), pos.y()/self.window.screen().geometry().height())
+                QTest.qWait(350)
+                self.assertEqual(self.window.property("mode"), "", activity + " brief hover")
+                QTest.qWait(1800)
+                self.assertEqual(self.window.property("mode"), expect, activity)
+                self.assertFalse(self.window.property("keyboardWanted"), activity)
+                self.assertTrue(self.window.property("openedByPush"), activity)
+                self.assertNotIn(True, self.desktop.keyboard_requests, activity)
+                QTest.mouseMove(self.window, QPoint(20, 100))
+                if activity == "capture": self.layouts.cursor_at("away")
+                QTest.qWait(800)
+                self.assertEqual(self.window.property("mode"), "", activity)
+                if activity == "capture": self.layouts.cursor_at("")
+            QTest.mouseMove(self.window, QPoint(20, 100))
+            jobs.rows = [{"id":"copy", "title":"Fixture", "icon":"folder", "progress":42, "started":now}]
+            jobs.jobsChanged.emit()
+            QTest.qWait(80)
+            self.assertTrue(island.property("showsJob"))
+            dwell("overview", "job")
+            jobs.rows = []
+            jobs.jobsChanged.emit()
+            recorder.began = now
+            recorder.recordingChanged.emit()
+            QTest.qWait(80)
+            self.assertTrue(island.property("recordingWanted"))
+            dwell("overview", "recording")
+            self.assertEqual(recorder.calls, [])
+            recorder.began = 0
+            recorder.recordingChanged.emit()
+            capture_until = QDateTime.currentMSecsSinceEpoch() + 15000
+            self.window.setProperty("captureUntil", capture_until)
+            QTest.qWait(80)
+            self.assertTrue(island.property("showsCapture"))
+            dwell("overview", "capture")
+            self.assertEqual(self.window.property("captureUntil"), capture_until, "hover must not consume a capture")
+            self.window.setProperty("captureUntil", 0)
+            deadline = QDateTime.currentMSecsSinceEpoch() + 60000
+            self.window.setProperty("timerDeadline", deadline)
+            QTest.qWait(80)
+            self.assertTrue(self.window.property("timerRunning"))
+            dwell("focus", "running timer")
+            self.assertEqual(self.window.property("timerDeadline"), deadline, "hover does not alter the timer")
+            self.window.setProperty("timerDeadline", 0)
+            context.setContextProperty("prizmaPromptNotifications", notifications)
+            QTest.qWait(80)
+            self.assertTrue(island.property("showsPrompt"))
+            dwell("sessions", "AI activity")
+            self.assertFalse(self.window.property("sessionHistory"))
+            self.assertEqual(notifications.opened, [], "session list does not activate external sessions")
+        finally:
+            self.window.setProperty("mode", "")
+            self.window.setProperty("timerDeadline", 0)
+            self.window.setProperty("captureUntil", 0)
+            for name, value in before.items(): self.window.setProperty(name, value)
+
+    def test_legacy_edge_hold_never_executes_action_bearing_flash(self):
+        clips = ClipsBoundary()
+        self.engine.rootContext().setContextProperty("prizmaClips", clips)
+        self.session.play(available=False, playing=False, title="", artist="")
+        before = {name: self.window.property(name) for name in ("openMusic", "rememberTab", "notchMode", "reducedMotion", "custom")}
+        try:
+            for name, value in (("openMusic", False), ("rememberTab", False), ("notchMode", True),
+                                ("reducedMotion", True), ("custom", '{"homeDashboard":false,"lip":false}')):
+                self.window.setProperty(name, value)
+            self.window.setProperty("mode", "")
+            QTest.mouseMove(self.window, QPoint(20, 100))
+            self.layouts.covered = [self.window.property("outputName")]
+            self.layouts.coveredOutputsChanged.emit()
+            self.window.flash("clipboard", "Fixture error", -1, "", 6000, {"target":"error", "error":"fixture-only"})
+            self.desktop.keyboard_requests.clear()
+            QTest.mouseMove(self.window, QPoint(self.window.width() // 2, 1))
+            QTest.qWait(400)
+            self.assertEqual(self.window.property("mode"), "")
+            QTest.qWait(1800)
+            self.assertNotIn(("copy", "fixture-only"), clips.calls, "hover must never execute the clipboard action")
+            self.assertEqual(self.window.property("mode"), "overview")
+            self.assertFalse(self.window.property("keyboardWanted"))
+            self.assertNotIn(True, self.desktop.keyboard_requests)
+        finally:
+            self.window.setProperty("mode", "")
+            self.window.setProperty("flashed", None)
+            self.layouts.covered = []
+            self.layouts.coveredOutputsChanged.emit()
+            for name, value in before.items(): self.window.setProperty(name, value)
+
     def test_new_track_shows_a_card_with_player_buttons(self):
         self.assertIsNone(self.window.property("flashed"), "music already playing at the start is no news")
         self.session.play(title="Yeni şarkı", artist="Biri", next=True, previous=True, playable=True)
