@@ -14271,8 +14271,77 @@ class PanelTest(unittest.TestCase):
     def test_compact_quick_card_preserves_typed_keys(self):
         self.check_quick_card_typing("compact")
 
-    def test_smooth_quick_card_preserves_typed_keys(self):
-        self.check_quick_card_typing("smooth")
+    def test_smooth_dock_start_preserves_rapid_typed_keys_and_closes_private_search(self):
+        privacy, files = ScreenPrivacyBoundary(), FilesBoundary()
+        self.engine.rootContext().setContextProperty("notchTools", privacy)
+        self.engine.rootContext().setContextProperty("prizmaFiles", files)
+        self.window.setProperty("layoutProfile", "smooth")
+        self.window.setProperty("reducedMotion", False)
+        self.window.setProperty("custom", '{"pace":25}')
+        component = QQmlComponent(self.engine, QUrl.fromLocalFile(str(Path(__file__).resolve().parents[1] / "ui/BottomDock.qml")))
+        dock = component.createWithInitialProperties({"island": self.window})
+        self.assertIsNotNone(dock, component.errorString())
+        try:
+            dock.setProperty("availableWidth", 1540)
+            dock.show()
+            QTest.qWait(150)
+            popup = dock.findChild(QObject, "dockWorkspaceStart")
+            quick = dock.findChild(QObject, "dockQuickPopup")
+            def within(name):
+                def find(parent):
+                    if parent.objectName() == name: return parent
+                    for child in parent.childItems():
+                        result = find(child)
+                        if result is not None: return result
+                    return None
+                return find(popup.property("contentItem"))
+            def open_start():
+                button = dock.findChild(QObject, "dockStart")
+                QTest.mouseClick(dock, Qt.LeftButton, Qt.NoModifier,
+                                 button.mapToScene(QPointF(button.width()/2, button.height()/2)).toPoint())
+                # Type as soon as the native popup becomes visible rather than
+                # waiting for an arbitrary long animation delay.
+                for _ in range(50):
+                    QTest.qWait(5)
+                    if popup.property("visible") and within("commandQuery") is not None:
+                        break
+                self.assertTrue(popup.property("visible"))
+                self.assertFalse(quick.property("visible"))
+                self.assertEqual(self.window.property("mode"), "")
+                self.assertFalse(self.window.property("keyboardWanted"))
+                query = within("commandQuery")
+                self.assertIsNotNone(query)
+                self.assertTrue(query.hasActiveFocus(), "visible Smooth Start must already accept typing")
+                return query
+            query = open_start()
+            for letter in "konsole":
+                QTest.keyClick(query.window(), letter)
+            self.assertEqual(query.property("text"), "konsole")
+            QTest.keyClick(query.window(), Qt.Key_Return)
+            QTest.qWait(150)
+            self.assertEqual(self.desktop.launched, ["terminal.desktop"])
+            self.assertFalse(popup.property("visible"))
+            query = open_start()
+            for letter in "file private":
+                QTest.keyClick(query.window(), letter)
+            self.assertEqual(query.property("text"), "file private")
+            self.assertIn("private", files.asked)
+            privacy.private = True; privacy.changed.emit()
+            QTest.qWait(120)
+            self.assertFalse(popup.property("visible"))
+            self.assertEqual(files.asked[-1], "")
+            privacy.private = False; privacy.changed.emit()
+            QTest.qWait(120)
+            self.assertFalse(popup.property("visible"))
+            query = open_start()
+            self.assertEqual(query.property("text"), "")
+            QTest.keyClick(query.window(), Qt.Key_Escape)
+            QTest.qWait(120)
+            self.assertFalse(popup.property("visible"))
+            self.assertEqual(self.window.property("mode"), "")
+        finally:
+            dock.close()
+            dock.deleteLater()
 
     def test_refract_quick_card_preserves_typed_keys(self):
         self.check_quick_card_typing("refract")
