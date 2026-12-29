@@ -1105,7 +1105,7 @@ Window {
         && Math.abs(tracker.point.position.x - width / 2) <= activityGlass.width / 2 + 6
         && tracker.point.position.y <= rail.y + activityGlass.y + activityGlass.height + 6))
     onAtEdgeChanged: if (!atEdge) pushArmed = true
-    onNearIslandChanged: if (nearIsland) leaveTimer.stop(); else leaveTimer.restart()
+    onNearIslandChanged: if (nearIsland) leaveTimer.stop(); else { pushArmed = true; leaveTimer.restart() }
     // Focus lost with the pointer elsewhere means the user clicked something else. While the pointer
     // is still here, it was the panel itself that opened a window, such as a file dialog.
     readonly property bool keyboardWanted: mode !== "" && !openedByPush
@@ -1265,7 +1265,19 @@ Window {
     Timer {
         interval: Look.get("peekDelay")
         running: shell.notched && (shell.atEdge || shell.onLip) && !shell.peeking
-        onTriggered: shell.peeking = true
+        onTriggered: {
+            const direct = lip.wanted && lip.clockMode && shell.pushArmed && shell.mode === ""
+                && activityGlass.idleForHover
+            if (direct) {
+                // An idle clock goes straight to the selected landing page. Do
+                // not activate a captured file, alert action or another service.
+                shell.pushArmed = false
+                shell.openedByPush = true
+                shell.openIdleIsland()
+                shell.openedByPush = shell.mode !== ""
+            }
+            shell.peeking = true
+        }
     }
     Timer {
         // Still pressed against the edge: open the page the island would open on a click.
@@ -1273,6 +1285,7 @@ Window {
         // immediately replace it with a second music page; wait for a click.
         interval: 520
         running: shell.notched && shell.peeking && shell.atEdge && shell.pushArmed && shell.mode === ""
+            && (!lip.clockMode || !Look.get("lip"))
             && !activityGlass.showsTrackCard && !activityGlass.showsMusic
         onTriggered: {
             shell.pushArmed = false
@@ -2921,7 +2934,7 @@ Window {
         // Preserve the visible retreating capsule while the normal island
         // unfolds. When neither surface is ready, the original two-pixel
         // edge guard still accepts a deliberate click.
-        if (notched && (!islandShown || peeking && mode === "")) {
+        if (notched && (!islandShown || peeking && mode === "" || openedByPush && lip.visible)) {
             const top = Math.max(0, lip.y)
             if (lip.visible && lip.shownBottom > top)
                 regions.push({ x: lip.x, y: top, width: lip.width, height: lip.shownBottom - top, radius: 0, inputOnly: true })

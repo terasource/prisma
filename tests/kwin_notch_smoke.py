@@ -91,7 +91,7 @@ def isolated_run(root, binary, probe):
             moves.wait(timeout=15)
             expect("the rest of the edge belongs to the window", hidden)
             moves = pointer("hover", "550", "20", *away * 2)
-            expect("the visible lip brings the notch down", lambda left, top, right, bottom: 40 <= bottom < 90 and right < 800)
+            expect("the idle clock lip opens the landing page directly", page)
             expect("leaving the lip hides it again", hidden)
             moves.wait(timeout=15)
             moves = pointer("left", "550", "0", *away * 3)

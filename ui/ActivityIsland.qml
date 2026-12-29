@@ -85,6 +85,10 @@ PanelWidgetSurface {
         + (otherActive > 0 ? " · " + otherActive + (multipleApprovals ? Language.text(" oturum daha") : Language.text(" iş sürüyor")) : "") : ""
     // Action sizes must not depend on inherited visibility while the
     // normal notch hides/reveals. Keep one intrinsic reserve for its header.
+    // A clock-only idle header has no separate preview worth revealing.
+    readonly property bool idleForHover: !showsTrackCard && !showsMusic && !showsPrompt && !showsJob
+        && !showsCapture && !showsMicrophone && !microphoneWanted && !recordingWanted
+        && !panel.flashed && !panel.approvalId && !panel.timerRunning && !panel.timerFinished && !panel.watchStarted
     readonly property bool focusWanted: showsPrompt && !flashed && compactWidth >= 145
     readonly property bool historyWanted: !panel.presentationMode && !flashed && !showsPrompt && !showsCapture
         && (!!panel.promptNotifications || panel.rightHistoryAvailable && !!panel.alertFeed)
