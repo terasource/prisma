@@ -174,11 +174,15 @@ ColumnLayout {
         // clears the field, rather than consuming the first key prematurely.
         if (!entryActive) return
         const letters = panel?.typedAhead ?? ""
-        if (!letters) return
-        panel.typedAhead = ""
-        query.insert(query.length, letters)
-        query.cursorPosition = query.length
-        query.forceActiveFocus()
+        if (letters) {
+            panel.typedAhead = ""
+            query.insert(query.length, letters)
+            query.cursorPosition = query.length
+        }
+        if (letters || panel.searchHandoffPending) query.forceActiveFocus()
+        // Ask the compositor for the keyboard only after the field can take
+        // it, including if privacy invalidated all the queued letters.
+        if (panel.searchHandoffPending) panel.searchHandoffPending = false
     }
 
     Component.onDestruction: {

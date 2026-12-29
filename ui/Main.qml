@@ -1132,7 +1132,7 @@ Window {
     onNearIslandChanged: if (nearIsland) leaveTimer.stop(); else { pushArmed = true; leaveTimer.restart() }
     // Focus lost with the pointer elsewhere means the user clicked something else. While the pointer
     // is still here, it was the panel itself that opened a window, such as a file dialog.
-    readonly property bool keyboardWanted: mode !== "" && !openedByPush
+    readonly property bool keyboardWanted: mode !== "" && !openedByPush && !searchHandoffPending
     onKeyboardWantedChanged: {
         desktop.setKeyboardWanted?.(keyboardWanted)
         if (!keyboardWanted && active) focusReturn.restart()
@@ -1141,20 +1141,20 @@ Window {
         id: focusReturn
         interval: 110
         // By now a window opened from the page has taken the focus itself.
-        onTriggered: if (!shell.keyboardWanted && shell.active) shell.layouts.returnFocus?.()
+        onTriggered: if (!shell.keyboardWanted && !shell.searchHandoffPending && shell.active) shell.layouts.returnFocus?.()
     }
     onActiveChanged: {
         if (active) {
             hadFocus = true
             desktop.shareKeyboard?.()
         }
-        else if (mode !== "" && !nearIsland)
+        else if (mode !== "" && !searchHandoffPending && !nearIsland)
             mode = ""
     }
     // A page can be open while another program has the keyboard: opened by leaning on the edge, or because that
     // program took the focus while the pointer was here. Escape must still close the page instead of reaching the
     // program, and the page may not stay behind once the pointer has left.
-    readonly property bool strayed: !gameMode && mode !== "" && !active && Qt.application.state !== Qt.ApplicationActive
+    readonly property bool strayed: !gameMode && mode !== "" && !searchHandoffPending && !active && Qt.application.state !== Qt.ApplicationActive
     property bool hadFocus: false
     onStrayedChanged: if (strayed) guardTimer.restart(); else { guardTimer.stop(); desktop.guardEscape?.(false) }
     Timer { id: guardTimer; interval: 180; onTriggered: if (shell.strayed) desktop.guardEscape?.(true) }
@@ -2317,9 +2317,15 @@ Window {
     // Letters typed over the start card, until the search field takes them.
     property bool compactUnitConverter: false
     property string typedAhead: ""
+    property bool searchHandoffPending: false
     function searchFor(letters) {
-        if (mode !== "search") toggle("search")
-        if (mode !== "search") return
+        if (mode !== "search") {
+            // Keep the dock card's keyboard until the animated search has a
+            // visible field with the queued text and focus ready to receive it.
+            searchHandoffPending = true
+            toggle("search")
+        }
+        if (mode !== "search") { searchHandoffPending = false; return }
         openedByPush = false // The page has to take the keyboard, also when a push on the edge had opened it.
         typedAhead += letters
     }
@@ -3001,7 +3007,7 @@ Window {
         if (mode !== "search") compactUnitConverter = false
         if (mode !== "appearanceIntent") appearanceIntentPlan = null
         showPanelTabs = false
-        if (mode !== "search") typedAhead = ""
+        if (mode !== "search") { typedAhead = ""; searchHandoffPending = false }
         if (mode === "") { hadFocus = false; openedByPush = false }
         if (rememberTab && ["activity","overview","sites","sessions","tools","calendar","controls","studio","chat","wallpapers"].includes(mode)) preferences.lastTab = mode
         if (paneSizes[mode]) {

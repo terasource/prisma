@@ -13970,15 +13970,20 @@ class PanelTest(unittest.TestCase):
             QTest.qWait(130)
             self.assertTrue(popup.property("visible"))
             QTest.keyClick(popup.property("contentItem").window(), "k")
+            self.assertFalse(self.find_item("commandQuery").isVisible())
+            self.assertFalse(self.window.property("keyboardWanted"),
+                             "the visible quick card owns typing until the search field can take it")
+            QTest.keyClick(popup.property("contentItem").window(), "a")
             QTest.qWait(1500)
             self.assertEqual(self.window.property("mode"), "search")
+            self.assertTrue(self.window.property("keyboardWanted"))
             query = self.find_item("commandQuery")
-            self.assertEqual(query.property("text"), "k")
+            self.assertEqual(query.property("text"), "ka")
             self.window.requestActivate()  # The offscreen fixture has no compositor focus handover.
             QTest.qWait(100)
             self.assertTrue(query.hasActiveFocus())
-            QTest.keyClick(query.window(), "a")
-            self.assertEqual(query.property("text"), "ka")
+            QTest.keyClick(query.window(), "t")
+            self.assertEqual(query.property("text"), "kat")
         finally:
             dock.close(); dock.deleteLater()
 

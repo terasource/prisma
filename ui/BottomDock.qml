@@ -2516,6 +2516,9 @@ Window {
         onAboutToShow: { handing = false; openingMixer = false; quickCard.begin(); dock.island.session.refreshDevices?.() }
         onClosed: {
             handover.stop()
+            // Outside click / Escape before readiness abandons the handoff,
+            // including its pending text.
+            if (handing && dock.island.searchHandoffPending) dock.island.mode = ""
             dock.menuClosedAt = Date.now()
             quickCard.rest()
             if (openingMixer) Qt.callLater(dock.openDockPage, launcherButton, "mixer")
@@ -2538,11 +2541,19 @@ Window {
             }
             // The card keeps catching letters until the search has the keyboard, then goes without an animation:
             // Qt still sends it the keys while it fades, and they would be lost.
-            Timer { id: handover; interval: 400; onTriggered: quick.close() }
+            Timer {
+                id: handover
+                interval: dock.island.searchHandoffPending ? 2200 : 400
+                onTriggered: quick.close()
+            }
             Connections {
                 target: dock.island
                 enabled: quick.handing
-                function onActiveChanged() { if (dock.island.active) quick.close() }
+                function closeWhenReady() {
+                    if (dock.island.active && !dock.island.searchHandoffPending) quick.close()
+                }
+                function onActiveChanged() { closeWhenReady() }
+                function onSearchHandoffPendingChanged() { closeWhenReady() }
             }
             MouseArea { anchors.fill: parent; onClicked: quick.close() }
             QuickCard {
