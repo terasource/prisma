@@ -1151,7 +1151,7 @@ ColumnLayout {
                     }
                     Group {
                         title: Language.text("Saat ve sakin hal")
-                        Pick { key: "idle"; text: Language.text("Tarih ve ek bilgi"); room: 236; options: [{ value: "clock", name: "pick-idle-clock", label: Language.text("Kısa") }, { value: "date", name: "pick-idle-date", label: Language.text("Uzun") }, { value: "weather", name: "pick-idle-weather", label: Language.text("Hava") }, { value: "heat", name: "pick-idle-heat", label: Language.text("Isı") }] }
+                        Pick { key: "idle"; text: Language.text("Boştayken görünen"); room: 236; options: [{ value: "clock", name: "pick-idle-clock", label: Language.text("Saat") }, { value: "date", name: "pick-idle-date", label: Language.text("Tarih") }, { value: "weather", name: "pick-idle-weather", label: Language.text("Hava") }, { value: "heat", name: "pick-idle-heat", label: Language.text("Isı") }] }
                         Option { key: "clock12"; text: Language.text("12 saatlik gösterim") }
                         Option { key: "clockSeconds"; text: Language.text("Saniyeler") }
                     }
@@ -1162,8 +1162,8 @@ ColumnLayout {
                         Slide { key: "leaveDelay"; text: Language.text("Fare çekilince bekleme"); unit: " ms"; step: 20 }
                         Option { key: "islandAlerts"; text: Language.text("Bildirimleri adada göster"); hint: Language.text("Giriş kodlarını tıklayarak kopyala") }
                         Slide { key: "messages"; text: Language.text("Mesajların kalma süresi"); unit: "%"; step: 10 }
-                        Option { key: "lip"; text: Language.text("Gizliyken üstteki ince çizgi") }
-                        Slide { key: "lipWidth"; text: Language.text("İnce çizginin genişliği"); unit: " px" }
+                        Option { key: "lip"; text: Language.text("Gizliyken üstteki saat") }
+                        Slide { key: "lipWidth"; text: Language.text("Gizli saatin genişliği"); unit: " px" }
                     }
                 }
                 Section {

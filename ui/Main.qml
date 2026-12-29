@@ -1043,15 +1043,15 @@ Window {
     }
     readonly property string timeFormat: (Look.get("clock12") ? "h:mm" : "HH:mm") + (Look.get("clockSeconds") ? ":ss" : "") + (Look.get("clock12") ? " AP" : "")
     function timeText(at) { return Qt.formatTime(at ?? clock, timeFormat) }
-    // Date/time use the same clock tick and language as the rest of the shell.
-    // Weather or temperature is an optional third reading, never a replacement for the date.
+    // Only the hidden reveal pill has a fixed clock/date pair; preserve the
+    // normal island's own clock, date, weather and temperature preference.
     readonly property string shortDateText: Language.locale().toString(clock, "ddd d MMM")
-    readonly property string preferredDateText: Look.get("idle") === "date"
-        ? Language.locale().toString(clock, "dddd d MMM") : shortDateText
-    readonly property string quietExtra: Look.get("idle") === "weather" && Number.isFinite(overview?.weather?.temperature)
-        ? Math.round(overview.weather.temperature) + "°"
-        : Look.get("idle") === "heat" && Number.isFinite(metrics.cpuTemp) && metrics.cpuTemp >= 0 ? Math.round(metrics.cpuTemp) + "°" : ""
-    readonly property string quietText: timeText() + " · " + preferredDateText + (quietExtra ? " · " + quietExtra : "")
+    readonly property string quietText: {
+        const extra = Look.get("idle") === "date" ? Language.locale().toString(clock, "d MMM ddd")
+            : Look.get("idle") === "weather" && Number.isFinite(overview?.weather?.temperature) ? Math.round(overview.weather.temperature) + "°"
+            : Look.get("idle") === "heat" && Number.isFinite(metrics.cpuTemp) && metrics.cpuTemp >= 0 ? Math.round(metrics.cpuTemp) + "°" : ""
+        return timeText() + (extra ? " · " + extra : "")
+    }
     readonly property string recordSetup: [Look.get("recordFps"), Look.get("recordQuality"), Look.get("recordFolder")].join("|")
     onRecordSetupChanged: tuneTools()
     readonly property string gifSetup: [Look.get("gifSeconds"), Look.get("gifFps"), Look.get("gifWidth"), !!gif].join("|")
@@ -1091,7 +1091,7 @@ Window {
 
     HoverHandler { id: tracker }
     readonly property bool atEdge: tracker.hovered && tracker.point.position.y < 2
-        && Math.abs(tracker.point.position.x - width / 2) <= Math.max(120, activityGlass.width / 2)
+        && Math.abs(tracker.point.position.x - width / 2) <= (lip.wanted ? lip.width / 2 : Math.max(120, activityGlass.width / 2))
     // KWin's own view of the pointer. Hover state alone can miss the moment it leaves.
     readonly property string pointerZone: layouts?.pointerZone ?? ""
     readonly property bool pointerGone: pointerZone !== "" && pointerZone !== "notch:" + outputName
@@ -1158,41 +1158,83 @@ Window {
         acceptedButtons: Qt.AllButtons
         onActiveChanged: if (active) { shell.openedByPush = false; shell.pushArmed = false }
     }
-    // What remains of the hidden island: a small lip that shows where it is.
+    // Replace the hidden reveal lip (not the regular island) with a compact
+    // time/date capsule. Its measured geometry also defines its input region.
     Rectangle {
         id: lip
         objectName: "notchLip"
         readonly property bool shown: shell.notched && !shell.islandShown
+        readonly property bool wanted: shown && Look.get("lip")
+        readonly property int padding: 8
+        readonly property int gap: 6
+        readonly property real shownWidth: Math.ceil(lipTimeWidth.advanceWidth) + gap + Math.ceil(lipDateWidth.advanceWidth) + 2 * padding
+        readonly property real shownBottom: Math.max(0, Math.min(shell.height, y + height))
         x: Math.round((shell.width - width) / 2)
-        y: shown ? -1 : -height - 2
-        width: Look.get("lipWidth")
-        height: 7
-        opacity: Look.get("lip") ? 1 : 0
-        radius: 5
+        y: wanted ? -1 : -height - 2
+        width: Math.min(shell.width, Math.max(Look.get("lipWidth"), shownWidth))
+        height: Math.max(22, Math.ceil(Math.max(lipTime.implicitHeight, lipDate.implicitHeight) + 8))
+        radius: Look.corner(9)
         topLeftRadius: 0
         topRightRadius: 0
         color: Look.ground
         border.color: Qt.tint("#5cffffff", Qt.alpha(tone, 0.55 * Math.min(1, shell.glow)))
         readonly property color tone: activityGlass.glowColor
+        TextMetrics { id: lipTimeWidth; text: shell.timeText(); font: lipTime.font }
+        TextMetrics { id: lipDateWidth; text: shell.shortDateText; font: lipDate.font }
+        TextMetrics { id: lipShortWidth; text: Language.locale().toString(shell.clock, "d MMM"); font: lipDate.font }
+        readonly property real dateRoom: Math.max(0, width - 2 * padding - gap - Math.ceil(lipTimeWidth.advanceWidth))
+        Row {
+            anchors.centerIn: parent
+            spacing: lip.gap
+            Text {
+                id: lipTime
+                objectName: "notchLipTime"
+                text: shell.timeText()
+                color: shell.ink
+                width: Math.min(implicitWidth, Math.max(0, lip.width - 2 * lip.padding))
+                elide: Text.ElideRight
+                anchors.verticalCenter: parent.verticalCenter
+                font { family: shell.typeface; pixelSize: Look.bodySize; weight: Font.DemiBold; features: ({ "tnum": 1 }) }
+            }
+            Text {
+                id: lipDate
+                objectName: "notchLipDate"
+                text: lip.dateRoom >= Math.ceil(lipDateWidth.advanceWidth) ? lipDateWidth.text : lipShortWidth.text
+                color: shell.muted
+                width: Math.min(implicitWidth, lip.dateRoom)
+                visible: width > 0
+                elide: Text.ElideRight
+                anchors.verticalCenter: parent.verticalCenter
+                font { family: shell.typeface; pixelSize: Look.captionSize; weight: Font.Medium }
+            }
+        }
         Halo {
             tone: lip.tone
-            cornerRadius: 5
+            cornerRadius: lip.radius
             attached: true
             strength: shell.glow * (0.9 + activityGlass.glowBoost * 0.6)
             spread: 9
         }
-        visible: y > -height - 1
+        visible: Look.get("lip") && y > -height - 1
         Behavior on y { NumberAnimation { duration: shell.motionDisabled ? 0 : Look.time(170); easing.type: Easing.OutCubic } }
+        onYChanged: Qt.callLater(shell.refreshRegions)
+        onWidthChanged: Qt.callLater(shell.refreshRegions)
+        onHeightChanged: Qt.callLater(shell.refreshRegions)
+        onVisibleChanged: Qt.callLater(shell.refreshRegions)
     }
-    readonly property bool onLip: tracker.hovered && notched && tracker.point.position.y < lip.height
-        && Math.abs(tracker.point.position.x - width / 2) <= lip.width / 2
-    // A quick click can land here before the notch has come down.
+    readonly property bool onLip: tracker.hovered && lip.wanted && lip.visible
+        && tracker.point.position.y >= Math.max(0, lip.y) && tracker.point.position.y < lip.shownBottom
+        && tracker.point.position.x >= lip.x && tracker.point.position.x < lip.x + lip.width
+    // Before the island unfolds, clicks use exactly the visible capsule.
+    // When the capsule preference is off, the old two-pixel edge remains.
     MouseArea {
-        x: shell.width / 2 - 120
-        width: 240
-        height: shell.onLip ? lip.height : 2
+        readonly property bool capsule: lip.wanted && lip.visible
+        x: capsule ? lip.x : shell.width / 2 - 120
+        y: capsule ? Math.max(0, lip.y) : 0
+        width: capsule ? lip.width : 240
+        height: capsule ? Math.max(0, lip.shownBottom - y) : 2
         z: -1
-        enabled: shell.notched && shell.mode === ""
+        enabled: shell.notched && shell.mode === "" && !shell.islandShown
         onClicked: {
             shell.peeking = true
             activityGlass.activate()
@@ -2854,11 +2896,15 @@ Window {
             return { x: point.x, y: point.y, width: end.x - point.x,
                      height: end.y - point.y, radius: surface.radius }
         })
-        // The strip that summons the notch. It takes the pointer but draws nothing.
-        if (notched)
-            regions.push({ x: width / 2 - lip.width / 2, y: 0, width: lip.width, height: lip.height - 1, radius: 0, inputOnly: true })
-        if (notched)
-            regions.push({ x: width / 2 - 120, y: 0, width: 240, height: 2, radius: 0, inputOnly: true })
+        // The hidden clock is an input-only region (opaque, no blur) exactly
+        // where it is drawn. A disabled clock leaves just the existing edge.
+        if (notched && !islandShown) {
+            const top = Math.max(0, lip.y)
+            if (lip.wanted && lip.visible && lip.shownBottom > top)
+                regions.push({ x: lip.x, y: top, width: lip.width, height: lip.shownBottom - top, radius: 0, inputOnly: true })
+            else
+                regions.push({ x: width / 2 - 120, y: 0, width: 240, height: 2, radius: 0, inputOnly: true })
+        }
         desktop.updateSurfaces(regions)
     }
 

@@ -69,7 +69,7 @@ def isolated_run(root, binary, probe):
                 return left < 40 and right > 1060 and bottom < 90
 
             def hidden(left, top, right, bottom):
-                return left > 300 and right < 800 and top <= 0 and bottom <= 10
+                return left > 300 and right < 800 and top <= 0 and 18 <= bottom <= 26
 
             def page(left, top, right, bottom):
                 return left > 150 and right < 950 and top <= 0 and bottom > 300
@@ -86,8 +86,8 @@ def isolated_run(root, binary, probe):
             expect("leaving folds it away", hidden)
             moves.wait(timeout=15)
             expect("the rest of the edge belongs to the window", hidden)
-            moves = pointer("hover", "550", "7", *away * 2)
-            expect("the visible lip brings the notch down", lambda left, top, right, bottom: 30 < bottom < 90 and right < 800)
+            moves = pointer("hover", "550", "14", *away * 2)
+            expect("the visible lip brings the notch down", lambda left, top, right, bottom: 27 <= bottom < 90 and right < 800)
             expect("leaving the lip hides it again", hidden)
             moves.wait(timeout=15)
             moves = pointer("left", "550", "0", *away * 3)
