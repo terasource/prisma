@@ -67,3 +67,13 @@ Görünüm ve düzen ayrımı korunarak mevcut bileşenler yeniden yerleştirild
 Tema seçimleri zorlanmaz. Örneğin koyu, sade bir referans için Klasik temasını seçmek büyük halo ve dekorları azaltır; Liquid Glass ayrı görünüm olarak kullanılabilir. Per-output görünüm ve açık kullanıcı override'ları kendi önceliğini sürdürür.
 
 Gerçek compositor testlerini offscreen QML geometrisiyle karıştırmamak gerekir. KDE'nin özel KWin/D-Bus senaryoları ayrı, Windows/macOS host CI ise fiziksel cihaz testi değildir. `scripts/verify-local.sh` içinde özel KWin senaryoları `PRIZMA_VERIFY_KWIN=1` ile çalışır. Yeni medya dwell ve dock'tan yazma aktarımı testleri de bu kapıya dâhildir.
+
+### 29 Aralık takip: gerçek giriş noktaları
+
+Yerleşim seçicisi referans adlarını (PixelPerch, Smooth, Refract, Clone)
+ve ilgili açılış rotasını ayrı yazar. Refract'te Prisma Start artık eski
+QuickCard yerine referanstaki kompakt, üst aramalı uygulama ızgarasını
+açar; saat dashboard/takvim/odak, ses halka ayarlarına gider. Aynı tema
+token'ları kullanılır; üstteki Prisma adası genel hover ile desteklenir.
+Start ve dashboard ayrı işlevlerdir; aynı eski dashboard iki kez
+açılmaz. [11:15 takip doğrulaması](QA_2026-12-29.md).
