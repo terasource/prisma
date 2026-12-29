@@ -1121,15 +1121,23 @@ Window {
     readonly property bool localInsideIsland: tracker.hovered && islandShown
         && insideSurface(tracker.point.position.x, tracker.point.position.y, activityGlass.x,
                          rail.y + activityGlass.y, activityGlass.width, activityGlass.height, 6)
-    readonly property bool compositorInsideIsland: compositorOnOutput && (
-        islandShown && insideSurface(compositorX, compositorY, activityGlass.x,
-                                    rail.y + activityGlass.y, activityGlass.width, activityGlass.height, cursorTolerance)
-        || lip.visible && insideSurface(compositorX, compositorY, lip.x, Math.max(0, lip.y),
-                                        lip.width, lip.shownBottom - Math.max(0, lip.y), cursorTolerance))
+    function compositorAtIsland(tolerance) {
+        return compositorOnOutput && (
+            islandShown && insideSurface(compositorX, compositorY, activityGlass.x,
+                                        rail.y + activityGlass.y, activityGlass.width, activityGlass.height, tolerance)
+            || lip.visible && insideSurface(compositorX, compositorY, lip.x, Math.max(0, lip.y),
+                                            lip.width, lip.shownBottom - Math.max(0, lip.y), tolerance))
+    }
+    readonly property bool compositorInsideIsland: compositorAtIsland(cursorTolerance)
     // Compositor coordinates are authoritative when available; old/native
     // hosts without them retain the local hover and coarse-zone fallback.
     readonly property bool nearIsland: nearNotificationCenter
         || (compositorCursorKnown ? compositorInsideIsland : !pointerGone && (atEdge || onLip || localInsideIsland))
+    // The generous hover edge only bridges the unfolding input mask. Once
+    // a deliberate click has taken focus, a focus loss just outside the
+    // actual panel must not be mistaken for an internal dialog.
+    readonly property bool nearIslandForFocus: hadFocus && !openedByPush && compositorCursorKnown
+        ? nearNotificationCenter || compositorAtIsland(0) : nearIsland
     onAtEdgeChanged: if (!atEdge) pushArmed = true
     onNearIslandChanged: if (nearIsland) leaveTimer.stop(); else { pushArmed = true; leaveTimer.restart() }
     // Focus lost with the pointer elsewhere means the user clicked something else. While the pointer
@@ -1150,7 +1158,7 @@ Window {
             hadFocus = true
             desktop.shareKeyboard?.()
         }
-        else if (mode !== "" && !searchHandoffPending && !nearIsland)
+        else if (mode !== "" && !searchHandoffPending && !nearIslandForFocus)
             mode = ""
     }
     // A page can be open while another program has the keyboard: opened by leaning on the edge, or because that
@@ -1167,8 +1175,8 @@ Window {
     Timer {
         // A page that waits for its first focus gets longer; a busy KWin hands it over late.
         interval: shell.keyboardWanted && !shell.hadFocus ? 1600 : Math.max(300, Look.get("leaveDelay"))
-        running: shell.strayed && !shell.nearIsland
-        onTriggered: if (!shell.nearIsland) shell.mode = ""
+        running: shell.strayed && !shell.nearIslandForFocus
+        onTriggered: if (!shell.nearIslandForFocus) shell.mode = ""
     }
     Timer {
         // Still without focus: asked for once more. With it already: the exclusive hold is given up, or no click

@@ -15992,6 +15992,55 @@ class PanelTest(unittest.TestCase):
         self.assertEqual(self.window.property("mode"), "")
         self.assertNotIn(True, self.desktop.keyboard_requests, "auto-dismiss must never take keyboard focus, even for one frame")
 
+    def test_workspace_focus_loss_outside_exact_edge_dismisses_but_inside_dialog_keeps_page(self):
+        self.window.setWidth(960)
+        self.window.setProperty("reducedMotion", True)
+        self.window.setProperty("notchMode", True)
+        self.window.selectLayout("workspace")
+        self.session.play(playing=False)
+        output = self.window.property("outputName")
+        self.layouts.covered = [output]
+        self.layouts.coveredOutputsChanged.emit()
+        self.window.setProperty("peeking", True)
+        self.window.setProperty("mode", "dashboard")
+        self.window.setProperty("openedByPush", False)
+        self.window.requestActivate()
+        QTest.qWait(150)
+        self.assertTrue(self.window.isActive())
+        # Use the actual host's reported input geometry. Avoid walking
+        # every dashboard delegate through PySide solely to find the edge.
+        self.assertTrue(self.desktop.surfaces)
+        left = min(row["x"] for row in self.desktop.surfaces)
+        screen_height = self.window.screen().geometry().height()
+        self.assertGreater(left, 2)
+        # Losing focus to a dialog while the cursor is still inside the
+        # island must keep the current page and its navigation state.
+        self.layouts.cursor_at("page:" + output, output, (left + 20) / self.window.width(), 150 / screen_height)
+        component = QQmlComponent(self.engine)
+        component.setData(b"import QtQuick; Window { width: 150; height: 100 }", QUrl())
+        other = component.create()
+        self.assertIsNotNone(other, component.errorString())
+        try:
+            other.show()
+            other.requestActivate()
+            QTest.qWait(250)
+            self.assertFalse(self.window.isActive())
+            self.assertEqual(self.window.property("mode"), "dashboard")
+            self.window.requestActivate()
+            QTest.qWait(120)
+            self.assertTrue(self.window.isActive())
+            # Outside the layout's real left edge, still in the hover
+            # tolerance used during unfolding. An external click must close.
+            self.layouts.cursor_at("other", output, max(0, left - 4) / self.window.width(), 150 / screen_height)
+            self.assertTrue(self.window.property("nearIsland"))
+            other.requestActivate()
+            QTest.qWait(650)
+            self.assertFalse(self.window.isActive())
+            self.assertEqual(self.window.property("mode"), "")
+        finally:
+            other.close()
+            self.window.requestActivate()
+
     def test_hidden_clock_narrow_and_disabled_lip(self):
         self.window.setProperty("reducedMotion", True)
         self.window.setProperty("notchMode", True)
