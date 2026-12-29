@@ -33,6 +33,7 @@ cd "$root"
 PRIZMA_VERIFY_EXPECT_PDF=0 dbus-run-session -- ctest --test-dir "$build" --no-tests=error --output-on-failure
 node --test tests/*.test.js
 python3 tests/release_safety_test.py
+python3 tests/kwin_fixture_cleanup_test.py
 python3 tests/performance_report_test.py
 mkdir -p "$state/panels"
 PRIZMA_REQUIRE_NAMED_SCREENS=0 PRIZMA_UI_CAPTURES="$state/panels" dbus-run-session -- python3 tests/panel_ui.py

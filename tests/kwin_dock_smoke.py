@@ -5,6 +5,7 @@ Set PRIZMA_SMOKE_REQUIRE_DEPS=1 to make missing test tools fail in CI.
 """
 
 from contextlib import contextmanager
+import errno
 import os
 from pathlib import Path
 import re
@@ -252,13 +253,29 @@ def main():
 @contextmanager
 def isolated_environment():
     """Yield (sandbox_path, env) for use with dbus-run-session; never use a live desktop bus."""
-    with tempfile.TemporaryDirectory(prefix="prizma-dock-smoke-") as temp:
-        root = Path(temp)
+    temporary = tempfile.TemporaryDirectory(prefix="prizma-dock-smoke-")
+    root = Path(temporary.name)
+    try:
         env = profile_environment(root)
         (root / "config" / "Prizma").mkdir()
         (root / "config" / "Prizma" / "Prizma.conf").write_text("[notch]\ndockOnAllOutputs=true\n")
         env["LIBGL_ALWAYS_SOFTWARE"] = "1"
         yield root, env
+    finally:
+        # The private Documents portal can briefly leave a disconnected FUSE
+        # endpoint at bus shutdown. Retry only that exact fixture path, without
+        # unmounting anything or suppressing any persistent/unexpected failure.
+        for attempt in range(21):
+            try:
+                temporary.cleanup()
+                break
+            except OSError as exc:
+                if (exc.errno != errno.ENOTCONN or exc.filename is None
+                        or Path(exc.filename) != root / "runtime/doc" or attempt == 20):
+                    raise
+                if attempt == 0:
+                    print("Waiting for the private document portal to finish shutting down", file=sys.stderr)
+                time.sleep(0.1)
 
 
 def run_in_isolated_session(command):
