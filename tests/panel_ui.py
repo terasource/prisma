@@ -53,7 +53,7 @@ class DesktopBoundary(QObject):
 
     @Slot(str, result="QVariantList")
     def search(self, query):
-        return [app for app in self.favorites() if query.lower() in app["name"].lower()]
+        return [app for app in self.favorites() + getattr(self, "fixture_extra_apps", []) if query.lower() in app["name"].lower()]
 
     @Slot(result="QVariantList")
     def favorites(self):
@@ -9406,6 +9406,79 @@ class PanelTest(unittest.TestCase):
             dock.close()
             dock.deleteLater()
             self.window.setProperty("layoutProfile", original)
+
+    def test_refract_start_routes_to_compact_launcher_not_legacy_quick_card(self):
+        privacy, files = ScreenPrivacyBoundary(), FilesBoundary()
+        self.engine.rootContext().setContextProperty("notchTools", privacy)
+        self.engine.rootContext().setContextProperty("prizmaFiles", files)
+        self.window.setProperty("custom", '{}')
+        self.window.setProperty("layoutProfile", "refract")
+        self.window.setProperty("reducedMotion", True)
+        self.desktop.fixture_extra_apps = [{"id":f"fixture-{i}.desktop", "name":f"Fixture {i}", "icon":"system-run"} for i in range(14)]
+        component = QQmlComponent(self.engine, QUrl.fromLocalFile(str(Path(__file__).resolve().parents[1] / "ui/BottomDock.qml")))
+        dock = component.createWithInitialProperties({"island": self.window})
+        self.assertIsNotNone(dock, component.errorString())
+        try:
+            dock.setProperty("availableWidth", 1540)
+            dock.show()
+            QTest.qWait(160)
+            popup = dock.findChild(QObject, "dockWorkspaceStart")
+            quick = dock.findChild(QObject, "dockQuickPopup")
+            def click_start():
+                item = dock.findChild(QObject, "dockStart")
+                QTest.mouseClick(dock, Qt.LeftButton, Qt.NoModifier, item.mapToScene(QPointF(item.width()/2, item.height()/2)).toPoint())
+                QTest.qWait(180)
+            def within(name):
+                def find(parent):
+                    if parent.objectName() == name: return parent
+                    for child in parent.childItems():
+                        result = find(child)
+                        if result is not None: return result
+                    return None
+                return find(popup.property("contentItem"))
+            click_start()
+            self.assertTrue(popup.property("visible"))
+            self.assertFalse(quick.property("visible"))
+            self.assertEqual(self.window.property("mode"), "")
+            grid = within("launcherRefractGrid")
+            self.assertTrue(grid.isVisible())
+            self.assertEqual(len([tile for tile in grid.childItems() if tile.objectName() == "launcherRefractApp"]), 12)
+            self.assertFalse(within("launcherWorkspaceShelves").isVisible())
+            self.assertTrue(within("launcherRefractPersonalize").isVisible())
+            query = within("commandQuery")
+            self.assertTrue(query.hasActiveFocus())
+            self.assertLess(query.mapToScene(QPointF()).y(), within("launcherRefractGrid").mapToScene(QPointF()).y())
+            if folder := os.environ.get("PRISMA_UI_CAPTURES"):
+                self.assertTrue(popup.property("contentItem").window().grabWindow().save(f"{folder}/refract-start.png"))
+            for letter in "konsole": QTest.keyClick(query.window(), letter)
+            self.assertEqual(query.property("text"), "konsole")
+            QTest.keyClick(query.window(), Qt.Key_Return)
+            QTest.qWait(160)
+            self.assertEqual(self.desktop.launched, ["terminal.desktop"])
+            self.assertFalse(popup.property("visible"))
+            click_start()
+            self.assertTrue(popup.property("visible"))
+            within("commandQuery").setProperty("text", "file private")
+            QTest.qWait(70)
+            self.assertIn("private", files.asked)
+            privacy.private = True; privacy.changed.emit(); QTest.qWait(160)
+            self.assertFalse(popup.property("visible"))
+            self.assertEqual(files.asked[-1], "")
+            click_start()
+            self.assertFalse(quick.property("visible"))
+            self.assertFalse(popup.property("visible"))
+            self.window.setProperty("mode", "")
+            privacy.private = False; privacy.changed.emit(); QTest.qWait(140)
+            click_start()
+            self.assertTrue(popup.property("visible"))
+            self.assertEqual(within("commandQuery").property("text"), "")
+            self.window.setProperty("layoutProfile", "smooth")
+            QTest.qWait(160)
+            self.assertFalse(popup.property("visible"))
+        finally:
+            self.desktop.fixture_extra_apps = []
+            dock.close()
+            dock.deleteLater()
 
     def test_smooth_reference_home_and_start_use_real_components(self):
         class Library(QObject):

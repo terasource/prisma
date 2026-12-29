@@ -1178,6 +1178,7 @@ Window {
                         else if (quick.visible) quick.close()
                         else if (!ignored) {
                             if (workspaceStart.permitted) workspaceStart.begin()
+                            else if (Look.refractLayout) dock.island.toggle("search")
                             else if (Look.workspaceLayout !== true || !dock.floatingMenus) quick.open()
                         }
                     }
@@ -2468,24 +2469,24 @@ Window {
         }
     }
 
-    // Workspace and Smooth Start use the same launcher and sources as the
+    // Workspace, Refract and Smooth Start use the same launcher and sources as the
     // notch, but the native popup is owned by the triggering dock on this output.
     Popup {
         id: workspaceStart
         objectName: "dockWorkspaceStart"
-        readonly property bool permitted: (Look.workspaceLayout === true || Look.layoutId === "smooth") && dock.floatingMenus
+        readonly property bool permitted: (Look.workspaceLayout === true || Look.layoutId === "smooth" || Look.refractLayout) && dock.floatingMenus
             && dock.canOpenPopup && !dock.inPresentation && !dock.island.safeMode
             && dock.island.tools?.clipboardPrivate !== true && dock.island.tools?.presentationMode !== true
         property bool mounted: false
         property bool pending: false
         property string openingLayout: ""
-        readonly property point anchorOffset: dock.readingPopupOffset(launcherButton, width, height, openingLayout === "smooth" ? 0 : -dock.px(26))
+        readonly property point anchorOffset: dock.readingPopupOffset(launcherButton, width, height, openingLayout === "workspace" ? -dock.px(26) : 0)
         parent: launcherButton
         x: anchorOffset.x
         y: anchorOffset.y
-        width: Math.max(1, Math.min(dock.screen.width - 16, openingLayout === "smooth" ? 638 * Look.get("pageSize") / 100 : 726 * Look.get("pageSize") / 115))
-        height: Math.max(1, Math.min(dock.screen.height - dock.trayHeight - dock.topInset - dock.bottomGap - 32, openingLayout === "smooth" ? 605 * Look.get("pageSize") / 100 : 538 * Look.get("pageSize") / 115))
-        padding: openingLayout === "smooth" ? Look.inset : 0
+        width: Math.max(1, Math.min(dock.screen.width - 16, openingLayout === "refract" ? 580 * Look.get("pageSize") / 100 : openingLayout === "smooth" ? 638 * Look.get("pageSize") / 100 : 726 * Look.get("pageSize") / 115))
+        height: Math.max(1, Math.min(dock.screen.height - dock.trayHeight - dock.topInset - dock.bottomGap - 32, openingLayout === "refract" ? 335 * Look.get("pageSize") / 100 : openingLayout === "smooth" ? 605 * Look.get("pageSize") / 100 : 538 * Look.get("pageSize") / 115))
+        padding: openingLayout === "workspace" ? 0 : Look.inset
         focus: true
         closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
         Component.onCompleted: if (dock.floatingMenus) popupType = Popup.Window
@@ -2537,6 +2538,12 @@ Window {
             }
         }
         Connections {
+            target: Look
+            function onLayoutIdChanged() {
+                if (workspaceStart.openingLayout !== Look.layoutId && (workspaceStart.visible || workspaceStart.pending)) workspaceStart.abandon()
+            }
+        }
+        Connections {
             target: launcherButton
             function onVisibleChanged() { if (!launcherButton.visible) workspaceStart.abandon() }
             function onEnabledChanged() { if (!launcherButton.enabled) workspaceStart.abandon() }
@@ -2546,7 +2553,7 @@ Window {
         // blur, so use the theme's opaque ground even for frosted themes.
         // Keep the Wayland surface-local placement hook for both layouts.
         background: Rectangle {
-            readonly property bool smoothSheet: workspaceStart.openingLayout === "smooth"
+            readonly property bool smoothSheet: workspaceStart.openingLayout !== "workspace"
             color: smoothSheet ? Look.ground : "transparent"
             radius: smoothSheet ? Look.outer(18) : 0
             border { width: smoothSheet ? 1 : 0; color: Look.hairline }

@@ -96,6 +96,7 @@ ColumnLayout {
     readonly property bool workspaceHome: Look.workspaceLayout === true && width >= 550
         && !presentation && !panel.safeMode
     readonly property bool workspaceDockStart: workspaceHome && dockHosted
+    readonly property bool refractStart: dockHosted && Look.refractLayout && !presentation && !panel.safeMode
     readonly property bool smoothStart: Look.layoutId === "smooth" && !presentation && !panel.safeMode
     readonly property bool workspacePrivate: panel.tools?.clipboardPrivate === true || panel.tools?.presentationMode === true
     readonly property var workspaceMedia: workspaceHome && !workspacePrivate && entryActive && !searching
@@ -118,6 +119,17 @@ ColumnLayout {
     readonly property var hiddenApps: Look.list("appsHidden")
     readonly property bool plain: page !== "editor" && page !== "remove"
     property var leavingApp: null
+    // A bounded, editable Start grid: pins first, then real unhidden apps.
+    // The full application list and search remain available below.
+    function refractApps() {
+        const catalog = typeof desktop.allApps === "function" ? desktop.allApps() : desktop.search("")
+        const seen = new Set()
+        return unhidden(Array.from(pinnedApps).concat(Array.from(catalog))).filter(app => {
+            if (!app.id || seen.has(app.id)) return false
+            seen.add(app.id)
+            return true
+        }).slice(0, Math.max(12, pinnedApps.length))
+    }
     function unhidden(apps) { return appsRevision < 0 || !hiddenApps.length ? apps : Array.from(apps).filter(app => !hiddenApps.includes(app.id)) }
     function hideApp(app, hidden) { panel.customizeEntry("appsHidden", app.id, hidden) }
     function askRemoval(app) { leavingApp = app; clearStatus(); navigate("remove") }
@@ -658,7 +670,7 @@ ColumnLayout {
         id: topQuery
         visible: launcher.plain && !launcher.workspaceDockStart
         Layout.fillWidth: true
-        Layout.preferredHeight: launcher.smoothStart ? 48 : Look.smoothStructure ? 38 : 45
+        Layout.preferredHeight: launcher.refractStart ? 44 : launcher.smoothStart ? 48 : Look.smoothStructure ? 38 : 45
     }
     PanelTextField {
         id: query
@@ -700,7 +712,7 @@ ColumnLayout {
                 else launcher.library.startVoiceSearch()
             }
         }
-        background: Rectangle { radius: Look.corner(14); color: launcher.smoothStart || Look.smoothPanels || launcher.workspaceDockStart ? Qt.alpha(Look.ink, 0.09) : query.text ? Look.card : "transparent" }
+        background: Rectangle { radius: Look.corner(14); color: launcher.refractStart || launcher.smoothStart || Look.smoothPanels || launcher.workspaceDockStart ? Qt.alpha(Look.ink, 0.09) : query.text ? Look.card : "transparent" }
         PanelButton {
             anchors.right: parent.right
             anchors.rightMargin: 4
@@ -717,6 +729,8 @@ ColumnLayout {
         Keys.onDownPressed: {
             if (appList.visible && appList.count)
                 appList.forceActiveFocus()
+            else if (launcher.refractStart && refractTiles.count)
+                refractTiles.itemAt(0)?.forceActiveFocus()
             else if (pinnedTiles.count)
                 pinnedTiles.itemAt(0)?.forceActiveFocus()
         }
@@ -735,7 +749,7 @@ ColumnLayout {
 
     ShelfHint {
         Layout.fillWidth: true
-        visible: !launcher.workspaceHome && !launcher.smoothStart && !launcher.presentation && !launcher.searching && launcher.page === "home"
+        visible: !launcher.refractStart && !launcher.workspaceHome && !launcher.smoothStart && !launcher.presentation && !launcher.searching && launcher.page === "home"
         text: Language.text("Yerel dönüşüm · birim 5 km -> m")
     }
 
@@ -867,6 +881,26 @@ ColumnLayout {
                 }
             }
             GridLayout {
+                id: refractGrid
+                objectName: "launcherRefractGrid"
+                visible: launcher.refractStart
+                Layout.fillWidth: true
+                columns: Math.max(1, Math.min(6, Math.floor(home.availableWidth / 72)))
+                uniformCellWidths: true
+                columnSpacing: Look.unit
+                rowSpacing: Look.unit
+                Repeater {
+                    id: refractTiles
+                    model: launcher.refractStart && home.visible ? launcher.refractApps() : []
+                    delegate: AppTile { objectName: "launcherRefractApp" }
+                }
+                Repeater {
+                    model: refractTiles.count ? Math.max(0, refractGrid.columns - refractTiles.count) : 0
+                    Item { Layout.fillWidth: true; Layout.preferredWidth: 0 }
+                }
+            }
+            GridLayout {
+                visible: !launcher.refractStart
                 objectName: "launcherWorkspaceShelves"
                 Layout.fillWidth: true
                 Layout.fillHeight: launcher.workspaceDockStart
@@ -1335,13 +1369,14 @@ ColumnLayout {
         Layout.preferredHeight: 52
         visible: launcher.workspaceDockStart ? launcher.plain : !launcher.searching && launcher.page === "home"
         radius: Look.corner(18)
-        color: launcher.smoothStart || Look.smoothPanels ? "transparent" : Look.card
+        color: launcher.refractStart || launcher.smoothStart || Look.smoothPanels ? "transparent" : Look.card
         RowLayout {
             anchors.fill: parent
             anchors.margins: 9
             spacing: 2
             Button {
                 objectName: "launcherAccount"
+                visible: !launcher.refractStart
                 Layout.preferredWidth: 34
                 Layout.preferredHeight: 34
                 Layout.rightMargin: 8
@@ -1363,11 +1398,40 @@ ColumnLayout {
                 Layout.fillHeight: true
                 Layout.minimumWidth: 100
             }
+            PanelButton {
+                objectName: "launcherRefractPersonalize"
+                visible: launcher.refractStart && !launcher.confirmingSleep
+                text: Language.text("Görünüm")
+                symbol: "sliders"
+                iconOnly: launcher.width < 490
+                quiet: true
+                Layout.preferredHeight: 32
+                onClicked: { launcher.closeLauncher(); launcher.panel.toggle("appearance", true) }
+            }
+            Repeater {
+                model: launcher.refractStart && !launcher.confirmingSleep ? [
+                    { page: "apps", name: Language.text("Tüm uygulamalar"), glyph: "grid" },
+                    { page: "files", name: Language.text("Son dosyalar"), glyph: "folder" },
+                    { page: "sites", name: Language.text("Siteler"), glyph: "globe" }
+                ] : []
+                delegate: PanelButton {
+                    required property var modelData
+                    objectName: "launcherRefract-" + modelData.page
+                    text: modelData.name
+                    symbol: modelData.glyph
+                    iconOnly: true
+                    quiet: true
+                    Layout.preferredWidth: 32
+                    Layout.preferredHeight: 32
+                    enabled: modelData.page !== "files" || launcher.localFilesAllowed
+                    onClicked: launcher.navigate(modelData.page)
+                }
+            }
             ShelfLabel {
                 visible: !launcher.workspaceDockStart
                 Layout.fillWidth: true
                 Layout.minimumWidth: 0
-                text: launcher.confirmingSleep ? Language.text("Uykuya alınsın mı?") : (desktop.accountName ?? "")
+                text: launcher.confirmingSleep ? Language.text("Uykuya alınsın mı?") : launcher.refractStart ? "" : (desktop.accountName ?? "")
             }
             PanelButton {
                 objectName: "launcherSmoothSettings"

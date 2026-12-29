@@ -1,4 +1,4 @@
-"""Check true native Wayland reference Start placement (both layouts, both dock edges).
+"""Check true native Wayland reference Start placement (all reference Start layouts, both dock edges).
 
 Usage: python tests/kwin_reference_start_smoke.py /path/to/prizma-preview /path/to/session-route-probe
 PRIZMA_REFERENCE_CAPTURE=/path/to/private-captures saves synthetic screenshots/logs.
@@ -43,7 +43,7 @@ def dock_surface(log, top):
         return dict(id=row["id"], size=(width, height), mask=mask)
 
 
-def popup_frame(log, dock):
+def popup_frame(log, dock, profile):
     """Return the wide Start popup and its real xdg-positioner anchor."""
     rectangles, popup_anchors, frames = {}, {}, {}
     for line in log.splitlines():
@@ -54,7 +54,9 @@ def popup_frame(log, dock):
         elif match := POPUP_FRAME.search(line):
             frame = tuple(map(int, match.groups()[1:]))
             popup_id = match[1]
-            if .65 * WIDTH <= frame[2] <= WIDTH and .45 * HEIGHT <= frame[3] <= HEIGHT:
+            # Refract is intentionally compact, not the tall Smooth sheet.
+            min_width, min_height = (.48, .40) if profile == "refract" else (.65, .45)
+            if min_width * WIDTH <= frame[2] <= WIDTH and min_height * HEIGHT <= frame[3] <= HEIGHT:
                 frames[popup_id] = frame
     for popup_id, frame in reversed(list(frames.items())):
         if f"zwlr_layer_surface_v1#{dock['id']}.get_popup(xdg_popup#{popup_id})" in log:
@@ -113,6 +115,11 @@ def isolated_run(root, binary, probe):
     for name in "abc":
         (apps / f"pin{name}.desktop").write_text(
             f"[Desktop Entry]\nType=Application\nName=Pin {name}\nExec=true\nIcon=kate\n")
+    # Keep native launch assertions on an isolated catalog, never a user's app.
+    (apps / "q.desktop").write_text(
+        f"[Desktop Entry]\nType=Application\nName=Q\nExec=touch {root}/launched-q\nIcon=kate\n")
+    empty_data = root / "empty-data"
+    empty_data.mkdir()
     children = []
     active_log = root / "panel.log"
     folder = os.environ.get("PRIZMA_REFERENCE_CAPTURE")
@@ -132,7 +139,7 @@ def isolated_run(root, binary, probe):
                 return active_log.read_text(errors="replace")
             window = spawn([str(probe), "--window", "maximized"], root / "maximized.log")
             time.sleep(1)
-            for profile in ("workspace", "smooth"):
+            for profile in ("workspace", "smooth", "refract"):
                 for top in (False, True):
                     name = f"{profile}-{'top' if top else 'bottom'}"
                     config.write_text(
@@ -150,7 +157,7 @@ def isolated_run(root, binary, probe):
                     del settings
                     active_log = root / f"panel-{name}.log"
                     panel = spawn([str(binary), "--live-probe", "--normal-mode"], active_log,
-                                  WAYLAND_DEBUG="client")
+                                  WAYLAND_DEBUG="client", **({"XDG_DATA_DIRS": str(empty_data)} if profile == "refract" else {}))
                     try:
                         dock = wait_for(name + ": actual dock did not map",
                                         lambda: dock_surface(read(), top), timeout=8, process=panel)
@@ -167,7 +174,7 @@ def isolated_run(root, binary, probe):
                                        "wait", "4500", "0", "key", "1", "1", "key", "1", "0",
                                        "wait", "1200", "0"], root / "pointer.log")
                         popup = wait_for(name + ": wide native Start did not map",
-                                         lambda: popup_frame(read()[before:], dock), timeout=6, process=panel)
+                                         lambda: popup_frame(read()[before:], dock, profile), timeout=6, process=panel)
                         absolute, tray = assert_above_or_below(dock, popup, top)
                         if target or profile == "smooth":
                             picture = (target if target else root) / f"{name}.png"
@@ -181,6 +188,18 @@ def isolated_run(root, binary, probe):
                                  timeout=7, process=panel)
                         if moves.wait(timeout=5):
                             raise AssertionError(name + ": pointer probe failed")
+                        if profile == "refract":
+                            # Reopen on the real compositor seat and type a single
+                            # first character; an empty/lost query cannot launch Q.
+                            trial = spawn([str(probe), "--pointer", "tap", str(x), str(y),
+                                           "wait", "100", "0", "key", "16", "1", "key", "16", "0",
+                                           "wait", "600", "0", "key", "28", "1", "key", "28", "0",
+                                           "wait", "600", "0"], root / "typed.log")
+                            wait_for(name + ": first character did not launch Q",
+                                     lambda: (root / "launched-q").exists(), timeout=5, process=panel)
+                            (root / "launched-q").unlink()
+                            if trial.wait(timeout=5):
+                                raise AssertionError(name + ": native typing probe failed")
                     finally:
                         terminate(panel)
             terminate(window)
