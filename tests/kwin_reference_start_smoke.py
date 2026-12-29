@@ -83,6 +83,25 @@ def assert_above_or_below(dock, popup, top):
     return absolute, tray
 
 
+def assert_smooth_backdrop(path, absolute):
+    """The synthetic blue app must not bleed through Smooth's blank shelf."""
+    from PySide6.QtGui import QImage
+    image = QImage(str(path))
+    if image.isNull():
+        raise AssertionError("native Smooth screenshot is unavailable")
+    left, top, right, bottom = absolute
+    # The fixture pins only three icons at the left of the first shelf.
+    # Sample its empty right side, away from text, icons and rounded edges.
+    x = round(left + .82 * (right - left))
+    y = round(top + .25 * (bottom - top))
+    inside = image.pixelColor(x, y)
+    outside = image.pixelColor(10, HEIGHT // 2)
+    if not (outside.blue() > 70 and outside.red() < 40 and outside.green() < 40):
+        raise AssertionError(f"fixture underlying blue app is unavailable: {outside.name()}")
+    if max(inside.red(), inside.green(), inside.blue()) > 35:
+        raise AssertionError(f"Smooth's blank shelf shows the app through its backdrop: {inside.name()} at {x},{y}")
+
+
 def isolated_run(root, binary, probe):
     os.environ["KWIN_WAYLAND_NO_PERMISSION_CHECKS"] = "1"
     os.environ["KWIN_SCREENSHOT_NO_PERMISSION_CHECKS"] = "1"
@@ -149,10 +168,13 @@ def isolated_run(root, binary, probe):
                                        "wait", "1200", "0"], root / "pointer.log")
                         popup = wait_for(name + ": wide native Start did not map",
                                          lambda: popup_frame(read()[before:], dock), timeout=6, process=panel)
-                        if target:
-                            subprocess.run([sys.executable, "-c", CAPTURE, str(target / f"{name}.png")],
-                                           env=env, timeout=10, check=True)
                         absolute, tray = assert_above_or_below(dock, popup, top)
+                        if target or profile == "smooth":
+                            picture = (target if target else root) / f"{name}.png"
+                            subprocess.run([sys.executable, "-c", CAPTURE, str(picture)],
+                                           env=env, timeout=10, check=True)
+                            if profile == "smooth":
+                                assert_smooth_backdrop(picture, absolute)
                         print(f"{name}: anchor={popup[1]} frame={absolute} tray={tray}", flush=True)
                         wait_for(name + ": Escape did not destroy Start popup",
                                  lambda: f"xdg_popup#{popup[0]}.destroy()" in read()[before:],
