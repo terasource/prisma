@@ -1194,15 +1194,18 @@ Window {
         }
         TextMetrics { id: lipTimeWidth; text: shell.timeText(); font: lipTimeFont.font }
         TextMetrics { id: lipDateWidth; text: shell.shortDateText; font: lipDateFont.font }
-        TextMetrics { id: lipShortWidth; text: Language.locale().toString(shell.clock, "d MMM"); font: lipDateFont.font }
         readonly property real dateRoom: Math.max(0, width - 2 * padding - gap - Math.ceil(lipTimeWidth.advanceWidth))
-        readonly property bool fullDateFits: dateRoom >= Math.ceil(lipDateWidth.advanceWidth)
         Row {
             anchors.centerIn: parent
             spacing: lip.gap
             // The reveal target carries no clock text into the moving island.
             // Keep only the existing background/edge animation and hitbox.
             visible: lip.clockMode && lip.wanted
+            // Hide immediately on reveal; fade back in as the closed capsule returns.
+            opacity: lip.wanted ? 1 : 0
+            Behavior on opacity {
+                NumberAnimation { duration: shell.motionDisabled ? 0 : Look.time(190); easing.type: Easing.OutCubic }
+            }
             Text {
                 id: lipTime
                 objectName: "notchLipTime"
@@ -1216,9 +1219,9 @@ Window {
             Text {
                 id: lipDate
                 objectName: "notchLipDate"
-                text: lip.fullDateFits ? lipDateWidth.text : lipShortWidth.text
+                text: shell.shortDateText
                 color: shell.muted
-                width: Math.min(Math.ceil(lip.fullDateFits ? lipDateWidth.advanceWidth : lipShortWidth.advanceWidth), lip.dateRoom)
+                width: Math.min(Math.ceil(lipDateWidth.advanceWidth), lip.dateRoom)
                 visible: width > 0
                 elide: Text.ElideRight
                 anchors.verticalCenter: parent.verticalCenter
@@ -3477,6 +3480,8 @@ Window {
             y: shell.islandShown ? (shell.notched ? -rail.y : 0) : -rail.y - compactHeight - 30
             attached: shell.notched
             visible: y > -rail.y - compactHeight - 29
+            opacity: shell.islandShown ? 1 : 0
+            Behavior on opacity { NumberAnimation { duration: shell.motionDisabled ? 0 : Look.time(210); easing.type: Easing.OutCubic } }
             Behavior on y { NumberAnimation { duration: shell.motionDisabled ? 0 : Look.time(210); easing.type: Easing.OutCubic } }
             onYChanged: Qt.callLater(shell.refreshRegions)
             anchors.horizontalCenter: parent.horizontalCenter
