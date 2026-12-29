@@ -16532,11 +16532,20 @@ class PanelTest(unittest.TestCase):
         try:
             dock.setProperty("availableWidth", 1540)
             dock.show()
+            # Showing the separate test dock can steal focus from the rail.
+            # Let that transition finish and activate the rail before measuring
+            # an expanded page; otherwise the intended outside-focus close
+            # leaves an idle header as the first sample in a full suite.
+            QTest.qWait(150)
+            self.window.requestActivate()
+            QTest.qWait(150)
+            self.assertTrue(self.window.isActive(), "geometry fixture needs the rail's focus")
             observed = {}
             for profile in ("default", "compact", "workspace", "smooth", "refract", "clone"):
                 self.assertTrue(self.window.selectLayout(profile))
                 self.window.setProperty("mode", "controls")
                 QTest.qWait(150)
+                self.assertEqual(self.window.property("mode"), "controls", profile + " must be measured open")
                 island = self.find_item("activityIsland")
                 self.capture("layout-controls-" + profile)
                 if folder := os.environ.get("PRIZMA_UI_CAPTURES"):
