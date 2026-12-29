@@ -2,6 +2,7 @@
 
 Usage: python tests/kwin_fullscreen_smoke.py /path/to/prizma-preview
 """
+import json
 import os
 from pathlib import Path
 import re
@@ -24,6 +25,24 @@ app.exec()
 """
 
 
+RECEIVER = """
+from PySide6.QtCore import QCoreApplication, QObject, Slot, ClassInfo
+from PySide6.QtDBus import QDBusConnection
+app = QCoreApplication([])
+@ClassInfo(**{'D-Bus Interface': 'app.prizma.FullscreenFixture'})
+class Receiver(QObject):
+    @Slot(str)
+    def report(self, data):
+        print(data, flush=True)
+receiver = Receiver()
+bus = QDBusConnection.sessionBus()
+assert bus.registerService('app.prizma.FullscreenFixture')
+assert bus.registerObject('/FullscreenFixture', receiver, QDBusConnection.ExportAllSlots)
+print('ready', flush=True)
+app.exec()
+"""
+
+
 def isolated_run(root, binary):
     log = root / "panel.log"
     # Exercise fullscreen hide/return, not the independent first-run tour.
@@ -42,13 +61,53 @@ def isolated_run(root, binary):
                 return subprocess.run(["busctl", "--user", "call", "org.kde.KWin", *args], check=True, timeout=5,
                                       capture_output=True, text=True).stdout.split()
 
-            def script(text):
-                script.count += 1
-                path = root / f"step{script.count}.js"
-                path.write_text("const find = name => workspace.windowList().find(w => String(w.desktopFileName) === name"
-                                " || String(w.resourceClass) === name);\n" + text)
-                number = bus("/Scripting", "org.kde.kwin.Scripting", "loadScript", "ss", str(path), f"step{script.count}")[1]
-                bus(f"/Scripting/Script{number}", "org.kde.kwin.Script", "run")
+            receiver_log = root / "receiver.log"
+            receiver = spawn([sys.executable, "-c", RECEIVER], "receiver.log")
+            wait_for("private activation receiver ready",
+                     lambda: "ready" in receiver_log.read_text(), timeout=8, process=receiver)
+
+            def report(step):
+                for line in receiver_log.read_text(errors="replace").splitlines():
+                    try:
+                        row = json.loads(line)
+                    except ValueError:
+                        continue
+                    if row.get("step") == step:
+                        return row
+                return None
+
+            def script(text, expected_app, expected_output="Virtual-0"):
+                # KWin's run() reply acknowledges launching a script, not
+                # execution of its contents: an independently instrumented
+                # run missed an entire synthetic focus command. Retry only
+                # missing fixture acknowledgements, never dock observations.
+                for attempt in range(3):
+                    script.count += 1
+                    step = script.count
+                    path = root / f"step{step}.js"
+                    path.write_text("const find = name => workspace.windowList().find(w => String(w.desktopFileName) === name"
+                                    " || String(w.resourceClass) === name);\n" + text
+                                    + "\nconst confirm = new QTimer(); confirm.singleShot = true; confirm.interval = 80;"
+                                      "confirm.timeout.connect(() => { const w = workspace.activeWindow;"
+                                      "callDBus('app.prizma.FullscreenFixture', '/FullscreenFixture',"
+                                      "'app.prizma.FullscreenFixture', 'report', JSON.stringify({step:"
+                                    + str(step)
+                                    + ", app:w ? String(w.desktopFileName || w.resourceClass) : '',"
+                                      "output:w?.output?.name ?? '', geometry:w?.frameGeometry ?? null})); });"
+                                      "confirm.start();")
+                    try:
+                        number = bus("/Scripting", "org.kde.kwin.Scripting", "loadScript", "ss", str(path), f"step{step}")[1]
+                        bus(f"/Scripting/Script{number}", "org.kde.kwin.Script", "run")
+                        row = wait_for("private activation command acknowledgement", lambda: report(step),
+                                       timeout=2, process=receiver)
+                    except (TimeoutError, subprocess.SubprocessError) as exc:
+                        if attempt == 2:
+                            raise AssertionError(f"fixture activation {expected_app} on {expected_output} was not acknowledged: {exc}")
+                        print(f"Retrying unacknowledged private activation step {step}", flush=True)
+                        continue
+                    if row["app"] != expected_app or row["output"] != expected_output:
+                        raise AssertionError(f"fixture activation expected {expected_app} on {expected_output}, observed {row}")
+                    return
             script.count = 0
 
             def shown():
@@ -79,12 +138,12 @@ def isolated_run(root, binary):
             spawn([sys.executable, str(code), "game", "full"], "game.log")
             time.sleep(1.2)
             script("const g = find('game'), w = find('work'), s = workspace.screens;"
-                   "workspace.sendClientToScreen(g, s[0]); workspace.sendClientToScreen(w, s[0]); workspace.activeWindow = g;")
+                   "workspace.sendClientToScreen(g, s[0]); workspace.sendClientToScreen(w, s[0]); workspace.activeWindow = g;", "game")
             expect("starting a game", False)
             for turn in range(6):
-                script("workspace.activeWindow = find('work');")
+                script("workspace.activeWindow = find('work');", "work")
                 expect(f"leaving the game, turn {turn}", True)
-                script("workspace.activeWindow = find('game');")
+                script("workspace.activeWindow = find('game');", "game")
                 expect(f"returning to the game, turn {turn}", False)
             # KWin keeps the desktop up only while the program that asked for it is running.
             holder = spawn([sys.executable, "-c", "from PySide6.QtCore import QCoreApplication; from PySide6.QtDBus import *;"
@@ -92,12 +151,14 @@ def isolated_run(root, binary):
                             "app.exec()"], "holder.log")
             expect("showing the desktop", True)
             terminate(holder)
-            script("workspace.activeWindow = find('game');")
+            script("workspace.activeWindow = find('game');", "game")
             expect("coming back from the desktop", False)
-            script("const w = find('work'); workspace.sendClientToScreen(w, workspace.screens[1]); workspace.activeWindow = w;")
+            script("const w = find('work'); workspace.sendClientToScreen(w, workspace.screens[1]); workspace.activeWindow = w;", "work", "Virtual-1")
             expect("working on the other display", True)
-            script("workspace.activeWindow = find('game');")
+            script("workspace.activeWindow = find('game');", "game")
             expect("returning from the other display", False)
+            if re.search(r"zwlr_layer_surface_v1#\d+\.set_keyboard_interactivity\([12]\)", log.read_text(errors="replace")):
+                failures.append("a passive panel unexpectedly requested keyboard focus")
             if failures:
                 raise AssertionError("; ".join(failures))
         print("PASS: the dock hides for the game and returns every time it is left")
