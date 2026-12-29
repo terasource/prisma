@@ -14,7 +14,7 @@ ColumnLayout {
     property var dismiss: () => { panel.mode = "" }
     readonly property var deviceState: panel.session.devices ?? ({})
     readonly property bool ringLayout: panel.controlsRingLevels ?? Look.dialLevels
-    readonly property bool compactLayout: panel.controlsSmoothLayout ?? (Look.smoothPanels && !ringLayout)
+    readonly property bool compactLayout: panel.controlsSmoothLayout ?? (Look.smoothStructure && !ringLayout)
     readonly property var islandSettings: panel.islandOnly && typeof desktop !== "undefined"
         && typeof desktop.systemSettingsCommands === "function" ? (desktop.systemSettingsCommands() ?? []) : []
     function openIslandSetting(id) {
@@ -377,7 +377,7 @@ ColumnLayout {
     RowLayout {
         // These themes hide the global navigation by default; retain its local
         // way back to tabs even when the wider dial layout is chosen.
-        visible: Look.smoothPanels && !controls.dockHosted
+        visible: Look.smoothStructure && !controls.dockHosted
         Layout.fillWidth: true
         SymbolIcon {
             visible: controls.panel.batteryPercent >= 0

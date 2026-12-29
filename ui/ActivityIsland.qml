@@ -117,7 +117,7 @@ PanelWidgetSurface {
     // An open page brings its own band of tabs. A question keeps the header of the session that asks, and the search
     // needs neither. A message, such as the volume, takes the band's place for its few seconds.
     readonly property bool plainPage: ["search", "tour"].includes(panel.mode)
-        || (Look.smoothPanels && !panel.showPanelTabs && ["dashboard", "controls"].includes(panel.mode) && !flashed && !hardwareNotice)
+        || (Look.smoothStructure && !panel.showPanelTabs && ["dashboard", "controls"].includes(panel.mode) && !flashed && !hardwareNotice)
     readonly property bool headed: !expanded || ((!!flashed || hardwareNotice) && !plainPage) || panel.mode === "approval"
     readonly property bool banded: expanded && !headed && !plainPage
     property real compactHeight: expanded ? (plainPage ? 14 : 46) : strip ? 6 : showsTrackCard ? (showsTrackTime ? 78 : 56) : showsPrompt ? 40 : showsMusic ? (showsSeek ? 43 : 34) : hardwareNotice ? 34 : 28
@@ -151,9 +151,12 @@ PanelWidgetSurface {
         || historyButton.hovered || historyButton.activeFocus
         || panel.mode === "activity" || panel.mode === "sessions" ? 1 : 0
 
-    Behavior on width { NumberAnimation { duration: island.panel.motionDisabled ? 0 : Look.time(225); easing.type: Easing.InOutCubic } }
-    Behavior on height { NumberAnimation { duration: island.panel.motionDisabled ? 0 : Look.time(225); easing.type: Easing.InOutCubic } }
-    Behavior on radius { NumberAnimation { duration: island.panel.motionDisabled ? 0 : Look.time(225); easing.type: Easing.InOutCubic } }
+    // Attached reveal has a slightly longer geometry morph, matching its
+    // slide/fade; the ordinary rail keeps its original quicker tab response.
+    readonly property int morphDuration: panel.motionDisabled ? 0 : Look.time(attached ? 285 : 225)
+    Behavior on width { NumberAnimation { duration: island.morphDuration; easing.type: Easing.InOutCubic } }
+    Behavior on height { NumberAnimation { duration: island.morphDuration; easing.type: Easing.InOutCubic } }
+    Behavior on radius { NumberAnimation { duration: island.morphDuration; easing.type: Easing.InOutCubic } }
     Behavior on signalColor { ColorAnimation { duration: island.panel.motionDisabled ? 0 : Look.time(180) } }
 
     function activate() {

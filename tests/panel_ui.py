@@ -3979,7 +3979,7 @@ class PanelTest(unittest.TestCase):
         QTest.qWait(300)
         self.click("settingsSection1")
         self.click("controls-style-theme")
-        self.assertIsNone(self.look("controlsLevelStyle"))
+        self.assertEqual(self.look("controlsLevelStyle"), "theme", "layout-controlled values preserve explicit selection")
         self.window.setProperty("mode", "controls")
         QTest.qWait(350)
         self.assertTrue(self.find_item("volumeSlider").property("dialStyle"))
@@ -8230,6 +8230,13 @@ class PanelTest(unittest.TestCase):
             self.assertTrue(mirror.property("reducedMotion"))
             mirror.setProperty("coverGlow", False)
             self.assertFalse(self.window.property("coverGlow"))
+            self.assertTrue(mirror.selectLayout("smooth"))
+            QTest.qWait(50)
+            self.assertEqual(self.window.property("layoutProfile"), "smooth")
+            self.assertEqual(mirror.property("layoutProfile"), "smooth")
+            self.assertTrue(self.window.property("controlsSmoothLayout"))
+            self.assertTrue(self.window.selectLayout("default"))
+            self.assertEqual(mirror.property("layoutProfile"), "default")
             mirror.toggleTimer()
             self.assertTrue(self.window.property("timerRunning"))
             self.assertTrue(mirror.property("timerRunning"))
@@ -14724,6 +14731,7 @@ class PanelTest(unittest.TestCase):
             self.assertFalse(time.isVisible() or date.isVisible(), "clock text must not travel into the notch while opening")
             QTest.qWait(65)
             island = self.find_item("activityIsland")
+            self.assertGreaterEqual(island.property("morphDuration") or 225, 270, "attached notch geometry uses a gentler transition")
             self.assertGreater(island.opacity(), 0.0)
             self.assertLess(island.opacity(), 1.0, "notch must fade in instead of popping")
             QTest.qWait(300)
@@ -16459,6 +16467,47 @@ class PanelTest(unittest.TestCase):
         self.window.setProperty("layoutProfile", "default")
         QTest.qWait(80)
         self.assertEqual(self.window.property("switcherLook"), before)
+
+    def test_layout_selection_changes_actual_dock_and_notch_geometry_independently_of_theme(self):
+        self.window.setWidth(960)
+        self.window.setProperty("reducedMotion", True)
+        self.window.setProperty("custom", '{}')
+        self.window.setProperty("dockStatus", True)
+        component = QQmlComponent(self.engine, QUrl.fromLocalFile(str(Path(__file__).resolve().parents[1] / "ui/BottomDock.qml")))
+        dock = component.createWithInitialProperties({"island": self.window})
+        self.assertIsNotNone(dock, component.errorString())
+        try:
+            dock.setProperty("availableWidth", 1540)
+            dock.show()
+            observed = {}
+            for profile in ("default", "compact", "workspace", "smooth", "refract", "clone"):
+                self.assertTrue(self.window.selectLayout(profile))
+                self.window.setProperty("mode", "controls")
+                QTest.qWait(150)
+                island = self.find_item("activityIsland")
+                self.capture("layout-controls-" + profile)
+                if folder := os.environ.get("PRIZMA_UI_CAPTURES"):
+                    dock.grabWindow().save(f"{folder}/layout-dock-{profile}.png")
+                observed[profile] = (dock.property("iconPixels"), dock.property("islandGap"),
+                                     dock.property("separateReadings"), island.width(),
+                                     self.window.property("controlsSmoothLayout"),
+                                     self.window.property("paneSizes").toVariant()["search"])
+            self.assertEqual(len(set(tuple(row[:5]) + (tuple(row[5]),) for row in observed.values())), 6)
+            self.assertTrue(observed["smooth"][4], "Smooth layout must select the compact control geometry, even with the Klasik theme")
+            self.assertFalse(observed["clone"][4])
+            self.assertLess(observed["smooth"][3], observed["default"][3])
+            self.assertGreater(observed["workspace"][5][0], observed["default"][5][0])
+            self.assertTrue(observed["smooth"][2] and observed["refract"][2] and observed["clone"][2])
+            self.window.setProperty("custom", '{"theme":"inci"}')
+            self.window.selectLayout("clone")
+            QTest.qWait(100)
+            self.assertFalse(self.window.property("controlsSmoothLayout"))
+            self.window.selectLayout("smooth")
+            QTest.qWait(100)
+            self.assertTrue(self.window.property("controlsSmoothLayout"))
+        finally:
+            dock.close()
+            dock.deleteLater()
 
     def test_layout_presets_are_independent_of_theme_and_manual_preferences(self):
         self.window.setProperty("custom", '{"theme":"hale","dockGap":9,"dockIcon":31,"dockTop":true}')

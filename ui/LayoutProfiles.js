@@ -8,13 +8,13 @@ const profiles = Object.freeze([
     Object.freeze({ id: "compact", name: "Kompakt şerit", detail: "Kısa bar, kapsül gezinme, küçük ada.", defaults: Object.freeze({
         dockGap: 1, dockIcon: 26, dockBottom: 4, dockIslands: false, compactNavigation: true, pageSize: 90, homeDashboard: false
     }) }),
-    Object.freeze({ id: "workspace", name: "Çalışma alanı", detail: "Geniş başlatıcı ve ayrıntılı günlük pano.", defaults: Object.freeze({
+    Object.freeze({ id: "workspace", name: "Çalışma alanı", detail: "Başlat düğmesinde geniş çalışma alanı ve günlük pano.", defaults: Object.freeze({
         dockGap: 5, dockIcon: 34, dockBottom: 10, dockIslands: false, compactNavigation: false, pageSize: 115, homeDashboard: true
     }) }),
-    Object.freeze({ id: "smooth", name: "Yüzen adalar", detail: "Ayrı bar grupları ve kapsül gezinme.", defaults: Object.freeze({
-        dockGap: 3, dockIcon: 29, dockBottom: 12, dockIslands: true, compactNavigation: true, pageSize: 100, homeDashboard: false
+    Object.freeze({ id: "smooth", name: "Yüzen adalar", detail: "Kapsül gezinme, kompakt kontroller ve ayrı bar adaları.", defaults: Object.freeze({
+        dockGap: 3, dockIcon: 29, dockBottom: 12, dockIslands: true, compactNavigation: true, pageSize: 100, homeDashboard: true, controlsLevelStyle: "bars"
     }) }),
-    Object.freeze({ id: "refract", name: "Sağ pano", detail: "Sağda dikey pano, bölümlü bar ve küçük ikonlar.", defaults: Object.freeze({
+    Object.freeze({ id: "refract", name: "Sağ pano", detail: "Alt bardaki saatten dikey sağ pano ve bölümlü bar.", defaults: Object.freeze({
         dockGap: 2, dockIcon: 25, dockBottom: 8, dockIslands: true, dockReadingSide: "right", compactNavigation: true, pageSize: 100, homeDashboard: true
     }) }),
     Object.freeze({ id: "clone", name: "Notch düzeni", detail: "Tam ikon sırası, kompakt ada ve ayrı bar grupları.", defaults: Object.freeze({

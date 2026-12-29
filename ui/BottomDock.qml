@@ -949,7 +949,7 @@ Window {
     component DockSurface: Rectangle {
         id: surface
         height: dock.trayHeight
-        radius: Look.smoothPanels && !("dockRadius" in Look.values) ? height / 2 : dock.px(Look.get("dockRadius"))
+        radius: Look.smoothStructure && !("dockRadius" in Look.values) ? height / 2 : dock.px(Look.get("dockRadius"))
         HoverHandler { id: overSurface; blocking: false }
         scale: Look.smoothPanels && overSurface.hovered && !dock.island.motionDisabled ? 1 + Math.min(0.02, 3 / Math.max(width, 1)) : 1
         Behavior on scale { NumberAnimation { duration: Look.time(155); easing.type: Easing.OutCubic } }

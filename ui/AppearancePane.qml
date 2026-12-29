@@ -353,6 +353,27 @@ ColumnLayout {
                             Text { text: Language.text(Layouts.find(appearance.panel.effectiveLayoutProfile).name); color: appearance.panel.accent; font { family: Look.family; pixelSize: Look.captionSize } }
                         }
                         Text { Layout.fillWidth: true; text: Language.text("Tema renkleri ve cam görünümü değişmez."); color: Look.quiet; font { family: Look.family; pixelSize: Look.captionSize } wrapMode: Text.WordWrap }
+                        Text {
+                            objectName: "layoutAppliedDetail"
+                            Layout.fillWidth: true
+                            text: Language.text(Layouts.find(appearance.panel.effectiveLayoutProfile).detail)
+                            color: Look.ink; font { family: Look.family; pixelSize: Look.captionSize }
+                            wrapMode: Text.WordWrap
+                        }
+                        Text {
+                            Layout.fillWidth: true
+                            visible: appearance.panel.dockAutoHide
+                            text: Language.text("Alt bar otomatik gizli; farkları görmek için alt kenara gel.")
+                            color: Look.quiet; font { family: Look.family; pixelSize: Look.captionSize }
+                            wrapMode: Text.WordWrap
+                        }
+                        Text {
+                            Layout.fillWidth: true
+                            visible: !appearance.panel.layoutSelectionAllowed
+                            text: Language.text("Yerleşim seçimi güvenli, özel veya sunum modunda kapalıdır.")
+                            color: Look.quiet; font { family: Look.family; pixelSize: Look.captionSize }
+                            wrapMode: Text.WordWrap
+                        }
                         GridLayout {
                             Layout.fillWidth: true
                             columns: width >= 290 ? 3 : 2
@@ -412,7 +433,7 @@ ColumnLayout {
                                                 y: 8
                                                 width: parent.width * (layoutTile.clone ? .70 : layoutTile.side ? .38 : layoutTile.wide ? .73 : layoutTile.condensed ? .46 : .58)
                                                 height: parent.height * (layoutTile.side ? .56 : layoutTile.wide ? .59 : layoutTile.condensed ? .42 : .49)
-                                                radius: 4; color: Look.raised
+                                                radius: Look.corner(6); color: Look.raised
                                                 Rectangle {
                                                     visible: !layoutTile.clone
                                                     x: 3; y: 3; width: parent.width - 6; height: 3; radius: 1.5

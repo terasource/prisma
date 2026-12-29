@@ -574,11 +574,11 @@ ColumnLayout {
     component AppTile: Button {
         id: pin
         required property var modelData
-        scale: Look.smoothPanels && down ? 0.92 : 1
+        scale: Look.smoothStructure && down ? 0.92 : 1
         Behavior on scale { NumberAnimation { duration: Look.time(115); easing.type: Easing.OutCubic } }
         Layout.fillWidth: true
         Layout.preferredWidth: 0
-        Layout.preferredHeight: Look.smoothPanels ? 69 : 76
+        Layout.preferredHeight: Look.smoothStructure ? 69 : 76
         text: modelData.name
         Accessible.name: text
         hoverEnabled: true
@@ -599,8 +599,8 @@ ColumnLayout {
             spacing: 2
             AppIcon {
                 Layout.alignment: Qt.AlignHCenter
-                Layout.preferredWidth: Look.smoothPanels ? 34 : 42
-                Layout.preferredHeight: Look.smoothPanels ? 34 : 42
+                Layout.preferredWidth: Look.smoothStructure ? 34 : 42
+                Layout.preferredHeight: Look.smoothStructure ? 34 : 42
                 icon: pin.modelData.icon ?? ""
                 name: pin.text
             }
@@ -640,16 +640,16 @@ ColumnLayout {
         objectName: "commandQuery"
         visible: launcher.plain
         Layout.fillWidth: true
-        Layout.preferredHeight: Look.smoothPanels ? 38 : 45
+        Layout.preferredHeight: Look.smoothStructure ? 38 : 45
         leftPadding: 38
         rightPadding: 82
-        placeholderText: launcher.workspaceHome || Look.smoothPanels ? Language.text("Uygulama, dosya veya web’de ara") : Language.text("Uygulama, dosya, 12*8, 100 dolar kaç tl…")
+        placeholderText: launcher.workspaceHome || Look.smoothStructure ? Language.text("Uygulama, dosya veya web’de ara") : Language.text("Uygulama, dosya, 12*8, 100 dolar kaç tl…")
         Accessible.name: Language.text("Uygulama veya komut ara")
         Accessible.description: Language.text("Örnek: birim 5 km -> m")
         placeholderTextColor: launcher.panel.muted
         color: launcher.panel.ink
         selectByMouse: true
-        font { family: launcher.panel.typeface; pixelSize: Look.type(Look.smoothPanels ? 13 : 16); weight: Font.Medium }
+        font { family: launcher.panel.typeface; pixelSize: Look.type(Look.smoothStructure ? 13 : 16); weight: Font.Medium }
         SymbolIcon {
             anchors.left: parent.left
             anchors.leftMargin: 13
@@ -725,7 +725,7 @@ ColumnLayout {
 
         ColumnLayout {
             width: home.availableWidth
-            spacing: Look.smoothPanels ? Look.gap : 13
+            spacing: Look.smoothStructure ? Look.gap : 13
 
             RowLayout {
                 objectName: "launcherWorkspaceHeader"
@@ -842,7 +842,7 @@ ColumnLayout {
                 Layout.fillWidth: true
                 columns: launcher.workspaceHome ? 2 : 1
                 columnSpacing: Look.gap
-                rowSpacing: Look.smoothPanels ? Look.gap : 13
+                rowSpacing: Look.smoothStructure ? Look.gap : 13
                 Item {
                     objectName: "launcherPinnedShelf"
                     Layout.fillWidth: true
@@ -854,12 +854,12 @@ ColumnLayout {
                     ColumnLayout {
                         id: pinColumn
                         anchors { left: parent.left; right: parent.right; top: parent.top; margins: launcher.workspaceHome ? Look.inset : 0 }
-                        spacing: Look.smoothPanels || launcher.workspaceHome ? Look.gap : 13
+                        spacing: Look.smoothStructure || launcher.workspaceHome ? Look.gap : 13
                         RowLayout {
                             Layout.fillWidth: true
                             ShelfLabel { text: Language.text("Sabitlenenler"); color: launcher.panel.muted; Layout.fillWidth: true }
                             PanelButton {
-                                visible: launcher.workspaceHome || !Look.smoothPanels
+                                visible: launcher.workspaceHome || !Look.smoothStructure
                                 objectName: "launcherAllApps"
                                 text: Language.text("Tüm uygulamalar")
                                 quiet: true
@@ -875,7 +875,7 @@ ColumnLayout {
                             columns: Math.max(2, Math.min(6, Math.floor((width + 4) / 73)))
                             uniformCellWidths: true
                             columnSpacing: Look.unit
-                            rowSpacing: Look.smoothPanels ? Look.unit : 2
+                            rowSpacing: Look.smoothStructure ? Look.unit : 2
 
                             Repeater {
                                 id: pinnedTiles
@@ -883,7 +883,7 @@ ColumnLayout {
                                 delegate: AppTile { objectName: "launcherPinnedApp" }
                             }
                             Repeater {
-                                model: (Look.smoothPanels || launcher.workspaceHome) && pinnedTiles.count ? Math.max(0, pinnedGrid.columns - pinnedTiles.count) : 0
+                                model: (Look.smoothStructure || launcher.workspaceHome) && pinnedTiles.count ? Math.max(0, pinnedGrid.columns - pinnedTiles.count) : 0
                                 Item { Layout.fillWidth: true; Layout.preferredWidth: 0 }
                             }
                         }
@@ -901,15 +901,15 @@ ColumnLayout {
                     ColumnLayout {
                         id: recentColumn
                         anchors { left: parent.left; right: parent.right; top: parent.top; margins: launcher.workspaceHome ? Look.inset : 0 }
-                        spacing: Look.smoothPanels || launcher.workspaceHome ? Look.gap : 13
+                        spacing: Look.smoothStructure || launcher.workspaceHome ? Look.gap : 13
                         Repeater {
                             model: [
-                                {page: "files", name: Language.text("Son dosyalar"), glyph: "folder", entries: launcher.fileResults().slice(0, launcher.workspaceHome ? 4 : Look.smoothPanels ? 2 : 6)},
+                                {page: "files", name: Language.text("Son dosyalar"), glyph: "folder", entries: launcher.fileResults().slice(0, launcher.workspaceHome ? 4 : Look.smoothStructure ? 2 : 6)},
                                 {page: "sites", name: Language.text("Sabitlenen siteler"), glyph: "globe", entries: launcher.workspaceHome && launcher.workspacePrivate ? [] : launcher.siteResults().slice(0, 4)}
                             ]
                             delegate: ColumnLayout {
                                 id: section
-                                visible: launcher.workspaceHome || !Look.smoothPanels || modelData.entries.length > 0
+                                visible: launcher.workspaceHome || !Look.smoothStructure || modelData.entries.length > 0
                                 required property var modelData
                                 Layout.fillWidth: true
                                 spacing: Look.unit
@@ -917,7 +917,7 @@ ColumnLayout {
                                 PanelButton {
                                     objectName: section.modelData.page === "sites" ? "launcherSites" : "launcherFiles"
                                     text: section.modelData.name
-                                    symbol: launcher.workspaceHome || !Look.smoothPanels ? section.modelData.glyph : ""
+                                    symbol: launcher.workspaceHome || !Look.smoothStructure ? section.modelData.glyph : ""
                                     iconInk: Tones.of(symbol)
                                     iconSize: 15
                                     quiet: true
@@ -948,7 +948,7 @@ ColumnLayout {
                                             objectName: modelData.action === "site" ? "launcherPinnedSite" : "launcherRecentFile"
                                             Layout.fillWidth: true
                                             Layout.preferredWidth: 0
-                                            Layout.preferredHeight: launcher.workspaceHome ? 36 : Look.smoothPanels ? 33 : 41
+                                            Layout.preferredHeight: launcher.workspaceHome ? 36 : Look.smoothStructure ? 33 : 41
                                             // The style's own padding is taller than the row.
                                             padding: 0
                                             leftPadding: Look.gap
@@ -983,7 +983,7 @@ ColumnLayout {
                                                     Text {
                                                         Layout.fillWidth: true
                                                         Layout.minimumWidth: 0
-                                                        visible: !launcher.workspaceHome && !Look.smoothPanels
+                                                        visible: !launcher.workspaceHome && !Look.smoothStructure
                                                         text: shortcut.modelData.detail ?? ""
                                                         color: launcher.panel.muted
                                                         elide: shortcut.modelData.action === "file" ? Text.ElideLeft : Text.ElideRight
@@ -1000,7 +1000,7 @@ ColumnLayout {
                 }
             }
             RowLayout {
-                visible: Look.smoothPanels && !launcher.workspaceHome
+                visible: Look.smoothStructure && !launcher.workspaceHome
                 Layout.fillWidth: true
                 ShelfLabel { text: Language.text("Tüm uygulamalar"); Layout.fillWidth: true }
                 PanelButton {
@@ -1020,20 +1020,20 @@ ColumnLayout {
                 }
             }
             GridLayout {
-                visible: Look.smoothPanels && !launcher.workspaceHome
+                visible: Look.smoothStructure && !launcher.workspaceHome
                 Layout.fillWidth: true
                 columns: pinnedGrid.columns
                 uniformCellWidths: true
                 columnSpacing: Look.unit
-                rowSpacing: Look.smoothPanels ? Look.unit : 2
+                rowSpacing: Look.smoothStructure ? Look.unit : 2
                 Repeater {
                     id: gridTiles
-                    model: Look.smoothPanels && !launcher.workspaceHome && home.visible
+                    model: Look.smoothStructure && !launcher.workspaceHome && home.visible
                         ? launcher.unhidden(typeof desktop.allApps === "function" ? desktop.allApps() : desktop.search("")).slice(0, pinnedGrid.columns * 2) : []
                     delegate: AppTile { objectName: "launcherGridApp" }
                 }
                 Repeater {
-                    model: Look.smoothPanels && gridTiles.count ? Math.max(0, pinnedGrid.columns - gridTiles.count) : 0
+                    model: Look.smoothStructure && gridTiles.count ? Math.max(0, pinnedGrid.columns - gridTiles.count) : 0
                     Item { Layout.fillWidth: true; Layout.preferredWidth: 0 }
                 }
             }

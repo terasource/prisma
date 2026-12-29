@@ -116,7 +116,7 @@ ColumnLayout {
             LabelText { Layout.fillWidth: home.dockHosted; color: Look.quiet; font.pixelSize: home.dockHosted ? Look.type(10) : Look.bodySize; text: Language.locale().toString(home.panel.clock, "dddd, d MMMM") }
         }
         LabelText { visible: !home.dockHosted; text: home.panel.timeText(); font { pixelSize: Look.type(21); weight: Font.DemiBold } }
-        Key { visible: !home.dockHosted && Look.dashboardExpanded; iconOnly: true; symbol: "grid"; text: Language.text("Sekmeler"); onClicked: home.panel.showPanelTabs = !home.panel.showPanelTabs }
+        Key { visible: !home.dockHosted && (Look.dashboardExpanded || Look.smoothStructure); iconOnly: true; symbol: "grid"; text: Language.text("Sekmeler"); onClicked: home.panel.showPanelTabs = !home.panel.showPanelTabs }
         Key {
             objectName: "dashboardStash"
             visible: home.panel.tools?.stashAvailable === true && !home.panel.safeMode
