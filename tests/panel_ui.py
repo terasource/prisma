@@ -6730,12 +6730,19 @@ class PanelTest(unittest.TestCase):
             # with local hide (the global fullscreen rule remains unchanged).
             self.layouts.extra_windows=[{"id":"fixture-game","app":"game","output":"DP-2",
                 "fullscreen":True,"isCurrent":True,"minimized":False}]
+            # The real KWin boundary exposes the authoritative fullscreen
+            # output list. The dock intentionally no longer guesses from a
+            # window row when this property exists.
+            self.layouts.fullscreen = ["DP-2"]
+            self.layouts.fullscreenOutputsChanged.emit()
             self.layouts.windowMenuChanged.emit()
             QTest.qWait(100)
             self.assertTrue(second.property("fullscreenHidden"))
             self.assertFalse(second.isVisible())
             self.assertTrue(first.property("outputHidden"))
             self.layouts.extra_windows=[]
+            self.layouts.fullscreen = []
+            self.layouts.fullscreenOutputsChanged.emit()
             self.layouts.windowMenuChanged.emit()
             QTest.qWait(100)
             self.assertTrue(second.isVisible())
