@@ -5065,7 +5065,7 @@ class PanelTest(unittest.TestCase):
         self.assertEqual(self.window.property("flashed").toVariant()["text"], "Oyundayken: 1 AI işi")
         self.assertFalse(self.window.property("lightAppearance"), "normal appearance returns when the game ends")
 
-    def test_hovering_music_notch_keeps_compact_preview_until_click(self):
+    def test_brief_music_hover_keeps_compact_preview_and_click_opens(self):
         previous_open = self.window.property("openMusic")
         previous_remember = self.window.property("rememberTab")
         previous_notch = self.window.property("notchMode")
@@ -5091,8 +5091,8 @@ class PanelTest(unittest.TestCase):
             self.assertFalse(island.property("showsTrackCard"))
             self.assertEqual(self.window.property("mode"), "", "ordinary music stays compact")
             self.session.play(title="Fresh music", artist="Artist", duration=180000, position=1500)
-            QTest.qWait(850)
-            self.assertEqual(self.window.property("mode"), "", "hover must not turn the preview into a second music page")
+            QTest.qWait(120)
+            self.assertEqual(self.window.property("mode"), "", "brief hover must not turn the preview into a second music page")
             self.assertTrue(island.property("showsTrackCard"))
             pos = island.mapToScene(QPointF(120, 28)).toPoint()
             QTest.mouseClick(self.window, Qt.LeftButton, Qt.NoModifier, pos)
@@ -5128,6 +5128,62 @@ class PanelTest(unittest.TestCase):
             self.window.setProperty("rememberTab", previous_remember)
             self.window.setProperty("notchMode", previous_notch)
             preferences.setProperty("lastTab", previous_last)
+
+    def test_long_music_hover_opens_landing_without_stealing_focus(self):
+        before = {name: self.window.property(name) for name in ("openMusic", "rememberTab", "notchMode", "reducedMotion", "custom")}
+        try:
+            for name, value in (("openMusic", False), ("rememberTab", False), ("notchMode", True), ("reducedMotion", True), ("custom", '{"homeDashboard":false,"trackRest":0}')):
+                self.window.setProperty(name, value)
+            self.window.setProperty("mode", "")
+            QTest.mouseMove(self.window, QPoint(20, 100))
+            self.layouts.covered = [self.window.property("outputName")]
+            self.layouts.coveredOutputsChanged.emit()
+            island = self.find_item("activityIsland")
+            self.desktop.keyboard_requests.clear()
+            QTest.mouseMove(self.window, QPoint(self.window.width() // 2, 14))
+            QTest.qWait(350)
+            self.assertTrue(island.property("showsMusic"))
+            self.assertEqual(self.window.property("mode"), "", "brief hover keeps music preview")
+            QTest.qWait(2200)
+            self.assertEqual(self.window.property("mode"), "overview", "sustained hover opens landing")
+            self.assertTrue(self.window.property("openedByPush"))
+            self.assertFalse(self.window.property("keyboardWanted"))
+            self.assertNotIn(True, self.desktop.keyboard_requests)
+            QTest.mouseMove(self.window, QPoint(self.window.width() // 2, 100))
+            QTest.qWait(650)
+            self.assertEqual(self.window.property("mode"), "overview")
+            QTest.mouseMove(self.window, QPoint(20, 100))
+            QTest.qWait(800)
+            self.assertEqual(self.window.property("mode"), "")
+        finally:
+            for name, value in before.items(): self.window.setProperty(name, value)
+
+    def test_long_track_card_hover_opens_landing_but_leaving_cancels(self):
+        before = {name: self.window.property(name) for name in ("openMusic", "rememberTab", "notchMode", "reducedMotion", "custom")}
+        try:
+            for name, value in (("openMusic", False), ("rememberTab", False), ("notchMode", True), ("reducedMotion", True), ("custom", '{"homeDashboard":false,"trackRest":0}')):
+                self.window.setProperty(name, value)
+            self.window.setProperty("mode", "")
+            QTest.mouseMove(self.window, QPoint(20, 100))
+            self.layouts.covered = [self.window.property("outputName")]
+            self.layouts.coveredOutputsChanged.emit()
+            island = self.find_item("activityIsland")
+            self.session.play(title="Fresh track fixture", artist="Fixture", duration=180000, position=1500)
+            QTest.mouseMove(self.window, QPoint(self.window.width() // 2, 14))
+            QTest.qWait(350)
+            self.assertTrue(island.property("showsTrackCard"))
+            self.assertEqual(self.window.property("mode"), "")
+            QTest.mouseMove(self.window, QPoint(20, 100))
+            QTest.qWait(1750)
+            self.assertEqual(self.window.property("mode"), "", "leaving before dwell cancels opening")
+            QTest.mouseMove(self.window, QPoint(self.window.width() // 2, 14))
+            QTest.qWait(2200)
+            self.assertEqual(self.window.property("mode"), "overview")
+            self.assertIsNone(self.window.property("flashed"))
+            self.assertFalse(self.window.property("keyboardWanted"))
+            self.assertEqual(self.session.media_requests, [], "hover never presses music controls")
+        finally:
+            for name, value in before.items(): self.window.setProperty(name, value)
 
     def test_new_track_shows_a_card_with_player_buttons(self):
         self.assertIsNone(self.window.property("flashed"), "music already playing at the start is no news")

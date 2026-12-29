@@ -1311,8 +1311,8 @@ Window {
     }
     Timer {
         // Still pressed against the edge: open the page the island would open on a click.
-        // Music already occupies a compact, actionable preview. A hover must not
-        // immediately replace it with a second music page; wait for a click.
+        // Media has a separate, longer dwell below so its compact preview
+        // is available first.
         interval: 520
         running: shell.notched && shell.peeking && shell.atEdge && shell.pushArmed && shell.mode === ""
             && (!lip.clockMode || !Look.get("lip"))
@@ -1322,6 +1322,25 @@ Window {
             shell.openedByPush = true // First, so the page never takes the keyboard from the user's typing.
             if (activityGlass.showsCapture || activityGlass.showsMicrophone) shell.openIdleIsland()
             else activityGlass.activate()
+            shell.openedByPush = shell.mode !== ""
+        }
+    }
+    // A brief media hover reveals the compact controls. A deliberate longer
+    // dwell opens the chosen landing, even when the pointer rests below the
+    // topmost two pixels. Do not invoke a click action (clipboard, recorder,
+    // external app, media controls, etc.) or take the active app's keyboard.
+    Timer {
+        id: mediaHoverDwell
+        interval: 1500
+        running: shell.notched && shell.islandShown && shell.nearIsland && shell.pushArmed
+            && shell.mode === "" && !shell.gameMode && !shell.approvalId && !shell.rightHistoryOpened
+            && !shell.presentationMode && (activityGlass.showsTrackCard || activityGlass.showsMusic && !shell.flashed)
+        onTriggered: {
+            shell.pushArmed = false
+            shell.openedByPush = true
+            shell.peeking = true
+            if (activityGlass.showsTrackCard) shell.flashed = null
+            shell.openIdleIsland()
             shell.openedByPush = shell.mode !== ""
         }
     }

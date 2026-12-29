@@ -8,6 +8,11 @@
 
 #include <QElapsedTimer>
 #include <QDateTime>
+#include <QDBusConnection>
+#include <QDBusMessage>
+#include <QDBusObjectPath>
+#include <QDBusVariant>
+#include <QDBusVirtualObject>
 #include <QSettings>
 #include <QTemporaryDir>
 #include <QTimer>
@@ -30,6 +35,40 @@ public:
 protected:
     void mouseReleaseEvent(QMouseEvent *) override { if (clicked) clicked(); }
     void paintEvent(QPaintEvent *) override { QPainter(this).fillRect(QRect(QPoint(), size()), Qt::darkBlue); }
+};
+
+// A silent, synthetic MPRIS session for the private compositor tests.
+class MediaFixture final : public QDBusVirtualObject
+{
+public:
+    explicit MediaFixture(QString marker) : m_marker(std::move(marker)) {}
+    QString introspect(const QString &) const override { return {}; }
+    bool handleMessage(const QDBusMessage &message, const QDBusConnection &bus) override {
+        if (message.member() == u"Get" && message.interface() == u"org.freedesktop.DBus.Properties") {
+            bus.send(message.createReply(QVariant::fromValue(QDBusVariant(QStringLiteral("prisma-fixture")))));
+            return true;
+        }
+        if (message.member() == u"GetAll" && message.interface() == u"org.freedesktop.DBus.Properties") {
+            const bool changed = QFile::exists(m_marker);
+            const QVariantMap metadata{{"xesam:title", changed ? "Second fixture" : "First fixture"},
+                {"xesam:artist", QStringList{"Fixture artist"}}, {"mpris:length", qint64(120000000)},
+                {"mpris:trackid", QVariant::fromValue(QDBusObjectPath(changed ? "/track/two" : "/track/one"))}};
+            const QVariantMap state{{"Metadata", metadata}, {"Position", qint64(30000000)},
+                {"PlaybackStatus", "Playing"}, {"CanControl", true}, {"CanPlay", true}, {"CanPause", true},
+                {"CanSeek", true}, {"CanGoNext", true}, {"CanGoPrevious", true}};
+            bus.send(message.createReply(QVariant::fromValue(state)));
+            return true;
+        }
+        if (message.interface() == u"org.mpris.MediaPlayer2.Player") {
+            std::fputs("UNEXPECTED COMMAND\n", stdout);
+            std::fflush(stdout);
+            bus.send(message.createReply());
+            return true;
+        }
+        return false;
+    }
+private:
+    QString m_marker;
 };
 
 class FakeInput final : public QWaylandClientExtensionTemplate<FakeInput>, public QtWayland::org_kde_kwin_fake_input
@@ -106,6 +145,15 @@ int main(int argc, char **argv)
         const bool ok = verifyAgentFeed(tokens, layouts);
         std::fputs(ok ? "Agent feed lifecycle/privacy PASS\n" : "Agent feed lifecycle/privacy FAIL\n", stderr);
         return ok ? 0 : 3;
+    }
+    if (argc == 3 && qstrcmp(argv[1], "--media-fixture") == 0) {
+        auto bus = QDBusConnection::sessionBus();
+        MediaFixture fixture(QString::fromLocal8Bit(argv[2]));
+        if (!bus.registerVirtualObject("/org/mpris/MediaPlayer2", &fixture)
+            || !bus.registerService("org.mpris.MediaPlayer2.prismaFixture")) return 3;
+        std::fputs("ready\n", stdout);
+        std::fflush(stdout);
+        return app.exec();
     }
     if (argc == 3) {
         app.setDesktopFileName(QString::fromLocal8Bit(argv[2]));

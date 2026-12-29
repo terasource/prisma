@@ -81,6 +81,7 @@ if [[ ${PRIZMA_VERIFY_KWIN:-0} == 1 ]]; then
     PYTHONDONTWRITEBYTECODE=1 python3 tests/kwin_dock_click_smoke.py "$build/prizma-preview" "$build/session-route-probe"
     PYTHONDONTWRITEBYTECODE=1 python3 tests/kwin_switcher_smoke.py "$build/session-route-probe"
     PYTHONDONTWRITEBYTECODE=1 python3 tests/kwin_notch_smoke.py "$build/prizma-preview" "$build/session-route-probe"
+    PYTHONDONTWRITEBYTECODE=1 python3 tests/kwin_media_hover_smoke.py "$build/prizma-preview" "$build/session-route-probe"
     python3 tests/kwin_recovery_smoke.py "$build/prizma-preview"
     python3 tests/kwin_layout_smoke.py "$build/kwin-layout-probe"
 fi
