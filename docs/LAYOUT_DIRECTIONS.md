@@ -14,7 +14,7 @@ kaynak kodu kopyalanmaz; referans alınan şey işlev ve düzen fikridir.
 | Clone ekran görüntüsü arşivi | Üstten açılan siyah ada, tek sıra sekme; medya, hızlı ayar, pano, çalışma alanı; alt dock | Klasik görünüm ve yerleşim mevcut kullanıcıya ait tercihlerle kalır |
 | PixelPerch, 00:01–03 | Saat ve medya üstte, uygulama ızgarası ve son dosyalar yan yana | Workspace başlat ekranı; gerçek kaynaklar ve dar ekran geri dönüşü |
 | PixelPerch, 00:04–09 | Anında filtreli arama; merkezi seçili büyük pencere kartı | Mevcut arama komut paletini koru; seçilebilir kart-karusel Alt+Tab deneyi sonra, her platform ayrı |
-| PixelPerch, 00:10–15 | Üstte kapalı halde saat/kısa tarih; takvimde büyük seçili gün ve ay grid'i; doğal dilde hatırlatma | Ortak saat/tarih ve responsive takvim; mevcut doğrulamalı hatırlatma hizmeti |
+| PixelPerch, 00:10–15 | Üstte kapalı halde saat/kısa tarih; takvimde büyük seçili gün ve ay grid'i; doğal dilde hatırlatma | Gizli notch açma kapsülünde saat/tarih ve responsive takvim; mevcut doğrulamalı hatırlatma hizmeti |
 | Refract, yaklaşık 00:00–25 | Dar uzun dashboard, medya, odak, görev, sistem ve cihaz kartları | Refract yerleşimi; yerel dock dashboard ve kompakt sekmeler |
 | Refract, yaklaşık 01:05–01:15 | Ay grid'i solda, seçili tarih/görev sağda; büyük medya kapağı | Takvim yönü ve medya paneli için tercih; gerçek medya kaynağı |
 | Smooth | Sıralanabilir, ortalanmış ayrık dock adaları ve yakın açılan paneller | Ayrık ada yerleşimi; mevcut per-output/anchor, focus ve gizleme kuralları |
@@ -50,5 +50,5 @@ kaynak kodu kopyalanmaz; referans alınan şey işlev ve düzen fikridir.
 ## Uygulanan seçenekler
 
 - Klasik (mevcut ayarları korur), Notch düzeni (arşivdeki ikon sırası ve kompakt overview), Kompakt şerit, Çalışma alanı (PixelPerch), Yüzen adalar (Smooth), Sağ pano (Refract). Önizleme kartları aynı seçili renk temasını kullanır. Workspace başlatıcı gerçek dock anchor üzerinden açılır; Refract saat tıklaması dashboard/focus/takvim aile popup’ına gider.
-- Takvim seçili gün/agenda ve ay ızgarası, açık hatırlatma önizlemesi; Refract geniş görünümde yalnız kolon sırası ters. Üst saat/tarih ortak locale ve saat ayarlarından.
+- Takvim seçili gün/agenda ve ay ızgarası, açık hatırlatma önizlemesi; Refract geniş görünümde yalnız kolon sırası ters. Kapalı notch yalnızca hover göstergesinde saat ve kısa tarih; açılan normal ada ve uyarı/medya yüksekliği eskisi gibi, ortak locale ve saat ayarları kullanılır.
 - Akışkan cam ayrı, isteğe bağlı malzeme; KDE desteği yoksa veya hafif modda okunabilir opak düşüş. Ekran kartlarının fiziksel ve tüm DPI kabulü hâlâ ayrıca yapılmalıdır.
