@@ -1986,7 +1986,7 @@ Window {
                 part: "clock"
                 visible: !dock.hiddenParts.includes("clock")
                 Accessible.name: timeText.text + ", " + dateText.text
-                readonly property bool inlineDate: Look.layoutId === "smooth" && Look.get("dockDate")
+                readonly property bool inlineDate: (Look.layoutId === "smooth" || Look.cloneLayout) && Look.get("dockDate")
                 onClicked: dock.openDockPage(clockButton, Look.refractLayout ? "dashboard" : "calendar")
                 contentItem: Item {
                     implicitWidth: clockButton.inlineDate ? timeText.implicitWidth + dateText.implicitWidth + dock.px(7)
@@ -2009,9 +2009,9 @@ Window {
                             visible: Look.get("dockDate")
                             x: clockButton.inlineDate ? 0 : parent.width - width
                             y: clockButton.inlineDate ? (parent.height - height) / 2 : timeText.height + dock.px(1)
-                            text: Language.locale().toString(dock.island.clock, "d MMM ddd")
+                            text: Language.locale().toString(dock.island.clock, Look.cloneLayout ? "d ddd" : "d MMM ddd")
                             color: (Look.light ? Look.quiet : "#a8a5ad")
-                            font { family: Look.family; pixelSize: dock.type(clockButton.inlineDate ? 11 : 10) }
+                            font { family: Look.family; pixelSize: dock.type(Look.cloneLayout ? 12 : clockButton.inlineDate ? 11 : 10) }
                         }
                     }
                 }

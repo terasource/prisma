@@ -19,9 +19,11 @@ const profiles = Object.freeze([
     Object.freeze({ id: "refract", name: "Sağ pano", detail: "Alt bardaki saatten dikey sağ pano ve bölümlü bar.", defaults: Object.freeze({
         dockGap: 2, dockIcon: 25, dockBottom: 8, dockIslands: true, dockReadingSide: "right", compactNavigation: true, pageSize: 100, homeDashboard: true
     }) }),
-    Object.freeze({ id: "clone", name: "Notch düzeni", detail: "Tam ikon sırası, kompakt ada ve ayrı bar grupları.", defaults: Object.freeze({
-        dockGap: 2, dockIcon: 30, dockBottom: 5, dockIslands: true, dockReadingSide: "right", dockPlace: "centre",
-        compactNavigation: false, pageSize: 100, homeDashboard: false, controlsLevelStyle: "bars"
+    Object.freeze({ id: "clone", name: "Notch düzeni", detail: "Kompakt referans adası ve solda durum adacıkları.", defaults: Object.freeze({
+        dockGap: 2, dockIcon: 30, dockBottom: 5, dockIslands: true, dockReadingSide: "left", dockPlace: "centre",
+        compactNavigation: false, pageSize: 100, homeDashboard: false, controlsLevelStyle: "bars",
+        tabOrder: "activity,sites,sessions,tools,clipboard,overview,controls,record,phone,call,notes,system,dashboard,calendar",
+        dockReadingOrder: "memory,weather,battery,sound,music"
     }) })
 ])
 function valid(id) { return typeof id === "string" && profiles.some(profile => profile.id === id) }

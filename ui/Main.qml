@@ -2273,13 +2273,18 @@ Window {
     // before acquiring its shared file and voice providers.
     readonly property bool notchLauncherMounted: popover.displayMode === "search"
     property var workspaceDockLauncher: null
+    // Reference density is a default for normal text and sufficient width.
+    // Small displays or an accessibility text/page setting keep the same
+    // destinations but receive more vertical room rather than clipping.
+    readonly property bool cloneReferenceDensity: Look.cloneLayout && shell.width >= 380
+        && Look.get("textSize") <= 100 && Look.get("pageSize") >= 100
     readonly property var paneSizes: ({
         mail: [400, Math.min(420, Math.max(244, 170 + shell.mailActivity.rows.length * 70))],
         clipboardSettings: [470, 360],
         stash: [360, Math.min(350, Math.max(shell.tools?.stashPreview?.state === "ready" ? 330 : 216, 156 + (shell.tools?.stashEntries?.length ?? 0) * 52))],
         organizer: [460, 374], fileSuggestions: [460, 500], miniExplorer: [460, 390],
         search: shell.compactUnitConverter ? [420, 162] : Look.workspaceLayout === true && !shell.presentationMode && !shell.safeMode ? [700, 480] : Look.smoothStructure ? [514, 474] : [508, 535], windows: [650, Math.min(430, 200 + Math.ceil(Math.max(1, openWindowCount) / 3) * 123)],
-        activity: [Look.workspaceLayout ? 626 : 436, lyricsShown && song && !!lyrics ? 390 : Look.workspaceLayout ? 240 : 188], emoji: [452, 420], code: [400, 440], disk: [450, 520], limits: [400, 420], updates: [420, 400], game: [470, 262 + 30 * Math.min(2, (studio?.audio?.players ?? []).length)], focus: [400, focusQuietEnabled ? 307 : 276], phone: [436, 330], call: [436, 214], approval: [420, 268], clipboard: [470, 280], controls: controlsRingLevels
+        activity: Look.cloneLayout ? [356, lyricsShown && song && !!lyrics ? 390 : cloneReferenceDensity ? 135 : 188] : [Look.workspaceLayout ? 626 : 436, lyricsShown && song && !!lyrics ? 390 : Look.workspaceLayout ? 240 : 188], emoji: [452, 420], code: [400, 440], disk: [450, 520], limits: [400, 420], updates: [420, 400], game: [470, 262 + 30 * Math.min(2, (studio?.audio?.players ?? []).length)], focus: [400, focusQuietEnabled ? 307 : 276], phone: [436, 330], call: [436, 214], approval: [420, 268], clipboard: [470, 280], controls: Look.cloneLayout && !controlsRingLevels ? [356, cloneReferenceDensity ? 174 + controlsDisplayRoom : 458 + controlsPowerRoom + controlsDisplayRoom] : controlsRingLevels
             ? [nativeShell ? 520 : 436, (nativeShell ? 424 : 360) + (nativeShell ? 0 : controlsDisplayRoom)
                 + controlsPowerRoom + (Look.smoothStructure ? 40 : 0)]
             : controlsSmoothLayout
@@ -2287,7 +2292,7 @@ Window {
                 : [nativeShell ? 520 : 436, (nativeShell ? 348 : 280) + (nativeShell ? 0 : controlsDisplayRoom) + controlsPowerRoom],
         calendar: Look.workspaceLayout ? [626, shell.width < 560 ? 390 : 282] : [540, 350], appearanceIntent: [428, 291], appearance: [568, 452], rules: [404, 425], profiles: [374, 314],
         sessions: [436, sessionHistory ? 394 : (promptActivities.some(row => row.agentFeed) ? 374 : 330)], widgets: [384, 283], widgetPacks: [436, 390],
-        sites: [436, 250], chat: [422, 395], studio: [440, 405], dashboard: [Look.workspaceLayout ? 626 : 540, Look.dashboardExpanded === true ? 590 : 476], overview: [436, 430], day: [388, 440], mixer: [388, 420], battery: [388, 392], notes: [400, 440], record: [436, 248 + 46 * Math.ceil(deckShown.length / 3)], downloads: [420, 452], tools: [436, 360], wallpapers: [470, 500],
+        sites: Look.cloneLayout ? [356, 200] : [436, 250], chat: [422, 395], studio: [440, 405], dashboard: [Look.workspaceLayout ? 626 : 540, Look.dashboardExpanded === true ? 590 : 476], overview: Look.cloneLayout && !presentationMode ? [356, cloneReferenceDensity && overviewShownCards.length === 4 ? 164 : 430] : [436, 430], day: [388, 440], mixer: [388, 420], battery: [388, 392], notes: [400, 440], record: [436, 248 + 46 * Math.ceil(deckShown.length / 3)], downloads: [420, 452], tools: [436, 360], wallpapers: [470, 500],
         metrics: [392, 430], system: [492, 540], processes: [430, 360], project: [436, 440], icons: [450, 510], translate: [436, 330], tour: [436, 330],
         // The list keeps room for at least four rows whatever stands above it.
         tokens: [400, 118 + (promptActivity ? 58 : 0)
@@ -3232,10 +3237,10 @@ Window {
             parent: pageFrame
             anchors.fill: parent
             // Wide enough at the sides and below for the island's round corners.
-            anchors.leftMargin: shell.width < 420 || (Look.smoothStructure && ["controls","dashboard","search"].includes(shell.mode)) ? 12 : 21
+            anchors.leftMargin: Look.cloneLayout && ["overview", "activity", "controls", "sites"].includes(popover.displayMode) ? 16 : shell.width < 420 || (Look.smoothStructure && ["controls","dashboard","search"].includes(shell.mode)) ? 12 : 21
             anchors.rightMargin: anchors.leftMargin
             anchors.topMargin: 4
-            anchors.bottomMargin: 19
+            anchors.bottomMargin: Look.cloneLayout && ["overview", "activity", "controls", "sites"].includes(popover.displayMode) ? 7 : 19
             opacity: 1
             transform: Translate { id: paneEntrance }
             // Durations are selected at animation start. A live policy change must

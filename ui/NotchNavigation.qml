@@ -12,18 +12,18 @@ Item {
     property color quietInk: Look.faint
     readonly property bool tight: width < 420
     // Workspace keeps every command reachable when reference-width icons no longer fit.
-    readonly property bool compactMode: Look.get("compactNavigation") || (Look.workspaceLayout && width < 500)
+    readonly property bool compactMode: Look.get("compactNavigation") || (Look.workspaceLayout && width < 500) || (Look.cloneLayout && width < 340)
     // The icons share the band: the busy dot and the rounded ends stay free on both sides.
     readonly property bool workspaceBand: Look.workspaceLayout && width >= 680
     readonly property real room: Math.min(workspaceBand ? 36 : 30, (width - 58 - 11 - row.spacing * panel.shownTabs.length) / Math.max(1, panel.shownTabs.length - 1))
-    readonly property int glyphSize: workspaceBand ? 20 : 17
+    readonly property int glyphSize: Look.cloneLayout ? 15 : workspaceBand ? 20 : 17
     // The expanded band's blank padding is inside the visible surface. Absorb
     // its clicks without closing it; the active tab remains the explicit toggle.
     MouseArea { anchors.fill: parent }
     Rectangle {
         objectName: "islandBusyDot"
-        x: 20
-        y: 20
+        x: Look.cloneLayout ? 16 : 20
+        y: Look.cloneLayout ? 11 : 20
         visible: nav.panel.recording || (nav.panel.studio?.audio?.streams ?? []).length > 0
         width: 7; height: 7
         radius: 3.5
@@ -122,7 +122,7 @@ Item {
     Row {
         id: row
         anchors.horizontalCenter: parent.horizontalCenter
-        y: 9
+        y: Look.cloneLayout ? 3 : 9
         spacing: nav.tight ? 0 : nav.workspaceBand ? 4 : 3
         Repeater {
             model: Look.wordNavigation || nav.compactMode ? [] : nav.panel.shownTabs
@@ -132,7 +132,7 @@ Item {
                 readonly property bool divider: modelData.mode === ""
                 readonly property bool current: !divider && nav.panel.mode === modelData.mode
                 width: divider ? 11 : nav.room
-                height: 30
+                height: Look.cloneLayout ? 22 : 30
                 Rectangle { anchors.centerIn: parent; visible: tab.divider; width: 1; height: 12; color: Look.pressed }
                 Rectangle {
                     anchors { fill: parent; margins: 1 }

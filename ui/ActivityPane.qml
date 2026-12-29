@@ -24,8 +24,9 @@ Item {
     readonly property color secondaryInk: coverLit ? "#d7dae3" : Look.soft
     readonly property color progressInk: coverLit ? "#f0efea" : panel.accent
     readonly property bool showLyrics: !compactPlayer && panel.lyricsShown && panel.song && !!panel.lyrics
+    readonly property bool cloneCompact: Look.cloneLayout && !compactPlayer && !showLyrics && width >= 330 && Look.get("textSize") <= 100
     readonly property bool compact: width < 296 || (!showLyrics && playerRoom < 156)
-    readonly property int coverSize: Math.min(compact ? 72 : 88, Math.max(56, Math.floor(width * 0.24 / Look.unit) * Look.unit))
+    readonly property int coverSize: cloneCompact ? 64 : Math.min(compact ? 72 : 88, Math.max(56, Math.floor(width * 0.24 / Look.unit) * Look.unit))
     readonly property real duration: Number.isFinite(media.duration) ? Math.max(0, media.duration) : 0
     readonly property real position: {
         const reported = media.position ?? -1
@@ -58,7 +59,7 @@ Item {
         property string symbol
         property bool primary: false
         property bool selected: false
-        property int targetSize: activity.compact ? 28 : 36
+        property int targetSize: activity.cloneCompact ? 28 : activity.compact ? 28 : 36
         property int iconSize: activity.compact ? 16 : 20
         padding: 0
         implicitWidth: targetSize
@@ -69,7 +70,7 @@ Item {
         HoverHandler { cursorShape: Qt.PointingHandCursor }
         background: Rectangle {
             radius: transport.primary ? Look.corner(Math.min(width, height) / 2) : Look.controlRadius
-            color: transport.primary ? (transport.down ? Qt.darker(activity.progressInk, 1.12) : activity.progressInk)
+            color: transport.primary && !activity.cloneCompact ? (transport.down ? Qt.darker(activity.progressInk, 1.12) : activity.progressInk)
                 : transport.down || transport.selected ? Qt.alpha(activity.primaryInk, 0.16)
                 : transport.hovered ? Qt.alpha(activity.primaryInk, 0.10) : "transparent"
             border.width: transport.visualFocus ? 2 : 0
@@ -82,7 +83,7 @@ Item {
                 width: transport.iconSize; height: width
                 scale: transport.down ? 0.90 : 1
                 name: transport.symbol
-                ink: transport.primary ? Look.foregroundFor(transport.background.color) : activity.primaryInk
+                ink: transport.primary && !activity.cloneCompact ? Look.foregroundFor(transport.background.color) : activity.primaryInk
             }
         }
         PanelToolTip { parent: transport; text: transport.text; visible: transport.hovered && !transport.down }
@@ -100,11 +101,12 @@ Item {
         anchors { left: parent.left; right: parent.right; top: parent.top }
         height: activity.showLyrics ? activity.playerRoom : implicitHeight
         visible: activity.present
-        spacing: activity.compact ? Look.unit : Look.gap
+        spacing: activity.cloneCompact ? 5 : activity.compact ? Look.unit : Look.gap
 
         RowLayout {
+            id: heroRow
             Layout.fillWidth: true
-            spacing: Look.inset
+            spacing: activity.cloneCompact ? 9 : Look.inset
             Item {
                 id: art
                 objectName: "mediaArt"
@@ -138,6 +140,7 @@ Item {
                 }
             }
             ColumnLayout {
+                id: metadata
                 Layout.fillWidth: true
                 Layout.minimumWidth: 0
                 spacing: Look.unit
@@ -151,7 +154,7 @@ Item {
                     elide: Text.ElideRight
                     maximumLineCount: 1
                     color: activity.primaryInk
-                    font { family: activity.panel.typeface; pixelSize: Look.type(activity.compact ? 15 : 18); weight: Font.DemiBold; letterSpacing: -0.2 }
+                    font { family: activity.panel.typeface; pixelSize: Look.type(activity.cloneCompact ? 15 : activity.compact ? 15 : 18); weight: Font.DemiBold; letterSpacing: -0.2 }
                     HoverHandler { id: titleHover }
                     PanelToolTip { parent: title; text: title.text; visible: titleHover.hovered && title.truncated }
                 }
@@ -169,7 +172,9 @@ Item {
                 Item {
                     id: transportRow
                     objectName: "mediaTransportRow"
-                    Layout.fillWidth: true
+                    parent: activity.cloneCompact ? heroRow : metadata
+                    Layout.fillWidth: !activity.cloneCompact
+                    Layout.preferredWidth: activity.cloneCompact ? playback.implicitWidth + (lyricsButton.visible ? lyricsButton.width + playback.spacing : 0) : -1
                     Layout.minimumWidth: 0
                     Layout.preferredHeight: Math.max(playback.implicitHeight, lyricsButton.visible ? lyricsButton.implicitHeight : 0)
                     RowLayout {
@@ -180,7 +185,7 @@ Item {
                         height: implicitHeight
                         // Center the playback group in the full player, not just
                         // the text column; clamp on compact pages to avoid art or lyrics.
-                        x: Math.max(0, Math.min(available - width, (transportRow.width - art.width - Look.inset - width) / 2))
+                        x: activity.cloneCompact ? 0 : Math.max(0, Math.min(available - width, (transportRow.width - art.width - Look.inset - width) / 2))
                         anchors.verticalCenter: parent.verticalCenter
                         Transport {
                             objectName: "mediaPrevious"
@@ -192,8 +197,8 @@ Item {
                         Transport {
                             objectName: "mediaToggle"
                             primary: true
-                            targetSize: activity.compact ? 32 : 40
-                            iconSize: activity.compact ? 20 : 25
+                            targetSize: activity.cloneCompact ? 35 : activity.compact ? 32 : 40
+                            iconSize: activity.cloneCompact ? 24 : activity.compact ? 20 : 25
                             enabled: activity.media.playing ? activity.media.pausable === true : activity.media.playable === true
                             text: activity.media.playing ? Language.text("Duraklat") : Language.text("Oynat")
                             symbol: activity.media.playing ? "pause-filled" : "play-filled"
@@ -230,11 +235,11 @@ Item {
         }
         RowLayout {
             Layout.fillWidth: true
-            Layout.preferredHeight: activity.compact ? 20 : 24
+            Layout.preferredHeight: activity.cloneCompact ? 16 : activity.compact ? 20 : 24
             spacing: Look.gap
             Clock {
                 objectName: "mediaElapsed"
-                visible: activity.positionKnown
+                visible: activity.positionKnown && !activity.cloneCompact
                 text: activity.formatPosition(activity.position)
             }
             MediaSeekSlider {
@@ -244,7 +249,7 @@ Item {
                 Layout.fillWidth: true
                 Layout.minimumWidth: 0
                 Layout.preferredHeight: 20
-                waveform: true
+                waveform: !activity.cloneCompact
                 playing: activity.media.playing === true
                 visible: activity.hasTimeline
                 enabled: seekReady
@@ -264,7 +269,7 @@ Item {
             }
             Clock {
                 objectName: "mediaDuration"
-                visible: activity.duration > 0
+                visible: activity.duration > 0 && !activity.cloneCompact
                 // Without a known position, only show the reported total duration.
                 text: activity.positionKnown ? "-" + activity.formatPosition(activity.duration - activity.position) : activity.formatPosition(activity.duration)
             }
@@ -272,13 +277,15 @@ Item {
         RowLayout {
             objectName: "mediaVolumeRow"
             Layout.fillWidth: true
-            Layout.preferredHeight: 28
-            visible: activity.panel.session.audioReady === true
-            spacing: Look.gap
+            Layout.preferredHeight: activity.cloneCompact ? 22 : 28
+            visible: activity.cloneCompact || activity.panel.session.audioReady === true
+            spacing: activity.cloneCompact ? 5 : Look.gap
+            Clock { visible: activity.cloneCompact && activity.positionKnown; text: activity.formatPosition(activity.position) }
             Item { Layout.fillWidth: true; Layout.minimumWidth: 0 }
             Transport {
                 objectName: "mediaMute"
-                targetSize: 28; iconSize: 15
+                visible: activity.panel.session.audioReady === true
+                targetSize: activity.cloneCompact ? 22 : 28; iconSize: 15
                 symbol: activity.panel.session.muted ? "muted" : "volume"
                 text: activity.panel.session.muted ? Language.text("Sesi aç") : Language.text("Sesi kapat")
                 selected: activity.panel.session.muted === true
@@ -286,10 +293,11 @@ Item {
             }
             PanelSlider {
                 objectName: "mediaVolume"
+                visible: activity.panel.session.audioReady === true
                 Layout.fillWidth: true
                 Layout.minimumWidth: 24
-                Layout.preferredWidth: 132
-                Layout.maximumWidth: 176
+                Layout.preferredWidth: activity.cloneCompact ? 84 : 132
+                Layout.maximumWidth: activity.cloneCompact ? 84 : 176
                 Layout.preferredHeight: 24
                 slim: true
                 ink: activity.primaryInk
@@ -300,8 +308,9 @@ Item {
                 Accessible.name: Language.text("Ses")
                 onMoved: activity.panel.session.setVolume(Math.round(value))
             }
-            Clock { objectName: "mediaVolumeValue"; text: Math.round(activity.panel.session.volume ?? 0) + "%" }
+            Clock { objectName: "mediaVolumeValue"; visible: !activity.cloneCompact && activity.panel.session.audioReady === true; text: Math.round(activity.panel.session.volume ?? 0) + "%" }
             Item { Layout.fillWidth: true; Layout.minimumWidth: 0 }
+            Clock { visible: activity.cloneCompact && activity.duration > 0; text: activity.positionKnown ? "-" + activity.formatPosition(activity.duration - activity.position) : activity.formatPosition(activity.duration) }
         }
         LyricsView {
             id: words

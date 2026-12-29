@@ -120,7 +120,7 @@ PanelWidgetSurface {
         || (Look.smoothStructure && !panel.showPanelTabs && ["dashboard", "controls"].includes(panel.mode) && !flashed && !hardwareNotice)
     readonly property bool headed: !expanded || ((!!flashed || hardwareNotice) && !plainPage) || panel.mode === "approval"
     readonly property bool banded: expanded && !headed && !plainPage
-    property real compactHeight: expanded ? (plainPage ? 14 : 46) : strip ? 6 : showsTrackCard ? (showsTrackTime ? 78 : 56) : showsPrompt ? 40 : showsMusic ? (showsSeek ? 43 : 34) : hardwareNotice ? 34 : 28
+    property real compactHeight: expanded ? (plainPage ? 14 : Look.cloneLayout && banded && expandedWidth >= 340 && !Look.get("compactNavigation") ? 30 : 46) : strip ? 6 : showsTrackCard ? (showsTrackTime ? 78 : 56) : showsPrompt ? 40 : showsMusic ? (showsSeek ? 43 : 34) : hardwareNotice ? 34 : 28
     width: expanded ? expandedWidth : compactWidth
     height: expanded ? expandedHeight : compactHeight
     radius: Look.ownCorners ? Look.outer(0) : Look.cut ? (expanded ? 28 : 11) : expanded ? panel.glassRadius(24, 34) : panel.glassRadius(showsPrompt ? 12 : 9, showsTrackCard ? 26 : height / 2) // An open page keeps its corners clear of the text.
@@ -289,7 +289,7 @@ PanelWidgetSurface {
         objectName: "islandTabs"
         anchors { top: parent.top; horizontalCenter: parent.horizontalCenter }
         width: island.expandedWidth
-        height: 46
+        height: Look.cloneLayout && width >= 340 && !Look.get("compactNavigation") ? 30 : 46
         panel: island.panel
         ink: island.headerInk
         quietInk: island.coverPage ? island.headerMuted : Look.faint

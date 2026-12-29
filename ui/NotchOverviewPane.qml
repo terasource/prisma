@@ -203,6 +203,7 @@ ColumnLayout {
             spacing: Look.stained ? 6 : 9
     Rectangle {
         objectName: "overviewGreeting"
+        visible: !page.panel.cloneReferenceDensity || page.isPresentation || page.builtinCount < 4
         Layout.fillWidth: true
         implicitHeight: greeting.implicitHeight + (Look.stained ? 18 : 0)
         radius: Look.cardRadius
@@ -236,7 +237,7 @@ ColumnLayout {
         }
         PanelButton {
             objectName: "overviewCompactBell"
-            visible: !page.isPresentation && page.builtinCount < 4
+            visible: !page.isPresentation && (page.builtinCount < 4 || builtinGrid.stackCards)
             Layout.preferredWidth: 32; Layout.preferredHeight: 32
             text: Language.text("Bildirimler")
             iconOnly: true; symbol: "bell"
@@ -245,6 +246,7 @@ ColumnLayout {
     }
     }
     WidgetGrid {
+        id: builtinGrid
         panel: page.panel
         visible: !page.isPresentation && page.builtinCount > 0
         Layout.fillWidth: true

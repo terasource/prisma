@@ -6,7 +6,7 @@ import "Tones.js" as Tones
 import QtQuick.Controls
 import QtQuick.Layouts
 
-ColumnLayout {
+Item {
     id: controls
     required property var panel
     property bool dockHosted: false
@@ -14,7 +14,8 @@ ColumnLayout {
     property var dismiss: () => { panel.mode = "" }
     readonly property var deviceState: panel.session.devices ?? ({})
     readonly property bool ringLayout: panel.controlsRingLevels ?? Look.dialLevels
-    readonly property bool compactLayout: panel.controlsSmoothLayout ?? (Look.smoothStructure && !ringLayout)
+    readonly property bool compactLayout: (panel.controlsSmoothLayout ?? (Look.smoothStructure && !ringLayout))
+        || Look.cloneLayout && !ringLayout && (width < 320 || Look.get("textSize") > 100)
     // The explicit Smooth layout provides a dock-local 2×2 control header,
     // two full-width levels and a dense action grid, independently of theme.
     // Keep the original notch/page geometry and manually requested rings.
@@ -29,7 +30,28 @@ ColumnLayout {
             else panel.report(Language.text("Sistem ayarı açılamadı."))
         }
     }
-    spacing: Look.gap
+    readonly property bool cloneLayout: Look.cloneLayout && !ringLayout && !compactLayout
+    readonly property bool scrollLayout: Look.cloneLayout
+    implicitWidth: body.implicitWidth
+    implicitHeight: body.implicitHeight
+    function revealCloneControl(item) {
+        if (!scrollLayout || !item.activeFocus) return
+        const y = item.mapToItem(body, 0, 0).y
+        if (y < cloneScroll.contentY) cloneScroll.contentY = y
+        else if (y + item.height > cloneScroll.contentY + cloneScroll.height)
+            cloneScroll.contentY = Math.min(Math.max(0, cloneScroll.contentHeight - cloneScroll.height), y + item.height - cloneScroll.height)
+    }
+    Flickable {
+        id: cloneScroll
+        objectName: "cloneControlsScroll"
+        anchors.fill: parent
+        visible: controls.scrollLayout
+        clip: true
+        contentWidth: width
+        contentHeight: body.height
+        boundsBehavior: Flickable.StopAtBounds
+        ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+    }
 
     function refreshDevices() {
         if (panel.session.refreshDevices)
@@ -56,9 +78,10 @@ ColumnLayout {
         hoverEnabled: true
         opacity: enabled ? 1 : 0.45
         Accessible.name: text + ", " + detail
+        onActiveFocusChanged: controls.revealCloneControl(tile)
         HoverHandler { cursorShape: Qt.PointingHandCursor }
         background: Rectangle {
-            radius: tile.secondaryStyle ? Look.inset : Look.pebbles ? 24 : controls.compactLayout ? 13 : Look.corner(18)
+            radius: tile.secondaryStyle ? Look.inset : Look.pebbles ? 24 : (controls.compactLayout || controls.cloneLayout) ? 13 : Look.corner(18)
             color: tile.active && tile.secondaryStyle ? controls.panel.accent
                 : controls.referenceLayout && tile.active ? Qt.tint(Look.card, Qt.alpha(controls.panel.accent, 0.30))
                 : tile.active && Look.pebbles ? Look.bright : tile.active && Look.smoothPanels ? Qt.alpha(Look.bright, 0.34) : tile.active ? Qt.rgba(tile.hue.r * 0.3 + 0.03, tile.hue.g * 0.3 + 0.03, tile.hue.b * 0.3 + 0.03, 1)
@@ -70,22 +93,22 @@ ColumnLayout {
         contentItem: Item {
             Rectangle {
                 id: disc
-                x: tile.secondaryStyle ? (parent.width - width) / 2 : 9
-                y: tile.secondaryStyle ? 5 : controls.compactLayout ? (parent.height-height)/2 : 8
-                width: tile.secondaryStyle ? 22 : 26; height: width
+                x: tile.secondaryStyle ? (parent.width - width) / 2 : controls.cloneLayout ? 7 : 9
+                y: tile.secondaryStyle ? 5 : controls.compactLayout ? (parent.height-height)/2 : controls.cloneLayout ? 5 : 8
+                width: (tile.secondaryStyle || controls.cloneLayout) ? 22 : 26; height: width
                 radius: Look.round(13)
                 color: tile.secondaryStyle || Look.pebbles ? "transparent" : controls.referenceLayout && tile.active ? controls.panel.accent : Look.smoothPanels && tile.active ? Look.bright : tile.active ? tile.hue : Look.chip
                 SymbolIcon { anchors.centerIn: parent; width: 15; height: 15; name: tile.glyph; ink: tile.secondaryStyle ? (tile.active ? Look.foregroundFor(controls.panel.accent) : Look.ink) : Look.pebbles && tile.active ? "#101013" : tile.active ? Look.foregroundFor(disc.color) : Look.ink }
             }
             Column {
-                anchors { left: parent.left; right: parent.right; bottom: parent.bottom; leftMargin: tile.secondaryStyle ? 3 : controls.compactLayout ? 43 : 10; rightMargin: tile.secondaryStyle ? 3 : 6; bottomMargin: tile.secondaryStyle ? 5 : controls.compactLayout ? (parent.height-height)/2 : 7 }
+                anchors { left: parent.left; right: parent.right; bottom: parent.bottom; leftMargin: tile.secondaryStyle ? 3 : controls.compactLayout ? 43 : 10; rightMargin: tile.secondaryStyle ? 3 : 6; bottomMargin: tile.secondaryStyle ? 5 : controls.compactLayout ? (parent.height-height)/2 : controls.cloneLayout ? 4 : 7 }
                 Text {
                     width: parent.width
                     text: tile.text
                     elide: Text.ElideRight
                     horizontalAlignment: tile.secondaryStyle ? Text.AlignHCenter : Text.AlignLeft
                     color: tile.secondaryStyle && tile.active ? Look.foregroundFor(controls.panel.accent) : controls.referenceLayout ? Look.ink : Look.pebbles && tile.active ? "#101013" : Look.smoothPanels ? Look.ink : tile.active ? "#f5f5f7" : Look.ink
-                    font { family: controls.panel.typeface; pixelSize: tile.secondaryStyle ? Look.type(10) : Look.bodySize; weight: tile.secondaryStyle ? Font.Medium : Font.DemiBold }
+                    font { family: controls.panel.typeface; pixelSize: tile.secondaryStyle ? Look.type(10) : controls.cloneLayout ? Look.type(11) : Look.bodySize; weight: tile.secondaryStyle ? Font.Medium : Font.DemiBold }
                 }
                 Text {
                     width: parent.width
@@ -93,12 +116,19 @@ ColumnLayout {
                     visible: !tile.secondaryStyle
                     elide: Text.ElideRight
                     color: controls.referenceLayout ? Look.quiet : Look.pebbles && tile.active ? "#173b30" : Look.smoothPanels ? Look.quiet : tile.active ? "#c5c5ca" : Look.quiet
-                    font { family: controls.panel.typeface; pixelSize: Look.captionSize; weight: Font.Medium }
+                    font { family: controls.panel.typeface; pixelSize: controls.cloneLayout ? Look.type(10) : Look.captionSize; weight: Font.Medium }
                 }
             }
         }
     }
     function onOff(on, enabled) { return !enabled ? Language.text("Yok") : on ? Language.text("Açık") : Language.text("Kapalı") }
+
+    ColumnLayout {
+        id: body
+        parent: controls.scrollLayout ? cloneScroll.contentItem : controls
+        width: controls.width
+        height: controls.scrollLayout ? implicitHeight : controls.height
+        spacing: controls.cloneLayout ? 8 : Look.gap
 
     BrightnessTarget {
         id: display
@@ -111,9 +141,9 @@ ColumnLayout {
     GridLayout {
         columns: controls.ringLayout ? 2 : controls.compactLayout ? 1 : 3
         Layout.fillWidth: true
-        Layout.preferredHeight: controls.referenceLayout ? 218 : controls.ringLayout ? 278 : controls.compactLayout ? (controls.panel.nativeShell ? 322 : 260) : 166
+        Layout.preferredHeight: controls.cloneLayout ? 120 : controls.referenceLayout ? 218 : controls.ringLayout ? 278 : controls.compactLayout ? (controls.panel.nativeShell ? 322 : 260) : 166
         Layout.fillHeight: false
-        columnSpacing: Look.gap; rowSpacing: Look.gap
+        columnSpacing: controls.cloneLayout ? 8 : Look.gap; rowSpacing: controls.cloneLayout ? 8 : Look.gap
         LevelColumn {
             id: brightness
             objectName: "brightnessSlider"
@@ -124,9 +154,9 @@ ColumnLayout {
             accentOverride: controls.referenceLayout ? controls.panel.accent : "transparent"
             commitOnRelease: !controls.panel.nativeShell || display.strictHardware
             visible: !controls.panel.nativeShell || display.reading >= 0
-            Layout.preferredWidth: 64
+            Layout.preferredWidth: controls.cloneLayout ? 56 : 64
             Layout.fillWidth: controls.compactLayout || controls.ringLayout
-            Layout.preferredHeight: controls.ringLayout ? 104 : controls.compactLayout ? 34 : 166
+            Layout.preferredHeight: controls.cloneLayout ? 120 : controls.ringLayout ? 104 : controls.compactLayout ? 34 : 166
             Layout.fillHeight: true
             symbol: "sun"
             enabled: display.reading >= 0
@@ -145,9 +175,9 @@ ColumnLayout {
             Layout.row: controls.compactLayout ? 2 : 0
             Layout.column: controls.compactLayout || controls.ringLayout && !brightness.visible ? 0 : 1
             Layout.columnSpan: controls.ringLayout && !brightness.visible ? 2 : 1
-            Layout.preferredWidth: 64
+            Layout.preferredWidth: controls.cloneLayout ? 56 : 64
             Layout.fillWidth: controls.compactLayout || controls.ringLayout
-            Layout.preferredHeight: controls.ringLayout ? 104 : controls.compactLayout ? 34 : 166
+            Layout.preferredHeight: controls.cloneLayout ? 120 : controls.ringLayout ? 104 : controls.compactLayout ? 34 : 166
             Layout.fillHeight: true
             symbol: controls.panel.session.muted ? "muted" : "volume"
             enabled: controls.panel.session.audioReady === true
@@ -160,12 +190,12 @@ ColumnLayout {
             Layout.row: controls.ringLayout ? 1 : 0
             Layout.column: controls.compactLayout || controls.ringLayout ? 0 : 2
             Layout.columnSpan: controls.ringLayout ? 2 : 1
-            Layout.preferredHeight: controls.referenceLayout ? 128 : controls.compactLayout ? (controls.panel.nativeShell ? 236 : 174) : 166
+            Layout.preferredHeight: controls.cloneLayout ? 120 : controls.referenceLayout ? 128 : controls.compactLayout ? (controls.panel.nativeShell ? 236 : 174) : 166
             Layout.fillWidth: true
             Layout.fillHeight: true
             columns: controls.compactLayout ? 2 : controls.panel.nativeShell ? 4 : 3
-            columnSpacing: Look.gap
-            rowSpacing: Look.gap
+            columnSpacing: controls.cloneLayout ? 8 : Look.gap
+            rowSpacing: controls.cloneLayout ? 8 : Look.gap
             uniformCellWidths: true
             Tile {
                 objectName: "wifiToggle"
@@ -300,6 +330,7 @@ ColumnLayout {
 
     SegmentRow {
         Layout.fillWidth: true
+        Layout.preferredHeight: controls.cloneLayout ? 32 : implicitHeight
         visible: (controls.deviceState.powerProfiles?.length ?? 0) > 0 && (!controls.referenceLayout || controls.smoothPowerExpanded)
         chosen: controls.deviceState.powerProfile
         options: [["power-saver", Language.text("Tasarruf")], ["balanced", Language.text("Dengeli")], ["performance", Language.text("Performans")]]
@@ -311,11 +342,12 @@ ColumnLayout {
     // Less common things, small.
     GridLayout {
         id: quickActionGrid
-        columns: controls.compactLayout ? 4 : 12
+        columns: (controls.compactLayout || controls.cloneLayout) ? 4 : 12
         Layout.fillWidth: true
         columnSpacing: controls.compactLayout ? Look.gap : 6; rowSpacing: Look.unit
         component Small: PanelButton {
             id: quick
+            onActiveFocusChanged: controls.revealCloneControl(quick)
             property string caption: text
             readonly property bool reacts: controls.compactLayout && !controls.panel.motionDisabled
             readonly property color hue: Tones.of(symbol)
@@ -437,5 +469,6 @@ ColumnLayout {
         PanelButton { objectName: "controlsTabs"; iconOnly: true; symbol: "grid"; text: Language.text("Sekmeler"); onClicked: controls.panel.showPanelTabs = !controls.panel.showPanelTabs }
         PanelButton { iconOnly: true; symbol: "gear"; text: Language.text("Ayarlar"); onClicked: controls.panel.openSettings(0) }
         PanelButton { iconOnly: true; symbol: "close"; text: Language.text("Kapat"); onClicked: controls.dismiss() }
+    }
     }
 }

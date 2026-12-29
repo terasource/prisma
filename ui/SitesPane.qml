@@ -10,6 +10,7 @@ ColumnLayout {
     required property var panel
     readonly property var library: typeof prizmaWorkspaceLibrary === "undefined" ? null : prizmaWorkspaceLibrary
     property int editing: -2
+    readonly property bool referenceGrid: Look.cloneLayout && width >= 330 && Look.get("textSize") <= 100
     // Known places wear their own colour; the rest get one from their name.
     readonly property var known: [[/music\.youtube/, "#ff0033", "youtubemusic"], [/youtube|youtu\.be/, "#ff0033", "youtube"], [/spotify/, "#1ed760", ""],
         [/twitch/, "#9146ff", "twitch"], [/soundcloud/, "#ff5500", "soundcloud"], [/netflix/, "#e50914", "netflix"], [/github/, "#8b949e", ""],
@@ -50,8 +51,8 @@ ColumnLayout {
         clip: true
         boundsBehavior: Flickable.StopAtBounds
         model: Array.from(page.library?.sites ?? []).concat([null])
-        cellWidth: Math.floor(width / Math.max(1, Math.floor(width / 142)))
-        cellHeight: 62
+        cellWidth: Math.floor(width / Math.max(1, Math.floor(width / (page.referenceGrid ? 118 : 142))))
+        cellHeight: page.referenceGrid ? 52 : 62
         delegate: Button {
             id: tile
             required property var modelData
@@ -61,7 +62,7 @@ ColumnLayout {
             readonly property color tone: style.tone
             objectName: adds ? "siteAdd" : "site" + index
             width: grid.cellWidth - 7
-            height: 55
+            height: page.referenceGrid ? 45 : 55
             padding: 0
             hoverEnabled: true
             enabled: !!page.library
@@ -89,17 +90,17 @@ ColumnLayout {
                     anchors.centerIn: parent
                     spacing: Look.gap
                     SymbolIcon { anchors.verticalCenter: parent.verticalCenter; width: 14; height: 14; name: "plus"; ink: Look.soft }
-                    Text { text: Language.text("Site ekle"); color: Look.soft; font { family: page.panel.typeface; pixelSize: Look.bodySize; weight: Font.DemiBold } }
+                    Text { text: Language.text("Site ekle"); color: Look.soft; font { family: page.panel.typeface; pixelSize: page.referenceGrid ? Look.type(11) : Look.bodySize; weight: Font.DemiBold } }
                 }
                 Rectangle {
                     id: mark
                     visible: !tile.adds
-                    x: 9
+                    x: page.referenceGrid ? 7 : 9
                     anchors.verticalCenter: parent.verticalCenter
-                    width: 36; height: 36
+                    width: page.referenceGrid ? 30 : 36; height: width
                     radius: Look.controlRadius
                     color: Qt.rgba(tile.tone.r * 0.16, tile.tone.g * 0.16, tile.tone.b * 0.16, 1)
-                    AppBadge { id: logo; anchors.centerIn: parent; width: 24; height: 24; brand: tile.style.brand; app: !tile.style.brand && /spotify/i.test(tile.modelData?.url ?? tile.modelData?.detail ?? "") ? "spotify" : "" }
+                    AppBadge { id: logo; anchors.centerIn: parent; width: page.referenceGrid ? 22 : 24; height: width; brand: tile.style.brand; app: !tile.style.brand && /spotify/i.test(tile.modelData?.url ?? tile.modelData?.detail ?? "") ? "spotify" : "" }
                     Text {
                         anchors.centerIn: parent
                         visible: !logo.known
@@ -110,9 +111,9 @@ ColumnLayout {
                 }
                 Column {
                     visible: !tile.adds
-                    anchors { left: mark.right; leftMargin: 10; right: parent.right; rightMargin: 8; verticalCenter: parent.verticalCenter }
+                    anchors { left: mark.right; leftMargin: page.referenceGrid ? 6 : 10; right: parent.right; rightMargin: 8; verticalCenter: parent.verticalCenter }
                     spacing: 1
-                    Text { width: parent.width; elide: Text.ElideRight; textFormat: Text.PlainText; text: tile.modelData?.name ?? ""; color: "#f5f5f7"; font { family: page.panel.typeface; pixelSize: Look.bodySize; weight: Font.DemiBold } }
+                    Text { width: parent.width; elide: Text.ElideRight; textFormat: Text.PlainText; text: tile.modelData?.name ?? ""; color: "#f5f5f7"; font { family: page.panel.typeface; pixelSize: page.referenceGrid ? Look.type(11) : Look.bodySize; weight: Font.DemiBold } }
                     Text { width: parent.width; elide: Text.ElideRight; textFormat: Text.PlainText; text: tile.modelData?.detail ?? ""; color: Look.soft; font { family: page.panel.typeface; pixelSize: Look.captionSize } }
                 }
                 PanelButton {

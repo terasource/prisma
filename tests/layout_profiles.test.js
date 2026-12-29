@@ -25,9 +25,9 @@ test('layout profiles only control structural defaults, not theme/material or pe
             assert.equal(controls(key), true)
             if (ranges[key]) assert.ok(Number.isInteger(val) && val >= ranges[key][0] && val <= ranges[key][1])
             else if (booleans.includes(key)) assert.equal(typeof val, 'boolean')
-            else assert.ok((key === 'dockReadingSide' && val === 'right') || (key === 'dockPlace' && val === 'centre') || (key === 'controlsLevelStyle' && val === 'bars')
+            else assert.ok((key === 'dockReadingSide' && ['left','right'].includes(val)) || (key === 'dockPlace' && val === 'centre') || (key === 'controlsLevelStyle' && val === 'bars')
                 || (key === 'dockGroupOrder' && [...new Set(val.split(','))].sort().join(',') === 'apps,clock,status,tray')
-                || (key === 'dockReadingOrder' && val.split(',').length === 16 && new Set(val.split(',')).size === 16))
+                || (['tabOrder','dockReadingOrder'].includes(key) && typeof val === 'string' && new Set(val.split(',')).size === val.split(',').length))
         }
     }
     for (const key of ['theme','accent','ground','pace','dockOpacity','dockTop','dockSize','dockOutputProfileStore','constructor','__proto__']) {
@@ -46,5 +46,8 @@ test('layout profiles only control structural defaults, not theme/material or pe
     assert.equal(value('clone','compactNavigation'),false)
     assert.equal(value('clone','homeDashboard'),false)
     assert.equal(value('clone','dockPlace'),'centre')
+    assert.equal(value('clone','dockReadingSide'),'left')
+    assert.equal(value('clone','tabOrder').split(',')[0], 'activity')
+    assert.equal(value('clone','dockReadingOrder').split(',')[0], 'memory')
     assert.equal(value('clone','controlsLevelStyle'),'bars')
 })
