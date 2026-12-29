@@ -52,3 +52,18 @@ kaynak kodu kopyalanmaz; referans alınan şey işlev ve düzen fikridir.
 - Klasik (mevcut ayarları korur), Notch düzeni (arşivdeki ikon sırası ve kompakt overview), Kompakt şerit, Çalışma alanı (PixelPerch), Yüzen adalar (Smooth), Sağ pano (Refract). Önizleme kartları aynı seçili renk temasını kullanır. Workspace başlatıcı gerçek dock anchor üzerinden açılır; Refract saat tıklaması dashboard/focus/takvim aile popup’ına gider.
 - Takvim seçili gün/agenda ve ay ızgarası, açık hatırlatma önizlemesi; Refract geniş görünümde yalnız kolon sırası ters. Kapalı notch yalnızca hover göstergesinde saat ve kısa tarih; açılan normal ada ve uyarı/medya yüksekliği eskisi gibi, ortak locale ve saat ayarları kullanılır.
 - Akışkan cam ayrı, isteğe bağlı malzeme; KDE desteği yoksa veya hafif modda okunabilir opak düşüş. Ekran kartlarının fiziksel ve tüm DPI kabulü hâlâ ayrıca yapılmalıdır.
+
+## 29 Aralık 2026 — ölçüme dayalı ikinci uyarlama
+
+Görünüm ve düzen ayrımı korunarak mevcut bileşenler yeniden yerleştirildi. Aşağıdaki ölçüler 1280×720 veya kaynak görseldeki normal ölçekli referans hedefleridir; gerçek panel ekran, ölçek, erişilebilir metin boyutu ve kullanıcı override'larıyla clamp edilir. Test görüntülerinde kişisel veri yerine fixture, kendi simgelerimiz ve renk temamız kullanılır. Bu nedenle kompozisyon referansa yaklaşır; birebir ekran pikseli veya ticari uygulamanın tüm özellikleri iddiası yoktur.
+
+| Yerleşim | Ölçülü bileşim | Korunan işlevler |
+|---|---|---|
+| Workspace / PixelPerch | 764×370 üst takvim; yaklaşık 290 px gündem solda, ay sağda; 1100×66 dock; 726×538 dock Start, iki sütun ve alt arama. Opt-in KDE karusel: seçili kart ekran genişliğinin ~42.5%'i, komşular kenarda kırpılır. | Mevcut ay/gündem/ICS/hatırlatma ve yerel arama, medya, pinler; dar ekranda erişilebilir capsule nav. Mevcut KDE switcher tercihini zorla değiştirmez. |
+| Notch / Clone | ~400 px dış genişlik; 2×2 overview, iki dikey slider + 3×2 kontrol, sol kapak + sağ medya, 3 sütun site; bildirim, pano, raf, telefon/çağrı ve kayıt için kompakt ayrı sayfalar. Alt dock durum adaları önce, tarih/saat yatay. | Kendi bildirim grupları, arama/snooze, pano gizlilik, gerçek KDE Connect aygıt durumu ve gerçek kayıt desteği; dar/geniş metin scroll/overflow. |
+| Smooth | Ayrık dock pill'leri, kaynak/memory/date sistem grupları; 384×458 sistem kontrolleri; 455×795 hedefli Home (yüksekliğe göre clamp), 638×605 dock Start. | Gerçek medya/odak/takvim, görev/clipboard/bildirim segmenti, pin/recent/app rafı; paylaşılmış veri kaynaklarının ömrü özel/sunum/close sınırında korunur. |
+| Refract | Apps/media/status ayrı dock grubu ve saat; sağ dashboard geniş medya, odak/görev eş kartları, metrik halka, gerçek aygıt satırı; dock'a bağlı Glow kadranları ve ay-solda gündem-sağda takvim. | Gerçek volume/brightness erişimi ve platform durumları, scroll ile tüm eylemler, olmayan aygıt/bağlantı özellikleri uydurulmaz. |
+
+Tema seçimleri zorlanmaz. Örneğin koyu, sade bir referans için Klasik temasını seçmek büyük halo ve dekorları azaltır; Liquid Glass ayrı görünüm olarak kullanılabilir. Per-output görünüm ve açık kullanıcı override'ları kendi önceliğini sürdürür.
+
+Gerçek compositor testlerini offscreen QML geometrisiyle karıştırmamak gerekir. KDE'nin özel KWin/D-Bus senaryoları ayrı, Windows/macOS host CI ise fiziksel cihaz testi değildir. `scripts/verify-local.sh` içinde özel KWin senaryoları `PRIZMA_VERIFY_KWIN=1` ile çalışır. Yeni medya dwell ve dock'tan yazma aktarımı testleri de bu kapıya dâhildir.
