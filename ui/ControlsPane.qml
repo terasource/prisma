@@ -32,15 +32,28 @@ Item {
         }
     }
     readonly property bool cloneLayout: Look.cloneLayout && !ringLayout && !compactLayout
-    readonly property bool scrollLayout: Look.cloneLayout
+    // Dock-hosted Refract already has a popup ScrollView. The top notch
+    // needs its own viewport when the screen clamps the requested tall page.
+    readonly property bool scrollLayout: Look.cloneLayout || (!dockHosted && refractStructure)
     implicitWidth: body.implicitWidth
     implicitHeight: body.implicitHeight
-    function revealCloneControl(item) {
-        if (!scrollLayout || !item.activeFocus) return
+    function revealFocusedControl(item) {
+        if (!scrollLayout || !item?.activeFocus) return
+        // Handles nested segment choices, sliders and tiles through one focus
+        // owner. Popups and controls elsewhere in the window do not scroll us.
+        let ancestor = item.parent
+        while (ancestor && ancestor !== body) ancestor = ancestor.parent
+        if (ancestor !== body) return
         const y = item.mapToItem(body, 0, 0).y
         if (y < cloneScroll.contentY) cloneScroll.contentY = y
         else if (y + item.height > cloneScroll.contentY + cloneScroll.height)
             cloneScroll.contentY = Math.min(Math.max(0, cloneScroll.contentHeight - cloneScroll.height), y + item.height - cloneScroll.height)
+    }
+    Connections {
+        target: controls.Window.window
+        function onActiveFocusItemChanged() {
+            controls.revealFocusedControl(controls.Window.window?.activeFocusItem)
+        }
     }
     Flickable {
         id: cloneScroll
@@ -81,7 +94,6 @@ Item {
         hoverEnabled: true
         opacity: enabled ? 1 : 0.45
         Accessible.name: text + ", " + detail
-        onActiveFocusChanged: controls.revealCloneControl(tile)
         HoverHandler { cursorShape: Qt.PointingHandCursor }
         background: Rectangle {
             radius: tile.secondaryStyle ? Look.inset : Look.pebbles ? 24 : (controls.compactLayout || controls.cloneLayout) ? 13 : Look.corner(18)
@@ -357,7 +369,6 @@ Item {
         columnSpacing: controls.compactLayout ? Look.gap : 6; rowSpacing: Look.unit
         component Small: PanelButton {
             id: quick
-            onActiveFocusChanged: controls.revealCloneControl(quick)
             property string caption: text
             readonly property bool reacts: controls.compactLayout && !controls.panel.motionDisabled
             readonly property color hue: Tones.of(symbol)

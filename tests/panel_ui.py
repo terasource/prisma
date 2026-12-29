@@ -3955,6 +3955,41 @@ class PanelTest(unittest.TestCase):
         self.assertFalse(volume.property("dialStyle"))
         self.assertGreater(volume.height(), volume.width(), "classic still uses vertical level controls")
 
+    def test_refract_short_top_controls_scroll_to_last_action_and_back(self):
+        self.window.setProperty("layoutProfile", "refract")
+        self.window.setProperty("custom", '{"theme":"klasik"}')
+        self.window.setProperty("reducedMotion", True)
+        self.window.setWidth(560)
+        self.window.setHeight(455)
+        self.window.setProperty("mode", "controls")
+        self.window.requestActivate()
+        QTest.qWait(180)
+        popover = self.find_item("popoverSurface")
+        scroll = self.find_item("cloneControlsScroll")
+        settings = self.find_item("systemSettingsControl")
+        volume = self.find_item("volumeSlider")
+        clip_bottom = popover.mapToScene(QPointF(0, popover.height())).y()
+        self.assertGreater(settings.mapToScene(QPointF(0, settings.height())).y(), clip_bottom,
+                           "short screen must exercise the formerly clipped action")
+        self.assertTrue(scroll.isVisible(), "top-notch Refract controls must scroll rather than clip")
+        self.assertGreater(scroll.property("contentHeight"), scroll.height())
+        settings.forceActiveFocus()
+        QTest.qWait(100)
+        self.assertTrue(settings.hasActiveFocus())
+        self.assertGreater(scroll.property("contentY"), 0)
+        self.assertLessEqual(settings.mapToScene(QPointF(0, settings.height())).y(), clip_bottom + 1)
+        # Keyboard focus should return to the first row, not a hidden dial.
+        volume.forceActiveFocus()
+        QTest.qWait(100)
+        self.assertTrue(volume.hasActiveFocus())
+        self.assertAlmostEqual(scroll.property("contentY"), 0, delta=2)
+        QTest.keyClick(self.window, Qt.Key_Right)
+        self.assertEqual(self.session.volume_requests[-1], 64)
+        settings.forceActiveFocus()
+        QTest.qWait(100)
+        self.click("systemSettingsControl")
+        self.assertIn("systemsettings.desktop", self.desktop.launched)
+
     def test_hale_theme_uses_ring_levels_without_changing_controls(self):
         self.window.setProperty("mode", "appearance")
         QTest.qWait(400)
@@ -8995,13 +9030,15 @@ class PanelTest(unittest.TestCase):
                 const last = find(root, "systemSettingsControl"), scroll = find(root, "dockReadingScroll")
                 if (!volume || !brightness || !last || !scroll) return null
                 const scene = last.mapToItem(scroll.contentItem.contentItem, 0, 0)
-                const result = { dial: volume.dialStyle && brightness.dialStyle, end: scene.y + last.height,
+                const inner = find(root, "cloneControlsScroll")
+                const result = { dial: volume.dialStyle && brightness.dialStyle, innerVisible: !!inner && inner.visible, end: scene.y + last.height,
                     contentHeight: scroll.contentHeight, availableHeight: scroll.availableHeight }
                 scroll.contentItem.contentY = Math.max(0, scroll.contentHeight - scroll.availableHeight)
                 result.scrollY = scroll.contentItem.contentY
                 return result
             })""").call([self.engine.newQObject(body)]).toVariant()
             self.assertTrue(check["dial"])
+            self.assertFalse(check["innerVisible"], "dock popup owns the single scrolling viewport")
             self.assertGreaterEqual(check["contentHeight"] + 1, check["end"], "the last quick action fits in scrollable content")
             if check["contentHeight"] > check["availableHeight"] + 1:
                 self.assertGreater(check["scrollY"], 0, "short screens can scroll to all actions")
