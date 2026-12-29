@@ -50,6 +50,9 @@ QtObject {
     }
     // What a setting is while the user has not touched it.
     function standard(key) {
+        // A manually chosen left/right side predates the new default group
+        // order. Keep that explicit preference unless a custom group order wins.
+        if (key === "dockGroupOrder" && layoutId === "smooth" && "dockReadingSide" in values) return ""
         const structural = Layouts.value(layoutId, key)
         if (structural !== undefined) return structural
         if (key === "dockIslands" && (smoothPanels || pebbles || theme.id === "morufuk")) return true

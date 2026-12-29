@@ -15,6 +15,12 @@ ColumnLayout {
     readonly property var deviceState: panel.session.devices ?? ({})
     readonly property bool ringLayout: panel.controlsRingLevels ?? Look.dialLevels
     readonly property bool compactLayout: panel.controlsSmoothLayout ?? (Look.smoothStructure && !ringLayout)
+    // The explicit Smooth layout provides a dock-local 2×2 control header,
+    // two full-width levels and a dense action grid, independently of theme.
+    // Keep the original notch/page geometry and manually requested rings.
+    readonly property bool referenceLayout: dockHosted && Look.layoutId === "smooth" && compactLayout
+    property bool smoothPowerExpanded: false
+    onReferenceLayoutChanged: smoothPowerExpanded = false
     readonly property var islandSettings: panel.islandOnly && typeof desktop !== "undefined"
         && typeof desktop.systemSettingsCommands === "function" ? (desktop.systemSettingsCommands() ?? []) : []
     function openIslandSetting(id) {
@@ -40,9 +46,11 @@ ColumnLayout {
         property string detail
         property bool active: false
         property color hue: "#0a84ff"
+        readonly property bool secondaryStyle: controls.referenceLayout && parent === quickActionGrid
         Layout.fillWidth: true
-        Layout.fillHeight: true
-        Layout.preferredWidth: 90
+        Layout.fillHeight: !secondaryStyle
+        Layout.preferredWidth: secondaryStyle ? 40 : 90
+        Layout.preferredHeight: secondaryStyle ? 52 : -1
         Layout.minimumWidth: 0
         padding: 0
         hoverEnabled: true
@@ -50,8 +58,10 @@ ColumnLayout {
         Accessible.name: text + ", " + detail
         HoverHandler { cursorShape: Qt.PointingHandCursor }
         background: Rectangle {
-            radius: Look.pebbles ? 24 : controls.compactLayout ? 13 : Look.corner(18)
-            color: tile.active && Look.pebbles ? Look.bright : tile.active && Look.smoothPanels ? Qt.alpha(Look.bright, 0.34) : tile.active ? Qt.rgba(tile.hue.r * 0.3 + 0.03, tile.hue.g * 0.3 + 0.03, tile.hue.b * 0.3 + 0.03, 1)
+            radius: tile.secondaryStyle ? Look.inset : Look.pebbles ? 24 : controls.compactLayout ? 13 : Look.corner(18)
+            color: tile.active && tile.secondaryStyle ? controls.panel.accent
+                : controls.referenceLayout && tile.active ? Qt.tint(Look.card, Qt.alpha(controls.panel.accent, 0.30))
+                : tile.active && Look.pebbles ? Look.bright : tile.active && Look.smoothPanels ? Qt.alpha(Look.bright, 0.34) : tile.active ? Qt.rgba(tile.hue.r * 0.3 + 0.03, tile.hue.g * 0.3 + 0.03, tile.hue.b * 0.3 + 0.03, 1)
                 : tile.down ? Look.chip : tile.hovered ? Look.raised : Look.card
             border.width: tile.visualFocus ? 1.5 : 0
             border.color: "#f2f1ec"
@@ -60,26 +70,29 @@ ColumnLayout {
         contentItem: Item {
             Rectangle {
                 id: disc
-                x: 9; y: controls.compactLayout ? (parent.height-height)/2 : 8
-                width: 26; height: 26
+                x: tile.secondaryStyle ? (parent.width - width) / 2 : 9
+                y: tile.secondaryStyle ? 5 : controls.compactLayout ? (parent.height-height)/2 : 8
+                width: tile.secondaryStyle ? 22 : 26; height: width
                 radius: Look.round(13)
-                color: Look.pebbles ? "transparent" : Look.smoothPanels && tile.active ? Look.bright : tile.active ? tile.hue : Look.chip
-                SymbolIcon { anchors.centerIn: parent; width: 15; height: 15; name: tile.glyph; ink: Look.pebbles && tile.active ? "#101013" : tile.active ? Look.foregroundFor(disc.color) : Look.ink }
+                color: tile.secondaryStyle || Look.pebbles ? "transparent" : controls.referenceLayout && tile.active ? controls.panel.accent : Look.smoothPanels && tile.active ? Look.bright : tile.active ? tile.hue : Look.chip
+                SymbolIcon { anchors.centerIn: parent; width: 15; height: 15; name: tile.glyph; ink: tile.secondaryStyle ? (tile.active ? Look.foregroundFor(controls.panel.accent) : Look.ink) : Look.pebbles && tile.active ? "#101013" : tile.active ? Look.foregroundFor(disc.color) : Look.ink }
             }
             Column {
-                anchors { left: parent.left; right: parent.right; bottom: parent.bottom; leftMargin: controls.compactLayout ? 43 : 10; rightMargin: 6; bottomMargin: controls.compactLayout ? (parent.height-height)/2 : 7 }
+                anchors { left: parent.left; right: parent.right; bottom: parent.bottom; leftMargin: tile.secondaryStyle ? 3 : controls.compactLayout ? 43 : 10; rightMargin: tile.secondaryStyle ? 3 : 6; bottomMargin: tile.secondaryStyle ? 5 : controls.compactLayout ? (parent.height-height)/2 : 7 }
                 Text {
                     width: parent.width
                     text: tile.text
                     elide: Text.ElideRight
-                    color: Look.pebbles && tile.active ? "#101013" : Look.smoothPanels ? Look.ink : tile.active ? "#f5f5f7" : Look.ink
-                    font { family: controls.panel.typeface; pixelSize: Look.bodySize; weight: Font.DemiBold }
+                    horizontalAlignment: tile.secondaryStyle ? Text.AlignHCenter : Text.AlignLeft
+                    color: tile.secondaryStyle && tile.active ? Look.foregroundFor(controls.panel.accent) : controls.referenceLayout ? Look.ink : Look.pebbles && tile.active ? "#101013" : Look.smoothPanels ? Look.ink : tile.active ? "#f5f5f7" : Look.ink
+                    font { family: controls.panel.typeface; pixelSize: tile.secondaryStyle ? Look.type(10) : Look.bodySize; weight: tile.secondaryStyle ? Font.Medium : Font.DemiBold }
                 }
                 Text {
                     width: parent.width
                     text: tile.detail
+                    visible: !tile.secondaryStyle
                     elide: Text.ElideRight
-                    color: Look.pebbles && tile.active ? "#173b30" : Look.smoothPanels ? Look.quiet : tile.active ? "#c5c5ca" : Look.quiet
+                    color: controls.referenceLayout ? Look.quiet : Look.pebbles && tile.active ? "#173b30" : Look.smoothPanels ? Look.quiet : tile.active ? "#c5c5ca" : Look.quiet
                     font { family: controls.panel.typeface; pixelSize: Look.captionSize; weight: Font.Medium }
                 }
             }
@@ -98,7 +111,7 @@ ColumnLayout {
     GridLayout {
         columns: controls.ringLayout ? 2 : controls.compactLayout ? 1 : 3
         Layout.fillWidth: true
-        Layout.preferredHeight: controls.ringLayout ? 278 : controls.compactLayout ? (controls.panel.nativeShell ? 322 : 260) : 166
+        Layout.preferredHeight: controls.referenceLayout ? 218 : controls.ringLayout ? 278 : controls.compactLayout ? (controls.panel.nativeShell ? 322 : 260) : 166
         Layout.fillHeight: false
         columnSpacing: Look.gap; rowSpacing: Look.gap
         LevelColumn {
@@ -108,6 +121,7 @@ ColumnLayout {
             Layout.column: 0
             dialStyle: controls.ringLayout
             horizontalBar: controls.compactLayout
+            accentOverride: controls.referenceLayout ? controls.panel.accent : "transparent"
             commitOnRelease: !controls.panel.nativeShell || display.strictHardware
             visible: !controls.panel.nativeShell || display.reading >= 0
             Layout.preferredWidth: 64
@@ -127,6 +141,7 @@ ColumnLayout {
             objectName: "volumeSlider"
             dialStyle: controls.ringLayout
             horizontalBar: controls.compactLayout
+            accentOverride: controls.referenceLayout ? controls.panel.accent : "transparent"
             Layout.row: controls.compactLayout ? 2 : 0
             Layout.column: controls.compactLayout || controls.ringLayout && !brightness.visible ? 0 : 1
             Layout.columnSpan: controls.ringLayout && !brightness.visible ? 2 : 1
@@ -141,10 +156,11 @@ ColumnLayout {
             onAdjusted: percent => controls.panel.session.setVolume(percent)
         }
         GridLayout {
+            id: deviceTiles
             Layout.row: controls.ringLayout ? 1 : 0
             Layout.column: controls.compactLayout || controls.ringLayout ? 0 : 2
             Layout.columnSpan: controls.ringLayout ? 2 : 1
-            Layout.preferredHeight: controls.compactLayout ? (controls.panel.nativeShell ? 236 : 174) : 166
+            Layout.preferredHeight: controls.referenceLayout ? 128 : controls.compactLayout ? (controls.panel.nativeShell ? 236 : 174) : 166
             Layout.fillWidth: true
             Layout.fillHeight: true
             columns: controls.compactLayout ? 2 : controls.panel.nativeShell ? 4 : 3
@@ -170,6 +186,27 @@ ColumnLayout {
                 onClicked: controls.panel.session.toggleDevice("bluetooth")
             }
             Tile {
+                objectName: "smoothSoundTile"
+                visible: controls.referenceLayout
+                text: Language.text("Ses")
+                glyph: controls.panel.session.muted ? "muted" : "volume"
+                active: controls.panel.session.audioReady === true && !controls.panel.session.muted
+                enabled: controls.panel.session.audioReady === true
+                detail: enabled ? (controls.panel.session.muted ? Language.text("Ses kapalı") : controls.panel.session.volume + "%") : Language.text("Yok")
+                onClicked: controls.navigate("mixer", true)
+            }
+            Tile {
+                objectName: "smoothPowerTile"
+                visible: controls.referenceLayout
+                text: Language.text("Güç")
+                glyph: "power"
+                enabled: (controls.deviceState.powerProfiles?.length ?? 0) > 0
+                active: controls.smoothPowerExpanded
+                detail: !enabled ? Language.text("Yok") : ({"power-saver": Language.text("Tasarruf"), balanced: Language.text("Dengeli"), performance: Language.text("Performans")})[controls.deviceState.powerProfile] ?? Language.text("Yok")
+                onClicked: controls.smoothPowerExpanded = !controls.smoothPowerExpanded
+            }
+            Tile {
+                parent: controls.referenceLayout ? quickActionGrid : deviceTiles
                 text: controls.panel.nativeShell && controls.actions?.softwareDimmer !== false ? Language.text("Sıcak filtre") : Language.text("Gece Işığı")
                 glyph: "night"
                 objectName: "nightLightToggle"
@@ -180,6 +217,7 @@ ColumnLayout {
                 onClicked: controls.actions.toggleNightLight()
             }
             Tile {
+                parent: controls.referenceLayout ? quickActionGrid : deviceTiles
                 objectName: "gameModeToggle"
                 visible: !controls.panel.nativeShell
                 text: Language.text("Oyun modu")
@@ -191,6 +229,7 @@ ColumnLayout {
                 onClicked: controls.panel.game.manual = !controls.panel.game.manual
             }
             Tile {
+                parent: controls.referenceLayout ? quickActionGrid : deviceTiles
                 visible: controls.panel.nativeShell
                 text: Language.text("Uyanık")
                 glyph: "cup"
@@ -200,6 +239,7 @@ ColumnLayout {
                 onClicked: controls.actions.awake = !active
             }
             Repeater {
+                parent: controls.referenceLayout ? quickActionGrid : deviceTiles
                 model: controls.panel.nativeShell ? [
                     ["focus", "timer", Language.text("Odak sayacı")],
                     ["notes", "note", Language.text("Notlar")],
@@ -214,6 +254,7 @@ ColumnLayout {
                 }
             }
             Tile {
+                parent: controls.referenceLayout ? quickActionGrid : deviceTiles
                 objectName: "muteButton"
                 text: Language.text("Sessiz")
                 glyph: active ? "muted" : "volume"
@@ -224,6 +265,7 @@ ColumnLayout {
                 onClicked: controls.panel.session.toggleMute()
             }
             Tile {
+                parent: controls.referenceLayout ? quickActionGrid : deviceTiles
                 objectName: "batteryTile"
                 visible: !controls.panel.nativeShell
                 text: controls.panel.batteryPercent >= 0 ? controls.panel.batteryPercent + "%" : Language.text("Pil")
@@ -258,7 +300,7 @@ ColumnLayout {
 
     SegmentRow {
         Layout.fillWidth: true
-        visible: (controls.deviceState.powerProfiles?.length ?? 0) > 0
+        visible: (controls.deviceState.powerProfiles?.length ?? 0) > 0 && (!controls.referenceLayout || controls.smoothPowerExpanded)
         chosen: controls.deviceState.powerProfile
         options: [["power-saver", Language.text("Tasarruf")], ["balanced", Language.text("Dengeli")], ["performance", Language.text("Performans")]]
             .filter(entry => Array.from(controls.deviceState.powerProfiles ?? []).includes(entry[0]))
@@ -268,6 +310,7 @@ ColumnLayout {
 
     // Less common things, small.
     GridLayout {
+        id: quickActionGrid
         columns: controls.compactLayout ? 4 : 12
         Layout.fillWidth: true
         columnSpacing: controls.compactLayout ? Look.gap : 6; rowSpacing: Look.unit

@@ -864,6 +864,24 @@ Window {
         panel: dock.island
         tileScale: 1.32
     }
+    component ReadingRing: Item {
+        id: ring
+        required property real share
+        required property color tone
+        readonly property real lineWidth: dock.px(2)
+        readonly property real ringRadius: Math.max(1, Math.min(width, height) / 2 - lineWidth / 2)
+        Shape {
+            anchors.fill: parent
+            ShapePath {
+                strokeColor: Look.chip; strokeWidth: ring.lineWidth; fillColor: "transparent"; capStyle: ShapePath.RoundCap
+                PathAngleArc { centerX: ring.width/2; centerY: ring.height/2; radiusX: ring.ringRadius; radiusY: ring.ringRadius; startAngle: -90; sweepAngle: 359.9 }
+            }
+            ShapePath {
+                strokeColor: ring.share > 0 ? ring.tone : "transparent"; strokeWidth: ring.lineWidth; fillColor: "transparent"; capStyle: ShapePath.RoundCap
+                PathAngleArc { centerX: ring.width/2; centerY: ring.height/2; radiusX: ring.ringRadius; radiusY: ring.ringRadius; startAngle: -90; sweepAngle: Math.max(0.1, Math.min(1, ring.share) * 359.9) }
+            }
+        }
+    }
     component ReadingText: Text {
         maximumLineCount: 1
         color: (Look.light ? Look.ink : "#f5f3f1")
@@ -1648,9 +1666,22 @@ Window {
                 onClicked: dock.island.showMetrics("dock")
                 contentItem: Row {
                     spacing: dock.px(6)
-                    Item { anchors.verticalCenter: parent.verticalCenter; width: dock.px(20); height: width; ReadingIcon { anchors.centerIn: parent; spot: "memory"; name: "memory" } }
+                    Item {
+                        anchors.verticalCenter: parent.verticalCenter; width: dock.px(20); height: width
+                        ReadingRing {
+                            objectName: "smoothMemoryRing"
+                            anchors.fill: parent
+                            visible: Look.layoutId === "smooth"
+                            share: Math.max(0, Math.min(100, dock.island.memoryPercent)) / 100
+                            tone: dock.island.memoryPercent > 90 ? "#ff453a" : "#ff9f0a"
+                        }
+                        readonly property bool useRingGlyph: Look.layoutId === "smooth" && Object.keys(dock.island.iconChoices?.memory ?? {}).length === 0
+                        SymbolIcon { anchors.centerIn: parent; width: dock.px(11); height: width; name: "memory"; ink: Look.ink; visible: parent.useRingGlyph }
+                        ReadingIcon { anchors.centerIn: parent; width: dock.px(Look.layoutId === "smooth" ? 12 : 17); spot: "memory"; name: "memory"; visible: !parent.useRingGlyph }
+                    }
                     ReadingText { anchors.verticalCenter: parent.verticalCenter; text: dock.island.memoryPercent + "%" }
                     Rectangle {
+                        visible: Look.layoutId !== "smooth"
                         anchors.verticalCenter: parent.verticalCenter
                         width: dock.px(24); height: dock.px(5); radius: height / 2
                         color: Look.chip
@@ -1698,7 +1729,7 @@ Window {
                 visible: !dock.inPresentation && !dock.hiddenParts.includes("music") && media.available === true && !!media.title
                 enabled: media.playing ? media.pausable === true : media.playable === true
                 anchors.verticalCenter: parent.verticalCenter
-                width: dock.px(32); height: dock.px(32)
+                width: dock.px(Look.layoutId === "smooth" ? 40 : 32); height: dock.px(32)
                 padding: 0
                 hoverEnabled: true
                 focusPolicy: Qt.TabFocus
@@ -1706,8 +1737,11 @@ Window {
                     Loader {
                         active: dock.separateReadings && music.visible
                         anchors.verticalCenter: parent.verticalCenter
-                        x: -dock.px(5)
-                        width: music.width + dock.px(10) + (songSlot.visible ? songSlot.width : 0)
+                        // The reference's media pair is one pill, with exactly
+                        // one inter-pill gap rather than overlapping readings.
+                        x: Look.layoutId === "smooth" ? 0 : -dock.px(5)
+                        width: Look.layoutId === "smooth" ? music.width + (songSlot.visible ? statusRow.spacing + songSlot.width : 0)
+                            : music.width + dock.px(10) + (songSlot.visible ? songSlot.width : 0)
                         sourceComponent: DockSurface {}
                     }
                 }
@@ -1800,7 +1834,7 @@ Window {
                 readonly property var session: dock.island.session
                 visible: dock.showsSystem && !dock.hiddenParts.includes("sound") && session.audioReady === true
                 tip: Language.text("Ses") + " " + (session.muted ? Language.text("Kapalı").toLowerCase() : session.volume + "%")
-                onClicked: dock.openDockPage(sound, "mixer")
+                onClicked: dock.openDockPage(sound, Look.layoutId === "smooth" ? "controls" : "mixer")
                 WheelHandler {
                     enabled: sound.session.audioReady === true
                     onWheel: event => sound.session.setVolume(Math.max(0, Math.min(100, sound.session.volume + (event.angleDelta.y > 0 ? 4 : -4))))
@@ -1952,15 +1986,20 @@ Window {
                 part: "clock"
                 visible: !dock.hiddenParts.includes("clock")
                 Accessible.name: timeText.text + ", " + dateText.text
+                readonly property bool inlineDate: Look.layoutId === "smooth" && Look.get("dockDate")
                 onClicked: dock.openDockPage(clockButton, Look.refractLayout ? "dashboard" : "calendar")
                 contentItem: Item {
-                    implicitWidth: Math.max(timeText.implicitWidth, dateText.visible ? dateText.implicitWidth : 0)
-                    Column {
+                    implicitWidth: clockButton.inlineDate ? timeText.implicitWidth + dateText.implicitWidth + dock.px(7)
+                        : Math.max(timeText.implicitWidth, dateText.visible ? dateText.implicitWidth : 0)
+                    Item {
                         anchors.centerIn: parent
-                        spacing: dock.px(1)
+                        width: parent.implicitWidth
+                        height: clockButton.inlineDate || !dateText.visible ? Math.max(timeText.height, dateText.visible ? dateText.height : 0)
+                            : timeText.height + dock.px(1) + dateText.height
                         Text {
                             id: timeText
                             anchors.right: parent.right
+                            y: clockButton.inlineDate ? (parent.height - height) / 2 : 0
                             text: dock.island.timeText()
                             color: (Look.light ? Look.ink : "#f5f3f1")
                             font { family: Look.family; pixelSize: dock.type(13); weight: Font.DemiBold; features: ({ "tnum": 1 }) }
@@ -1968,10 +2007,11 @@ Window {
                         Text {
                             id: dateText
                             visible: Look.get("dockDate")
-                            anchors.right: parent.right
+                            x: clockButton.inlineDate ? 0 : parent.width - width
+                            y: clockButton.inlineDate ? (parent.height - height) / 2 : timeText.height + dock.px(1)
                             text: Language.locale().toString(dock.island.clock, "d MMM ddd")
                             color: (Look.light ? Look.quiet : "#a8a5ad")
-                            font { family: Look.family; pixelSize: dock.type(10) }
+                            font { family: Look.family; pixelSize: dock.type(clockButton.inlineDate ? 11 : 10) }
                         }
                     }
                 }
@@ -2051,6 +2091,7 @@ Window {
         // The Refract dashboard aligns its right edge to the real clock
         // trigger, then uses the same per-screen clamp as the other popovers.
         property bool refractGeometry: false
+        property bool smoothSystemGeometry: false
         readonly property point anchorOffset: anchorItem ? dock.readingPopupOffset(anchorItem, width, height,
             refractGeometry ? anchorItem.width - width : (anchorItem.width - width) / 2) : Qt.point(0, 0)
         parent: anchorItem ?? launcherButton
@@ -2062,9 +2103,10 @@ Window {
         function sizeForGroup() {
             const sizes = dock.island.paneSizes
             refractGeometry = group === "refractTime"
-            const targetWidth = group === "system" ? Math.max(388, sizes.controls[0])
+            smoothSystemGeometry = group === "system" && Look.layoutId === "smooth" && dock.island.controlsSmoothLayout
+            const targetWidth = smoothSystemGeometry ? 360 : group === "system" ? Math.max(388, sizes.controls[0])
                 : group === "refractTime" ? 366 : group === "time" ? Math.max(400, sizes.calendar[0]) : (sizes[group]?.[0] ?? 400)
-            const targetHeight = group === "system" ? Math.min(420, Math.max(340, sizes.controls[1]))
+            const targetHeight = smoothSystemGeometry ? 402 : group === "system" ? Math.min(420, Math.max(340, sizes.controls[1]))
                 : group === "refractTime" ? 520 : group === "time" ? Math.max(350, sizes.calendar[1]) : group === "activity" ? 188 : (sizes[group]?.[1] ?? 420)
             width = Math.max(1, Math.min(dock.screen.width - 16, targetWidth + 24))
             height = Math.max(1, Math.min(dock.screen.height - dock.trayHeight - dock.topInset - dock.bottomGap - 32, targetHeight + 56))
@@ -2089,6 +2131,7 @@ Window {
         Connections {
             target: Look
             function onRefractLayoutChanged() { if (readingPopover.visible && readingPopover.refractGeometry) readingPopover.abandon() }
+            function onLayoutIdChanged() { if (readingPopover.visible && readingPopover.smoothSystemGeometry) readingPopover.abandon() }
         }
         Connections {
             target: readingPopover.anchorItem

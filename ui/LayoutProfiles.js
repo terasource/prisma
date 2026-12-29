@@ -13,7 +13,8 @@ const profiles = Object.freeze([
         tabOrder: "activity,sites,phone,calendar,overview,notes,dashboard,record,controls,tools,system,call,clipboard,sessions"
     }) }),
     Object.freeze({ id: "smooth", name: "Yüzen adalar", detail: "Kapsül gezinme, kompakt kontroller ve ayrı bar adaları.", defaults: Object.freeze({
-        dockGap: 3, dockIcon: 29, dockBottom: 12, dockIslands: true, compactNavigation: true, pageSize: 100, homeDashboard: true, controlsLevelStyle: "bars"
+        dockGap: 3, dockIcon: 29, dockBottom: 12, dockIslands: true, compactNavigation: true, pageSize: 100, homeDashboard: true,
+        controlsLevelStyle: "bars", dockGroupOrder: "status,clock,apps,tray", dockReadingOrder: "load,memory,weather,sound,battery,event,music,limits,network,heat,updates,downloads,notes,desktop,screenTime,diskSpace"
     }) }),
     Object.freeze({ id: "refract", name: "Sağ pano", detail: "Alt bardaki saatten dikey sağ pano ve bölümlü bar.", defaults: Object.freeze({
         dockGap: 2, dockIcon: 25, dockBottom: 8, dockIslands: true, dockReadingSide: "right", compactNavigation: true, pageSize: 100, homeDashboard: true

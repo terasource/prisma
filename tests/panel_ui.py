@@ -8934,6 +8934,131 @@ class PanelTest(unittest.TestCase):
             dock.deleteLater()
             self.window.setProperty("layoutProfile", original)
 
+    def test_smooth_reference_structured_dock_and_controls(self):
+        class SmoothSession(SessionBoundary):
+            deviceChanged = Signal()
+            profile = "balanced"
+            devices = Property("QVariantMap", lambda self: {"brightness": 45,
+                "wifiReady": True, "wifiOn": True, "bluetoothReady": True, "bluetoothOn": False,
+                "powerProfile": self.profile, "powerProfiles": ["power-saver", "balanced", "performance"]}, notify=deviceChanged)
+            def __init__(self):
+                super().__init__()
+                self.power_requests = []
+                self.device_requests = []
+            @Slot(str)
+            def setPowerProfile(self, value):
+                self.power_requests.append(value)
+                self.profile = value
+                self.deviceChanged.emit()
+            @Slot(str)
+            def toggleDevice(self, name):
+                self.device_requests.append(name)
+        session = SmoothSession()
+        self.engine.rootContext().setContextProperty("prizmaSession", session)
+        self.window.setProperty("custom", '{}')
+        self.window.setProperty("layoutProfile", "smooth")
+        self.window.setProperty("reducedMotion", True)
+        self.window.setProperty("dockStatus", True)
+        added = self.window.property("dockAddedParts")
+        self.window.setDockPart("load", True)
+        component = QQmlComponent(self.engine, QUrl.fromLocalFile(
+            str(Path(__file__).resolve().parents[1] / "ui/BottomDock.qml")))
+        dock = component.createWithInitialProperties({"island": self.window})
+        self.assertIsNotNone(dock, component.errorString())
+        try:
+            dock.setProperty("availableWidth", 1840)
+            dock.show()
+            QTest.qWait(180)
+            apps = dock.findChild(QObject, "dockAppsSurface")
+            clock = dock.findChild(QObject, "dockClock")
+            memory = dock.findChild(QObject, "dockMemory")
+            load = dock.findChild(QObject, "dockLoad")
+            start = dock.findChild(QObject, "dockStart")
+            def center(item):
+                return item.mapToScene(QPointF(item.width()/2, item.height()/2))
+            self.assertTrue(dock.property("customGroups"), "reference groups precede apps")
+            self.assertTrue(clock.property("inlineDate"))
+            self.assertTrue(memory.isVisible() and load.isVisible())
+            ring = dock.findChild(QObject, "smoothMemoryRing")
+            self.assertTrue(ring.isVisible())
+            self.assertAlmostEqual(ring.property("share"), 0.51)
+            self.assertAlmostEqual(apps.property("radius"), apps.height()/2, delta=1)
+            self.assertLess(center(load).x(), center(memory).x())
+            self.assertLess(center(memory).x(), center(clock).x())
+            self.assertLess(center(clock).x(), center(start).x())
+            self.assertGreaterEqual(apps.x(), dock.property("leftTail"))
+            self.assertLessEqual(clock.width(), 160)
+            self.assertGreaterEqual(center(memory).x() - memory.width()/2 - (center(load).x() + load.width()/2), 4)
+            if folder := os.environ.get("PRIZMA_UI_CAPTURES"):
+                self.assertTrue(dock.grabWindow().save(f"{folder}/smooth-reference-dock.png"))
+            dock.setProperty("availableWidth", 400)
+            QTest.qWait(120)
+            self.assertTrue(start.isVisible())
+            self.assertGreaterEqual(center(start).x() - start.width()/2, 0)
+            self.assertLessEqual(center(start).x() + start.width()/2, dock.width())
+            dock.setProperty("availableWidth", 1840)
+            QTest.qWait(100)
+            sound = dock.findChild(QObject, "dockSound")
+            QTest.mouseClick(dock, Qt.LeftButton, Qt.NoModifier, center(sound).toPoint())
+            QTest.qWait(160)
+            popup = dock.findChild(QObject, "dockReadingPopover")
+            self.assertTrue(popup.property("visible"))
+            self.assertEqual(popup.property("page"), "controls")
+            self.assertEqual(self.window.property("mode"), "")
+            self.assertIs(popup.property("anchorItem"), sound)
+            def within(name):
+                def find(parent):
+                    if parent.objectName() == name and parent.isVisible(): return parent
+                    for child in parent.childItems():
+                        match = find(child)
+                        if match is not None: return match
+                    return None
+                item = find(popup.property("contentItem"))
+                self.assertIsNotNone(item, name)
+                return item
+            wifi, bt = within("wifiToggle"), within("bluetoothToggle")
+            soundTile, power = within("smoothSoundTile"), within("smoothPowerTile")
+            bright, volume = within("brightnessSlider"), within("volumeSlider")
+            mute = within("muteButton")
+            self.assertAlmostEqual(center(wifi).y(), center(bt).y(), delta=1)
+            self.assertAlmostEqual(center(soundTile).y(), center(power).y(), delta=1)
+            self.assertLess(center(wifi).y(), center(soundTile).y())
+            self.assertLess(center(power).y(), center(bright).y())
+            self.assertLess(center(bright).y(), center(volume).y())
+            self.assertLess(center(volume).y(), center(mute).y())
+            self.assertGreater(volume.width(), 4 * volume.height())
+            self.assertEqual(volume.property("fillTone"), self.window.property("accent"))
+            self.assertNotEqual(wifi.property("background").property("color"), bt.property("background").property("color"))
+            self.assertLessEqual(popup.property("width"), 420)
+            if folder := os.environ.get("PRIZMA_UI_CAPTURES"):
+                self.assertTrue(popup.property("contentItem").window().grabWindow().save(f"{folder}/smooth-reference-controls.png"))
+            def click(item):
+                QTest.mouseClick(item.window(), Qt.LeftButton, Qt.NoModifier, center(item).toPoint())
+                QTest.qWait(80)
+            click(wifi)
+            self.assertEqual(session.device_requests, ["wifi"])
+            click(power)
+            click(within("powerProfile-performance"))
+            self.assertEqual(session.power_requests, ["performance"])
+            self.assertEqual(session.mute_requests, 0)
+            QTest.keyClick(popup.property("contentItem").window(), Qt.Key_Escape)
+            QTest.qWait(120)
+            self.assertFalse(popup.property("visible"))
+            QTest.mouseClick(dock, Qt.LeftButton, Qt.NoModifier, center(sound).toPoint())
+            QTest.qWait(160)
+            self.assertTrue(popup.property("visible"))
+            self.window.selectLayout("default")
+            QTest.qWait(120)
+            self.assertFalse(popup.property("visible"), "changing the structural layout must close old dock popup geometry")
+            self.window.selectLayout("smooth")
+            self.window.customize("dockReadingSide", "right")
+            QTest.qWait(120)
+            self.assertFalse(dock.property("customGroups"), "explicit whole-side placement suppresses preset group order")
+            self.assertGreater(center(clock).x(), center(start).x())
+        finally:
+            dock.close(); dock.deleteLater()
+            self.window.setProperty("dockAddedParts", added)
+
     def test_dock_readings_open_local_panels_and_keep_notch_closed(self):
         studio = StudioBoundary()
         self.engine.rootContext().setContextProperty("prizmaDeviceStudio", studio)

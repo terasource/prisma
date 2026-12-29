@@ -13,7 +13,8 @@ LevelInput {
     rightPadding: dialStyle ? Look.inset : 0
     opacity: enabled ? 1 : 0.4
     readonly property real share: Math.max(0, Math.min(1, value / 100))
-    readonly property color fillTone: horizontalBar || Look.light || Look.dialLevels
+    property color accentOverride: "transparent"
+    readonly property color fillTone: accentOverride.a > 0 ? accentOverride : horizontalBar || Look.light || Look.dialLevels
         ? (Look.bright || "#f0efea") : "#f0efea"
     background: Rectangle {
         x: 0; y: 0; width: level.width; height: level.height
