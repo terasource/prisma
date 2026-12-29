@@ -1229,16 +1229,16 @@ Window {
     readonly property bool onLip: tracker.hovered && lip.wanted && lip.visible
         && tracker.point.position.y >= Math.max(0, lip.y) && tracker.point.position.y < lip.shownBottom
         && tracker.point.position.x >= lip.x && tracker.point.position.x < lip.x + lip.width
-    // Before the island unfolds, clicks use exactly the visible capsule.
-    // When the capsule preference is off, the old two-pixel edge remains.
+    // Keep the original edge click destination until the unfolding header
+    // takes over. A hover may begin the animation before a click is delivered.
     MouseArea {
-        readonly property bool capsule: lip.wanted && lip.visible
+        readonly property bool capsule: lip.visible && lip.shownBottom > Math.max(0, lip.y)
         x: capsule ? lip.x : shell.width / 2 - 120
         y: capsule ? Math.max(0, lip.y) : 0
         width: capsule ? lip.width : 240
         height: capsule ? Math.max(0, lip.shownBottom - y) : 2
         z: -1
-        enabled: shell.notched && shell.mode === "" && !shell.islandShown
+        enabled: shell.notched && shell.mode === "" && !shell.overlaid
         onClicked: {
             shell.peeking = true
             activityGlass.activate()
@@ -2900,11 +2900,12 @@ Window {
             return { x: point.x, y: point.y, width: end.x - point.x,
                      height: end.y - point.y, radius: surface.radius }
         })
-        // The hidden clock is an input-only region (opaque, no blur) exactly
-        // where it is drawn. A disabled clock leaves just the existing edge.
-        if (notched && !islandShown) {
+        // Preserve the visible retreating capsule while the normal island
+        // unfolds. When neither surface is ready, the original two-pixel
+        // edge guard still accepts a deliberate click.
+        if (notched && (!islandShown || peeking && mode === "")) {
             const top = Math.max(0, lip.y)
-            if (lip.wanted && lip.visible && lip.shownBottom > top)
+            if (lip.visible && lip.shownBottom > top)
                 regions.push({ x: lip.x, y: top, width: lip.width, height: lip.shownBottom - top, radius: 0, inputOnly: true })
             else
                 regions.push({ x: width / 2 - 120, y: 0, width: 240, height: 2, radius: 0, inputOnly: true })
