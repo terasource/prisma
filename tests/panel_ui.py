@@ -4486,6 +4486,152 @@ class PanelTest(unittest.TestCase):
         QMetaObject.invokeMethod(self.window.findChild(QObject, "homeDashboard"), "focusFor", Q_ARG("QVariant", 15))
         self.assertTrue(self.window.property("timerRunning"))
 
+    def _exercise_dashboard_planner_privacy(self, profile, dock_hosted):
+        class Planner(PlannerBoundary):
+            def __init__(self):
+                super().__init__()
+                self.work = [{"id":"private-fixture-task", "title":"Synthetic private task", "completed":False}]
+                self.writes = []
+            tasks = Property("QVariantList", lambda self: self.work, notify=PlannerBoundary.tasksChanged)
+            @Slot(str, bool)
+            def setCompleted(self, identifier, completed):
+                self.writes.append(("complete",identifier,completed))
+                self.work = [dict(row,completed=completed) if row["id"] == identifier else row for row in self.work]
+                self.tasksChanged.emit()
+            @Slot(str, result=bool)
+            def addTask(self, title):
+                self.writes.append(("task",title))
+                return True
+            @Slot(str, str, str, str, result=bool)
+            def addEvent(self,date,time,title,link):
+                self.writes.append(("event",title,time))
+                return True
+
+        planner, privacy = Planner(), ScreenPrivacyBoundary()
+        planner.plan(30, "Synthetic private event")
+        self.engine.rootContext().setContextProperty("prizmaPlanner", planner)
+        self.engine.rootContext().setContextProperty("notchTools", privacy)
+        self.window.setProperty("layoutProfile", profile)
+        self.window.setProperty("reducedMotion", True)
+        self.window.setProperty("language", "en")
+        dock = None
+        popup = None
+        if dock_hosted:
+            component = QQmlComponent(self.engine, QUrl.fromLocalFile(
+                str(Path(__file__).resolve().parents[1] / "ui/BottomDock.qml")))
+            dock = component.createWithInitialProperties({"island": self.window})
+            self.assertIsNotNone(dock,component.errorString())
+            dock.setProperty("availableWidth", 1540)
+            dock.show()
+            QTest.qWait(150)
+            popup = dock.findChild(QObject, "dockReadingPopover")
+
+        action = self.engine.evaluate("""(function(root, op, value) {
+            function find(item,predicate) {
+                if (predicate(item)) return item
+                for (const child of item.children) { const result=find(child,predicate); if (result) return result }
+                return null
+            }
+            const home=find(root, item=>item.objectName === "homeDashboard" && item.visible)
+            if (!home) return null
+            const entry=find(home, item=>item.objectName === "homeEntry")
+            const add=find(entry.parent, item=>item!==entry && typeof item.clicked === "function")
+            const task=find(home, item=>item.visible && item.text === "Synthetic private task" && typeof item.clicked === "function")
+            const event=find(home, item=>item.visible && String(item.text ?? "").includes("Synthetic private event"))
+            if (op === "draft") { entry.text=value; return true }
+            if (op === "submit") { add.click(); return true }
+            if (op === "stale") {
+                entry.text="Stale private mutation"
+                // Invoke delivery directly, bypassing the button's visual
+                // disabled state, to exercise an already queued click.
+                add.clicked()
+                if (typeof home.completeTask === "function") home.completeTask("private-fixture-task")
+                return true
+            }
+            if (op === "complete") { if (!task) return false; task.click(); return true }
+            return {tasks:home.tasks.length, agenda:home.agenda.length, taskVisible:!!task, eventVisible:!!event,
+                draft:!!home.draft, text:entry.text, inputEnabled:entry.enabled, addEnabled:add.enabled}
+        })""")
+        def click_clock():
+            clock=dock.findChild(QObject,"dockClock")
+            QTest.mouseClick(dock,Qt.LeftButton,Qt.NoModifier,
+                clock.mapToScene(QPointF(clock.width()/2,clock.height()/2)).toPoint())
+            QTest.qWait(180)
+        def open_home():
+            if dock_hosted:
+                click_clock()
+                self.assertTrue(popup.property("visible"))
+                self.assertEqual(popup.property("page"),"dashboard")
+                return popup.property("contentItem")
+            self.window.setProperty("mode","dashboard")
+            QTest.qWait(180)
+            return self.window.contentItem()
+        def perform(root, op="inspect", value=""):
+            return action.call([self.engine.newQObject(root),op,value]).toVariant()
+
+        try:
+            root=open_home()
+            public=perform(root)
+            self.assertEqual((public["tasks"],public["agenda"]),(1,1))
+            self.assertTrue(public["taskVisible"] and public["eventVisible"])
+            self.assertTrue(perform(root,"draft","Dentist at 3 pm tomorrow"))
+            self.assertTrue(perform(root)["draft"])
+            privacy.private=True
+            privacy.changed.emit()
+            QTest.qWait(180)
+            if dock_hosted and profile == "smooth":
+                # The Smooth dock time surface has a stronger privacy policy:
+                # it unmounts the entire popup instead of remaining redacted.
+                self.assertFalse(popup.property("visible"))
+                click_clock()
+                self.assertFalse(popup.property("visible"))
+            else:
+                if dock_hosted:
+                    self.assertTrue(popup.property("visible"))
+                hidden=perform(root)
+                self.assertEqual((hidden["tasks"],hidden["agenda"]),(0,0), "planner projection must match CalendarPane privacy")
+                self.assertFalse(hidden["taskVisible"] or hidden["eventVisible"])
+                self.assertFalse(hidden["draft"] or hidden["inputEnabled"] or hidden["addEnabled"])
+                self.assertEqual(hidden["text"],"")
+                self.assertTrue(perform(root,"stale"))
+                QTest.qWait(80)
+                self.assertEqual(planner.writes,[], "a queued private action cannot reach planner")
+                self.assertEqual(perform(root)["text"],"")
+            privacy.private=False
+            privacy.changed.emit()
+            QTest.qWait(160)
+            if dock_hosted and profile == "smooth":
+                self.assertFalse(popup.property("visible"),"leaving private mode cannot reopen a stale popup")
+                root=open_home()
+            restored=perform(root)
+            self.assertEqual((restored["tasks"],restored["agenda"]),(1,1))
+            self.assertTrue(restored["taskVisible"] and restored["eventVisible"])
+            self.assertEqual(restored["text"],"")
+            self.assertFalse(restored["draft"])
+            self.assertTrue(perform(root,"complete"))
+            QTest.qWait(80)
+            self.assertTrue(perform(root,"draft","Public task"))
+            self.assertTrue(perform(root,"submit"))
+            self.assertTrue(perform(root,"draft","Dentist at 3 pm tomorrow"))
+            self.assertTrue(perform(root,"submit"))
+            self.assertEqual(planner.writes,[("complete","private-fixture-task",True),("task","Public task"),("event","Dentist","15:00")])
+        finally:
+            if dock is not None:
+                dock.close()
+                dock.deleteLater()
+
+    def test_dashboard_planner_privacy_default(self):
+        self._exercise_dashboard_planner_privacy("default", False)
+
+    def test_dashboard_planner_privacy_smooth_notch(self):
+        self._exercise_dashboard_planner_privacy("smooth", False)
+
+    def test_dashboard_planner_privacy_refract_dock(self):
+        self._exercise_dashboard_planner_privacy("refract", True)
+
+    def test_dashboard_planner_privacy_smooth_dock(self):
+        self._exercise_dashboard_planner_privacy("smooth", True)
+
     def test_local_agent_preview_uses_explicit_appearance_review(self):
         class AgentBoundary(QObject):
             changed = Signal()

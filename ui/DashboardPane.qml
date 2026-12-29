@@ -31,10 +31,33 @@ ColumnLayout {
     readonly property var media: panel.session.media ?? ({})
     readonly property bool localClipboard: panel.nativeShell || panel.tools?.clipboardEnabled === true
     readonly property var clips: localClipboard || panel.tools?.clipboardPrivate === true || panel.presentationMode ? null : panel.clips
-    readonly property var tasks: (panel.planner?.tasks ?? []).filter(t => !t.completed)
+    // The same planner records appear here and in CalendarPane. Respect its
+    // tasksPrivate policy even when the dashboard remains visible.
+    readonly property bool planningPrivate: panel.presentationMode === true || panel.safeMode === true
+        || panel.tools?.presentationMode === true || panel.tools?.clipboardPrivate === true
+    readonly property bool plannerInteractive: !planningPrivate && visible && enabled && !!panel.planner
+        && (dockHosted || panel.mode === "dashboard")
+    readonly property var tasks: planningPrivate ? [] : (panel.planner?.tasks ?? []).filter(t => !t.completed)
     readonly property var alerts: panel.visibleDesktopNotices ?? []
-    readonly property var agenda: panel.plannerEvents.filter(e => panel.eventStart(e) >= panel.minute - 600000)
-    readonly property var draft: Reminders.appointment(entry.text, panel.minute)
+    readonly property var agenda: planningPrivate ? [] : panel.plannerEvents.filter(e => panel.eventStart(e) >= panel.minute - 600000)
+    readonly property var draft: planningPrivate ? null : Reminders.appointment(entry.text, panel.minute)
+    onPlanningPrivateChanged: entry?.clear()
+    function completeTask(identifier) {
+        if (!plannerInteractive || !tasks.some(task => task.id === identifier)
+            || typeof panel.planner.setCompleted !== "function") return false
+        panel.planner.setCompleted(identifier, true)
+        return true
+    }
+    function submitPlannerDraft() {
+        if (!plannerInteractive || !entry.text.trim()) return false
+        const parsed = draft
+        const when = new Date(parsed?.at ?? 0)
+        const ok = parsed ? panel.planner.addEvent?.(Qt.formatDate(when, "yyyy-MM-dd"), Qt.formatTime(when, "HH:mm"), parsed.text, "")
+            : panel.planner.addTask?.(entry.text)
+        if (ok) { entry.clear(); section = 1 }
+        else panel.report(Language.text("Kayıt eklenemedi."))
+        return !!ok
+    }
     function openMail() { if (!panel.mailActivity.blocked) navigate("mail", true) }
     property int section: 1
     property var githubEvents: []
@@ -401,7 +424,7 @@ ColumnLayout {
                 RowLayout {
                     Layout.fillWidth: true
                     LabelText { Layout.fillWidth: true; text: Language.text("Görevler"); color: Look.quiet; font.pixelSize: Look.captionSize }
-                    LabelText { text: String(home.tasks.length); color: Look.quiet; font.pixelSize: Look.captionSize }
+                    LabelText { visible: !home.planningPrivate; text: String(home.tasks.length); color: Look.quiet; font.pixelSize: Look.captionSize }
                 }
                 Repeater {
                     model: home.compactHosted ? home.tasks.slice(0, 3) : []
@@ -421,13 +444,14 @@ ColumnLayout {
                             }
                             LabelText { Layout.fillWidth: true; text: taskButton.text; font.pixelSize: Look.captionSize }
                         }
-                        onClicked: home.panel.planner.setCompleted(modelData.id, true)
+                        enabled: home.plannerInteractive
+                        onClicked: home.completeTask(modelData.id)
                     }
                 }
                 LabelText {
                     visible: home.tasks.length === 0
                     Layout.fillWidth: true
-                    text: Language.text("Henüz kayıt yok")
+                    text: Language.text(home.planningPrivate ? "Görevler özel modda gizli." : "Henüz kayıt yok")
                     color: Look.quiet
                     font.pixelSize: Look.captionSize
                 }
@@ -437,7 +461,8 @@ ColumnLayout {
                     Layout.preferredHeight: 23
                     text: Language.text("Yeni görev")
                     symbol: "plus"
-                    onClicked: entry.forceActiveFocus()
+                    enabled: home.plannerInteractive
+                    onClicked: if (home.plannerInteractive) entry.forceActiveFocus()
                 }
             }
         }
@@ -647,6 +672,7 @@ ColumnLayout {
             clip: true
             height: home.smoothHome ? 42 : 30
             tipEnabled: false
+            enabled: home.section !== 1 || home.plannerInteractive
             text: String(modelData.title || modelData.summary || modelData.text || Language.text("Resim")).slice(0, 120)
             contentItem: RowLayout {
                 spacing: home.smoothHome ? 9 : 0
@@ -675,7 +701,7 @@ ColumnLayout {
                 if (home.section === 4) Qt.openUrlExternally("https://github.com/" + modelData.repo)
                 else if (home.section === 0 && home.localClipboard) home.panel.tools?.restoreClipboard(modelData.id)
                 else if (home.section === 0) home.clips?.choose?.(modelData.index, false)
-                else if (home.section === 1) home.panel.planner.setCompleted(modelData.id, true)
+                else if (home.section === 1) home.completeTask(modelData.id)
                 else if (modelData.actionable) home.panel.openDesktopNotice(modelData)
                 else { home.panel.sessionHistory = true; home.navigate("sessions", true) }
             }
@@ -685,7 +711,8 @@ ColumnLayout {
             anchors.centerIn: parent
             color: Look.quiet
             visible: items.count === 0
-            text: home.section === 4 && home.githubStatus === "loading" ? Language.text("Yükleniyor…")
+            text: home.section === 1 && home.planningPrivate ? Language.text("Görevler özel modda gizli.")
+                : home.section === 4 && home.githubStatus === "loading" ? Language.text("Yükleniyor…")
                 : home.section === 4 && home.githubStatus === "error" ? Language.text("GitHub etkinliği alınamadı")
                 : Language.text("Henüz kayıt yok")
         }
@@ -757,7 +784,8 @@ ColumnLayout {
                 }
             }
             text: home.panel.momentText(home.panel.eventStart(modelData)) + " · " + modelData.title
-            onClicked: home.navigate("calendar", true)
+            enabled: home.plannerInteractive
+            onClicked: if (home.plannerInteractive) home.navigate("calendar", true)
         }
     }
     Item { visible: home.compactHosted; Layout.fillHeight: true; Layout.minimumHeight: 0 }
@@ -774,23 +802,18 @@ ColumnLayout {
             objectName: "homeEntry"
             Layout.fillWidth: true
             Layout.minimumWidth: 10
-            placeholderText: Language.text("Görev veya yarın 15:00 toplantı")
-            onAccepted: if (add.enabled) add.click()
+            enabled: home.plannerInteractive
+            placeholderText: Language.text(home.planningPrivate ? "Özel modda kapalı" : "Görev veya yarın 15:00 toplantı")
+            onTextChanged: if (home.planningPrivate && text !== "") clear()
+            onAccepted: home.submitPlannerDraft()
         }
         Key {
             id: add
             iconOnly: true
             text: home.draft ? Language.text("Takvim") : Language.text("Yeni görev")
             symbol: home.draft ? "calendar" : "plus"
-            enabled: !!home.panel.planner && !!entry.text.trim()
-            onClicked: {
-                const parsed = home.draft
-                const when = new Date(parsed?.at ?? 0)
-                const ok = parsed ? home.panel.planner.addEvent(Qt.formatDate(when, "yyyy-MM-dd"), Qt.formatTime(when, "HH:mm"), parsed.text, "")
-                    : home.panel.planner.addTask(entry.text)
-                if (ok) { entry.clear(); home.section = 1 }
-                else home.panel.report(Language.text("Kayıt eklenemedi."))
-            }
+            enabled: home.plannerInteractive && !!entry.text.trim()
+            onClicked: home.submitPlannerDraft()
         }
     }
 }
