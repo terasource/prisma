@@ -9227,6 +9227,49 @@ class PanelTest(unittest.TestCase):
             dock.close()
             dock.deleteLater()
 
+    def test_reference_start_supplies_surface_local_anchor_for_both_edges(self):
+        self.window.setProperty("custom", "{}")
+        self.window.setProperty("reducedMotion", True)
+        privacy = ScreenPrivacyBoundary()
+        self.engine.rootContext().setContextProperty("notchTools", privacy)
+        component = QQmlComponent(self.engine, QUrl.fromLocalFile(
+            str(Path(__file__).resolve().parents[1] / "ui/BottomDock.qml")))
+        dock = component.createWithInitialProperties({"island": self.window})
+        self.assertIsNotNone(dock, component.errorString())
+        try:
+            dock.show()
+            QTest.qWait(120)
+            for profile in ("workspace", "smooth"):
+                self.assertTrue(self.window.selectLayout(profile))
+                for top in (False, True):
+                    self.window.customize("dockTop", top)
+                    QTest.qWait(180)
+                    anchor = dock.findChild(QObject, "dockStart")
+                    popup = dock.findChild(QObject, "dockWorkspaceStart")
+                    QTest.mouseClick(dock, Qt.LeftButton, Qt.NoModifier,
+                        anchor.mapToScene(QPointF(anchor.width()/2, anchor.height()/2)).toPoint())
+                    QTest.qWait(150)
+                    self.assertTrue(popup.property("visible"), (profile, top))
+                    # PopupPlacement in src/main.cpp consumes this exact
+                    # QML background method, not Popup.x/y themselves.
+                    background = popup.property("background")
+                    self.assertGreaterEqual(background.metaObject().indexOfMethod("popupPlace()"), 0,
+                                            f"{profile} Start must supply a native surface-local anchor")
+                    point = background.popupPlace()
+                    offset = popup.property("anchorOffset")
+                    expected = anchor.mapToScene(offset)
+                    self.assertAlmostEqual(point.x(), expected.x(), delta=1)
+                    self.assertAlmostEqual(point.y(), expected.y(), delta=1)
+                    start_top = anchor.mapToScene(QPointF()).y()
+                    if top:
+                        self.assertGreaterEqual(point.y(), start_top + anchor.height())
+                    else:
+                        self.assertLessEqual(point.y() + popup.property("height"), start_top)
+                    popup.close()
+                    QTest.qWait(150)
+        finally:
+            dock.close(); dock.deleteLater()
+
     def test_workspace_dock_start_opens_local_launcher_and_revokes_private_search(self):
         privacy, files = ScreenPrivacyBoundary(), FilesBoundary()
         self.engine.rootContext().setContextProperty("notchTools", privacy)

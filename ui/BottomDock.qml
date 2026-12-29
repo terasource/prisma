@@ -2541,8 +2541,12 @@ Window {
             function onVisibleChanged() { if (!launcherButton.visible) workspaceStart.abandon() }
             function onEnabledChanged() { if (!launcherButton.enabled) workspaceStart.abandon() }
         }
-        // Distinct start cards, not one opaque outer slab.
-        background: Item {}
+        // Distinct start cards, not one opaque outer slab. The Wayland
+        // PopupPlacement hook needs the same surface-local anchor as the
+        // other dock popovers, including when Qt scales the native output.
+        background: Item {
+            function popupPlace() { return launcherButton.mapToItem(null, workspaceStart.anchorOffset.x, workspaceStart.anchorOffset.y) }
+        }
         contentItem: Loader {
             id: workspaceLoader
             active: workspaceStart.mounted && workspaceStart.permitted
