@@ -1168,55 +1168,68 @@ Window {
         // A genuine fullscreen output retains its old unobtrusive sliver;
         // a normal maximized desktop gets the clock/date capsule.
         readonly property bool clockMode: !shell.fullscreenHere
-        readonly property int padding: 8
-        readonly property int gap: 6
+        readonly property int padding: 10
+        readonly property int gap: 8
         readonly property real shownWidth: Math.ceil(lipTimeWidth.advanceWidth) + gap + Math.ceil(lipDateWidth.advanceWidth) + 2 * padding
         readonly property real shownBottom: Math.max(0, Math.min(shell.height, y + height))
         x: Math.round((shell.width - width) / 2)
         y: wanted ? -1 : -height - 2
         width: Math.min(shell.width, clockMode ? Math.max(Look.get("lipWidth"), shownWidth) : Look.get("lipWidth"))
-        height: clockMode ? Math.max(22, Math.ceil(Math.max(lipTime.implicitHeight, lipDate.implicitHeight) + 8)) : 7
-        radius: clockMode ? Look.corner(9) : 5
+        height: clockMode ? Math.max(23, Math.ceil(Math.max(lipTimeFont.height, lipDateFont.height) + 7)) : 7
+        radius: clockMode ? Look.corner(10) : 5
         topLeftRadius: 0
         topRightRadius: 0
         color: Look.ground
         border.color: Qt.tint("#5cffffff", Qt.alpha(tone, 0.55 * Math.min(1, shell.glow)))
         readonly property color tone: activityGlass.glowColor
-        TextMetrics { id: lipTimeWidth; text: shell.timeText(); font: lipTime.font }
-        TextMetrics { id: lipDateWidth; text: shell.shortDateText; font: lipDate.font }
-        TextMetrics { id: lipShortWidth; text: Language.locale().toString(shell.clock, "d MMM"); font: lipDate.font }
+        // Font and intrinsic widths are independent from the rendered text,
+        // so the date fallback cannot feed implicit Text geometry into itself.
+        FontMetrics {
+            id: lipTimeFont
+            font { family: shell.typeface; pixelSize: Look.bodySize; weight: Font.DemiBold; features: ({ "tnum": 1 }) }
+        }
+        FontMetrics {
+            id: lipDateFont
+            font { family: shell.typeface; pixelSize: Look.type(11); weight: Font.Normal }
+        }
+        TextMetrics { id: lipTimeWidth; text: shell.timeText(); font: lipTimeFont.font }
+        TextMetrics { id: lipDateWidth; text: shell.shortDateText; font: lipDateFont.font }
+        TextMetrics { id: lipShortWidth; text: Language.locale().toString(shell.clock, "d MMM"); font: lipDateFont.font }
         readonly property real dateRoom: Math.max(0, width - 2 * padding - gap - Math.ceil(lipTimeWidth.advanceWidth))
+        readonly property bool fullDateFits: dateRoom >= Math.ceil(lipDateWidth.advanceWidth)
         Row {
             anchors.centerIn: parent
             spacing: lip.gap
-            visible: lip.clockMode
+            // The reveal target carries no clock text into the moving island.
+            // Keep only the existing background/edge animation and hitbox.
+            visible: lip.clockMode && lip.wanted
             Text {
                 id: lipTime
                 objectName: "notchLipTime"
                 text: shell.timeText()
                 color: shell.ink
-                width: Math.min(implicitWidth, Math.max(0, lip.width - 2 * lip.padding))
+                width: Math.min(Math.ceil(lipTimeWidth.advanceWidth), Math.max(0, lip.width - 2 * lip.padding))
                 elide: Text.ElideRight
                 anchors.verticalCenter: parent.verticalCenter
-                font { family: shell.typeface; pixelSize: Look.bodySize; weight: Font.DemiBold; features: ({ "tnum": 1 }) }
+                font: lipTimeFont.font
             }
             Text {
                 id: lipDate
                 objectName: "notchLipDate"
-                text: lip.dateRoom >= Math.ceil(lipDateWidth.advanceWidth) ? lipDateWidth.text : lipShortWidth.text
+                text: lip.fullDateFits ? lipDateWidth.text : lipShortWidth.text
                 color: shell.muted
-                width: Math.min(implicitWidth, lip.dateRoom)
+                width: Math.min(Math.ceil(lip.fullDateFits ? lipDateWidth.advanceWidth : lipShortWidth.advanceWidth), lip.dateRoom)
                 visible: width > 0
                 elide: Text.ElideRight
                 anchors.verticalCenter: parent.verticalCenter
-                font { family: shell.typeface; pixelSize: Look.captionSize; weight: Font.Medium }
+                font: lipDateFont.font
             }
         }
         Halo {
             tone: lip.tone
             cornerRadius: lip.radius
             attached: true
-            strength: shell.glow * (0.9 + activityGlass.glowBoost * 0.6)
+            strength: shell.glow * ((lip.clockMode ? 0.35 : 0.9) + activityGlass.glowBoost * 0.6)
             spread: 9
         }
         visible: Look.get("lip") && !shell.overlaid && y > -height - 1

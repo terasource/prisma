@@ -14672,6 +14672,40 @@ class PanelTest(unittest.TestCase):
             qInstallMessageHandler(previous)
         self.assertFalse([m for m in messages if "Binding loop detected" in m and ("ActivityIsland" in m or "notchLip" in m)], messages)
 
+    def test_hidden_clock_text_disappears_at_start_of_reveal(self):
+        from PySide6.QtCore import qInstallMessageHandler
+        messages = []
+        previous = qInstallMessageHandler(lambda _type, _context, message: messages.append(message))
+        try:
+            self.window.setProperty("reducedMotion", False)
+            self.window.setProperty("notchMode", True)
+            self.session.play(playing=False)
+            self.window.setWidth(960)
+            self.window.setProperty("language", "tr")
+            QTest.mouseMove(self.window, QPoint(20, 100))
+            self.layouts.covered = [self.window.property("outputName")]
+            self.layouts.coveredOutputsChanged.emit()
+            self.window.setProperty("peeking", False)
+            QTest.qWait(420)
+            lip = self.find_item("notchLip")
+            time = self.find_item("notchLipTime")
+            date = self.find_item("notchLipDate")
+            self.assertTrue(lip.isVisible() and time.isVisible() and date.isVisible())
+            self.window.setProperty("peeking", True)
+            QTest.qWait(1)
+            self.assertFalse(time.isVisible() or date.isVisible(), "clock text must not travel into the notch while opening")
+            QTest.qWait(300)
+            self.assertTrue(self.find_item("activityIsland").isVisible())
+            self.window.setProperty("peeking", False)
+            QTest.qWait(350)
+            self.assertTrue(time.isVisible() and date.isVisible())
+            self.window.setProperty("custom", '{"clock12":true,"clockSeconds":true,"textSize":120}')
+            QTest.qWait(35)
+            self.assertLessEqual(time.width() + date.width(), lip.width())
+        finally:
+            qInstallMessageHandler(previous)
+        self.assertFalse([m for m in messages if "Binding loop detected" in m and ("notchLip" in m or 'property "text"' in m)], messages)
+
     def test_hidden_notch_clock_date_hover_click_and_normal_header(self):
         self.window.setProperty("reducedMotion", True)
         self.window.setProperty("notchMode", True)
