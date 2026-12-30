@@ -1349,14 +1349,14 @@ Window {
             && (!lip.clockMode || !Look.get("lip")) && activityGlass.idleForHover
         onTriggered: shell.openActivityHover()
     }
-    // Any real activity gets the same deliberate dwell on a visible rail
-    // or on a notch preview. On the ordinary idle rail a shorter delay is
-    // enough; transient pointer crossings still do not open a page. The
-    // covered idle clock/sliver retains its direct reveal above.
+    // Use one short dwell for the visible rail and activity previews.
+    // Keep the interval stable as activity types change during the hover,
+    // and let fast pointer crossings pass without opening a page.
+    // The covered idle clock/sliver retains its direct reveal above.
     // Hover never dispatches click actions or seizes the keyboard.
     Timer {
         id: activityHoverDwell
-        interval: activityGlass.idleForHover ? Math.max(220, Look.get("peekDelay")) : 1500
+        interval: Math.max(400, Look.get("peekDelay"))
         readonly property bool allowed: shell.islandShown && shell.nearIsland && shell.pushArmed
             && shell.mode === "" && !shell.gameMode && !shell.approvalId && !shell.rightHistoryOpened
             && !shell.presentationMode && !shell.overlaid && (!activityGlass.idleForHover || !shell.notched)

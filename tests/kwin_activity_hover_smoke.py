@@ -31,10 +31,11 @@ if args == ["subscribe"]:
     time.sleep(3600)
 elif args == ["-f", "json", "list"]:
     print(json.dumps({"sources":[{"index":1,"name":"fixture_mic","description":"Synthetic mic","mute":False}],
-        "sinks":[], "source_outputs":[{"index":9,"source":1,"mute":False,"corked":False,
-        "properties":{"application.name":os.environ.get("PRISMA_FIXTURE_MIC_APP", "OBS"),
-                      "application.process.binary":os.environ.get("PRISMA_FIXTURE_MIC_APP", "OBS").lower(),
-                      "application.process.id":"0","media.name":"Synthetic"}}], "sink_inputs":[]}))
+        "sinks":[], "source_outputs":[{"index":9+i,"source":1,"mute":False,"corked":False,
+        "properties":{"application.name":name,
+                      "application.process.binary":name.lower(),
+                      "application.process.id":"0","media.name":"Synthetic"}}
+        for i, name in enumerate(os.environ.get("PRISMA_FIXTURE_MIC_APP", "OBS").split(","))], "sink_inputs":[]}))
 else:
     print(json.dumps({"default_source_name":"fixture_mic","default_sink_name":""}))
 """
@@ -85,15 +86,19 @@ def isolated_run(root, binary, probe):
                 typist = spawn([sys.executable, "-c", fixture], typed)
                 wait_for("typist ready", lambda: "ready" in typed.read_text(), timeout=8, process=typist)
                 expect(f"{name} rail state", hidden if covered else rail)
+                started = time.monotonic()
                 moves = spawn([str(probe), "--pointer", "hover", "550", "14", "wait", "3600", "0",
                     "key", "30", "1", "key", "30", "0", "glide", "550", "150",
                     "wait", "1800", "0", *away * 2], root / f"{name}-pointer.log")
                 if covered:
-                    expect(f"brief {app} hover shows compact mic", compact, timeout=3)
+                    expect(f"brief {app} hover shows compact mic", compact, timeout=1)
                 else:
-                    time.sleep(.6)
+                    time.sleep(.12)
                     expect(f"brief {app} hover stays compact on rail", rail, timeout=.4)
-                expect(f"{name} sustained {app} hover opens landing", page, timeout=4)
+                expect(f"{name} sustained {app} hover opens landing", page, timeout=1)
+                elapsed = time.monotonic() - started
+                print(f"{name} {app} landing after {elapsed:.3f}s", flush=True)
+                assert elapsed < 1.2, f"{name} real hover took {elapsed:.3f}s"
                 time.sleep(2)
                 expect(f"{name} page remains open", page, timeout=2)
                 expect(f"{name} leaving dismisses", hidden if covered else rail)
